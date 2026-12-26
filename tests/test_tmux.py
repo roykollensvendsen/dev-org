@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from dev_org import cli, cli_shell, cli_view, service, settings
+from dev_org import cli, cli_shell, cli_view, service, settings, tmux_view
 from dev_org.commands import attach as _attach_cmd
 from dev_org.commands.tmux import _tmux_state
 from dev_org.core.log import make_record
@@ -22,7 +22,6 @@ from dev_org.core.views import overview, windows
 from dev_org.core.work_view import STALE_AFTER, WorkView
 from dev_org.follow import trace as follow_trace
 from dev_org.follow.trace import _event_from_trace
-from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.store import InMemoryStore
 
@@ -109,7 +108,7 @@ def test_apply_tmux_view_is_best_effort_and_silent_on_no_trace(tmp_path, monkeyp
     """
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
-    loop_tmux.apply_tmux_view()  # no trace -> no-op
+    tmux_view.apply_tmux_view()  # no trace -> no-op
     assert True  # reached without raising
 
 
@@ -140,7 +139,7 @@ def test_reconcile_removes_sessions_whose_deliveries_ended(tmp_path, monkeypatch
     """The reconciler kills devorg- sessions that are no longer active rows.
 
     The leak (issue #216): a finished delivery left its tmux session behind,
-    so the next reconcile showed it as "in flight". _reconcile_tmux applies
+    so the next reconcile showed it as "in flight". reconcile_tmux applies
     the active rows and then removes every devorg- session not among them —
     so an ended delivery's session is gone, not shown forever.
     """
@@ -184,8 +183,8 @@ def test_reconcile_removes_sessions_whose_deliveries_ended(tmp_path, monkeypatch
         del kwargs
         return shared
 
-    monkeypatch.setattr(loop_tmux, "TmuxSessions", make_tmux)
-    monkeypatch.setattr(loop_tmux, "_tmux_view_command", "dev-org follow")
+    monkeypatch.setattr(tmux_view, "TmuxSessions", make_tmux)
+    monkeypatch.setattr(tmux_view, "tmux_view_command", "dev-org follow")
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
 
@@ -195,7 +194,7 @@ def test_reconcile_removes_sessions_whose_deliveries_ended(tmp_path, monkeypatch
         "title": "T",
         "last_verified_progress": "touched a.py",
     }
-    names, _ = loop_tmux._reconcile_tmux([active])  # noqa: SLF001 - direct reconciler test
+    names, _ = tmux_view.reconcile_tmux([active])
     assert names == ["devorg-t-GH-95"]  # created while active
 
     # The delivery ended (no longer an active row): reconcile with a different
@@ -206,7 +205,7 @@ def test_reconcile_removes_sessions_whose_deliveries_ended(tmp_path, monkeypatch
         "title": "U",
         "last_verified_progress": "touched b.py",
     }
-    loop_tmux._reconcile_tmux([other])  # noqa: SLF001
+    tmux_view.reconcile_tmux([other])
     assert "devorg-t-GH-95" not in shared.sessions
     assert "devorg-t-GH-96" in shared.sessions
     assert any(cmd[:2] == ["tmux", "kill-session"] for cmd in shared.seen)
@@ -247,12 +246,12 @@ def test_reconcile_with_no_known_rows_does_not_kill_active_sessions(tmp_path, mo
             self.run = record
 
     shared = RecordingTmux(view_command="dev-org follow")
-    monkeypatch.setattr(loop_tmux, "TmuxSessions", lambda **_: shared)
-    monkeypatch.setattr(loop_tmux, "_tmux_view_command", "dev-org follow")
+    monkeypatch.setattr(tmux_view, "TmuxSessions", lambda **_: shared)
+    monkeypatch.setattr(tmux_view, "tmux_view_command", "dev-org follow")
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
 
-    loop_tmux._reconcile_tmux([])  # noqa: SLF001 - empty rows, unknown active set
+    tmux_view.reconcile_tmux([])  # empty rows, unknown active set
 
     assert "devorg-t-GH-95" in shared.sessions  # not killed on unknown
     assert not any(cmd[:2] == ["tmux", "kill-session"] for cmd in shared.seen)
@@ -296,7 +295,7 @@ def test_recorded_session_start_drives_a_row_on_a_cold_trace(tmp_path, monkeypat
     """
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
-    loop_tmux.record_session_start(_start())
+    tmux_view.record_session_start(_start())
 
     store = InMemoryStore()
     loaded = follow_trace.load_trace(tmp_path / "follow.jsonl", store)
@@ -309,7 +308,7 @@ def test_recorded_session_start_drives_a_row_on_a_cold_trace(tmp_path, monkeypat
 
 def test_a_cold_start_start_row_is_seeded_with_the_delivery_context() -> None:
     """A delivery with no work-view rows still gets a seeded row to reconcile."""
-    rows = loop_tmux._rows_with_start([], _start())  # noqa: SLF001
+    rows = tmux_view._rows_with_start([], _start())  # noqa: SLF001
     assert len(rows) == 1
     assert rows[0]["external_id"] == "GH-95"
     assert rows[0]["engine"] == "opencode"
@@ -319,8 +318,8 @@ def test_a_cold_start_start_row_is_seeded_with_the_delivery_context() -> None:
 
 def test_the_pane_command_seeds_the_deliverys_context() -> None:
     """The pane names issue, attempt, engine, model, action, and verified result."""
-    row = loop_tmux._rows_with_start([], _start())[0]  # noqa: SLF001
-    panel = loop_tmux._tmux_view_command(row)  # noqa: SLF001
+    row = tmux_view._rows_with_start([], _start())[0]  # noqa: SLF001
+    panel = tmux_view.tmux_view_command(row)
     assert "t-GH-95" in panel
     assert "GH-95" in panel  # the issue / external id
     assert "a-t-GH-95" in panel  # the attempt
@@ -342,9 +341,9 @@ def test_cold_start_delivery_opens_no_tmux_until_the_operator_asks(tmp_path, mon
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     fake = FakeTmux()
-    monkeypatch.setattr(loop_tmux, "TmuxSessions", lambda **kw: TmuxSessions(run=fake.run, **kw))
+    monkeypatch.setattr(tmux_view, "TmuxSessions", lambda **kw: TmuxSessions(run=fake.run, **kw))
 
-    names = loop_tmux.apply_tmux_view(start=_start())
+    names = tmux_view.apply_tmux_view(start=_start())
 
     assert names == []
     assert fake.sessions == set()  # no devorg frame, no devorg-<task> session
@@ -1593,12 +1592,12 @@ def test_delivery_layout_below_80_draws_its_own_width() -> None:
 
 def test_window_1_runs_dev_org_log_follow() -> None:
     """Window 1's pane command is ``dev-org log --follow`` (TMUX-R13, TMUX-E5)."""
-    assert loop_tmux._log_window_command() == "dev-org log --follow"  # noqa: SLF001 - direct helper test
+    assert tmux_view.log_window_command() == "dev-org log --follow"
 
 
 def test_the_transcript_pane_command_names_the_issue() -> None:
     """A wide delivery window's right pane drills into the issue's transcript."""
-    command = loop_tmux._transcript_command(13)  # noqa: SLF001 - direct helper test
+    command = tmux_view._transcript_command(13)  # noqa: SLF001 - direct helper test
     assert "t-GH-13" in command
     assert "sleep 5" in command  # redrawn in place, at most every 5 seconds
 
@@ -1611,7 +1610,7 @@ def test_the_overview_pane_command_redraws_in_place() -> None:
     ``dev-org status --watch`` redraws the overview in place on its own cadence
     (t-GH-769).
     """
-    command = loop_tmux._overview_view_command()  # noqa: SLF001 - direct helper test
+    command = tmux_view.overview_view_command()
     assert command == "dev-org status --watch"
     assert "while true" not in command
     assert "sleep 5" not in command

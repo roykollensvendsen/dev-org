@@ -26,7 +26,7 @@ def test_the_brief_lists_each_file_from_its_first_sentence() -> None:
     text = maintainers.brief(picked)
 
     assert "The files in `src/dev_org/loop_wiring/`" in text
-    assert "- `tmux.py`: The loop's tmux tick and window commands." in text
+    assert "- `tmux.py`: The loop's tmux tick." in text
 
 
 def test_a_file_without_a_first_sentence_is_named_in_a_check(tmp_path: pathlib.Path) -> None:
