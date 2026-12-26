@@ -13,7 +13,10 @@ limit also skips the probe (issue #507): the hub runs many deliveries from
 one gh authentication, and a spent limit is the machine's condition, not
 the code's. Run it with:
 
-    uv run python -m pytest tests/test_live_pilot.py -m live -q
+    DEVORG_LIVE_GITHUB=1 uv run python -m pytest tests/test_live_pilot.py -m live -q
+
+Without ``DEVORG_LIVE_GITHUB=1`` it never starts ``gh``, not even the auth
+probe: the suite's GitHub guard refuses a real ``gh`` (issue #4809).
 
 The default issue (63) and each repo's real open history exercise the same
 path. The assertion is deliberately structural: the issue was fetched for
@@ -28,6 +31,7 @@ import subprocess
 from datetime import UTC, datetime
 from typing import NoReturn
 
+import _github_guard
 import pytest
 
 from dev_org.core.change_frame import ChangeFrame, ChangeProposal, PolicyController, PromotionService
@@ -45,7 +49,7 @@ def _gh_authed() -> bool:
     # Asked at import time, so it must answer rather than raise: a machine
     # with no gh at all would otherwise stop the whole collection and no
     # test would run (issue #355).
-    if shutil.which("gh") is None:
+    if not _github_guard.live_github_allowed() or shutil.which("gh") is None:
         return False
     probe = subprocess.run(
         ["gh", "auth", "status", "-h", "github.com"],
