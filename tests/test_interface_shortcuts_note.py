@@ -153,13 +153,22 @@ def test_each_owners_layer_in_the_note_is_its_measured_layer() -> None:
         assert not wrong, (row[0], wrong)
 
 
+NOW_DRIFT = 10
+"""How far main may move an area's dated *Now* reading before the note is stale."""
+
+
+def _area_commands(row: list[str]) -> list[str]:
+    return [c.strip().strip("`") for c in row[2].split(",") if c.strip()]
+
+
 def test_each_areas_now_fan_out_is_the_sum_of_its_commands_on_the_checkout() -> None:
+    """The dated reading stays near the measure; one new import must not turn it red."""
     fan_out = _fan_out()
     for row in _rows("Fan-out before and after, by area"):
-        commands = [c.strip().strip("`") for c in row[2].split(",") if c.strip()]
-        missing = [c for c in commands if c not in fan_out]
+        missing = [c for c in _area_commands(row) if c not in fan_out]
         assert not missing, missing
-        assert sum(fan_out[c] for c in commands) == int(row[6]), row[0]
+        measured = sum(fan_out[c] for c in _area_commands(row))
+        assert abs(measured - int(row[6])) <= NOW_DRIFT, (row[0], measured)
 
 
 ADAPTER_LAYERS = {"agents", "gateway", "machines"}
