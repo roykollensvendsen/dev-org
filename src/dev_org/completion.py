@@ -540,6 +540,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             "print the filed and skipped epics as one dev-org.epics-file.v1 document",
             action="store_true",
         ),
+        Option(("--spec",), "the project's specification; refuse an epic naming a requirement it lacks"),
         _REPO,
         Option(
             ("--dry-run",),
