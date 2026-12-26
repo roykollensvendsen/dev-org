@@ -275,6 +275,8 @@ def _printed_a_ranking(args: argparse.Namespace) -> bool:
         _print_sublevels(args)
     elif getattr(args, "edges", None):
         _print_edges(args.edges)
+    elif getattr(args, "try_cut", None) or getattr(args, "try_join", None):
+        _print_trial(args)
     else:
         return False
     return True
@@ -450,6 +452,27 @@ def _print_edges(count: str) -> None:
     cli_shell.result("gain  importer -> imported  names that cross")
     for edge in quality.costly_edges(root, int(count), adapter=adapter, profile=profile):
         cli_shell.result(edge.line())
+
+
+def _print_trial(args: argparse.Namespace) -> None:
+    """Print what cutting or joining two modules would do, tried on the graph alone (issue #4267)."""
+    change, spec = ("cut", args.try_cut) if getattr(args, "try_cut", None) else ("join", args.try_join)
+    checkout = Path.cwd()
+    adapter = quality_reading.adapter_for(checkout)
+    root, profile = _measured_root(checkout, adapter), quality.load_profile(checkout)
+    try:
+        result = quality.tried_change(root, change, spec, adapter=adapter, profile=profile)
+    except quality.UnknownPartError as error:
+        raise cli_shell.usage(
+            f"--try-{change} {spec}: {error.what}",
+            why=f"--try-{change} needs two modules of the import graph, written A:B",
+            next_step="run dev-org quality --edges 10 to see module names and imports",
+        ) from error
+    if getattr(args, "json", False):
+        cli_shell.result(json.dumps(result, indent=2))
+        return
+    for line in quality.tried_lines(result):
+        cli_shell.result(line)
 
 
 def print_lines(doc: dict[str, Any]) -> None:

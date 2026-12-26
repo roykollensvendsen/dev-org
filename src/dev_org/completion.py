@@ -541,6 +541,8 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--hotspots",), "print the Hotspots ranking, worst first", action="store_true"),
         Option(("--sublevels",), "print the sub-levels inside this layer, from the bottom up"),
         Option(("--edges",), "print this many import edges whose removal alone lowers coupling most"),
+        Option(("--try-cut",), "print the propagation cost before and after the import A:B is gone"),
+        Option(("--try-join",), "print the new cycles that joining the modules A:B would make"),
         Option(("--record",), "append this commit's record to the history, once", action="store_true"),
         Option(("--history",), "print the quality history as JSON", action="store_true"),
         Option(("--module",), "with --history: one line per kept record for this module"),
