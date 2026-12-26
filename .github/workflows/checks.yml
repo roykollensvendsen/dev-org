@@ -420,11 +420,12 @@ jobs:
           name: coverage-${{ matrix.group }}
           path: .coverage
           include-hidden-files: true
-      - name: Keep this group's test times for the durations refresh
-        # The `durations` job below joins every group's times into the
-        # committed `.test_durations` after a green run on main (issue #3335).
+      - name: Keep this group's test report for the count and the durations
+        # The aggregate gate counts the tests in every group's report on pull
+        # requests and pushes alike (issue #4920), so this runs on both. The
+        # `durations` job below joins every group's times into the committed
+        # `.test_durations` after a green run on main (issue #3335).
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: github.event_name == 'push'
         with:
           name: junit-${{ matrix.group }}
           path: .devorg/junit.xml
@@ -678,6 +679,23 @@ jobs:
         env:
           CI_GROUP_COUNT: ${{ needs.groups.outputs.count }}
         run: uv run python scripts/ci_replay_check.py
+      # The replay check above proves the split as planned; this counts what
+      # the groups really ran. Every group's test report is added up and held
+      # against the count the planning job collected, and a mismatch (a test
+      # that ran nowhere, or twice) turns the gate red with the script's
+      # message (issue #4920). It runs only when the group jobs ran: a
+      # docs-only pull request skips them, so no report exists to count and
+      # the count would always fall short.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.checks.result == 'success'
+        with:
+          pattern: junit-*
+          path: junit-artifacts
+      - name: The groups ran every collected test exactly once
+        if: needs.checks.result == 'success'
+        env:
+          CI_COLLECTED_TESTS: ${{ needs.groups.outputs.tests }}
+        run: uv run python scripts/ci_test_count.py junit-artifacts "$CI_COLLECTED_TESTS"
       # Coverage must again cover the whole suite (slice 4): no single group sees
       # the whole code, so this job downloads every group's coverage file and
       # combines them, then prints the total. The download is scoped to the code
