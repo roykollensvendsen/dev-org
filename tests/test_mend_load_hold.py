@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from dev_org.core.board import BoardIssue
 
 _GIB = 1024**3
-LIMITS = parse_limits("")
+LIMITS = replace(parse_limits(""), load_per_core=1)  # the limit of 25.12: 12 on 12 cores
 BUSY = MachineLoad(free_memory=20 * _GIB, load_1m=13.5, cores=12)
 BUSY_AND_SHORT = MachineLoad(free_memory=2 * _GIB, load_1m=13.5, cores=12)
 MEND = "Main is red: tests fail"
@@ -38,9 +38,11 @@ def _run(board: list[BoardIssue], reading: MachineLoad, cycles: int = 1) -> tupl
     started: list[str] = []
     events: Events = []
     release = threading.Event()
+    lanes: list[threading.Thread] = []
 
     def deliver(chosen: BoardIssue) -> None:
         started.append(chosen.title)
+        lanes.append(threading.current_thread())
         release.wait(5)
 
     def on_event(kind: str, payload: dict[str, object]) -> None:
@@ -52,7 +54,14 @@ def _run(board: list[BoardIssue], reading: MachineLoad, cycles: int = 1) -> tupl
     loop.machine_full = machine_guard(LIMITS, lambda: reading)
     loop.run(max_cycles=cycles, sleep=lambda _s: None, interval_s=0)
     release.set()
+    _join(lanes)
     return started, events
+
+
+def _join(lanes: list[threading.Thread]) -> None:
+    """Wait for every delivery thread, so none outlives its test."""
+    for lane in lanes:
+        lane.join(5)
 
 
 def _held_titles(events: Events) -> list[object]:
@@ -95,9 +104,11 @@ def test_a_mend_starts_under_load_while_an_ordinary_delivery_runs() -> None:
     started: list[str] = []
     events: Events = []
     release = threading.Event()
+    lanes: list[threading.Thread] = []
 
     def deliver(chosen: BoardIssue) -> None:
         started.append(chosen.title)
+        lanes.append(threading.current_thread())
         if chosen.title == MEND:
             release.set()
             return
@@ -109,6 +120,7 @@ def test_a_mend_starts_under_load_while_an_ordinary_delivery_runs() -> None:
     loop.machine_full = machine_guard(LIMITS, lambda: readings[-1])
     loop.run(max_cycles=2, sleep=lambda _s: None, interval_s=0)
     release.set()
+    _join(lanes)
     assert started == ["Add a button", MEND]
     assert MEND not in _held_titles(events)
 
