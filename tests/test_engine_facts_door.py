@@ -7,12 +7,11 @@ import json
 from pathlib import Path
 
 import dev_org
-from dev_org import engine_facts
+from dev_org import engine_facts, engine_spend
 from dev_org.agents import engine_settings, registry
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.quality import measure
 from dev_org.core.quality import profile as quality_profile
-from dev_org import engine_spend
 
 SOURCE = Path(dev_org.__file__).parent
 LANE_COMMANDS = ("places", "engine_lanes_wiring", "rented_lanes", "rented_places")
