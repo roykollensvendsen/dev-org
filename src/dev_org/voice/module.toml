@@ -13,6 +13,7 @@ uses = [
 # voice test that is missing here.
 tests = [
     "tests/test_stall_needs_you.py",
+    "tests/test_unknown_events_skipped.py",
     "tests/test_voice_codes.py",
     "tests/test_voice_frozen_surface.py",
     "tests/test_voice_identity.py",
