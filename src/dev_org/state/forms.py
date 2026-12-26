@@ -341,6 +341,33 @@ def legacy_worktrees_dir() -> Path:
     return LEGACY_WORKTREES_DIR
 
 
+def is_delivery_worktree(path: Path | str) -> bool:
+    """Whether a folder is one of dev-org's own delivery worktrees (DEL-R38).
+
+    A delivery worktree lies inside the work folder of DEL-R28, inside the
+    legacy worktrees folder of t-GH-698, or inside the folder an operator names
+    outright through ``DEVORG_WORKTREES_ROOT`` (ADR-DEV-020). Clean-up may move
+    aside only a folder in one of those places; any other folder is somebody
+    else's working copy and is left where it is.
+    """
+    roots = [work_dir(), legacy_worktrees_dir()]
+    overridden = os.environ.get(WORKTREES_ROOT_ENV, "").strip()
+    if overridden:
+        roots.append(Path(overridden))
+    try:
+        target = Path(path).resolve()
+    except (OSError, RuntimeError):
+        return False
+    for root in roots:
+        try:
+            resolved = root.resolve()
+        except (OSError, RuntimeError):
+            continue
+        if target != resolved and target.is_relative_to(resolved):
+            return True
+    return False
+
+
 def branch(number: int | str, slug: str) -> str:
     """One issue's one branch (GIT-R1/GIT-R2): ``devorg/<n>-<slug>``.
 
@@ -365,6 +392,7 @@ __all__ = [
     "ci_hold_path",
     "config_dir",
     "dir_size",
+    "is_delivery_worktree",
     "legacy_worktrees_dir",
     "log_dir",
     "loop_lock_path",

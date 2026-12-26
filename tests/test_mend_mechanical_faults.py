@@ -19,6 +19,7 @@ from dev_org.agents.acp import AcpAdapter
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.agents.protocol import EngineError
 from dev_org.core.delivery import DeliveryError, DeliveryRunner, delivery_branch
+from dev_org.state import forms
 
 ISSUE = "GH-943"
 LONG_SUBJECT = "feat: " + "Mend the faults a script can mend without stopping the delivery " * 2
@@ -49,7 +50,7 @@ def _repo(tmp_path: pathlib.Path, *, check_script: str | None = None) -> tuple[p
     _git(workspace, "add", ".")
     _git(workspace, "commit", "-m", "init")
     _git(workspace, "push", "-u", "origin", "main")
-    return workspace, tmp_path / "worktrees"
+    return workspace, forms.work_dir()
 
 
 class StandInEngine:
