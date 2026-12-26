@@ -28,6 +28,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import _github_guard
 import _log_guard
 import _pg
 import _tree_guard
@@ -575,3 +576,11 @@ def refuse_tmux_pid_kill(pid: int) -> None:
 
 
 sys.addaudithook(_refuse_shared_tmux_kills)
+
+
+#: DEL-R38 also fixes that tests never touch the live GitHub board, and a test
+#: that runs the real ``gh`` program would read or change it with the
+#: operator's own login (GEN-R52). The audit hook refuses such a program at
+#: spawn time unless it resolves into the suite's own temporary folder — a
+#: fake ``gh`` the test put there on its ``PATH``.
+sys.addaudithook(_github_guard.refuse_real_gh)
