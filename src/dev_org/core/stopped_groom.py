@@ -7,7 +7,8 @@ back and makes one of three choices:
 
 - ``close``: every acceptance criterion is already met on main, so the issue
   closes as done, with the evidence and the kept work named in the comment.
-- ``split``: the diagnosis says the slice was too big, so a split is proposed.
+- ``split``: the diagnosis says the slice was too big, so a split is proposed,
+  once: an issue whose split failed gets the one last attempt instead.
 - ``rewrite``: anything else, the first time. The body gains the stop's
   diagnosis, the engine's last report and the kept work to start from, and
   the issue is ``ready`` again for one last attempt with the strongest
@@ -31,6 +32,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
+from dev_org.core.actual_files import with_actual_files
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL, STOPPED_LABEL
 
 if TYPE_CHECKING:
@@ -50,13 +52,18 @@ TOO_BIG = frozenset({"timeout", "ran-out-of-time", "too-large", "budget-spent"})
 #: The section a rewrite adds to the issue body.
 EARLIER_HEADING = "## Earlier attempts"
 
-#: The engine the one last round runs on (issue #4496).
+#: The sentence that marks a body as being on its one last round (issue #4496).
+LAST_ROUND = "This is the last round: one attempt with the strongest engine, in a fresh session."
+
+#: The engine the one last round runs on; the caller knows which one that is (issue #4496).
 STRONGEST = "strongest"
 
 #: The hidden line a set-aside comment carries, read back to tell when the issue comes back.
 SET_ASIDE_MARK = "<!-- dev-org:set-aside base={base} waits={waits} -->"
 #: The hidden line a return comment carries, which ends the set-aside before it.
 RETURNED_MARK = "<!-- dev-org:set-aside-returned -->"
+#: The earlier-attempts section, up to the next heading; the report inside it is quoted.
+_EARLIER = re.compile(rf"^{EARLIER_HEADING}\n(?:(?!## ).*(?:\n|\Z))*", re.MULTILINE)
 _SET_ASIDE = re.compile(r"<!-- dev-org:set-aside base=(\w*) waits=(\w*) -->")
 
 Action = Literal["close", "split", "rewrite", "set_aside", "return"]
@@ -87,7 +94,9 @@ class StoppedIssue:
     kept_work: str = ""
     #: For each acceptance criterion, the evidence on main that meets it, or "" when none.
     evidence_on_main: tuple[str, ...] = ()
-    #: The issue the stop's cause waits for, such as a lesson issue, or "" when none.
+    #: Whether a split of the issue was already tried, so another one is not proposed.
+    split_tried: bool = False
+    #: The open issue the stop's cause waits for, such as a lesson issue, or "" when none.
     waits_for: str = ""
     #: The set-aside the issue is under, or None when it is not set aside.
     set_aside: SetAside | None = None
@@ -152,12 +161,21 @@ def _split(stopped: StoppedIssue) -> StoppedChoice:
 
 def base_text(body: str) -> str:
     """The issue text without the section a rewrite adds."""
-    return body.split(f"\n{EARLIER_HEADING}\n", 1)[0].rstrip()
+    return _EARLIER.sub("", body).rstrip()
+
+
+def on_last_round(body: str) -> bool:
+    """Whether the issue is on, or has had, the one last round the groomer gives."""
+    return LAST_ROUND in body
 
 
 def base_digest(body: str) -> str:
-    """A short digest of the issue text a person writes, to tell later whether it changed."""
-    return hashlib.sha256(base_text(body).strip().encode("utf-8")).hexdigest()[:16]
+    """A short digest of the issue text a person writes, to tell later whether it changed.
+
+    The ``## Actual files`` section is dev-org's own, so its content never counts as a change.
+    """
+    written = with_actual_files(base_text(body), ()).strip()
+    return hashlib.sha256(written.encode("utf-8")).hexdigest()[:16]
 
 
 def set_aside_of(comments: Sequence[str]) -> tuple[str, str] | None:
@@ -184,7 +202,7 @@ def rewritten_body(stopped: StoppedIssue) -> str:
         "",
         _kept(stopped) + (" Start from it, not from a clean main." if stopped.kept_work else ""),
         "",
-        "This is the last round: one attempt with the strongest engine, in a fresh session.",
+        LAST_ROUND,
     ]
     return f"{base_text(stopped.issue.body)}\n\n" + "\n".join(section) + "\n"
 
@@ -201,6 +219,8 @@ def _rewrite(stopped: StoppedIssue) -> StoppedChoice:
         comment=comment,
         body=rewritten_body(stopped),
         add_labels=(READY_LABEL,),
+        # A pending split would keep the loop from picking the issue for its last round.
+        remove_labels=(STOPPED_LABEL, *({NEEDS_SPLIT_LABEL} & stopped.issue.labels)),
         attempts_allowed=1,
         start_from=stopped.kept_work,
         engine=STRONGEST,
@@ -236,11 +256,6 @@ def _returns(stopped: StoppedIssue, aside: SetAside) -> bool:
     return aside.base != base_digest(stopped.issue.body) or aside.waits_for_closed
 
 
-def _had_last_round(stopped: StoppedIssue) -> bool:
-    """Whether the groomer already gave the issue its one last round."""
-    return f"\n{EARLIER_HEADING}\n" in stopped.issue.body
-
-
 def choose(stopped: StoppedIssue) -> StoppedChoice | None:
     """The groomer's choice for one stopped issue; None leaves a set-aside issue alone."""
     if _all_met(stopped.evidence_on_main):
@@ -248,10 +263,10 @@ def choose(stopped: StoppedIssue) -> StoppedChoice | None:
     aside = stopped.set_aside
     if aside is not None:
         return _comes_back(stopped, aside) if _returns(stopped, aside) else None
-    if stopped.diagnosis in TOO_BIG:
-        return _split(stopped)
-    if _had_last_round(stopped):
+    if on_last_round(stopped.issue.body):
         return _set_aside(stopped)
+    if stopped.diagnosis in TOO_BIG and not stopped.split_tried:
+        return _split(stopped)
     return _rewrite(stopped)
 
 
@@ -296,6 +311,7 @@ def _groom_one(issue: BoardIssue, read: ReadStopped, write: WriteStopped, emit: 
 
 __all__ = [
     "EARLIER_HEADING",
+    "LAST_ROUND",
     "RETURNED_MARK",
     "SET_ASIDE_MARK",
     "STRONGEST",
@@ -306,6 +322,7 @@ __all__ = [
     "base_digest",
     "base_text",
     "choose",
+    "on_last_round",
     "regroom_stopped",
     "rewritten_body",
     "set_aside_of",

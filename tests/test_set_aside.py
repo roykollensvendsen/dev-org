@@ -6,15 +6,31 @@ import inspect
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
-from dev_org.commands import groom_apply
+from tests.test_stopped_note_posted import _Rig
+
+from dev_org import engine_choice
+from dev_org.commands import groom_apply, work
 from dev_org.core import groom_hold, issue_diagnosis
 from dev_org.core.backlog_groom import GroomNeed
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow import hold_failing_split, same_test_hold
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, STOPPED_LABEL
-from dev_org.core.stopped_groom import STRONGEST, choose, regroom_stopped
+from dev_org.core.idle_groom_round import groom_after_empty_look
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL, STOPPED_LABEL
+from dev_org.core.stopped_groom import (
+    EARLIER_HEADING,
+    LAST_ROUND,
+    STRONGEST,
+    base_digest,
+    base_text,
+    choose,
+    regroom_stopped,
+)
 from dev_org.loop_wiring.stopped_step import BoardStopped
+
+if TYPE_CHECKING:
+    import pytest
 
 #: The four paths where the machinery gives up on an issue.
 GIVE_UP_PATHS = (groom_hold, groom_apply, hold_failing_split, same_test_hold, issue_diagnosis)
@@ -48,10 +64,12 @@ def test_every_give_up_path_adds_stopped_and_never_needs_human() -> None:
         source = inspect.getsource(module)
         assert "NEEDS_HUMAN_LABEL" not in source, module.__name__
         assert "HUMAN_LABEL" not in source, module.__name__
+        assert '"needs:human"' not in source, module.__name__
 
 
 BODY = "## Why\n\nA coupling.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n"
 STOP = "**Needs you** The attempts stopped with `engine-stops-early`."
+STOP_NOTE = "**Needs you: stopped.** #2094 failed 3 of 3 attempts, so dev-org starts no more."
 
 
 @dataclass
@@ -156,3 +174,80 @@ def test_a_set_aside_issue_comes_back_when_its_text_changes_or_its_wait_closes()
     # After its return round fails too, it is set aside again rather than kept in rounds.
     waiting.board.stop_again()
     assert waiting.run() == ["set_aside"]
+    # Issue #4400 is closed already, so the new set-aside waits for no issue and the rounds end.
+    assert waiting.events("backlog.set_aside")[1]["waits_for"] == ""
+    assert waiting.run() == []
+
+
+def test_the_loop_runs_the_last_round_once_on_the_strongest_engine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Acceptance 2: the loop's own groom step pins the engine, and one real failed attempt stops it."""
+    board = _StoppedBoard()
+    monkeypatch.setattr(work, "_groom_board", lambda _repo: board)
+    step = work.idle_groom_step("owner/repo")
+
+    def groom() -> None:
+        issue = BoardIssue("2783", "t", frozenset(board.labels), body=board.body)
+        groom_after_empty_look([issue], step, lambda _name, _fields: None, lane_free=True)
+
+    rig = _Rig(tmp_path, monkeypatch)
+    for _ in range(3):
+        rig.crash()
+    assert len(rig.board.notes()) == 1
+
+    groom()
+    choice = engine_choice.choose_engine(
+        labels=board.labels, configured="opencode", attempts=(), claude_today=0, claude_cap=3
+    )
+    assert choice.engine == "claude-code"
+    assert {"ready"} <= board.labels
+    assert STOPPED_LABEL not in board.labels
+
+    read = rig.board.read_issue
+    monkeypatch.setattr(rig.board, "read_issue", lambda number: {**read(number), "body": board.body})
+    rig.crash()  # the fourth failure in all, and the only one the last round allows
+    assert len(rig.board.notes()) == 2
+    assert "failed 1 of 1 attempts" in " ".join(rig.board.notes()[-1].split())
+    assert rig.board.labels() == [STOPPED_LABEL, STOPPED_LABEL]
+
+    board.stop_again()
+    groom()
+    assert board.labels == {STOPPED_LABEL}
+    assert "is set aside" in board.comments[-1]
+
+
+def test_an_issue_whose_split_failed_gets_its_last_round_instead_of_a_new_split() -> None:
+    """A too-big issue is split once; when that split fails, the last round is free to be picked."""
+    groomer = _Groomer(_StoppedBoard(comments=["Every attempt hit `ran-out-of-time`.", STOP_NOTE]))
+    assert groomer.run() == ["split"]
+    assert NEEDS_SPLIT_LABEL in groomer.board.labels
+    groomer.board.labels.add(STOPPED_LABEL)
+    assert groomer.run() == ["rewrite"]
+    assert groomer.board.labels == {"ready"}
+    # The brief quotes the engine's report, never the groomer's own comment on the split.
+    assert "> Every attempt hit `ran-out-of-time`." in groomer.board.body
+
+
+def test_text_around_the_earlier_attempts_section_counts_and_is_kept() -> None:
+    """Acceptance 3: a person's text below the section is a change; dev-org's file list is not."""
+    groomer = _set_aside_groomer()
+    groomer.board.body += "\n## Actual files\n\n- src/a.py\n"
+    assert groomer.run() == []
+    groomer.board.body += "\n## Notes\n\nUse the gateway.\n"
+    assert groomer.run() == ["return"]
+    assert "Use the gateway." in groomer.board.body
+    assert groomer.board.body.count(EARLIER_HEADING) == 1
+    assert LAST_ROUND not in base_text(groomer.board.body)
+
+
+def test_a_person_brings_a_set_aside_issue_back_by_taking_the_label_off() -> None:
+    """Acceptance 3: without ``stopped`` the issue is still ready, and the groomer leaves it be."""
+    groomer = _Groomer(_StoppedBoard())
+    groomer.run()
+    groomer.board.labels.add(STOPPED_LABEL)
+    assert groomer.run() == ["set_aside"]
+    groomer.board.labels.discard(STOPPED_LABEL)
+    assert groomer.run() == []
+    assert groomer.board.labels == {"ready"}
+    assert base_digest(groomer.board.body) == base_digest(BODY)

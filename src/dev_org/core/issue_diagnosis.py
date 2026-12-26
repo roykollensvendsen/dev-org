@@ -234,7 +234,8 @@ def hold_comment(finding: Finding, lesson: str) -> str:
     return (
         f'The dev-org step "{finding.evidence.get("step")}" failed the same way {STREAK} times in a row:\n\n'
         f"> {reason}\n\n"
-        f"The issue gets `{STOPPED_LABEL}` and is not picked again until {waits} is closed.\n"
+        f"The issue gets `{STOPPED_LABEL}`. The groomer gives it one last attempt; if that fails "
+        f"too, the issue is set aside until {waits} is closed.\n"
     )
 
 
