@@ -7,7 +7,8 @@ step is counted by the move into it, so the visits at a step always equal
 the moves into it. A move to the same step or an earlier one is a move back,
 and it carries its reason. The reader follows the trace over its whole
 history, as the demo's ``flow_build.py`` did, and reads only new lines on
-each later call.
+each later call. The demo asked GitHub which pull requests merged; here the
+merges the trace has no record of come from :mod:`dev_org.core.flow.unrecorded`.
 """
 
 from __future__ import annotations
@@ -16,8 +17,11 @@ import json
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from operator import itemgetter
 from typing import TYPE_CHECKING
+
+from dev_org.core.flow import unrecorded
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -41,6 +45,17 @@ PR_MOVES: dict[str, tuple[str, str]] = {
     "merge.armed": (MERGE, ""),
     "merge.waits_for_likeness": (MERGE, ""),
     "pr.merged": (MAIN, ""),
+    # Written only when the issue was closed by another pull request that merged.
+    "merge.superseded_closed": (MAIN, ""),
+}
+
+#: A pull request closed without a merge sends its issue back to the queue, and why.
+PR_CLOSED: dict[str, str] = {
+    "ci.red_partial_released": "checks failed",
+    "merge.released": "unfinished, tried again",
+    "delivery.draft_closed": "draft closed",
+    "merge.dead_draft_closed": "draft closed",
+    unrecorded.GONE: "PR closed",
 }
 
 #: Words in a delivery's end that say why it went back to the queue.
@@ -55,7 +70,18 @@ END_REASONS = (
 PLAIN_BACKS = {CHECKS: "updated, checked again", WORK: "draft continued"}
 
 #: Only lines naming one of these events are parsed; the rest are skipped unread.
-WANTED = frozenset(name.encode() for name in ("loop.picked", "delivery.ended", "issue.closed", *PR_MOVES))
+WANTED = frozenset(
+    name.encode()
+    for name in (
+        "loop.picked",
+        "delivery.ended",
+        "issue.closed",
+        unrecorded.OPENED,
+        unrecorded.QUEUE_LOOK,
+        *PR_MOVES,
+        *PR_CLOSED,
+    )
+)
 #: The key every trace line names its event under.
 KIND_KEY = b'"event_type": "'
 
@@ -155,6 +181,9 @@ class FlowBook:
         if kind in PR_MOVES:
             self._pr_move(kind, at, str(payload.get("pr") or ""))
             return
+        if kind in PR_CLOSED:
+            self._pr_closed(kind, at, str(payload.get("pr") or ""))
+            return
         number = _issue(record, payload)
         if number is not None:
             self._issue_event(kind, number, at, {"title": record.get("title"), **payload})
@@ -188,6 +217,12 @@ class FlowBook:
             step, why = PR_MOVES[kind]
             self.flows[number].go(step, at, why)
 
+    def _pr_closed(self, kind: str, at: str, pr: str) -> None:
+        """Back to the queue, unless a lane already works on the issue again."""
+        flow = self.flows.get(self.issue_of_pr.get(pr, 0))
+        if flow is not None and flow.step in {CHECKS, MERGE}:
+            flow.go(QUEUE, at, PR_CLOSED[kind])
+
     def started(self, now: datetime) -> list[IssueFlow]:
         """The started issues not yet in main, or in main for under an hour, the earliest step first."""
         shown = [f for f in self.flows.values() if _still_followed(f, now)]
@@ -213,6 +248,16 @@ def wanted(line: bytes) -> bool:
     return line[start : line.find(b'"', start)] in WANTED
 
 
+def book_of(dated: list[unrecorded.Dated]) -> FlowBook:
+    """The flows of these records, with the pull request ends the trace never wrote (issue #3376)."""
+    dated.sort(key=itemgetter(0))
+    ends = [(at, {**end, "occurred_at": at.isoformat()}) for at, end in unrecorded.unrecorded_ends(dated)]
+    book = FlowBook()
+    for _at, record in sorted([*dated, *ends], key=itemgetter(0)):
+        book.add(record)
+    return book
+
+
 class FlowReader:
     """Reads the trace from its start once, then only the lines added since the last read."""
 
@@ -220,6 +265,7 @@ class FlowReader:
         """A reader of the trace at ``path`` that has read nothing yet."""
         self.path = path
         self.book = FlowBook()
+        self.dated: list[unrecorded.Dated] = []
         self.offset = 0
 
     def read(self, now: datetime) -> list[IssueFlow]:
@@ -229,21 +275,28 @@ class FlowReader:
         except OSError:
             return self.book.started(now)
         if size < self.offset:  # the trace was replaced: read it again from the start
-            self.book, self.offset = FlowBook(), 0
+            self.book, self.dated, self.offset = FlowBook(), [], 0
+        found = [record for line in self._new_lines(size) if (record := dated_record(line))]
+        if found:
+            self.dated.extend(found)
+            self.book = book_of(self.dated)
+        return self.book.started(now)
+
+    def _new_lines(self, size: int) -> list[bytes]:
         with self.path.open("rb") as handle:
             handle.seek(self.offset)
             lines = handle.read(size - self.offset).split(b"\n")
         self.offset = size - len(lines[-1])  # a line not yet whole is read next time
-        for line in lines[:-1]:
-            self._take(line)
-        return self.book.started(now)
+        return lines[:-1]
 
-    def _take(self, line: bytes) -> None:
-        if not wanted(line):
-            return
-        try:
-            record = json.loads(line)
-        except ValueError:
-            return
-        if isinstance(record, dict):
-            self.book.add(record)
+
+def dated_record(line: bytes) -> unrecorded.Dated | None:
+    """The record on a trace line that may move an issue, with its time; None for any other line."""
+    if not wanted(line):
+        return None
+    try:
+        record = json.loads(line)
+        at = datetime.fromisoformat(str(record["occurred_at"]))
+    except ValueError, KeyError, TypeError:
+        return None
+    return (at if at.tzinfo else at.replace(tzinfo=UTC)), record
