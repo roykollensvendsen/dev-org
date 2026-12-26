@@ -16,6 +16,8 @@ from typing import Any
 import pytest
 
 from dev_org.core import draft_body, ready_on_ci, ready_on_ci_round
+from dev_org.core.delivery import late_checks
+from dev_org.core.delivery.attempt import _a_check_failed
 from dev_org.core.lifecycle import CriterionEvidence, attempt_outcome
 from dev_org.core.merge import MergeService, MergeState
 from dev_org.core.merge.model import PullRequest
@@ -101,6 +103,31 @@ def test_a_workflow_change_is_criteria_unproven_but_never_waits() -> None:
     )
     assert reason == ready_on_ci.CRITERIA_UNPROVEN
     assert ready_on_ci_round.WAITING.get("4700") is None
+
+
+def _reason_for(verification: dict[str, Any]) -> str:
+    """The draft reason when the local checks read as ``verification`` and criterion 1 names no test."""
+    evidence = (CriterionEvidence(n=1, text="x", evidence="Not checked: no test is named."),)
+    outcome = attempt_outcome(evidence=evidence, checks_failed=_a_check_failed(verification))
+    where = ("4701", "h", "GH-4701")
+    return ready_on_ci_round.draft_reason(
+        outcome, criteria={}, failing_tests=[], changed=["src/a.py"], where=where
+    )
+
+
+def test_a_late_skip_read_by_the_delivery_is_criteria_unproven() -> None:
+    """AC1, AC3: the delivery's own reading of a late skip, as PR #4645 had, never counts as failed."""
+    late = {"results": [late_checks.skipped_result("uv run --all-extras dev-org check")]}
+    assert _reason_for(late) == ready_on_ci.CRITERIA_UNPROVEN
+    assert ready_on_ci_round.WAITING.get("4701") is not None
+    ready_on_ci_round.WAITING.drop("4701")
+
+
+def test_a_delivery_whose_check_failed_is_never_criteria_unproven() -> None:
+    """AC1: only a passing or late-skipped check takes the new path; a red local check stays failed."""
+    red = {"results": [{"command": "dev-org check", "passed": False, "tail": ["1 failed"]}]}
+    assert _reason_for(red) != ready_on_ci.CRITERIA_UNPROVEN
+    ready_on_ci_round.WAITING.drop("4701")
 
 
 def _stale(pr: str) -> PullRequest:
