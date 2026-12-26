@@ -13,8 +13,7 @@ import pathlib
 from dev_org import board_wiring, settings
 from dev_org.commands import status
 from dev_org.commands.status import gather, health_gather
-from dev_org.follow import trace
-from dev_org.state import store
+from dev_org.follow import recovery, trace
 
 STATUS = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "commands" / "status"
 
@@ -48,7 +47,7 @@ def test_each_name_comes_from_the_module_that_defines_it() -> None:
     assert vars(status)["read_trace_records"] is trace.read_trace_records
     assert vars(status)["RawTraceTail"] is trace.RawTraceTail
     assert vars(health_gather)["load_trace"] is trace.load_trace
-    assert vars(health_gather)["InMemoryStore"] is store.InMemoryStore
+    assert vars(health_gather)["RecoveryStore"] is recovery.RecoveryStore
     assert vars(gather)["settings"] is settings
     assert vars(health_gather)["board_wiring"] is board_wiring
 
