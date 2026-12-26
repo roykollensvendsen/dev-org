@@ -33,6 +33,7 @@ Design:
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.state.messages import Message, MessageInbox
@@ -73,6 +74,26 @@ class MessageSink(Protocol):
 def _new_id(prefix: str) -> str:
     """A stable, unique id for a message or event."""
     return f"{prefix}-{uuid.uuid4().hex[:12]}"
+
+
+@dataclass(frozen=True)
+class _OutgoingMessage:
+    """The fields of one message, built once for both the inbox and the log.
+
+    ``_admit`` and ``_append`` each take the task and this message, so a new
+    field on a message is added in one place and the two records cannot
+    disagree about it. ``reply_to`` is the answer's question id; the nodes
+    name the session each side runs on (issue #200).
+    """
+
+    message_id: str
+    sender: str
+    recipient: str
+    kind: str
+    text: str
+    reply_to: str | None = None
+    sender_node: str | None = None
+    recipient_node: str | None = None
 
 
 class MessageChannel:
@@ -124,8 +145,7 @@ class MessageChannel:
         cross-engine/cross-node exchange is measurable, not assumed.
         """
         mid = message_id or _new_id("msg")
-        self._admit(
-            task=task,
+        message = _OutgoingMessage(
             message_id=mid,
             sender=from_role,
             recipient=to_role,
@@ -134,16 +154,8 @@ class MessageChannel:
             sender_node=sender_node,
             recipient_node=recipient_node,
         )
-        event = self._append(
-            task=task,
-            kind="question",
-            sender=from_role,
-            recipient=to_role,
-            text=text,
-            message_id=mid,
-            sender_node=sender_node,
-            recipient_node=recipient_node,
-        )
+        self._admit(task=task, message=message)
+        event = self._append(task=task, message=message)
         self._deliver(event=event, recipient=to_role, text=text)
         return event
 
@@ -167,8 +179,7 @@ class MessageChannel:
         on (issue #200), as in ``ask``.
         """
         mid = message_id or _new_id("msg")
-        self._admit(
-            task=task,
+        message = _OutgoingMessage(
             message_id=mid,
             sender=from_role,
             recipient=to_role,
@@ -178,17 +189,8 @@ class MessageChannel:
             sender_node=sender_node,
             recipient_node=recipient_node,
         )
-        event = self._append(
-            task=task,
-            kind="answer",
-            sender=from_role,
-            recipient=to_role,
-            text=text,
-            message_id=mid,
-            reply_to=question_id,
-            sender_node=sender_node,
-            recipient_node=recipient_node,
-        )
+        self._admit(task=task, message=message)
+        event = self._append(task=task, message=message)
         self._deliver(event=event, recipient=to_role, text=text)
         return event
 
@@ -216,8 +218,7 @@ class MessageChannel:
         channel itself only records the request.
         """
         mid = message_id or _new_id("msg")
-        self._admit(
-            task=task,
+        message = _OutgoingMessage(
             message_id=mid,
             sender=from_role,
             recipient=to_role,
@@ -226,16 +227,8 @@ class MessageChannel:
             sender_node=sender_node,
             recipient_node=recipient_node,
         )
-        self._append(
-            task=task,
-            kind="handover",
-            sender=from_role,
-            recipient=to_role,
-            text=text,
-            message_id=mid,
-            sender_node=sender_node,
-            recipient_node=recipient_node,
-        )
+        self._admit(task=task, message=message)
+        self._append(task=task, message=message)
         if self.handover is None:
             return ""
         return self.handover.hand_over(
@@ -259,53 +252,29 @@ class MessageChannel:
         """The delivery states recorded for a message, in order (A23)."""
         return self.inbox.states(message_id)
 
-    def _admit(  # noqa: PLR0913 - one explicit field per message column
-        self,
-        *,
-        task: Task,
-        message_id: str,
-        sender: str,
-        recipient: str,
-        kind: str,
-        text: str,
-        reply_to: str | None = None,
-        sender_node: str | None = None,
-        recipient_node: str | None = None,
-    ) -> None:
+    def _admit(self, *, task: Task, message: _OutgoingMessage) -> None:
         """Admit a message to the inbox (idempotent by id, A23).
 
-        ``sender_node``/``recipient_node`` name the node each session runs on
-        (issue #200); the inbox records them as admission/consumption evidence
-        so a cross-node exchange is measurable, not assumed.
+        The inbox records ``sender_node``/``recipient_node`` (issue #200) as
+        admission/consumption evidence so a cross-node exchange is measurable,
+        not assumed.
         """
         self.inbox.submit(
             Message(
-                message_id=message_id,
-                sender=sender,
-                recipient=recipient,
+                message_id=message.message_id,
+                sender=message.sender,
+                recipient=message.recipient,
                 task_id=task.id,
-                kind=kind,
-                payload=text,
-                thread_id=reply_to or task.id,
-                reply_to=reply_to,
-                sender_node=sender_node,
-                recipient_node=recipient_node,
+                kind=message.kind,
+                payload=message.text,
+                thread_id=message.reply_to or task.id,
+                reply_to=message.reply_to,
+                sender_node=message.sender_node,
+                recipient_node=message.recipient_node,
             )
         )
 
-    def _append(  # noqa: PLR0913 - one explicit field per event column
-        self,
-        *,
-        task: Task,
-        kind: str,
-        sender: str,
-        recipient: str,
-        text: str,
-        message_id: str,
-        reply_to: str | None = None,
-        sender_node: str | None = None,
-        recipient_node: str | None = None,
-    ) -> Event:
+    def _append(self, *, task: Task, message: _OutgoingMessage) -> Event:
         """Append the message as an event on the task's log (A53).
 
         Idempotent by message id: a duplicate delivery of the same message
@@ -313,29 +282,29 @@ class MessageChannel:
         copy (the append-only store refuses the duplicate id anyway; this
         keeps the in-memory store consistent with it, A53).
         """
-        existing = self._event_for_message(task.id, message_id)
+        existing = self._event_for_message(task.id, message.message_id)
         if existing is not None:
             return existing
         payload: dict[str, object] = {
-            "from_role": sender,
-            "to_role": recipient,
-            "text": text,
-            "message_id": message_id,
-            "in_reply_to": reply_to,
+            "from_role": message.sender,
+            "to_role": message.recipient,
+            "text": message.text,
+            "message_id": message.message_id,
+            "in_reply_to": message.reply_to,
         }
-        if sender_node is not None:
-            payload["sender_node"] = sender_node
-        if recipient_node is not None:
-            payload["recipient_node"] = recipient_node
+        if message.sender_node is not None:
+            payload["sender_node"] = message.sender_node
+        if message.recipient_node is not None:
+            payload["recipient_node"] = message.recipient_node
         event = Event(
-            id=f"ev-{message_id}",
-            event_type=f"task.{kind}",
+            id=f"ev-{message.message_id}",
+            event_type=f"task.{message.kind}",
             organization_id=task.organization_id,
             project_id=task.project_id,
             task_id=task.id,
-            causation_id=reply_to,
-            source=f"channel:{sender}",
-            idempotency_key=f"message:{message_id}",
+            causation_id=message.reply_to,
+            source=f"channel:{message.sender}",
+            idempotency_key=f"message:{message.message_id}",
             payload=payload,
         )
         # A handover through the channel is a request on the timeline (A53).
