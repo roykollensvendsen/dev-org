@@ -1,4 +1,13 @@
-"""The ``spec-check`` command: show which epics and issues a changed requirement reaches (issue #4440).
+"""The ``spec-check`` command: name a specification's holes, or a requirement's reach.
+
+This command serves two look-ups (issues #4440, #4580).
+
+``dev-org spec-check --spec FILE`` reads a project's specification, in the form
+the start-project skill writes, and names its holes: a number defined twice, a
+requirement without an example, and an open decision without a default. It
+prints one line per hole and exits 1, exits 0 when the structure holds, and a
+file that cannot be read gives an error that names the file. ``--json`` prints
+the same holes as one document.
 
 ``dev-org spec-check --touches <requirement>...`` reads dev-org's own backlog
 backup and the follow trace, and names, for each given requirement id, the
@@ -12,11 +21,12 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli_errors, service
 from dev_org.backlog import lookup
-from dev_org.core import spec_touches
+from dev_org.core import spec_structure, spec_touches
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -24,7 +34,10 @@ if TYPE_CHECKING:
 
 
 def spec_check(args: argparse.Namespace) -> int:
-    """Print which epics and issues the given requirements reach, writing nothing."""
+    """Check a specification's structure, or print what the given requirements reach."""
+    spec_path = getattr(args, "spec", None)
+    if spec_path:
+        return _structure(spec_path, as_json=getattr(args, "json", False))
     requirements = [requirement for requirement in (getattr(args, "touches", None) or []) if requirement]
     if not requirements:
         raise cli_errors.usage(
@@ -44,6 +57,28 @@ def spec_check(args: argparse.Namespace) -> int:
             sys.stdout.write(line + "\n")
     sys.stdout.flush()
     return int(cli_errors.Exit.OK)
+
+
+def _structure(spec_path: str, *, as_json: bool) -> int:
+    """Print the structure's holes, exiting 1 when there is one and 0 when none."""
+    path = Path(spec_path)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as error:
+        reason = error.strerror or str(error)
+        raise cli_errors.failed(
+            f"cannot read the specification: {path}",
+            why=reason,
+            next_step="check the file exists and is readable",
+        ) from None
+    holes = spec_structure.find(text)
+    if as_json:
+        sys.stdout.write(json.dumps(spec_structure.document(holes), ensure_ascii=False) + "\n")
+    else:
+        for line in spec_structure.lines(holes):
+            sys.stdout.write(line + "\n")
+    sys.stdout.flush()
+    return int(cli_errors.Exit.FAILED) if holes.count else int(cli_errors.Exit.OK)
 
 
 __all__ = ["spec_check"]
