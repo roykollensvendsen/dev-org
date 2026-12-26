@@ -232,7 +232,8 @@ def hold_comment(finding: Finding, lesson: str) -> str:
     reason = str(finding.evidence.get("reason") or "")
     waits = f"lesson issue #{lesson}" if lesson else "a lesson issue for the step"
     return (
-        f'The dev-org step "{finding.evidence.get("step")}" failed the same way {STREAK} times in a row:\n\n'
+        f'The dev-org step "{finding.evidence.get("step")}" failed the same way {STREAK} times in a row '
+        f"(`{STEP_FAILS}`):\n\n"
         f"> {reason}\n\n"
         f"The issue gets `{STOPPED_LABEL}`. The groomer gives it one last attempt; if that fails "
         f"too, the issue is set aside until {waits} is closed.\n"
