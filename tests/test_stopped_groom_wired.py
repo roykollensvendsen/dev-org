@@ -7,13 +7,17 @@ GitHub board stood in, so a stopped issue is groomed in the real flow.
 
 from __future__ import annotations
 
+import subprocess
 from typing import TYPE_CHECKING, Any
 
 from dev_org.commands import work
+from dev_org.core import attempt_count
 from dev_org.core.board import BoardIssue
 from dev_org.core.idle_groom_round import groom_after_empty_look
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     import pytest
 
 #: No criterion names a test, so the groomer reads no git and cannot close it.
@@ -53,9 +57,11 @@ class _Board:
 
 
 def test_the_loops_groom_step_rewrites_a_stopped_issue_from_its_kept_branch(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """The step ``dev-org work`` builds reads the stop's note and restarts the issue from its branch."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)  # its own attempt ledger
+    monkeypatch.chdir(tmp_path)
     board = _Board()
     monkeypatch.setattr(work, "_groom_board", lambda _repo: board)
     step = work.idle_groom_step("owner/repo")
@@ -70,3 +76,5 @@ def test_the_loops_groom_step_rewrites_a_stopped_issue_from_its_kept_branch(
     assert ("remove", "stopped") in board.written
     assert ("add", "ready") in board.written
     assert ("add", "needs:human") not in board.written
+    # One last attempt: the ledger stands one failure short of the next stop (issue #4496).
+    assert attempt_count.attempt_number(tmp_path / ".git" / "dev-org-retry", "GH-2094") == 3
