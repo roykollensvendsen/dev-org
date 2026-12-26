@@ -65,7 +65,6 @@ from dev_org.hub_store import open_hub_store
 from dev_org.identity import PrincipalContext
 from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
 from dev_org.loop_control import start_loop, stop_loop
-from dev_org.loop_wiring import merge_pass as _merge_pass
 from dev_org.profile import (
     ProfileError,
     hub_credentialed,
@@ -136,10 +135,6 @@ _RUN_SEAMS = (
     make_policy,
     record_session_start,
 )
-
-#: The merge pass the loop's one look (``dev-org start --once``, issue #2303)
-#: reads off this module, which the start command hands in as its seams.
-_LOOK_SEAMS = (_merge_pass,)
 
 
 class EntryRecords(DelayRecords, MessageEvents, Protocol):

@@ -7,13 +7,12 @@ import itertools
 import threading
 from typing import TYPE_CHECKING, Any
 
-from dev_org import board_wiring, service
+from dev_org import board_wiring, loop_events, service
 from dev_org.commands import work
 from dev_org.core import loop_handover, ready_on_ci_round
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.limits import parse_limits
 from dev_org.core.merge_timer import MERGE_EVERY_S, MergeTimer
-from dev_org.loop_wiring import merge_pass
 
 if TYPE_CHECKING:
     import pytest
@@ -135,7 +134,7 @@ def test_dev_org_work_loop_merges_on_the_timer_while_the_loop_is_busy(
     monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
     monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda _repo: [])
     monkeypatch.setattr(
-        merge_pass, "loop_event_sink", lambda: lambda kind, payload: events.append((kind, payload))
+        loop_events, "loop_event_sink", lambda: lambda kind, payload: events.append((kind, payload))
     )
     monkeypatch.setattr(service, "BoardLoop", loop_from_the_command)
     monkeypatch.setattr(ready_on_ci_round, "with_ready_on_ci", merge_step)

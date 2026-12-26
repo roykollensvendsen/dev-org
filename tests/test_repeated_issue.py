@@ -14,7 +14,7 @@ from dev_org.core.board import BoardIssue
 from dev_org.core.log import LOG_DIR_ENV
 from dev_org.core.quality import measure as quality
 from dev_org.core.repeated_issue import Repeat, close_repeats, repeats, same_title
-from dev_org.loop_wiring.merge_pass import loop_event_sink
+from dev_org.loop_events import loop_event_sink
 from dev_org.service import read_trace_records
 from dev_org.sinks.records import log_record_for
 

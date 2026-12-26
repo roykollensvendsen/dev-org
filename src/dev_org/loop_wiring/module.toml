@@ -73,6 +73,7 @@ uses = [
     "dev_org.hub_repo",
     "dev_org.hub_store",
     "dev_org.loop_control",
+    "dev_org.loop_events",
     "dev_org.reconcilers",
     "dev_org.settings",
     "dev_org.sinks",

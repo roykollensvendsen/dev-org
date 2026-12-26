@@ -8,12 +8,11 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import settings
+from dev_org import loop_events, settings
 from dev_org.commands import work
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.task_diff import DIFF_FAILED, DIFFED, DiffRecorder, TaskDifference, task_diff
-from dev_org.loop_wiring import merge_pass
 from dev_org.sinks import records
 from dev_org.state.models import BacklogTask
 from dev_org.state.store import InMemoryStore
@@ -95,7 +94,7 @@ def test_each_board_look_records_the_two_counts_in_the_trace(
     """The loop's own keeping step and event sink, as the work command wires them."""
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(records, "log_store_writer", lambda: lambda _record: None)
-    sink = merge_pass.loop_event_sink(durable=lambda _record: None)
+    sink = loop_events.loop_event_sink(durable=lambda _record: None)
     store = _store(_task(title="Show the sum"))
     loop = BoardLoop(
         fetch=lambda: [ISSUE],

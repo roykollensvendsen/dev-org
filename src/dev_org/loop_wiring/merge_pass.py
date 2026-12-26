@@ -1,8 +1,8 @@
 """The loop's merge pass, blockage check, split proposals and start-up clean-up (issue #2095).
 
-This glue builds the callables the board loop is handed: its event sink, its
-own merge pass with the snapshots it reads, the merge decisions' sink, the
-blockage check, the split-proposal step, and the start-up reconcile hook. It
+This glue builds the callables the board loop is handed: its own merge pass
+with the snapshots it reads, the merge decisions' sink, the blockage check,
+the split-proposal step, and the start-up reconcile hook. It
 came here from the service (slice S11, docs/design/module-map.md). It never
 imports the service: the durable store, the board read, the gateway service
 and the running-delivery check are handed in by the caller. Its names are
@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import loop_control as _loop_control
-from dev_org import settings, workspace_wiring
+from dev_org import loop_events, settings, workspace_wiring
 from dev_org.backlog.fill import StoredIssue
 from dev_org.backlog.fill import fill as fill_backlog
 from dev_org.core import ci_hold, merge_pass_clock, processes, spec_label, stale_review, workspace
@@ -54,53 +54,6 @@ if TYPE_CHECKING:
     from dev_org.core.merge import MergeGateway
     from dev_org.reconcilers import LockRecords
     from dev_org.state.store import BacklogStore
-
-
-def loop_event_sink(
-    durable: Callable[[dict[str, object]], None] | None = None,
-) -> Callable[[str, dict[str, object]], None]:
-    """An audit sink for BoardLoop events: append each to the durable log.
-
-    Loop choices and results are events (A28); appending them to the durable
-    store (the authoritative sink) and the same ``follow.jsonl`` trace that
-    ``dev-org follow`` reads keeps the loop's work observable with the
-    deliveries (t-GH-619). ``durable`` is an optional already-built durable
-    appender; when omitted the sink builds its own best-effort one. The sink is
-    best-effort: a trace or durable write failure never fails the loop.
-    """
-    trace = settings.CONFIG_DIR / "follow.jsonl"
-    durable = _sinks.durable_event_sink() if durable is None else durable
-    log = _sinks.log_store_writer()
-
-    def sink(event_type: str, payload: dict[str, object]) -> None:
-        # The same task id the delivery runner builds (t-GH-<number>), so the
-        # loop's events merge with the engine's into one work-view row instead
-        # of a duplicate (#94 vs t-GH-94).
-        number = str(payload.get("external_id") or "")
-        task_id = f"t-GH-{number}" if number else ""
-        record: dict[str, object] = {
-            "event_type": event_type,
-            "task_id": task_id,
-            "title": str(payload.get("title") or ""),
-            "source": "dev-org-loop",
-            "occurred_at": datetime.now(UTC).isoformat(),
-            "payload": payload,
-        }
-        try:
-            with trace.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps(record) + "\n")
-        except OSError:
-            return
-        # The same event reaches the log store `dev-org log` reads, so the log
-        # page shows the loop's live work (t-GH-726); best-effort.
-        log(record)
-        if durable is not None:
-            try:
-                durable(record)
-            except Exception:  # noqa: BLE001 - a durable-log write never fails the loop
-                return
-
-    return sink
 
 
 def loop_merge_pass(
@@ -470,7 +423,7 @@ def reconcile_hook(repo: str, store: LockRecords | None) -> Callable[[bool], lis
     reconcilers = compose_reconcilers(repo, store)
 
     def reconcile(dry_run: bool) -> list[object]:  # noqa: FBT001 - matched to the loop's Callable[[bool], ...] type
-        operation = ReconcileOperation(reconcilers=reconcilers, on_event=loop_event_sink())
+        operation = ReconcileOperation(reconcilers=reconcilers, on_event=loop_events.loop_event_sink())
         leftovers = operation.run(dry_run=dry_run)
         for leftover in leftovers:
             print(  # noqa: T201
