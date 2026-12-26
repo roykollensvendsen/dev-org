@@ -24,6 +24,7 @@ from dev_org.commands import follow as _follow
 from dev_org.commands import places as _places
 from dev_org.commands import status as _status
 from dev_org.follow import needs
+from dev_org.runtime import file_slots
 from dev_org.settings import load_limits
 from dev_org.state import forms
 from dev_org.tui import app, model, node_lanes, real_world
@@ -77,6 +78,7 @@ def read_health() -> dict[str, object]:
     machine = {
         "name": platform.node() or "this machine",
         "tmp_gb": _free_gb(Path(tempfile.gettempdir())),
+        "tmp_slots_pct": file_slots.used_percent(),  # issue #4644
         "disk_gb": _free_gb(forms.state_dir()),
         "mem_gb": free_memory_gb(),
     }

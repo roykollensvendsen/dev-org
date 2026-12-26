@@ -1,9 +1,9 @@
 [top  dev-org › machines]
 ●0  ?0  ✗2  ✓0 today  loop paused
 
-machine             free /tmp           free disk           free mem
-> remote›srv-1      0.6G                6.0G                1.4G
-● remote›srv-2      8.0G                40.0G               12.0G
+machine         free /tmp       free disk       free mem        tmp slots
+> remote›srv-1  0.6G            6.0G            1.4G            unknown
+● remote›srv-2  8.0G            40.0G           12.0G           unknown
 
 filter: none   0 clears
 = dev-org places (the same on its own)

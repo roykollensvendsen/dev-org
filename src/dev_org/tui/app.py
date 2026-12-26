@@ -21,6 +21,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 
 from dev_org import cli_view
+from dev_org.runtime import file_slots
 from dev_org.tui import health as health_view
 from dev_org.tui import model
 from dev_org.tui.model import (
@@ -457,10 +458,19 @@ def _session(top: Top, pen: Pen) -> list[str]:
     return lines
 
 
+def _slots_cell(percent: float | None, pen: Pen) -> tuple[str, int]:
+    """The share of /tmp's file slots in use, red above the warning line (issue #4644)."""
+    if percent is None:
+        return ("unknown", 2)
+    text = f"{percent:.0f}% used"
+    return (pen.paint(text, "red") if file_slots.is_warning(percent) else text, 2)
+
+
 def _machines_screen(top: Top, pen: Pen) -> list[str]:
     """Every machine's free room: /tmp, disk and memory, the short ones first."""
     machines = model.machines(top)
-    lines = [_columns([("machine", 2), ("free /tmp", 2), ("free disk", 2), ("free mem", 2)], pen)]
+    heads = [("machine", 2), ("free /tmp", 2), ("free disk", 2), ("free mem", 2), ("tmp slots", 2)]
+    lines = [_columns(heads, pen)]
     if not machines:
         return [*lines, "  no machines reported by the health document"]
     for index, machine in enumerate(machines):
@@ -476,6 +486,7 @@ def _machines_screen(top: Top, pen: Pen) -> list[str]:
             }[label]
             text = f"{value:.1f}G"
             cells.append((pen.paint(text, "red") if value < low else text, 2))
+        cells.append(_slots_cell(machine.tmp_slots_pct, pen))
         row = _columns(cells, pen)
         if index == top.machines_row:
             lines.append(pen.lit(row) if pen.colour else ">" + row[1:])

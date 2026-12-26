@@ -20,6 +20,8 @@ and `attempts/run.py` put it to use.
   that fit on this machine.
 - `disk_guard.py`: names the work, temporary or database folder whose disk is too full,
   so that the loop starts nothing.
+- `file_slots.py`: reads the share of `/tmp`'s file slots in use, and warns
+  above 80 %, since a folder can run out of slots with bytes still free.
 - `machine_load.py`: reads free memory and the one-minute load, so that a
   lane waits while the machine is full.
 - `podman.py`: `limit_args`, the limits every container gets, and

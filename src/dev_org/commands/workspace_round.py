@@ -32,6 +32,7 @@ from dev_org.core.delivery_door import (
     sweep_old_pytest_runs,
 )
 from dev_org.git_run import run_git
+from dev_org.runtime import file_slots
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -152,6 +153,7 @@ def sweeping[R](
         except (OSError, subprocess.SubprocessError, ValueError) as error:
             emit("work.sweep_failed", {"error": str(error)})
         sweep_shared_tmp(emit)
+        emit(file_slots.TMP_SLOTS_EVENT, file_slots.slots_payload())  # issue #4644
         return result
 
     return run
