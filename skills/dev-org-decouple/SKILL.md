@@ -15,6 +15,14 @@ Run `dev-org quality --edges 20`. It ranks each import by the points the cost
 drops when that import alone goes, and lists the names that cross it. Write the
 cost before into the pull request.
 
+Read the coupling grade too, before and after, not the propagation cost alone.
+On 26.12 the cost kept falling while the grade fell from C to D: issue #4775
+moved a module out of the service, and the new file had no layer.
+
+A moved or new module gets its layer in the same pull request: add its line
+to the layer map in `src/dev_org/core/quality/profile.py`. Left out, it falls
+to the bottom layer and every import it takes counts as upward.
+
 ## 2. Pick the cut by what the importer takes
 
 Read what the importer uses from the imported module, then pick one cut:
@@ -42,7 +50,8 @@ harder to follow.
 
 ## 4. One edge per pull request
 
-Cut one import per pull request. Put the cost before and after in its text.
+Cut one import per pull request. Put the propagation cost and the coupling
+grade, before and after, in its text.
 
 ## 5. Out of time: move, then repoint
 
