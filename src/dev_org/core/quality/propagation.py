@@ -44,3 +44,24 @@ def cost(reaches: Iterable[int], total: int) -> float | None:
 def capped(letter: str, breaks: int) -> str:
     """The coupling letter, no better than D while any upward import or import cycle is left."""
     return max(letter, "D") if breaks else letter
+
+
+def removal_gains(
+    adjacency: Mapping[str, Iterable[str]], modules: Iterable[str]
+) -> dict[tuple[str, str], float]:
+    """Each import edge's drop in propagation cost, in points, when it alone is removed (issue #4205).
+
+    Each removal is a trial on the graph library: a new graph without that one
+    arrow, measured and compared with the first.
+    """
+    names = sorted(set(modules) | set(adjacency) | {b for bs in adjacency.values() for b in bs})
+    graph = Digraph.of({n: [b for b in adjacency.get(n, ()) if b != n] for n in names})
+    if not names:
+        return {}
+    base = sum(graph.reach_counts().values())
+    lost = {
+        (a, b): base - sum(graph.without_edge(a, b).reach_counts().values())
+        for a in names
+        for b in graph.arrows[a]
+    }
+    return {edge: round(100 * n / (len(names) ** 2), 2) for edge, n in lost.items()}

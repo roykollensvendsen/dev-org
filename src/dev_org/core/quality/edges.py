@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.core.quality.measure import import_edges, module_of, target_module
 from dev_org.core.quality.profile import CLEAN, Profile
+from dev_org.core.quality.propagation import removal_gains
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -46,12 +47,7 @@ class Edge:
 
 def gains(adjacency: Mapping[str, Iterable[str]], modules: Iterable[str]) -> dict[tuple[str, str], float]:
     """Each edge's drop in propagation cost, in points, when it alone is removed."""
-    graph = _Bits.of(adjacency, modules)
-    total = len(graph.names)
-    if not total:
-        return {}
-    lost = graph.lost_reach()
-    return {edge: round(100 * n / (total * total), 2) for edge, n in lost.items()}
+    return removal_gains(adjacency, modules)
 
 
 def crossing(
@@ -131,88 +127,3 @@ def kept(doc: Mapping[str, Any]) -> tuple[list[Edge], dict[str, str]]:
         for r in held.get("edges", [])
     ]
     return edges, dict(held.get("files", {}))
-
-
-@dataclass
-class _Bits:
-    """The import graph as bit sets, one bit per module, for fast reach sums."""
-
-    names: list[str]
-    succ: list[list[int]]
-
-    @classmethod
-    def of(cls, adjacency: Mapping[str, Iterable[str]], modules: Iterable[str]) -> _Bits:
-        names = sorted(set(modules) | set(adjacency) | {b for bs in adjacency.values() for b in bs})
-        index = {n: i for i, n in enumerate(names)}
-        succ = [sorted({index[b] for b in adjacency.get(n, ()) if b != n}) for n in names]
-        return cls(names, succ)
-
-    def reach(self, skip: tuple[int, int] | None = None) -> list[int]:
-        """Each module's set of modules it depends on, as bits, with the edge ``skip`` left out."""
-        out = []
-        for start in range(len(self.names)):
-            seen, stack = 0, [start]
-            while stack:
-                a = stack.pop()
-                for b in self.succ[a]:
-                    if (a, b) != skip and not seen >> b & 1:
-                        seen |= 1 << b
-                        stack.append(b)
-            out.append(seen & ~(1 << start))
-        return out
-
-    def lost_reach(self) -> dict[tuple[str, str], int]:
-        """Per edge, how many (module, dependency) pairs vanish when it alone is removed."""
-        base = self.reach()
-        order = _dependencies_first(self.succ)
-        lost: dict[tuple[str, str], int] = {}
-        for a, targets in enumerate(self.succ):
-            for b in targets:
-                n = self._lost_in_dag(base, order, (a, b)) if order else self._lost_by_search(base, (a, b))
-                lost[(self.names[a], self.names[b])] = n
-        return lost
-
-    def _lost_by_search(self, base: list[int], edge: tuple[int, int]) -> int:
-        after = self.reach(skip=edge)
-        return sum(before.bit_count() - now.bit_count() for before, now in zip(base, after, strict=True))
-
-    def _lost_in_dag(self, base: list[int], order: list[int], edge: tuple[int, int]) -> int:
-        """Only ``a`` and the modules that reach it can lose reach; redo them, dependencies first."""
-        a = edge[0]
-        now: dict[int, int] = {}
-        for m in order:
-            if m != a and not base[m] >> a & 1:
-                continue
-            now[m] = self._joined(m, base, now, edge)
-            if m == a and now[m] == base[a]:
-                return 0
-        return sum(base[m].bit_count() - bits.bit_count() for m, bits in now.items())
-
-    def _joined(self, m: int, base: list[int], now: dict[int, int], edge: tuple[int, int]) -> int:
-        bits = 0
-        for c in self.succ[m]:
-            if (m, c) != edge:
-                bits |= 1 << c | now.get(c, base[c])
-        return bits
-
-
-def _dependencies_first(succ: list[list[int]]) -> list[int]:
-    """The modules with each after all it imports; empty when the imports have a cycle."""
-    waiting = [len(targets) for targets in succ]
-    users = _users(succ)
-    order = [m for m, n in enumerate(waiting) if n == 0]
-    for m in order:
-        for user in users[m]:
-            waiting[user] -= 1
-            if waiting[user] == 0:
-                order.append(user)
-    return order if len(order) == len(succ) else []
-
-
-def _users(succ: list[list[int]]) -> list[list[int]]:
-    """For each module, the modules that import it."""
-    users: list[list[int]] = [[] for _ in succ]
-    for a, targets in enumerate(succ):
-        for b in targets:
-            users[b].append(a)
-    return users
