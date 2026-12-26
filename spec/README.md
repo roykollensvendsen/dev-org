@@ -110,7 +110,8 @@ owner settled.
 <!-- not run: a settled decision quoted from spec/delivery.md -->
 ```markdown
 > **Settled decision OD-DEL-5.** The limit on attempts.
-> Settled by the owner on 4 December 2026: the default.
+> Settled by the owner on 4 December 2026: the default. The limit stands, but
+> since 25 December 2026 OD-BOARD-14 decides what follows it, not the operator.
 > Default: three failed attempts on an issue, each with at most 30 minutes of
 > engine time; then the operator is asked. Alternative: no limit, as today; or
 > the old specification's three attempts within 60 minutes of model time.
@@ -174,13 +175,13 @@ by hand.
 | [black-box.md](black-box.md) | 0 | 7 | 0 | 2 | 1 | 1 |
 | [delivery.md](delivery.md) | 5 | 62 | 0 | 20 | 11 | 2 |
 | [generations.md](generations.md) | 0 | 55 | 0 | 19 | 9 | 5 |
-| [surfaces/board-and-issues.md](surfaces/board-and-issues.md) | 4 | 49 | 0 | 16 | 8 | 5 |
+| [surfaces/board-and-issues.md](surfaces/board-and-issues.md) | 4 | 49 | 0 | 16 | 8 | 6 |
 | [surfaces/command-line.md](surfaces/command-line.md) | 14 | 36 | 2 | 30 | 6 | 1 |
 | [surfaces/commits-and-pull-requests.md](surfaces/commits-and-pull-requests.md) | 1 | 33 | 0 | 20 | 6 | 3 |
 | [surfaces/log.md](surfaces/log.md) | 20 | 14 | 3 | 16 | 3 | 1 |
 | [surfaces/tmux.md](surfaces/tmux.md) | 1 | 31 | 0 | 22 | 6 | 1 |
 | [surfaces/voice.md](surfaces/voice.md) | 0 | 36 | 0 | 27 | 3 | 5 |
-| **All pages** | **45** | **323** | **5** | **172** | **53** | **24** |
+| **All pages** | **45** | **323** | **5** | **172** | **53** | **25** |
 <!-- counts:end -->
 
 ## The principles every page follows
@@ -296,6 +297,7 @@ the owner settled it so, the table says when.
 | 13 December | Agents and scripts can do what a person does in the terminal view, through commands and an MCP server. | P14, P15. |
 | 14 December | The terminal view works as the demo showed: keys go back where the owner expects. | P16. |
 | 14 December | The owner sees the bottlenecks: why the loop picks nothing more, and how long a lane has stood free. | P12. |
+| 25 December | Work that gave up is tried once more with the strongest engine, and then set aside for a daily report, without asking. | DEL-R14, OD-BOARD-14. |
 
 A wish that is not in the frozen version waits for the next one.
 
