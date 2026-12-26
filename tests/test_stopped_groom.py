@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from dev_org.core.board import BoardIssue, eligible
 from dev_org.core.idle_groom_round import groom_after_empty_look
-from dev_org.core.stopped_groom import EARLIER_HEADING, StoppedChoice, StoppedIssue, choose, stopped_issues
+from dev_org.core.stopped_groom import (
+    EARLIER_HEADING,
+    StoppedChoice,
+    StoppedIssue,
+    choose,
+    rewritten_body,
+    stopped_issues,
+)
 
 BODY = "## Why\n\nA coupling.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n- [ ] 2. Two.\n"
 
@@ -40,7 +47,7 @@ def test_a_stopped_issue_with_unmet_criteria_is_rewritten_and_starts_from_kept_w
     )
     choice = choose(stopped)
     assert choice.action == "rewrite"
-    assert choice.attempts_allowed == 3
+    assert choice.attempts_allowed == 1
     assert choice.start_from == "devorg/2094-cut-a-coupling"
     assert choice.add_labels == ("ready",)
     assert choice.body.startswith(BODY.rstrip())
@@ -48,8 +55,8 @@ def test_a_stopped_issue_with_unmet_criteria_is_rewritten_and_starts_from_kept_w
     assert "> Criterion 1 is done; criterion 2 needs the gateway." in choice.body
     assert "`engine-stops-early`" in choice.body
     # A second rewrite replaces the section rather than stacking another.
-    again = choose(StoppedIssue(issue=BoardIssue("GH-2094", "t", body=choice.body), diagnosis="x"))
-    assert again.body.count(EARLIER_HEADING) == 1
+    again = rewritten_body(StoppedIssue(issue=BoardIssue("GH-2094", "t", body=choice.body), diagnosis="x"))
+    assert again.count(EARLIER_HEADING) == 1
 
 
 def test_a_stopped_issue_that_ran_out_of_time_is_split() -> None:
