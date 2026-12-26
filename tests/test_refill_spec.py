@@ -76,7 +76,8 @@ def test_the_refill_brief_lists_the_uncovered_requirements(
     """Criterion 1: every requirement with its sentence, and a mark on the one no epic names."""
     _write_spec(tmp_path)
     brief = _brief_of_the_loop(tmp_path, monkeypatch)
-    listed = [line for line in brief.split("Open epics:")[0].splitlines() if line.startswith("- R")]
+    section = brief.split("Open epics:")[0].split("The open epics name")[0]
+    listed = [line for line in section.splitlines() if line.startswith("- R")]
     assert listed == [
         "- R1: Anyone can take a tool that hangs in the shed.",
         "- R2 (uncovered): The keeper sees what is late.",
