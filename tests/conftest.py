@@ -28,6 +28,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import _github_guard
 import _log_guard
 import _pg
 import _tmux_guard
@@ -127,6 +128,7 @@ _SESSION_TMP: list[Path | None] = [None]
 def pytest_runtest_setup(item: pytest.Item) -> None:
     """Name the running test, so a write to the operator's folders is attributed to it."""
     live_state_writes.set_current_test(item.nodeid)
+    _github_guard.set_current_test(item.nodeid)
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
@@ -329,6 +331,20 @@ def _refuse_operator_writes(event: str, args: tuple[object, ...]) -> None:
 sys.addaudithook(_refuse_operator_writes)
 _tmux_guard.isolate()
 sys.addaudithook(_tmux_guard.refuse_live_tmux)
+sys.addaudithook(_github_guard.refuse_real_github)
+
+
+@pytest.fixture(autouse=True)
+def the_operators_github_is_left_alone(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Fail a test that started a real ``gh`` or a git push to GitHub (issue #4809).
+
+    The audit hook refuses the start; this check fails the test even when the
+    code under test caught the refusal.
+    """
+    yield
+    refused = _github_guard.take_refusals(request.node.nodeid)
+    if refused:
+        pytest.fail(f"{request.node.nodeid} tried to reach the real GitHub: {'; '.join(refused)}")
 
 
 @pytest.fixture(autouse=True)
