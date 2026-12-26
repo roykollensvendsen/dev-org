@@ -13,7 +13,6 @@ uses = [
     "dev_org.core.model_failures",
     "dev_org.core.ready_pr_guard",
     "dev_org.core.released_split",
-    "dev_org.core.set_aside",
     "dev_org.core.slice_parser",
     "dev_org.core.verdicts",
     "dev_org.core.waiting_blockers",
