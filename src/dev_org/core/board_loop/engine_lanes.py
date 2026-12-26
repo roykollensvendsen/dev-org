@@ -13,7 +13,10 @@ the caller close an engine for now, for example at a daily dollar cap, and
 ``on_assign`` tells the caller which engine a started issue got.
 ``suits`` lets the caller refuse an engine for an issue that is not pinned,
 for example one too important or too large for it (issue #4472); the
-refused issue waits for a lane of another engine.
+refused issue waits for a lane of another engine. A pinned issue never asks
+``suits``. ``hold`` names why an issue may start on no lane at all, for
+example a label nobody can follow, and ``engine_of`` says which engine a lane
+runs when lanes of one engine have several names (issue #4473).
 
 The gate's answer depends on the engine and the moment, never on the issue,
 and it can be slow to reach. :meth:`EngineLanes.for_look` gives one look a
@@ -45,6 +48,14 @@ def _suits_any(_issue: BoardIssue, _engine: str) -> bool:
     return True
 
 
+def _no_hold(_issue: BoardIssue) -> str | None:
+    return None
+
+
+def _own_name(lane: str) -> str:
+    return lane
+
+
 @dataclass(frozen=True)
 class EngineLanes:
     """The lane count per engine name, and the caller's choice of engine per issue."""
@@ -54,6 +65,8 @@ class EngineLanes:
     may_start: Callable[[str], bool] = _always
     on_assign: Callable[[BoardIssue, str], None] | None = None
     suits: Callable[[BoardIssue, str], bool] = _suits_any
+    hold: Callable[[BoardIssue], str | None] = _no_hold
+    engine_of: Callable[[str], str] = _own_name
 
     def total(self) -> int:
         """Every engine's lanes together: the most deliveries that run at once."""
@@ -64,15 +77,31 @@ class EngineLanes:
 
         ``running`` names the engine of every delivery in flight. An engine
         the settings give no count has no lane, so its issue waits. An issue
-        that is not pinned takes only an engine ``suits`` allows.
+        that is not pinned takes only an engine ``suits`` allows, and an issue
+        ``hold`` names a reason for takes none.
         """
+        if self.hold(issue) is not None:
+            return None
         busy = list(running)
-        pinned = self.engine_for(issue)
-        engines = [e for e in self.counts if self.suits(issue, e)] if pinned is None else [pinned]
-        for engine in engines:
-            if busy.count(engine) < self.counts.get(engine, 0) and self.may_start(engine):
-                return engine
+        for lane in self._lanes_allowed(issue):
+            if busy.count(lane) < self.counts[lane] and self.may_start(lane):
+                return lane
         return None
+
+    def _lanes_allowed(self, issue: BoardIssue) -> list[str]:
+        """The lanes ``issue`` may take: its own engine's when it is pinned, else those that suit it."""
+        pinned = self.engine_for(issue)
+        if pinned is None:
+            return [lane for lane in self.counts if self.suits(issue, lane)]
+        return [lane for lane in self.counts if self.engine_of(lane) == pinned]
+
+    def wait_reason(self, issue: BoardIssue, running: Iterable[str]) -> str | None:
+        """Why ``issue`` starts on no lane now, for the trace; None when one is free for it."""
+        held = self.hold(issue)
+        if held is not None or self.has_lane(issue, running):
+            return held
+        pinned = self.engine_for(issue)
+        return "it waits for a free engine lane" if pinned is None else f"it waits for a free {pinned} lane"
 
     def for_look(self) -> EngineLanes:
         """A copy for one look that asks each engine's gate at most once (issue #4053).
