@@ -15,6 +15,7 @@ import textwrap
 from pathlib import Path
 
 import _live_folders_guard as guard
+from _nested_run import plain_env
 
 TESTS_DIR = Path(__file__).resolve().parent
 
@@ -51,7 +52,7 @@ LEAKING_TESTS = textwrap.dedent(
 def _isolated_env(home: Path) -> dict[str, str]:
     """The environment of a run whose real dev-org folders lie in ``home``."""
     moved = ("XDG_STATE_HOME", "XDG_CONFIG_HOME", "DEVORG_STATE_DIR", "DEVORG_CONFIG_DIR")
-    env = {name: value for name, value in os.environ.items() if name not in moved}
+    env = {name: value for name, value in plain_env().items() if name not in moved}
     env["HOME"] = str(home)
     env["PYTHONPATH"] = os.pathsep.join([str(TESTS_DIR), env.get("PYTHONPATH", "")])
     return env
