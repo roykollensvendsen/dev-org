@@ -47,6 +47,13 @@ def test_neither_check_imports_the_delivery_module() -> None:
     assert vars(issue_check)["DeliveryError"] is slice_check_door.DeliveryError
 
 
+def test_the_door_takes_delivery_error_from_its_own_file() -> None:
+    tree = ast.parse(DOOR.read_text())
+    names = [name for node in ast.walk(tree) for name in _names_from(node)]
+    assert [name for name in names if f"{name}.".startswith("dev_org.core.delivery.")] == []
+    assert slice_check_door.DeliveryError is delivery.DeliveryError
+
+
 def test_the_slice_check_door_knows_no_adapter() -> None:
     assert adapter_imports(DOOR) == []
 

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from dev_org.core.board import BoardIssue, dependency_states, priority_of, read_slice, slice_reasons
 from dev_org.core.decisions_carried import decisions_reasons
-from dev_org.core.delivery import DeliveryError
+from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.labels import NEEDS_SPLIT_LABEL
 from dev_org.core.slice_parser import parse_body, parse_issue
 from dev_org.core.split import waiting_for_split_reason
