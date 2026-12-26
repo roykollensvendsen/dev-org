@@ -3,15 +3,19 @@
 The workflow's planning job turns the committed durations into a group
 count; these tests pin the pure computation and the read of the durations
 file, so a corridor change in either place cannot silently send the suite
-to zero groups or to a count the account cannot run.
+to zero groups or to a count the account cannot run. The same job collects
+the suite once, and the aggregate gate holds the groups' reports against that
+count (issue #4920); the last tests pin that wiring in the workflow.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
+WORKFLOW = (ROOT / ".github/workflows/checks.yml").read_text()
 _spec = importlib.util.spec_from_file_location(  # scripts/ is not a package
     "ci_groups", ROOT / "scripts" / "ci_groups.py"
 )
@@ -131,3 +135,69 @@ def test_a_collection_without_a_count_fails_the_planning_job(tmp_path, monkeypat
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out.txt"))
     assert _ci_groups.main() == 1
     assert "no test count" in capsys.readouterr().out
+
+
+def _job(key: str) -> str:
+    """One job's YAML block, from its key to the next two-space-indented key."""
+    pattern = rf"^  {key}:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)"
+    match = re.search(pattern, WORKFLOW, re.MULTILINE | re.DOTALL)
+    assert match, f"no `{key}` job in .github/workflows/checks.yml"
+    return match.group(1)
+
+
+def _step(job: str, marker: str) -> str:
+    """The step of ``job`` whose text holds ``marker``.
+
+    A step starts at a dash and runs to the next comment or dash at the same
+    indent.
+    """
+    steps = re.split(r"\n(?=      [-#])", job)
+    found = [step for step in steps if marker in step]
+    assert len(found) == 1, f"expected one step with {marker!r}, found {len(found)}"
+    return found[0]
+
+
+def test_the_planning_job_collects_the_suite_once_and_outputs_the_count() -> None:
+    """The planning job runs one collect-only pass and outputs ``tests``."""
+    job = _job("groups")
+    assert job.count("pytest --collect-only -q") == 1
+    assert "tests: ${{ steps.plan.outputs.tests }}" in job
+    plan = _step(job, "id: plan")
+    assert "CI_COLLECTED_PATH" in plan
+    assert "scripts/ci_groups.py" in plan
+
+
+def test_every_group_uploads_its_report_on_pull_requests_too() -> None:
+    """The group report upload has no push-only condition, so PRs keep it."""
+    upload = _step(_job("checks"), "name: junit-${{ matrix.group }}")
+    assert "if: github.event_name == 'push'" not in upload
+    assert "path: .devorg/junit.xml" in upload
+
+
+def test_the_gate_counts_the_groups_reports_against_the_collected_count() -> None:
+    """The aggregate gate runs the count script over every group's report."""
+    gate = _job("checks-final")
+    assert "name: checks (3.14)" in gate
+    download = _step(gate, "pattern: junit-*")
+    assert "path: junit-artifacts" in download
+    count = _step(gate, "scripts/ci_test_count.py")
+    assert "CI_COLLECTED_TESTS: ${{ needs.groups.outputs.tests }}" in count
+    assert 'ci_test_count.py junit-artifacts "$CI_COLLECTED_TESTS"' in count
+
+
+def test_a_docs_only_change_skips_the_count_and_the_comment_says_why() -> None:
+    """The count runs only when the groups ran, and its comment explains it.
+
+    A docs-only pull request skips the group jobs, so no report exists; the
+    count would always fall short and turn every docs change red.
+    """
+    gate = _job("checks-final")
+    for marker in ("pattern: junit-*", "scripts/ci_test_count.py"):
+        assert "if: needs.checks.result == 'success'" in _step(gate, marker)
+    comment_then_download = (
+        r"((?:      #.*\n)+)      - uses: actions/download-artifact.*\n.*\n.*\n.*pattern: junit-\*"
+    )
+    above = re.search(comment_then_download, gate)
+    assert above, "the report download has no comment above it"
+    assert "docs-only pull request skips them" in above.group(1)
+    assert "no report exists to count" in above.group(1)
