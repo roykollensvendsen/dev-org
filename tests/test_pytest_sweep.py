@@ -120,4 +120,5 @@ def test_each_upkeep_round_clears_old_test_runs_from_the_shared_tmp(
     step = workspace_round.sweeping(lambda: "merged", "o/r", lambda kind, data: events.append((kind, data)))
     assert step() == "merged"
     assert (old.exists(), recent.is_dir()) == (False, True)
-    assert events == [("tmp.swept", {"removed": 1, "freed_bytes": 1000, "tmp_root": str(tmp_path)})]
+    assert events[0] == ("tmp.swept", {"removed": 1, "freed_bytes": 1000, "tmp_root": str(tmp_path)})
+    assert [kind for kind, _ in events[1:]] == ["tmp.slots"]  # issue #4644: /tmp's used file slots
