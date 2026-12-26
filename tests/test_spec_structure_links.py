@@ -5,13 +5,13 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+import pytest
+
 from dev_org import cli
 from dev_org.core import spec_structure
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 #: A whole requirement with its example, so each test adds only its own hole.
 WHOLE = "**R1.** Anyone can take a tool.\n\n**E1 (R1).** Given a spade, then it is taken.\n\n"
@@ -43,3 +43,30 @@ def test_an_example_that_points_to_a_missing_requirement_is_a_hole(
 def test_a_link_written_with_a_leading_zero_finds_its_requirement() -> None:
     holes = spec_structure.find("**R01.** One.\n\n**E1 (R01).** Given one, then one.\n")
     assert holes.count == 0
+
+
+def test_a_dropped_requirement_needs_a_reason_and_no_example(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    explained = WHOLE + "**R3 (dropped).** The owner found that nobody would use it.\n"
+    code, printed, document = _check(tmp_path, capsys, explained)
+    assert (code, printed, document["count"]) == (0, ["the specification has no holes"], 0)
+
+    code, printed, document = _check(tmp_path, capsys, WHOLE + "R3 (dropped).\n")
+    assert (code, printed) == (1, ["line 5: R3 (dropped) has no reason"])
+    assert document["dropped_without_reason"] == [{"id": "R3", "line": 5}]
+
+
+def test_a_reason_may_wrap_to_the_next_line() -> None:
+    assert spec_structure.find(WHOLE + "**R3 (dropped).**\nNobody would use it.\n").count == 0
+
+
+@pytest.mark.parametrize("after", ["", "\nAnother paragraph.\n", "## Limits\n", "**L1.** No internet.\n"])
+def test_text_that_belongs_to_something_else_is_no_reason(after: str) -> None:
+    holes = spec_structure.find(WHOLE + "**R3 (dropped).**\n" + after)
+    assert holes.no_reason == (("R3", 5),)
+
+
+def test_a_dropped_example_does_not_cover_its_requirement() -> None:
+    holes = spec_structure.find("**R1.** One.\n\n**E1 (R1) (dropped).** It was wrong.\n")
+    assert holes.no_example == (("R1", 1),)

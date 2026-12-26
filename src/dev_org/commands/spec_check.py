@@ -4,11 +4,11 @@ This command serves two look-ups (issues #4440, #4580).
 
 ``dev-org spec-check --file FILE`` reads a project's specification, in the form
 the start-project skill writes, and names its holes: a number defined twice, a
-requirement without an example, an open decision without a default, and an
-example that points to a missing requirement. It
-prints one line per hole and exits 1, exits 0 when the structure holds, and a
-file that cannot be read gives an error that names the file. ``--json`` prints
-the same holes as one document.
+requirement without an example, an open decision without a default, an example
+that points to a missing requirement, and a dropped number without a reason.
+It prints one line per hole and exits 1, exits 0 when the structure holds, and
+a file that cannot be read gives an error that names the file. ``--json``
+prints the same holes as one document.
 
 ``dev-org spec-check --touches <requirement>...`` reads dev-org's own backlog
 backup and the follow trace, and names, for each given requirement id, the

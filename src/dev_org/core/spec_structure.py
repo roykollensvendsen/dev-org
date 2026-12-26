@@ -5,10 +5,11 @@ requirement, use no number twice, and give every open decision a default. The
 start-project skill asks a model to look for these holes, and a model skips
 lines where a program does not. This module names the holes as a pure
 function: it takes the specification's text, in the form the skill writes
-(``R1``, ``E1 (R1)``, ``L1``, ``D1 (open)``), and returns each number defined
-twice, each requirement without an example, each open decision without a
-default, and each example whose requirement does not exist. It reads nothing
-itself, so a look changes nothing on the board.
+(``R1``, ``E1 (R1)``, ``L1``, ``D1 (open)``, ``R3 (dropped)``), and returns
+each number defined twice, each requirement without an example, each open
+decision without a default, each example whose requirement does not exist, and
+each dropped number without a reason. It reads nothing itself, so a look
+changes nothing on the board.
 """
 
 from __future__ import annotations
@@ -21,12 +22,15 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 #: One definition line the skill writes: a requirement, example, limit or decision.
-#: An example links its requirement as ``E1 (R1)``; an open decision marks ``(open)``.
+#: An example links its requirement as ``E1 (R1)``; an open decision marks ``(open)``,
+#: and a number given up marks ``(dropped)`` with the reason after it.
 _DEF = re.compile(
     r"^\**\s*(?P<kind>[RELD])(?P<number>\d+)"
     r"(?:\s*\(R(?P<link>\d+)\))?"
-    r"(?:\s*\((?P<open>open)\))?\s*\.\s*(?P<rest>.*)$"
+    r"(?:\s*\((?P<mark>open|dropped)\))?\s*\.\s*(?P<rest>.*)$"
 )
+#: A line that says something: it holds a word and is not a heading.
+_PROSE = re.compile(r"^(?!\s*#).*\w")
 #: The word that gives an open decision its default answer.
 _DEFAULT = re.compile(r"Default\s*:")
 
@@ -48,29 +52,38 @@ class Holes:
     ``no_example`` the requirements no example links to, and ``no_default``
     the open decisions whose block names no default answer. Each entry is an
     ``(id, line)`` pair, ``line`` the one-based line the hole is written on.
-    ``broken_links`` names the examples whose requirement does not exist.
+    ``broken_links`` names the examples whose requirement does not exist, and
+    ``no_reason`` the dropped numbers that do not say why.
     """
 
     duplicated: tuple[tuple[str, int], ...] = ()
     no_example: tuple[tuple[str, int], ...] = ()
     no_default: tuple[tuple[str, int], ...] = ()
     broken_links: tuple[BrokenLink, ...] = ()
+    no_reason: tuple[tuple[str, int], ...] = ()
 
     @property
     def count(self) -> int:
         """How many holes there are in total."""
-        return sum(map(len, (self.duplicated, self.no_example, self.no_default, self.broken_links)))
+        kinds = (self.duplicated, self.no_example, self.no_default, self.broken_links, self.no_reason)
+        return sum(map(len, kinds))
 
 
 @dataclass(frozen=True)
 class _Entry:
-    """One definition line, read for the three look-ups."""
+    """One definition line, read for the look-ups."""
 
     id: str
     kind: str
     link: str | None
-    open: bool
+    mark: str | None
+    rest: str
     index: int
+
+    @property
+    def dropped(self) -> bool:
+        """Whether the owner gave this number up, so it only stays to be kept."""
+        return self.mark == "dropped"
 
 
 def find(text: str) -> Holes:
@@ -86,6 +99,7 @@ def find(text: str) -> Holes:
         _no_example(entries),
         _no_default(entries, lines),
         _broken_links(entries),
+        _no_reason(entries, lines),
     )
 
 
@@ -105,6 +119,7 @@ def lines(holes: Holes) -> list[str]:
         f"line {link.line}: {link.id} points to {link.requirement}, which does not exist"
         for link in holes.broken_links
     )
+    out.extend(f"line {line}: {id_} (dropped) has no reason" for id_, line in holes.no_reason)
     return out
 
 
@@ -115,6 +130,7 @@ def document(holes: Holes) -> dict[str, object]:
         "requirements_without_example": [_hole(item) for item in holes.no_example],
         "open_decisions_without_default": [_hole(item) for item in holes.no_default],
         "examples_with_missing_requirement": [asdict(link) for link in holes.broken_links],
+        "dropped_without_reason": [_hole(item) for item in holes.no_reason],
         "count": holes.count,
     }
 
@@ -133,7 +149,7 @@ def _entry(line: str, index: int) -> _Entry | None:
     number = int(match.group("number"))
     target = match.group("link")
     link = f"R{int(target)}" if target else None
-    return _Entry(f"{kind}{number}", kind, link, match.group("open") is not None, index)
+    return _Entry(f"{kind}{number}", kind, link, match.group("mark"), match.group("rest"), index)
 
 
 def _duplicated(entries: Sequence[_Entry]) -> tuple[tuple[str, int], ...]:
@@ -150,9 +166,10 @@ def _duplicated(entries: Sequence[_Entry]) -> tuple[tuple[str, int], ...]:
 
 
 def _no_example(entries: Sequence[_Entry]) -> tuple[tuple[str, int], ...]:
-    """The requirements no example links to, each with its own line."""
-    requirements = [(entry.id, entry.index + 1) for entry in entries if entry.kind == "R"]
-    linked = {entry.link for entry in entries if entry.link is not None}
+    """The requirements still wanted that no example links to, each with its own line."""
+    wanted = [entry for entry in entries if not entry.dropped]
+    requirements = [(entry.id, entry.index + 1) for entry in wanted if entry.kind == "R"]
+    linked = {entry.link for entry in wanted if entry.link is not None}
     return tuple((rid, line) for rid, line in requirements if rid not in linked)
 
 
@@ -166,11 +183,27 @@ def _broken_links(entries: Sequence[_Entry]) -> tuple[BrokenLink, ...]:
     )
 
 
+def _no_reason(entries: Sequence[_Entry], lines: Sequence[str]) -> tuple[tuple[str, int], ...]:
+    """The dropped numbers that do not say why, each with its own line."""
+    dropped = [entry for entry in entries if entry.dropped]
+    return tuple((entry.id, entry.index + 1) for entry in dropped if not _has_reason(lines, entry))
+
+
+def _has_reason(lines: Sequence[str], entry: _Entry) -> bool:
+    """Whether words follow the dropped mark, on its line or wrapped to the next."""
+    if _PROSE.match(entry.rest):
+        return True
+    after = entry.index + 1
+    if after == len(lines) or _DEF.match(lines[after]):
+        return False
+    return _PROSE.match(lines[after]) is not None
+
+
 def _no_default(entries: Sequence[_Entry], lines: Sequence[str]) -> tuple[tuple[str, int], ...]:
     """The open decisions whose block names no default, each with its own line."""
     out: list[tuple[str, int]] = []
     for index, entry in enumerate(entries):
-        if entry.kind != "D" or not entry.open:
+        if entry.kind != "D" or entry.mark != "open":
             continue
         if not _has_default(lines, entries, index):
             out.append((entry.id, entry.index + 1))
