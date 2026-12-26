@@ -51,8 +51,18 @@ def watched(folders: tuple[str, ...], suite_dir: str) -> tuple[str, ...]:
     all the time; ``dev-org check`` and CI give the suite a home of its own.
     The audit hook in ``conftest.py`` still refuses the test process's writes.
     """
-    inside = any(suite_dir == folder or suite_dir.startswith(folder + os.sep) for folder in folders)
-    return () if inside else folders
+    if any(_within(suite_dir, folder) for folder in folders):
+        return ()
+    return tuple(folder for folder in folders if not _within(folder, suite_dir))
+
+
+def _within(path: str, folder: str) -> bool:
+    """Whether ``path`` is ``folder`` or lies below it.
+
+    A folder the settings name inside the suite's own working copy is the
+    check's sandbox (``.devorg-sandbox``), which the suite's tests may write.
+    """
+    return path == folder or path.startswith(folder + os.sep)
 
 
 #: The subtrees left out: the suite's own working copy and temporary folder.
