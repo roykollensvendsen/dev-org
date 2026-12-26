@@ -46,6 +46,7 @@ from dev_org.commands import (
 )
 from dev_org.commands.already_on_main import already_on_main
 from dev_org.commands.groom_apply import holder, standing_applier, whole_keeper
+from dev_org.core.board_loop.open_pr_limit import DEFAULT_OPEN_PR_LIMIT, parse_open_pr_limit
 from dev_org.core.delivery_door import (
     DeliveryError,
     GraphKeeper,
@@ -138,6 +139,14 @@ def _ready_limits() -> Limits | None:
     except LimitsError as error:
         print(f"dev-org work: {error}")  # noqa: T201
         return None
+
+
+def _open_pr_limit() -> int:
+    """The settings' ``[flow] open_pr_limit`` (issue #4671); a file or value it cannot read keeps 12."""
+    try:
+        return parse_open_pr_limit(settings.PROJECT_SETTINGS_FILE.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return DEFAULT_OPEN_PR_LIMIT
 
 
 def _today() -> str:
@@ -648,6 +657,7 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     # An issue whose drafts keep failing the same test names it, then is held (issue #1560).
     loop.fetch = loop_handback.remembering_failures(loop.fetch, board, loop.on_event)
     loop.rework_relief = rework_relief()  # a split pending never holds a rework (issue #3620)
+    loop.open_pr_limit = _open_pr_limit()  # at the limit a lane only mends a PR (issue #4671)
     # An issue whose branch adds nothing to main stops being picked (issue #1801).
     loop.already_on_main = already_on_main(merge_gateway.board_adapter(repo))
 
