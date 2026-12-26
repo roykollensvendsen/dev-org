@@ -99,10 +99,9 @@ def world_from(
     records = model.as_list(follow.get("records"))
     # The hub's lanes are the configured ones, never fewer than are busy and never
     # none: a loop with nothing running still has its lanes, free.
-    lanes = max(len(real_world.running(records, now=moment)), _configured_lanes(), 1)
-    world = node_lanes.add_nodes(
-        model.real_world(records, now=moment, lanes=lanes), records, _configured_nodes()
-    )
+    told = real_world.without_repeats(records)
+    lanes = max(len(real_world.running(told, now=moment)), _configured_lanes(), 1)
+    world = node_lanes.add_nodes(model.real_world(told, now=moment, lanes=lanes), told, _configured_nodes())
     from_trace, spells = needs.trace_needs(records, moment)
     idle = needs.idle_rows(records, moment, held=held or [], project="dev-org")
     world.needs = [
@@ -153,8 +152,8 @@ def top(args: argparse.Namespace) -> int:
     """Follow dev-org in a terminal view, on the approved demo's screens.
 
     On a terminal it runs the moved screens on the world built from the
-    follow document, read again every two seconds. Off a terminal it
-    prints the overview once.
+    follow document, read again every two seconds and built again when it
+    changed (issue #4455). Off a terminal it prints the overview once.
     """
     del args
     width = cli_view.view_width()

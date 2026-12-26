@@ -123,6 +123,28 @@ def skipped(records: list[dict[str, object]]) -> dict[int, dict[str, object]]:
     return latest
 
 
+def without_repeats(records: list[dict[str, object]]) -> list[dict[str, object]]:
+    """The records without the skips that say again what the issue's last skip said (issue #4455).
+
+    The loop writes a skip for every waiting issue on every look: 154 000 of the
+    177 000 records of 25 December. The first skip with a reason stays, for the
+    events, and each issue's newest, for the board and its order.
+    """
+    reasons: dict[object, object] = {}
+    newest: dict[object, int] = {}
+    kept: list[int] = []
+    for index, record in enumerate(records):
+        if record.get("event_type") == "loop.skipped":
+            payload = _payload(record)
+            issue, reason = payload.get("external_id"), payload.get("reason")
+            newest[issue] = index
+            if issue is not None and issue in reasons and reasons[issue] == reason:
+                continue
+            reasons[issue] = reason
+        kept.append(index)
+    return [records[index] for index in sorted({*kept, *newest.values()})]
+
+
 def _priority(payload: dict[str, object]) -> int:
     raw = str(payload.get("priority") or "").lstrip("Pp")
     return int(raw) if raw.isdigit() else 2
@@ -149,6 +171,12 @@ def _session(project: str, number: int, payload: dict[str, object], now: datetim
     return Session(project, number, "hub", "this machine", lane, engine, minutes=minutes)
 
 
+def clock_at(now: datetime, zone: tzinfo | None = None) -> int:
+    """The minute of the day the view's clock shows at ``now``, in ``zone`` or the machine's own."""
+    local = now.astimezone(zone)
+    return local.hour * 60 + local.minute
+
+
 def build(
     records: list[dict[str, object]],
     *,
@@ -166,8 +194,7 @@ def build(
     world = World.__new__(World)
     world.real = True
     world.rng = random.SystemRandom()  # only the owner's actions draw on it; the figures never do
-    local = now.astimezone(zone)
-    world.clock = local.hour * 60 + local.minute
+    world.clock = clock_at(now, zone)
     world.places = {}
     busy = running(records, now=now)
     world.machines = [Machine("hub", "this machine", lanes, busy=len(busy))]
