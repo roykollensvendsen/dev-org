@@ -29,6 +29,7 @@ from dev_org.commands import backup as _backup
 from dev_org.commands import check as _check
 from dev_org.commands import commands as _commands
 from dev_org.commands import compare as _compare
+from dev_org.commands import coverage as _coverage
 from dev_org.commands import completion as _completion
 from dev_org.commands import cooperate as _cooperate
 from dev_org.commands import deliver as _deliver
@@ -110,6 +111,7 @@ COMMANDS: tuple[str, ...] = (
     "compare",
     "completion",
     "cooperate",
+    "coverage",
     "deliver",
     "deploy",
     "diagnose",
@@ -184,6 +186,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "compare": _compare.compare,
     "completion": _completion.completion,
     "cooperate": _cooperate.cooperate,
+    "coverage": _coverage.coverage,
     "deliver": _deliver.deliver,
     "deploy": _deploy.deploy,
     "diagnose": _diagnose.diagnose_cmd,
@@ -256,6 +259,7 @@ check = _check.check
 compare = _compare.compare
 completion = _completion.completion
 cooperate = _cooperate.cooperate
+coverage = _coverage.coverage
 deliver = _deliver.deliver
 doctor = _doctor.doctor
 follow = _follow.follow

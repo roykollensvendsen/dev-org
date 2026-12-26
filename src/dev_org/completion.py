@@ -51,6 +51,7 @@ COMMAND_HELP: dict[str, str] = {
     "compare": "compare actors by workload measures, with the data basis stated",
     "completion": "print a shell completion script for bash or zsh",
     "cooperate": "run a composed cooperation recipe and print its evidence",
+    "coverage": "list each requirement of a specification with the epics that name it",
     "deliver": "run one live delivery: a real issue to a real pull request",
     "deploy": "set up or upgrade a hub on another machine over SSH, as a user service",
     "diagnose": "find why merges fell: the flow playbook over the trace and transcripts",
@@ -219,6 +220,23 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--knowledge-approach",), "the lesson's approach, shared after", dest="knowledge_approach"),
         Option(("--node-a",), "the asking session's node (default node-local)", dest="node_a"),
         Option(("--node-b",), "the answering session's node (default node-local)", dest="node_b"),
+    ),
+    "coverage": (
+        Option(
+            ("--spec",),
+            "the project's specification: a folder of markdown pages, or a file",
+        ),
+        Option(
+            ("--epic",),
+            "an epic file to check against; give it again for more",
+            action="append",
+            dest="epics",
+        ),
+        Option(
+            ("--json",),
+            "print the coverage as one dev-org.requirement-coverage.v1 object",
+            action="store_true",
+        ),
     ),
     "deploy": (
         _REPO,

@@ -66,6 +66,13 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
         "exit": "0 printed; 1 no such iteration; 2 no number given; 3 the board or the log cannot be read",
         "see_also": ("dev-org log", "dev-org needs"),
     },
+    "coverage": {
+        "purpose": "list each requirement of a specification with the epics that name it, uncovered last",
+        "examples": ("dev-org coverage --spec spec --epic epic.md",),
+        "exit": "0 every requirement covered; 1 some belong to no epic, listed with their count; "
+        "2 no specification given or an epic file unreadable",
+        "see_also": ("dev-org project", "dev-org spec-check"),
+    },
     "project": {
         "purpose": "check that every requirement of a project's specification belongs to an open epic",
         "examples": ("dev-org project requirements --spec docs/specification.md",),
