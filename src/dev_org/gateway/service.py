@@ -295,6 +295,19 @@ class GatewayService:
         """Whether one PR can still merge: its merge state and failed required checks."""
         return dict(self._merge_adapter().pr_merge_status(pr=pr))
 
+    def cancelled_check_jobs(self, *, pr: str) -> Sequence[object]:
+        """The required jobs of PR ``pr`` that were cancelled, if the adapter can tell (issue #4597)."""
+        step = self._adapter_call("cancelled_check_jobs")
+        return tuple(cast("Iterable[object]", step(pr=pr))) if step is not None else ()
+
+    def rerun_whole_run(self, *, run_id: str) -> None:
+        """Run every job of one CI run again through the adapter (issue #4597)."""
+        step = self._adapter_call("rerun_whole_run")
+        if step is None:
+            msg = "this gateway's adapter cannot rerun a CI run"
+            raise RuntimeError(msg)
+        step(run_id=run_id)
+
     def main_head_sha(self) -> str:
         """The base branch head, for rebase-after-merge detection."""
         return str(self._merge_adapter().main_head_sha())

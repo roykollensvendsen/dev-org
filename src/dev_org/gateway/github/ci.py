@@ -22,6 +22,7 @@ from dev_org.gateway.github.ci_checks import GitHubCiChecksMixin
 from dev_org.gateway.github.main_watch import GitHubMainWatchMixin
 from dev_org.gateway.github.milestone import GitHubMilestoneMixin
 from dev_org.gateway.github.pr_diff import GitHubPrDiffMixin
+from dev_org.gateway.github.shapes import latest_runs
 from dev_org.gateway.pr_shots import GitHubShotsMixin
 
 if TYPE_CHECKING:
@@ -192,6 +193,22 @@ class GitHubCiMixin(
         groups = _unrequired_failures(runs.get("check_runs") or [], failed)
         return [self._failed_job(run, sha) for run in failed] + [self._group_job(run, sha) for run in groups]
 
+    def cancelled_check_jobs(self, *, pr: str) -> list[dict[str, object]]:
+        """The required jobs on a PR's head whose newest run was cancelled (issue #4597).
+
+        As in ``pr_merge_status``, every check counts when no required name can be read.
+        """
+        sha = _head_sha(self._api("GET", f"/repos/{self.repo}/pulls/{pr}"))
+        if not sha:
+            return []
+        answer = self._api("GET", f"/repos/{self.repo}/commits/{sha}/check-runs?per_page=100&filter=latest")
+        required = self._required_check_names()
+        return [
+            self._job_facts(run, sha)
+            for name, run in sorted(latest_runs(answer).items())
+            if run.get("conclusion") == "cancelled" and (not required or name in required)
+        ]
+
     def _group_job(self, run: JSON, sha: str) -> dict[str, object]:
         """A failed job no rule requires, with its whole log: a test group behind CI's gate (issue #3483)."""
         job, log = self._job_and_log(run, sha)
@@ -204,16 +221,20 @@ class GitHubCiMixin(
 
     def _job_and_log(self, run: JSON, sha: str) -> tuple[dict[str, object], str]:
         """One failed check run's job fields, and its whole log, read once."""
+        job = self._job_facts(run, sha)
+        return job, self._job_log(str(job["job_id"]))
+
+    def _job_facts(self, run: JSON, sha: str) -> dict[str, object]:
+        """One check run's job: its name, run, attempt, head and failed steps."""
         job = self._api("GET", f"/repos/{self.repo}/actions/jobs/{run.get('id')}")
-        job_id = str(job.get("id") or "")
         return {
             "name": str(run.get("name") or ""),
-            "job_id": job_id,
+            "job_id": str(job.get("id") or ""),
             "run_id": str(job.get("run_id") or ""),
             "run_attempt": job.get("run_attempt") or 1,
             "head_sha": sha,
             "failed_steps": _failed_step_names(job),
-        }, self._job_log(job_id)
+        }
 
     def checks_in_progress(self, *, pr: str) -> bool:
         """Whether any check run on the PR's head has not finished yet (issue #1350)."""
@@ -253,6 +274,13 @@ class GitHubCiMixin(
         GitHub answers 201 with an empty body, so the JSON reader is not used.
         """
         self._raw("POST", f"/repos/{self.repo}/actions/runs/{run_id}/rerun-failed-jobs")
+
+    def rerun_whole_run(self, *, run_id: str) -> None:
+        """Ask GitHub Actions to rerun every job of one workflow run, the cancelled ones too.
+
+        GitHub documents ``rerun-failed-jobs`` for failed jobs only (issue #4597).
+        """
+        self._raw("POST", f"/repos/{self.repo}/actions/runs/{run_id}/rerun")
 
     def main_failed_logs(self) -> list[str]:
         """The log tails of the failed jobs in main's latest finished push run (issues #1383, #1895).
