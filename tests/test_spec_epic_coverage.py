@@ -126,3 +126,4 @@ def test_an_epic_body_file_must_be_named_by_its_number(tmp_path: Path) -> None:
     )
     assert done.returncode == 1
     assert "must be named by its epic number" in done.stderr
+    assert "Traceback" not in done.stderr
