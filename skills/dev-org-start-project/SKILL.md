@@ -12,14 +12,25 @@ money, privacy or scope alone. The reasons are in `docs/design/project-start.md`
 
 ## 0. Begin, or carry on
 
-1. Look for `start/notes.md` in the project's hub. If it is there, read it and
-   the specification, say in two sentences where things stand, and go on from
-   the first topic that is not ticked. If not, make it, every box empty.
+1. Carry on from the start's saved answers: read the project's start in
+   `dev_org.state.project_start`, keyed by the project's name, in the state
+   folder (DEL-R28). It keeps each answer with its question and the step it
+   belongs to, so a new session asks the next unanswered question and never one
+   already answered. Say in two sentences where things stand, then ask that
+   next question. If no start is saved, begin one and add the topic list below
+   to its outline. From the dev-org checkout:
+
+   ```sh
+   uv run python -c 'from dev_org.state import project_start as p; print(p.next_question("shed"))'
+   uv run python -c 'from dev_org.state import project_start as p; p.new_start("shed", [("understand", "What was the last time this really happened?")])'
+   uv run python -c 'from dev_org.state import project_start as p; p.save_answer("shed", "What was the last time this really happened?", "A tiller went missing")'
+   ```
 2. Say what size you think this is: an evening, some weeks, or more. For an
    evening's work do steps 1, 2 and 6 only, and keep the text to half a page.
 3. Save every answer before you ask the next question. Mark it `said`,
-   `accepted` (they took your suggestion) or `assumed` (you did not ask). Keep
-   the phase, the ticked topics and the last question at the top of the notes.
+   `accepted` (they took your suggestion) or `assumed` (you did not ask), with
+   the step it belongs to. Keep a readable `start/notes.md` in the project's
+   hub with the phase, the ticked topics and the last question at the top.
 
 ## 1. Understand
 
@@ -50,9 +61,10 @@ set them side by side in the owner's words and ask which holds; never choose.
 ## Stopping and carrying on
 
 Stop for the day after about ten questions, or when the answers get short.
-Before you stop, save the notes, say which topics are left and what the next
-question will be. Never call it complete because it *feels* so: look at the
-boxes. To carry on, begin at step 0 and read the notes, never the old chat.
+Before you stop, save every answer in the start's record (step 0), say which
+topics are left and what the next question will be. Never call it complete
+because it *feels* so: look at the boxes. To carry on, begin at step 0 and read
+the saved answers, never the old chat.
 
 ## 2. Show a draft early
 
