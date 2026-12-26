@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.log import QUIET_S, LogRecord
+from dev_org.core.log import EVENT_TYPES, QUIET_S, LogRecord
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -233,8 +233,9 @@ def _course(records: Sequence[LogRecord]) -> tuple[bool, bool, bool]:
             under_way, checking, quiet = False, False, False
         elif event == "delivery.quiet":
             quiet = True
-        elif event not in NOT_A_SIGN_OF_LIFE:
-            # A sign of life ends the quiet: the attempt speaks again.
+        elif event in EVENT_TYPES and event not in NOT_A_SIGN_OF_LIFE:
+            # A sign of life ends the quiet: the attempt speaks again. An
+            # event this reader does not know is never a sign of life (LOG-R33).
             quiet = False
     return under_way, checking, quiet
 
@@ -243,7 +244,7 @@ def _last_sign(records: Sequence[LogRecord], tz: tzinfo | None) -> datetime | No
     """The newest sign of life of the issue's events, in the page's zone."""
     last_sign: datetime | None = None
     for record in records:
-        if record.event_type in NOT_A_SIGN_OF_LIFE:
+        if record.event_type not in EVENT_TYPES or record.event_type in NOT_A_SIGN_OF_LIFE:
             continue
         local = local_time(record.occurred_at, tz)
         if local is not None:
