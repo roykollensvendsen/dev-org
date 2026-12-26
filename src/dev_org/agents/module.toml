@@ -14,6 +14,7 @@ uses = [
     "dev_org.core.cargo_results",
     "dev_org.core.labels",
     "dev_org.core.refill_hotspots",
+    "dev_org.core.refill_spec",
     "dev_org.core.released_split",
     "dev_org.core.slice_parser",
     "dev_org.providers.contracts",

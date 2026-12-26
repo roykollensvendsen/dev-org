@@ -149,6 +149,9 @@ _CLEAN_MEMBERS = {
         "refill_hotspots",
         # The refill's same-title repeat rule, read only by the refill (issue #4082).
         "refill_titles",
+        # The requirements the refill's brief lists, and the check of which no epic names (issue #4523).
+        "refill_spec",
+        "spec_coverage",
         "decision_hold",
         "backlog_groom",
         # The blockers ready issues wait on, read by the groom and the loop (issue #3606).

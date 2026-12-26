@@ -3,7 +3,8 @@
 The loop's selection is wrapped: on every pick the refill step sees the same
 board and tops up the ready stock when it is short (issue #1544). The step
 itself, on the engine and the GitHub board, is built in the loop wiring
-(issue #3720); this command only hands it the module map and the hotspots.
+(issue #3720); this command only hands it the module map, the hotspots
+and the project's specification.
 """
 
 from __future__ import annotations
@@ -24,6 +25,10 @@ if TYPE_CHECKING:
     from dev_org.core.board import BoardIssue
 
 MODULE_MAP = Path("docs/design/module-map.md")
+#: Where a project's specification lives: the folder the start-project skill
+#: writes, and the page of system rules dev-org's own repository also has.
+SPEC_FOLDER = Path("spec")
+SPEC_PAGE = Path("dev-org-specification.md")
 
 
 def refilling(
@@ -87,6 +92,12 @@ def module_map_text() -> str:
     if found:
         return "\n".join(graph_lines(found))
     return "This project declares no module list, so the engine must guess where code belongs."
+
+
+def specification_text() -> str:
+    """The checkout's specification, every page of it, or an empty string when it has none (issue #4523)."""
+    pages = [*sorted(SPEC_FOLDER.rglob("*.md")), *([SPEC_PAGE] if SPEC_PAGE.exists() else [])]
+    return "\n\n".join(page.read_text(encoding="utf-8") for page in pages)
 
 
 def hotspots_of(doc: dict[str, Any] | None) -> list[Hotspot]:
