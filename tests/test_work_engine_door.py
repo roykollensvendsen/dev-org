@@ -7,7 +7,7 @@ from pathlib import Path
 
 import dev_org
 from dev_org import engine_facts
-from dev_org.agents import diagnosis_engine, engine_settings, groom_proposer
+from dev_org.agents import diagnosis_engine, engine_settings, groom_proposer, reading_session
 
 WORK = Path(dev_org.__file__).parent / "commands" / "work.py"
 NOTE = Path(__file__).resolve().parents[1] / "docs" / "design" / "shortcut-imports.md"
@@ -19,6 +19,7 @@ OWNERS = {
     "engine_attempts_ledger": engine_settings,
     "record_engine_attempt": engine_settings,
     "ClaudeCodeDiagnosis": diagnosis_engine,
+    "ClaudeCodeReader": reading_session,
     "GroomProposer": groom_proposer,
     "claude_print": groom_proposer,
 }

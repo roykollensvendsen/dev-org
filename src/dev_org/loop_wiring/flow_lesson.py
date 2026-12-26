@@ -33,7 +33,9 @@ LABELS = (LABEL, NEEDS_HUMAN_LABEL, TYPE_DELIVERY_LABEL)
 RULE = "idle-unexplained"
 
 
-def _carry_out(decision: Mapping[str, object], board: LessonBoard) -> tuple[str, str]:
+def _carry_out(
+    decision: Mapping[str, object], board: LessonBoard, labels: tuple[str, ...]
+) -> tuple[str, str]:
     """Do what the decision says on the board; answer what was done and the issue number."""
     action, body = decision.get("action"), str(decision.get("body") or "")
     if action == "comment":
@@ -45,7 +47,7 @@ def _carry_out(decision: Mapping[str, object], board: LessonBoard) -> tuple[str,
         return "commented", number
     if action == "file":
         title = str(decision.get("title") or "")
-        number = board.create_issue(title=title, body=body, labels=LABELS, milestone=None)
+        number = board.create_issue(title=title, body=body, labels=labels, milestone=None)
         return "filed", str(number)
     msg = f"unknown lesson decision {action!r}"
     raise ValueError(msg)
@@ -57,12 +59,14 @@ def file_lesson(
     record: Callable[[str, dict[str, object]], None],
     *,
     rule: str = RULE,
-) -> None:
+    labels: tuple[str, ...] = LABELS,
+) -> str:
     """Carry out one lesson decision; a refused or timed-out board records ``flow.lesson_failed``.
 
     ``board`` opens the board only when a decision is due, so a loop that never
     decides a lesson never reads the GitHub App key. ``rule`` names the watch
-    that decided it.
+    that decided it, and ``labels`` are what a new issue carries. Returns the
+    issue's number, or an empty string when nothing was written.
     """
     facts: dict[str, object] = {"rule": rule, "subject": decision.get("subject")}
     try:
@@ -70,12 +74,13 @@ def file_lesson(
         if not isinstance(opened, LessonBoard):
             msg = "the board offers no lesson filing"
             raise TypeError(msg)
-        action, number = _carry_out(decision, opened)
+        action, number = _carry_out(decision, opened, labels)
     except FAILURES as error:  # TimeoutError is an OSError
         _LOG.warning("flow lesson not filed: %s", error)
         record_safely(record, "flow.lesson_failed", {**facts, "error": str(error)[:300]})
-        return
+        return ""
     record_safely(record, f"flow.lesson_{action}", {**facts, "issue": f"issue #{number}"})
+    return number
 
 
 __all__ = ["LABELS", "RULE", "file_lesson"]
