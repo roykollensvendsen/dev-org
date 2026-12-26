@@ -22,7 +22,7 @@ from dev_org.commands import flow_lessons, work
 from dev_org.core.backlog_groom import GroomNeed, serve_groom_needs
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow.hold_and_move_on import FAILURES_IN_A_ROW, HOLD_TIME, RULE
-from dev_org.core.stall.idle_relief import check_relieved
+from dev_org.core.idle_watch.idle_relief import check_relieved
 from dev_org.loop_wiring import groom_split, merge_pass
 from dev_org.loop_wiring.flow_watch import timed_split_hold_watch
 

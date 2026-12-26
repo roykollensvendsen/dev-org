@@ -19,8 +19,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from dev_org.core.flow.last_look import EARLY_AT_MOST_S, due
-from dev_org.core.stall.idle_relief import relieved
-from dev_org.core.stall.idle_sent_back import note_sent_back, sent_back_named
+from dev_org.core.idle_watch.idle_relief import relieved
+from dev_org.core.idle_watch.idle_sent_back import note_sent_back, sent_back_named
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

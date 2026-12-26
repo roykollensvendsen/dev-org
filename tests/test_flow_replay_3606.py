@@ -21,7 +21,7 @@ from pathlib import Path
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow.ready_top_blocker import RULE, no_relief_reason
 from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.stall.idle import IdleWatch
+from dev_org.core.idle_watch.idle import IdleWatch
 from dev_org.loop_wiring.flow_watch import ready_blocker_watch
 
 FIXTURE = Path(__file__).parent / "fixtures" / "flow" / "stall_3606.jsonl"

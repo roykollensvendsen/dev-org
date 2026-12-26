@@ -17,7 +17,7 @@ from dev_org.core.backlog_groom import groom_needs
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow.hold_failing_split import FAILURES_IN_A_ROW, HOLD_LABEL, RULE
 from dev_org.core.flow.lift_held_split import RULE as LIFTED
-from dev_org.core.stall.idle_relief import check_relieved
+from dev_org.core.idle_watch.idle_relief import check_relieved
 from dev_org.loop_wiring.flow_watch import split_lift_watch
 from dev_org.loop_wiring.groom_split import split_hold_watch
 

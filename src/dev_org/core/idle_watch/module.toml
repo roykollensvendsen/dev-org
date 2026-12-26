@@ -1,0 +1,17 @@
+# The idle watch (issue #3613): it names an idle spell, when lanes stand free
+# while ready issues wait. It moved out of dev_org.core.stall (issue #4724), so
+# the board loop that runs it no longer reaches the whole stall watch.
+# idle.py takes the early-look rule from dev_org.core.flow.last_look, and
+# idle_sent_back.py the send-back event names from dev_org.core.sent_back
+# (issue #4006). tests/test_architecture.py refuses an import from this
+# folder's code into any dev_org module not listed under uses.
+
+[module]
+name = "dev_org.core.idle_watch"
+uses = [
+    "dev_org.core.flow.last_look",
+    "dev_org.core.sent_back",
+]
+
+[maintainers]
+module_expert = "AGENTS.md"

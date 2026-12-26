@@ -17,7 +17,7 @@ from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.flow.idle_relief import IDLE_AFTER, ReworkRelief
 from dev_org.core.flow.relief import ACTION, SKIP_REASON
-from dev_org.core.stall.idle_relief import check_relieved
+from dev_org.core.idle_watch.idle_relief import check_relieved
 
 _TRACE = Path(__file__).parent / "data" / "idle_spells" / "3541_rework_behind_split.jsonl"
 _BODY = (

@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.stall.idle import IdleWatch
+from dev_org.core.idle_watch.idle import IdleWatch
 
 STALL = Path(__file__).parent / "fixtures" / "flow_replay" / "stall_3606.jsonl"
 

@@ -13,8 +13,8 @@ from typing import TYPE_CHECKING
 
 from dev_org.commands import needs as needs_command
 from dev_org.core.board import BoardIssue, slice_reasons
+from dev_org.core.idle_watch.idle import IdleWatch
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
-from dev_org.core.stall.idle import IdleWatch
 from dev_org.core.views.needs import open_needs
 from dev_org.follow import needs as follow_needs
 from dev_org.tui import command

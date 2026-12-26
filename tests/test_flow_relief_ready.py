@@ -18,7 +18,7 @@ from dev_org.core.board import BoardIssue
 from dev_org.core.decision_hold import read_statuses
 from dev_org.core.flow.ready_top_blocker import RULE, no_relief_reason
 from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.stall.idle import IDLE_LIMIT_S, IdleWatch
+from dev_org.core.idle_watch.idle import IDLE_LIMIT_S, IdleWatch
 from dev_org.loop_wiring.flow_watch import ready_blocker_watch
 
 if TYPE_CHECKING:

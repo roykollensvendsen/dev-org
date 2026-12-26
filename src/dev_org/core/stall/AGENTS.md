@@ -20,7 +20,8 @@ A pass that arms a pull request ends its wait behind a blocker, so that pass doe
 not name it; the wait starts afresh from there (issue #4562).
 A red pull request in conflict with main is named by the conflict rule alone,
 since only a rebase can move it (issue #3590).
-It also names the item most waiting issues wait on when lanes stand idle (issue #3613).
+The idle watch, which names the item most waiting issues wait on when lanes
+stand idle (issue #3613), moved to `core/idle_watch/` (issue #4724).
 It moved into this folder in issue #2021 (ADR-DEV-036).
 
 ## What is here
@@ -33,10 +34,6 @@ It moved into this folder in issue #2021 (ADR-DEV-036).
   a blocker to the front, so the pass arms them instead of waiting.
 - `lesson.py`: files one lesson issue for a stall that stayed broken, comments
   on the open one, or reopens a lately closed one, so the cause gets a test.
-- `idle.py`: names an idle spell, when lanes stand free while ready issues
-  wait, grouped by the item they wait on, largest first (issue #3613).
-- `idle_sent_back.py`: keeps the sent-back pull requests an idle spell names.
-- `idle_relief.py`: records one `flow.relieved` for a relief of an idle spell (issue #3622).
 - `module.toml`: the module's name and the modules its code may import.
 
 ## What it may use
