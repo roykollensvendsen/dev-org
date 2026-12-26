@@ -53,17 +53,28 @@ def risk_facts(
     lines = _real_changes(risky, texts)
     counted = [path for path in paths if path not in risky or path in lines]
     risk = decided_risk(counted, labels, body)
-    facts: dict[str, object] = {"risk": risk}
-    words_only_ci = [path for path in risky if path not in lines and changes_ci([path])]
-    if words_only_ci:
-        facts["words_only_paths"] = words_only_ci  # the CI hold lets these go (issue #4662)
+    facts: dict[str, object] = {"risk": risk, "risk_rule": _rule_text(lines, counted, labels, body)}
+    facts.update(_words_only_ci(risky, lines))
     if risk == "high" and _supervisor_reviews(counted, _adding_migrations(lines, texts), labels, body):
         facts["review_by"] = "supervisor"
+    return facts
+
+
+def _rule_text(
+    lines: Mapping[str, int | None], counted: Sequence[str], labels: Sequence[str], body: str
+) -> str:
+    """The rule that set the class, and the first changed line of a high-risk file that counts."""
     if not lines:
-        return {**facts, "risk_rule": deciding_rule(counted, labels, body)}
+        return deciding_rule(counted, labels, body)
     first, line = next(iter(lines.items()))
     where = f"its first changed line that counts is {line}" if line else "no changed line of it could be read"
-    return {**facts, "risk_rule": f"{deciding_rule([first], labels, body)}, and {where}"}
+    return f"{deciding_rule([first], labels, body)}, and {where}"
+
+
+def _words_only_ci(risky: Sequence[str], lines: Mapping[str, int | None]) -> dict[str, object]:
+    """The CI workflow files whose change is only comments, which the CI hold lets go (issue #4662)."""
+    words = [path for path in risky if path not in lines and changes_ci([path])]
+    return {"words_only_paths": words} if words else {}
 
 
 def _file_texts(reader: PrFileTexts, pr: str, paths: Sequence[str]) -> Mapping[str, tuple[str, str]]:
