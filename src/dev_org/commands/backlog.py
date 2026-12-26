@@ -17,6 +17,9 @@ two have agreed, from the comparison records the looks already wrote
 labels on the board and in the store in one step, keeping who did it
 (issue #4667).
 
+``dev-org backlog export --file <path>`` writes every stored task to one
+versioned export file, the copy a fresh dev-org imports.
+
 ``dev-org backlog import --file <path>`` reads an export file into an empty
 store (issue #4744).
 """
@@ -71,6 +74,10 @@ def backlog(args: argparse.Namespace) -> int:
 
     ``dev-org backlog edit <number>`` changes the task on the board and in
     the store; a number the store lacks or an inbox issue exits 1.
+
+    ``dev-org backlog export --file <path>`` writes every stored task to one
+    file; ``dev-org backlog import --file <path>`` reads one back into an
+    empty store.
     """
     action = getattr(args, "action", None)
     if action == "diff":
@@ -79,6 +86,8 @@ def backlog(args: argparse.Namespace) -> int:
         return _edit(args)
     if action == "import":
         return _import(getattr(args, "file", None))
+    if action == "export":
+        return _export(getattr(args, "file", None))
     return print_entry(args, command="backlog show", find=_find)
 
 
@@ -155,6 +164,32 @@ def _edit(args: argparse.Namespace) -> int:
     else:
         fields = ", ".join(sorted(change.changed))
         cli_shell.result(f"#{wanted.number} edited by {change.changed_by}: {fields}")
+    return int(cli_shell.Exit.OK)
+
+
+def _export(file: str | None) -> int:
+    """Write every stored task, with its dependencies and state, to the one file at ``file``.
+
+    The file is written as one versioned document a fresh dev-org can import
+    (criterion 1 of epic #4283). A file the export cannot write to is refused;
+    nothing else is read or written.
+    """
+    if not file:
+        raise cli_errors.usage(
+            "no export file was named", next_step="dev-org backlog export --file <path>"
+        )
+    path = Path(file)
+    store = durable_store.open_store(read_only=True)
+    if store is None:
+        raise cli_errors.log_unreadable()
+    try:
+        tasks = store.all_backlog_tasks()
+    except UNREADABLE_STORE as error:
+        raise cli_shell.unreachable(
+            "the stored tasks cannot be read", why=str(error)[:200], next_step="dev-org doctor"
+        ) from None
+    backlog_export.write_export(store, path)
+    cli_shell.result(f"exported {len(tasks)} tasks to {path}")
     return int(cli_shell.Exit.OK)
 
 
