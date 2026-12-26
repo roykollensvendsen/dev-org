@@ -67,3 +67,34 @@ run_daily_backup() {
     mkdir -p "$(dirname "$BACKUP_LAST_RUN")"
     printf '%s\n' "$today" >"$BACKUP_LAST_RUN"
 }
+
+#: Where the watch records the last time it proved the backup restores, so the
+#: check runs once a week and not on every round (issue #4284).
+BACKUP_CHECK_LAST_RUN="${BACKUP_CHECK_LAST_RUN:-$HOME/.config/dev-org/backup-check-last-run}"
+#: The command that proves the newest dump restores, run from ``$DEV_ORG_HOME``;
+#: a test repoints it at a fake so the watch never touches a real store. It
+#: journals ``store.backup_checked`` and exits non-zero on a failed or stale dump.
+BACKUP_CHECK_CMD="${BACKUP_CHECK_CMD:-env -u OPENAI_API_KEY uv run dev-org backup --check}"
+#: How often the check runs: once a week. A test can shrink it.
+BACKUP_CHECK_INTERVAL_S="${BACKUP_CHECK_INTERVAL_S:-604800}"
+#: The clock in seconds, run through ``bash -c``; a test pins it.
+BACKUP_CHECK_CLOCK_CMD="${BACKUP_CHECK_CLOCK_CMD:-date +%s}"
+
+#: Prove the newest backup restores, at most once a week (issue #4284). The
+#: marker holds the moment of the last run, kept whether it passed or not, so
+#: a failing check is tried again next week and not every round. Return 0.
+run_weekly_backup_check() {
+    local now last
+    now=$(bash -c "$BACKUP_CHECK_CLOCK_CMD" 2>/dev/null || true)
+    [[ "$now" =~ ^[0-9]+$ ]] || return 0
+    last=$(cat "$BACKUP_CHECK_LAST_RUN" 2>/dev/null || echo 0)
+    [[ "$last" =~ ^[0-9]+$ ]] || last=0
+    [ $(( now - last )) -lt "$BACKUP_CHECK_INTERVAL_S" ] && return 0
+    if (cd "$DEV_ORG_HOME" && timeout 900 bash -c "$BACKUP_CHECK_CMD" >>"$LOG" 2>&1); then
+        log "store backup checked: the newest dump restores"
+    else
+        log "store backup check failed (reason on the trace and this log)"
+    fi
+    mkdir -p "$(dirname "$BACKUP_CHECK_LAST_RUN")"
+    printf '%s\n' "$now" >"$BACKUP_CHECK_LAST_RUN"
+}
