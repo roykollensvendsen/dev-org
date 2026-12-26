@@ -30,6 +30,7 @@ from dev_org.gateway.github_ci_handback import (
     red_partials_released_on,
     red_prs_on,
     red_run_source,
+    relieved_on,
     rerun_on,
     still_red_drafted_on,
 )
@@ -135,6 +136,8 @@ def loop_red_sweep(board: Callable[[], GitHubAdapter], on_event: Sink) -> RedPrS
         # A PR still red 30 minutes after the sweep first saw it is drafted (issue #3676).
         # ...but only if it is still red on its head when drafted (issue #4273).
         draft=still_red_drafted_on(board),
+        # A PR handed back with no new commit for 2 hours is closed, its branch kept (issue #3625).
+        relieve=relieved_on(board),
     )
 
 
