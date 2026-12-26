@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+import json
+from typing import TYPE_CHECKING
+
+from dev_org.core.board import BoardIssue
 from dev_org.core.flow import hold_failing_split, same_test_hold
 from dev_org.core.flow.same_test_hold import RULE, Attempt, HoldSameTest, SameTest, hold_comment
 from dev_org.core.flow.same_test_rehold import MOVED_EVENT, MoveSameTestHold
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, STOPPED_LABEL
+from dev_org.loop_wiring.flow_watch import same_test_watches
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 TEST = "tests/test_cli.py::test_help"
 
@@ -51,6 +59,35 @@ def test_a_hold_that_waits_on_a_person_is_moved_to_the_groomer_on_the_next_pass(
     assert watch.step() == ["77"]
     assert moved == ["77"]
     assert events == [(MOVED_EVENT, {"item": "77", "rule": RULE})]
+
+
+class _Board:
+    def __init__(self) -> None:
+        self.labels: dict[str, set[str]] = {"77": {NEEDS_HUMAN_LABEL}}
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        del external_id, body
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        self.labels.setdefault(external_id, set()).add(label)
+
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        self.labels.get(external_id, set()).discard(label)
+
+
+def test_the_flow_watch_swaps_an_old_needs_human_hold_for_stopped(tmp_path: Path) -> None:
+    trace = tmp_path / "follow.jsonl"
+    relieved = {"event_type": "flow.relieved", "payload": {"rule": RULE, "item": "77"}}
+    trace.write_text(json.dumps(relieved) + "\n", encoding="utf-8")
+    board = _Board()
+    held = BoardIssue(external_id="GH-77", title="t", body="", labels=frozenset({NEEDS_HUMAN_LABEL}))
+    events: list[str] = []
+    step = same_test_watches(
+        lambda: None, trace, lambda: [held], lambda: board, lambda kind, _p: events.append(kind)
+    )
+    step()
+    assert board.labels["77"] == {STOPPED_LABEL}
+    assert MOVED_EVENT in events
 
 
 def test_no_flow_watch_hold_for_a_failing_test_writes_needs_human() -> None:

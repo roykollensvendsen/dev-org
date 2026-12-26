@@ -25,6 +25,9 @@ MOVED_EVENT = "flow.same_test_moved"
 
 _RULES = frozenset({RULE, OLD_RULE})
 
+#: The trace kinds this watch reads.
+EVENTS = ("flow.relieved",)
+
 
 def _held_item(record: Mapping[str, object]) -> str:
     payload = record.get("payload")
@@ -58,4 +61,4 @@ class MoveSameTestHold:
         return due
 
 
-__all__ = ["MOVED_EVENT", "MoveSameTestHold", "held_issues"]
+__all__ = ["EVENTS", "MOVED_EVENT", "MoveSameTestHold", "held_issues"]
