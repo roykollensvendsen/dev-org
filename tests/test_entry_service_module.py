@@ -6,15 +6,19 @@ import ast
 import pathlib
 
 from dev_org import entry_service, service
+from dev_org.core.quality.history import STORE_NAMES
 
 _SOURCE = pathlib.Path(entry_service.__file__)
 _FORBIDDEN = ("dev_org.service", "dev_org.loop_control", "dev_org.core.delivery", "dev_org.state.pg")
+_PACKAGE = _SOURCE.parent
+#: The two entries that drive the entry service (issue #4776).
+_ENTRIES = (_PACKAGE / "rest" / "service.py", _PACKAGE / "mcp" / "service.py")
 
 
-def _imported_modules() -> list[str]:
-    """Every module the entry service's source imports, by its full name."""
+def _imported_modules(source: pathlib.Path = _SOURCE) -> list[str]:
+    """Every module a source file imports, by its full name, type-only imports too."""
     names: list[str] = []
-    for node in ast.walk(ast.parse(_SOURCE.read_text(encoding="utf-8"))):
+    for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
             names.extend(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module:
@@ -32,6 +36,21 @@ def test_the_entry_service_does_not_import_the_wide_service() -> None:
     """The entry module never imports dev_org.service, the loop, the deliveries or the database."""
     reached = [n for n in _imported_modules() for f in _FORBIDDEN if _reaches(n, f)]
     assert reached == []
+
+
+def test_rest_and_mcp_take_the_entry_service_from_its_own_module() -> None:
+    """Both entries import the entry service and its records from its module, never the wide service."""
+    for source in _ENTRIES:
+        names = _imported_modules(source)
+        assert [n for n in names if _reaches(n, "dev_org.service")] == [], source
+        taken = {"dev_org.entry_service.EntryService", "dev_org.entry_service.EntryRecords"}
+        assert taken <= set(names), source
+
+
+def test_the_entry_service_does_not_take_the_whole_store() -> None:
+    """The entry module never names the whole record store, so the whole-store measure need not list it."""
+    whole = {f"dev_org.{name}" for name in STORE_NAMES}
+    assert [n for n in _imported_modules() if n in whole or _reaches(n, "dev_org.state.store")] == []
 
 
 def test_the_service_still_offers_both_names() -> None:
