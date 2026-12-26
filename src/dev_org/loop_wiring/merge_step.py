@@ -33,9 +33,9 @@ from dev_org.gateway.github_ci_handback import (
     rerun_on,
     still_red_drafted_on,
 )
-from dev_org.gateway.service import GatewayService
 from dev_org.loop_control import StoppedHold
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
+from dev_org.loop_wiring.timed_gateway import TimedGateway
 
 if TYPE_CHECKING:
     import argparse
@@ -77,7 +77,7 @@ def merge_step(
 ) -> Callable[[], object]:
     """The whole merge step; each adapter is opened when a part first asks for it."""
     merge_pass = loop_merge_pass.loop_merge_pass(
-        repo, gateway_type=GatewayService, delivery_running=delivery_running
+        repo, gateway_type=TimedGateway, delivery_running=delivery_running
     )
     # Drafts waiting on CI turn ready on green before the merge step (issue #1264).
     # A red delivery PR is held for the CI hand-back on start and hourly (issue #1493).
@@ -107,7 +107,7 @@ def conflict_step_on(board: Callable[[], GitHubAdapter], on_event: Sink) -> Call
 
     def hand_on(pr: str) -> str:
         adapter = board()
-        gateway = GatewayService(board=adapter, git=adapter, merge=adapter, policy=make_merge_policy())
+        gateway = TimedGateway(board=adapter, git=adapter, merge=adapter, policy=make_merge_policy())
         return hand_on_any(gateway, pr, lambda kind, payload, _message: on_event(kind, payload))
 
     return hand_on
