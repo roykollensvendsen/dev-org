@@ -363,6 +363,28 @@ def legacy_worktrees_dir() -> Path:
     return LEGACY_WORKTREES_DIR
 
 
+def is_inside_dev_org_folders(path: Path | str) -> bool:
+    """Whether a path lies inside one of dev-org's two folders, after resolving links (DEL-R38).
+
+    A file dev-org keeps lives in the state folder or the config folder of
+    DEL-R28; housekeeping may remove a file only there. Symbolic links are
+    resolved first, so a link inside the folders that points outside is never
+    taken as in bounds.
+    """
+    try:
+        target = Path(path).resolve()
+    except OSError, RuntimeError:
+        return False
+    for root in (state_dir(), config_dir()):
+        try:
+            resolved = root.resolve()
+        except OSError, RuntimeError:
+            continue
+        if target.is_relative_to(resolved):
+            return True
+    return False
+
+
 def is_delivery_worktree(path: Path | str) -> bool:
     """Whether a folder is one of dev-org's own delivery worktrees (DEL-R38).
 
@@ -415,6 +437,7 @@ __all__ = [
     "config_dir",
     "dir_size",
     "is_delivery_worktree",
+    "is_inside_dev_org_folders",
     "legacy_worktrees_dir",
     "log_dir",
     "loop_lock_path",

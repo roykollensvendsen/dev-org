@@ -160,6 +160,28 @@ def remove_worktree(repo: str, path: str) -> None:
             return
 
 
+def remove_file(path: str | pathlib.Path) -> bool:
+    """Remove one file dev-org keeps, only when it lies inside the two folders (DEL-R38).
+
+    The housekeeping that removes stop markers, leases and stale state files
+    calls this before each removal. A path outside the state and config folders
+    of DEL-R28 is left in place with one error line that names it. Returns True
+    only when the file was removed.
+    """
+    target = pathlib.Path(path)
+    if not forms.is_inside_dev_org_folders(target):
+        _LOG.error(
+            "refusing to remove %s: it lies outside dev-org's state and config folders (DEL-R38)",
+            target,
+        )
+        return False
+    try:
+        target.unlink(missing_ok=True)
+    except OSError:
+        return False
+    return True
+
+
 def engine_owner(process_id: str, owner_env: str) -> str | None:
     """Who started an engine process: its live starter, "" when that is gone, None when unmarked.
 
