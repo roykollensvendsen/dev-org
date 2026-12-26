@@ -255,7 +255,8 @@ How to read it: the body is shown indented by four spaces; the issue holds it wi
 | `prio:2` | Priority 2: the normal queue. | the same | picked after `prio:1` |
 | `prio:3` | Priority 3: when nothing above it is ready. | the same | picked last |
 | `ready` | The operator's go: the loop may pick this slice. | the operator; dev-org only on the slices of a split the operator approved | needed for a pick |
-| `needs:human` | Waits for the operator. dev-org's newest note says what is asked. | dev-org when it asks; the operator, to hold an issue back | never picked while set; card in `Needs you` |
+| `needs:human` | Waits for the operator. dev-org's newest note says what is asked. | dev-org, only for what BOARD-R12 names; the operator, to hold an issue back | never picked while set; card in `Needs you` |
+| `stopped` | dev-org gave up. One try with the strongest engine, then set aside. | dev-org, when its work on the issue gave up (DEL-R14) | not picked while set; dev-org takes it off for the one new attempt; card in `Waiting` |
 | `needs:split` | Ran out of time. Must be split before more work runs. | dev-org, on its draft pull request; the operator, on an issue, to ask for a split (BOARD-R49) | never picked while set; card in `Needs you` |
 | `partial` | Unfinished work kept as a draft. Never merged as it is. | dev-org, on a pull request only | stops the merge (DEL-R21) |
 | `area:<name>` | the writer's own words | the writer | nothing; it only informs (OD-BOARD-11) |
@@ -266,7 +267,7 @@ No label chooses the engine. The loop chooses it for each task (OD-BOARD-5), and
 
 **BOARD-R11** `target` No label outside the table may change what the loop does: dev-org ignores it and leaves it alone. Today: `area:policy`, `area:mandate`, `policy` and `mandate` keep an issue from ever being picked. Only a one-pass `dev-org work` that finds nothing to pick says so, one line for each open issue, and on the newest main branch `ready-check` too. See BOARD-E5.
 
-**BOARD-R12** `target` dev-org's own labels are `needs:human`, `needs:split` and `partial`. `needs:human` comes off when the operator answers with `dev-org answer`, `approve` or `deliver`, or takes it off by hand. Either way the next attempt gets every comment the operator wrote since the question. Comments by anyone else never reach the engine (DEL-R39, reason `untrusted_text`). `needs:split` comes off with the operator's yes, or by hand. Today: `needs:human` is on no issue, and `needs:split` goes on the pull request only. See BOARD-E7 and BOARD-E9.
+**BOARD-R12** `target` dev-org's own labels are `needs:human`, `stopped`, `needs:split` and `partial`. dev-org sets `needs:human` only for a question about the goal, an approval, money, access or deletion (OD-BOARD-14). The operator can also set it, by hand or with `dev-org stop <issue>`, to hold work back. Work that gave up gets `stopped` instead, never `needs:human`. It gets one new attempt with the strongest engine, and is then set aside for a daily report (DEL-R14). `stopped` comes off for that attempt, and goes back on if it fails. An issue that is set aside keeps it until it comes back, as DEL-R14 says. `needs:human` comes off when the operator answers with `dev-org answer`, `approve` or `deliver`, or takes it off by hand. Either way the next attempt gets every comment the operator wrote since the question. Comments by anyone else never reach the engine (DEL-R39, reason `untrusted_text`). `needs:split` comes off with the operator's yes, or by hand. Today: some steps that give up still add `needs:human` (#4496), and `needs:split` goes on the pull request only. See BOARD-E7, BOARD-E9 and BOARD-E14.
 
 ### When an issue is ready, and which one is picked
 
@@ -339,11 +340,12 @@ How to read it, issue by issue:
 | 3 | the same, and its last sign of life is 10 minutes old or more | quiet | the log |
 | 4 | it carries `needs:split` | partial | GitHub |
 | 5 | it carries `needs:human` | needs you | GitHub |
-| 6 | its pull request is open, is not a draft, and its checks have not failed | checking | GitHub |
-| 7 | its newest attempt ended `stopped`, and the loop is paused or stopped | waiting | the log |
-| 8 | BOARD-R13 holds, its newest attempt ended `FAILED`, and attempts are left | failed | the log |
-| 9 | BOARD-R13 holds | ready | GitHub |
-| 10 | anything else | waiting | GitHub |
+| 6 | it carries `stopped` | waiting | GitHub |
+| 7 | its pull request is open, is not a draft, and its checks have not failed | checking | GitHub |
+| 8 | its newest attempt ended `stopped`, and the loop is paused or stopped | waiting | the log |
+| 9 | BOARD-R13 holds, its newest attempt ended `FAILED`, and attempts are left | failed | the log |
+| 10 | BOARD-R13 holds | ready | GitHub |
+| 11 | anything else | waiting | GitHub |
 
 A sign of life is as the vocabulary defines it (DEL-R18). An issue's pull request is the newest open one whose branch starts with `devorg/<issue>-`; one that a person opened does not count.
 
@@ -361,10 +363,10 @@ A sign of life is as the vocabulary defines it (DEL-R18). An issue's pull reques
 | waiting | `… waiting for <what>`, or `… waiting: <why>` | |
 | done | `✓ done: PR #<pr> merged at <time>` | `pr.merged` |
 
-- `<ask>`: the question's short form, at most 25 characters and given by whoever asks, or `a question` when there is none; `approve PR #22`; `3 of 3 attempts failed`; `stopped by you at <time>` after `dev-org stop <issue>`; `held by hand` when a person set `needs:human`.
+- `<ask>`: the question's short form, at most 25 characters and given by whoever asks, or `a question` when there is none; `approve PR #22`; `stopped by you at <time>` after `dev-org stop <issue>`; `held by hand` when a person set `needs:human`.
 - `<cause>`, by the reason of the delivery page: `checks on PR #22`, `local checks`, `no change`, `engine died` or `conflict`.
 - `<hold>`: `shares files with #11`, `shares files with PR #22`, `held by session <name>`, `2 of 2 running`, `loop paused` or `loop stopped`. The first card of `Ready` that nothing holds adds `, next to be picked`.
-- `<what>`: `#12 to merge`, naming the lowest open number, or `the loop to start again`. `<why>`: `not marked ready`, `ready set by someone else`, `edited by someone else`, the words of the first fault, or `#16 closed, not done`.
+- `<what>`: `#12 to merge`, naming the lowest open number, or `the loop to start again`. `<why>`: `not marked ready`, `ready set by someone else`, `edited by someone else`, the words of the first fault, `#16 closed, not done`, `one more try follows` when dev-org gave up, or `set aside` after that try.
 
 **BOARD-R20** `target` A card must move within 10 seconds of an event dev-org writes itself. After a change someone else makes, it moves at the next look, within 60 seconds. Today: the one write the product tries, a status "In review" when a pull request opens, is dropped before it reaches GitHub. See BOARD-E12.
 
@@ -376,7 +378,8 @@ A sign of life is as the vocabulary defines it (DEL-R18). An issue's pull reques
 | The pull request opens | `pr.opened` | to `Checking` | 10s |
 | An attempt fails with attempts left; or it is stopped as the loop pauses | `delivery.finished` | to `Ready`, and `Now` says failed; or to `Waiting` | 10s |
 | The operator stops one delivery with `dev-org stop <issue>` | `delivery.finished`, `operator.asked` | to `Needs you`; `Now` says `stopped by you at <time>` | 10s |
-| A session asks, three attempts have failed, or a merge needs a yes | `operator.asked` | to `Needs you` | 10s |
+| A session asks, or a merge needs a yes | `operator.asked` | to `Needs you` | 10s |
+| Three attempts have failed, or the one with the strongest engine after them | `delivery.finished` | to `Waiting`; `Now` says `one more try follows`, or `set aside` | 10s |
 | The engine time runs out | `delivery.finished`, `operator.asked` | to `Needs you`; `Now` says partial | 10s |
 | The operator answers or approves | `operator.answered` | to the column of its new state | 10s |
 | The pull request is merged, and the issue closed | `pr.merged`, `issue.closed` | to `Done` | 10s |
@@ -397,12 +400,14 @@ A sign of life is as the vocabulary defines it (DEL-R18). An issue's pull reques
 
 ### What dev-org writes on an issue
 
-**BOARD-R23** `target` dev-org must comment on an issue on these occasions and no others, because each comment is a notice on the operator's phone. An approval, and a `stopped` note while a pull request is open, go on the pull request instead (GIT-R17), so the operator gets one notice. `needs:human` still goes on the issue (GIT-R19). No comment comes on a pick, a start, a push, or a failed attempt with attempts left. Today: the product writes no comment. See BOARD-E4, BOARD-E7, BOARD-E8, BOARD-E10, BOARD-E13 and BOARD-E14.
+**BOARD-R23** `target` dev-org must comment on an issue on these occasions and no others, because each comment is a notice on the operator's phone. An approval, and a `stopped` or `set-aside` note while a pull request is open, go on the pull request instead (GIT-R17), so the operator gets one notice. The label still goes on the issue (GIT-R19). No comment comes on a pick, a start, a push, or a failed attempt with attempts left. Work that gave up asks nothing: it gets `stopped` and one new attempt with the strongest engine, and is then set aside for a daily report (DEL-R14). Today: the product writes the `stopped` note after three failed attempts, and some steps that give up ask the operator (#4496). See BOARD-E4, BOARD-E7, BOARD-E8, BOARD-E10, BOARD-E13 and BOARD-E14.
 
 | Kind | Written when | The comment starts with | Label | Counts in "need you" |
 |---|---|---|---|---|
 | `question` | a session stops to ask | `**Needs you: a question.**` | adds `needs:human` | yes |
-| `stopped` | three attempts have failed (DEL-R14), or the operator stopped the attempt with `dev-org stop <issue>`; and no pull request is open | `**Needs you: stopped.**` | adds `needs:human` | yes |
+| `stopped` | dev-org gave up, as after three failed attempts (DEL-R14), and no pull request is open | `**Stopped.**` | adds `stopped` | no |
+| `stopped` | the operator stopped the attempt with `dev-org stop <issue>`, and no pull request is open | `**Needs you: stopped.**` | adds `needs:human` | yes |
+| `set-aside` | the one new attempt with the strongest engine failed too, and no pull request is open | `**Set aside.**` | adds `stopped` again | no; it stands in the daily report |
 | `split` | an attempt ran out of time (DEL-R12), or the operator asked for a split (BOARD-R49) | `**Needs you: a split.**` | none; the operator's own `needs:split` stays | only when the operator asked |
 | `not-a-slice` | the operator marked it ready, and the parser finds a fault | `**Not started.**` | none | no |
 | `answered` | the operator answered or approved through dev-org | `**Answered.**` | takes it off | no |
@@ -649,23 +654,23 @@ Add one line for each further file.
 How to read it: the card stays in `Waiting` with `… waiting: no list of files`, and `dev-org next` says the same (CLI-E17). dev-org does not mend the text, because it did not write it.
 
 **Example BOARD-E14.** Variant `three-fails`: the note dev-org writes on #13 at 09:40:05, when its third attempt fails. Status: target.
-<!-- not run: target example; today nothing counts attempts or asks the operator -->
+<!-- not run: target example; today the note says less, and no strongest engine follows by rule -->
 ```markdown
-**Needs you: stopped.** #13 failed 3 of 3 attempts, so dev-org starts no more.
+**Stopped.** #13 failed 3 of 3 attempts. dev-org now tries once more,
+with its strongest engine. Nothing is asked of you.
 The last one failed its local checks: `test_price_has_two_decimals` failed.
 
 Attempt 1 changed nothing. In attempt 2 the engine process ended.
 Attempt 3 committed its work, and its local checks failed on 2 Dec at 09:40 CET.
 Its branch `devorg/13-two-decimal-prices` is pushed, so the work can be read.
 
-Fix the cause, then allow three more attempts on the hub:
-
-    dev-org deliver 13
+If the next attempt fails too, #13 is set aside for the daily report,
+and the other work goes on.
 
 <!-- devorg:stopped -->
 ```
 
-How to read it: no pull request is open, so the note stands on the issue (BOARD-R23). The card of #13 reads `? needs you: 3 of 3 attempts failed`.
+How to read it: no pull request is open, so the note stands on the issue (BOARD-R23). #13 gets the label `stopped`, not `needs:human`, and its card reads `… waiting: one more try follows`. When attempt 4 fails at 09:50:17 (DEL-E12), a note of kind `set-aside` follows. The card then reads `… waiting: set aside`. The operator may fix the cause and run `dev-org deliver 13`, but nothing waits for it.
 
 **BOARD-R42** `target` An edit to an issue while an attempt runs must not change that attempt: it goes on with the text it started with. dev-org notices the edit at its next look and writes one line in the log, under the event `issue.edited`, which the log page owns. When `ready` was taken off, or the issue was closed, the attempt ends at once, as `dev-org stop <issue>` ends one. Its work stays on its branch (DEL-R37), and the log line says which of the two happened. It asks nothing, because the person's change is the answer: the card goes to `Waiting` with `… waiting: not marked ready`, or off the board. An edit by anyone but the operator or dev-org also holds the next attempt (BOARD-R13). The pull request reads the criteria from the issue when it is written, and says so when they changed after the attempt started; the commits page owns those words. Today: a delivery reads the issue as it starts, and no later edit is noticed.
 
@@ -821,6 +826,16 @@ The numbers come from dev-org's own repository as saved on 3 December 2026 at 23
 > Default: no. The order is the issue's own priority, then its number (BOARD-R15).
 > Alternative: inheritance, as an earlier delivery built. An issue that higher-priority work depends on takes that priority, so a `prio:1` issue never waits behind every `prio:2` issue for its own `prio:3` dependency. `Now` then shows the raised priority.
 > Depends on it: BOARD-R15, BOARD-R19, BOARD-R22, BOARD-E6, OD-BOARD-8.
+
+> **Settled decision OD-BOARD-14.** When dev-org may ask the owner.
+> Settled by the owner on 25 December 2026: the default.
+> Default: only for a decision that is the owner's: a question about the goal, an approval, money, access or deletion. When the machinery gives up on an issue, dev-org labels it `stopped` and tries once more with the strongest engine. If that fails too, dev-org sets the issue aside for a daily report, and the other work goes on.
+> Alternative: as before, the operator is asked after three failed attempts, and whenever another step gives up.
+> Why: from 11 to 25 December 2026, `needs:human` was set 179 times, and 127 of 179 were machinery that gave up. None of those was a question of judgement. The count comes from `docs/research/autonomous-development-organizations.md` on the branch `claude/autonomy-research`.
+> Cost of the default: work that was set aside can pile up unseen, so the daily report must give its number.
+> The sign that it is wrong: the count of work set aside grows three days in a row. The owner then takes the decision up again.
+> It leaves OD-BOARD-3 and OD-BOARD-10 as they are. Where another page still says that used-up attempts need the operator, this decision wins until that page follows.
+> Depends on it: DEL-R14, DEL-E12, BOARD-R9, BOARD-R12, BOARD-R18, BOARD-R23, BOARD-E14, OD-DEL-5.
 
 ## How this page is checked
 
