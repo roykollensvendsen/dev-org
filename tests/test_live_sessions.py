@@ -96,10 +96,13 @@ def test_every_caller_takes_the_live_session_reader_from_its_new_place() -> None
     assert not hasattr(delivery_runner, reader)
     callers = [*ROOT.glob("src/**/*.py"), *ROOT.glob("scripts/*.sh"), *ROOT.glob("scripts/*.py")]
     pattern = re.compile(rf"^\s*from (\S+) import .*\b{reader}\b", re.MULTILINE)
-    named = {path.name: pattern.findall(path.read_text(encoding="utf-8")) for path in callers}
+    named = {
+        path.relative_to(ROOT).as_posix(): pattern.findall(path.read_text(encoding="utf-8"))
+        for path in callers
+    }
     assert {name: places for name, places in named.items() if places} == {
-        "start.py": [live_sessions.__name__],
-        "night-watch.sh": [live_sessions.__name__],
+        "src/dev_org/loop_control/start.py": [live_sessions.__name__],
+        "scripts/night-watch.sh": [live_sessions.__name__],
     }
 
 
