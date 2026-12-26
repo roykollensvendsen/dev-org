@@ -18,6 +18,7 @@ from dev_org import (
     delivery_work_wiring,
     engine_choice,
     engine_facts,
+    hub_store,
     loop_control,
     service,
     settings,
@@ -485,6 +486,27 @@ def board_keeper(
     return backlog.comparing(GraphKeeper(store, on_event), store, on_event)
 
 
+def board_step(store: PostgresStore | None, on_event: Sink) -> Callable[[list[service.BoardIssue]], None]:
+    """The loop's whole board step: fill the stored tasks, then keep the graph and count what differs.
+
+    A store lost while the loop runs is written to the trace and never stops
+    the look, so the loop still picks from the board (issue #4439).
+    """
+    fill = loop_merge_pass.loop_backlog_fill(store, on_event)
+    keep = board_keeper(store, on_event)
+
+    def step(issues: list[service.BoardIssue]) -> None:
+        fill(issues)
+        if keep is None:
+            return
+        try:
+            keep(issues)
+        except hub_store.UNREACHABLE as error:
+            on_event("graph.keep_failed", {"error": str(error)})
+
+    return step
+
+
 def _build_loop(
     args: argparse.Namespace, fetch: Fetch, lanes: _Lanes, hub: upgrade.HubWatch, on_event: Sink
 ) -> tuple[service.BoardLoop, MergeTimer | None]:
@@ -498,18 +520,8 @@ def _build_loop(
         args, on_event, _groom_board, _pr_gateway, hold
     )
     fetch = hold.picking(fetch)
-    graph_keep = board_keeper(graph_store, on_event)
-    # The store also holds whole tasks, filled from the open issues at each look (issue #4439).
-    backlog_keep = loop_merge_pass.loop_backlog_fill(graph_store, on_event)
-
-    def _keep_board(issues: list[service.BoardIssue]) -> None:
-        # The fill goes first: it never raises, so a lost store is always on the trace.
-        backlog_keep(issues)
-        if graph_keep is not None:
-            graph_keep(issues)
-
     loop = service.BoardLoop(
-        keep_board=_keep_board,
+        keep_board=board_step(graph_store, on_event),
         places=lanes.places,
         fetch=_guarded_fetch(args.repo, fetch, on_event) if getattr(args, "loop", False) else fetch,
         deliver=lanes.deliver,
