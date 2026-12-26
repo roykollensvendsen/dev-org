@@ -21,6 +21,8 @@ from rich.style import Style
 from rich.table import Table
 from rich.text import Span, Text
 
+from dev_org.tui.stats_charts import CYAN, PURPLE, RED
+
 #: A style that changes nothing on screen, set on every mark so a blank never shares a mark's style.
 MARK = Style(bold=False)
 
@@ -29,15 +31,17 @@ TITLE = "Each measure per day on main; the ratchet holds switched-off rules down
 NONE = "\N{EN DASH}"
 #: The fewest days that make a trend.
 TREND_DAYS = 2
-#: The chart's lines, as the demo draws them: measure, label and colour. The colour is the
-#: terminal's own number (3 yellow, 1 red, 6 cyan): plotext's 'clear' theme drops 'yellow' by name.
+#: The chart's lines, as the demo shows them: measure, label and colour. The colours are RGB,
+#: as in the Stats tab (issue #2166), because the app theme remaps named and numbered colours and
+#: the demo draws the first line purple: what plotext calls yellow. A picture shows it so.
 LINES = (
-    ("over_10", "functions with CC > 10", 3),
-    ("noqa", "switched-off complexity rules", 1),
-    ("functions_over_80", "functions over 80 lines", 6),
+    ("over_10", "functions with CC > 10", PURPLE),
+    ("noqa", "switched-off complexity rules", RED),
+    ("functions_over_80", "functions over 80 lines", CYAN),
 )
-#: One line of a chart: its label, its colour, and a value per day, None where it was not measured.
-type Line = tuple[str, int, tuple[float | None, ...]]
+#: One line of a chart: its label, its colour (an RGB trio, or the terminal number a caller passes), and a
+#: value per day, None where it was not measured.
+type Line = tuple[str, int | tuple[int, int, int], tuple[float | None, ...]]
 #: The small table's rows under the chart: label, measure and format.
 MEASURES = (
     ("switched-off rules", "noqa", "{:,.0f}"),
@@ -49,7 +53,7 @@ MEASURES = (
 #: What '?' says about the view.
 EXPLAIN = (
     "Ratchet & trend: the last days on main, one commit per day (its last).\n"
-    "The chart: functions with complexity over 10 (yellow), complexity rules switched off by hand (red),\n"
+    "The chart: functions with complexity over 10 (purple), complexity rules switched off by hand (red),\n"
     "and functions over 80 lines (cyan).\n"
     "now: today's value.  last day: ↓ fell, ↑ rose, = unchanged since the day before.\n"
     "The last column: the value on the first day of the history.\n"
