@@ -18,6 +18,12 @@ Short name:
 <!-- Where the need was seen, and the acceptance case it moves. A source
      outside this repository is quoted, never named by path. -->
 
+## Requirement
+
+<!-- For an issue filed for a project: the id of each requirement of that
+     project's specification this issue serves, one per line, as - ABC-R1.
+     dev-org refuses an id the specification does not have. -->
+
 ## Acceptance criteria
 
 - [ ]
