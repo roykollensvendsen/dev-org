@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from dev_org.core import attempt_count
-from dev_org.core.board import BoardIssue
+from dev_org.core.board import BoardIssue, wait_reasons
 from dev_org.core.delivery.stopped_note import last_allowed
 from dev_org.core.draft_end import FAILURE_LIMIT
 from dev_org.core.idle_groom_round import groom_after_empty_look
@@ -124,6 +124,17 @@ def test_a_set_aside_issue_comes_back_when_the_issue_it_waits_for_closes() -> No
     events = _pass(board, others=())
     assert any(kind == "backlog.set_aside_returned" for kind, _ in events)
     assert "ready" in board.labels
+
+
+def test_a_person_brings_a_set_aside_issue_back_by_taking_the_label_off() -> None:
+    board = _set_aside_board()
+    board.labels.discard("stopped")
+    written = len(board.comments)
+    assert not [kind for kind, _ in _pass(board) if kind.startswith(("backlog.stopped", "backlog.set_aside"))]
+    assert len(board.comments) == written
+    labels = frozenset(board.labels | {"ready"})
+    issue = BoardIssue(external_id="GH-9", title="Cut", labels=labels, body=board.body)
+    assert not [reason for reason in wait_reasons(issue) if "stopped" in reason]
 
 
 def test_the_last_round_stops_again_after_one_failed_attempt(tmp_path: Path) -> None:
