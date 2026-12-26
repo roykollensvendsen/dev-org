@@ -62,6 +62,10 @@
       "required": ["read_at", "issues", "circles"],
       "properties": {
         "read_at": {"$ref": "#/$defs/moment"},
+        "source": {
+          "description": "Present only when GitHub's issues could not be read and the graph shows the stored copy of the tasks (issue #4630).",
+          "const": "store"
+        },
         "issues": {
           "type": "array",
           "items": {
