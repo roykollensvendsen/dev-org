@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.backlog.fill import AUTHOR, DEFAULT_PRIORITY, StoredIssue, fill, task_for
 from dev_org.core.board import BoardIssue
+from dev_org.core.board_loop.loop import BoardLoop
 from dev_org.loop_wiring import merge_pass
 from dev_org.state import InMemoryStore
 
@@ -132,3 +133,50 @@ def test_a_failed_save_is_written_to_the_trace_and_never_stops_the_look() -> Non
     keep = merge_pass.loop_backlog_fill(Broken(), lambda kind, payload: events.append((kind, payload)))  # type: ignore[arg-type]
     keep([_issue()])
     assert events == [("backlog.fill_failed", {"error": "disk full"})]
+
+
+class _BrokenStore:
+    """A store whose every save fails, as a lost disk would."""
+
+    def save_backlog_task(self, *_args: object, **_kwargs: object) -> None:
+        message = "disk full"
+        raise OSError(message)
+
+
+def _ready(number: str) -> BoardIssue:
+    body = (
+        "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n\n"
+        f"## Expected files\n\n- src/{number}.py\n\n## Depends on\n\n- nothing\n"
+    )
+    labels = frozenset({"ready", "type:delivery", "prio:2"})
+    return BoardIssue(external_id=number, title=f"Issue {number}", labels=labels, body=body)
+
+
+def _picked_with(store: object) -> tuple[str | None, list[str]]:
+    """Run one real look of the board loop with the fill on ``store``; the pick and event kinds."""
+    events: list[tuple[str, dict[str, object]]] = []
+    delivered: list[str] = []
+
+    def on_event(kind: str, payload: dict[str, object]) -> None:
+        events.append((kind, payload))
+
+    loop = BoardLoop(
+        fetch=lambda: [_ready("7"), _ready("8")],
+        deliver=lambda chosen: delivered.append(chosen.external_id),
+        on_event=on_event,
+        keep_board=merge_pass.loop_backlog_fill(store, on_event),  # type: ignore[arg-type]
+    )
+    chosen = loop.run_once()
+    return (chosen.external_id if chosen else None), [kind for kind, _ in events]
+
+
+def test_a_failing_store_never_changes_which_issue_the_loop_picks() -> None:
+    """Through a real look, a missing or failing store picks the same issue a working one does."""
+    working, working_events = _picked_with(InMemoryStore())
+    missing, missing_events = _picked_with(None)
+    broken, broken_events = _picked_with(_BrokenStore())
+    assert working is not None
+    assert working == missing == broken
+    assert "backlog.fill_failed" not in working_events
+    assert "backlog.fill_failed" in missing_events
+    assert "backlog.fill_failed" in broken_events
