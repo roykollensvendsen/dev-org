@@ -65,9 +65,18 @@ def check_spec_coverage(spec_text: str, epic_bodies: Iterable[str]) -> SpecCover
     return SpecCoverage(uncovered=uncovered, unknown=unknown)
 
 
+def touches(requirement: str, epic_bodies: Iterable[str]) -> tuple[str, ...]:
+    """The epic bodies that name ``requirement``, in the order they were given (issue #4478).
+
+    An id matches whole: ``R7`` does not match ``R70`` or ``DEL-R7``.
+    """
+    return tuple(body for body in epic_bodies if requirement in _REQUIREMENT_ID.findall(body))
+
+
 __all__ = [
     "SpecCoverage",
     "check_spec_coverage",
     "named_by_epics",
     "requirement_ids",
+    "touches",
 ]
