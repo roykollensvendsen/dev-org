@@ -13,7 +13,7 @@ import pathlib
 import re
 from typing import TYPE_CHECKING
 
-from dev_org import look_wiring, service
+from dev_org import delivery_wiring, look_wiring, service
 from dev_org.attempts import run, steps
 from dev_org.attempts.steps import _STEP_WRITERS, _priority, start_once_seamed
 from dev_org.commands import deliver_guard, stop_issue
@@ -93,7 +93,7 @@ def test_a_followed_delivery_prints_its_events_and_keeps_its_exit_code(
         _log_event(17, "second event")
         return 7
 
-    monkeypatch.setattr(service, "_run_delivery", fake_delivery)
+    monkeypatch.setattr(delivery_wiring, "_run_delivery", fake_delivery)
     args = argparse.Namespace(issue="17", dry_run=False, wait=True, repo="example/shop")
 
     assert deliver(args) == 7
