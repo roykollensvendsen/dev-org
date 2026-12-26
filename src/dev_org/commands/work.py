@@ -212,14 +212,14 @@ def deliver_on_chosen_engine(
         holder.append(result)
 
     day = today or _today()
-    # Lanes run at once, so each gets its own copy of the arguments rather
-    # than a shared engine field. A lane of a named engine runs on it (issue #2545).
+    # Lanes run at once, each on its own copy of the arguments (issue #2545).
     lane_args = (
         choose_lane_engine(args, issue, on_event=on_event, today=day)
         if engine is None
         else engine_lanes_wiring.lane_args(args, issue, engine, on_event)
     )
-    code = delivery_wiring._run_delivery(lane_args, external_id=f"GH-{issue.external_id}", _delivered=_capture)
+    external_id = f"GH-{issue.external_id}"
+    code = delivery_wiring._run_delivery(lane_args, external_id=external_id, _delivered=_capture)
     outcome = holder[0] if holder else code
     engine_facts.record_engine_attempt(
         engine_facts.engine_attempts_ledger(),
