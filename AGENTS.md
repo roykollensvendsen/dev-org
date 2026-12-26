@@ -77,6 +77,12 @@ violation is a red test, not a review comment.
   never `agents.acp` or `gateway.github`. Choosing which engine or
   adapter to run is the caller's job (the CLI, a config, a factory). The
   module graph has no import cycles.
+- **An interface never imports an adapter** (epic #3322): an interface
+  (`commands/`, `tui/`, `voice/`, `rest/`, `mcp/`) must not import an
+  adapter (`agents/`, `gateway/`, `providers/`, `runtime/`); it reaches the
+  adapter through a front door in the core instead.
+  `tests/test_interfaces_import_no_adapter.py` fails CI when a non-test
+  interface file imports one.
 - **A new abstraction needs a documented need and real consumers**
   (specification 3.3): do not create a port, service, or adapter for one
   hypothetical user.
