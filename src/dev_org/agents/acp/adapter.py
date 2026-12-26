@@ -134,8 +134,7 @@ class AcpAdapter:
         #: This attempt's own scratch folder under the work folder; created at
         #: start, removed when the attempt ends.
         self._scratch: Path | None = None
-        #: The running engine's own tmux and GitHub folders (issue #4644);
-        #: made on first use, removed when the connection ends.
+        #: The engine's own tmux and GitHub folders, removed when it ends (#4644).
         self._folders: environment.EngineFolders | None = None
         #: The working tree of the attempt this adapter last started (#647):
         #: every engine process spawned for it, a steering prompt included,
