@@ -18,7 +18,7 @@ from tests.rented_room import BROKEN, MAKES_A_COMMIT, RentedRoom
 from tests.test_limits import _wire_delivery_entry
 from tests.test_sandbox_engine import _Board, _engine, _Git
 
-from dev_org import board_wiring, cli, hub_facts, service, settings
+from dev_org import board_wiring, cli, delivery_wiring, hub_facts, service, settings
 from dev_org.agents.sandbox import room as sandbox_room
 from dev_org.agents.sandbox import trajrl_adapter
 from dev_org.agents.sandbox.engine import RoomFiles
@@ -214,9 +214,9 @@ def rig(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> _Rig:
     monkeypatch.setattr("dev_org.engine_facts.opencode_adapter", lambda: local_engine)
     monkeypatch.setattr(pathlib.Path, "home", lambda: tmp_path)
     monkeypatch.setenv("DEVORG_CONFIG_DIR", str(tmp_path / ".config" / "dev-org"))
-    monkeypatch.setattr(service, "DeliveryRunner", Runner)
+    monkeypatch.setattr(delivery_wiring, "DeliveryRunner", Runner)
     monkeypatch.setattr(board_wiring, "GitHubAdapter", lambda **_: made)
-    monkeypatch.setattr(service, "_durable_operation_journal", lambda: made.journal)
+    monkeypatch.setattr(delivery_wiring, "_durable_operation_journal", lambda: made.journal)
     monkeypatch.setattr(loop_journal, "journal_trace_record", made.rows.append)
     monkeypatch.setattr(trajrl_adapter, "POLL_S", 0.01)
     digest = hashlib.sha256(program.read_bytes()).hexdigest()
