@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import tempfile
 
-from dev_org.runtime import file_slots
+from dev_org.commands import file_slots
 from dev_org.tui import command
 from dev_org.tui import health as health_view
 

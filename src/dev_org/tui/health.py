@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org.runtime import file_slots
+from dev_org.commands import file_slots
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
