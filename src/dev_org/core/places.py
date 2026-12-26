@@ -105,9 +105,10 @@ DEFAULT_LITERALS: dict[str, str] = {
     # and 2 each still held a small machine below running_at_once (issue #1563).
     "cores_per_delivery": "1",
     # A lane waits while less memory than this is free, or while the one-minute
-    # load is above this many times the cores (issue #4114).
+    # load is above this many times the cores (issue #4114). One per core held
+    # lanes on a busy but healthy machine, and 9 lanes stood 36% busy (issue #4169).
     "free_memory_floor": "3G",
-    "load_per_core": "1",
+    "load_per_core": "2",
 }
 
 #: Seconds in one minute and one hour, for ``parse_duration``.
@@ -183,7 +184,7 @@ class Limits:
     temp_per_delivery: int = 2 * 1024**3
     cores_per_delivery: int = 1
     free_memory_floor: int = 3 * 1024**3
-    load_per_core: int = 1
+    load_per_core: int = 2
 
 
 def parse_duration(text: str, *, key: str, file: str | None = None, line: int | None = None) -> int:
