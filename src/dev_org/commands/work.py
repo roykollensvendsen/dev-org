@@ -494,13 +494,18 @@ def board_keeper(
     return backlog.comparing(GraphKeeper(store, on_event), store, on_event)
 
 
-def board_step(store: PostgresStore | None, on_event: Sink) -> Callable[[list[service.BoardIssue]], None]:
+def board_step(
+    store: PostgresStore | None, on_event: Sink, open_numbers: Callable[[], frozenset[int]] = frozenset
+) -> Callable[[list[service.BoardIssue]], None]:
     """The loop's whole board step: fill the stored tasks, then keep the graph and count what differs.
+
+    ``open_numbers`` gives the open issues of a complete live read, so a task
+    whose issue has closed is closed too (issue #4615).
 
     A store lost while the loop runs is written to the trace and never stops
     the look, so the loop still picks from the board (issue #4439).
     """
-    fill = loop_merge_pass.loop_backlog_fill(store, on_event)
+    fill = loop_merge_pass.loop_backlog_fill(store, on_event, open_numbers)
     keep = board_keeper(store, on_event)
 
     def step(issues: list[service.BoardIssue]) -> None:
@@ -528,10 +533,13 @@ def _build_loop(
         args, on_event, _groom_board, _pr_gateway, hold
     )
     fetch = hold.picking(fetch)
+    # The look's own read, noted before a red main holds issues back from it (issue #4615).
+    open_numbers = board_wiring.OpenNumbers()
+    look = open_numbers.noting(fetch)
     loop = service.BoardLoop(
-        keep_board=board_step(graph_store, on_event),
+        keep_board=board_step(graph_store, on_event, open_numbers),
         places=lanes.places,
-        fetch=_guarded_fetch(args.repo, fetch, on_event) if getattr(args, "loop", False) else fetch,
+        fetch=_guarded_fetch(args.repo, look, on_event) if getattr(args, "loop", False) else look,
         deliver=lanes.deliver,
         # An issue whose draft waits on CI is not picked again (issue #1322).
         # An issue whose last failure waits for its diagnosis is not picked either (issue #2029).

@@ -5,7 +5,8 @@ Epic #4283 moves the backlog into dev-org's own store. Step 2 of its plan
 GitHub at each look while GitHub still decides. This module turns one look's
 open issues into stored backlog tasks and saves each with its title, text,
 priority, status, labels, dependencies and its number in the tracker, so the
-store holds the whole task and keeps one change row for every edit. It reads
+store holds the whole task and keeps one change row for every edit. A stored
+task whose issue has left the open ones is closed (issue #4615). It reads
 no tracker and no disk itself: the caller hands in the issues and the store,
 and the store's own ``save_backlog_task`` records the change (issue #4286).
 """
@@ -18,7 +19,7 @@ from typing import TYPE_CHECKING, Literal
 from dev_org.state.models import BacklogTask
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Collection, Iterable
     from datetime import datetime
 
     from dev_org.state.models import BacklogChange
@@ -90,6 +91,29 @@ def fill(
     return changes
 
 
+def close_missing(
+    store: BacklogStore, open_numbers: Collection[int], *, at: datetime, by: str = AUTHOR
+) -> list[BacklogChange]:
+    """Close each stored open task whose issue is not in ``open_numbers``; return the kept changes.
+
+    ``open_numbers`` must come from a complete live read of the tracker. No
+    numbers at all closes nothing, since an empty answer is more likely a
+    fault than a finished board. A task without a tracker number is left alone.
+    A reopened issue needs no step of its own: :func:`fill` saves it as open.
+    """
+    if not open_numbers:
+        return []
+    changes: list[BacklogChange] = []
+    for task in store.all_backlog_tasks():
+        number = task.tracker_numbers.get(TRACKER)
+        if task.status != "open" or number is None or number in open_numbers:
+            continue
+        change = store.save_backlog_task(task.model_copy(update={"status": "closed"}), by=by, at=at)
+        if change is not None:
+            changes.append(change)
+    return changes
+
+
 def _priority_of(labels: Iterable[str]) -> Priority:
     """The issue's priority from its one ``prio:N`` label, or the default.
 
@@ -100,4 +124,4 @@ def _priority_of(labels: Iterable[str]) -> Priority:
     return levels[0] if len(levels) == 1 else DEFAULT_PRIORITY
 
 
-__all__ = ["AUTHOR", "DEFAULT_PRIORITY", "TRACKER", "StoredIssue", "fill", "task_for"]
+__all__ = ["AUTHOR", "DEFAULT_PRIORITY", "TRACKER", "StoredIssue", "close_missing", "fill", "task_for"]
