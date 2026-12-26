@@ -32,8 +32,7 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 - `hold_failing_split.py`: holds an issue whose split keeps failing (issues #3638 and #3726).
 - `lift_held_split.py`: lifts that hold once the issue's body or labels change (issues #3688 and #3726).
 - `hold_and_move_on.py`: holds a top blocker whose split keeps failing for six hours (issue #3955).
-- `same_test_hold.py`: holds an issue whose last three attempts or red CI runs failed one test (issues #3794, #4030).
-- `same_test_rehold.py`: moves an old same-test hold off `needs:human` onto the groomer's last round (issue #4810).
+- `same_test_hold.py`: sends an issue whose last three attempts failed one test to the groomer's last round (issues #3794, #4810).
 - `rule_check.py`: counts, per watched rule, the situations it met and the times it acted over a day (issue #4446).
 - `losses.py`: adds up the last 14 days' stops by cause, with hours, change and examples (issue #4500).
 - `repairs.py`: says which merged changes a later fix or revert repaired within 7 days, per day (issue #4480).

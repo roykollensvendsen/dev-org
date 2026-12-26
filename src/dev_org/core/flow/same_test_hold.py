@@ -17,7 +17,8 @@ approaches go into the issue body, where that round reads them. The ``flow.relie
 the issue's count again, so the watch holds it once more only after three
 new failures of one test. A hold that cannot be written records
 ``flow.lesson_failed`` and the watch carries on. Writing the label and the
-comment is the caller's job (ADR-DEV-012).
+comment is the caller's job (ADR-DEV-012). :class:`MoveSameTestHold` moves
+an older hold that still carries the owner's label onto the same path.
 
 A written hold also records one ``flow.same_test_held`` naming the test and
 its message; the failure diagnosis takes that up (issue #4403). On 25.12 the
@@ -294,6 +295,50 @@ class HoldSameTest:
         return True
 
 
+#: What a hold moved off the owner's label records (issue #4810).
+MOVED_EVENT = "flow.same_test_moved"
+
+#: The trace kinds the move of old holds reads.
+MOVE_EVENTS = (_RELIEVED,)
+
+
+def _held_item(record: Mapping[str, object]) -> str:
+    body = _payload(record)
+    if record.get("event_type") != _RELIEVED or body.get("rule") not in _RULES:
+        return ""
+    return str(body.get("item") or "")
+
+
+def held_issues(records: Iterable[Mapping[str, object]]) -> list[str]:
+    """Each issue the same-test rule held, in the order first held."""
+    items = (_held_item(r) for r in records)
+    return list(dict.fromkeys(item for item in items if item))
+
+
+@dataclass
+class MoveSameTestHold:
+    """Once per watch pass: move each same-test hold that waits on a person to the groomer (issue #4810).
+
+    Before issue #4496 this hold labelled its issue the owner's label, and the
+    loop skipped it as waiting for a person. The caller's ``move`` swaps that
+    label for ``stopped``, so the groomer gives the issue its last round.
+    """
+
+    read: Callable[[], list[dict[str, object]]]
+    #: Whether an issue still waits on a person; the caller knows the label.
+    waits: Callable[[str], bool]
+    move: Callable[[str], None]
+    emit: Callable[[str, dict[str, object]], None]
+
+    def step(self) -> list[str]:
+        """Move what waits on a person, and return the issues moved."""
+        due = [item for item in held_issues(self.read()) if self.waits(item)]
+        for item in due:
+            self.move(item)
+            self.emit(MOVED_EVENT, {"item": item, "rule": RULE})
+        return due
+
+
 __all__ = [
     "ATTEMPTS",
     "BODY_END",
@@ -302,12 +347,16 @@ __all__ = [
     "FAILED_EVENT",
     "HELD_EVENT",
     "HOLD_LABEL",
+    "MOVED_EVENT",
+    "MOVE_EVENTS",
     "OLD_RULE",
     "RULE",
     "Attempt",
     "HoldSameTest",
+    "MoveSameTestHold",
     "SameTest",
     "failure_section",
+    "held_issues",
     "held_record",
     "hold_comment",
     "relieved_record",

@@ -25,9 +25,7 @@ from dev_org.core.flow.ready_top_blocker import EVENTS as READY_EVENTS
 from dev_org.core.flow.ready_top_blocker import ReadyTopBlocker
 from dev_org.core.flow.same_test_hold import EVENTS as SAME_TEST_EVENTS
 from dev_org.core.flow.same_test_hold import HOLD_LABEL as SAME_TEST_LABEL
-from dev_org.core.flow.same_test_hold import HoldSameTest, with_failure
-from dev_org.core.flow.same_test_rehold import EVENTS as MOVE_EVENTS
-from dev_org.core.flow.same_test_rehold import MoveSameTestHold
+from dev_org.core.flow.same_test_hold import MOVE_EVENTS, HoldSameTest, MoveSameTestHold, with_failure
 from dev_org.core.flow.set_aside_report import EVENTS as SET_ASIDE_EVENTS
 from dev_org.core.flow.set_aside_report import GROWING as SET_ASIDE_GROWING
 from dev_org.core.flow.set_aside_report import DailySetAside
@@ -198,9 +196,9 @@ def same_test_move_watch(
 ) -> MoveSameTestHold:
     """The flow watch's move of a same-test hold off ``needs:human`` onto the groomer's path (issue #4810)."""
 
-    def labels_of(external_id: str) -> frozenset[str]:
+    def waits(external_id: str) -> bool:
         found = (i.labels for i in issues() if i.external_id.removeprefix("GH-") == external_id)
-        return next(found, frozenset())
+        return NEEDS_HUMAN_LABEL in next(found, frozenset())
 
     def move(external_id: str) -> None:
         opened = board()
@@ -208,7 +206,7 @@ def same_test_move_watch(
         opened.remove_issue_label(external_id, NEEDS_HUMAN_LABEL)
 
     return MoveSameTestHold(
-        read=lambda: read_flow_records(trace, MOVE_EVENTS), labels_of=labels_of, move=move, emit=emit
+        read=lambda: read_flow_records(trace, MOVE_EVENTS), waits=waits, move=move, emit=emit
     )
 
 
