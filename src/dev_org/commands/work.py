@@ -88,7 +88,7 @@ from dev_org.loop_wiring.flow_watch import (
     fix_effect_watch,
     ready_blocker_watch,
     rework_relief,
-    same_test_hold_watch,
+    same_test_watches,
     silent_rule_watch,
     split_lift_watch,
     stale_quality_watch,
@@ -490,8 +490,8 @@ def _blockage_check(
         )
     # A quality history behind main's merges is named with its fix (issue #3748).
     check = flow_rate.watched(check, stale_quality_watch(trace, on_event))
-    # An issue whose last three attempts failed one test is held for a person (issue #3794).
-    check = flow_rate.watched(check, same_test_hold_watch(trace, lambda: _groom_board(repo), on_event))
+    # An issue whose last three attempts failed one test goes to the groomer (issues #3794, #4810).
+    check = same_test_watches(check, trace, fetch, lambda: _groom_board(repo), on_event)
     # A rule that met its situations and never acted files one lesson a day (issue #4446).
     check = flow_rate.watched(check, silent_rule_watch(trace, lambda: _groom_board(repo), on_event))
     check = flow_rate.watched(check, daily_losses_watch(trace, on_event, issues=fetch))  # issue #4500
