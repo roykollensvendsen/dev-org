@@ -207,3 +207,47 @@ def test_an_armed_pr_that_stays_behind_the_blocker_is_named_again(
     later = [armed_at + timedelta(minutes=minute) for minute in (3, 17, 18)]
     passes = [(began, False, ()), (armed_at, False, (subject,)), *((at, True, ()) for at in later)]
     assert _named_behind(passes, tmp_path, monkeypatch) == [(later[-1], f"PR #{subject}")]
+
+
+#: The trace that reopened issue #4562: main refused to update green PR #4625, which waited for its engine.
+REFUSED_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "green_refused_update_behind_red.jsonl"
+
+
+def _refused_stall() -> tuple[str, str, datetime, datetime]:
+    """The trace's green PR, its blocker, when the wait began, and when the watch named it."""
+    record = json.loads(REFUSED_TRACE.read_text(encoding="utf-8").splitlines()[0])
+    payload, named_at = record["payload"], datetime.fromisoformat(record["occurred_at"])
+    assert payload["rule"] == stall_relief.RULE
+    subject, blocker = (payload[key].removeprefix("PR #") for key in ("subject", "blocked_by"))
+    assert f"#{subject} not updated, handed to its engine" in payload["reason"]
+    return subject, blocker, named_at - timedelta(seconds=payload["age_seconds"]), named_at
+
+
+def _rules_named(refused: tuple[str, ...], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[object]:
+    """Replay the trace's two passes through the real hook; the rules named for the green PR."""
+    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "s.json")
+    monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
+    subject, blocker, began, named_at = _refused_stall()
+    named: list[object] = []
+
+    def record(event: str, payload: dict[str, object]) -> None:
+        if event == "flow.stalled" and payload["subject"] == f"PR #{subject}":
+            named.append(payload["rule"])
+
+    def run_once(_snaps: object) -> SimpleNamespace:
+        return SimpleNamespace(reason="r", armed_prs=(), refused_prs=refused)
+
+    for now in (began, named_at):
+        snaps = [{"number": blocker, "checks": "FAILURE"}, {"number": subject, "checks": "SUCCESS"}]
+        stall_watch.watched_pass(snaps, object(), run_once, record, stall_watch.LiveFacts(now=now))
+    return named
+
+
+def test_the_replayed_pr_whose_update_main_refused_is_not_named_behind_a_blocker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Replay of 26 Dec 09:32 UTC: PR #4625 waited for its engine to rebase, not for the PR ahead."""
+    subject, _, _, _ = _refused_stall()
+    before = _rules_named((), tmp_path / "before", monkeypatch)
+    assert stall_relief.RULE in before
+    assert _rules_named((subject,), tmp_path / "after", monkeypatch) == []
