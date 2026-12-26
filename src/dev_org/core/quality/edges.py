@@ -91,10 +91,11 @@ def measure_ranked(
     root: Path, count: int, *, adapter: LanguageAdapter, profile: Profile = CLEAN
 ) -> list[Edge]:
     """Read the tree at ``root`` with ``adapter`` and rank its edges as :func:`ranked` does."""
-    return ranked(_by_module(adapter.read(root, path) for path in adapter.files(root)), count, profile)
+    return ranked(by_module(adapter.read(root, path) for path in adapter.files(root)), count, profile)
 
 
-def _by_module(facts: Iterable[FileFacts], profile: Profile = CLEAN) -> dict[str, list[FileFacts]]:
+def by_module(facts: Iterable[FileFacts], profile: Profile = CLEAN) -> dict[str, list[FileFacts]]:
+    """The read files of each module, by the module the profile puts each file in."""
     read: dict[str, list[FileFacts]] = defaultdict(list)
     for item in facts:
         read[module_of(Path(item.path), profile)].append(item)
@@ -103,7 +104,7 @@ def _by_module(facts: Iterable[FileFacts], profile: Profile = CLEAN) -> dict[str
 
 def section(facts: Iterable[FileFacts], profile: Profile = CLEAN) -> dict[str, Any]:
     """The document's :data:`FIELD`: the costliest :data:`KEPT` edges, and each module's own file."""
-    read = _by_module(facts, profile)
+    read = by_module(facts, profile)
     rows = [asdict(edge) | {"names": list(edge.names)} for edge in ranked(read, KEPT, profile)]
     return {"edges": rows, "files": _own_files(read)}
 
