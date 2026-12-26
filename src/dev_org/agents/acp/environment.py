@@ -20,12 +20,42 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+class EngineFolders:
+    """The engine's own tmux and GitHub folders, removed by ``close`` (issue #4644).
+
+    Each engine run used to leave both behind in ``/tmp``, which on the rig
+    lives in memory, until its file slots ran out on 26.12. The adapter
+    closes them when the run ends, also when it fails or is stopped.
+    """
+
+    def __init__(self) -> None:
+        """Make both folders, empty, in the system's temporary folder."""
+        self._tmux = tempfile.TemporaryDirectory(prefix="dev-org-engine-tmux-")
+        self._gh = tempfile.TemporaryDirectory(prefix="dev-org-engine-gh-")
+
+    @property
+    def tmux(self) -> str:
+        """The engine's own ``TMUX_TMPDIR``."""
+        return self._tmux.name
+
+    @property
+    def gh(self) -> str:
+        """The engine's own, empty ``GH_CONFIG_DIR``."""
+        return self._gh.name
+
+    def close(self) -> None:
+        """Remove both folders and whatever the engine left in them."""
+        self._tmux.cleanup()
+        self._gh.cleanup()
+
+
 def engine_environment(
     *,
     attempt_id: str | None,
     workspace: str | None,
     engine_env: Mapping[str, str],
     scratch: Path | None,
+    folders: EngineFolders,
 ) -> dict[str, str]:
     """The spawned engine's environment: the owner mark plus the settings' key.
 
@@ -60,7 +90,7 @@ def engine_environment(
     # group down. Strip TMUX and give the engine its own throwaway TMUX_TMPDIR, so any
     # ``tmux`` a model runs creates its own isolated server, unable to touch the operator's.
     env.pop("TMUX", None)
-    env["TMUX_TMPDIR"] = tempfile.mkdtemp(prefix="dev-org-engine-tmux-")
+    env["TMUX_TMPDIR"] = folders.tmux
     # On 2026-12-14 a delivery engine opened pull request #881 itself,
     # through the owner's own GitHub login, outside dev-org's gates. The
     # engine writes code; only dev-org speaks to GitHub. Point the GitHub
@@ -68,5 +98,5 @@ def engine_environment(
     # ``gh`` the model runs is not logged in.
     for name in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN"):
         env.pop(name, None)
-    env["GH_CONFIG_DIR"] = tempfile.mkdtemp(prefix="dev-org-engine-gh-")
+    env["GH_CONFIG_DIR"] = folders.gh
     return scrub_python_env(env, workspace)  # never the operator's Python (issue #1311)

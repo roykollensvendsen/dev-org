@@ -18,6 +18,7 @@ process starts and no provider is called (DEL-R38).
 from __future__ import annotations
 
 import asyncio
+import operator
 import pathlib
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
@@ -194,6 +195,43 @@ def test_the_spawned_session_receives_the_settings_key_and_not_a_foreign_one(
     assert env["ENGY_API_KEY"] == "sk-engy-settings"
     assert env[OWNER_ENV].isdigit()
     assert "OPENAI_API_KEY" not in env
+
+
+def test_an_engine_run_twice_leaves_no_folder_behind(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each run's own tmux and GitHub folders are gone once it ends, even when it fails (issue #4644).
+
+    On 26.12 the rig's ``/tmp`` ran out of file slots; every engine run had
+    left two folders there.
+    """
+    captured: dict[str, object] = {}
+    monkeypatch.setattr("dev_org.agents.acp.adapter.spawn_agent_process", _spawn_fake(captured))
+    adapter = _adapter(model="engy/deepseek-v4-flash-0731")
+
+    connect = operator.attrgetter("_connection")(adapter)
+
+    async def _run() -> None:
+        async with connect():
+            pass
+
+    async def _fail() -> None:
+        async with connect():
+            raise RuntimeError
+
+    asyncio.run(_run())
+    first = _engine_folders(captured)
+    with pytest.raises(RuntimeError):
+        asyncio.run(_fail())
+    second = _engine_folders(captured)
+    assert set(first).isdisjoint(second)
+    for folder in first + second:
+        assert not pathlib.Path(folder).exists()
+
+
+def _engine_folders(captured: dict[str, object]) -> list[str]:
+    """The tmux and GitHub folders the fake engine was started with."""
+    env = captured["env"]
+    assert isinstance(env, dict)
+    return [env["TMUX_TMPDIR"], env["GH_CONFIG_DIR"]]
 
 
 # --------------------------------------------------------------------------

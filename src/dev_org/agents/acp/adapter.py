@@ -134,6 +134,9 @@ class AcpAdapter:
         #: This attempt's own scratch folder under the work folder; created at
         #: start, removed when the attempt ends.
         self._scratch: Path | None = None
+        #: The running engine's own tmux and GitHub folders (issue #4644);
+        #: made on first use, removed when the connection ends.
+        self._folders: environment.EngineFolders | None = None
         #: The working tree of the attempt this adapter last started (#647):
         #: every engine process spawned for it, a steering prompt included,
         #: runs with that attempt's own dev-org home.
@@ -181,12 +184,21 @@ class AcpAdapter:
 
     def _engine_environment(self, workspace: str | None = None) -> dict[str, str]:
         """The spawned engine's environment, for this attempt's tree and scratch."""
+        if self._folders is None:
+            self._folders = environment.EngineFolders()
         return environment.engine_environment(
             attempt_id=self._current_attempt_id,
             workspace=workspace or self._workspace,
             engine_env=self.engine_env,
             scratch=self._scratch,
+            folders=self._folders,
         )
+
+    def _remove_engine_folders(self) -> None:
+        """Remove the engine's own tmux and GitHub folders (issue #4644)."""
+        if self._folders is not None:
+            self._folders.close()
+            self._folders = None
 
     def delivery_directive(self) -> str:
         """The commit convention this adapter adds to every delivery mandate."""
@@ -252,6 +264,7 @@ class AcpAdapter:
         finally:
             if engine_pgid is not None:
                 process.end_process_group(engine_pgid)
+            self._remove_engine_folders()
 
     async def _prompt(self, session_id: str, text: str) -> None:
         """Send one user prompt to an ACP session."""
