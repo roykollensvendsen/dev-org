@@ -11,16 +11,14 @@ def _run(started: str, *cases: dict[str, object], scenario: str = "synthetic") -
 
 
 def _case(
-    key: str, outcome: str, pick: float | None, green: float | None, merge: float | None
+    key: str, outcome: str, *times: float | None, expected: str | None = None
 ) -> dict[str, object]:
-    """One case of a kept run; None is a step that never happened."""
-    return {
-        "key": key,
-        "outcome": outcome,
-        "pick_to_pr": pick,
-        "pr_to_green": green,
-        "green_to_merge": merge,
-    }
+    """One case of a kept run; None is a step that never happened, and ``expected`` is only kept when set."""
+    steps = ("pick_to_pr", "pr_to_green", "green_to_merge")
+    case: dict[str, object] = {"key": key, "outcome": outcome, **dict(zip(steps, times, strict=True))}
+    if expected is not None:
+        case["expected"] = expected
+    return case
 
 
 def test_the_newest_run_is_paired_with_the_one_before_it_of_the_same_name() -> None:
@@ -64,3 +62,31 @@ def test_a_lone_run_names_no_case_as_added() -> None:
     compared = compare_newest([_run("1", _case("easy", "merged", 1.0, 2.0, 3.0))])
     assert compared.pair.missing
     assert (compared.changes, compared.added, compared.removed) == ([], [], [])
+
+
+def test_a_case_that_reached_its_expected_outcome_before_but_not_now_is_worse() -> None:
+    earlier = _run("1", _case("easy", "merged", 12.0, 40.0, 5.0, expected="merged"))
+    newest = _run("2", _case("easy", "timed-out", 10.5, 55.0, None, expected="merged"))
+    (change,) = compare_newest([earlier, newest]).changes
+    assert (change.expected, change.reached_earlier, change.reached_newest) == (
+        "merged",
+        True,
+        False,
+    )
+    assert change.worse is True
+
+
+def test_a_repaired_case_is_not_named_worse() -> None:
+    earlier = _run("1", _case("easy", "timed-out", 10.5, None, None, expected="merged"))
+    newest = _run("2", _case("easy", "merged", 12.0, 40.0, 5.0, expected="merged"))
+    (change,) = compare_newest([earlier, newest]).changes
+    assert (change.reached_earlier, change.reached_newest) == (False, True)
+    assert change.worse is False
+
+
+def test_a_case_from_a_run_without_expected_is_shown_but_not_judged() -> None:
+    earlier = _run("1", _case("easy", "merged", 12.0, 40.0, 5.0))
+    newest = _run("2", _case("easy", "timed-out", 10.5, None, None, expected="merged"))
+    (change,) = compare_newest([earlier, newest]).changes
+    assert (change.expected, change.reached_earlier, change.reached_newest) == ("?", False, False)
+    assert change.worse is False
