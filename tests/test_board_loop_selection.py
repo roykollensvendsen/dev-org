@@ -13,7 +13,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from dev_org.core.board import BoardIssue, pr_claims
+from dev_org.core.board import BoardIssue
+from dev_org.core.board_holds import pr_claims
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.board_loop import loop as loop_module
 from dev_org.core.board_loop.selection import IssueSelection, issue_number
