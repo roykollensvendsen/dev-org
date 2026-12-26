@@ -69,7 +69,7 @@ def test_three_failures_of_one_test_hold_the_issue_with_one_comment(tmp_path: Pa
     relieved = [p for kind, p in events if kind == "flow.relieved"]
     assert [p["rule"] for p in relieved] == [RULE]
     held = BoardIssue(external_id="77", title="t", body="", labels=frozenset(board.labels["77"]))
-    assert "it needs a human decision" in wait_reasons(held)
+    assert "it stopped after its last attempt; the groomer takes it" in wait_reasons(held)
 
 
 def test_a_lifted_hold_returns_only_after_three_new_failures(tmp_path: Path) -> None:

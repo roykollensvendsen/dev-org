@@ -23,7 +23,14 @@ if TYPE_CHECKING:
     from dev_org.core.board import BoardIssue
 
 #: The diagnoses a stop's comments may name, newest first wins.
-KINDS = TOO_BIG | {"engine-stops-early", "same-test-fails", "step-fails", "evidence-refused"}
+KINDS = TOO_BIG | {
+    "engine-stops-early",
+    "same-test-fails",
+    "step-fails",
+    "evidence-refused",
+    "proposal-fails",
+    "split-keeps-failing",
+}
 #: The diagnosis when no comment names one.
 UNKNOWN = "attempts-failed"
 

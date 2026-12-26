@@ -96,7 +96,7 @@ def split_hold_watch(
     """The flow watch's hold of a failing split, on the trace, the board and the issues it reads.
 
     The issues waiting for the groomer are the ones ``groom_needs`` would offer
-    an idle lane; the hold is ``needs:human`` with the comment.
+    an idle lane; the hold is ``stopped`` with the comment (issue #4496).
     """
 
     def waiting() -> list[str]:
