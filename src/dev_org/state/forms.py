@@ -100,6 +100,11 @@ def state_dir() -> Path:
     return Path(home) / ".local" / "state" / "dev-org" if home else Path(".local") / "state" / "dev-org"
 
 
+def project_start_dir() -> Path:
+    """The folder a paused project start keeps its answers in (issue #4379)."""
+    return state_dir() / "project-start"
+
+
 def attempt_sandbox(workspace: Path | str) -> dict[str, str]:
     """A delivery attempt's own dev-org home, made, as environment overrides (#647).
 
