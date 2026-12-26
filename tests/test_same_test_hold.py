@@ -9,16 +9,17 @@ from dev_org.core.board import BoardIssue
 from dev_org.core.flow import hold_failing_split, same_test_hold
 from dev_org.core.flow.same_test_hold import (
     BODY_START,
+    MOVED_EVENT,
     OLD_RULE,
     RULE,
     Attempt,
     HoldSameTest,
+    MoveSameTestHold,
     SameTest,
     failure_section,
     hold_comment,
     with_failure,
 )
-from dev_org.core.flow.same_test_rehold import MOVED_EVENT, MoveSameTestHold
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, STOPPED_LABEL
 from dev_org.loop_wiring.flow_watch import same_test_watches
 
@@ -62,7 +63,7 @@ def test_a_hold_that_waits_on_a_person_is_moved_to_the_groomer_on_the_next_pass(
     events: list[tuple[str, dict[str, object]]] = []
     watch = MoveSameTestHold(
         read=lambda: records,
-        labels_of=labels.__getitem__,
+        waits=lambda item: NEEDS_HUMAN_LABEL in labels[item],
         move=moved.append,
         emit=lambda k, p: events.append((k, p)),
     )
