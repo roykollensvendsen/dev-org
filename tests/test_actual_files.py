@@ -6,7 +6,7 @@ import logging
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org.core import actual_files
+from dev_org.core import actual_files, actual_files_record
 from dev_org.core.board import READY_LABEL, BoardIssue, select
 from dev_org.core.board_files import expected_files, lane_files, overlap_partners
 
@@ -49,7 +49,7 @@ class _Board:
 
 def test_the_changed_files_are_written_and_expected_files_stay_as_written() -> None:
     board = _Board(BODY)
-    assert actual_files.record(board, "544", ["src/b.py", "src/a.py"])
+    assert actual_files_record.record(board, "544", ["src/b.py", "src/a.py"])
     assert actual_files.actual_files(board.body) == {"src/a.py", "src/b.py"}
     assert "## Expected files\n\n- src/a.py\n" in board.body
     assert board.body.startswith(BODY.rstrip("\n"))
@@ -57,8 +57,8 @@ def test_the_changed_files_are_written_and_expected_files_stay_as_written() -> N
 
 def test_an_older_actual_files_section_is_replaced_not_repeated() -> None:
     board = _Board(BODY)
-    actual_files.record(board, "544", ["src/old.py"])
-    actual_files.record(board, "544", ["src/new.py"])
+    actual_files_record.record(board, "544", ["src/old.py"])
+    actual_files_record.record(board, "544", ["src/new.py"])
     assert board.body.count(actual_files.ACTUAL_FILES_HEADING) == 1
     assert actual_files.actual_files(board.body) == {"src/new.py"}
 
@@ -71,14 +71,19 @@ def test_a_section_in_the_middle_is_replaced_in_place() -> None:
 
 def test_a_failed_write_is_logged_and_never_ends_the_delivery(caplog: pytest.LogCaptureFixture) -> None:
     board = _Board(BODY, fail=True)
-    with caplog.at_level(logging.ERROR, logger="dev_org.core.actual_files"):
-        assert not actual_files.record(board, "544", ["src/a.py"])
+    with caplog.at_level(logging.ERROR, logger="dev_org.core.actual_files_record"):
+        assert not actual_files_record.record(board, "544", ["src/a.py"])
     assert "544" in caplog.text
     assert board.body == BODY
 
 
 def test_a_gateway_that_cannot_rewrite_an_issue_is_skipped() -> None:
-    assert not actual_files.record(object(), "544", ["src/a.py"])
+    assert not actual_files_record.record(object(), "544", ["src/a.py"])
+
+
+def test_the_text_rules_import_nothing_so_the_file_rules_may_lean_on_them() -> None:
+    source = pathlib.Path(actual_files.__file__).read_text(encoding="utf-8")  # issue #4890
+    assert "from dev_org" not in source
 
 
 def test_the_delivery_records_the_files_right_after_its_pull_request_opens() -> None:
