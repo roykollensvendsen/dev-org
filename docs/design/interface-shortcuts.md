@@ -50,6 +50,8 @@ moved to, or should move to: a service-layer wiring module (`board_wiring`,
 (`core.adapter_contracts`, `core.machines_door`, `core.refill_hotspots`).
 No row is marked `stays`: every shortcut has a module that can hold it, but
 the next section shows that for most areas holding it there buys nothing.
+One row names its helper by today's address: issue #4229 later moved the
+Rust coverage helper into one folder, as `agents.quality_rust.coverage`.
 
 | Area | Module | File | Line | Imported name | Owner |
 | --- | --- | --- | --- | --- | --- |
@@ -92,7 +94,7 @@ the next section shows that for most areas holding it there buys nothing.
 | Pull requests and CI | `commands.work` | `src/dev_org/commands/work.py` | 80 | `gateway.github_sent_back.sent_back_source` | `loop_wiring` |
 | Pull requests and CI | `commands.work` | `src/dev_org/commands/work.py` | 80 | `gateway.github_sent_back.unasking_on` | `loop_wiring` |
 | Quality measure | `commands.quality` | `src/dev_org/commands/quality.py` | 25 | `agents.quality_python_jobs` | `quality_reading` |
-| Quality measure | `commands.quality` | `src/dev_org/commands/quality.py` | 25 | `agents.quality_rust_coverage` | `quality_reading` |
+| Quality measure | `commands.quality` | `src/dev_org/commands/quality.py` | 25 | `agents.quality_rust.coverage` | `quality_reading` |
 | Quality measure | `commands.quality` | `src/dev_org/commands/quality.py` | 26 | `agents.quality_python.PythonAdapter` | `quality_reading` |
 | Quality measure | `commands.quality` | `src/dev_org/commands/quality.py` | 27 | `agents.quality_rust.RustAdapter` | `quality_reading` |
 | Quality measure | `commands.quality` | `src/dev_org/commands/quality.py` | 27 | `agents.quality_rust.source_dir` | `quality_reading` |
