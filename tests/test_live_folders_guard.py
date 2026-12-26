@@ -73,6 +73,21 @@ def test_a_change_in_the_folders_is_named(tmp_path: Path) -> None:
     assert f"created {folder / 'new.toml'}" in found
 
 
+def test_a_change_inside_a_log_subfolder_is_left_to_the_log_guard(tmp_path: Path) -> None:
+    """A log store's append is not a settings or record write, so it is not blamed (LOG-R9)."""
+    folder = tmp_path / "state"
+    log = folder / "log"
+    log.mkdir(parents=True)
+    (log / "events.jsonl").write_text("{}")
+    (folder / "kept.toml").write_text("x = 1")
+    before = guard.snapshot((str(folder),))
+    (log / "events.jsonl").write_text('{"appended": true}')
+    (folder / "kept.toml").write_text("x = 2")
+    found = guard.changes(before, guard.snapshot((str(folder),)))
+    assert f"changed {folder / 'kept.toml'}" in found
+    assert not any(str(log) in line for line in found)
+
+
 def test_the_suite_inside_the_live_state_folder_watches_nothing(tmp_path: Path) -> None:
     folders = (str(tmp_path / "config"), str(tmp_path / "state"))
     assert guard.watched(folders, str(tmp_path / "state" / "work" / "copy")) == ()
