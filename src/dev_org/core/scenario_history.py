@@ -31,11 +31,17 @@ class HistoryRead:
 
 
 def run_record(name: str, commit: str, started: str, rows: list[CaseRow]) -> dict[str, object]:
-    """One finished run as the object a history line holds."""
+    """One finished run as the object a history line holds.
+
+    Each case also stores the outcome it should have reached, so a later
+    comparison can tell a returned fault from a repair. Runs kept before that
+    field existed are read too, and their cases are shown but not judged.
+    """
     cases = [
         {
             "key": row.key,
             "outcome": row.actual,
+            "expected": row.expected,
             "pick_to_pr": row.pick_to_pr,
             "pr_to_green": row.pr_to_green,
             "green_to_merge": row.green_to_merge,
