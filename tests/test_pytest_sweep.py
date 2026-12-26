@@ -11,7 +11,7 @@ import tempfile
 import time
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import delivery_wiring
 from dev_org.commands import work, workspace_round
 from dev_org.core.delivery.pytest_sweep import (
     PYTEST_RUN_MAX_AGE_S,
@@ -62,8 +62,8 @@ def test_the_loop_start_runs_the_sweep(monkeypatch: pytest.MonkeyPatch) -> None:
         called.append(True)
         return (0, 0)
 
-    monkeypatch.setattr(service, "_loop_startup_cleanup", lambda: None)
-    monkeypatch.setattr(service, "_loop_disk_pause_reason", lambda: None)
+    monkeypatch.setattr(delivery_wiring, "loop_startup_cleanup", lambda: None)
+    monkeypatch.setattr(delivery_wiring, "loop_disk_pause_reason", lambda: None)
     monkeypatch.setattr(work, "sweep_old_pytest_runs", sweep)
     monkeypatch.setattr(work, "sweep_old_trace_copies", sweep)
     assert work.disk_has_room()
