@@ -49,5 +49,5 @@ def test_every_give_up_path_adds_stopped() -> None:
     assert same_test_hold.HOLD_LABEL == STOPPED_LABEL
     board = _Board()
     issue = BoardIssue(external_id="863", title="t", labels=frozenset({"needs:split"}))
-    holder(lambda: board)(GroomNeed(issue=issue, kind="split"), "why")  # type: ignore[arg-type]
+    holder(lambda: board)(GroomNeed(issue=issue, kind="split"), "why")
     assert board.labels == [("863", STOPPED_LABEL)]

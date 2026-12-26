@@ -23,6 +23,7 @@ from dev_org import (
     service,
     settings,
 )
+from dev_org.agents import registry as engine_registry
 from dev_org.commands import (
     backlog,
     diagnosis_wiring,
@@ -686,10 +687,17 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
     propose.repeats = lambda issues, emit: close_repeats(issues, _groom_board(repo), emit)  # type: ignore[attr-defined]
     # A kept partial whose named tests pass on main opens as a PR, not a split (issue #3927).
     propose.kept = GitKeptPartial(lambda: _groom_board(repo), Path.cwd())  # type: ignore[attr-defined]
-    # A stopped issue goes back to the groomer, not to the owner (issue #4109).
-    stopped = BoardStopped(lambda: _groom_board(repo), Path.cwd())
+    # A stopped issue goes back to the groomer, not to the owner (issue #4109), for one
+    # last round on the strongest engine before it is set aside (issue #4496).
+    stopped = BoardStopped(lambda: _groom_board(repo), Path.cwd(), _strongest_label())
     propose.read_stopped, propose.write_stopped = stopped.read_stopped, stopped.write_stopped  # type: ignore[attr-defined]
     return propose
+
+
+def _strongest_label() -> str:
+    """The label that runs an attempt on the strongest declared engine, or "" when none is (issue #4496)."""
+    capped = engine_registry.capped_engine()
+    return f"engine:{capped.name}" if capped is not None else ""
 
 
 def _run_loop_merging(args: argparse.Namespace, loop: service.BoardLoop, timer: MergeTimer | None) -> int:
