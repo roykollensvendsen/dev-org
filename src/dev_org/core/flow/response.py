@@ -3,9 +3,11 @@
 When the flow watch writes ``flow.rate_dropped``, :class:`FlowResponse` runs
 the flow diagnosis (issue #1148) over the fall's window and acts on it:
 
-- each finding kind with no open lesson issue becomes one ``prio:1``, ready
-  lesson issue carrying the evidence and at most three acceptance criteria;
-- a kind that already has an open lesson issue gets a comment there instead;
+- each problem (a finding's kind and cause) with no open lesson issue becomes
+  one ``prio:1``, ready lesson issue carrying the evidence and at most three
+  acceptance criteria;
+- a problem that already has an open lesson issue gets a comment there instead,
+  and one whose lesson closed lately has that lesson reopened (issue #4481);
 - when no kind explains at least half the drafts, one investigation is
   started (a Claude Code session with the playbook, chosen by the caller),
   at most once per fall.
@@ -20,11 +22,12 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.flow.diagnosis import Diagnosis, Finding, diagnose
 from dev_org.core.flow.lanes import SUPPLY_KIND, with_supply
+from dev_org.core.flow.lesson_returns import KIND_MARKER, ClosedLessons, LessonKey, key_of, lesson_key
 from dev_org.core.flow.merge_side_findings import merge_side_explains
 from dev_org.core.flow.rate import DROPPED, RECENT, _moment
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
@@ -57,10 +60,6 @@ LESSON_TITLES: dict[str, str] = {
     "merge-ready-passed-over": "Lesson: a green ready pull request is passed over",
     "merge-hold-put-back": "Lesson: the loop puts back a label a person removed",
 }
-
-#: The hidden line that names a lesson issue's finding kind.
-_MARKER = "<!-- dev-org:flow-lesson kind={kind} -->"
-_MARKER_RE = re.compile(r"<!-- dev-org:flow-lesson kind=([\w-]+) -->")
 
 #: A kind explains the fall when it covers at least this share of the drafts.
 EXPLAINS = 0.5
@@ -256,22 +255,42 @@ class LessonBoard(Protocol):
 
 @dataclass(frozen=True)
 class Response:
-    """What one fall led to: issues filed, issues commented, an investigation."""
+    """What one fall led to: issues filed, commented and reopened, and an investigation."""
 
     filed: dict[str, str]
     commented: dict[str, str]
     investigated: bool
+    reopened: dict[str, str] = field(default_factory=dict)
 
 
-def open_lessons(issues: Iterable[Mapping[str, object]]) -> dict[str, str]:
-    """Finding kind -> open lesson issue number, read from the issue bodies."""
-    found: dict[str, str] = {}
+def finding_key(finding: Finding) -> LessonKey:
+    """The problem a finding is about: its kind and its cause."""
+    return key_of(finding.kind, finding.evidence)
+
+
+def problems(diagnosis: Diagnosis) -> dict[LessonKey, Finding]:
+    """The diagnosis' findings, the first one of each problem, in their order."""
+    first: dict[LessonKey, Finding] = {}
+    for finding in diagnosis.findings:
+        first.setdefault(finding_key(finding), finding)
+    return first
+
+
+def open_lessons(issues: Iterable[Mapping[str, object]]) -> dict[LessonKey, str]:
+    """Each problem's open lesson issue number, read from the issue bodies."""
+    found: dict[LessonKey, str] = {}
     for issue in issues:
-        match = _MARKER_RE.search(str(issue.get("body") or ""))
+        key = lesson_key(issue)
         number = str(issue.get("number") or issue.get("external_id") or issue.get("id") or "")
-        if match and number:
-            found.setdefault(match.group(1), number.removeprefix("GH-"))
+        if key and number:
+            found.setdefault(key, number.removeprefix("GH-"))
     return found
+
+
+def reopened_lesson(closed: ClosedLessons, finding: Finding, diagnosis: Diagnosis) -> str | None:
+    """Bring back the finding's lately closed lesson; its number, or None when it has none."""
+    key = finding_key(finding)
+    return closed.bring_back(lambda issue: lesson_key(issue) == key, comment_body(finding, diagnosis))
 
 
 def evidence_json(finding: Finding) -> str:
@@ -291,7 +310,7 @@ def lesson_body(finding: Finding, diagnosis: Diagnosis) -> str:
     """The body of a lesson issue: why, evidence, at most three criteria."""
     criteria = _CRITERIA.get(finding.kind, _FALLBACK)[:3]
     lines = [
-        _MARKER.format(kind=finding.kind),
+        KIND_MARKER.format(kind=finding.kind),
         "## Why",
         "",
         f"The merge rate fell between {diagnosis.since.isoformat()} and {diagnosis.until.isoformat()}.",
@@ -383,29 +402,38 @@ class FlowResponse:
         return self._respond(diagnosis, window, fall=at.isoformat())
 
     def _respond(self, diagnosis: Diagnosis, window: list[Mapping[str, object]], fall: str) -> Response:
-        open_by_kind = open_lessons(self._board.fetch_changes())
-        filed: dict[str, str] = {}
-        commented: dict[str, str] = {}
-        for finding in diagnosis.findings:
-            if finding.kind in filed or finding.kind in commented:
+        done: dict[str, dict[str, str]] = {"filed": {}, "commented": {}, "reopened": {}}
+        lessons = open_lessons(self._board.fetch_changes())
+        closed = ClosedLessons(self._board, diagnosis.until)
+        for key, finding in problems(diagnosis).items():
+            open_number = lessons.get(key)
+            if open_number is None and already_met(finding, window):
                 continue
-            if finding.kind in open_by_kind:
-                number = open_by_kind[finding.kind]
-                self._board.add_issue_comment(number, comment_body(finding, diagnosis))
-                commented[finding.kind] = number
-                continue
-            if already_met(finding, window):
-                continue
-            body = lesson_body(finding, diagnosis)
-            filed[finding.kind] = self._board.create_issue(
-                title=lesson_title(finding), body=body, labels=lesson_labels(finding), milestone=None
-            )
+            action, number = self._teach(finding, diagnosis, open_number, closed)
+            done[action][str(key)] = number
         investigated = False
         if not explained(diagnosis) and fall not in self._investigated:
             self._investigated.add(fall)
             self._investigate(investigation_prompt(diagnosis, window))
             investigated = True
-        return Response(filed, commented, investigated)
+        return Response(done["filed"], done["commented"], investigated, done["reopened"])
+
+    def _teach(
+        self, finding: Finding, diagnosis: Diagnosis, number: str | None, closed: ClosedLessons
+    ) -> tuple[str, str]:
+        """Give the finding its one lesson issue: what was done, and the issue's number."""
+        if number is not None:
+            self._board.add_issue_comment(number, comment_body(finding, diagnosis))
+            return "commented", number
+        returned = reopened_lesson(closed, finding, diagnosis)
+        if returned is not None:
+            return "reopened", returned
+        return "filed", self._board.create_issue(
+            title=lesson_title(finding),
+            body=lesson_body(finding, diagnosis),
+            labels=lesson_labels(finding),
+            milestone=None,
+        )
 
 
 __all__ = [
@@ -420,9 +448,12 @@ __all__ = [
     "evidence_json",
     "expected_files",
     "explained",
+    "finding_key",
     "investigation_prompt",
     "lesson_body",
     "lesson_labels",
     "lesson_title",
     "open_lessons",
+    "problems",
+    "reopened_lesson",
 ]

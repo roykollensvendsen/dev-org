@@ -11,6 +11,8 @@
 # (issue #3122). watch.py asks dev_org.core.red_pr_sweep whether a red head
 # already went back to its engine (issue #3450). idle_sent_back.py reads the
 # send-back event names from dev_org.core.sent_back (issue #4006).
+# lesson.py brings a closed lesson back through dev_org.core.flow.lesson_returns,
+# the rule the flow response shares (issue #4481).
 # tests/test_architecture.py refuses an import from this folder's code into
 # any dev_org module not listed under uses.
 
@@ -19,6 +21,7 @@ name = "dev_org.core.stall"
 uses = [
     "dev_org.core.branches",
     "dev_org.core.ci_hold",
+    "dev_org.core.flow.lesson_returns",
     "dev_org.core.green_draft",
     "dev_org.core.labels",
     "dev_org.core.merge_pass",
