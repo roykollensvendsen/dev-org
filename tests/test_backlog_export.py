@@ -15,7 +15,9 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from dev_org import cli
 from dev_org.backlog import export as backlog_export
+from dev_org.commands import durable_store
 from dev_org.gateway import migration
 from dev_org.state import InMemoryStore
 from dev_org.state.models import BacklogTask
@@ -81,6 +83,27 @@ def test_import_into_a_nonempty_store_is_refused_and_changes_nothing() -> None:
 def _dumped(store: BacklogStore) -> list[dict[str, Any]]:
     """Every task in ``store`` in the shape the export writes it."""
     return [task.model_dump(mode="json") for task in store.all_backlog_tasks()]
+
+
+def _without_time(document: dict[str, Any]) -> dict[str, Any]:
+    """The export document without the moment it was taken, which always differs."""
+    return {key: value for key, value in document.items() if key != "exported_at"}
+
+
+def test_an_exported_backlog_imports_whole_into_an_empty_dev_org(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The export command's file imports into an empty dev-org and exports back identically."""
+    source, _ids = _graph()
+    path = tmp_path / "backlog-export.json"
+    monkeypatch.setattr(durable_store, "open_store", lambda **_: source)
+    assert cli.main(["backlog", "export", "--file", str(path)]) == 0
+    target: BacklogStore = InMemoryStore()
+    monkeypatch.setattr(durable_store, "open_store", lambda **_: target)
+    assert cli.main(["backlog", "import", "--file", str(path)]) == 0
+    assert _without_time(backlog_export.export(target)) == _without_time(
+        backlog_export.read_export(path)
+    )
 
 
 def test_a_graph_written_to_one_file_imports_equal_from_a_temporary_state_folder(
