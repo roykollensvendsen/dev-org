@@ -6,11 +6,12 @@ today's spend with the day and trace events it is counted from, and the
 lookup of one engine, and each engine's lane limits (issue #4472). The work
 command also takes its configured engine, the ledger of engine attempts with
 its daily cap, the diagnosis engine and the groomer's proposer from here
-(issue #3571). The attempt runner takes the engine setting, the engine
-names, the build request with its default OpenCode adapter, and the
-engine's key environment from here, since the service no longer hands them
-in (issue #3732). The agents and the trace reader in follow own every
-answer; nothing is worked out here.
+(issue #3571), and the session that may only read the code (issue #4501).
+The attempt runner takes the engine setting, the engine names, the build
+request with its default OpenCode adapter, and the engine's key environment
+from here, since the service no longer hands them in (issue #3732). The
+agents and the trace reader in follow own every answer; nothing is worked
+out here.
 """
 
 from __future__ import annotations
@@ -29,11 +30,13 @@ from dev_org.agents.engine_settings import (
     record_engine_attempt,
 )
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
+from dev_org.agents.reading_session import ClaudeCodeReader
 from dev_org.agents.registry import EngineBuild, lookup, names, opencode_adapter
 from dev_org.follow.engine_spend import SpendTally, opencode_spend, oslo_day, read_events
 
 __all__ = [
     "ClaudeCodeDiagnosis",
+    "ClaudeCodeReader",
     "EngineBuild",
     "GroomProposer",
     "SpendTally",

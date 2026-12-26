@@ -35,6 +35,7 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `sandbox/`: the sandbox engine, contract `sandbox-engine@2`. `engine.py` and `room.py` deliver from a rented sandbox and hold the programs run inside it; `trajrl_adapter.py` drives a sealed TrajRL machine through dev-org's pinned program.
 - `sandbox_quarantine.py`: checks the commit a sandbox returns before the workspace takes it.
 - `diagnosis_engine.py`: runs one Claude Code session that looks into a failure, in its own worktree.
+- `reading_session.py`: runs one Claude Code session that may only read the code, and counts its tokens.
 - `groom_proposer.py`, `groom_rules.py`: an engine's proposal for an unready issue; the rules it gets.
 - `refill_source.py`: new slices an engine drafts, topped up with the core's hotspot cleanups.
 - `quality_python/`: the same facts about a Python package, in one folder. `__init__.py` reads each file with ast into the language contract's facts: its lines, functions, classes and imports; `jobs.py` each module's job units and job sentence.
