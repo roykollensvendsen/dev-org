@@ -98,6 +98,8 @@ _CLEAN_MEMBERS = {
     "look_wiring": "service",
     # Hands the commands the engine session history reader (issue #4035).
     "session_history_wiring": "service",
+    # Reads an exported task file and saves it for the import command (issue #4328).
+    "work_import_wiring": "service",
     # Writes the board loop's own events to its journal (issue #4488).
     "loop_events": "service",
     # Draws a delivery's tmux windows for the service and the loop's tick (issue #4488).
