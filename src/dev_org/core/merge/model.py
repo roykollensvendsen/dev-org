@@ -91,10 +91,12 @@ class MergeStatus:
     that is behind needs a branch update before GitHub merges it under
     strict protection; a dirty PR or one with a failed required check never
     merges by itself, so the pass must not keep waiting on it.
+    ``cancelled_twice`` says those checks were cancelled, rerun and cancelled again.
     """
 
     state: str = "unknown"
     failed_checks: tuple[str, ...] = ()
+    cancelled_twice: bool = False
 
     @property
     def behind(self) -> bool:
@@ -107,7 +109,8 @@ class MergeStatus:
         if self.state == "dirty":
             return "it has a rebase conflict"
         if self.failed_checks:
-            return "required check(s) failed: " + ", ".join(self.failed_checks)
+            how = "were cancelled twice" if self.cancelled_twice else "failed"
+            return f"required check(s) {how}: " + ", ".join(self.failed_checks)
         return ""
 
 
@@ -374,6 +377,8 @@ class MergeState:
     armed_open: dict[str, str] = field(default_factory=dict)
     #: When each PR began to wait for the likeness check, and whether the owner was told (issue #3798).
     likeness_waits: dict[str, str] = field(default_factory=dict)
+    #: The cancelled run attempts rerun for each PR, as ``<head>:<run>/<attempt>,...`` (issue #4597).
+    cancelled_reruns: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Keep the shadow budget sane."""
@@ -401,6 +406,7 @@ class MergeState:
             "review_asked": self.review_asked,
             "armed_open": self.armed_open,
             "likeness_waits": self.likeness_waits,
+            "cancelled_reruns": self.cancelled_reruns,
         }
 
     @classmethod
@@ -421,6 +427,7 @@ class MergeState:
             review_asked=_string_map(data.get("review_asked")),
             armed_open=_string_map(data.get("armed_open")),
             likeness_waits=_string_map(data.get("likeness_waits")),
+            cancelled_reruns=_string_map(data.get("cancelled_reruns")),
         )
 
 
