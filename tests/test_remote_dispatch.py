@@ -20,7 +20,7 @@ import tempfile
 
 import pytest
 
-from dev_org import cli, settings
+from dev_org import cli, settings, tmux_view
 from dev_org.agents.protocol import EngineError
 from dev_org.agents.remote_engine import (
     RemoteEngine,
@@ -32,7 +32,6 @@ from dev_org.attempts import dispatch
 from dev_org.attempts.dispatch import _delivery_lease
 from dev_org.core.delivery import DeliveryRunner, make_policy
 from dev_org.gateway.service import GatewayService, OperationJournal
-from dev_org.loop_wiring import tmux as loop_tmux
 
 #: The remote node the dispatch tests route through (a deterministic double).
 DISPATCH_NODE = "node-targon"
@@ -270,7 +269,7 @@ def test_a_remote_run_records_a_verified_head_and_the_node_in_evidence(
     # The node is attributed in the session-start evidence record (issue #201).
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
-    loop_tmux.record_session_start(  # direct test of the entry evidence
+    tmux_view.record_session_start(  # direct test of the entry evidence
         {
             "task_id": "t-GH-201",
             "external_id": "GH-201",

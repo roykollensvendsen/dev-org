@@ -5,10 +5,9 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org import cli_view, service
+from dev_org import cli_view, service, tmux_view
 from dev_org.core.tmux_door import tmux_available
 from dev_org.follow import trace as follow_trace
-from dev_org.loop_wiring import tmux as loop_tmux
 
 if TYPE_CHECKING:
     import argparse
@@ -53,7 +52,7 @@ def _apply_without_trace() -> int:
     flight" forever (issue #216).
     """
     removed = service.TmuxSessions(
-        view_command=loop_tmux._tmux_view_command, server=service.DEVORG_TMUX_SERVER
+        view_command=tmux_view.tmux_view_command, server=service.DEVORG_TMUX_SERVER
     ).remove_stale([])
     if not removed:
         return _nothing_in_flight()
@@ -63,7 +62,7 @@ def _apply_without_trace() -> int:
 
 def _update_sessions(rows: list[dict[str, object]]) -> int:
     """Give each delivery its tmux session, and say what was done and what went wrong."""
-    names, diagnostics = loop_tmux._reconcile_tmux(rows)
+    names, diagnostics = tmux_view.reconcile_tmux(rows)
     for diagnostic in diagnostics:
         print(f"dev-org tmux: {diagnostic}", file=sys.stderr)  # noqa: T201
     print(f"dev-org tmux: created/updated {len(names)} session(s): {', '.join(names)}")  # noqa: T201

@@ -51,7 +51,7 @@ from dev_org.core.delivery import pr_body as pr_body_module
 from dev_org.core.delivery.issue_text import issue_why as _why
 from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
 from dev_org.core.workspace import rebase
-from dev_org.loop_wiring.merge_pass import loop_event_sink as _loop_event_sink
+from dev_org.loop_events import loop_event_sink as _loop_event_sink
 from dev_org.service import read_trace_records
 from dev_org.state.models import Task
 

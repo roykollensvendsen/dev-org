@@ -82,6 +82,10 @@ _CLEAN_MEMBERS = {
     "quality_refresh": "commands",
     # Turns loop, delivery and merge events into journal records.
     "sinks": "service",
+    # Appends every event of the board loop to the trace and the logs (issue #4488).
+    "loop_events": "service",
+    # Draws the tmux windows of the running deliveries and records their start (issue #4488).
+    "tmux_view": "service",
     # Decides who may steer a running session and records the steer's evidence.
     "steer": "service",
     # Hands the core's housekeeping the hub and engine pieces it needs.

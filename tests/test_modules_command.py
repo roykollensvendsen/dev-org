@@ -80,7 +80,7 @@ def test_a_folder_lists_the_same_files_the_brief_gives(capsys: pytest.CaptureFix
 
     picked = maintainers.pick(["src/dev_org/loop_wiring/tmux.py"], root)
     assert [lines for _folder, lines in picked.file_lists] == [tuple(printed[1:])]
-    assert "- `tmux.py`: The loop's tmux tick and window commands." in printed
+    assert "- `tmux.py`: The loop's tmux tick." in printed
 
 
 def test_a_folder_that_does_not_exist_is_refused(tmp_path: pathlib.Path) -> None:

@@ -65,8 +65,7 @@ from dev_org.hub_store import open_hub_store
 from dev_org.identity import PrincipalContext
 from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
 from dev_org.loop_control import start_loop, stop_loop
-from dev_org.loop_wiring import merge_pass as _merge_pass
-from dev_org.loop_wiring.tmux import apply_tmux_view, record_session_start
+from dev_org.loop_events import loop_event_sink
 from dev_org.profile import (
     ProfileError,
     hub_credentialed,
@@ -81,6 +80,7 @@ from dev_org.state import trace_file as _trace_file
 from dev_org.state.models import Event
 from dev_org.state.pg.pg_store import PostgresStore
 from dev_org.state.store import InMemoryStore
+from dev_org.tmux_view import apply_tmux_view, record_session_start
 
 # The follow view reads the hub's events read-only; the joining part picks the store.
 _follow_watch.EVENT_LOG = functools.partial(PostgresStore, read_only=True)
@@ -136,9 +136,9 @@ _RUN_SEAMS = (
     record_session_start,
 )
 
-#: The merge pass the loop's one look (``dev-org start --once``, issue #2303)
+#: The event sink the loop's one look (``dev-org start --once``, issue #2303)
 #: reads off this module, which the start command hands in as its seams.
-_LOOK_SEAMS = (_merge_pass,)
+_LOOK_SEAMS = (loop_event_sink,)
 
 
 class EntryRecords(DelayRecords, MessageEvents, Protocol):

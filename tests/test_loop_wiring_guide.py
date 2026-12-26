@@ -73,4 +73,4 @@ def test_the_brief_lists_the_folder_files_from_their_first_sentences() -> None:
     text = maintainers.brief(picked)
 
     assert "The files in `src/dev_org/loop_wiring/`" in text
-    assert "- `tmux.py`: The loop's tmux tick and window commands." in text
+    assert "- `tmux.py`: The loop's tmux tick." in text

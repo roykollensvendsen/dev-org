@@ -150,7 +150,7 @@ def _start_once_default(args: argparse.Namespace, service: types.ModuleType) -> 
     The seams exist so a test can stand in for the outside world; with no
     seam set, the look is the same one pass ``work`` runs: fetch the open
     issues from the real board, choose, and deliver with the real engine.
-    The delivery run, the board read and the loop come off the service.
+    The delivery run, the loop and the sink of its events come off the service.
     """
     print("dev-org start: the loop looked once and stopped")  # noqa: T201
 
@@ -192,7 +192,7 @@ def _start_once_default(args: argparse.Namespace, service: types.ModuleType) -> 
     loop = service.BoardLoop(
         fetch=lambda: board_wiring.fetch_open_issues(args.repo),
         deliver=deliver,
-        on_event=service._merge_pass.loop_event_sink(),  # noqa: SLF001 - the service's merge pass
+        on_event=service.loop_event_sink(),
         max_concurrent=concurrent,
         measure_delivery=delivery_work_wiring.delivery_work_measure(args.repo),
     )

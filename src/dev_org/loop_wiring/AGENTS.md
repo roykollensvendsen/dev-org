@@ -21,7 +21,7 @@ Before the first pass, `reconcile_hook` in `merge_pass.py` clears leftovers.
 Then, each pass of the loop:
 
 1. The tick in `tmux.py` puts the windows in order; it also runs between passes.
-2. The loop picks and starts deliveries; each start opens its window (`tmux.py`).
+2. The loop picks and starts deliveries; each start opens its window (`dev_org.tmux_view`).
 3. `loop_blockage_check` in `merge_pass.py` looks for a blockage.
 4. `loop_merge_pass` reads the pull requests, adds the facts of
    `stall_facts.py`, ends attempts whose issue has closed, then merges at most

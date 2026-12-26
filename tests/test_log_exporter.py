@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org import cli, settings
+from dev_org import cli, loop_events, settings, tmux_view
 from dev_org.core.log import (
     DeliveryDiff,
     DeliveryWork,
@@ -25,8 +25,6 @@ from dev_org.core.log import (
 )
 from dev_org.follow import trace as follow_trace
 from dev_org.follow import watch as follow_watch
-from dev_org.loop_wiring import merge_pass
-from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.sinks import records as sinks_records
 from dev_org.state.log_exporter import LogExporter
 from dev_org.state.models import Event, Task
@@ -311,7 +309,7 @@ def test_the_loop_audit_sink_feeds_the_durable_store(tmp_path, monkeypatch) -> N
     durable = _FakeDurable()
     monkeypatch.setattr(sinks_records, "durable_event_sink", lambda: durable.write)
 
-    sink = merge_pass.loop_event_sink()
+    sink = loop_events.loop_event_sink()
     sink("loop.picked", {"external_id": "94", "title": "Tool registry"})
 
     assert any(e.event_type == "loop.picked" and e.task_id == "t-GH-94" for e in durable.events)
@@ -333,7 +331,7 @@ def test_a_recorded_session_start_feeds_the_durable_store(tmp_path, monkeypatch)
     durable = _FakeDurable()
     monkeypatch.setattr(sinks_records, "durable_event_sink", lambda: durable.write)
 
-    loop_tmux.record_session_start(
+    tmux_view.record_session_start(
         {
             "task_id": "t-GH-7",
             "attempt_id": "a-t-GH-7-run1",

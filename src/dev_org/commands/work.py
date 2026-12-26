@@ -19,6 +19,7 @@ from dev_org import (
     engine_choice,
     engine_facts,
     loop_control,
+    loop_events,
     service,
     settings,
 )
@@ -369,7 +370,7 @@ def _loop_events(args: argparse.Namespace) -> tuple[Sink, repeat_wiring.LoopGuar
     # Every unexplained failure the loop journals gets one diagnosis session (issue #2026).
     on_event = diagnosis_wiring.diagnosing_sink(
         diagnosis_wiring.diagnosis_for(
-            (journal := loop_merge_pass.loop_event_sink()),
+            (journal := loop_events.loop_event_sink()),
             # A worktree the session adds and leaves is removed and journaled (issue #2123).
             engine_facts.ClaudeCodeDiagnosis(checkout=default_workspace(), on_event=journal),
             # A filed issue the loop would never pick is journaled with the reasons (issue #2133).

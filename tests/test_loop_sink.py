@@ -14,7 +14,7 @@ from typing import get_protocol_members
 
 from dev_org import cli, quality_reading, settings
 from dev_org.core import quality_door as quality
-from dev_org.loop_wiring.merge_pass import loop_event_sink as _loop_event_sink
+from dev_org.loop_events import loop_event_sink as _loop_event_sink
 from dev_org.service import read_trace_records
 from dev_org.sinks import records as sink_records
 from dev_org.state.store import AttemptStore, EventStore, InMemoryStore, TaskStore

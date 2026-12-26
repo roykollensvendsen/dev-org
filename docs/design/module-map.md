@@ -181,6 +181,9 @@ it names a `src/dev_org` path that is missing.
   `steps.py`, `settle.py`, `finish.py` and `records.py`.
 - **loop-wiring** sits in `src/dev_org/loop_wiring/`: `escalation.py`,
   `merge_pass.py`, `stall_facts.py`, `groom_split.py` and `tmux.py`.
+- **tmux-view** sits in `src/dev_org/tmux_view.py`, and **loop-events** in
+  `src/dev_org/loop_events.py`: the tmux windows and the loop's event sink,
+  which the service uses without the loop wiring (issue #4488).
 - **checkout-staleness** sits in `src/dev_org/checkout_staleness.py`
   (issue #1712).
 - **service** sits in `src/dev_org/service.py`, which keeps only

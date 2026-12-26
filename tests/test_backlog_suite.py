@@ -18,8 +18,7 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.backlog import run_loop, runner, scenario_1, scenario_2, scenario_3, scenario_4
 
-from dev_org import service
-from dev_org.loop_wiring import merge_pass
+from dev_org import loop_events, service
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -130,7 +129,7 @@ def test_the_suite_records_through_its_own_sink_never_the_live_or_durable_sink(
         msg = f"the suite reached the live loop sink: {event_type} {payload}"
         raise AssertionError(msg)
 
-    monkeypatch.setattr(merge_pass, "loop_event_sink", lambda *_args: refused_sink)
+    monkeypatch.setattr(loop_events, "loop_event_sink", lambda *_args: refused_sink)
     board = tmp_path / "backlog"
     scenario_3.build(board)
     run_loop(board)

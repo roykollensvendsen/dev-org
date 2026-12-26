@@ -23,7 +23,7 @@ import subprocess
 
 import pytest
 
-from dev_org import cli, settings
+from dev_org import cli, settings, tmux_view
 from dev_org import service as _service
 from dev_org.commands import attach as _attach_cmd
 from dev_org.core.tmux import TmuxSessions
@@ -112,8 +112,9 @@ def _bind_delivery(cli_, isolated_tmux, monkeypatch, tmp_path) -> None:
     bound = _bound(isolated_tmux)
     monkeypatch.setattr(_service, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
-    monkeypatch.setattr(loop_tmux, "TmuxSessions", lambda **kw: TmuxSessions(run=bound, **kw))
-    monkeypatch.setattr(loop_tmux, "_tmux_view_command", lambda _row: "sleep 30")
+    for module in (loop_tmux, tmux_view):
+        monkeypatch.setattr(module, "TmuxSessions", lambda **kw: TmuxSessions(run=bound, **kw))
+    monkeypatch.setattr(tmux_view, "tmux_view_command", lambda _row: "sleep 30")
 
 
 def test_delivery_makes_no_tmux_then_its_after_attach(isolated_tmux, tmp_path, monkeypatch) -> None:
@@ -126,7 +127,7 @@ def test_delivery_makes_no_tmux_then_its_after_attach(isolated_tmux, tmp_path, m
     _bind_delivery(cli, isolated_tmux, monkeypatch, tmp_path)
 
     # A delivery starting, with no devorg session open: tmux is not laid out.
-    assert loop_tmux.apply_tmux_view(start=_start()) == []
+    assert tmux_view.apply_tmux_view(start=_start()) == []
     assert _session_names(isolated_tmux) == {"probe"}  # nothing dev-org made
 
     # The operator asks: dev-org attach lays the one devorg session.
@@ -134,7 +135,7 @@ def test_delivery_makes_no_tmux_then_its_after_attach(isolated_tmux, tmp_path, m
     assert "devorg" in _session_names(isolated_tmux)
 
     # The same delivery now gets its window, as before.
-    assert loop_tmux.apply_tmux_view(start=_start()) == ["devorg-t-GH-95"]
+    assert tmux_view.apply_tmux_view(start=_start()) == ["devorg-t-GH-95"]
     assert "devorg-t-GH-95" in _session_names(isolated_tmux)
 
 
