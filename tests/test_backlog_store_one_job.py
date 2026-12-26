@@ -28,3 +28,11 @@ def test_the_store_imports_the_backlog_types_when_it_loads() -> None:
     module = ast.parse(STORE.read_text(encoding="utf-8"))
     imported = _names_imported_at_load(module, "dev_org.state.models")
     assert {"BacklogTask", "BacklogChange"} <= imported
+
+
+MEASURE_TEST = pathlib.Path(__file__).resolve().parent / "test_pg_folder_measure.py"
+
+
+def test_the_extra_jobs_limit_for_state_was_not_raised_for_the_backlog() -> None:
+    text = MEASURE_TEST.read_text(encoding="utf-8")
+    assert "\nEXTRA_JOBS_BEFORE_THE_MOVE = 11\n" in text
