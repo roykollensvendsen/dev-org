@@ -15,11 +15,11 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org import hub_log, settings
 from dev_org.core.log import FileLogStore, LogError, LogRecord
-from dev_org.follow.trace import _event_from_trace
 from dev_org.hub_store import open_hub_store
 from dev_org.sinks.record_builders import RECORD_BUILDERS, FollowedEvent
 from dev_org.state import AttemptStore, EventStore, TaskStore, trace_file
 from dev_org.state.models import Attempt, Task
+from dev_org.state.trace_event import event_from_trace
 
 if TYPE_CHECKING:
     import pathlib
@@ -193,7 +193,7 @@ def event_store_sink(store: EventRecordStore) -> Callable[[dict[str, object]], N
             attempt_id = str(record.get("attempt_id") or "")
             if task_id:
                 ensure_task_and_attempt(store, record, task_id, attempt_id)
-            store.append_event(_event_from_trace(record, task_id=task_id, attempt_id=attempt_id))
+            store.append_event(event_from_trace(record, task_id=task_id, attempt_id=attempt_id))
 
     return sink
 

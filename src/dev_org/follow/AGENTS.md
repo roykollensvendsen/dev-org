@@ -26,8 +26,8 @@ back on. It writes no event, but releasing a hold takes a label off a PR.
 1. The loop adds each event to the trace, `follow.jsonl`, as one line.
 2. For `dev-org top`, `TraceTail` reads the line as a record. `SHOWN` in
    `tui/real_events.py` gives its words; a kind of event not listed has no row.
-3. For the text view, `_event_from_trace` makes the record an `Event` in the
-   durable log. `_collapse_steps` makes that a step with its lane, node and PR,
+3. For the text view, `event_from_trace` in `state/trace_event.py` makes the
+   record an `Event` in the durable log. `_collapse_steps` makes that a step with its lane, node and PR,
    and folds progress rows in a row that name the same files into one.
 4. `_INSIGHTS` picks the step's words by event; `_step_line` writes its line.
 
@@ -43,7 +43,7 @@ back on. It writes no event, but releasing a hold takes a label off a PR.
 - Never read the whole trace on each refresh of a screen: it can pass 100 MB.
 - Skip a line that cannot be read; never fail on it or invent a record.
 - Say so on screen when the trace stands in for the durable log.
-- Keep an event's id the same on every read (`_event_from_trace`), or a rebuilt
+- Keep an event's id the same on every read (`event_from_trace`), or a rebuilt
   log holds the event twice.
 - What an event says about its delivery goes in `context.py`, for both views.
 
