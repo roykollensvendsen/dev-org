@@ -123,8 +123,10 @@ def rows(flows: list[FlowRow], w: int) -> list[tuple[str, list[Any]]]:
     return [(f"f{r.issue}", cells(r, w, title_w)) for r in flows]
 
 
-def note(flows: list[FlowRow]) -> Text:
-    """The line under the table."""
+def note(flows: list[FlowRow], *, read: bool = True) -> Text:
+    """The line under the table; before the first read has finished it says so, never 0 (issue #1566)."""
+    if not read:
+        return Text("  reading the started issues …", style="grey50")
     return Text(
         f"  {len(flows)} started, not yet in main · red after {MANY_TRIES} tries · Enter shows the flow",
         style="grey50",
