@@ -118,9 +118,10 @@ class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):
         merged_since = merged_since or bool(auto_merged) or self._main_moved(main_sha)
 
         decisions = [(pr, self.evaluate(pr)) for pr in open_prs]
-        acted = self._first_release(decisions)
-        if acted is None and waiting is None:
-            acted = self._first_repair(decisions)
+        released = self._first_release(decisions)
+        if released is not None:  # a release no longer keeps the green PRs unarmed (issue #4553)
+            return self._arm_after_release(released, decisions, (waiting, stuck, merged_since), main_sha)
+        acted = self._first_repair(decisions) if waiting is None else None
         if acted is not None:
             return acted
 

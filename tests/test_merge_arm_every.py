@@ -9,21 +9,30 @@ from __future__ import annotations
 
 import pathlib
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import merge_pass as likeness_pass
 from dev_org.core.flow import merge_stalls as merge_side
-from dev_org.core.merge import MergeDecision, MergeState, MergeStatus, PullRequest
+from dev_org.core.merge import (
+    MergeDecision,
+    MergeGateway,
+    MergePolicy,
+    MergeService,
+    MergeState,
+    MergeStatus,
+    PullRequest,
+)
 from dev_org.core.merge.arm_every import ArmEvery, no_candidate_reason
 from dev_org.core.merge.review_ask import mark_awaited
 from dev_org.core.quality import measure as quality
 from dev_org.core.stall import watch
+from dev_org.core.stall_memory import GREEN_NOT_ARMED
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
 
 def _refused(reason: str) -> MergeDecision:
@@ -197,12 +206,12 @@ def test_the_replayed_trace_no_longer_names_a_pr_the_owner_was_told_waits_for_a_
     tmp_path: pathlib.Path,
 ) -> None:
     """PR #3374 was labelled and its owner let the label go, so the wait is known (issue #3400)."""
-    assert (watch.GREEN_NOT_ARMED, "PR #3374") not in _stalled_rules(tmp_path, accepts=True)
+    assert (GREEN_NOT_ARMED, "PR #3374") not in _stalled_rules(tmp_path, accepts=True)
 
 
 def test_a_review_wait_nobody_was_told_of_is_still_named(tmp_path: pathlib.Path) -> None:
     """When the label could not go on, nobody knows the PR waits, so the rule keeps its bite."""
-    assert (watch.GREEN_NOT_ARMED, "PR #3374") in _stalled_rules(tmp_path, accepts=False)
+    assert (GREEN_NOT_ARMED, "PR #3374") in _stalled_rules(tmp_path, accepts=False)
 
 
 #: The merge passes of 23 Dec that the lesson of issue #3365 names, as recorded.
@@ -327,3 +336,104 @@ def test_a_green_pr_no_pass_arms_is_still_named(
     for instant in (GREEN_SINCE, NAMED_AT):
         watch.watched_pass([snapshot], object(), nothing, record, watch.LiveFacts(now=instant))
     assert named == ["PR #3894"]
+
+
+#: The two passes of 26 Dec that each released a stale partial draft, and the
+#: draft each released; the second named PR #4539 green and not armed (issue #4553).
+RELEASE_PASSES = [
+    (datetime(2026, 12, 26, 0, 40, 17, 250553, tzinfo=UTC) - timedelta(seconds=870), "4534"),
+    (datetime(2026, 12, 26, 0, 40, 17, 250553, tzinfo=UTC), "4542"),
+]
+GREEN_PRS = ("4539", "4535")
+
+
+def _snapshot(number: str, **extra: object) -> dict[str, object]:
+    """One own PR as the pass reads it: green, reviewed, its checks passed."""
+    base: dict[str, object] = {
+        "number": number,
+        "branch": f"devorg/{number}-x",
+        "head_sha": f"h{number}",
+        "author": "dev-org-app[bot]",
+        "checks": "SUCCESS",
+        "required_checks": True,
+        "review_present": True,
+        "approvals": 1,
+    }
+    return {**base, **extra}
+
+
+def _stale_partial(number: str) -> dict[str, object]:
+    """A partial draft whose last commit is two days old, so the pass releases it."""
+    return _snapshot(number, draft=True, partial=True, checks="", updated_at="2026-12-24T00:00:00Z")
+
+
+class _ReleasingGitHub:
+    """A GitHub that tags and closes a partial draft, and arms what it is asked to."""
+
+    def __init__(self) -> None:
+        self.armed: list[str] = []
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        return []
+
+    def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str | None) -> str:
+        del branch, head_sha
+        return f"partial/{issue}/{pr}"
+
+    def arm_auto_merge(self, *, pr: str, actor: str, context: object) -> None:
+        del actor, context
+        self.armed.append(pr)
+
+    def pr_merge_status(self, *, pr: str) -> dict[str, object]:
+        del pr
+        return {"state": "clean", "failed_checks": []}
+
+    def pr_merged(self, *, pr: str) -> bool:
+        del pr
+        return False
+
+    def main_head_sha(self) -> str:
+        return "main-1"
+
+
+def _clock(at: datetime) -> Callable[[], datetime]:
+    """A clock that always reads ``at``, the instant of the pass being replayed."""
+    return lambda: at
+
+
+def _replay_release_passes(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[list[str], list[str]]:
+    """Replay the two releasing passes on the real merge service; what was armed, and the stalls named."""
+    _own_folders(tmp_path, monkeypatch)
+    github = _ReleasingGitHub()
+    state = MergeState(shadow_rounds=0, last_main_sha="main-1")
+    named: list[str] = []
+
+    def record(event: str, payload: dict[str, object]) -> None:
+        if event == "flow.stalled":
+            named.append(f"{payload['rule']} {payload['subject']}")
+
+    for instant, draft in RELEASE_PASSES:
+        service = MergeService(
+            gateway=cast("MergeGateway", github),
+            policy=MergePolicy(require_branch_protection=False),
+            state=state,
+            now=_clock(instant),
+        )
+        snapshots = [
+            _stale_partial(draft),
+            *(_snapshot(n, auto_merge_armed=n in github.armed) for n in GREEN_PRS),
+        ]
+        watch.watched_pass(snapshots, object(), service.run_once, record, watch.LiveFacts(now=instant))
+    return github.armed, named
+
+
+def test_the_replayed_release_passes_arm_the_green_prs_and_name_none(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #4553: a pass that released a stale draft armed nothing, so PR #4539 stood unarmed."""
+    armed, named = _replay_release_passes(tmp_path, monkeypatch)
+    assert armed[:2] == list(GREEN_PRS)  # the first releasing pass arms both green PRs
+    assert f"{GREEN_NOT_ARMED} PR #4539" not in named
+    assert named == []
