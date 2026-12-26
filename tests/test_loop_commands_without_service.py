@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 from tests.test_seams import cet, issue_records, seam
 
-from dev_org import look_wiring, service
+from dev_org import delivery_wiring, look_wiring, service
 from dev_org.commands import loop_once
 from dev_org.commands import start as start_command
 from dev_org.gateway.clock import CLOCK_ENV
@@ -61,7 +61,7 @@ def test_the_attempt_parts_live_in_the_look_wiring() -> None:
     """AC1: the look wiring builds the attempt parts; the service only re-exports them."""
     assert look_wiring.ATTEMPT_PARTS.look is look_wiring.seamed_look
     assert service.ATTEMPT_PARTS is look_wiring.ATTEMPT_PARTS
-    assert loop_once.once_seams() == (service, look_wiring.ATTEMPT_PARTS)
+    assert loop_once.once_seams() == (service, look_wiring.ATTEMPT_PARTS, delivery_wiring.loop_start_pause)
 
 
 def test_start_once_through_the_command_still_looks(
