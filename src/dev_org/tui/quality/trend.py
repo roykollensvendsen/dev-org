@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 from itertools import pairwise
-from typing import Any
+from typing import Any, NamedTuple
 
 import plotext
 from rich.console import Group
@@ -38,6 +38,16 @@ LINES = (
 )
 #: One line of a chart: its label, its colour, and a value per day, None where it was not measured.
 type Line = tuple[str, int, tuple[float | None, ...]]
+
+
+class Scale(NamedTuple):
+    """A chart's own scale: its lowest and highest value, and the values marked beside it."""
+
+    low: float
+    high: float
+    marks: tuple[float, ...]
+
+
 #: The small table's rows under the chart: label, measure and format.
 MEASURES = (
     ("switched-off rules", "noqa", "{:,.0f}"),
@@ -111,8 +121,17 @@ def chart(doc: dict[str, Any], width: int, height: int) -> Text:
 
 
 @lru_cache(maxsize=8)
-def drawn(title: str, labels: tuple[str, ...], lines: tuple[Line, ...], size: tuple[int, int]) -> Text:
-    """The chart of these days' lines at this size, built once; a day without a value has no point.
+def drawn(
+    title: str,
+    labels: tuple[str, ...],
+    lines: tuple[Line, ...],
+    size: tuple[int, int],
+    scale: Scale | None = None,
+) -> Text:
+    """The chart of these days' lines at this size, built once; a day without a value leaves a gap.
+
+    The scale runs from 0 to a little over the highest value unless ``scale`` gives another.
+    A line without a label gets no legend, which would lie over a low chart's lines.
 
     Building it took most of the key that opens the view, up to 0.09 s on a busy
     machine against TUI-17's 0.1 s; the chart only changes with the history or the size.
@@ -124,14 +143,31 @@ def drawn(title: str, labels: tuple[str, ...], lines: tuple[Line, ...], size: tu
     plotext.plotsize(*size)
     top: float = 1
     for label, colour, values in lines:
-        known = {x: y for x, y in enumerate(values) if y is not None}
-        if known:
-            top = max(top, *known.values())
-            plotext.plot(list(known), list(known.values()), marker="braille", label=label, color=colour)
+        for at, run in enumerate(runs(values)):
+            top = max(top, *run.values())
+            name = label if label and at == 0 else None  # one legend entry for the whole line
+            plotext.plot(list(run), list(run.values()), marker="braille", label=name, color=colour)
     plotext.xticks(list(range(len(labels))), list(labels))
-    plotext.ylim(0, top * 1.15)
+    if len(labels) > 1:
+        plotext.xlim(0, len(labels) - 1)  # a day nobody measured keeps its place at either end too
+    if scale is None:
+        plotext.ylim(0, top * 1.15)
+    else:
+        plotext.ylim(scale.low, scale.high)
+        plotext.yticks(list(scale.marks), [f"{mark:.1f}" for mark in scale.marks])
     plotext.title(title)
     return bare_spaces(Text.from_ansi(plotext.build()))
+
+
+def runs(values: tuple[float | None, ...]) -> list[dict[int, float]]:
+    """The stretches of days in a row that have a value, each as the day's place and its value."""
+    found: list[dict[int, float]] = [{}]
+    for x, y in enumerate(values):
+        if y is not None:
+            found[-1][x] = y
+        elif found[-1]:
+            found.append({})
+    return [run for run in found if run]
 
 
 def bare_spaces(text: Text) -> Text:
