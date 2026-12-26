@@ -71,13 +71,13 @@ def test_the_fault_comes_from_the_body_grammar():
 
 
 def test_a_labelled_issue_on_the_board_is_refused_only_for_commands_wiring():
-    labels = ("type:feature", "prio:p2", "ready")
+    labels = ("type:delivery", "prio:2", "ready")
     refused = parse_issue(_body(_COMMANDS_FILE), title="Pick adapters in one place", labels=labels)
     accepted = parse_issue(
         _body("src/dev_org/loop_wiring/session_wiring.py"), title="Pick adapters in one place", labels=labels
     )
-    assert {fault.code: fault.words for fault in refused.faults}.get("misplaced_wiring") == WIRING_WORDS
-    assert "misplaced_wiring" not in {fault.code for fault in accepted.faults}
+    assert [(fault.code, fault.words) for fault in refused.faults] == [("misplaced_wiring", WIRING_WORDS)]
+    assert accepted.is_slice
 
 
 def test_an_existing_command_wiring_file_may_still_be_changed():
