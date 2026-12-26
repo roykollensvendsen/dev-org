@@ -9,6 +9,7 @@ cannot go stale silently.
 
 from __future__ import annotations
 
+import ast
 import re
 from collections import Counter
 from functools import cache
@@ -159,6 +160,34 @@ def test_each_areas_now_fan_out_is_the_sum_of_its_commands_on_the_checkout() -> 
         missing = [c for c in commands if c not in fan_out]
         assert not missing, missing
         assert sum(fan_out[c] for c in commands) == int(row[6]), row[0]
+
+
+ADAPTER_LAYERS = {"agents", "gateway", "machines"}
+
+
+def _imported_modules(dotted: str) -> set[str]:
+    base = ROOT / "src" / "dev_org" / Path(*dotted.split("."))
+    paths = [base.with_suffix(".py")] if base.with_suffix(".py").is_file() else sorted(base.rglob("*.py"))
+    names: set[str] = set()
+    for node in (n for p in paths for n in ast.walk(ast.parse(p.read_text(encoding="utf-8")))):
+        if isinstance(node, ast.ImportFrom):
+            names.add(node.module or "")
+        if isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+    return names
+
+
+def _imports_an_adapter(dotted: str) -> bool:
+    parts = (name.split(".") for name in _imported_modules(dotted))
+    return any(len(p) > 1 and p[0] == "dev_org" and p[1] in ADAPTER_LAYERS for p in parts)
+
+
+def test_owner_imports_the_adapter_column_is_what_the_owners_import() -> None:
+    """The verdict rests on this column, so it must match the owners' own imports."""
+    for row in _rows("Fan-out before and after, by area"):
+        owners = _owner_layers(row[3])
+        noted = row[7].startswith("yes")
+        assert any(_imports_an_adapter(owner) for owner in owners) == noted, row[0]
 
 
 def test_each_acceptance_criterion_is_pinned_on_this_checkout() -> None:
