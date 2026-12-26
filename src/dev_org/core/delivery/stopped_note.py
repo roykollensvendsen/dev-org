@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Protocol, cast, runtime_checkable
 
 from dev_org.core.branches import _issue_number
 from dev_org.core.ci_handback import stop_after_merge
-from dev_org.core.comments import CommentBoard, post_attempts_failed
+from dev_org.core.comments import AttemptsFailedFacts, CommentBoard, post_attempts_failed
 from dev_org.core.delivery import on_main
 from dev_org.core.draft_end import FAILURE_LIMIT
 from dev_org.core.draft_retry import OpenPrLookup
@@ -100,12 +100,15 @@ def post_if_last(  # noqa: PLR0913
         if _pr_open(gateway, ending, state, branch):
             return
         stop_after_merge(gateway, run.external_id, emit=lambda _record: None, error=_DoneElsewhereError)
-        post_attempts_failed(
-            cast("CommentBoard", gateway),  # the note uses only the two writes checked above
-            int(_issue_number(run.external_id)),
+        facts = AttemptsFailedFacts(
             attempts_failed=FAILURE_LIMIT,
             attempts_max=FAILURE_LIMIT,
             last_failure=_last_failure(ending),
+        )
+        post_attempts_failed(
+            cast("CommentBoard", gateway),  # the note uses only the two writes checked above
+            int(_issue_number(run.external_id)),
+            facts,
         )
     except _DoneElsewhereError:
         return

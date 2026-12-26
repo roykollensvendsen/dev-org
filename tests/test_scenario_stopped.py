@@ -19,7 +19,7 @@ from dev_org.agents.scripted_engine import ScriptedEngine
 from dev_org.cli import build_parser
 from dev_org.commands import scenario as scenario_cmd
 from dev_org.commands import scenario_run as run_cmd
-from dev_org.core.comments import render_attempts_failed_comment
+from dev_org.core.comments import AttemptsFailedFacts, render_attempts_failed_comment
 from dev_org.core.delivery import DeliveryError
 from dev_org.gateway.scenario_watch import GhCaseWatch
 
@@ -37,7 +37,10 @@ outcome = "stopped"
 """
 
 STOPPED_NOTE = render_attempts_failed_comment(
-    1, attempts_failed=3, attempts_max=3, last_failure="The last one changed nothing."
+    1,
+    AttemptsFailedFacts(
+        attempts_failed=3, attempts_max=3, last_failure="The last one changed nothing."
+    ),
 )
 
 
