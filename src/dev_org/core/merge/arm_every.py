@@ -144,7 +144,7 @@ class ArmEvery:
         armed = self._arm_every(others, in_flight, main_sha)
         reason = f"{released.reason}; {armed.reason}" if armed.armed_prs else released.reason
         self.state.last_action = reason
-        return replace(released, reason=reason, armed_prs=armed.armed_prs)
+        return replace(released, reason=reason, armed_prs=armed.armed_prs, refused_prs=armed.refused_prs)
 
     def _take(self, pr: PullRequest, decision: MergeDecision, walk: _Walk) -> MergeDecision | None:
         """Leave ``pr`` alone for the first reason that applies, in order, or arm it.
@@ -211,7 +211,8 @@ class ArmEvery:
         message = _pass_message(in_flight_reason, walk.armed, walk.passed_over, walk.refused)
         self.state.last_action = message
         armed = tuple(pr.number for pr, _ in walk.armed)
-        return replace(first_decision, action="arm", reason=message, pr=first.number, armed_prs=armed)
+        answer = replace(first_decision, action="arm", reason=message, pr=first.number, armed_prs=armed)
+        return replace(answer, refused_prs=tuple(walk.refused))
 
     def _none_armed(
         self,
@@ -225,6 +226,7 @@ class ArmEvery:
         if waiting is not None and not refused:
             return waiting
         decision = self._no_candidate(decisions, stuck, passed_over, refused)
+        decision = replace(decision, refused_prs=tuple(refused))
         if waiting is None:
             return decision
         self.state.last_action = f"{waiting.reason}; {self.state.last_action}"
