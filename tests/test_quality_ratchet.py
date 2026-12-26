@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import io
 import pathlib
+import shutil
 import subprocess
 import tarfile
 from dataclasses import replace
@@ -612,6 +613,21 @@ def test_the_system_is_no_worse_than_on_the_main_it_started_from(
     """No new SDP break, and no new module with a function over complexity 10 (issue #4104)."""
     base, moved = mainline
     check_system(base, head, moved)
+
+
+def test_the_stop_command_costs_less_coupling_than_with_the_attempts_package(
+    head: dict[str, Any], tmp_path: pathlib.Path
+) -> None:
+    """Putting the stop's old import back raises the propagation cost (issue #4489)."""
+    old = tmp_path / "dev_org"
+    shutil.copytree(ROOT / SCOPE, old, ignore=shutil.ignore_patterns("__pycache__"))
+    stop = old / "commands" / "stop_issue.py"
+    now = stop.read_text(encoding="utf-8")
+    was = now.replace("from dev_org.attempt_records import", "from dev_org.attempts.records import")
+    assert was != now
+    stop.write_text(was, encoding="utf-8")
+    before = quality.measure(old, adapter=PythonAdapter())
+    assert head["system"]["propagation_cost"] < before["system"]["propagation_cost"]
 
 
 def test_no_more_files_take_the_whole_store_than_on_main(tmp_path: pathlib.Path) -> None:
