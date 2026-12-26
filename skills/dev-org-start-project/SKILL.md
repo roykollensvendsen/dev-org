@@ -92,15 +92,13 @@ A number is never used again. Then look for holes, in this order:
 
 Write the epics: each has an outcome somebody can see and names the
 requirements it covers, largest doubt first. Every requirement and limit
-belongs to an epic; list any that does not, and prove it with
-`scripts/spec_epic_coverage.py` once the epics have numbers. An epic waits for
-what must exist before it can be shown. Write small issues for the **first epic
-only**, at
-most eight, in the form of `.github/ISSUE_TEMPLATE/slice.md`, the thinnest
-whole first. An issue without a number yet has a short name that others wait
-for. Run `dev-org issue-check --file` on each; it reads the form, not the
-sense. If the owner asks for every small issue now, say they rest on guesses
-the first delivery will change.
+belongs to an epic; `scripts/spec_epic_coverage.py` names any that does not.
+An epic waits for what must exist before it can be shown. Write small issues
+for the **first epic only**, at most eight, the thinnest whole first, in the
+form of `.github/ISSUE_TEMPLATE/slice.md`. An issue without a number yet has a
+short name that others wait for. Run `dev-org issue-check --file` on each; it
+reads the form, not the sense. If the owner asks for every small issue now,
+say they rest on guesses the first delivery will change.
 
 ## 6. Make a place to build, prove it, then start
 
@@ -112,10 +110,7 @@ project's check commands and budget in its settings. Then let a new session
 deliver the first small issue from the repository alone, listing every choice
 it had to make. Each choice that mattered is a hole: mend the specification,
 then the issues. Show the owner what runs, and ask whether the loop may start.
-File the epics and the first issues; the owner marks them ready. Once the
-epics have numbers, run `scripts/spec_epic_coverage.py spec/ <epic>.md ...`
-on the project's hub; it exits 1 and names each requirement no epic claims, so
-nothing planned is left invisible.
+File the epics and the first issues; the owner marks them ready.
 
 **When the owner changes their mind,** repeat it as a before and an after,
 change the specification first in a pull request, and find what names the
