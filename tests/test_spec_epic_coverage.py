@@ -127,3 +127,11 @@ def test_an_epic_body_file_must_be_named_by_its_number(tmp_path: Path) -> None:
     assert done.returncode == 1
     assert "must be named by its epic number" in done.stderr
     assert "Traceback" not in done.stderr
+
+
+def test_a_prefixed_requirement_id_is_read_and_matched_whole(tmp_path: Path) -> None:
+    folder = _spec_folder(tmp_path, "**GEN-R37** Every path is defined once.\n\n**GEN-R3.** Short.\n")
+    ids = spec_epic_coverage.requirements(folder)
+    assert ids == ["GEN-R37", "GEN-R3"]
+    facts = spec_epic_coverage.coverage(ids, [(7, "Covers GEN-R37.")])
+    assert facts == [("GEN-R37", [7]), ("GEN-R3", [])]
