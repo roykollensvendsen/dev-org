@@ -47,6 +47,7 @@ from typing import TYPE_CHECKING
 # The keep tag names are branch-naming rules, so they live in core/branches.py
 # where the gateway may use them without importing this module (issue #1992).
 from dev_org.core.branches import PARTIAL_PREFIX, REPLACED_PREFIX, keep_tag
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -115,24 +116,26 @@ def move_folder_aside(
         while (day / f"{path.name}.{n}").exists():
             n += 1
         target = day / f"{path.name}.{n}"
-    _replace(path, target)
+    _replace(path, target, state_root)
     return target
 
 
-def _replace(src: Path, target: Path) -> None:
+def _replace(src: Path, target: Path, state_root: Path | str) -> None:
     """Move ``src`` to ``target``; a cross-filesystem move falls back to copy+remove.
 
     ``Path.replace`` refuses to move a folder across filesystem boundaries
     (and can throw on some platforms), which would wrongly fail a keep. The
     fallback copies the folder and then removes the source, so the keep still
-    survives even when the two live on different disks.
+    survives even when the two live on different disks. The source is removed
+    only through the bounded check, so a folder outside the state folder is
+    never destroyed.
     """
     try:
         src.replace(target)
     except OSError:
         # A cross-filesystem move: keep the folder by copying and removing the source.
         shutil.copytree(src, target)
-        shutil.rmtree(src, ignore_errors=True)
+        forms.remove_folder_bounded(src, state_root)
 
 
 def purge_expired(state_root: Path | str, now: datetime | None = None) -> list[Path]:
@@ -155,7 +158,7 @@ def purge_expired(state_root: Path | str, now: datetime | None = None) -> list[P
         except ValueError:
             continue  # not a day folder dev-org made; leave it alone
         if day_stamp < cutoff:
-            shutil.rmtree(day, ignore_errors=True)
+            forms.remove_folder_bounded(day, state_root)
             removed.append(day)
     return removed
 

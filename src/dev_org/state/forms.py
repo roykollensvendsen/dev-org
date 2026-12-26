@@ -29,6 +29,8 @@ engine keeps its own login under the untouched ``XDG_*`` folders.
 from __future__ import annotations
 
 import os
+import shutil
+import warnings
 from pathlib import Path
 
 #: The one tmux session dev-org keeps (TMUX-R1), single ``devorg``, with a
@@ -328,6 +330,26 @@ def dir_size(path: Path | str) -> int:
     return total
 
 
+def remove_folder_bounded(path: Path | str, state_root: Path | str | None = None) -> bool:
+    """Remove a folder only when it lies inside the state folder and is not that folder itself.
+
+    ``state_root`` is the boundary the caller owns: the state folder for the
+    keep purge and the move-aside, the work folder for the scratch sweep, the
+    ``tmp/`` base for an attempt's temporary folder -- each lies inside
+    :func:`state_dir` in the real flow, so a removal never deletes a folder
+    dev-org did not make. A folder equal to the boundary, or outside it, is
+    left alone and a warning names it. Returns True only when the folder was
+    removed.
+    """
+    root = _root(state_root).resolve()
+    target = Path(path).resolve()
+    if target == root or root not in target.parents:
+        warnings.warn(f"refusing to remove {target}: outside dev-org's state folder")
+        return False
+    shutil.rmtree(target, ignore_errors=True)
+    return True
+
+
 def legacy_worktrees_dir() -> Path:
     """The old third folder dev-org used for its delivery worktrees (t-GH-698).
 
@@ -369,6 +391,7 @@ __all__ = [
     "log_dir",
     "loop_lock_path",
     "loop_stop_path",
+    "remove_folder_bounded",
     "repos_dir",
     "sandbox_key_path",
     "scratch_dir",

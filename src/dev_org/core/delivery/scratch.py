@@ -155,5 +155,5 @@ def clean_scratch(scratch_root: pathlib.Path | None = None) -> int:
         if not folder.is_dir() or not _owner_is_dead(folder):
             continue
         freed += forms.dir_size(folder)
-        shutil.rmtree(folder, ignore_errors=True)
+        forms.remove_folder_bounded(folder, root)
     return freed
