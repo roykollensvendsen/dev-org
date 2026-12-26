@@ -144,6 +144,17 @@ def test_the_trend_chart_fills_the_view_width_with_nothing_but_its_lines() -> No
     assert not strays
 
 
+def test_the_trend_shows_the_demos_colours_at_the_compared_size() -> None:
+    """The three lines take the demo's RGB colours when drawn at 150 x 42, the size it is compared at."""
+    doc = {"history": [_day(f"2026-12-{d:02d}", 40 - d) for d in range(1, 9)]}
+    for rec in doc["history"]:
+        rec["system"]["functions_over_80"] = 7
+    chart = quality_trend.chart(doc, 148, 22)
+    colours = {str(span.style) for span in chart.spans}
+    # The demo draws what plotext calls yellow as purple; the theme remaps named colours, so RGB wins.
+    assert {"#aa78ff", "#eb4646", "#50d2dc"} <= colours
+
+
 def test_the_coverage_view_lists_the_least_covered_layers_first() -> None:
     doc = {
         "system": {"coverage": 77.0},
