@@ -52,9 +52,7 @@ def _write_trace(tmp_path: pytest.TempPathFactory, records: list[dict[str, Any]]
 
 
 @pytest.fixture(autouse=True)
-def board(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: pytest.TempPathFactory
-) -> list[BoardIssue]:
+def board(monkeypatch: pytest.MonkeyPatch, tmp_path: pytest.TempPathFactory) -> list[BoardIssue]:
     """A board with three open issues, and a store that holds the first two."""
     store = InMemoryStore()
     for task in (_task(5, "Agrees", "Five."), _task(6, "Old title", "Six.")):
