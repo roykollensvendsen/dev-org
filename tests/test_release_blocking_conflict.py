@@ -116,10 +116,12 @@ def test_release_names_pr_tag_and_freed_issues() -> None:
     assert gateway.comments[0][0] == "1353"
 
 
-def test_conflicted_pr_no_ready_issue_needs_is_left() -> None:
-    """AC3: a PR in conflict whose files no ready issue needs stays open."""
+def test_conflicted_pr_no_ready_issue_needs_is_not_released_for_one() -> None:
+    """AC3: a PR in conflict whose files no ready issue needs frees none.
+
+    It starts its own issue again from main instead (issue #4497).
+    """
     gateway = _Gateway(files=["src/elsewhere.py"])
     step = _run(gateway, _board())
-    assert gateway.released == []
-    assert gateway.comments == []
     assert not [event for event in step.events if event[0] == "merge.conflict_released"]
+    assert [event[0] for event in step.events][-1] == "merge.conflict_restarted"
