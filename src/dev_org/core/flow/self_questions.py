@@ -11,13 +11,13 @@ thread (ADR-DEV-012); this module only states what they must offer.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core.flow import fix_effect
 from dev_org.core.flow import losses as flow_losses
 from dev_org.core.flow.losses_daily import RECORDED
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
@@ -154,8 +154,7 @@ class Loss:
     @property
     def marker(self) -> str:
         """The hidden line a lesson carries, so the next day's look knows the cause is covered."""
-        digest = hashlib.sha256(self.cause.encode()).hexdigest()[:12]
-        return f"<!-- dev-org:self-questions cause={self.kind}:{digest} -->"
+        return f"<!-- dev-org:self-questions cause={self.kind}:{fix_effect.digest(self.cause)} -->"
 
 
 @dataclass(frozen=True)
