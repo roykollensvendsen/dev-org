@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, get_protocol_members
 
 from tests import test_architecture_store as whole_store_list
 
-from dev_org import attempt_records, board_wiring, service, settings
+from dev_org import attempt_records, board_wiring, delivery_wiring, settings
 from dev_org.attempts import settle
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.gateway.service import OperationJournal
@@ -133,11 +133,11 @@ def _keep_records_in(
     monkeypatch.setattr(settings, "read_key", lambda _name: "1234")
     monkeypatch.setattr("dev_org.hub_facts.refused_attempt", lambda *_a, **_k: None)
     monkeypatch.setattr(settings, "engine_model", lambda: "test/model")
-    monkeypatch.setattr(service, "_durable_operation_journal", OperationJournal)
+    monkeypatch.setattr(delivery_wiring, "_durable_operation_journal", OperationJournal)
     monkeypatch.setattr(board_wiring, "GitHubAdapter", lambda **_: object())
     monkeypatch.setattr("dev_org.engine_facts.opencode_adapter", lambda: lambda **_: object())
-    monkeypatch.setattr(service, "apply_tmux_view", lambda **_: None)
-    monkeypatch.setattr(service, "DeliveryRunner", _FinishingRunner)
+    monkeypatch.setattr(delivery_wiring, "apply_tmux_view", lambda **_: None)
+    monkeypatch.setattr(delivery_wiring, "DeliveryRunner", _FinishingRunner)
 
 
 def test_an_attempt_runs_on_the_small_contracts_alone(
@@ -147,8 +147,8 @@ def test_an_attempt_runs_on_the_small_contracts_alone(
     _keep_records_in(store, monkeypatch, tmp_path)
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
 
-    assert service._run_delivery(args, external_id="GH-77") == 0  # noqa: SLF001 - the delivery entry
-    assert service._run_delivery(args, external_id="GH-78") == 1  # noqa: SLF001 - the delivery entry
+    assert delivery_wiring._run_delivery(args, external_id="GH-77") == 0  # noqa: SLF001 - the delivery entry
+    assert delivery_wiring._run_delivery(args, external_id="GH-78") == 1  # noqa: SLF001 - the delivery entry
 
     assert set(store.tasks) == {"t-GH-77", "t-GH-78"}
     delivered, died = store.attempts.values()

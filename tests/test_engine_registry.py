@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_limits import _wire_delivery_entry
 
-from dev_org import engine_choice, service
+from dev_org import delivery_wiring, engine_choice, service
 from dev_org.agents import registry
 from dev_org.core.delivery import DeliveryRunner
 
@@ -80,7 +80,7 @@ def test_the_loop_runs_a_registered_engine(
             del external_id, attempt_id, attempt_number
             return {"external_id": "GH-1", "pr": "PR-1", "branch": "devorg-branch"}
 
-    monkeypatch.setattr(service, "DeliveryRunner", RecordingRunner)
+    monkeypatch.setattr(delivery_wiring, "DeliveryRunner", RecordingRunner)
     _wire_delivery_entry(monkeypatch, tmp_path)
 
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo", engine="made-up")
