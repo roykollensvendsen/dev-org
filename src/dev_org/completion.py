@@ -230,10 +230,11 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
         Option(
             ("--epic",),
-            "an epic file to check against; give it again for more",
+            "an epic file to check against; give it again for more (default: the board's open epics)",
             action="append",
             dest="epics",
         ),
+        _REPO,
         Option(
             ("--json",),
             "print the coverage as one dev-org.requirement-coverage.v1 object",

@@ -68,9 +68,9 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
     },
     "coverage": {
         "purpose": "list each requirement of a specification with the epics that name it, uncovered last",
-        "examples": ("dev-org coverage --spec spec --epic epic.md",),
+        "examples": ("dev-org coverage --spec spec", "dev-org coverage --spec spec --epic epic.md"),
         "exit": "0 every requirement covered; 1 some belong to no epic, listed with their count; "
-        "2 no specification given or an epic file unreadable",
+        "2 no specification given or an epic file unreadable; 3 the board cannot be read",
         "see_also": ("dev-org project", "dev-org spec-check"),
     },
     "project": {
