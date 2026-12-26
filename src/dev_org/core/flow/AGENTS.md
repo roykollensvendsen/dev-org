@@ -53,7 +53,6 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 `FlowWatch` in `rate.py` writes one `flow.rate_dropped` after two low passes in a row; `commands/flow_lessons.py`, outside this folder, hands it to `FlowResponse` in `response.py`. That runs `diagnose` (`diagnosis.py`) over two hours, then files lessons or one investigation; once the rate is clearly back, `rate.py` writes one `flow.rate_recovered`.
 
 ## What it may use
-
 Only what `uses` in `module.toml` lists (`tests/test_architecture.py`); the caller hands in trace and board.
 
 ## Skills it loads
