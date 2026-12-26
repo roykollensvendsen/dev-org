@@ -53,6 +53,90 @@ LEAKING_TESTS = textwrap.dedent(
 )
 
 
+#: A run of its own whose writers are not Python: a shell creates a settings
+#: file, and git makes a checkout in the state folder (issue #4918).
+NON_PYTHON_CHILDREN = textwrap.dedent(
+    """
+    import subprocess
+    from pathlib import Path
+
+    def test_shell_writes_settings():
+        target = Path.home() / ".config" / "dev-org" / "shell.toml"
+        subprocess.run(["sh", "-c", f"echo x > '{target}'"], check=True)
+
+    def test_git_writes_state():
+        target = Path.home() / ".local" / "state" / "dev-org" / "repo"
+        subprocess.run(["git", "init", "-q", str(target)], check=True)
+    """
+)
+
+#: The inner run prints the session report the real suite's ``conftest.py`` prints.
+REPORT_CONFTEST = textwrap.dedent(
+    """
+    import live_state_writes
+
+    def pytest_terminal_summary(terminalreporter):
+        terminalreporter.write_line(live_state_writes.render())
+    """
+)
+
+
+def _run_inner(home: Path, run: Path, source: str) -> subprocess.CompletedProcess[str]:
+    """Run ``source`` as a suite of its own under the guard, with ``home`` as the real home."""
+    run.mkdir()
+    (run / "test_children.py").write_text(source)
+    (run / "conftest.py").write_text(REPORT_CONFTEST)
+    args = ["-p", "_live_folders_guard", "-p", "no:randomly", "-p", "no:cacheprovider", "-p", "no:xdist"]
+    return subprocess.run(
+        [sys.executable, "-m", "pytest", "-rA", *args, "test_children.py"],
+        cwd=run,
+        env=_isolated_env(home),
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+
+def _throwaway_home(tmp_path: Path) -> Path:
+    """A home under ``tmp_path`` holding empty dev-org config and state folders."""
+    home = tmp_path / "home"
+    (home / ".config" / "dev-org").mkdir(parents=True)
+    (home / ".local" / "state" / "dev-org").mkdir(parents=True)
+    return home
+
+
+def test_a_shell_child_writing_the_config_folder_fails_its_test(tmp_path: Path) -> None:
+    """A ``sh -c`` write slips past the audit hook; the snapshot still fails the test by name and path."""
+    home = _throwaway_home(tmp_path)
+    result = _run_inner(home, tmp_path / "run", NON_PYTHON_CHILDREN)
+    created = f"created {home / '.config' / 'dev-org' / 'shell.toml'}"
+    assert (home / ".config" / "dev-org" / "shell.toml").exists()
+    assert result.returncode == 1, result.stdout
+    assert _failed("test_children.py::test_shell_writes_settings", result.stdout), result.stdout
+    failure = [line for line in result.stdout.splitlines() if "test_shell_writes_settings touched" in line]
+    assert [line for line in failure if created in line], result.stdout
+
+
+def test_a_git_child_writing_the_state_folder_is_in_the_session_report(tmp_path: Path) -> None:
+    """A ``git init`` in the state folder fails its test and is listed under its name in the report."""
+    home = _throwaway_home(tmp_path)
+    result = _run_inner(home, tmp_path / "run", NON_PYTHON_CHILDREN)
+    repo = home / ".local" / "state" / "dev-org" / "repo"
+    test = "test_children.py::test_git_writes_state"
+    assert (repo / ".git").is_dir()
+    assert _failed(test, result.stdout), result.stdout
+    assert f"{test} touched dev-org's real folders (DEL-R38, BOX-R7): created {repo};" in result.stdout
+    entry = f"  - created  {repo}  (while "
+    reported = [line for line in result.stdout.splitlines() if line.startswith(entry)]
+    assert [line for line in reported if f"{test} ran)" in line], result.stdout
+
+
+def _failed(test: str, output: str) -> bool:
+    """Whether the run's summary marks ``test`` failed; the guard fails it in its teardown."""
+    return any(line.startswith("ERROR ") and test in line for line in output.splitlines())
+
+
 def _isolated_env(home: Path) -> dict[str, str]:
     """The environment of a run whose real dev-org folders lie in ``home``."""
     moved = ("XDG_STATE_HOME", "XDG_CONFIG_HOME", "DEVORG_STATE_DIR", "DEVORG_CONFIG_DIR")
