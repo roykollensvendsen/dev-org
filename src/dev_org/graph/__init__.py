@@ -170,14 +170,34 @@ class Digraph[N: Hashable]:
         """
         self._known(node)
         keeper = {n: half for half, ns in halves.items() for n in ns}
-        sources = [s for s, ts in self.arrows.items() if node in ts and s != node]
-        for arrow in [(node, t) for t in self.arrows[node]] + [(s, node) for s in sources]:
-            if arrow[0] == arrow[1] or (arrow[1] if arrow[0] == node else arrow[0]) not in keeper:
-                raise UnplacedArrowError(arrow)
+        self._all_placed(node, keeper)
         out: dict[N, tuple[N, ...]] = {}
         for n, targets in self.arrows.items():
-            if n == node:
-                out |= {half: tuple(t for t in targets if keeper[t] == half) for half in halves}
-            else:
-                out[n] = tuple(dict.fromkeys(keeper[n] if t == node else t for t in targets))
+            if n != node:
+                out[n] = _renamed(targets, node, keeper.get(n, node))
+                continue
+            out |= {half: tuple(t for t in targets if keeper[t] == half) for half in halves}
         return Digraph(out)
+
+    def _all_placed(self, node: N, keeper: Mapping[N, N]) -> None:
+        for arrow in self._arrows_of(node):
+            if _neighbour(arrow, node) not in keeper:
+                raise UnplacedArrowError(arrow)
+
+    def _arrows_of(self, node: N) -> list[tuple[N, N]]:
+        """Every arrow out of ``node``, then every arrow into it, in the graph's order."""
+        into = [(s, node) for s, targets in self.arrows.items() if node in targets and s != node]
+        return [(node, t) for t in self.arrows[node]] + into
+
+
+def _renamed[N: Hashable](targets: tuple[N, ...], old: N, new: N) -> tuple[N, ...]:
+    """The targets with ``old`` named ``new``, each still once."""
+    return tuple(dict.fromkeys(new if t == old else t for t in targets))
+
+
+def _neighbour[N: Hashable](arrow: tuple[N, N], node: N) -> N | None:
+    """The other end of an arrow of ``node``; None for an arrow from ``node`` to itself."""
+    a, b = arrow
+    if a == b:
+        return None
+    return b if a == node else a
