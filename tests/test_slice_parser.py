@@ -10,10 +10,12 @@ code can neither disappear nor fire beside another.
 from __future__ import annotations
 
 import re
+from argparse import Namespace
 from pathlib import Path
 
 import pytest
 
+from dev_org.commands import issue_check
 from dev_org.core import demo_marks, slice_parser, view_demo
 from dev_org.core.slice_parser import (
     FAULT_ORDER,
@@ -310,3 +312,16 @@ def test_the_body_of_issue_2713_is_not_refused_for_naming_no_demo():
     parsed = parse_issue(ISSUE_2713, labels=("type:delivery", "prio:1", "ready"))
     assert "no_demo" not in codes(parsed)[0]
     assert parsed.is_slice
+
+
+def test_the_issue_check_command_accepts_the_body_of_issue_2713(tmp_path, capsys):
+    """``dev-org issue-check --file`` on the body of issue #2713 finds no missing demo (issue #4110)."""
+    body_file = tmp_path / "issue-2713.md"
+    body_file.write_text(ISSUE_2713, encoding="utf-8")
+    args = Namespace(
+        repo="roykollensvendsen/dev-org", path=str(body_file), scan_all=False, json=False, issue=None
+    )
+    code = issue_check.issue_check(args)
+    out = capsys.readouterr().out
+    assert code == 0
+    assert demo_marks.NO_DEMO_WORDS not in out
