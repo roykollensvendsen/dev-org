@@ -27,6 +27,7 @@
     "src/dev_org/tui/tests/test_needs_stalls.py::test_every_rule_reads_in_plain_words_and_an_issue_links_to_its_page": 0.0009828279726207256,
     "src/dev_org/tui/tests/test_needs_stalls.py::test_every_stall_rule_has_plain_words": 0.002,
     "src/dev_org/tui/tests/test_needs_stalls.py::test_two_open_stalls_show_and_the_closed_one_has_left": 1.5086235459893942,
+    "src/dev_org/tui/tests/test_now_flow.py::test_an_open_flow_shows_the_third_try_the_loop_writes_to_the_trace": 4.5353274662047625,
     "src/dev_org/tui/tests/test_now_flow.py::test_enter_opens_the_flow_and_it_follows_the_issue_while_open": 2.3095000800676644,
     "src/dev_org/tui/tests/test_now_flow.py::test_moving_and_opening_the_flow_cost_at_most_a_tenth_of_a_second": 3.09980778535828,
     "src/dev_org/tui/tests/test_now_flow.py::test_now_lists_every_started_issue_with_its_five_marks": 0.006254805251955986,
