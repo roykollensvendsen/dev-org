@@ -10,7 +10,10 @@ back and makes one of three choices:
 - ``split``: the diagnosis says the slice was too big, so a split is proposed.
 - ``rewrite``: anything else. The body gains the stop's diagnosis, the
   engine's last report and the kept work to start from, and the issue is
-  ``ready`` again with three more attempts.
+  ``ready`` again for one last round: one attempt on the strongest engine,
+  in a fresh session (issue #4496).
+- ``set_aside``: the last round stopped too. The issue keeps ``stopped``
+  and the groomer leaves it alone until it comes back (:mod:`dev_org.core.set_aside`).
 
 Earlier work is reused, never redone: the kept ``partial/`` tag or pushed
 branch is named in every outcome. This module only decides and words the
@@ -24,9 +27,17 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL, STOPPED_LABEL
+from dev_org.core.set_aside import (
+    CAME_BACK_EVENT,
+    ROUND_MARKER,
+    SET_ASIDE_EVENT,
+    Aside,
+    aside_comment,
+    came_back,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Sequence
+    from collections.abc import Callable, Collection, Iterable, Sequence
 
     from dev_org.core.board import BoardIssue
 
@@ -42,7 +53,7 @@ TOO_BIG = frozenset({"timeout", "ran-out-of-time", "too-large", "budget-spent"})
 #: The section a rewrite adds to the issue body.
 EARLIER_HEADING = "## Earlier attempts"
 
-Action = Literal["close", "split", "rewrite"]
+Action = Literal["close", "split", "rewrite", "set_aside"]
 
 
 @dataclass(frozen=True)
@@ -58,6 +69,14 @@ class StoppedIssue:
     kept_work: str = ""
     #: For each acceptance criterion, the evidence on main that meets it, or "" when none.
     evidence_on_main: tuple[str, ...] = ()
+    #: Whether the newest step was a last round, so this stop sets the issue aside.
+    last_round_done: bool = False
+    #: Where the issue stood when it was set aside, or None when it is not aside.
+    aside: Aside | None = None
+    #: The issue the stop's cause waits for, or "".
+    waits_for: str = ""
+    #: The label that runs the next attempt on the strongest engine, or "" when none is declared.
+    strongest_label: str = ""
 
 
 @dataclass(frozen=True)
@@ -131,25 +150,37 @@ def rewritten_body(stopped: StoppedIssue) -> str:
 
 
 def _rewrite(stopped: StoppedIssue) -> StoppedChoice:
-    """Rewrite from the diagnosis and allow three more attempts from the kept work."""
+    """Rewrite from the diagnosis and allow one last attempt, on the strongest engine, from the kept work."""
     comment = (
         f"The attempts stopped with `{stopped.diagnosis}`. The groomer added their diagnosis "
-        f"and last report to the issue and allows three more attempts. {_kept(stopped)}"
+        "and last report to the issue and allows one last attempt on the strongest engine, "
+        f"in a fresh session. {_kept(stopped)}\n\n{ROUND_MARKER}"
     )
+    labels = (READY_LABEL, stopped.strongest_label) if stopped.strongest_label else (READY_LABEL,)
     return StoppedChoice(
         action="rewrite",
         comment=comment,
         body=rewritten_body(stopped),
-        add_labels=(READY_LABEL,),
-        attempts_allowed=3,
+        add_labels=labels,
+        attempts_allowed=1,
         start_from=stopped.kept_work,
     )
 
 
+def _set_aside(stopped: StoppedIssue) -> StoppedChoice:
+    """Set the issue aside: it keeps ``stopped`` and the groomer leaves it alone."""
+    comment = aside_comment(stopped.diagnosis, stopped.issue.body, stopped.waits_for, _kept(stopped))
+    return StoppedChoice(action="set_aside", comment=comment, remove_labels=(), start_from=stopped.kept_work)
+
+
 def choose(stopped: StoppedIssue) -> StoppedChoice:
-    """The groomer's choice for one stopped issue: close, split or rewrite."""
+    """The groomer's choice for one stopped issue: close, split, rewrite or set it aside."""
     if _all_met(stopped.evidence_on_main):
         return _close(stopped)
+    if stopped.aside is not None:  # it came back by itself: a new last round
+        return _rewrite(stopped)
+    if stopped.last_round_done:
+        return _set_aside(stopped)
     if stopped.diagnosis in TOO_BIG:
         return _split(stopped)
     return _rewrite(stopped)
@@ -167,19 +198,33 @@ def regroom_stopped(issues: Sequence[BoardIssue], step: object, emit: Emit) -> l
     if read is None or write is None:
         return []
     made: list[StoppedChoice] = []
+    open_ids = frozenset(issue.external_id for issue in issues)
     for issue in stopped_issues(issues):
-        choice = _groom_one(issue, read, write, emit)
+        choice = _groom_one(issue, (read, write), emit, open_ids)
         if choice is not None:
             made.append(choice)
     return made
 
 
-def _groom_one(issue: BoardIssue, read: ReadStopped, write: WriteStopped, emit: Emit) -> StoppedChoice | None:
+def _stays_aside(stopped: StoppedIssue, open_ids: Collection[str], emit: Emit) -> bool:
+    """Whether a set-aside issue stays aside; one that came back is journaled."""
+    if stopped.aside is None:
+        return False
+    why = came_back(stopped.aside, stopped.issue.body, open_ids)
+    if why:
+        emit(CAME_BACK_EVENT, {"external_id": stopped.issue.external_id, "why": why})
+    return not why
+
+
+def _groom_one(
+    issue: BoardIssue, ends: tuple[ReadStopped, WriteStopped], emit: Emit, open_ids: Collection[str]
+) -> StoppedChoice | None:
     """Read, choose and write for one stopped issue; journal the outcome."""
+    read, write = ends
     named: dict[str, object] = {"external_id": issue.external_id}
     try:
         stopped = read(issue)
-        if stopped is None:
+        if stopped is None or _stays_aside(stopped, open_ids, emit):
             return None
         choice = choose(stopped)
         write(issue, choice)
@@ -187,6 +232,8 @@ def _groom_one(issue: BoardIssue, read: ReadStopped, write: WriteStopped, emit: 
         emit("backlog.stopped_groom_failed", {**named, "error": str(error)})
         return None
     emit("backlog.stopped_groomed", {**named, "action": choice.action, "start_from": choice.start_from})
+    if choice.action == "set_aside":
+        emit(SET_ASIDE_EVENT, {**named, "cause": stopped.diagnosis, "waits_for": stopped.waits_for})
     return choice
 
 
