@@ -68,9 +68,9 @@ def test_every_loop_wiring_store_parameter_takes_only_a_record_contract() -> Non
     ]
 
     assert found == [
-        ("loop_backlog_fill", "BacklogStore | None"),
         ("reconcile_hook", "LockRecords | None"),
         ("compose_reconcilers", "LockRecords | None"),
+        ("loop_backlog_fill", "BacklogStore | None"),
     ]
     assert store_parameters("def wide(store: Store) -> None: ...\n") == [("wide", "Store")]
 
