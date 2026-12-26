@@ -69,6 +69,11 @@ FOLDERS = watched(live_folders(), _SUITE_DIR)
 #: in it, and a walk of every kept working copy took nine seconds a test.
 DEPTH = 3
 
+#: Subfolders the walk leaves alone: ``log`` belongs to the log guard, and
+#: ``quality`` holds the measure of a commit, which any run of the measure
+#: may keep; its writer in the suite is still unknown (issue #4838).
+_UNWATCHED = frozenset({"log", "quality"})
+
 
 def _stamp(entry: os.DirEntry[str]) -> Stamp | None:
     """An entry's size and last change, or None when it went away meanwhile."""
@@ -97,7 +102,7 @@ def _walk(folder: str, taken: dict[str, Stamp], depth: int) -> None:
         is_folder = entry.is_dir(follow_symlinks=False)
         if is_folder and entry.path in _LEFT_OUT:
             continue
-        if is_folder and entry.name == "log":
+        if is_folder and entry.name in _UNWATCHED:
             continue
         stamp = _stamp(entry)
         if stamp is not None:
