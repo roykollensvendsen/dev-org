@@ -86,6 +86,7 @@ COMMAND_HELP: dict[str, str] = {
     "session": "drill into one delivery's engine session and print its transcript",
     "sessions": "register or revoke a client session for an actor",
     "send": "send a low-level message to a session or role",
+    "set-aside": "the issues set aside, by cause, with what brings each back",
     "needs": "what waits on you, each item with the command that answers it",
     "modules": "the module graph: each module, the contracts it provides, each use",
     "move": "move a function or class to another module and rewrite its imports",
@@ -523,6 +524,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             action="store_true",
         ),
     ),
+    "set-aside": (_REPO, Option(("--json",), "print the same report as JSON", action="store_true")),
     "send": (
         _TASK,
         Option(("--from",), "the sender's role (default worker)", dest="from_role"),

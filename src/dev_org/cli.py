@@ -71,6 +71,7 @@ from dev_org.commands import scenario as _scenario
 from dev_org.commands import send as _send
 from dev_org.commands import session as _session
 from dev_org.commands import sessions as _sessions
+from dev_org.commands import set_aside as _set_aside
 from dev_org.commands import show as _show
 from dev_org.commands import spec_check as _spec_check
 from dev_org.commands import start as _start
@@ -152,6 +153,7 @@ COMMANDS: tuple[str, ...] = (
     "session",
     "sessions",
     "send",
+    "set-aside",
     "show",
     "spec-check",
     "start",
@@ -225,6 +227,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "session": _session.session,
     "sessions": _sessions.sessions_cmd,
     "send": _send.send,
+    "set-aside": _set_aside.set_aside,
     "show": _show.show,
     "spec-check": _spec_check.spec_check,
     "start": _start.start,
