@@ -350,24 +350,8 @@ class ChecksMixin:
         skipped, never passed, and the try command still runs (issue #3265).
         """
         self._end_leftover_processes_in_folder(external_id)
-        # Every check runs with the attempt's own dev-org home (#647): a test
-        # that runs ``dev-org stop`` or writes ``follow.jsonl`` reaches the
-        # attempt's sandbox, never the live loop's marker or trace. The XDG
-        # folders move too, so the code of an old branch, which knows no
-        # dev-org override, stays in the sandbox as well. The checks also get
-        # ``TMPDIR`` inside this attempt's work folder (t-GH-823), so nothing a
-        # check writes transiently lands in /tmp (which lives in memory on the
-        # rig); the folder is removed once the checks are done.
         tmpdir = self._checks_scratch()
-        # The checks run engine-written code, so they carry no hub credential
-        # and a home of their own inside the sandbox (issue #273).
-        env = checks_environment(
-            {**os.environ, **forms.check_sandbox(self._active_dir()), **check_mark(attempt_id)},
-            sandbox=self._active_dir() / forms.SANDBOX_DIRNAME,
-        )
-        if tmpdir is not None:
-            env["TMPDIR"] = str(tmpdir)
-            env["TMP"] = str(tmpdir)
+        env = self._check_environment(attempt_id, tmpdir)
         tests = only_tests or local_tests.local_tests(
             check_tests.changed_files(self._git, branch), self._active_dir()
         )
@@ -417,6 +401,28 @@ class ChecksMixin:
             return failed_tests_in(read())
         except RuntimeError, OSError, ValueError:  # an unread main is no word that main is red
             return []
+
+    def _check_environment(self, attempt_id: str, tmpdir: pathlib.Path | None) -> dict[str, str]:
+        """The environment engine-written code runs in, here and in the proof of a fix.
+
+        Every check runs with the attempt's own dev-org home (#647): a test
+        that runs ``dev-org stop`` or writes ``follow.jsonl`` reaches the
+        attempt's sandbox, never the live loop's marker or trace. The XDG
+        folders move too, so the code of an old branch, which knows no
+        dev-org override, stays in the sandbox as well. ``tmpdir`` lies
+        inside this attempt's work folder (t-GH-823), so nothing a check
+        writes transiently lands in /tmp (which lives in memory on the rig);
+        the caller removes it once the checks are done. The checks carry no
+        hub credential, and a home of their own inside the sandbox (issue #273).
+        """
+        env = checks_environment(
+            {**os.environ, **forms.check_sandbox(self._active_dir()), **check_mark(attempt_id)},
+            sandbox=self._active_dir() / forms.SANDBOX_DIRNAME,
+        )
+        if tmpdir is not None:
+            env["TMPDIR"] = str(tmpdir)
+            env["TMP"] = str(tmpdir)
+        return env
 
     def _stop_when_done(self, external_id: str, result: Mapping[str, object]) -> None:
         """End the delivery at a failed check whose issue is already done (issue #3004).
