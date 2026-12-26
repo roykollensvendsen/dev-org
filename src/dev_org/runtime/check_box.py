@@ -53,7 +53,7 @@ _ENV_NAMES = frozenset(
         "RUSTUP_TOOLCHAIN",
     }
 )
-_ENV_PREFIXES = ("LC_", "UV_", "XDG_CONFIG_", "XDG_STATE_", "DEVORG_", "PYTEST_")
+_ENV_PREFIXES = ("LC_", "UV_", "XDG_CONFIG_", "XDG_STATE_", "XDG_DATA_", "XDG_CACHE_", "DEVORG_", "PYTEST_")
 
 #: The machine's settings a program needs to start: libraries, certificates, time.
 _ETC = (

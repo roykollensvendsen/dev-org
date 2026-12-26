@@ -144,15 +144,17 @@ def check_sandbox(workspace: Path | str) -> dict[str, str]:
     such a branch wrote test rows into the operator's ``follow.jsonl`` and
     touched the live ``loop-stop``. The checks therefore also get both XDG
     folders inside the sandbox, so every version of dev-org resolves its
-    folders there. Only the checks get them: the engine keeps its login
-    under its own XDG folders, and the attempt starts from current main
-    instead.
+    folders there. The data and cache folders move as well, so no tool a
+    check runs reads the operator's (issue #4832). Only the checks get them:
+    the engine keeps its login under its own XDG folders, and the attempt
+    starts from current main instead.
     """
     env = attempt_sandbox(workspace)
     sandbox = Path(workspace) / SANDBOX_DIRNAME / "xdg"
-    for name, folder in (("XDG_CONFIG_HOME", sandbox / "config"), ("XDG_STATE_HOME", sandbox / "state")):
+    for kind in ("config", "state", "data", "cache"):
+        folder = sandbox / kind
         folder.mkdir(parents=True, exist_ok=True)
-        env[name] = str(folder)
+        env[f"XDG_{kind.upper()}_HOME"] = str(folder)
     return env
 
 
