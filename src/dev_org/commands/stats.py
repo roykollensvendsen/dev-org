@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, service
-from dev_org.commands import stats_github
+from dev_org.commands import stats_github, stats_repairs
 from dev_org.settings import load_limits
 from dev_org.tui import stats_series
 
@@ -208,7 +208,7 @@ def stats(args: argparse.Namespace) -> int:
     since = window_start(now, WINDOWS[window])
     doc = read_stats_document(window, now=now)
     if getattr(args, "json", False):
-        cli_shell.result(json.dumps(doc))
+        cli_shell.result(json.dumps({**doc, "repairs": stats_repairs.read(now, stats_github.read_kept)}))
         return 0
     merges = doc["merges"]
     series: list[int] = merges["per_hour"] if isinstance(merges, dict) else []

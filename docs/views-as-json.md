@@ -106,6 +106,19 @@ GitHub, so its numbers change by the hour, and the page shows its help
 instead. `--json` prints the stats document that the project's Stats tab in
 `dev-org top` draws.
 
+The document's `repairs` part says how well the merged work held over the
+last 14 days. Each day (UTC) gives `merged` and three counts:
+
+- `repaired`: a later revert or fix, within 7 days, names the change or its issue.
+- `maybe_repaired`: a later fix only removed lines the change wrote.
+- `too_new`: nothing repaired it yet, and its 7 days have not passed.
+
+While a repair can still come, a count that would be 0 is `null`. A fix can
+name a change without repairing it, so read `repaired` as links to look at,
+not as proven faults. Run the command from the project's checkout: the lines
+come from its history. When a source cannot be read, `unread` says why and
+`days` is empty.
+
 ```console
 $ dev-org stats --help
 usage: dev-org stats [-h] [--window WINDOW] [--json]
