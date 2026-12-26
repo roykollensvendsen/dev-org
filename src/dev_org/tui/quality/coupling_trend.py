@@ -8,9 +8,9 @@ files that still take the whole record store.
 
 The coupling grade rests on the propagation cost, the average share of all
 modules a change can reach (issue #4150). So above the counts the view draws
-the propagation cost per day on its own scale — the counts are so much larger
-that they would flatten it — and a line that marks the limit of the next
-better grade, read from the quality profile, and how far away it is.
+that cost per day on a scale of its own, since the much larger counts would
+flatten it (issue #4471). A green line across marks the limit of the next
+better grade, and the line under the chart says how far away it is.
 """
 
 from __future__ import annotations
@@ -19,13 +19,15 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
 from rich.console import Group
 from rich.table import Table
 from rich.text import Text
 
-from dev_org.core.quality.profile import CLEAN
-from dev_org.tui.quality.trend import NONE, TREND_DAYS, drawn, short, step
+from dev_org.core.quality import profile, propagation
+from dev_org.core.quality.measure import grade
+from dev_org.tui.quality.trend import NONE, TREND_DAYS, Line, Scale, drawn, short, step
 
 VIEW = "Coupling trend"
 TITLE = "How coupled the code is, per day on main"
@@ -39,14 +41,15 @@ ROWS = (
     ("modules", "modules"),
 )
 #: The propagation cost's field in a system row, the number the coupling grade rests on (issue #4150).
-COST = "propagation_cost"
-#: The propagation cost's table row, a percent with one decimal, not a count.
-COST_ROW = ("propagation cost", COST)
-#: The propagation cost's chart line: its label and the terminal's own colour (5 magenta).
-COST_LINE = "propagation cost"
-COST_COLOUR = 5
-#: The grade limits the propagation cost is graded against, read from the quality profile (epic #1608).
-PROP_CUTS = CLEAN.cuts["propagation"]
+COST = propagation.COST
+#: The propagation cost's label in the table.
+COST_LABEL = "propagation cost"
+#: The terminal's own colours of the cost's line (5 magenta) and of the next better grade's limit (2 green).
+COST_COLOUR, LIMIT_COLOUR = 5, 2
+#: The document's field with the project's own grade limits for the propagation cost.
+CUTS = "propagation_cuts"
+#: The lines of a chart that hold no values: its title, its frame's two and its days.
+FRAME_LINES = 4
 #: The chart's lines: the measure and the terminal's own colour (12 bright blue, 6 cyan, 1 red, 2 green).
 #: The draft's code says yellow for the first, but its picture, which the owner approved, shows bright blue.
 LINES = (("whole_store", 12), ("sdp_clear", 6), ("zone_of_pain", 1), ("upward_imports", 2))
@@ -56,7 +59,7 @@ HELP = (
     ("last day", "↓ fell, ↑ rose, = unchanged since the day before"),
     ("first date", "the value on the first day the history covers"),
     ("propagation cost", "the share of all modules a change can reach; the coupling grade rests on it"),
-    ("grade", "the limit of the next better grade, read from the quality profile, and how far away it is"),
+    ("green line", "over the counts: the limit of the next better coupling grade, from the quality profile"),
     (
         "whole store",
         "files outside the record store and the entries that take its whole contract (epic #2917)",
@@ -69,7 +72,7 @@ TABLE_LINES = 2 + len(ROWS) + 1
 #: The lowest chart that still reads as one.
 LEAST_CHART = 8
 #: The propagation cost's own chart is kept small; the counts take the room left.
-COST_CHART = 9
+COST_CHART = 11
 
 
 def _count(value: list[str] | int | None) -> int | None:
@@ -91,16 +94,53 @@ def days(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [by_day[day] for day in sorted(by_day)]
 
 
-def cost_chart(points: list[dict[str, Any]], width: int, height: int) -> Text:
-    """The propagation cost per day, on its own scale so the counts do not flatten it."""
-    if not any(p[COST] is not None for p in points):
-        return Text(
-            " Propagation cost is not measured yet; the chart starts with the day it was.", style="dim"
-        )
+def cuts_of(checkout: Path | None) -> tuple[float, ...]:
+    """The propagation cost's grade limits in the project's quality profile, A's first."""
+    try:
+        chosen = profile.load(checkout) if checkout else profile.CLEAN
+    except OSError, ValueError:
+        chosen = profile.CLEAN
+    return chosen.cuts["propagation"]
+
+
+def _scale(low: float, high: float, height: int) -> Scale:
+    """A scale with one free row under ``low`` and over ``high``, so both marks lie on their own rows."""
+    rows = height - FRAME_LINES
+    free = (high - low) / (rows - 3) or 1.0
+    return Scale(low - free, high + free, (low, high) if high > low else (low,))
+
+
+def _latest(points: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The last day that measured the propagation cost."""
+    return next((p for p in reversed(points) if p[COST] is not None), None)
+
+
+def next_limit(cost: float, cuts: tuple[float, ...]) -> tuple[str, float] | None:
+    """The next better grade than the one ``cost`` earns, and its limit; None at grade A."""
+    at = "ABCDE".index(grade(cost, cuts))
+    return ("ABCDE"[at - 1], cuts[at - 1]) if at else None
+
+
+def cost_chart(points: list[dict[str, Any]], cuts: tuple[float, ...], width: int, height: int) -> Text:
+    """The propagation cost per day on its own scale, and a line across at the next better grade's limit."""
+    last = _latest(points)
+    if last is None:
+        return Text("")
+    title = f"Propagation cost in percent, last {len(points)} days on main"
+    costs = tuple(p[COST] for p in points)
+    lines: list[Line] = [("", COST_COLOUR, costs)]
+    known = [cost for cost in costs if cost is not None]
+    ends = [min(known), max(known)]
+    better = next_limit(last[COST], cuts)
+    if better:
+        letter, limit = better
+        title += f"; green: {limit:.1f}, the limit for {letter}"
+        lines.insert(0, ("", LIMIT_COLOUR, (limit,) * len(points)))
+        ends.append(limit)
     labels = tuple(short(p["day"]) for p in points)
-    line = ((COST_LINE, COST_COLOUR, tuple(p[COST] for p in points)),)
-    title = f"Propagation cost, last {len(points)} days on main"
-    return drawn(title, labels, line, (width, height)).copy()
+    out = drawn(title, labels, tuple(lines), (width, height), _scale(min(ends), max(ends), height)).copy()
+    out.rstrip()  # the grade line follows at once
+    return out
 
 
 def chart(points: list[dict[str, Any]], width: int, height: int) -> Text:
@@ -113,29 +153,28 @@ def chart(points: list[dict[str, Any]], width: int, height: int) -> Text:
     return drawn(title, tuple(short(p["day"]) for p in points), lines, (width, height)).copy()
 
 
-def _letter(value: float) -> str:
-    """The coupling letter of a propagation cost against the profile's cuts."""
-    for letter, cut in zip("ABCD", PROP_CUTS, strict=True):
-        if value <= cut:
-            return letter
-    return "E"
-
-
-def grade_line(points: list[dict[str, Any]]) -> Text:
-    """The propagation cost now, its grade, and the distance to the next better grade."""
-    last = next((p for p in reversed(points) if p[COST] is not None), None)
+def grade_line(points: list[dict[str, Any]], cuts: tuple[float, ...]) -> Text:
+    """The last measured propagation cost, its grade, and how far it is to the next better one."""
+    last = _latest(points)
     if last is None:
-        return Text(" Propagation cost is not measured yet.", style="dim")
-    value = last[COST]
-    letter = _letter(value)
-    if letter == "A":
-        return Text(f" {value:.1f} %, grade A (best)", style="green")
-    index = "ABCDE".index(letter)
-    nxt = "ABCDE"[index - 1]
-    limit = PROP_CUTS[index - 1]
-    away = round(value - limit, 1)
-    style = "bold red" if letter == "E" else "yellow" if letter in "CD" else ""
-    return Text(f" {value:.1f} %, grade {letter}, {away:.1f} to {nxt}", style=style)
+        return Text(" The propagation cost is not measured yet.", style="dim")
+    cost = last[COST]
+    day = "" if last is points[-1] else f" on {short(last['day'])}"
+    earned = grade(cost, cuts)
+    given = propagation.capped(earned, (last["upward_imports"] or 0) + (last["modules_in_cycles"] or 0))
+    said = f" {cost:.1f} %{day}, grade {given}"
+    if given != earned:
+        why = f"held there by imports up the layers or cycles; the cost alone gives {earned}"
+        return Text(f"{said}, {why}", style="yellow")
+    better = next_limit(cost, cuts)
+    if better is None:
+        return Text(f"{said}, the best", style="green")
+    return Text(f"{said}, {_away(cost - better[1])} to {better[0]}", style="yellow" if given > "B" else "")
+
+
+def _away(distance: float) -> str:
+    """A distance in percent with one decimal, never a 0.0 that would say the limit is reached."""
+    return f"{distance:.1f}" if round(distance, 1) else "under 0.1"
 
 
 def _number(value: int | None) -> str:
@@ -168,7 +207,7 @@ def table(points: list[dict[str, Any]]) -> Table | Text:
         first = Text(first_value(points, key), style="dim")
         out.add_row(label, _number(last[key]), step(prev[key], last[key]), first)
     first_cost = Text(first_value(points, COST, _percent), style="dim")
-    out.add_row(COST_ROW[0], _percent(last[COST]), step(prev[COST], last[COST]), first_cost)
+    out.add_row(COST_LABEL, _percent(last[COST]), step(prev[COST], last[COST]), first_cost)
     return out
 
 
@@ -189,19 +228,24 @@ def body(doc: dict[str, Any], width: int, room: int) -> Group:
     table stays: it holds the numbers.
     """
     history = doc.get("history") or []
+    cuts = doc.get(CUTS) or cuts_of(None)
     points, under = days(history), rest(history)
-    under_lines = 1 + under.cell_len // width
-    grade = grade_line(points)
-    chart_room = room - TABLE_LINES - under_lines - 1
-    if chart_room < LEAST_CHART:
-        return Group(table(points), grade, under)
-    if chart_room < 2 * LEAST_CHART:
-        return Group(cost_chart(points, width, chart_room), grade, table(points), under)
-    cost_h = min(COST_CHART, chart_room - LEAST_CHART)
-    return Group(
-        cost_chart(points, width, cost_h),
-        grade,
-        chart(points, width, chart_room - cost_h),
-        table(points),
-        under,
-    )
+    left = room - TABLE_LINES - (1 + under.cell_len // width) - 1  # the last one is the grade's line
+    cost_lines, count_lines = _split(left, measured=_latest(points) is not None)
+    parts: list[Any] = [cost_chart(points, cuts, width, cost_lines)] if cost_lines else []
+    parts.append(grade_line(points, cuts))
+    if count_lines:
+        parts.append(chart(points, width, count_lines))
+    return Group(*parts, table(points), under)
+
+
+def _split(left: int, *, measured: bool) -> tuple[int, int]:
+    """The lines the cost's chart and the counts' chart get of ``left``; 0 for one there is no room for."""
+    if left < LEAST_CHART:
+        return 0, 0
+    if not measured:
+        return 0, left
+    if left < 2 * LEAST_CHART:
+        return left, 0
+    cost = min(COST_CHART, left - LEAST_CHART)
+    return cost, left - cost

@@ -269,9 +269,7 @@ class QualityTab(Vertical, can_focus=True):
             chart.update(quality_trend.body(self.doc, width - 2, max(height - 12, 10)))
         else:
             under = Text.from_markup(quality_rows.bottleneck(self.doc)).cell_len
-            # The trend's own last line (the files that take the whole store) sits under the table,
-            # so it needs one line fewer than the room the head and the bottleneck leave (epic #1608).
-            room = height - quality_head.LINES - 2 - under // width
+            room = height - quality_head.LINES - 1 - under // width
             chart.update(quality_coupling_trend.body(self.doc, width, room))
         return True
 
@@ -296,6 +294,9 @@ class QualityTab(Vertical, can_focus=True):
         if own or (bool(doc) and self.reader is read_quality and _crate_history()):
             doc["history"] = await asyncio.to_thread(read_history)
             doc["history_first"] = quality_hotspots.first_day(doc["history"])
+            doc[quality_coupling_trend.CUTS] = await asyncio.to_thread(
+                lambda: quality_coupling_trend.cuts_of(checkout())
+            )
         self.reading = False
         self.doc = doc
         self.draw_head()
