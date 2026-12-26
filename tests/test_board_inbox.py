@@ -17,6 +17,8 @@ from tests.test_board_loop import issue as slice_issue
 from dev_org.core.board import BoardIssue, pick, slice_reasons
 from dev_org.core.board_holds import INBOX_REASON, waits_in_inbox
 from dev_org.gateway.board_read import reads
+from dev_org.state import forms
+from dev_org.state.outside_inbox import InboxFile
 
 if TYPE_CHECKING:
     import pytest
@@ -81,3 +83,16 @@ def test_a_strangers_accepted_issue_is_picked(monkeypatch: pytest.MonkeyPatch) -
 def test_an_unknown_author_is_trusted_as_before() -> None:
     assert waits_in_inbox("", ["ready"], owner="roy") is False
     assert waits_in_inbox("dev-org-app[bot]", [], owner="roy") is False
+
+
+def test_a_live_read_stores_the_outside_issue_and_the_pick_never_names_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    issues = _read(monkeypatch, [_payload(7, "stranger"), _payload(5, "roy")])
+    _read(monkeypatch, [_payload(7, "stranger"), _payload(5, "roy")])
+    chosen, _ = _skips(issues)
+    assert chosen is not None
+    assert chosen.external_id == "5"
+    entries = InboxFile(forms.outside_inbox_path()).entries()
+    assert [(e.issue, e.author, e.untrusted) for e in entries] == [(7, "stranger", True)]
+    assert entries[0].url == "https://github.com/roy/dev-org/issues/7"

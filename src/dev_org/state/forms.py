@@ -307,6 +307,11 @@ def scenario_history_path(root: Path | str | None = None) -> Path:
     return _root(root) / "scenario-history.jsonl"
 
 
+def outside_inbox_path(root: Path | str | None = None) -> Path:
+    """The file that keeps the issues from outside waiting for the owner (issue #4307)."""
+    return _root(root) / "outside-inbox.json"
+
+
 def attempt_tmp_dir(root: Path | str | None = None) -> Path:
     """The folder holding one ``TMPDIR`` folder per running attempt (issue #1803)."""
     return _root(root) / "tmp"
