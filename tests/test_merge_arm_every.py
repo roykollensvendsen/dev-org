@@ -15,7 +15,7 @@ import pytest
 
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import merge_pass as likeness_pass
-from dev_org.core.adapter_contracts.gateway import RebaseRefusedError
+from dev_org.core.adapter_contracts.gateway import DraftRefusedError, RebaseRefusedError
 from dev_org.core.flow import merge_stalls as merge_side
 from dev_org.core.merge import (
     MergeDecision,
@@ -211,6 +211,32 @@ def test_a_pr_github_cannot_rebase_goes_back_to_its_engine_and_the_next_is_armed
     assert returns_on_head(arming.state.conflict_returns, PullRequest(number="4625", head_sha="h4625")) == 1
     assert arming.gateway.returned == [("4625", (NOT_REBASABLE,))]
     assert "rebase the branch onto main commit by commit" in NOT_REBASABLE.lower()
+
+
+class _DraftedPass(_Pass):
+    """Two green pull requests read before another pass drafted the first (PR #4858)."""
+
+    def run_pass(self) -> MergeDecision:
+        prs = [PullRequest(number="4858", head_sha="h4858"), PullRequest(number="4859", head_sha="h4859")]
+        return self._arm_every([(prs[0], GREEN), (prs[1], GREEN)], (None, set(), False), "abc123")
+
+    def _merge_status(self, pr: PullRequest) -> MergeStatus:
+        del pr
+        return MergeStatus(state="clean")
+
+    def _arm(self, pr: PullRequest, context: Mapping[str, object]) -> None:
+        if pr.number == "4858":
+            refusal = "GraphQL: Pull request Pull request is a draft (enablePullRequestAutoMerge)"
+            raise DraftRefusedError(refusal)
+        super()._arm(pr, context)
+
+
+def test_a_pr_drafted_since_the_read_is_passed_over_and_the_next_is_armed() -> None:
+    arming = _DraftedPass()
+    decision = arming.run_pass()
+    assert arming.armed == ["4859"]
+    assert "#4858 (a draft since the pass read it)" in decision.reason
+    assert "4858" not in decision.refused_prs
 
 
 #: The merge pass's reason for PR #3374 in the trace of 23 Dec (issue #3400).
