@@ -23,12 +23,12 @@ from dev_org.core.log import (
     delivery_work_line,
     measure_delivery_work,
 )
-from dev_org.follow import trace as follow_trace
 from dev_org.follow import watch as follow_watch
 from dev_org.sinks import records as sinks_records
 from dev_org.state.log_exporter import LogExporter
 from dev_org.state.models import Event, Task
 from dev_org.state.store import InMemoryStore
+from dev_org.state.trace_event import event_from_trace
 
 
 class _FakeDurable:
@@ -48,7 +48,7 @@ class _FakeDurable:
         """Append one trace-shaped record as an Event, like the durable sink."""
         task_id = str(record.get("task_id") or "")
         attempt_id = str(record.get("attempt_id") or "")
-        self.events.append(follow_trace._event_from_trace(record, task_id=task_id, attempt_id=attempt_id))  # noqa: SLF001
+        self.events.append(event_from_trace(record, task_id=task_id, attempt_id=attempt_id))
 
     def read_follow_batch(self, _cursor: int | None) -> tuple[list[Event], int, bool]:
         """The whole log as ``follow`` sees it: events, new high-water, fresh."""

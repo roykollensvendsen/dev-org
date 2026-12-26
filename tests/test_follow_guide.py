@@ -58,7 +58,7 @@ def test_the_way_from_trace_line_to_step_names_code_that_exists() -> None:
     stages = {
         "TraceTail": "follow/trace_tail.py",
         "SHOWN": "tui/real_events.py",
-        "_event_from_trace": "follow/trace.py",
+        "event_from_trace": "state/trace_event.py",
         "_collapse_steps": "follow/steps.py",
         "_INSIGHTS": "follow/steps.py",
         "_step_line": "follow/steps.py",

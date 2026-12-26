@@ -16,9 +16,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.follow import trace as follow_trace
 from dev_org.follow import watch as follow_watch
 from dev_org.follow.trace import read_trace_records
+from dev_org.state.trace_event import event_from_trace
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -135,7 +135,7 @@ def test_follow_prints_the_same_lines_on_a_recorded_trace(
     vars(follow_watch)["_follow_recovery"](trace, behind=True)
     assert _printed(capsys) == _RECOVERY_LINES
 
-    to_event = vars(follow_trace)["_event_from_trace"]
+    to_event = event_from_trace
     events = [
         to_event(r, task_id=r["task_id"], attempt_id=r["attempt_id"]) for r in read_trace_records(trace)
     ]
