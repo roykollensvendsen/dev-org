@@ -19,6 +19,9 @@ relief rule to act on. The tests that replay the naming and relief therefore
 pin this boundary as the current truth: each names the couple of spells the
 committed watch does not yet catch or relieve, and turns into the real
 assertion of the criterion on the day the chain catches a spell.
+
+Since issue #4725 the spell the watch does name is recorded inside its 15 minutes,
+at the last pass before the limit rather than the first pass after it.
 """
 
 from __future__ import annotations
@@ -50,8 +53,8 @@ READ_KINDS = frozenset({"loop.skipped", "loop.picked", "loop.no_eligible", "loop
 #: A personal path or a token that must never be kept in test data.
 _PRIVATE = re.compile(r"/home/|/Users/|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_|sk-[A-Za-z0-9]{8,}|Bearer ")
 
-#: How long after its start a spell must be named, plus the one pick pass that names it.
-NAMED_WITHIN = timedelta(minutes=15) + timedelta(minutes=1)
+#: How long after its first idle look a spell must be named: the limit, no pass to spare (issue #4725).
+NAMED_WITHIN = timedelta(minutes=15)
 
 #: The trace records a replay yields: its time, kind and payload.
 Replayed = list[tuple[datetime, str, dict[str, object]]]
@@ -163,6 +166,30 @@ def test_each_december_idle_spell_is_named_within_15_minutes(name: str) -> None:
     else:
         assert named == []
         assert not [p for _, kind, p in events if kind == "flow.idle"]
+
+
+def _first_idle_look(name: str, named_at: datetime) -> datetime:
+    """When the spell named at ``named_at`` began: the first pass after the last pick before it."""
+    passes = [
+        (datetime.fromisoformat(str(r["occurred_at"])), r["event_type"])
+        for r in _records(name)
+        if r["event_type"] in ("loop.picked", "loop.no_eligible")
+    ]
+    before = [(at, kind) for at, kind in passes if at <= named_at]
+    last_pick = max((n for n, (_, kind) in enumerate(before) if kind == "loop.picked"), default=-1)
+    return before[last_pick + 1][0]
+
+
+def test_the_split_spell_is_recorded_within_15_minutes_of_its_first_idle_look() -> None:
+    """Acceptance 1 of issue #4725: issue #3534's spell gets its ``flow.idle`` inside the limit.
+
+    Before, the watch waited the full 15 minutes and named the spell at the next
+    pass, 15 minutes 41 seconds in; it now acts at the last pass inside the limit.
+    """
+    name = "3534_split_keeps_failing.jsonl"
+    [named_at] = [at for at, kind, _ in _replay(name, _Board()) if kind == "flow.idle"]
+    idle_for = named_at - _first_idle_look(name, named_at)
+    assert timedelta(minutes=13) <= idle_for <= NAMED_WITHIN
 
 
 @pytest.mark.parametrize("name", sorted(CASES))
