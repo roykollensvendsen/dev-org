@@ -58,9 +58,7 @@ def _read_records(trace: Path) -> list[Mapping[str, object]]:
     return records
 
 
-def agreed_since(
-    records: Iterable[Mapping[str, object]], *, gap: timedelta = DEFAULT_GAP
-) -> datetime | None:
+def agreed_since(records: Iterable[Mapping[str, object]], *, gap: timedelta = DEFAULT_GAP) -> datetime | None:
     """When the current run of agreeing comparisons began, or None for no agreement.
 
     ``records`` are the trace's records, whole; only the two comparison kinds
