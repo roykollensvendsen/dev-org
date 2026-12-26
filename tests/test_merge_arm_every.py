@@ -470,3 +470,60 @@ def test_the_replayed_release_passes_arm_the_green_prs_and_name_none(
     assert armed[:2] == list(GREEN_PRS)  # the first releasing pass arms both green PRs
     assert f"{GREEN_NOT_ARMED} PR #4539" not in named
     assert named == []
+
+
+#: The instant of the trace excerpt of issue #4553, and when PR #4539 turned green (870 s before).
+STALLED_AT = RELEASE_PASSES[1][0]
+GREEN_AT = STALLED_AT - timedelta(seconds=870)
+
+
+def _release_only(_snaps: object) -> MergeDecision:
+    """The pass before the fix: it released the draft and armed nothing."""
+    reason = "released stale partial PR #4542 for issue #3805"
+    return MergeDecision(action="release", reason=reason, pr="4542")
+
+
+def _replay_excerpt(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, *, fixed: bool
+) -> tuple[list[str], list[str], str]:
+    """PR #4539 green and unarmed since ``GREEN_AT``; then the excerpt's pass, which releases PR #4542."""
+    _own_folders(tmp_path, monkeypatch)
+    github = _ReleasingGitHub()
+    named: list[str] = []
+
+    def record(event: str, payload: dict[str, object]) -> None:
+        if event == "flow.stalled":
+            named.append(f"{payload['rule']} {payload['subject']}")
+
+    green = _snapshot("4539")
+    watch.watched_pass([green], object(), _release_only, record, watch.LiveFacts(now=GREEN_AT))
+    service = MergeService(
+        gateway=cast("MergeGateway", github),
+        policy=MergePolicy(require_branch_protection=False),
+        state=MergeState(shadow_rounds=0, last_main_sha="main-1"),
+        now=_clock(STALLED_AT),
+    )
+    run_once = service.run_once if fixed else _release_only
+    snapshots = [_stale_partial("4542"), green]
+    reason = watch.watched_pass(snapshots, object(), run_once, record, watch.LiveFacts(now=STALLED_AT))
+    return github.armed, named, reason
+
+
+def test_the_trace_excerpt_pass_arms_pr_4539_and_relieves_green_not_armed(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #4553: at the excerpt's instant, the pass that releases PR #4542 now arms PR #4539 too."""
+    armed, named, reason = _replay_excerpt(tmp_path, monkeypatch, fixed=True)
+    assert armed == ["4539"]
+    assert reason.startswith("released stale partial PR #4542")
+    assert "armed auto-merge for PR #4539" in reason
+    assert f"{GREEN_NOT_ARMED} PR #4539" not in named
+
+
+def test_the_trace_excerpt_pass_that_only_releases_still_names_pr_4539(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The replay has bite: a releasing pass that arms nothing is named exactly as the trace was."""
+    armed, named, _reason = _replay_excerpt(tmp_path, monkeypatch, fixed=False)
+    assert armed == []
+    assert f"{GREEN_NOT_ARMED} PR #4539" in named
