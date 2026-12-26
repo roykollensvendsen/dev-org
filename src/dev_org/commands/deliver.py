@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import delivery_wiring, service
 from dev_org.cli_shell import issue_arg, result
 from dev_org.commands import deliver_guard, dry_run, stop_issue
 
@@ -53,4 +53,4 @@ def deliver(args: argparse.Namespace) -> int:
         # error/why/next to the operator and journal them to the trace, so the
         # one-shot answer and the later view agree instead of the cause living
         # only on this terminal.
-        return service._refused_exit(refusal)
+        return delivery_wiring.refused_exit(refusal)

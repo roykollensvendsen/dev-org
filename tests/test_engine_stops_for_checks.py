@@ -36,7 +36,7 @@ from dev_org.core.delivery.checks import (
     CHECKS_MEASURED_EVENT,
     last_check_time_from,
 )
-from dev_org.service import _last_check_time
+from dev_org.delivery_wiring import last_check_time as _last_check_time
 from dev_org.state.models import Task
 
 

@@ -16,7 +16,15 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import board_wiring, delivery_work_wiring, loop_events, service, settings, tmux_view
+from dev_org import (
+    board_wiring,
+    delivery_wiring,
+    delivery_work_wiring,
+    loop_events,
+    service,
+    settings,
+    tmux_view,
+)
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.quality import measure as quality
 from dev_org.core.quality import propagation
@@ -78,6 +86,8 @@ def test_one_look_journals_without_the_services_merge_pass(
     monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda _repo: [])
     monkeypatch.setattr(delivery_work_wiring, "delivery_work_measure", lambda _repo: None)
     monkeypatch.setattr(start, "_load_limits", lambda: types.SimpleNamespace(running_at_once=1))
+    monkeypatch.setattr(delivery_wiring, "loop_startup_cleanup", lambda: None)
+    monkeypatch.setattr(delivery_wiring, "loop_disk_pause_reason", lambda: None)
 
     class Loop:
         """A stand-in for the board loop that journals one event and chooses nothing."""
@@ -90,8 +100,6 @@ def test_one_look_journals_without_the_services_merge_pass(
 
     seams: Any = types.SimpleNamespace(
         BoardLoop=Loop,
-        _loop_startup_cleanup=lambda: None,
-        _loop_disk_pause_reason=lambda: None,
         stuck_pr_reader=lambda _repo: list,
     )
     look = vars(start)["_start_once_default"]
