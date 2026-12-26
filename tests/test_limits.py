@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_board_loop import issue
 
-from dev_org import attempt_time, board_wiring, cli, delivery_wiring, service, settings
+from dev_org import attempt_time, board_wiring, cli, delivery_wiring, settings
 from dev_org.commands import evidence_split
 from dev_org.commands.diagnose import read_trace
 from dev_org.core import limits, split_evidence
@@ -294,7 +294,7 @@ def _wire_delivery_entry(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
     monkeypatch.setattr(sinks_records, "durable_event_sink", lambda: None)
     monkeypatch.setattr(delivery_wiring, "apply_tmux_view", staticmethod(lambda **_: None))
     monkeypatch.setattr(
-        service, "record_session_start", staticmethod(lambda _start=None, _durable=None, **_: None)
+        delivery_wiring, "record_session_start", staticmethod(lambda _start=None, _durable=None, **_: None)
     )
     keys = tmp_path / "keys.env"
     keys.write_text("ENGY_API_KEY=sk-engy\n", encoding="utf-8")
