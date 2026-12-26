@@ -25,7 +25,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.agents.refill_requirements import named_requirements_section
+from dev_org.agents.groom.refill_requirements import named_requirements_section
 from dev_org.core.backlog_refill import (
     REFILL_EVENT,
     STOCK_PER_LANE,
