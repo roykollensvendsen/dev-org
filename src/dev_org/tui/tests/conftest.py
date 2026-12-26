@@ -8,16 +8,19 @@ so no view test writes into dev-org's real records.
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from dev_org.state import forms
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 @pytest.fixture(autouse=True)
 def own_stats_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Point the stats cache at a folder only this test uses."""
     own = tmp_path / "stats-cache"
-    monkeypatch.setattr(forms, "stats_cache_dir", lambda root=None: own)
+    monkeypatch.setattr(forms, "stats_cache_dir", lambda: own)
     return own
