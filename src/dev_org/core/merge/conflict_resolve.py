@@ -14,6 +14,7 @@ import contextlib
 from typing import TYPE_CHECKING
 
 from dev_org.core.adapter_contracts.conflict import ConflictHandOff
+from dev_org.core.branches import is_delivery_branch
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.merge.conflict_give_up import last_returned, returns_on_head
 from dev_org.core.sent_back import DELIVERY_LIMIT
@@ -116,14 +117,16 @@ def _unplaced(pr: str, record: Record) -> str:
     return NO_STEP
 
 
-def ask_owner(gateway: object, pr: str, record: Record) -> str | None:
+def ask_owner(gateway: object, pr: str, record: Record, *, branch: str = "") -> str | None:
     """Put PR ``pr``, which no step could take, in the owner's needs view; the step's name, or None.
 
     PR #3486 sat on a diagnosis branch that names no issue, so no engine could
-    take it back, and it stayed in conflict for two hours (issue #3517).
+    take it back, and it stayed in conflict for two hours (issue #3517). A PR
+    on dev-org's own delivery ``branch`` is never put there: it starts again
+    from main or is set aside instead (issue #4497).
     """
     add = getattr(gateway, "add_issue_label", None)
-    if not callable(add):
+    if not callable(add) or is_delivery_branch(branch):
         return None
     try:
         add(pr, NEEDS_HUMAN_LABEL)
