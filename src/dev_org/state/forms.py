@@ -319,6 +319,16 @@ def attempt_tmp_dir(root: Path | str | None = None) -> Path:
     return _root(root) / "tmp"
 
 
+def backup_dir(root: Path | str | None = None) -> Path:
+    """The folder where the dated store dumps live (ADR-DEV-046)."""
+    return _root(root) / "store-backups"
+
+
+def backup_check_result_path(root: Path | str | None = None) -> Path:
+    """The last backup check's result, read by doctor (ADR-DEV-046)."""
+    return _root(root) / "backup-check-last.json"
+
+
 def dir_size(path: Path | str) -> int:
     """The number of bytes a folder and everything in it occupy on disk.
 
@@ -439,6 +449,8 @@ __all__ = [
     "BRANCH_PREFIX",
     "TMUX_SESSION",
     "attempt_tmp_dir",
+    "backup_check_result_path",
+    "backup_dir",
     "branch",
     "ci_hold_path",
     "config_dir",
