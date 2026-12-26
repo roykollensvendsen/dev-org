@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_board_loop import issue
 
-from dev_org import attempt_time, board_wiring, cli, service, settings
+from dev_org import attempt_time, board_wiring, cli, delivery_wiring, service, settings
 from dev_org.commands import evidence_split
 from dev_org.commands.diagnose import read_trace
 from dev_org.core import limits, split_evidence
@@ -263,11 +263,11 @@ def test_the_delivery_runner_is_given_the_attempt_time_from_the_settings(
             del external_id, attempt_id
             return {"external_id": "GH-1", "pr": "PR-1", "branch": "devorg-branch"}
 
-    monkeypatch.setattr(service, "DeliveryRunner", RecordingRunner)
+    monkeypatch.setattr(delivery_wiring, "DeliveryRunner", RecordingRunner)
     _wire_delivery_entry(monkeypatch, tmp_path)
 
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
-    assert service._run_delivery(args, external_id="GH-77") == 0  # noqa: SLF001 - direct entry test
+    assert delivery_wiring._run_delivery(args, external_id="GH-77") == 0  # noqa: SLF001 - direct entry test
     assert recorded["engine_budget_s"] == 300
 
 
@@ -285,14 +285,14 @@ def _wire_delivery_entry(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
         """The minimal delivery gateway surface the entry touches."""
 
     monkeypatch.setattr(board_wiring, "GitHubAdapter", staticmethod(lambda **_: DummyAdapter()))
-    monkeypatch.setattr(service, "_durable_operation_journal", staticmethod(OperationJournal))
+    monkeypatch.setattr(delivery_wiring, "_durable_operation_journal", staticmethod(OperationJournal))
 
     def make_engine(**kwargs: object) -> object:  # noqa: ARG001 - the engine is not exercised
         return object()
 
     monkeypatch.setattr("dev_org.engine_facts.opencode_adapter", lambda: make_engine)
     monkeypatch.setattr(sinks_records, "durable_event_sink", lambda: None)
-    monkeypatch.setattr(service, "apply_tmux_view", staticmethod(lambda **_: None))
+    monkeypatch.setattr(delivery_wiring, "apply_tmux_view", staticmethod(lambda **_: None))
     monkeypatch.setattr(
         service, "record_session_start", staticmethod(lambda _start=None, _durable=None, **_: None)
     )
