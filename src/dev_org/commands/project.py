@@ -1,18 +1,27 @@
-"""The ``project`` command: check a new project against its board (issue #4373, epic #4310).
+"""The ``project`` command: check a new project against its board (issues #4373, #4648, epic #4310).
 
 ``dev-org project requirements --spec <path>`` reads the requirement ids of a
 project's specification, such as ``ABC-R1``, and the open epics on the
 board, and lists each requirement no epic names. The board comes from the
 board wiring and the epics are read through the board contract alone
 (ADR-DEV-012), so this command imports no adapter. It writes nothing.
+
+``dev-org project overview --spec <path>`` prints the one page the
+start-project skill promises: every requirement with the epics that name it,
+the number of epics, and the epics in an order where each comes after those
+it waits for. A circle in what the epics wait for is named instead of
+ordered. ``--json`` prints the same facts as one document. It reads the board
+only and changes nothing.
 """
 
 from __future__ import annotations
 
+import json
 import pathlib
 from typing import TYPE_CHECKING
 
 from dev_org import board_wiring, cli_shell, hub_repo
+from dev_org.core import project_overview
 from dev_org.core.requirement_epics import uncovered_requirements
 
 if TYPE_CHECKING:
@@ -22,6 +31,14 @@ if TYPE_CHECKING:
 
 
 def project(args: argparse.Namespace) -> int:
+    """Check a project's requirements against its epics, or print its overview page."""
+    verb = getattr(args, "verb", "requirements")
+    if verb == "overview":
+        return _overview(args)
+    return _requirements(args)
+
+
+def _requirements(args: argparse.Namespace) -> int:
     """Check that every requirement of the specification belongs to an epic.
 
     ``dev-org project requirements --spec <path>`` exits 0 when every
@@ -49,11 +66,37 @@ def project(args: argparse.Namespace) -> int:
     )
 
 
+def _overview(args: argparse.Namespace) -> int:
+    """Print the project's overview page: requirements, epics, and their order.
+
+    ``dev-org project overview --spec <path>`` exits 0 when every requirement
+    belongs to an epic and the epics hold no circle, and 1 otherwise, with the
+    page printed either way. It exits 2 without a readable specification and 3
+    when the board cannot be read. It writes nothing on the board.
+    """
+    spec_text = _spec_text(getattr(args, "spec", None))
+    repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
+    try:
+        overview = project_overview.build_overview(spec_text, _board(repo))
+    except (OSError, RuntimeError, ValueError, KeyError) as error:
+        raise cli_shell.unreachable(
+            "the board cannot be read", why=str(error)[:200], next_step="dev-org doctor"
+        ) from None
+    if getattr(args, "json", False):
+        cli_shell.result(json.dumps(project_overview.document(overview), ensure_ascii=False, default=str))
+    else:
+        for line in project_overview.lines(overview):
+            cli_shell.result(line)
+    if overview.circle is not None or overview.uncovered:
+        return int(cli_shell.Exit.FAILED)
+    return int(cli_shell.Exit.OK)
+
+
 def _spec_text(spec: str | None) -> str:
     """The specification's text, or a usage error that says how to give one."""
     if not spec:
         raise cli_shell.usage(
-            "say which specification: dev-org project requirements --spec <path>",
+            "say which specification: dev-org project --spec <path>",
             next_step="dev-org project --help",
         )
     try:
