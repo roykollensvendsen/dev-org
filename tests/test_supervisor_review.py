@@ -77,7 +77,7 @@ class _Board:
 @pytest.fixture(autouse=True)
 def _own_hold_memory(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The CI hold remembers its commits in the test's own folder."""
-    monkeypatch.setattr(forms,"ci_hold_path", lambda: tmp_path / "ci-hold.json")
+    monkeypatch.setattr(forms, "ci_hold_path", lambda: tmp_path / "ci-hold.json")
 
 
 def _asked_label(board: _Board) -> tuple[dict[str, object], list[str]]:
