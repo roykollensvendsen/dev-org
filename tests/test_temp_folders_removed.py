@@ -79,6 +79,42 @@ def test_the_check_tells_a_kept_folder_from_a_removed_one() -> None:
     assert not leaves_folders(held)
 
 
+#: A shell command that removes what it made: a ``rm -rf`` or a ``trap``.
+_SHELL_REMOVALS = ("rm -rf", "trap ")
+
+
+def shell_leaves_folders(text: str) -> bool:
+    """Whether this text runs ``mktemp -d`` in a command and never removes a folder.
+
+    The guard above reads Python calls only, so a ``mktemp -d`` inside a
+    command string slipped past it, and the contract gate left one copy of
+    main in ``/tmp`` per run (issue #4703).
+    """
+    return "mktemp -d" in text and not any(removal in text for removal in _SHELL_REMOVALS)
+
+
+def _shell_offenders() -> set[str]:
+    found: set[str] = set()
+    for top in ("src", "scripts"):
+        for path in (ROOT / top).rglob("*"):
+            if path.suffix in {".py", ".sh"} and shell_leaves_folders(path.read_text(encoding="utf-8")):
+                found.add(path.relative_to(ROOT).as_posix())
+    return found
+
+
+def test_no_command_string_makes_a_temporary_folder_it_never_removes() -> None:
+    """A ``mktemp -d`` under ``src/`` or ``scripts/`` needs a ``rm -rf`` or a ``trap``."""
+    assert _shell_offenders() == set(), "remove the folder with rm -rf or a trap"
+
+
+def test_the_shell_rule_tells_a_kept_folder_from_a_removed_one() -> None:
+    """The rule itself: a bare ``mktemp -d`` is refused, one with a removal passes."""
+    bare = 'GATE = "base=$(mktemp -d) && tar -x -C $base"\n'
+    assert shell_leaves_folders(bare)
+    assert not shell_leaves_folders(bare + "trap 'rm -rf $base' EXIT\n")
+    assert not shell_leaves_folders('work="$(mktemp -d)"\nrm -rf "$work"\n')
+
+
 def _repo_with_main(root: pathlib.Path) -> None:
     """A small git repository whose ``origin/main`` holds one source file."""
     (root / "src").mkdir(parents=True)
