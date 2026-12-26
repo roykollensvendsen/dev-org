@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from dev_org.core.backlog_refill import STOCK_PER_LANE, Candidate, free_ready, plan_mended, source_note
-from dev_org.core.board import expected_files, lane_files
+from dev_org.core.board_files import expected_files, lane_files
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence

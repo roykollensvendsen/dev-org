@@ -10,7 +10,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org.core import maintainers, stuck_work
-from dev_org.core.board import AttemptText, BoardIssue, declared_files, held_reason, slice_reasons
+from dev_org.core.board import AttemptText, BoardIssue, held_reason, slice_reasons
+from dev_org.core.board_files import declared_files
 from dev_org.core.board_loop.open_pr_limit import (
     StuckPr,
     limit_to_mending,
