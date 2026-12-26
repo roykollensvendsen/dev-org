@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from dev_org.core.flow.ends import issue_of
-from dev_org.core.labels import NEEDS_HUMAN_LABEL
+from dev_org.core.labels import STOPPED_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -37,8 +37,8 @@ if TYPE_CHECKING:
 #: How many attempts in a row must fail the same test before the issue is held.
 ATTEMPTS = 3
 
-#: The label that holds the issue; the board does not pick an issue that has it.
-HOLD_LABEL = NEEDS_HUMAN_LABEL
+#: The label that sets the issue aside for the groomer, never for the owner (issue #4496).
+HOLD_LABEL = STOPPED_LABEL
 
 #: The rule ``flow.relieved`` names for this hold.
 RULE = "same-test-keeps-failing"
@@ -208,7 +208,10 @@ def hold_comment(run: SameTest) -> str:
     lines += [f"- {_where(a)}" for a in run.attempts]
     if run.message:
         lines += ["", f"It last failed with: `{run.message}`"]
-    lines += ["", f"Say how the approach should pass this test, then remove `{HOLD_LABEL}`."]
+    lines += [
+        "",
+        f"The groomer takes it back with the diagnosis `same-test-fails`; remove `{HOLD_LABEL}` to retry now.",
+    ]
     return "\n".join(lines)
 
 
