@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any, get_protocol_members
 from tests.test_architecture_store import new_holders
 from tests.test_architecture_store_contracts import SRC
 
-from dev_org.follow import recovery, trace, watch
+from dev_org.follow import needs, recovery, trace, watch
 from dev_org.state.models import Event
 from dev_org.state.store import AttemptStore, EventStore, InMemoryStore, TaskStore
 
@@ -144,6 +144,11 @@ def test_the_follow_files_import_only_the_record_contracts_they_use() -> None:
     for module in (trace, watch):
         for names in _store_imports(module):
             assert names <= set(_RECORD_CONTRACTS), names
+
+
+def test_the_needs_list_reads_no_store_contract_at_all() -> None:
+    """The needs list works on rows it is handed, so it imports no record contract (issue #4742)."""
+    assert _store_imports(needs) == []
 
 
 def test_the_trace_asks_only_for_issues_attempts_and_events() -> None:
