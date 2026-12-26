@@ -30,6 +30,8 @@ GitHub's REST and GraphQL APIs, `git` and `gh`. The core never imports it
   already on main.
 - `rework_comments.py`: the comments and reviews a rework reads on its pull
   request and issue, and when the head commit was made.
+- `backlog_copy.py`: reads every issue and pull request, open and closed and
+  across the pages, as the backlog backup's entries (epic #4283).
 - `module.toml` and `contracts/github-adapter.md`: what the folder provides.
 
 - `ci.py`: a pull request's failed CI jobs and their rerun, with the helpers

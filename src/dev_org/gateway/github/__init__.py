@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.core.board_states import BoardCard, BoardSnapshot, BoardUnreadableError, BoardWriteError
 from dev_org.gateway.github.already_on_main import GitHubAlreadyOnMainMixin
+from dev_org.gateway.github.backlog_copy import BacklogCopyMixin
 from dev_org.gateway.github.ci import GitHubCiMixin
 from dev_org.gateway.github.client import JSON, GitHubClient, rebase_taking_main
 from dev_org.gateway.github.conflicts import GitHubConflictsMixin
@@ -101,6 +102,7 @@ def _board_card(number: str, item: dict[str, Any]) -> BoardCard:
 
 
 class GitHubAdapter(
+    BacklogCopyMixin,
     GitHubCiMixin,
     ConflictReturnMixin,
     GitHubConflictsMixin,

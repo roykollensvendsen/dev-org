@@ -35,7 +35,7 @@ from dev_org.core.review_facts import review_summary
 from dev_org.core.stall import watch as stall_watch
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.hub_store import UNREACHABLE
-from dev_org.loop_wiring import stall_facts
+from dev_org.loop_wiring import backlog_backup, stall_facts
 from dev_org.reconcilers import (
     AttemptOnClosedIssueReconciler,
     BranchWithoutPrReconciler,
@@ -303,20 +303,25 @@ _STORE_FAILURES = (*UNREACHABLE, RuntimeError, ValueError)
 def loop_backlog_fill(
     store: BacklogStore | None, on_event: Callable[[str, dict[str, object]], None]
 ) -> Callable[[Sequence[BoardIssue]], None]:
-    """The loop's backlog-fill step: keep each look's open issues as whole tasks.
+    """The loop's backlog step: fill the stored tasks, and take the day's backup.
 
     Step 2 of the own-backlog plan (epic #4283, docs/design/own-backlog.md):
     the store holds whole tasks, filled from GitHub at each look while GitHub
     still decides. This step turns the open issues of a look into stored
     ``BacklogTask`` records, so the store is never empty and a change on
-    GitHub becomes one kept change (issue #4286). ``store`` is the caller's
-    backlog store, or None when it cannot be reached; ``on_event`` is the
-    loop's event sink. Best-effort: a store that cannot be reached, or a save
-    that fails, writes one ``backlog.fill_failed`` event and never stops the
-    look or changes which issue the loop picks (issue #4439, criterion 3).
+    GitHub becomes one kept change (issue #4286). It also keeps the daily
+    backlog backup of every issue and pull request, at most once a day
+    (``backlog_backup``, issue #4372). ``store`` is the caller's backlog
+    store, or None when it cannot be reached; ``on_event`` is the loop's event
+    sink. Best-effort: a store that cannot be reached, or a save that fails,
+    writes one ``backlog.fill_failed`` event, and a backup that cannot be
+    taken writes ``backlog.backup_failed``; neither ever stops the look or
+    changes which issue the loop picks (issue #4439, criterion 3).
     """
+    take_backup = backlog_backup.backup_step(on_event)
 
     def _keep(issues: Sequence[BoardIssue]) -> None:
+        take_backup()  # the day's copy, read once; a new day writes a new file
         if store is None:
             on_event("backlog.fill_failed", {"reason": "the backlog store is unreachable"})
             return
