@@ -17,13 +17,15 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.core.labels import STOPPED_LABEL
-from dev_org.core.set_aside import CAME_BACK_EVENT, SET_ASIDE_EVENT
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
     from dev_org.core.board import BoardIssue
 
+#: The records ``core/set_aside.py`` names; a test holds the two names equal.
+SET_ASIDE_EVENT = "backlog.set_aside"
+CAME_BACK_EVENT = "backlog.set_aside_returned"
 #: What the daily count records.
 RECORDED = "flow.set_aside"
 #: What a count grown three days in a row records, with its lesson.
@@ -214,7 +216,8 @@ class DailySetAside:
         self._issues = issues
         self._emit = emit
         self._now = now
-        self._due = now()
+        # The first count waits a while, so the loop's first passes read the board only for picking.
+        self._due = now() + EVERY
         self._done: set[str] = set()
 
     def step(self) -> bool:

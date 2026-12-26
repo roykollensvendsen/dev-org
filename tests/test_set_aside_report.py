@@ -16,6 +16,7 @@ from dev_org.core.set_aside import CAME_BACK_EVENT, SET_ASIDE_EVENT
 from dev_org.loop_wiring.flow_watch import daily_set_aside_watch
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     import pytest
@@ -40,6 +41,21 @@ def _trace(tmp_path: Path, records: list[dict[str, object]]) -> Path:
     trace = tmp_path / "follow.jsonl"
     trace.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
     return trace
+
+
+def _clock() -> Callable[[], datetime]:
+    """A clock that starts an hour before NOW, so the watch's first count is due at NOW."""
+    moments = [NOW - report.EVERY]
+
+    def now() -> datetime:
+        return moments.pop() if moments else NOW
+
+    return now
+
+
+def test_the_daily_names_match_the_set_aside_records() -> None:
+    """The report reads the very records the set-aside step writes."""
+    assert (report.SET_ASIDE_EVENT, report.CAME_BACK_EVENT) == (SET_ASIDE_EVENT, CAME_BACK_EVENT)
 
 
 RECORDS = [
@@ -89,7 +105,7 @@ def test_the_loop_records_the_daily_count_once_with_returns_and_change(tmp_path:
     trace = _trace(tmp_path, [*RECORDS, yesterday])
     written: list[tuple[str, dict[str, object]]] = []
     watch = daily_set_aside_watch(
-        trace, lambda: ISSUES, lambda: None, lambda k, d: written.append((k, d)), now=lambda: NOW
+        trace, lambda: ISSUES, lambda: None, lambda k, d: written.append((k, d)), now=_clock()
     )
     assert watch.step() is True
     assert watch.step() is False
@@ -130,7 +146,7 @@ def test_a_count_grown_three_days_files_one_lesson_for_the_commonest_cause(tmp_p
         read=lambda: report_records(_grown_trace(tmp_path)),
         issues=lambda: ISSUES,
         emit=lambda k, d: written.append((k, d)),
-        now=lambda: NOW,
+        now=_clock(),
     )
     assert watch.step() is True
     lessons = [data for kind, data in written if kind == report.GROWING]
@@ -145,7 +161,7 @@ def test_the_wired_watch_files_the_lesson_on_the_board(tmp_path: Path) -> None:
     written: list[str] = []
     trace = _grown_trace(tmp_path)
     watch = daily_set_aside_watch(
-        trace, lambda: ISSUES, lambda: board, lambda k, _d: written.append(k), now=lambda: NOW
+        trace, lambda: ISSUES, lambda: board, lambda k, _d: written.append(k), now=_clock()
     )
     watch.step()
     assert report.GROWING in written
