@@ -11,7 +11,7 @@ import pytest
 
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_loop.open_pr_limit import DEFAULT_OPEN_PR_LIMIT, parse_open_pr_limit
+from dev_org.core.limits import DEFAULT_OPEN_PR_LIMIT, parse_open_pr_limit
 
 Events = list[tuple[str, dict[str, object]]]
 

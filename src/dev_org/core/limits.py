@@ -11,6 +11,7 @@ keeps running to its time gets more time or a split.
 
 from __future__ import annotations
 
+import tomllib
 from typing import TYPE_CHECKING
 
 from dev_org.core.places import (
@@ -29,8 +30,12 @@ from dev_org.core.places import (
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+#: How many open, non-draft pull requests the board may hold before lanes only mend (issue #4671).
+DEFAULT_OPEN_PR_LIMIT = 12
+
 __all__ = [
     "DEFAULT_LITERALS",
+    "DEFAULT_OPEN_PR_LIMIT",
     "DURATION_KEYS",
     "SIZE_KEYS",
     "Limits",
@@ -49,6 +54,7 @@ __all__ = [
     "needs_split",
     "parse_duration",
     "parse_limits",
+    "parse_open_pr_limit",
     "split_for_time",
     "test_workers_for",
     "time_verdict",
@@ -225,3 +231,18 @@ def load_line(load_15min: float, cores: int) -> str:
     """
     line = f"load {load_15min:.1f} over 15 min on {cores} cores"
     return f"{line}, above the cores" if load_15min > cores else line
+
+
+def parse_open_pr_limit(text: str) -> int:
+    """Read ``open_pr_limit`` from the settings' ``[flow]`` table; absent keeps the default.
+
+    A value that is not a whole number of at least one raises ``ValueError``.
+    """
+    flow = tomllib.loads(text).get("flow")
+    if not isinstance(flow, dict):
+        return DEFAULT_OPEN_PR_LIMIT
+    value = flow.get("open_pr_limit", DEFAULT_OPEN_PR_LIMIT)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        message = f"[flow] open_pr_limit must be a whole number of at least 1, not {value!r}"
+        raise ValueError(message)
+    return value
