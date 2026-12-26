@@ -250,7 +250,7 @@ def hold_machine_notes(monkeypatch: pytest.MonkeyPatch) -> None:
     the story; read for real, a full disk or a stray process adds a note and
     the story's "1 note" fails on one machine while CI passes (t-GH-1991).
     """
-    for reader in ("_check_scratch_disk", "_kept_note", "_leftover_process_note"):
+    for reader in ("_check_scratch_disk", "_kept_note", "_leftover_process_note", "backup_note"):
         monkeypatch.setattr(doctor_module, reader, lambda: None)
     monkeypatch.setattr(lessons_module, "doctor_note", lambda _repo, _run: None)
 
