@@ -125,10 +125,13 @@ def ensure_worktree(checkout: Checkout, setup: WorktreeSetup, branch: str) -> No
     """Create or reuse the delivery's own git worktree ``<root>/<branch>``.
 
     Two deliveries never share a checkout (ADR-DEV-020). A worktree an
-    earlier run made is reused, its work still guarded. Otherwise the guard
-    keeps unfinished work, a leftover non-worktree folder is moved aside
-    (issue #1210), and the worktree is added on the existing branch or on a
-    new one from the current ``origin/main`` (issue #173).
+    earlier run made is reused, its work still guarded, unless a live
+    delivery still holds it (a ``git worktree lock``): then the second start
+    is refused, naming the holder, so two engines never write in the same
+    working copy (DEL-R8, DEL-R30). Otherwise the guard keeps unfinished
+    work, a leftover non-worktree folder is moved aside (issue #1210), and
+    the worktree is added on the existing branch or on a new one from the
+    current ``origin/main`` (issue #173).
     """
     _require_workspace(checkout.workspace)
     if not setup.root.exists():
@@ -138,6 +141,7 @@ def ensure_worktree(checkout: Checkout, setup: WorktreeSetup, branch: str) -> No
         fr.git_fetch(checkout.git, checkout.emit, "origin", lock=checkout.workspace)
     listed = checkout.git("worktree", "list", "--porcelain")
     if f"worktree {worktree}" in listed:
+        refuse_held_copy(worktree, branch, listed)
         setup.activate(worktree)
         setup.guard(branch)
         return
@@ -184,6 +188,22 @@ def worktree_entries(listed: str) -> list[dict[str, object]]:
     if current:
         entries.append(current)
     return entries
+
+
+def refuse_held_copy(worktree: pathlib.Path, branch: str, listed: str) -> None:
+    """Refuse a delivery whose own worktree a live process still holds (DEL-R8).
+
+    ``git worktree lock`` is git's own signal that a live process owns a
+    folder. A second start of the same issue that finds its working copy
+    locked is refused, naming the holder, so two engines never write in the
+    same working copy (DEL-R30). Reuse is only for a retry after the first
+    delivery released its copy.
+    """
+    for entry in worktree_entries(listed):
+        if entry["path"] == worktree and entry["locked"]:
+            refuse_held_branch(
+                worktree, branch, why="a live delivery holds its working copy (git worktree lock)"
+            )
 
 
 def clear_stale_branch_holder(checkout: Checkout, *, branch: str, target: pathlib.Path, listed: str) -> None:
