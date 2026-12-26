@@ -24,6 +24,7 @@ from dev_org import (
     service,
     settings,
     stored_board_wiring,
+    stuck_pr_wiring,
 )
 from dev_org.commands import (
     backlog,
@@ -576,10 +577,9 @@ def _build_loop(
         fetch=_guarded_fetch(args.repo, look, on_event, lanes.at_once)
         if getattr(args, "loop", False)
         else look,
+        stuck_prs=stuck_pr_wiring.reader(args.repo, service.stuck_from),  # mend at the limit (issue #4808)
         deliver=lanes.deliver,
-        # An issue whose draft waits on CI is not picked again (issue #1322).
-        # An issue whose last failure waits for its diagnosis is not picked either (issue #2029).
-        # An issue whose engine label cannot be followed is named and left out (issue #4473).
+        # Held back: CI wait (issue #1322), diagnosis wait (issue #2029), unknown engine label (issue #4473).
         select_fn=engine_label.selecting(
             engine_label.hold_rule(args),
             loop_retry_gate(args.repo).selecting(ready_on_ci_round.skipping_waiting(pick)),

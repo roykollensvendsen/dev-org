@@ -18,7 +18,14 @@ import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org import board_wiring, delivery_work_wiring, loop_events, settings, workspace_wiring
+from dev_org import (
+    board_wiring,
+    delivery_work_wiring,
+    loop_events,
+    settings,
+    stuck_pr_wiring,
+    workspace_wiring,
+)
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core.limits import LimitsError
 from dev_org.core.live_sessions import live_engine_session_from_trace
@@ -195,6 +202,7 @@ def _start_once_default(args: argparse.Namespace, service: types.ModuleType) -> 
         on_event=loop_events.loop_event_sink(),
         max_concurrent=concurrent,
         measure_delivery=delivery_work_wiring.delivery_work_measure(args.repo),
+        stuck_prs=stuck_pr_wiring.reader(args.repo, service.stuck_from),
     )
     chosen = loop.run_once()
     if chosen is None:
