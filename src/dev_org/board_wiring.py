@@ -31,6 +31,9 @@ if TYPE_CHECKING:
     from collections.abc import Set as AbstractSet
     from datetime import datetime
 
+    #: Of the given issue numbers, those closed as completed.
+    Delivered = Callable[[frozenset[int]], frozenset[int]]
+
 __all__ = [
     "GatewayService",
     "GitHubAdapter",
@@ -141,3 +144,14 @@ def show_pull_requests() -> GitHubDirAdapter | None:
     """The pull requests ``dev-org show`` reads: the GitHub folder seam when one is set, else none."""
     directory = os.environ.get("DEVORG_GITHUB_DIR") or None
     return GitHubDirAdapter(directory) if directory else None
+
+
+def delivered_reader(repo: str) -> Delivered:
+    """Of the given issue numbers, those closed as completed; a failed read names none (issue #4269)."""
+    read = closed_states_reader()
+
+    def delivered(numbers: frozenset[int]) -> frozenset[int]:
+        states = read(repo, {str(number) for number in numbers})
+        return frozenset(int(number) for number, state in states.items() if state == "completed")
+
+    return delivered

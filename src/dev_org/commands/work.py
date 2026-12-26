@@ -515,17 +515,20 @@ def _blockage_check(
 
 
 def board_keeper(
-    store: PostgresStore | None, on_event: Sink
+    store: PostgresStore | None, on_event: Sink, delivered: board_wiring.Delivered | None = None
 ) -> Callable[[list[service.BoardIssue]], None] | None:
     """What each look does with the board: keep its graph, then report each stored task that differs."""
     if store is None:
         return None
     record = CopyRecorder(store, on_event, backlog.TRACKER, backlog.UNREADABLE_STORE)
-    return comparing(GraphKeeper(store, on_event), record)
+    return comparing(GraphKeeper(store, on_event, delivered), record)
 
 
 def board_step(
-    store: PostgresStore | None, on_event: Sink, open_numbers: Callable[[], frozenset[int]] = frozenset
+    store: PostgresStore | None,
+    on_event: Sink,
+    open_numbers: Callable[[], frozenset[int]] = frozenset,
+    delivered: board_wiring.Delivered | None = None,
 ) -> Callable[[list[service.BoardIssue]], None]:
     """The loop's whole board step: fill the stored tasks, then keep the graph and count what differs.
 
@@ -536,7 +539,7 @@ def board_step(
     the look, so the loop still picks from the board (issue #4439).
     """
     fill = loop_task_mirror.loop_backlog_fill(store, on_event, open_numbers)
-    keep = board_keeper(store, on_event)
+    keep = board_keeper(store, on_event, delivered)
 
     def step(issues: list[service.BoardIssue]) -> None:
         fill(issues)
@@ -567,7 +570,7 @@ def _build_loop(
     open_numbers = board_wiring.OpenNumbers()
     look = open_numbers.noting(fetch)
     loop = service.BoardLoop(
-        keep_board=board_step(graph_store, on_event, open_numbers),
+        keep_board=board_step(graph_store, on_event, open_numbers, board_wiring.delivered_reader(args.repo)),
         places=lanes.places,
         fetch=_guarded_fetch(args.repo, look, on_event, lanes.at_once)
         if getattr(args, "loop", False)
