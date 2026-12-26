@@ -15,7 +15,9 @@ FOLDERS_ENV = "DEVORG_GUARDED_FOLDERS"
 SUITE_PLACES_ENV = "DEVORG_GUARDED_SUITE_PLACES"
 TEST_ENV = "DEVORG_GUARDED_TEST"
 
-_CHANGING_EVENTS = frozenset({"os.remove", "os.rename", "os.mkdir", "os.rmdir", "os.truncate", "shutil.rmtree"})
+_CHANGING_EVENTS = frozenset(
+    {"os.remove", "os.rename", "os.mkdir", "os.rmdir", "os.truncate", "shutil.rmtree"}
+)
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 
 
