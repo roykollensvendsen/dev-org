@@ -10,10 +10,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import threading
 import time
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING, Any
 
@@ -41,6 +43,7 @@ class FakeRedmine:
         self.fail_with: int | None = None
         self.delay = 0.0
         self.raw_answer: bytes | None = None
+        self.drip = 0.0
 
     def seed(self, issue_id: int, *, state: str = "In progress") -> None:
         status = next(s for s in STATUSES if s["name"] == state)
@@ -94,7 +97,16 @@ def _handler(fake: FakeRedmine) -> type[BaseHTTPRequestHandler]:
             self.send_response(status)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
-            self.wfile.write(data)
+            self._send(data)
+
+        def _send(self, data: bytes) -> None:
+            if not fake.drip:
+                self.wfile.write(data)
+                return
+            with contextlib.suppress(OSError):
+                for byte in data:
+                    self.wfile.write(bytes([byte]))
+                    time.sleep(fake.drip)
 
         def do_GET(self) -> None:
             self._serve()
@@ -281,3 +293,43 @@ def test_a_state_the_server_does_not_know_raises_the_gateway_error(server):
 def test_an_address_that_is_not_http_is_refused():
     with pytest.raises(RedmineError, match="not an http"):
         RedmineHttpClient(url="file:///etc/passwd", key=PLANTED_KEY)
+
+
+@pytest.mark.parametrize("port", ["abc", "99999"])
+def test_an_address_with_a_bad_port_is_refused(port):
+    with pytest.raises(RedmineError, match="not an http"):
+        RedmineHttpClient(url=f"https://redmine.example:{port}", key=PLANTED_KEY)
+
+
+@pytest.mark.parametrize("odd", ["\n", "\x07", "\u201d"])
+def test_a_key_a_header_cannot_carry_is_refused_without_showing_it(odd):
+    with pytest.raises(RedmineError, match="key") as caught:
+        RedmineHttpClient(url="https://redmine.example", key=f"{PLANTED_KEY}{odd}x")
+    assert PLANTED_KEY not in "".join(traceback.format_exception(caught.value))
+
+
+def test_a_server_that_answers_one_byte_at_a_time_is_given_up_within_the_bound(server):
+    fake, url = server
+    fake.seed(1)
+    fake.drip = 0.05
+    started = time.monotonic()
+    with pytest.raises(RedmineError, match="did not answer"):
+        RedmineHttpClient(url=url, key=PLANTED_KEY, timeout=0.3).get_issue("1")
+    assert time.monotonic() - started < 1.5
+
+
+def test_a_redirected_update_is_an_error_and_not_a_silent_success(server):
+    fake, url = server
+    fake.seed(1)
+    fake.fail_with, fake.raw_answer = 302, b""
+    with pytest.raises(RedmineError, match="302") as caught:
+        RedmineHttpClient(url=url, key=PLANTED_KEY).update_issue("1", {"title": "Orders export"})
+    assert caught.value.status == 302
+
+
+def test_an_empty_answer_to_a_read_raises_the_gateway_error(server):
+    fake, url = server
+    fake.seed(1)
+    fake.raw_answer = b""
+    with pytest.raises(RedmineError, match="not a JSON object"):
+        RedmineHttpClient(url=url, key=PLANTED_KEY).get_issue("1")
