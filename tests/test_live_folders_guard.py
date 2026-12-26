@@ -88,6 +88,15 @@ def test_a_change_inside_a_log_subfolder_is_left_to_the_log_guard(tmp_path: Path
     assert not any(str(log) in line for line in found)
 
 
+def test_folders_the_settings_move_leave_the_home_unwatched(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("DEVORG_CONFIG_DIR", str(tmp_path / "box" / "config"))
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "box" / "state"))
+    folders = guard.live_folders()
+    assert folders == tuple(sorted(os.path.realpath(tmp_path / "box" / name) for name in ("config", "state")))
+    assert not any(folder.startswith(os.path.realpath(tmp_path / "home")) for folder in folders)
+
+
 def test_the_suite_inside_the_live_state_folder_watches_nothing(tmp_path: Path) -> None:
     folders = (str(tmp_path / "config"), str(tmp_path / "state"))
     assert guard.watched(folders, str(tmp_path / "state" / "work" / "copy")) == ()
