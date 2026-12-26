@@ -15,13 +15,14 @@ import threading
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue, declared_files, files_overlap
+from dev_org.core.board_files import declared_files, files_overlap
 from dev_org.core.board_loop.selection import issue_number
 from dev_org.core.limits import Places, lanes_for
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping
 
+    from dev_org.core.board import BoardIssue
     from dev_org.core.board_loop.engine_lanes import EngineLanes
     from dev_org.core.log import LoopLog
 
