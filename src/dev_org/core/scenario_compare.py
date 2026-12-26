@@ -42,13 +42,26 @@ NOT_MEASURED = "not measured"
 
 @dataclass(frozen=True)
 class CaseChange:
-    """One case in both runs: its two outcomes, and how many seconds each step gained or lost."""
+    """One case in both runs: its outcomes, the seconds each step gained or lost, and whether it got worse.
+
+    A case got worse when it reached its expected outcome in the earlier run
+    and not in the newest. A case whose kept run did not store an expected
+    outcome is shown but never judged, so an old run cannot be called worse.
+    """
 
     key: str
     old_outcome: str
     new_outcome: str
     #: New minus old, by the names in ``STEPS``; None when either run lacks the time.
     seconds: dict[str, float | None]
+    #: The outcome the case should reach, as the earlier run stored it; ``?`` when not stored.
+    expected: str
+    #: Whether the earlier run's outcome matched ``expected``.
+    reached_earlier: bool
+    #: Whether the newest run's outcome matched ``expected``.
+    reached_newest: bool
+    #: True when the case reached ``expected`` before and does not now.
+    worse: bool
 
 
 @dataclass(frozen=True)
@@ -99,19 +112,35 @@ def _change(old: object, new: object) -> float | None:
     return None
 
 
+def _expected(case: dict[str, object]) -> str | None:
+    """The outcome a case should reach, or None when its kept run did not store one."""
+    value = case.get("expected")
+    return value if isinstance(value, str) else None
+
+
+def _change_for(key: str, old: dict[str, object], case: dict[str, object]) -> CaseChange:
+    """One case both runs hold, with whether it got worse between them."""
+    expected = _expected(old)
+    old_outcome = str(old.get("outcome", "?"))
+    new_outcome = str(case.get("outcome", "?"))
+    reached_earlier = expected is not None and old_outcome == expected
+    reached_newest = expected is not None and new_outcome == expected
+    return CaseChange(
+        key=key,
+        old_outcome=old_outcome,
+        new_outcome=new_outcome,
+        seconds={step: _change(old.get(step), case.get(step)) for step in STEPS},
+        expected=expected or "?",
+        reached_earlier=reached_earlier,
+        reached_newest=reached_newest,
+        worse=reached_earlier and not reached_newest,
+    )
+
+
 def case_changes(earlier: KeptRun, newest: KeptRun) -> list[CaseChange]:
     """What changed in each case both runs hold, in the newest run's order."""
     before = _cases(earlier)
-    return [
-        CaseChange(
-            key=key,
-            old_outcome=str(before[key].get("outcome", "?")),
-            new_outcome=str(case.get("outcome", "?")),
-            seconds={step: _change(before[key].get(step), case.get(step)) for step in STEPS},
-        )
-        for key, case in _cases(newest).items()
-        if key in before
-    ]
+    return [_change_for(key, before[key], case) for key, case in _cases(newest).items() if key in before]
 
 
 def compare_newest(runs: list[KeptRun]) -> RunComparison:
@@ -134,9 +163,10 @@ def change_text(seconds: float | None) -> str:
 
 
 def _case_line(change: CaseChange) -> str:
-    """One case as its two outcomes and what each step gained or lost."""
+    """One case as its two outcomes and what each step gained or lost; a returned fault is marked."""
     steps = ", ".join(f"{_STEP_WORDS[step]} {change_text(change.seconds[step])}" for step in STEPS)
-    return f"{change.key}: {change.old_outcome} -> {change.new_outcome}; {steps}"
+    verdict = "; WORSE" if change.worse else ""
+    return f"{change.key}: {change.old_outcome} -> {change.new_outcome}; {steps}{verdict}"
 
 
 def comparison_text(compared: RunComparison) -> list[str]:
@@ -160,6 +190,7 @@ def comparison_json(compared: RunComparison) -> dict[str, object]:
         "earlier": _run_json(compared.pair.earlier),
         "newest": _run_json(compared.pair.newest),
         "changes": [asdict(change) for change in compared.changes],
+        "worse": [change.key for change in compared.changes if change.worse],
         "added": compared.added,
         "removed": compared.removed,
     }
