@@ -93,7 +93,9 @@ def test_a_log_write_fails_inside_a_worker(
     output = result.stdout.str()
     assert result.ret != 0
     assert "test_appends_to_the_log" in output
-    assert "LOG-R9" in output
+    # The child's own hook refuses the append before the log changes (issue #4872).
+    assert "may not change the operator's dev-org folders" in output
+    assert not store.exists()
 
 
 def test_a_clean_suite_passes_in_workers_with_any_seed(
