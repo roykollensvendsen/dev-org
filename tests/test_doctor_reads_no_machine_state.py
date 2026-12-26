@@ -35,6 +35,7 @@ READERS = (
     (doctor_module, "_check_scratch_disk"),
     (doctor_module, "_kept_note"),
     (doctor_module, "_leftover_process_note"),
+    (doctor_module, "backup_note"),
     (checks_module, "_check_scratch_disk"),
     (checks_module, "_kept_note"),
     (checks_module, "_leftover_process_note"),
