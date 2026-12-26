@@ -114,6 +114,12 @@ def _run() -> tuple[_Pass, MergeDecision]:
     return arming, arming.run_pass()
 
 
+def test_the_pass_names_the_pr_whose_update_main_refused() -> None:
+    """The stall watch reads which PR waits for a rebase from the answer, not its prose (issue #4562)."""
+    _, decision = _run()
+    assert decision.refused_prs == ("9",)
+
+
 def test_only_the_pull_request_that_clears_every_reason_is_armed() -> None:
     arming, decision = _run()
     assert arming.armed == ["10"]
