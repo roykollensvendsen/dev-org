@@ -485,26 +485,29 @@ def _blockage_check(
     )
 
 
-def board_keeper(
-    store: PostgresStore | None, on_event: Sink
-) -> Callable[[list[service.BoardIssue]], None] | None:
-    """What each look does with the board: keep its graph, then count the stored tasks that differ."""
-    if store is None:
-        return None
-    return backlog.comparing(GraphKeeper(store, on_event), store, on_event)
+def task_saver(store: PostgresStore | None, on_event: Sink) -> Callable[[list[service.BoardIssue]], None]:
+    """Save a look's issues as stored tasks, then count those that differ, beside the look (issue #4477)."""
+    count = None if store is None else backlog.difference_counter(store, on_event)
+    return task_mirror.beside_the_look(task_mirror.loop_backlog_fill(store, on_event, then=count))
 
 
-def board_step(store: PostgresStore | None, on_event: Sink) -> Callable[[list[service.BoardIssue]], None]:
-    """The loop's whole board step: fill the stored tasks, then keep the graph and count what differs.
+def board_step(
+    open_store: Callable[[], PostgresStore | None], on_event: Sink
+) -> Callable[[list[service.BoardIssue]], None]:
+    """The loop's whole board step: start saving the stored tasks, and keep the dependency graph.
 
-    A store lost while the loop runs is written to the trace and never stops
-    the look, so the loop still picks from the board (issue #4439).
+    The save runs beside the look, so it gets a store of its own: two threads
+    on one database connection would share a transaction. A store lost while
+    the loop runs is written to the trace and never stops the look, so the
+    loop still picks from the board (issue #4439).
     """
-    fill = task_mirror.loop_backlog_fill(store, on_event)
-    keep = board_keeper(store, on_event)
+    save = task_saver(open_store(), on_event)
+    # The store keeps the dependency graph; each look's board only proposes (issue #1249).
+    graph_store = open_store()
+    keep = None if graph_store is None else GraphKeeper(graph_store, on_event)
 
     def step(issues: list[service.BoardIssue]) -> None:
-        fill(issues)
+        save(issues)
         if keep is None:
             return
         try:
@@ -519,8 +522,6 @@ def _build_loop(
     args: argparse.Namespace, fetch: Fetch, lanes: _Lanes, hub: upgrade.HubWatch, on_event: Sink
 ) -> tuple[service.BoardLoop, MergeTimer | None]:
     """The loop with every step it is built with, and the timer that merges beside a running one."""
-    # The store keeps the dependency graph; each look's board only proposes (issue #1249).
-    graph_store = durable_store.open_store()
     # A single look merges in its cycle; the running loop merges on its own timer (issue #1572).
     # A stored stop holds merging and picking, also in a loop the watch restarted (issue #3543).
     hold = loop_control.StoppedHold(on_event)
@@ -529,7 +530,7 @@ def _build_loop(
     )
     fetch = hold.picking(fetch)
     loop = service.BoardLoop(
-        keep_board=board_step(graph_store, on_event),
+        keep_board=board_step(durable_store.open_store, on_event),
         places=lanes.places,
         fetch=_guarded_fetch(args.repo, fetch, on_event) if getattr(args, "loop", False) else fetch,
         deliver=lanes.deliver,

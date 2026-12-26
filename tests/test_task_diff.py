@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from dev_org import settings
-from dev_org.commands import work
+from dev_org.commands import backlog
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.task_diff import DIFF_FAILED, DIFFED, DiffRecorder, TaskDifference, task_diff
@@ -92,7 +92,7 @@ def test_a_dependency_is_compared_by_the_issue_number_its_task_carries() -> None
 def test_each_board_look_records_the_two_counts_in_the_trace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The loop's own keeping step and event sink, as the work command wires them."""
+    """The loop's own count and event sink, as the work command wires them."""
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(records, "log_store_writer", lambda: lambda _record: None)
     sink = merge_pass.loop_event_sink(durable=lambda _record: None)
@@ -102,7 +102,7 @@ def test_each_board_look_records_the_two_counts_in_the_trace(
         deliver=lambda _issue: None,
         select_fn=lambda *_args, **_kwargs: None,
         on_event=sink,
-        keep_board=work.board_keeper(store, sink),  # type: ignore[arg-type]
+        keep_board=backlog.difference_counter(store, sink),
     )
 
     loop.run(max_cycles=2, sleep=lambda _seconds: None, interval_s=60)
@@ -110,7 +110,6 @@ def test_each_board_look_records_the_two_counts_in_the_trace(
     trace = [json.loads(line) for line in (tmp_path / "follow.jsonl").read_text("utf-8").splitlines()]
     diffed = [record["payload"] for record in trace if record["event_type"] == DIFFED]
     assert diffed == [{"compared": 1, "differ": 1}] * 2
-    assert set(store.load_dependency_graph()) == {7}
 
 
 def test_a_store_that_cannot_be_read_is_recorded_and_never_stops_the_look() -> None:
@@ -122,7 +121,3 @@ def test_a_store_that_cannot_be_read_is_recorded_and_never_stops_the_look() -> N
     events: list[tuple[str, dict[str, object]]] = []
     DiffRecorder(Down(), lambda name, payload: events.append((name, payload)), "github", (OSError,))([ISSUE])
     assert events == [(DIFF_FAILED, {"error": "the database is gone"})]
-
-
-def test_a_loop_without_a_store_has_no_board_step() -> None:
-    assert work.board_keeper(None, lambda _name, _payload: None) is None

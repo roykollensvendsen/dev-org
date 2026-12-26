@@ -9,6 +9,7 @@ wiring runs it at each look, best-effort, without ever stopping the look.
 
 from __future__ import annotations
 
+import threading
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -100,21 +101,6 @@ def test_two_priority_labels_give_the_lowest_priority_in_any_order() -> None:
     other = task_for(StoredIssue(number=1, title="a", labels=("prio:2", "prio:1")))
     assert one == other
     assert one.priority == DEFAULT_PRIORITY
-
-
-def test_repeated_looks_add_nothing_and_a_changed_text_adds_one_change() -> None:
-    """Through the loop's whole board step: same issue, no change; new text, one change by GitHub's filler."""
-    store = InMemoryStore()
-    keep = work.board_step(store, lambda _kind, _payload: None)  # type: ignore[arg-type]
-    keep([_issue()])
-    keep([_issue()])
-    assert len(store.all_backlog_tasks()) == 1
-    assert len(store.backlog_changes()) == 1
-    keep([_issue(body="A new text.")])
-    assert len(store.all_backlog_tasks()) == 1
-    [_, change] = store.backlog_changes()
-    assert change.changed == {"text": "A new text."}
-    assert change.changed_by == AUTHOR
 
 
 def test_loop_backlog_fill_saves_the_open_issues_of_a_look() -> None:
@@ -218,13 +204,11 @@ class _LostDatabase:
         message = "the connection is closed"
         raise psycopg.OperationalError(message)
 
-    load_dependency_graph = save_backlog_task
-
 
 def _look_with(
-    store: object, issues: list[BoardIssue]
+    store: InMemoryStore, issues: list[BoardIssue]
 ) -> tuple[str | None, list[tuple[str, dict[str, object]]]]:
-    """One real look with the whole board step the work command builds; the pick and the events."""
+    """One real look with the work command's whole board step, its save done; the pick and the events."""
     events: list[tuple[str, dict[str, object]]] = []
 
     def on_event(kind: str, payload: dict[str, object]) -> None:
@@ -234,9 +218,12 @@ def _look_with(
         fetch=lambda: issues,
         deliver=lambda _issue: None,
         on_event=on_event,
-        keep_board=work.board_step(store, on_event),  # type: ignore[arg-type]
+        keep_board=work.board_step(lambda: store, on_event),  # type: ignore[arg-type, return-value]
     )
     chosen = loop.run_once()
+    for thread in threading.enumerate():
+        if thread.name == task_mirror.THREAD_NAME:
+            thread.join()
     return (chosen.external_id if chosen else None), events
 
 
@@ -286,18 +273,6 @@ def test_an_inbox_issue_is_left_out_and_a_failed_save_is_one_record() -> None:
     assert picked == still_picked == "7"
     failures = [(kind, payload) for kind, payload in events if kind.endswith("_failed")]
     assert failures == [("backlog.fill_failed", {"error": "disk full"})]
-
-
-def test_a_store_lost_while_the_loop_runs_never_stops_the_whole_board_step() -> None:
-    """The fill and the graph share one store; losing it is traced, and the same issue is picked."""
-    issues = [_ready("7"), _ready("8")]
-    working, _ = _look_with(InMemoryStore(), issues)
-    missing, missing_events = _look_with(None, issues)
-    lost, lost_events = _look_with(_LostDatabase(), issues)
-    assert working is not None
-    assert working == missing == lost
-    assert "backlog.fill_failed" in [kind for kind, _ in missing_events]
-    assert {"backlog.fill_failed", "graph.keep_failed"} <= {kind for kind, _ in lost_events}
 
 
 def test_a_lost_database_is_traced_and_never_changes_the_pick() -> None:
