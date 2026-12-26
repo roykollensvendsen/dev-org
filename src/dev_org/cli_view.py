@@ -22,8 +22,6 @@ pages disagree, the pages are right.
 
 from __future__ import annotations
 
-import os
-import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -38,10 +36,12 @@ from dev_org.text_fit import (
     ascii_marks,
     clock,
     clock_seconds,
+    colour_allowed,
     cut,
     degraded_announcement,
     degraded_log_banner,
     display_width,
+    duration,
     local,
     names_utf8,
     view_width,
@@ -51,7 +51,6 @@ from dev_org.text_fit import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
-    from typing import TextIO
 
 
 #: After ten minutes without a sign of life, an attempt is quiet, not running.
@@ -142,18 +141,6 @@ def state_label(state: str, *, ascii_marks: bool = False, colour: bool = False) 
     return f"{drawn} {entry.word}"
 
 
-def colour_allowed(*, stream: TextIO | None = None, environ: Mapping[str, str] | None = None) -> bool:
-    """Colour only on a terminal, and never when ``NO_COLOR`` is set (CLI-R15)."""
-    env = os.environ if environ is None else environ
-    if "NO_COLOR" in env:
-        return False
-    target = sys.stdout if stream is None else stream
-    try:
-        return bool(target.isatty())
-    except AttributeError:
-        return False
-
-
 def paint(text: str, colour: str, *, enabled: bool) -> str:
     """Text in one of the vocabulary's colours, or unchanged when not allowed."""
     code = COLOURS.get(colour)
@@ -182,18 +169,6 @@ def age(seconds: float) -> str:
     if whole < HOUR:
         return f"{whole // MINUTE}m ago"
     return f"{whole // HOUR}h ago"
-
-
-def duration(seconds: float) -> str:
-    """A duration with its two largest units: ``38s``, ``9m 58s``, ``1h 05m``."""
-    whole = max(int(seconds), 0)
-    hours, rest = divmod(whole, HOUR)
-    minutes, secs = divmod(rest, MINUTE)
-    if hours:
-        return f"{hours}h {minutes:02d}m"
-    if minutes:
-        return f"{minutes}m {secs:02d}s"
-    return f"{secs}s"
 
 
 def limit(seconds: float) -> str:
