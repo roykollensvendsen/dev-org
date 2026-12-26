@@ -18,6 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from dev_org.core.flow.last_look import EARLY_AT_MOST_S, due
 from dev_org.core.stall.idle_relief import relieved
 from dev_org.core.stall.idle_sent_back import note_sent_back, sent_back_named
 
@@ -55,20 +56,6 @@ def _no_top_blocker(_groups: list[dict[str, object]]) -> dict[str, object] | Non
 
 #: How long lanes stand free with ready issues waiting before the spell is named.
 IDLE_LIMIT_S = 15 * 60
-
-#: How far ahead of the limit the watch may act, when the next look would come too late (issue #4725).
-EARLY_AT_MOST_S = 2 * 60
-
-
-def due(idle_s: float, gap_s: float, limit_s: float) -> bool:
-    """True at the last look inside the limit: the next, as far off as the gap just seen, would be late.
-
-    The watch looks once per pick pass, so waiting for the limit itself lands one gap
-    after it. It acts at the look before, but never more than two minutes early (issue #4725).
-    """
-    if idle_s >= limit_s:
-        return True
-    return idle_s >= limit_s - EARLY_AT_MOST_S and idle_s + gap_s > limit_s
 
 
 _PR = re.compile(r"\bPR #(\d+)")
