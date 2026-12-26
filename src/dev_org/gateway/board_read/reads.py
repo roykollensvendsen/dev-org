@@ -12,6 +12,7 @@ import shutil
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
+from dev_org.backlog import archive
 from dev_org.core.board import BoardIssue, dependency_states
 from dev_org.core.board_holds import pr_claims, waits_in_inbox
 from dev_org.core.delivery_error import DeliveryError
@@ -158,7 +159,71 @@ def fetch_open_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
         journal_read_from_copy(age_s=age)
         return issues
     keep_copy(issues)
+    keep_closed(gh(), repo, run=run)
     return issues
+
+
+#: How many of the newest closed issues, and of the newest closed pull requests, one look keeps.
+CLOSED_LIMIT = 100
+#: The fields each closed read asks for, so a kept entry holds the whole issue.
+_ISSUE_FIELDS = "number,title,body,labels,state,stateReason,closedAt"
+_PR_FIELDS = "number,title,body,labels,state,closedAt"
+
+
+def keep_closed(gh_path: str, repo: str, *, run: GhRunner) -> list[int]:
+    """Keep the newest closed issues and pull requests in the backlog records (issue #4681).
+
+    Each number is kept once, the first look that sees it closed. Best effort:
+    a failed read keeps nothing, and the look goes on as before.
+    """
+    entries = [
+        *_closed_read(gh_path, repo, "issue", _ISSUE_FIELDS, run=run),
+        *_closed_read(gh_path, repo, "pr", _PR_FIELDS, run=run),
+    ]
+    return archive.keep(entries)
+
+
+def _closed_read(gh_path: str, repo: str, noun: str, fields: str, *, run: GhRunner) -> list[dict[str, Any]]:
+    """One ``gh <noun> list --state closed`` read, as entries the records keep; none when it fails."""
+    command = [gh_path, noun, "list", "-R", repo, "--state", "closed", "--limit", str(CLOSED_LIMIT)]
+    probe = run([*command, "--json", fields], repo=repo)
+    try:
+        listed = json.loads(probe.stdout) if probe.returncode == 0 else []
+    except ValueError:
+        return []
+    kind = "pull_request" if noun == "pr" else "issue"
+    return [_closed_entry(item, kind) for item in listed if _is_closed(item)]
+
+
+def _is_closed(item: object) -> bool:
+    """Whether one item of the answer is a numbered issue or pull request that GitHub says closed."""
+    if not isinstance(item, dict) or "number" not in item:
+        return False
+    return str(item.get("state") or "").upper() in {"CLOSED", "MERGED"}
+
+
+def _closed_entry(item: dict[str, Any], kind: str) -> dict[str, Any]:
+    """One closed issue or pull request from GitHub's answer, in the records' shape."""
+    labels = [label.get("name") for label in item.get("labels") or [] if isinstance(label, dict)]
+    return {
+        "number": item["number"],
+        "kind": kind,
+        "title": item.get("title") or "",
+        "body": item.get("body") or "",
+        "labels": labels,
+        "state": item.get("state") or "",
+        "state_reason": item.get("stateReason") or "",
+        "closed_at": item.get("closedAt") or "",
+    }
+
+
+def look_up(number: int) -> dict[str, Any]:
+    """A closed issue or pull request from the backlog records, never from GitHub (issue #4681).
+
+    Raises :class:`dev_org.backlog.archive.NotKeptError` for a number never
+    kept, so an unknown number is never read as open.
+    """
+    return archive.find(number)
 
 
 def _fetch_github_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
@@ -246,9 +311,11 @@ def closed_dependency_states(gh_path: str, repo: str, numbers: set[str], *, run:
     """The state of each dependency off the open board: a closed issue or a pull request.
 
     A dependency no read can show is left out, and ``dependency_states``
-    marks it unreadable, which waits (issue #831, issue #1472).
+    marks it unreadable, which waits (issue #831, issue #1472). A number the
+    backlog records keep is answered from them, without GitHub (issue #4681).
     """
-    return read_closed_dependency_states(gh_path, repo, numbers, run=run)
+    kept = archive.board_states(numbers)
+    return kept | read_closed_dependency_states(gh_path, repo, numbers - kept.keys(), run=run)
 
 
 def fetch_local_issues(directory: str) -> list[BoardIssue]:

@@ -71,4 +71,5 @@ def test_the_open_board_read_runs_gh_through_the_runner_it_is_given() -> None:
     assert [(i.external_id, i.labels, i.has_open_pr) for i in issues] == [
         ("4", frozenset({"type:slice"}), True)
     ]
-    assert [call[1] for call in calls] == ["issue", "pr"]
+    # The open issues, the open pull requests, then the closed ones the records keep (issue #4681).
+    assert [call[1] for call in calls] == ["issue", "pr", "issue", "pr"]
