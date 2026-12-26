@@ -23,7 +23,7 @@ area. This note measures what those doors did once they were built.
 ## Where it was read
 
 - Before: commit `ee9fbef35` on main, 23 December 2026, with 61 shortcuts.
-- After: the checkout this note is committed on, 25 December 2026.
+- After: the checkout this note is committed on, 26 December 2026.
 - How: `dev_org.core.quality.measure.measure` over `src/dev_org/` with the
   Python language adapter and this repository's quality profile, the same
   call `dev-org quality --json` makes. Both trees were measured with today's
@@ -150,12 +150,12 @@ passes the import through is **not worth doing**, the lesson of issue #4060.
 | Area | Shortcuts | Commands | Owner and its layer | Before | After the move | Now | Owner imports the adapter | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Engine contract | 1 | `cli_shell` | `core.adapter_contracts`, core-common | 3 | 3 | 3 | no | worth doing |
-| Board and issues | 15 | `commands.approve`, `commands.audit`, `commands.evidence_split`, `commands.iteration`, `commands.ready_check`, `commands.status`, `commands.stop_issue`, `commands.work` | `board_wiring`, service | 112 | 113 | 86 | yes, the gateway | not worth doing |
-| Machines | 7 | `commands.flow`, `commands.node_work`, `commands.work` | `loop_control` and `machines_choice`, service | 59 | 58 | 44 | yes, the machines, the agents and the gateway | not worth doing |
-| Pull requests and CI | 15 | `commands.merge_step_wiring`, `commands.work` | `loop_wiring`, service | 63 | 62 | 37 | yes, the gateway | not worth doing |
+| Board and issues | 15 | `commands.approve`, `commands.audit`, `commands.evidence_split`, `commands.iteration`, `commands.ready_check`, `commands.status`, `commands.stop_issue`, `commands.work` | `board_wiring`, service | 112 | 113 | 94 | yes, the gateway | not worth doing |
+| Machines | 7 | `commands.flow`, `commands.node_work`, `commands.work` | `loop_control` and `machines_choice`, service | 59 | 58 | 50 | yes, the machines, the agents and the gateway | not worth doing |
+| Pull requests and CI | 15 | `commands.merge_step_wiring`, `commands.work` | `loop_wiring`, service | 63 | 62 | 43 | yes, the gateway | not worth doing |
 | Quality measure | 5 | `commands.quality` | `quality_reading`, service | 6 | 6 | 6 | yes, the agents | not worth doing |
-| Engines | 5 | `commands.refill_wiring`, `commands.work` | `engine_facts`, service | 51 | 52 | 37 | yes, the agents | not worth doing |
-| Idle refill | 3 | `commands.refill_wiring` | `core.refill_hotspots`, core-common | 5 | 6 | 4 | no | worth doing |
+| Engines | 5 | `commands.refill_wiring`, `commands.work` | `engine_facts`, service | 51 | 52 | 44 | yes, the agents | not worth doing |
+| Idle refill | 3 | `commands.refill_wiring` | `core.refill_hotspots`, core-common | 5 | 6 | 5 | no | worth doing |
 | Rented rooms | 8 | `commands.sandbox` | `attempts`, service, and `core.machines_door`, core-common | 2 | 3 | 3 | yes, `attempts` imports the machines | not worth doing |
 | Scenario boards | 2 | `commands.scenario`, `commands.scenario_run` | `scenario_wiring`, service | 13 | 13 | 9 | yes, the gateway | not worth doing |
 
