@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.core import board, dependency_graph, graph_door
+from dev_org.core import board, dependency_graph, graph_door, stored_board
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 COMMANDS = ("graph", "graph_detail")
@@ -51,6 +51,7 @@ def test_the_door_hands_on_the_core_objects_unchanged() -> None:
     assert graph_door.circle_text is dependency_graph.circle_text
     assert graph_door.BoardIssue is board.BoardIssue
     assert graph_door.eligible is board.eligible
+    assert graph_door.open_issues is stored_board.open_issues
 
 
 def test_the_door_imports_no_adapter() -> None:
@@ -60,4 +61,5 @@ def test_the_door_imports_no_adapter() -> None:
     assert {module for module in modules if module != "__future__"} == {
         "dev_org.core.board",
         "dev_org.core.dependency_graph",
+        "dev_org.core.stored_board",
     }

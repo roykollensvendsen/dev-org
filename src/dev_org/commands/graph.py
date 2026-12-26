@@ -17,13 +17,14 @@ from __future__ import annotations
 
 import itertools
 import json
+import sqlite3
 from typing import TYPE_CHECKING, Any
 
 from dev_org import cli_shell, cli_view, hub_repo
 from dev_org.commands import graph_detail
 from dev_org.commands import status as _status
-from dev_org.core.graph_door import DependencyGraph, circle_text
-from dev_org.state.store import GraphStore
+from dev_org.core.graph_door import STORED_NOTICE, DependencyGraph, circle_text, open_issues, stored_edges
+from dev_org.state.store import BacklogStore, GraphStore
 
 if TYPE_CHECKING:
     import argparse
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
 
     from dev_org.commands.status.gather import StatusRecords
     from dev_org.core.graph_door import BoardIssue
+    from dev_org.state.models import BacklogTask
 
 #: The graph's five states, each drawn with a mark of the shared vocabulary.
 WAITING = "waiting"
@@ -133,9 +135,15 @@ def _drawn_edges(
     return edges
 
 
-def build(issues: list[BoardIssue], store: StatusRecords | None) -> dict[str, Any]:
-    """The graph's facts: its issues in order, and its circles."""
-    kept = _kept_graph(store)
+def build(
+    issues: list[BoardIssue], store: StatusRecords | None, stored: Mapping[int, list[int]] | None = None
+) -> dict[str, Any]:
+    """The graph's facts: its issues in order, and its circles.
+
+    ``stored`` holds the stored tasks' links when the board could not be
+    read; the facts then say they come from the store.
+    """
+    kept = _kept_graph(store) if stored is None else DependencyGraph.from_edges(stored)
     circles = find_circles(kept, DependencyGraph.from_issues(issues))
     states = issue_states(issues, store)
     _mark_circles(states, circles)
@@ -146,12 +154,15 @@ def build(issues: list[BoardIssue], store: StatusRecords | None) -> dict[str, An
         for node in ordered(edges, sorted(states))
         if node in states
     ]
-    return {"issues": rows, "circles": [{"members": list(c), "text": circle_text(c)} for c in circles]}
+    facts: dict[str, Any] = {} if stored is None else {"source": "store"}
+    facts["issues"] = rows
+    facts["circles"] = [{"members": list(c), "text": circle_text(c)} for c in circles]
+    return facts
 
 
 def lines(facts: Mapping[str, Any], *, colour: bool, ascii_marks: bool) -> list[str]:
     """The text of the graph: one line per issue, then each circle by name."""
-    out: list[str] = []
+    out: list[str] = [STORED_NOTICE] if facts.get("source") == "store" else []
     rows = facts["issues"]
     circles = facts["circles"]
     for row in rows:
@@ -183,16 +194,37 @@ def _detail(
     return int(cli_shell.Exit.OK)
 
 
-def graph(args: argparse.Namespace) -> int:
-    """Print the backlog's dependency graph; 3 when the board cannot be read."""
+def _stored_tasks(store: StatusRecords | None) -> list[BacklogTask]:
+    """The tasks the store keeps, or none when it keeps none or cannot be read."""
+    if not isinstance(store, BacklogStore):
+        return []
     try:
-        issues = _status._board(hub_repo.hub_repository())
+        return store.all_backlog_tasks()
+    except OSError, RuntimeError, ValueError, KeyError, sqlite3.Error:
+        return []
+
+
+def _read_issues(store: StatusRecords | None) -> tuple[list[BoardIssue], dict[int, list[int]] | None]:
+    """The open issues from the board, or from the store with its links when the board is down.
+
+    Exits 3 when neither can be read: an empty store is no copy to show.
+    """
+    try:
+        return _status._board(hub_repo.hub_repository()), None
     except (OSError, RuntimeError, ValueError, KeyError) as error:
-        raise cli_shell.unreachable(
-            "the board cannot be read", why=str(error)[:200], next_step="dev-org doctor"
-        ) from None
+        tasks = _stored_tasks(store)
+        if not tasks:
+            raise cli_shell.unreachable(
+                "the board cannot be read", why=str(error)[:200], next_step="dev-org doctor"
+            ) from None
+        return open_issues(tasks), stored_edges(tasks)
+
+
+def graph(args: argparse.Namespace) -> int:
+    """Print the backlog's dependency graph, from the store when the board is down; 3 when neither is read."""
     store = _status._store()
-    facts = build(issues, store)
+    issues, stored = _read_issues(store)
+    facts = build(issues, store, stored)
     detail = getattr(args, "detail", None)
     if detail is not None:
         return _detail(cli_shell.issue_arg(detail, command="graph --detail"), issues, store, facts)
