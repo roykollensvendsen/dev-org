@@ -18,14 +18,7 @@ import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org import (
-    board_wiring,
-    delivery_wiring,
-    delivery_work_wiring,
-    loop_events,
-    settings,
-    workspace_wiring,
-)
+from dev_org import board_wiring, delivery_work_wiring, loop_events, settings, workspace_wiring
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core.limits import LimitsError
 from dev_org.core.live_sessions import live_engine_session_from_trace
@@ -113,13 +106,15 @@ def start_once(
     seams: types.ModuleType,
     attempts: AttemptParts,
     start_pause: Callable[[], str | None],
+    deliver_run: Callable[..., int],
 ) -> int:
     """``dev-org start --once``: one look at the board, then stop (CLI-R39).
 
-    ``seams`` is the service the default look reads its delivery run, board
-    read and loop off at call time; ``attempts`` reads the stored attempts and
-    runs the seamed look; ``start_pause`` cleans up dead attempts' scratch and
-    says why the loop must pause instead of starting, or None.
+    ``seams`` is the service the default look reads its board read and loop
+    off at call time; ``attempts`` reads the stored attempts and runs the
+    seamed look; ``start_pause`` cleans up dead attempts' scratch and says
+    why the loop must pause instead of starting, or None; ``deliver_run`` is
+    the delivery run the caller hands in (issue #4869).
 
     With the seams of GEN-R44 set — ``DEVORG_BOARD_DIR``, ``DEVORG_ENGINE_SCRIPT``
     and ``DEVORG_GITHUB_DIR`` — the look reads the board folder, plays every
@@ -144,7 +139,7 @@ def start_once(
         return _refuse_start(refusal)
     board_dir = os.environ.get(BOARD_DIR_ENV, "").strip()
     if not board_dir:
-        return _start_once_default(args, seams, start_pause)
+        return _start_once_default(args, seams, start_pause, deliver_run)
     script = os.environ.get(SCRIPT_ENV, "").strip()
     github_dir = os.environ.get(GITHUB_DIR_ENV, "").strip()
     missing = [name for name, value in ((SCRIPT_ENV, script), (GITHUB_DIR_ENV, github_dir)) if not value]
@@ -158,14 +153,17 @@ def start_once(
 
 
 def _start_once_default(
-    args: argparse.Namespace, service: types.ModuleType, start_pause: Callable[[], str | None]
+    args: argparse.Namespace,
+    service: types.ModuleType,
+    start_pause: Callable[[], str | None],
+    deliver_run: Callable[..., int],
 ) -> int:
     """One look with the real board and the real engine: the default (GEN-R44).
 
     The seams exist so a test can stand in for the outside world; with no
     seam set, the look is the same one pass ``work`` runs: fetch the open
     issues from the real board, choose, and deliver with the real engine.
-    The delivery run, the board read and the loop come off the service.
+    The board read and the loop come off the service; the caller hands in the run.
     """
     print("dev-org start: the loop looked once and stopped")  # noqa: T201
 
@@ -186,8 +184,7 @@ def _start_once_default(
         def _capture(result: dict[str, object]) -> None:
             holder.append(result)
 
-        run = delivery_wiring._run_delivery  # noqa: SLF001 - the delivery run
-        code = run(args, external_id=f"GH-{issue.external_id}", _delivered=_capture)
+        code = deliver_run(args, external_id=f"GH-{issue.external_id}", _delivered=_capture)
         return holder[0] if holder else code
 
     # The number of deliveries that run at once is a ``[limits]`` setting
