@@ -54,7 +54,7 @@ def misplaced_wiring(path: str) -> bool:
     """Whether one expected file is a new wiring file under the commands folder."""
     if not path.startswith(COMMANDS_FOLDER):
         return False
-    name = path.rsplit("/", 1)[-1]
+    name = path.removeprefix(COMMANDS_FOLDER)
     return "wiring" in name and name not in EXISTING_COMMAND_WIRING
 
 
