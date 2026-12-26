@@ -267,11 +267,21 @@ def test_an_unknown_command_names_the_nearest(capsys: pytest.CaptureFixture[str]
 
 
 def test_a_not_built_command_exits_five(capsys: pytest.CaptureFixture[str]) -> None:
-    """CLI-R32: the specification names it, this generation lacks it."""
-    assert cli.main(["init"]) == Exit.NOT_BUILT
+    """CLI-R32: a not-built command answers that it is not built, and exits five.
+
+    ``init`` used to be the example; it now maps the repository, so the test
+    drives the shell boundary with a handler that answers not-built, the same
+    path ``main`` takes for a command with no built handler.
+    """
+
+    def handler(_args: object) -> int:
+        name = "health"
+        raise not_built(name)
+
+    assert run(handler, None) == Exit.NOT_BUILT
     captured = capsys.readouterr()
     assert captured.err.splitlines() == [
-        'error: "init" is not built yet',
+        'error: "health" is not built yet',
         "  why:  the specification names it; this generation does not have it",
         "  next: dev-org --help",
     ]

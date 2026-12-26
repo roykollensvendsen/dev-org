@@ -100,8 +100,13 @@ def test_the_report_commands_name_their_json_schema() -> None:
 
 
 def test_a_command_that_is_not_built_is_marked_in_help() -> None:
-    """CLI-R32: the top-level help marks init (not built yet)."""
-    help_text = build_parser().format_help()
+    """CLI-R32: the top-level help marks the not-built commands, one at least.
+
+    The mark sits on the command whose short help fits the column; the wrapped
+    top-level help can split it across lines, so the search collapses the
+    whitespace first (the mark for ``stop`` is the current one).
+    """
+    help_text = _here(build_parser().format_help())
     assert "(not built yet)" in help_text, "help does not mark the not-built commands"
 
 
