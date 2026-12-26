@@ -34,6 +34,7 @@ responsibility at a time out of `__init__.py` into a small file of its own.
   (`AttemptStepsMixin`).
 - `attempt.py`: one attempt itself, from the engine's run to the opened
   pull request, and the partial release it ends with (`AttemptMixin`).
+- `fix_proof.py`: whether a bug fix's new tests fail on the code before the fix.
 - `stopped_note.py`: the `stopped` note after the last failure (BOARD-R23).
 - `on_main.py`: a branch with nothing ahead of main after the rebase asks for
   no pull request: its issue closes, naming the merged one, on proof the work

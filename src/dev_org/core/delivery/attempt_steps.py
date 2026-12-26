@@ -10,10 +10,11 @@ steps, unchanged, so ``DeliveryRunner`` inherits them the way it inherits
 
 from __future__ import annotations
 
+import time
 from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery import endings
+from dev_org.core.delivery import endings, fix_proof
 from dev_org.core.delivery import evidence as evidence_reading
 from dev_org.core.delivery.closing_report import against_closing, engine_closing
 from dev_org.core.delivery.errors import DeliveryError
@@ -27,6 +28,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from datetime import datetime
 
+    from dev_org.core.delivery.checks import CheckRunner
     from dev_org.core.delivery.engine_report import EngineReport
     from dev_org.core.delivery.ports import DeliveryGateway, EngineAdapter
     from dev_org.core.delivery.pricing import ModelPrice
@@ -48,10 +50,15 @@ class AttemptStepsMixin:
         phase: str
         price: ModelPrice | None
         _now: Callable[[], datetime]
+        check_runner: CheckRunner
+        scratch_root: pathlib.Path | None
+        _ends_at: float | None
 
         def _emit(self, record: dict[str, object]) -> None: ...
         def _git(self, *args: str) -> str: ...
         def _active_dir(self) -> pathlib.Path: ...
+        def _pr_title(self, branch: str, *, fallback: str) -> str: ...
+        def _check_environment(self, attempt_id: str, tmpdir: pathlib.Path | None) -> dict[str, str]: ...
 
     def _emit_engine_error(self, error: Exception, *, task: Task, attempt: Attempt, external_id: str) -> None:
         """Journal one ``session.engine_error`` for a failed engine call (LOG-R25), best-effort."""
@@ -136,6 +143,43 @@ class AttemptStepsMixin:
             issue, report=report, verification=verification, junit=junit, head=head
         )
         return against_closing(lines, engine_closing(getattr(self, "engine", None)))
+
+    def _prove_fix(self, *, branch: str, title: str, ids: tuple[str, str, str]) -> str:
+        """The pull request's line on whether a fix's new tests fail without it (issue #4482).
+
+        Empty when the pull request is no fix. The answer is journaled as
+        ``delivery.fix_proof`` and stops nothing.
+        """
+        if not fix_proof.is_fix(self._pr_title(branch, fallback=title)):
+            return ""
+        task_id, attempt_id, external_id = ids
+        started = time.monotonic()
+        ground = fix_proof.Ground(
+            git=self._git,
+            runner=self.check_runner,
+            env=lambda tmpdir: self._check_environment(attempt_id, tmpdir),
+            workspace=self._active_dir(),
+            scratch_root=self.scratch_root,
+            ends_at=self._ends_at,
+        )
+        proof = fix_proof.prove(ground, branch)
+        self._emit(
+            {
+                "event_type": fix_proof.FIX_PROOF_EVENT,
+                "task_id": task_id,
+                "attempt_id": attempt_id,
+                "external_id": external_id,
+                "source": "dev-org",
+                "occurred_at": self._now().isoformat(),
+                "payload": {
+                    "answer": proof.answer,
+                    "reason": proof.reason,
+                    "tests": list(proof.tests),
+                    "elapsed_s": round(time.monotonic() - started),
+                },
+            }
+        )
+        return proof.line
 
     def _only_moves(self, branch: str) -> bool:
         """Whether the branch only moves code, so unchanged tests are its proof (t-GH-1086)."""
