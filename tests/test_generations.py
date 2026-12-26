@@ -16,7 +16,8 @@ import re
 import pytest
 
 from dev_org import checkout_staleness, cli, hub_facts, settings
-from dev_org.commands import doctor
+from dev_org.commands import doctor, lessons
+from dev_org.commands.doctor import checks
 from dev_org.core import hub_checks
 from dev_org.core.board_loop import CheckoutStatus
 from dev_org.state import generations
@@ -232,11 +233,17 @@ def test_a_generation_without_a_record_is_named_so(root, baseline_twin):
 
 def _all_checks_ok(monkeypatch):
     """The fourteen checks of DEL-E2, all in place, so the exit code is the generations' alone."""
+    _doctor_off_github(monkeypatch)
     monkeypatch.setattr(
         doctor,
         "_rows",
         lambda: [doctor.Row(name=name, state="ok", found="ok") for name in doctor.CHECK_NAMES],
     )
+
+
+def _doctor_off_github(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Leave the doctor's real rows to their stubs, and keep the lesson note off GitHub."""
+    monkeypatch.setattr(lessons, "doctor_note", lambda *_a, **_k: None)
 
 
 def test_the_command_prints_the_two_lines(tmp_path, monkeypatch, capsys, candidate_twin):
@@ -282,6 +289,12 @@ def test_doctor_names_a_stale_checkout_in_the_program_row(capsys, monkeypatch, t
         lambda: CheckoutStatus(head="abc1234", needed="def5678", behind=True),
     )
     _settings_in_place(monkeypatch, tmp_path)  # the engine key is in place (t-GH-436)
+    # The rows that probe GitHub stay in place, so the program row is the real
+    # one; the GitHub-reaching ones are stubbed ok (issue #4809).
+    _doctor_off_github(monkeypatch)
+    monkeypatch.setattr(checks, "_check_github", lambda: doctor.Row("github", "ok", "ok"))
+    monkeypatch.setattr(checks, "_check_main", lambda: doctor.Row("main", "ok", "ok"))
+    monkeypatch.setattr(checks, "_check_leftovers", lambda: doctor.Row("leftovers", "ok", "ok"))
     assert cli.main(["doctor"]) == 1
     out = " ".join(capsys.readouterr().out.splitlines())
     assert "behind origin/main" in out
@@ -303,6 +316,7 @@ def test_doctor_reports_a_current_checkout_ok(capsys, monkeypatch, tmp_path):
         "_rows",
         lambda: [doctor.Row(name=name, state="ok", found="ok") for name in doctor.CHECK_NAMES],
     )
+    _doctor_off_github(monkeypatch)
     assert cli.main(["doctor"]) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[0].startswith("all 14 in place")
@@ -330,6 +344,7 @@ def _rows_with_real_model(monkeypatch: pytest.MonkeyPatch) -> None:
             for name in doctor.CHECK_NAMES
         ]
 
+    _doctor_off_github(monkeypatch)
     monkeypatch.setattr(doctor, "_rows", rows)
 
 
@@ -348,7 +363,9 @@ def test_doctor_names_a_missing_engine_key_in_the_model_row(capsys, monkeypatch,
     out = " ".join(capsys.readouterr().out.splitlines())
     assert "MISSING" in out
     assert "ENGY_API_KEY is missing from" in out
-    assert "keys.env" in out
+    # The long keys-file path wraps in the report, so the file name is sought
+    # with the alignment spaces taken out (issue #4809).
+    assert "keys.env" in out.replace(" ", "")
     assert "add ENGY_API_KEY=<sk-engy-...> to it" in out
 
 
