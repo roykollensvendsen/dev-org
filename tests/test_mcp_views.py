@@ -12,7 +12,7 @@ import json
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org import cli, completion
+from dev_org import board_wiring, cli, completion
 from dev_org.mcp import views
 from dev_org.mcp.registry import AccessLevel
 from dev_org.mcp.server import McpServer
@@ -110,8 +110,13 @@ def test_the_tool_returns_exactly_the_command_json(tmp_path: pathlib.Path) -> No
     assert {view.tool for view in views.VIEWS.values()} <= tools
 
 
-def test_the_real_command_and_the_tool_print_one_document(capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_real_command_and_the_tool_print_one_document(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     """Without a stand-in, the tool returns what ``dev-org places --json`` prints."""
+    # The command and the tool read the same stand-in board, never the live
+    # GitHub (issue #4809).
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda *_a, **_k: [])
     cli.main(["places", "--json"])
     printed = json.loads(capsys.readouterr().out)
     service = McpService(store=InMemoryStore(), policy=PolicyEngine(version="test", rules=[]))
