@@ -47,13 +47,14 @@ from dev_org.commands import (
 )
 from dev_org.commands.already_on_main import already_on_main
 from dev_org.commands.groom_apply import holder, standing_applier, whole_keeper
-from dev_org.core.backlog_copy import CopyRecorder, comparing
 from dev_org.core.delivery_door import (
+    CopyRecorder,
     DeliveryError,
     GraphKeeper,
     LimitsError,
     MainWatchGateway,
     MainWatchStep,
+    comparing,
     default_workspace,
     lanes_line,
     loop_handover,
