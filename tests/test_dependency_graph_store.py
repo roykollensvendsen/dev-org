@@ -15,6 +15,7 @@ import _pg
 import psycopg
 import pytest
 
+from dev_org import board_wiring
 from dev_org.core.board import BoardIssue
 from dev_org.core.dependency_graph import CIRCLE_REFUSED, DependencyGraph, GraphKeeper
 from dev_org.state import PostgresStore
@@ -129,3 +130,9 @@ def test_an_issue_not_planned_or_unreadable_keeps_its_arrows(opened: Opened) -> 
     keeper([_issue(2, 1), _issue(3, 4)])
 
     assert reopen().load_dependency_graph() == {1: (), 2: (1,), 3: (4,)}
+
+
+def test_the_loop_reads_only_completed_issues_as_delivered(monkeypatch: pytest.MonkeyPatch) -> None:
+    states = {"1": "completed", "2": "not_planned"}
+    monkeypatch.setattr(board_wiring, "closed_states_reader", lambda: lambda *_: states)
+    assert board_wiring.delivered_reader("o/r")(frozenset({1, 2, 3})) == frozenset({1})
