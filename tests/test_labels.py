@@ -189,3 +189,25 @@ def test_the_stall_watch_no_longer_depends_on_the_merge_risk():
 
     assert "core.ci_hold" in reached
     assert "core.pr_risk" not in reached
+
+
+def _label_names_sources(path: Path) -> set[str]:
+    """The modules a source file takes ``label_names`` from."""
+    tree = ast.parse(path.read_text())
+    return {
+        str(node.module)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and "label_names" in {alias.name for alias in node.names}
+    }
+
+
+def test_every_user_takes_label_names_from_the_labels_module():
+    """No source file takes label_names from anywhere but the labels module (issue #4204)."""
+    users = {
+        str(path.relative_to(ROOT)): _label_names_sources(path)
+        for path in (ROOT / "src" / "dev_org").rglob("*.py")
+        if _label_names_sources(path)
+    }
+
+    assert len(users) >= 3
+    assert all(sources == {"dev_org.core.labels"} for sources in users.values()), users
