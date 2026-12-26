@@ -37,9 +37,12 @@ _REAL_ENGINES_ENV = "DEVORG_REAL_ENGINES"
 _JUNIT_XML = ".devorg/junit.xml"
 
 #: Compare this branch's contracts with main's; skipped where main is not fetched.
+#: The unpacked copy of main is removed on every way out, a failed check too:
+#: left behind, one per run, they filled the file slots of /tmp (issue #4703).
 CONTRACT_GATE = (
     "if git rev-parse -q --verify origin/main >/dev/null; then "
-    'base=$(mktemp -d) && git archive origin/main src | tar -x -C "$base" && '
+    "base=$(mktemp -d) && trap 'rm -rf \"$base\"' EXIT && "
+    'git archive origin/main src | tar -x -C "$base" && '
     'git diff --name-only origin/main...HEAD | uv run python scripts/contract_check.py "$base"; fi'
 )
 

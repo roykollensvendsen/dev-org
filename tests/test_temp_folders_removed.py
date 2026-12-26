@@ -11,7 +11,11 @@ which called ``tempfile.mkdtemp`` and never removed the folder. A file under
 from __future__ import annotations
 
 import ast
+import os
 import pathlib
+import subprocess
+
+from dev_org.commands.check import CONTRACT_GATE
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -73,3 +77,41 @@ def test_the_check_tells_a_kept_folder_from_a_removed_one() -> None:
     assert leaves_folders(bare)
     assert not leaves_folders(removed)
     assert not leaves_folders(held)
+
+
+def _repo_with_main(root: pathlib.Path) -> None:
+    """A small git repository whose ``origin/main`` holds one source file."""
+    (root / "src").mkdir(parents=True)
+    (root / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com"]
+    for command in (["init", "-q"], ["add", "src"], ["commit", "-q", "-m", "a"]):
+        subprocess.run([*git, *command], cwd=root, check=True)
+    subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=root, check=True)
+
+
+def _stand_in_uv(bin_dir: pathlib.Path, code: int) -> None:
+    """A ``uv`` that reads the changed files and exits with ``code``, as the contract check would."""
+    bin_dir.mkdir(exist_ok=True)
+    uv = bin_dir / "uv"
+    uv.write_text(f"#!/bin/sh\ncat >/dev/null\nexit {code}\n", encoding="utf-8")
+    uv.chmod(0o755)
+
+
+def _run_gate(repo: pathlib.Path, temp: pathlib.Path, bin_dir: pathlib.Path) -> int:
+    env = {**os.environ, "TMPDIR": str(temp), "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+    gate = subprocess.run(["sh", "-c", CONTRACT_GATE], cwd=repo, env=env, check=False)
+    return gate.returncode
+
+
+def test_the_contract_gate_leaves_no_folder_behind_when_it_passes_or_fails(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Run the gate twice, once passing and once failing: the temporary folder stays empty."""
+    repo, temp, bin_dir = tmp_path / "repo", tmp_path / "tmp", tmp_path / "bin"
+    temp.mkdir()
+    _repo_with_main(repo)
+    _stand_in_uv(bin_dir, 0)
+    assert _run_gate(repo, temp, bin_dir) == 0
+    _stand_in_uv(bin_dir, 1)
+    assert _run_gate(repo, temp, bin_dir) == 1
+    assert list(temp.iterdir()) == []
