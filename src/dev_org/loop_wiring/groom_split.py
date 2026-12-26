@@ -9,14 +9,18 @@ This seam hands the proposer the core's steps (ADR-DEV-012):
   proposal ``approve`` would refuse is refused here (issue #2097);
 - an issue's comments are read for a split proposal that has parts
   (issue #1325).
+
+It also tells the groomer which issues the flow watch holds for a time (issue #3955).
 """
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.backlog_groom import groom_needs
+from dev_org.core.flow.hold_and_move_on import HOLD_RECORDS, Hold, holds, issue_number
 from dev_org.core.flow.hold_failing_split import HOLD_EVENTS, HOLD_LABEL, HoldFailingSplit
 from dev_org.core.flow.rate import read_flow_records
 from dev_org.core.released_split import with_saved_tag
@@ -117,3 +121,32 @@ def split_hold_watch(
         body_of=body_of,
         labels_of=labels_of,
     )
+
+
+@dataclass
+class TimedHolds:
+    """Whether the flow watch holds an issue from the groomer right now (issue #3955).
+
+    The holds are read from the trace, so they outlive a restarted loop. The
+    trace is long and one groom round asks once per issue, so it is read again
+    only after it has grown.
+    """
+
+    trace: Path
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+    _size: int = -1
+    _holds: dict[str, Hold] = field(default_factory=dict)
+
+    def __call__(self, issue: BoardIssue) -> bool:
+        """True while a hold on the issue still stands for its current body."""
+        hold = self._read().get(issue_number(issue.external_id))
+        return hold is not None and hold.stands(issue.body, self.clock())
+
+    def _read(self) -> dict[str, Hold]:
+        try:
+            size = self.trace.stat().st_size
+        except OSError:  # no trace yet, so nothing is held
+            return {}
+        if size != self._size:
+            self._size, self._holds = size, holds(read_flow_records(self.trace, HOLD_RECORDS))
+        return self._holds
