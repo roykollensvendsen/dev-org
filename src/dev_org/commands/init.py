@@ -1,16 +1,21 @@
-"""The ``init`` command: set a project hub up in one folder.
+"""The ``init`` command: map a repository, or set one project hub up.
 
-The slice t-GH-911 builds one command only: ``dev-org init --hub DIR`` makes
-a hub's own folders and settings in ``DIR``. Plain ``dev-org init`` (with no
-``--hub``) stays not built — the start-up mapping the spec names is the rest
-of the startup contract, out of scope here.
+Two forms share one command. ``dev-org init --hub DIR`` sets a hub's own
+folders and settings in ``DIR`` (the t-GH-911 slice). Plain ``dev-org init``
+maps the repository it runs in (the start-up look of section 4): it names each
+piece a project needs as found or missing, says how to add a missing one, and
+exits 0 only when nothing is missing. The look writes nothing and changes
+nothing, so running it twice gives the same answer and leaves the ``--hub``
+form as it was.
 """
 
 from __future__ import annotations
 
+import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org.cli_shell import not_built
+from dev_org import cli_shell, settings
+from dev_org.core import repository_readiness
 from dev_org.hub_init import hub_init
 
 if TYPE_CHECKING:
@@ -18,22 +23,54 @@ if TYPE_CHECKING:
 
 
 def init(args: argparse.Namespace) -> int:
-    """Set one project hub up in a folder, or say plain init is not built yet.
+    """Map the repository, or set one project hub up in a folder.
 
-    ``dev-org init --hub DIR`` gives the hub its own two dev-org folders and
-    its project settings inside ``DIR`` and prints the two environment
-    settings that point a dev-org at it (DEL-R60). Without ``--hub`` the
-    startup mapping the specification names is still the part of ``init`` the
-    startup contract keeps out of scope, so plain ``dev-org init`` stays not
-    built (CLI-R32).
+    With ``--hub DIR`` the command gives the hub its own two dev-org folders
+    and its project settings inside ``DIR`` and prints the two environment
+    settings that point a dev-org at it (DEL-R60). Without ``--hub`` it looks
+    over the repository it runs in and names each of the pieces a project
+    needs (a licence, a specification, a CI workflow, an issue form and the
+    project's check commands) as found or missing, with one plain sentence on
+    how to add each missing one. The look exits 0 when nothing is missing and
+    1 otherwise, and writes nothing (CLI-R32).
     """
     hub = getattr(args, "hub", None)
-    if not hub:
-        del args  # the rest of init (the startup contract) stays not built
-        raise not_built("init")
-    return hub_init(
-        hub,
-        project=getattr(args, "project", "") or "",
-        engine=getattr(args, "engine", "") or "opencode",
-        model=getattr(args, "model", "") or "",
+    if hub:
+        return hub_init(
+            hub,
+            project=getattr(args, "project", "") or "",
+            engine=getattr(args, "engine", "") or "opencode",
+            model=getattr(args, "model", "") or "",
+        )
+    report = repository_readiness.assess(
+        pathlib.Path.cwd(), check_commands=_check_commands()
     )
+    _print_report(report)
+    return 0 if not repository_readiness.missing(report) else 1
+
+
+def _check_commands() -> tuple[str, ...]:
+    """The project's configured check commands, as the settings name them.
+
+    The look reports check commands as found when the settings hold them: the
+    ``[project]`` table's single ``checks`` or ``check_command``, or the
+    ``[checks."owner/repo"]`` list for the project's repository.
+    """
+    project = settings.project_settings()
+    named = settings.project_check_commands(str(project.get("repository") or ""))
+    single = project.get("checks") or project.get("check_command")
+    if isinstance(single, str) and single.strip():
+        return (single.strip(), *named)
+    return named
+
+
+def _print_report(report: list[repository_readiness.Readiness]) -> None:
+    """One line per mapped piece: found, or missing with its next step."""
+    for item in report:
+        if item.found:
+            cli_shell.result(f"{item.name}: found")
+        else:
+            cli_shell.result(f"{item.name}: missing — {item.next_step}")
+
+
+__all__ = ["init"]
