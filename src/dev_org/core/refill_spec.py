@@ -39,14 +39,19 @@ serves, such as {example}.
 """
 
 
-def requirement_sentences(spec_text: str) -> dict[str, str]:
-    """Each requirement the specification defines, by id, with the first sentence of its text."""
+def requirement_paragraphs(spec_text: str) -> dict[str, str]:
+    """Each requirement the specification defines, by id, with its whole paragraph (issue #4584)."""
     found: dict[str, str] = {}
     for paragraph in _paragraphs(spec_text):
         match = _DEFINITION.match(paragraph)
         if match:
-            found.setdefault(match["bold"] or match["plain"], _first_sentence(match["text"]))
+            found.setdefault(match["bold"] or match["plain"], _plain(match["text"]))
     return found
+
+
+def requirement_sentences(spec_text: str) -> dict[str, str]:
+    """Each requirement the specification defines, by id, with the first sentence of its text."""
+    return {name: _first_sentence(text) for name, text in requirement_paragraphs(spec_text).items()}
 
 
 def requirements_section(spec_text: str, epic_texts: Iterable[str]) -> str:
@@ -72,11 +77,15 @@ def _paragraphs(text: str) -> list[str]:
     return [" ".join(lines).strip() for lines in paragraphs]
 
 
-def _first_sentence(text: str) -> str:
-    """The first sentence without its bold marks and status, or the whole text when none ends."""
-    plain = _STATUS.sub("", text.replace("**", "").strip())
+def _plain(text: str) -> str:
+    """A requirement's text without its bold marks and status."""
+    return _STATUS.sub("", text.replace("**", "").strip())
+
+
+def _first_sentence(plain: str) -> str:
+    """The first sentence of a plain text, or the whole text when none ends."""
     match = _SENTENCE.match(plain)
     return match.group(0) if match else plain
 
 
-__all__ = ["UNCOVERED_MARK", "requirement_sentences", "requirements_section"]
+__all__ = ["UNCOVERED_MARK", "requirement_paragraphs", "requirement_sentences", "requirements_section"]
