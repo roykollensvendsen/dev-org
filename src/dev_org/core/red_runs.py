@@ -90,6 +90,9 @@ def _text(job: Mapping[str, object], field: str) -> str:
 #: The checks' key naming the failed tests that main's latest run fails too (issue #4491).
 MAIN_RED = "red_on_main"
 
+#: The words that open a pull request's note that it waits for main (issue #4492 counts them).
+WAITS_FOR_MAIN = "Waits for main:"
+
 
 def known_red(failing: Iterable[str], on_main: Iterable[str]) -> tuple[str, ...]:
     """The failing tests when main fails every one of them too; empty when any is the change's own.
@@ -115,7 +118,7 @@ def waits_for_main_lines(verification: Mapping[str, object]) -> list[str]:
     if not tests or not isinstance(tests, list):
         return []
     named = ", ".join(f"`{test}`" for test in tests)
-    return [f"- Waits for main: the only failing tests ({named}) fail on main too, not from this change."]
+    return [f"- {WAITS_FOR_MAIN} the only failing tests ({named}) fail on main too, not from this change."]
 
 
 def give_up_comment(red: RedRun) -> str:
