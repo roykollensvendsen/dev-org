@@ -29,7 +29,7 @@ def idle_refill_step(
     loop: BoardLoop,
     open_board: Callable[[], GitHubAdapter],
     read_open: Callable[[], list[BoardIssue]],
-    reads: tuple[Callable[[], str], Callable[[], list[Hotspot]]],
+    reads: tuple[Callable[[], str], Callable[[], str], Callable[[], list[Hotspot]]],
 ) -> RefillStep:
     """The refill step on Claude Code and the GitHub board; opened at the first filing.
 
@@ -59,8 +59,8 @@ def idle_refill_step(
         closes = sorted(closed_by_body(str(item.get("body") or "")), key=int)
         return int(closes[0]) if closes else None
 
-    module_map, hotspots = reads
-    source = RefillSource(ask=ask, module_map=module_map, hotspots=hotspots)
+    module_map, spec_text, hotspots = reads
+    source = RefillSource(ask=ask, module_map=module_map, spec_text=spec_text, hotspots=hotspots)
     return RefillStep(
         source=source,
         file_issue=file_issue,

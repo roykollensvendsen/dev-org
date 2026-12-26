@@ -37,6 +37,7 @@ from dev_org.core.backlog_refill import (
 )
 from dev_org.core.labels import TYPE_EPIC_LABEL
 from dev_org.core.refill_hotspots import EPIC_SOURCE, HOTSPOT_TOP, Hotspot, hotspot_lines, with_cleanups
+from dev_org.core.refill_spec import requirements_brief
 from dev_org.core.slice_parser import CRITERIA_MAX, FILES_MAX, TITLE_MAX
 
 if TYPE_CHECKING:
@@ -180,6 +181,8 @@ class RefillSource:
     exists_on_main: Callable[[str], bool] | None = None  # None reads origin/main
     #: The quality hotspot list, worst first; the caller reads it (issue #2343).
     hotspots: Callable[[], Sequence[Hotspot]] = tuple
+    #: The project's own specification, read by the caller; empty when it has none (epic #4310).
+    spec_text: Callable[[], str] = lambda: ""
 
     def __call__(self, epics: Sequence[BoardIssue]) -> Drafted:
         """Draft slices for the epics, dropping one whose new target main already has.
@@ -194,6 +197,7 @@ class RefillSource:
         brief = REFILL_BRIEF.format(
             module_map=module_map, epics=listed, hotspots=hotspot_lines(top), **TRIAGE_LIMITS
         )
+        brief = self._with_requirements(brief, epics)
         kept, done = self._sort(self.ask(brief))
         if done and not kept:
             remaining = remaining_modules(module_map, self.exists_on_main or on_main)
@@ -218,6 +222,18 @@ class RefillSource:
         except RuntimeError, OSError, ValueError, KeyError, TypeError:
             return None
         return drafts[0][0] if drafts else None
+
+    def _with_requirements(self, brief: str, epics: Sequence[BoardIssue]) -> str:
+        """The brief with the project's own requirements ahead of it, when it has a specification.
+
+        The requirements section names each requirement id with its sentence and
+        marks the ones no open epic names as uncovered (epic #4310). A project
+        with no specification gets today's brief unchanged, with no empty section.
+        """
+        section = requirements_brief(self.spec_text(), [e.body for e in epics])
+        if not section:
+            return brief
+        return f"{section}\n\n{brief}"
 
     def _sort(self, answer: str) -> tuple[list[Candidate], list[Candidate]]:
         kept: list[Candidate] = []

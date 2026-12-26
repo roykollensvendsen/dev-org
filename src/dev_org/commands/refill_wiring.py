@@ -24,6 +24,9 @@ if TYPE_CHECKING:
 
 MODULE_MAP = Path("docs/design/module-map.md")
 
+#: The project's own specification, whose requirements the refill drafts against (epic #4310).
+SPEC = Path("spec/README.md")
+
 
 def refilling(
     select: Callable[..., BoardIssue | None],
@@ -75,6 +78,11 @@ def in_background(
 def module_map_text() -> str:
     """The design note's module list, which the refill step is handed; empty when it is missing."""
     return MODULE_MAP.read_text(encoding="utf-8") if MODULE_MAP.exists() else ""
+
+
+def spec_text() -> str:
+    """The project's own specification, which the refill drafts against; empty when none (epic #4310)."""
+    return SPEC.read_text(encoding="utf-8") if SPEC.exists() else ""
 
 
 def hotspots_of(doc: dict[str, Any] | None) -> list[Hotspot]:
