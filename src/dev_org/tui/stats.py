@@ -21,7 +21,7 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import OptionList, Static
 from textual_plotext import PlotextPlot
 
-from dev_org.tui import stats_box
+from dev_org.tui import stats_box, stats_models_chart
 from dev_org.tui.stats_charts import DRAWERS
 
 if TYPE_CHECKING:
@@ -47,7 +47,10 @@ CHARTS = (
     "Merged per start",
     "Main red",
     "Failures diagnosed",
+    "PRs by model",
 )
+#: The place of the PRs by model chart in :data:`CHARTS`; it draws a table beside it.
+MODELS_CHART = len(CHARTS) - 1
 
 
 #: How long the tab waits for the stats command before it gives up.
@@ -274,4 +277,6 @@ class StatsTab(Vertical, can_focus=True):
             return empty_note(doc)
         drawer(plot, doc, curve=self.curve)
         _set_time_axis(plot, doc)
+        if self.chart == MODELS_CHART:
+            return stats_models_chart.table(doc)
         return stats_box.panel(doc)

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.tui import stats_checks_chart
+from dev_org.tui import stats_checks_chart, stats_models_chart
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -261,4 +261,5 @@ DRAWERS: dict[int, Callable[..., None]] = {
     7: draw_yield,
     8: draw_red,
     9: draw_diagnosed,
+    10: stats_models_chart.draw_models,
 }
