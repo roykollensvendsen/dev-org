@@ -21,7 +21,7 @@ import threading
 from dataclasses import asdict, replace
 from typing import TYPE_CHECKING
 
-from dev_org.core import issue_line, ready_on_ci
+from dev_org.core import issue_line, mend_ready, ready_on_ci
 from dev_org.core.board_holds import closed_by_body
 from dev_org.core.lifecycle import OUTCOME_FAILED
 from dev_org.core.verdicts import SKIPPED_HERE
@@ -80,6 +80,7 @@ class WaitingDrafts:
         for item in raw if isinstance(raw, list) else []:
             try:
                 item["local_failures"] = tuple(item.get("local_failures") or ())
+                item["mends"] = tuple(item.get("mends") or ())
                 draft = ready_on_ci.WaitingDraft(**item)
             except TypeError, AttributeError:
                 continue
@@ -289,6 +290,8 @@ def draft_reason(
     if pr:
         WAITING.drop(str(pr))  # this attempt decides afresh whether the draft waits
         WAITING.release_handback(str(pr))  # and answered any red run handed back
+    if pr and _mend_waits(outcome, where, failing_tests, changed):
+        return ready_on_ci.WAITING_ON_CI
     if not outcome.checks_failed and not _skipped_here_only(outcome):
         return outcome.kind
     named = _named_tests(outcome, criteria)
@@ -296,6 +299,37 @@ def draft_reason(
     if waits or _kept_for_retry(outcome, pr, changed):
         _remember(where, named, failing_tests)
     return ready_on_ci.WAITING_ON_CI if waits else CHECKS_FAILED
+
+
+#: What proves a red-main criterion that names no test, such as "the checks on main are green".
+_EVERY_CHECK = "every CI check"
+
+
+def _mend_waits(
+    outcome: AttemptOutcome, where: tuple[object, str, str], failing_tests: list[str], changed: list[str]
+) -> bool:
+    """Whether a red-main mend's draft waits on CI, and is remembered so (issue #4656).
+
+    The issue the main watch files names its tests in criteria, not in a
+    report, so its draft never qualified and sat green for half an hour on
+    26.12. CI running the test that turned main red is the evidence.
+    """
+    mends = mend_ready.mended_tests([item.text for item in outcome.evidence])
+    if not mends or any(path.startswith(ready_on_ci.WORKFLOW_PREFIX) for path in changed):
+        return False
+    pr, head, external_id = where
+    criteria = {str(item.n): mend_ready.mended_test(item.text) or _EVERY_CHECK for item in outcome.evidence}
+    WAITING.add(
+        ready_on_ci.WaitingDraft(
+            pr=str(pr),
+            head=head,
+            criteria=criteria,
+            closing_line=issue_line.last_lines(external_id.rsplit("-", 1)[-1]),
+            local_failures=tuple(failing_tests),
+            mends=mends,
+        )
+    )
+    return True
 
 
 def _named_tests(outcome: AttemptOutcome, criteria: Mapping[str, str]) -> dict[str, str | None]:
@@ -368,9 +402,28 @@ def look_round(
 
     outcomes = ready_on_ci.look_all(gateway, drafts, _emit)
     for pr, outcome in outcomes.items():
-        if outcome != ready_on_ci.WAITING:
-            register.drop(pr)
+        _settle(pr, outcome, by_pr[pr], register, emit)
     return outcomes
+
+
+#: How long each red-main mend's draft has sat green; one watch for the loop's process (issue #4656).
+STUCK = mend_ready.StuckMends()
+
+
+def _settle(
+    pr: str,
+    outcome: str,
+    draft: ready_on_ci.WaitingDraft,
+    register: WaitingDrafts,
+    emit: Callable[[str, dict[str, object]], None],
+) -> None:
+    """Forget a judged draft; a mend still a draft on a green CI waits on and may be named stuck."""
+    if outcome == ready_on_ci.GREEN_DRAFT:
+        STUCK.green(pr, draft.mends, emit)
+        return
+    STUCK.forget(pr)
+    if outcome != ready_on_ci.WAITING:
+        register.drop(pr)
 
 
 def skipping_waiting(
