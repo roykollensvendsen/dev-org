@@ -7,6 +7,8 @@ and journals ``main.red`` while main is red. While main is red the loop's
 board is narrowed to the watch's own issue, so no other delivery starts on a
 broken base; the hold lifts on the first look that finds a passing run after
 the red one, never on a read that shows no verdict at all (issue #3344).
+Given the lanes' room, a main red from a known test holds nothing until one of
+its bounds is reached, and ``main.red`` names that bound (issue #4492).
 """
 
 from __future__ import annotations
@@ -17,11 +19,13 @@ from typing import TYPE_CHECKING, Protocol
 from dev_org.core import main_watch
 from dev_org.core.board import BoardIssue, slice_reasons
 from dev_org.core.main_failures import FailureReader
+from dev_org.core.red_main_bound import UNKNOWN
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from dev_org.core.main_mend import MainMend
+    from dev_org.core.red_main_bound import LaneRoom
 
 
 class MainWatchGateway(Protocol):
@@ -90,10 +94,19 @@ class MainWatchStep:
         on_event: Callable[[str, dict[str, object]], None],
         now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.UTC),
         mend: MainMend | None = None,
+        *,
+        room: LaneRoom | None = None,
     ) -> None:
-        """Hold the gateway, the event sink, the clock and the fix-forward mend (issue #4176)."""
+        """Hold the gateway, the event sink, the clock, the mend (issue #4176) and the lanes' room.
+
+        Without ``room`` a red main holds all new work; with it the lanes keep
+        working within its bounds while main is red from a known test (issue #4492).
+        """
         self.gateway = gateway
         self.mend = mend
+        self.room = room
+        #: The bound holding new work this look; None while the lanes keep working.
+        self.bound: str | None = UNKNOWN
         self.on_event = on_event
         self.now = now
         self._failures = FailureReader(gateway.main_run_logs)
@@ -138,8 +151,7 @@ class MainWatchStep:
             "sha": red[-1].sha,
             "failing_tests": failing,
             "suspect": None if culprit is None else culprit.number,
-            "held": True,
-            "idle": "main is red: no new delivery starts but the watch's own issue",
+            **self._held(red),
         }
         if isinstance(action, main_watch.FileIssue):
             self.watch_issue = self.gateway.file_main_issue(
@@ -154,6 +166,17 @@ class MainWatchStep:
         if self.mend is not None:
             self.mend.look(red, self.on_event, since)
         return True
+
+    def _held(self, red: Sequence[main_watch.MainRun]) -> dict[str, object]:
+        """Whether this red look holds new work, and the bound that holds it (issue #4492)."""
+        self.bound = UNKNOWN if self.room is None else self.room.bound(red, self.now())
+        if self.bound is None:
+            return {"held": False, "bound": None, "idle": "main is red from a known test: lanes keep working"}
+        return {
+            "held": True,
+            "bound": self.bound,
+            "idle": "main is red: no new delivery starts but the watch's own issue",
+        }
 
     def _green(self, last_green: main_watch.MainRun | None, *, was_red: bool) -> bool:
         """Close what a green main makes needless, free the mend, and say main is not red."""
@@ -179,10 +202,12 @@ class MainWatchStep:
         proves nothing about main, so it neither lifts the hold nor closes the issue.
         """
         self.red = True
+        self.bound = UNKNOWN
         self.on_event(
             "main.red",
             {
                 "held": True,
+                "bound": UNKNOWN,
                 "issue": self.watch_issue,
                 "idle": "main is red: no run on main has passed since the red one",
             },
@@ -246,7 +271,7 @@ class MainWatchStep:
             ) as error:  # a failed read never stops the loop
                 self.on_event("main.watch_failed", {"error": str(error)})
                 return issues
-            if not red:
+            if not red or self.bound is None:
                 return issues
             held = [i for i in issues if self._let_through(getattr(i, "external_id", None))]
             self._unpicked(held)
