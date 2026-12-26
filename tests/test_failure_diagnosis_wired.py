@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import subprocess
 import threading
@@ -179,3 +180,20 @@ def test_thirty_diagnoses_a_day_without_a_setting(tmp_path: Path) -> None:
     bad = tmp_path / "bad.toml"
     bad.write_text("[flow]\ndiagnoses_per_day = 'many'\n", encoding="utf-8")
     assert diagnosis_wiring.daily_limit(bad) == 30
+
+
+def test_the_work_loop_itself_diagnoses_as_many_failures_a_day_as_the_settings_say(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings_file = tmp_path / "settings.toml"
+    settings_file.write_text("[flow]\ndiagnoses_per_day = 45\n", encoding="utf-8")
+    monkeypatch.setattr("dev_org.settings.PROJECT_SETTINGS_FILE", settings_file)
+    built: list[int] = []
+
+    def spy(diagnosis: object, *_args: object, **_kwargs: object) -> diagnosis_wiring.Sink:
+        built.append(getattr(diagnosis, "daily_limit", 0))
+        return lambda _name, _payload: None
+
+    monkeypatch.setattr(diagnosis_wiring, "diagnosing_sink", spy)
+    vars(work)["_loop_events"](argparse.Namespace(repo="owner/repo"))
+    assert built == [45]
