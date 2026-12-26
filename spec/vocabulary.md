@@ -61,6 +61,7 @@ change.
 | <a id="checked"></a>checked | A fact dev-org verified at its source: a commit on the branch, a check result, a merge. |
 | <a id="claimed"></a>claimed | A fact only the engine reported. A line marks it with `(claimed)`. |
 | <a id="needs-you"></a>needs you | Something that waits for the operator: a question, an approval, a split, or a stop. Each item says what is asked and how to answer. |
+| <a id="set-aside"></a>set aside | Said of an issue that dev-org gave up on, after one last attempt with the strongest engine failed too. It keeps the label `stopped` and stands in a daily report. It does not wait for the operator, and the other work goes on (DEL-R14). |
 | <a id="alarm"></a>alarm | A word in capitals in front of a count, such as `LOOP PAUSED:`. Something holds back that the operator did not choose. |
 | <a id="iteration"></a>iteration | One round: a specification version, the slices that follow from it, their deliveries, and a report. |
 | <a id="generation"></a>generation | A dev-org built from one version of the specification by the generation before it. Today's hand-directed build is generation 1. |
@@ -118,7 +119,7 @@ the locale is not UTF-8.
 
 | State | Mark | ASCII | Colour | Meaning for the operator |
 |---|---|---|---|---|
-| waiting | `…` | `.` | grey | Not startable yet. The line says what it waits for: an issue to merge, the operator's mark, a list of files, or the loop. |
+| waiting | `…` | `.` | grey | Not startable yet. The line says what it waits for: an issue to merge, the operator's mark, a list of files, or the loop. An issue that dev-org gave up on also waits, and reads `one more try follows` or `set aside`. |
 | ready | `○` | `o` | grey | Can be picked at the next look. The line says whether it is next, or what holds it. |
 | running | `●` | `*` | blue | An attempt is in flight: from `started` until its pull request opens or the attempt ends. dev-org's own rebase, local checks and push count as running. |
 | quiet | `‖` | `=` | amber | It should be running, but has shown no sign of life for 10 minutes. Nothing is stopped. |
@@ -135,7 +136,8 @@ without a merge. After an attempt ends, the issue shows:
 - `done` when the pull request was merged.
 - `partial` when the engine time ran out.
 - `failed` until the next attempt starts, while attempts are left. When 3 of
-  3 have failed, it shows `needs you`, of the kind `stopped`.
+  3 have failed, it shows `waiting` until the one attempt with the strongest
+  engine starts, and `waiting` again if that fails and it is set aside.
 - `waiting` when the attempt was stopped, as when the loop paused. After a
   question it shows `needs you`.
 - `needs you`, of the kind `stopped`, when the operator ended the attempt
@@ -196,7 +198,7 @@ alarm.
 | question | #15 asks which payment provider to use | `dev-org answer 15 "<your answer>"` |
 | approval | a pull request dev-org may not merge itself, as #22 in the variant `protected` | `dev-org approve <issue>` |
 | split | #16 is partial and must be split | `dev-org approve 16`, after reading the proposed split with `dev-org show 16` |
-| stopped | attempts used up, as #13 in the variant `three-fails`; a delivery the operator stopped with `dev-org stop <issue>`, `stopped by you at <time>`; or the loop paused, as in `no-credit` | fix the cause, then `dev-org deliver <issue>` or `dev-org start` |
+| stopped | a delivery the operator stopped with `dev-org stop <issue>`, `stopped by you at <time>`; or the loop paused, as in `no-credit` | fix the cause, then `dev-org deliver <issue>` or `dev-org start` |
 
 - Each item says what is asked, in full, and ends with the exact way to
   answer. `<your answer>` and `<your words>` stand for the operator's
@@ -204,7 +206,8 @@ alarm.
   placeholder is never run as it stands: text that is a single `<...>` token
   is refused (CLI-R1).
 - The kind `stopped` is a need. The loop state `stopped`, which the operator
-  chose, is not.
+  chose, is not. Neither is the label `stopped`: it marks work that dev-org
+  gave up on, as #13 in the variant `three-fails`, and asks nothing.
 - The count covers every item of the four kinds, partial issues included.
   The paused loop counts as one item. A loop the operator stopped does not
   count.
@@ -286,7 +289,7 @@ These are its marks.
 |---|---|---|
 | tmux | The session `devorg`. The user option `@devorg` on the session and on every window it creates. `@waiting`, set to `box`, on a window that waits on the operator. | [tmux](surfaces/tmux.md) |
 | Branches | `devorg/<issue>-<slug>` | [commits and pull requests](surfaces/commits-and-pull-requests.md) |
-| Labels it sets | `needs:human`, `needs:split`, `partial`. The operator sets `type:delivery`, `type:epic`, `prio:1` to `prio:3`, `ready` and `area:<name>`. | [the board](surfaces/board-and-issues.md) |
+| Labels it sets | `needs:human`, `stopped`, `needs:split`, `partial`. The operator sets `type:delivery`, `type:epic`, `prio:1` to `prio:3`, `ready` and `area:<name>`. | [the board](surfaces/board-and-issues.md) |
 | Comments | A hidden last line, `<!-- devorg:<kind> -->`. An epic's progress block stands between `<!-- devorg:progress -->` and `<!-- /devorg:progress -->`. | the board, commits and pull requests |
 | Commits | The trailers `Issue:`, `Attempt:`, `Engine:` and `Model:` | commits and pull requests |
 | GitHub identity | Its own bot account; in the story `dev-org-app[bot]` | [delivery](delivery.md) |

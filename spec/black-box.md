@@ -252,9 +252,11 @@ operator's live log (#617).
 
 Between the operator's decisions dev-org works alone, and says what it did.
 Four kinds of thing wait on the operator: a question, an approval, a split,
-and a stop. A stop is one dev-org cannot fix by itself, or one the operator
-made with `dev-org stop 13`. They are what "need you" counts, and each has one
-way to answer. The rest of the operator's part is in the table.
+and a stop. A stop is a loop paused for want of money or access, or one the
+operator made with `dev-org stop 13`. They are what "need you" counts, and
+each has one way to answer. Work that dev-org gave up on is not among them:
+it gets one more attempt with the strongest engine, and is then set aside for
+a daily report (DEL-R14). The rest of the operator's part is in the table.
 
 | The operator's part | How | Shown in |
 |---|---|---|
@@ -263,7 +265,8 @@ way to answer. The rest of the operator's part is in the table.
 | Stop one delivery now, and leave the others running | `dev-org stop 13` at a terminal, never by voice. The work so far stays on its branch, and `dev-org deliver 13` starts it again | CLI-E24, DEL-R45 |
 | Approve a change in a protected class | read the pull request, then `dev-org approve 12` | GIT-E15, DEL-E6 |
 | Approve a split | `dev-org show 16`, then `dev-org approve 16` | CLI-E5, BOARD-E8 |
-| Fix what stopped dev-org | add credit, then `dev-org start`; after 3 failed attempts, fix the cause, then `dev-org deliver 13` | CLI-E20, DEL-E12, BOARD-E14 |
+| Fix what stopped dev-org | add credit, then `dev-org start` | CLI-E20 |
+| Look at what was set aside, when it suits | the daily report; to bring an issue back, fix the cause, then `dev-org deliver 13` | DEL-E12, BOARD-E14 |
 | Approve a new version of the specification | `dev-org approve` on the issue that asks. Every open decision the owner has not changed is then taken by default; one marked `hold` keeps the slices that depend on it waiting | GEN-R3, GEN-E3 |
 | Decide the switch to a new generation | the four lines at the end of its record | GEN-E5, GEN-E14 |
 | Keep the outside in order | money at the provider, the protection of the main branch, dev-org's GitHub identity | DEL-E2 |
