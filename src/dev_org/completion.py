@@ -184,6 +184,12 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     "backup": (),
     "backlog": (
         Option(("--json",), "print the entry as one document, as the backup stores it", action="store_true"),
+        Option(("--title",), "edit: the task's new title"),
+        Option(("--body-file",), "edit: a file holding the task's new text", dest="body_file"),
+        Option(("--priority",), "edit: the task's new priority, P0, P1 or P2"),
+        Option(("--add-label",), "edit: a label to add; may be given more than once", action="append"),
+        Option(("--remove-label",), "edit: a label to remove; may be given more than once", action="append"),
+        Option(("--by",), "edit: who makes the change (default: this user)"),
     ),
     "check": (),
     "commands": (Option(("--json",), "print one dev-org.commands.v1 document", action="store_true"),),
