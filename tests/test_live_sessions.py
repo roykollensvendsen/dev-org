@@ -105,7 +105,7 @@ def _propagation_cost(edges: Iterable[tuple[str, str]], modules: set[str]) -> fl
 
 
 def test_importing_the_delivery_package_again_would_raise_the_propagation_cost() -> None:
-    """The old import costs about 0.1 points: the system fell from 8.55 to 8.42 percent without it."""
+    """Putting the old import back would cost the system about 0.1 points (issue #4486)."""
     package = ROOT / "src" / "dev_org"
     adapter = quality_python.PythonAdapter()
     read: dict[str, list[FileFacts]] = {}
