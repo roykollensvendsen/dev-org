@@ -28,6 +28,7 @@ from dev_org.commands import (
     diagnosis_wiring,
     dry_run,
     durable_store,
+    engine_label,
     engine_lanes_wiring,
     evidence_split,
     flow_lessons,
@@ -407,7 +408,7 @@ def _wire_lanes(args: argparse.Namespace, limits: Limits, at_once: int, on_event
     trace = service.CONFIG_DIR / "follow.jsonl"
     # The settings' lane count per engine and OpenCode's daily dollar cap set the local lanes (issue #2545).
     # A place's lanes come on top, each on a machine its delivery rents (issue #3084).
-    wired = engine_lanes_wiring.from_settings(on_event, trace, at_once=at_once)
+    wired = engine_lanes_wiring.from_settings(on_event, trace, at_once=at_once, args=args)
 
     def deliver_once(issue: service.BoardIssue) -> object:
         # A lane of a named engine runs on it (issue #2545).
@@ -534,7 +535,11 @@ def _build_loop(
         deliver=lanes.deliver,
         # An issue whose draft waits on CI is not picked again (issue #1322).
         # An issue whose last failure waits for its diagnosis is not picked either (issue #2029).
-        select_fn=loop_retry_gate(args.repo).selecting(ready_on_ci_round.skipping_waiting(pick)),
+        # An issue whose engine label cannot be followed is named and left out (issue #4473).
+        select_fn=engine_label.selecting(
+            engine_label.hold_rule(args),
+            loop_retry_gate(args.repo).selecting(ready_on_ci_round.skipping_waiting(pick)),
+        ),
         on_event=loop_stall_facts.unexplained_idle_sink(on_event, lambda: flow_lessons._adapter(args.repo)),
         stop_requested=loop_handover.guarded_stop(hub.wrap(loop_control._loop_stop_marker())),
         reconcile=loop_merge_pass.reconcile_hook(args.repo, durable_store.open_store(read_only=True)),
