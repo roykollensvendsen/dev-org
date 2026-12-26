@@ -53,10 +53,11 @@ def test_criterion_1_the_client_lists_reads_and_updates_against_a_fake_server(re
 
 
 def test_criterion_2_the_address_and_key_come_from_the_settings_and_never_leak(
-    redmine, tmp_path, monkeypatch
+    redmine, tmp_path, monkeypatch, caplog
 ):
     """Criterion 2: settings hold address and key; a missing one is named; the key never shows."""
     fake, url = redmine
+    caplog.set_level(logging.DEBUG)
     (tmp_path / "config.toml").write_text(f'[redmine]\nurl = "{url}"\n')
     (tmp_path / "keys.env").write_text(f"REDMINE_API_KEY={PLANTED_KEY}\n")
     monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", tmp_path / "config.toml")
@@ -71,7 +72,7 @@ def test_criterion_2_the_address_and_key_come_from_the_settings_and_never_leak(
     fake.fail_with = 500
     with pytest.raises(RedmineError) as caught:
         client.get_issue("404")
-    texts += [str(caught.value), repr(caught.value)]
+    texts += [str(caught.value), repr(caught.value), caplog.text]
     assert not [text for text in texts if PLANTED_KEY in text]
 
 
