@@ -10,6 +10,7 @@ callables.
 
 from __future__ import annotations
 
+import logging
 import pathlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -31,6 +32,9 @@ if TYPE_CHECKING:
     #: Git run in the delivery's active tree: ``git(*args)`` returns stdout.
     Git = Callable[..., str]
     Emit = Callable[[dict[str, object]], None]
+
+
+_LOG = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -274,10 +278,19 @@ def remove_worktree(checkout: Checkout, setup: WorktreeSetup, branch: str, *, gi
     """Move the delivery's worktree aside under ``keep/`` and prune git's entry.
 
     ``git`` runs in the active tree, which ``setup.activate`` points at the
-    worktree first. Returns ``False`` when there was no worktree to remove.
-    Uncommitted work is never discarded: such a worktree is refused (t-GH-873).
+    worktree first. Returns ``False`` when there was no worktree to remove or
+    when the folder is not one of dev-org's own delivery worktrees (DEL-R38);
+    such a folder is left where it is with a warning that names it. Uncommitted
+    work is never discarded: a dirty worktree is refused (t-GH-873).
     """
     worktree = setup.root / branch
+    if not forms.is_delivery_worktree(worktree):
+        _LOG.warning(
+            "refusing to move worktree folder %s: it lies outside dev-org's "
+            "work folder, legacy worktrees folder and DEVORG_WORKTREES_ROOT (DEL-R38)",
+            worktree,
+        )
+        return False
     listed = checkout.git("worktree", "list", "--porcelain")
     if f"worktree {worktree}" not in listed:
         return False  # already gone; nothing to do

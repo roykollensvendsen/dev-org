@@ -14,6 +14,7 @@ import pytest
 
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.workspace import worktrees
+from dev_org.state import forms
 
 GIT = shutil.which("git") or "git"
 
@@ -61,8 +62,8 @@ class _Runner:
         return worktrees.WorktreeSetup(root, self.guarded.append, activate, lambda: root.parent / "claims")
 
 
-def test_a_worktree_is_created_reused_and_removed(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
-    runner, root, branch = _Runner(repo), tmp_path / "worktrees", "feat/gh-1-thing"
+def test_a_worktree_is_created_reused_and_removed(repo: pathlib.Path) -> None:
+    runner, root, branch = _Runner(repo), forms.work_dir(), "feat/gh-1-thing"
 
     worktrees.ensure_worktree(runner.checkout(), runner.setup(root), branch)
     tree = root / branch
@@ -86,10 +87,8 @@ def test_a_worktree_is_created_reused_and_removed(repo: pathlib.Path, tmp_path: 
     assert not worktrees.remove_worktree(runner.checkout(), runner.setup(root), branch, git=runner.git)
 
 
-def test_a_worktree_with_uncommitted_work_is_never_removed(
-    repo: pathlib.Path, tmp_path: pathlib.Path
-) -> None:
-    runner, root, branch = _Runner(repo), tmp_path / "worktrees", "feat/gh-2-dirty"
+def test_a_worktree_with_uncommitted_work_is_never_removed(repo: pathlib.Path) -> None:
+    runner, root, branch = _Runner(repo), forms.work_dir(), "feat/gh-2-dirty"
     worktrees.ensure_worktree(runner.checkout(), runner.setup(root), branch)
     (root / branch / "loose.txt").write_text("unfinished\n")
 

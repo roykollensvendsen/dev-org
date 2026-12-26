@@ -53,6 +53,7 @@ from dev_org.core.live_sessions import live_engine_session_from_trace
 from dev_org.core.workspace import rebase
 from dev_org.loop_events import loop_event_sink as _loop_event_sink
 from dev_org.service import read_trace_records
+from dev_org.state import forms
 from dev_org.state.models import Task
 
 
@@ -1481,7 +1482,7 @@ def test_two_deliveries_run_side_by_side_in_their_own_worktrees(
     _git(workspace, "commit", "-m", "init")
     _git(workspace, "push", "-u", "origin", "main")
 
-    worktrees_root = tmp_path / "worktrees"
+    worktrees_root = forms.work_dir()
     git = FakeGit()
 
     # Two deliveries, each with its own git double, running in parallel
@@ -1659,7 +1660,7 @@ def test_a_worktree_never_blocks_another_delivery_when_its_branch_is_aborted(
     _git(workspace, "commit", "-m", "init")
     _git(workspace, "push", "-u", "origin", "main")
 
-    worktrees_root = tmp_path / "worktrees"
+    worktrees_root = forms.work_dir()
     git = FakeGit()
 
     # First delivery: create its branch and leave aborted uncommitted work.
@@ -1717,7 +1718,7 @@ def test_an_aborted_delivery_cleans_up_its_own_worktree(tmp_path: pathlib.Path) 
     _git(workspace, "commit", "-m", "init")
     _git(workspace, "push", "-u", "origin", "main")
 
-    worktrees_root = tmp_path / "worktrees"
+    worktrees_root = forms.work_dir()
 
     class DiesEngine:  # a real engine that writes then dies, an abort's signature
         def deliver_issue(
@@ -2643,7 +2644,7 @@ def _worktree_repo(tmp_path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
     _git(workspace, "commit", "-m", "init")
     _git(workspace, "push", "-u", "origin", "main")
 
-    return workspace, tmp_path / "worktrees"
+    return workspace, forms.work_dir()
 
 
 class DiesMidWorkEngine:  # writes real uncommitted work, then dies: an abort's signature
