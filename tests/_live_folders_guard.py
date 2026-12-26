@@ -140,17 +140,55 @@ def changes(before: dict[str, Stamp], after: dict[str, Stamp]) -> list[str]:
     return sorted(lines, key=lambda line: line.split(" ", 1)[1])
 
 
+#: The variable every child of a test carries: the id of the test that started it.
+CHILD_TEST_ENV = "DEVORG_CHILD_GUARD_TEST"
+
+
+def _child_test(environ: Path) -> str | None:
+    """The test id one process carries in its starting environment, or None."""
+    try:
+        data = environ.read_bytes()
+    except OSError:
+        return None
+    prefix = CHILD_TEST_ENV.encode() + b"="
+    for item in data.split(b"\0"):
+        if item.startswith(prefix):
+            return item[len(prefix) :].decode(errors="replace") or None
+    return None
+
+
+def live_child_tests(proc: Path | None = None) -> tuple[str, ...]:
+    """Every test id a live process other than this one carries, sorted (issue #4914).
+
+    ``/proc/<pid>/environ`` holds the environment a process started with, so a
+    worker that sets the variable on itself is not listed, while every child it
+    started since is. Without ``/proc`` nothing is found.
+    """
+    own = str(os.getpid())
+    found: set[str] = set()
+    for entry in (proc or Path("/proc")).glob("[0-9]*"):
+        test = None if entry.name == own else _child_test(entry / "environ")
+        if test:
+            found.add(test)
+    return tuple(sorted(found))
+
+
 def report_changes(
-    test: str, before: dict[str, Stamp], after: dict[str, Stamp], candidates: tuple[str, ...] = ()
+    test: str,
+    before: dict[str, Stamp],
+    after: dict[str, Stamp],
+    candidates: tuple[str, ...] = (),
+    suspects: tuple[str, ...] = (),
 ) -> list[str]:
     """What changed, each change also added to the session report (DEL-R38).
 
-    ``candidates`` are the tests running on any worker while it appeared (issue #4905).
+    ``candidates`` are the tests running on any worker while it appeared (issue #4905);
+    ``suspects`` are the tests whose children were alive when it was found (issue #4914).
     """
     found = changes(before, after)
     for line in found:
         event, path = line.split(" ", 1)
-        live_state_writes.record_outside(event, path, test, candidates)
+        live_state_writes.record_outside(event, path, test, candidates, suspects)
     return found
 
 
@@ -174,6 +212,7 @@ def dev_orgs_own_folders_are_left_alone(request: pytest.FixtureRequest) -> Itera
     after = snapshot()
     candidates = tuple(_running_tests.running_between(test, began, time.time_ns()))
     _running_tests.mark("end", test, time.time_ns())
-    found = report_changes(test, before, after, candidates)
+    suspects = live_child_tests() if before != after else ()
+    found = report_changes(test, before, after, candidates, suspects)
     if found:
         pytest.fail(message(test, found, candidates))

@@ -54,7 +54,11 @@ class Record:
     outside: bool = False
     child: bool = False
     candidates: tuple[str, ...] = ()
+    suspects: tuple[str, ...] = ()
 
+
+#: What a change found by comparing the folders says when no child of a test was alive.
+_NO_SUSPECT = "no suspect found"
 
 #: How the report marks a change the folder guard found by comparing the folders.
 _OUTSIDE_MARK = "found by comparing the folder, made outside this process"
@@ -85,16 +89,21 @@ def record(event: str, path: str) -> None:
     _RECORDS.append(Record(event, path, _CURRENT_TEST[0]))
 
 
-def record_outside(event: str, path: str, test: str | None, candidates: tuple[str, ...] = ()) -> None:
+def record_outside(
+    event: str, path: str, test: str | None, candidates: tuple[str, ...] = (), suspects: tuple[str, ...] = ()
+) -> None:
     """Record a change the folder guard found, unless the audit hook named the path.
 
     The folder guard compares the folders around a test, so it also sees what a
     child process wrote. A path already recorded is not named twice. The
-    ``candidates`` are every test running on any worker meanwhile (issue #4905).
+    ``candidates`` are every test running on any worker meanwhile (issue #4905),
+    and the ``suspects`` every test whose child was alive when it was found (issue #4914).
     """
     if any(seen.path == path for seen in _RECORDS):
         return
-    _RECORDS.append(Record(event, path, test, outside=True, candidates=tuple(candidates)))
+    _RECORDS.append(
+        Record(event, path, test, outside=True, candidates=tuple(candidates), suspects=tuple(suspects))
+    )
 
 
 def read_child_log(log: Path) -> None:
@@ -134,7 +143,16 @@ def _line(record: Record) -> str:
         line += "  (tests running on any worker: " + ", ".join(record.candidates) + ")"
     if record.child:
         return f"{line}  [{_CHILD_MARK}]"
-    return f"{line}  [{_OUTSIDE_MARK}]" if record.outside else line
+    if not record.outside:
+        return line
+    return f"{line}  [{_OUTSIDE_MARK}]  ({_suspects(record.suspects)})"
+
+
+def _suspects(suspects: tuple[str, ...]) -> str:
+    """The suspects of a change found by comparing the folders, or that none was found."""
+    if not suspects:
+        return _NO_SUSPECT
+    return "suspect, a child of it was alive: " + ", ".join(suspects)
 
 
 def report_file(folder: Path) -> Path:
