@@ -30,6 +30,7 @@ from dev_org.core.split.proposal import (
     proposal_from_dict,
     validate_proposal,
 )
+from dev_org.core.wiring_place import wiring_faults
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -123,22 +124,25 @@ def check_fits(proposal: SplitProposal, *, issue: int, body: str) -> None:
         raise SplitProposalRefusedError([str(error)]) from error
 
 
+def _part_faults(part: SplitPart) -> list[str]:
+    """Why the grooming rules refuse one part: its title, or new wiring under the commands folder."""
+    return [*title_faults(part.title or ""), *wiring_faults(part.expected_files).values()]
+
+
 def fit_engine_split(
     data: Mapping[str, object], *, issue: int | None = None, body: str = ""
 ) -> SplitProposal:
     """An engine's proposal, its thin parts joined and, given ``issue``, checked as approve checks it.
 
-    A proposal without parts is a ValueError, a part with a title the
-    grooming rules refuse a :class:`GroomRefusedError`, and one ``approve``
+    A proposal without parts is a ValueError, a part with a title or
+    a file the grooming rules refuse a :class:`GroomRefusedError`, and one ``approve``
     would still refuse a :class:`SplitProposalRefusedError`.
     """
     proposal = proposal_from_dict({**data, "kind": "split"})
     if not proposal.parts:
         msg = "the engine's split proposal has no parts"
         raise ValueError(msg)
-    faults = [
-        f"part {part.part}: {fault}" for part in proposal.parts for fault in title_faults(part.title or "")
-    ]
+    faults = [f"part {part.part}: {fault}" for part in proposal.parts for fault in _part_faults(part)]
     if faults:
         raise GroomRefusedError(faults)
     proposal = join_thin_parts(proposal)

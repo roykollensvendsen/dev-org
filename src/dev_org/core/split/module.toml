@@ -2,7 +2,8 @@
 # proposes how a too-large issue is divided, checks the proposal, writes its
 # texts, and carries it out on the board. fit.py uses
 # dev_org.core.backlog_groom for the title rules an engine's answer must meet,
-# and carry_out.py dev_org.core.main_watch for the red-main issue's title mark.
+# dev_org.core.wiring_place for where new wiring may stand, and carry_out.py
+# dev_org.core.main_watch for the red-main issue's title mark.
 # tests/test_architecture.py refuses an import from this folder's code into
 # any dev_org module not listed under uses.
 
@@ -19,6 +20,7 @@ uses = [
     "dev_org.core.slice_parser",
     "dev_org.core.spec_surface",
     "dev_org.core.verdicts",
+    "dev_org.core.wiring_place",
 ]
 
 # Who looks after the issue splitter: read by dev-org who and the delivery brief.
