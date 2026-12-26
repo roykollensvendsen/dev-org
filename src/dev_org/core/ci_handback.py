@@ -200,13 +200,19 @@ class CiHandback:
         if self._mains(red):
             self._on_main.add(key)
             return None
-        # A rerun rides this look: the run is left unmarked so the next look with the same
-        # run (an aggregate gate's rerun moves no key, issue #4529) reaches the hand-back
-        # when the rerun landed, instead of being returned as None by the handled check.
-        reran = self._reran(red)  # only a burst-limited rerun raises, so the red run is asked again
-        if not reran:
-            self._handled.add(key)
-        return None if reran else self._hand_back(red, issue.external_id)
+        return self._rerun_or_hand_back(red, key, issue.external_id)
+
+    def _rerun_or_hand_back(self, red: RedRun, key: tuple[str, str, str, str], issue: str) -> SentBack | None:
+        """Rerun the head once, or hand the red run back and mark it handled.
+
+        A rerun leaves the run unmarked (issue #4529): an aggregate gate's rerun
+        moves no run or attempt, so the next look with the same run must reach
+        the hand-back instead of being answered None by the handled check.
+        """
+        if self._reran(red):  # only a burst-limited rerun raises, so the red run is asked again
+            return None
+        self._handled.add(key)
+        return self._hand_back(red, issue)
 
     def rerun_first(self, issue: BoardIssue) -> bool:
         """Only the rerun that comes before any hand-back, which needs no free lane (issue #3078).
