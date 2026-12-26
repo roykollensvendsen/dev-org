@@ -53,6 +53,7 @@ class Record:
     test: str | None
     outside: bool = False
     child: bool = False
+    candidates: tuple[str, ...] = ()
 
 
 #: How the report marks a change the folder guard found by comparing the folders.
@@ -84,15 +85,16 @@ def record(event: str, path: str) -> None:
     _RECORDS.append(Record(event, path, _CURRENT_TEST[0]))
 
 
-def record_outside(event: str, path: str, test: str | None) -> None:
+def record_outside(event: str, path: str, test: str | None, candidates: tuple[str, ...] = ()) -> None:
     """Record a change the folder guard found, unless the audit hook named the path.
 
     The folder guard compares the folders around a test, so it also sees what a
-    child process wrote. A path already recorded is not named twice.
+    child process wrote. A path already recorded is not named twice. The
+    ``candidates`` are every test running on any worker meanwhile (issue #4905).
     """
     if any(seen.path == path for seen in _RECORDS):
         return
-    _RECORDS.append(Record(event, path, test, outside=True))
+    _RECORDS.append(Record(event, path, test, outside=True, candidates=tuple(candidates)))
 
 
 def read_child_log(log: Path) -> None:
@@ -128,6 +130,8 @@ def _line(record: Record) -> str:
     """One report line: the write, its path, its test, and how it was seen."""
     at = record.test if record.test is not None else "outside any test"
     line = f"  - {record.event}  {record.path}  (while {at} ran)"
+    if len(record.candidates) > 1:
+        line += "  (tests running on any worker: " + ", ".join(record.candidates) + ")"
     if record.child:
         return f"{line}  [{_CHILD_MARK}]"
     return f"{line}  [{_OUTSIDE_MARK}]" if record.outside else line
