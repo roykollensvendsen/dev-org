@@ -23,6 +23,7 @@ from dev_org import settings as _settings
 from dev_org.commands import follow as _follow
 from dev_org.commands import places as _places
 from dev_org.commands import status as _status
+from dev_org.core.issue_flow import FlowReader
 from dev_org.follow import needs
 from dev_org.settings import load_limits
 from dev_org.state import forms
@@ -34,7 +35,6 @@ if TYPE_CHECKING:
     import subprocess
     from collections.abc import Callable
 
-    from dev_org.core.issue_flow import FlowReader
     from dev_org.tui.world import World
 
 
@@ -170,7 +170,7 @@ def top(args: argparse.Namespace) -> int:
     # view starts empty and the first refresh, begun at once, fills it (issue #1391).
     read = _follow.follow_reader()
     held = needs.reused(needs.read_held_prs)
-    flows = _follow.flow_reader()
+    flows = FlowReader(_follow.trace_path())
     view = DevOrgTop(
         world_from({}),
         refresh=lambda: with_flows(live(read, held=held, stalls=needs.read_open_stalls), flows),
