@@ -12,17 +12,18 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import delivery_wiring, service
 from dev_org.look_wiring import ATTEMPT_PARTS
 
 if TYPE_CHECKING:
     import types
+    from collections.abc import Callable
 
     from dev_org.loop_control.start import AttemptParts
 
 __all__ = ["once_seams"]
 
 
-def once_seams() -> tuple[types.ModuleType, AttemptParts]:
-    """The seams and the attempt parts that loop control's one look takes."""
-    return service, ATTEMPT_PARTS
+def once_seams() -> tuple[types.ModuleType, AttemptParts, Callable[[], str | None]]:
+    """The seams, the attempt parts and the start-up pause that loop control's one look takes."""
+    return service, ATTEMPT_PARTS, delivery_wiring.loop_start_pause

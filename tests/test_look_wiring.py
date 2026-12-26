@@ -103,7 +103,7 @@ def test_a_seamed_look_runs_through_the_wiring(
     assert service.ATTEMPT_PARTS.look is look_wiring.seamed_look
     monkeypatch.setenv(CLOCK_ENV, cet(9, 0, 5))
     args = argparse.Namespace(once=True, dry_run=False, workspace=str(seam.repo))
-    assert loop_start.start_once(args, service, service.ATTEMPT_PARTS) == 0
+    assert loop_start.start_once(args, service, service.ATTEMPT_PARTS, lambda: None) == 0
     assert [r["event_type"] for r in issue_records(seam)] == ["delivery.picked", "delivery.started"]
     attempts = json.loads((seam.state / "dev-org" / "attempts.json").read_text(encoding="utf-8"))
     assert attempts["11"]["phase"] == "engine"
