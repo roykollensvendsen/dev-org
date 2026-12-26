@@ -37,6 +37,10 @@ if TYPE_CHECKING:
 #: The reason a kept draft carries while it waits for CI to judge its head.
 WAITING_ON_CI = "waiting on CI"
 
+#: The reason of a draft whose local checks passed, or were skipped as late, while a criterion
+#: names no test (issue #4675). It waits on CI like :data:`WAITING_ON_CI`; it is never ``failed``.
+CRITERIA_UNPROVEN = "criteria unproven"
+
 #: Where CI's own workflow files live; a change there never takes this path.
 WORKFLOW_PREFIX = ".github/workflows/"
 
@@ -117,6 +121,8 @@ class WaitingDraft:
     local_failures: tuple[str, ...] = field(default=())
     #: The tests that turned main red, when this draft mends a red main (issue #4656).
     mends: tuple[str, ...] = field(default=())
+    #: The criteria no named test proved, when the local checks passed (issue #4675).
+    unproven: tuple[str, ...] = field(default=())
 
 
 def waiting_reason(
@@ -145,15 +151,19 @@ _CRITERIA_HEADINGS = ("## acceptance criteria", "## criteria")
 
 def _criteria_lines(draft: WaitingDraft) -> list[str]:
     """The criteria as checked by CI, and the note on the local failures CI overrode."""
-    lines = [
-        f"- [x] {number}. `{test}` (checked by CI on {draft.head})"
-        for number, test in sorted(draft.criteria.items())
-    ]
+    lines = [_criterion_line(draft, number, test) for number, test in sorted(draft.criteria.items())]
     if draft.local_failures:
         lines += ["", "The local run of the whole suite failed on tests this change did not touch:", ""]
         lines += [f"- `{name}`" for name in draft.local_failures]
         lines += ["", f"CI passed every check on {draft.head}, so CI's result is the evidence."]
     return lines
+
+
+def _criterion_line(draft: WaitingDraft, number: str, test: str) -> str:
+    """One criterion as checked by CI; one no named test proved says so (issue #4675)."""
+    if number in draft.unproven:
+        return f"- [x] {number}. No named test proved it; CI passed every check on {draft.head}."
+    return f"- [x] {number}. `{test}` (checked by CI on {draft.head})"
 
 
 def ready_body(draft: WaitingDraft, body: str = "") -> str:

@@ -383,7 +383,23 @@ def _label_name(label: object) -> str:
 
 def left_reason(pr: str, register: WaitingDrafts = WAITING) -> str:
     """The merge pass's reason for leaving a draft that advanced inside the stale bound."""
+    if unproven_waits(pr, register):
+        return UNPROVEN_WAITS
     return register.red_note(pr) or LEFT_FOR_DELIVERY
+
+
+#: Why a ``criteria unproven`` draft is never released as stale (issue #4675).
+UNPROVEN_WAITS = "a criteria-unproven draft waits on CI, which is green or still running; it is never stale"
+
+
+def unproven_waits(pr: str, register: WaitingDrafts = WAITING) -> bool:
+    """Whether ``pr`` is a ``criteria unproven`` draft CI still judges (issue #4675).
+
+    The ready-on-CI round forgets a draft once CI fails it, so a draft still
+    in the register has a green CI not yet turned ready, or one still running.
+    """
+    draft = register.get(pr)
+    return draft is not None and bool(draft.unproven)
 
 
 __all__ = [

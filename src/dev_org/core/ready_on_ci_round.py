@@ -81,6 +81,7 @@ class WaitingDrafts:
             try:
                 item["local_failures"] = tuple(item.get("local_failures") or ())
                 item["mends"] = tuple(item.get("mends") or ())
+                item["unproven"] = tuple(item.get("unproven") or ())
                 draft = ready_on_ci.WaitingDraft(**item)
             except TypeError, AttributeError:
                 continue
@@ -293,12 +294,37 @@ def draft_reason(
     if pr and _mend_waits(outcome, where, failing_tests, changed):
         return ready_on_ci.WAITING_ON_CI
     if not outcome.checks_failed and not _skipped_here_only(outcome):
-        return outcome.kind
+        return _unproven_reason(outcome, criteria, changed, where)
     named = _named_tests(outcome, criteria)
     waits = bool(pr) and _only_ci_can_judge(named, failing_tests, changed)
     if waits or _kept_for_retry(outcome, pr, changed):
         _remember(where, named, failing_tests)
     return ready_on_ci.WAITING_ON_CI if waits else CHECKS_FAILED
+
+
+def _unproven_reason(
+    outcome: AttemptOutcome, criteria: Mapping[str, str], changed: list[str], where: tuple[object, str, str]
+) -> str:
+    """``criteria unproven`` for a failed outcome whose local checks passed or were skipped (issue #4675).
+
+    Only an unproven criterion made it fail, so it was never a failed delivery:
+    the draft waits on CI and names the criteria no test proved.
+    """
+    if outcome.kind != OUTCOME_FAILED:
+        return outcome.kind
+    pr, head, external_id = where
+    if pr and not any(path.startswith(ready_on_ci.WORKFLOW_PREFIX) for path in changed):
+        named = _named_tests(outcome, criteria)
+        WAITING.add(
+            ready_on_ci.WaitingDraft(
+                pr=str(pr),
+                head=head,
+                criteria={key: str(test or "no named test") for key, test in named.items()},
+                closing_line=issue_line.last_lines(external_id.rsplit("-", 1)[-1]),
+                unproven=tuple(key for key, test in named.items() if not test),
+            )
+        )
+    return ready_on_ci.CRITERIA_UNPROVEN
 
 
 #: What proves a red-main criterion that names no test, such as "the checks on main are green".
