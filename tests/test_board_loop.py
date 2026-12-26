@@ -488,6 +488,13 @@ def test_the_ordering_tick_runs_through_the_sleep_at_its_cadence():
     assert ticks["n"] >= 12  # 60 s / 5 s, both the top-of-cycle and the sleep steps
 
 
+class _NoWatch:
+    """A flow watch that does nothing, for a test about the loop's own deliveries."""
+
+    def step(self) -> bool:
+        return False
+
+
 def test_the_ordering_tick_swallows_a_failure():
     """A raising tmux tick is never a loop failure (TMUX-R28)."""
     loop, _, _ = make_loop([issue("1", labels=("type:delivery",))])
@@ -543,6 +550,8 @@ def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
     monkeypatch.setattr(merge_pass, "loop_merge_pass", lambda _repo, **_: lambda: "")
     monkeypatch.setattr(merge_pass, "loop_blockage_check", lambda _repo: lambda: False)
     monkeypatch.setattr(merge_pass, "loop_propose_splits", lambda _repo, _fetch: lambda: "")
+    # The daily sum of stops reads the board's open issues too (issue #4500).
+    monkeypatch.setattr("dev_org.commands.work.daily_losses_watch", lambda *_args, **_kwargs: _NoWatch())
 
     args = argparse.Namespace(
         repo="owner/repo",
