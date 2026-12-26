@@ -26,6 +26,9 @@ from dev_org.core.flow.ready_top_blocker import ReadyTopBlocker
 from dev_org.core.flow.same_test_hold import EVENTS as SAME_TEST_EVENTS
 from dev_org.core.flow.same_test_hold import HOLD_LABEL as SAME_TEST_LABEL
 from dev_org.core.flow.same_test_hold import HoldSameTest
+from dev_org.core.flow.set_aside_report import EVENTS as SET_ASIDE_EVENTS
+from dev_org.core.flow.set_aside_report import GROWING as SET_ASIDE_GROWING
+from dev_org.core.flow.set_aside_report import DailySetAside
 from dev_org.core.flow.silent_rule import EVENTS as SILENT_EVENTS
 from dev_org.core.flow.silent_rule import SILENT as RULE_SILENT
 from dev_org.core.flow.silent_rule import SilentRuleWatch
@@ -235,6 +238,32 @@ def daily_losses_watch(
     return DailyLosses(read=lambda: read_losses_records(trace), emit=emit, open_issues=open_issues, now=now)
 
 
+def daily_set_aside_watch(
+    trace: Path,
+    issues: Callable[[], Sequence[BoardIssue]],
+    board: Callable[[], object],
+    emit: Callable[[str, dict[str, object]], None],
+    *,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> DailySetAside:
+    """The flow watch's daily count of work set aside, with a lesson when it keeps growing (issue #4498)."""
+
+    def emit_and_file(kind: str, data: dict[str, object]) -> None:
+        emit(kind, data)
+        if kind == SET_ASIDE_GROWING:
+            decision = {
+                "action": "file",
+                "title": data["title"],
+                "body": data["body"],
+                "subject": data["cause"],
+            }
+            file_lesson(decision, board, emit, rule=SET_ASIDE_GROWING)
+
+    return DailySetAside(
+        read=lambda: read_flow_records(trace, SET_ASIDE_EVENTS), issues=issues, emit=emit_and_file, now=now
+    )
+
+
 def fix_effect_watch(
     trace: Path,
     board: Callable[[], object],
@@ -248,6 +277,7 @@ def fix_effect_watch(
 
 __all__ = [
     "daily_losses_watch",
+    "daily_set_aside_watch",
     "fix_effect_watch",
     "ready_blocker_watch",
     "rework_relief",
