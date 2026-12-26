@@ -58,6 +58,9 @@ raised the minor version to 1.7; the name and what it promises are unchanged.
 `dev_org.core.adapter_contracts.gateway`, when GitHub cannot rebase the branch
 commit by commit (issue #4727). It is a `RuntimeError`, so a caller that caught
 every refusal still catches it. Adding it raised the minor version to 1.10.
+It raises `DraftRefusedError`, also a `RuntimeError` defined there, when
+GitHub refuses because the pull request is a draft (issue #4868). Adding it
+raised the minor version to 1.11.
 
 A consumer names it as `dev_org.gateway:gateway@1`. A change that breaks a
 consumer raises the major version and is a manager's issue (MOD-R3).

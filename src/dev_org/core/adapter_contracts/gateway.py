@@ -79,6 +79,15 @@ class RebaseRefusedError(RuntimeError):
     """
 
 
+class DraftRefusedError(RuntimeError):
+    """GitHub will not arm a pull request because it is a draft (issue #4868).
+
+    The merge pass reads the open pull requests once and arms them minutes
+    later; another pass may draft a red one in between. The pass passes such
+    a pull request over instead of ending.
+    """
+
+
 @runtime_checkable
 class MergeAdapter(Protocol):
     """The PR merge contract (t-GH-266): read PRs, arm auto-merge, rebase.
