@@ -50,9 +50,7 @@ def _store(*tasks: BacklogTask) -> InMemoryStore:
 def _events(store: InMemoryStore, *issues: BoardIssue) -> list[tuple[str, dict[str, object]]]:
     """The journal records one comparison of the store with the issues writes."""
     events: list[tuple[str, dict[str, object]]] = []
-    CopyRecorder(store, lambda name, payload: events.append((name, payload)), "github", (OSError,))(
-        issues
-    )
+    CopyRecorder(store, lambda name, payload: events.append((name, payload)), "github", (OSError,))(issues)
     return events
 
 
@@ -99,9 +97,7 @@ def test_each_differing_issue_gets_its_own_event_naming_its_issue_and_field() ->
 def test_an_issue_with_no_stored_task_is_a_difference_without_a_field() -> None:
     events = _events(_store(), ISSUE)
     differs = [(name, payload) for name, payload in events if name == DIFFERS]
-    assert differs == [
-        (DIFFERS, {"issue": 7, "title": "Show the total", "stored": False, "fields": []})
-    ]
+    assert differs == [(DIFFERS, {"issue": 7, "title": "Show the total", "stored": False, "fields": []})]
 
 
 def test_the_two_counts_are_still_recorded_for_the_agreement_report() -> None:
