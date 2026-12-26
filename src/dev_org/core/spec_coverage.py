@@ -18,9 +18,10 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-#: A numbered requirement id, such as ``DEL-R1`` or ``BOARD-R4``. The
-#: specification writes each id in bold at the start of its own rule paragraph.
-_REQUIREMENT_ID = re.compile(r"\b([A-Z]+-R\d+)\b")
+#: A numbered requirement id: ``DEL-R1`` in dev-org's own specification, or the
+#: plain ``R1`` the start-project skill writes. The specification writes each id
+#: in bold at the start of its own rule paragraph.
+_REQUIREMENT_ID = re.compile(r"\b((?:[A-Z]+-)?R\d+)\b")
 
 
 @dataclass(frozen=True)
