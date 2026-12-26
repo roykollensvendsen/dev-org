@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
     from dev_org.graph._engine import Engine
 
-__all__ = ["CycleError", "Digraph", "UnknownNodeError"]
+__all__ = ["CycleError", "Digraph", "UnknownNodeError", "UnplacedArrowError"]
 
 
 class CycleError(ValueError):
@@ -39,6 +39,15 @@ class UnknownNodeError(LookupError):
         """Keep the node and name it."""
         self.node = node
         super().__init__(f"not in the graph: {node}")
+
+
+class UnplacedArrowError(ValueError):
+    """A split left an arrow of the node it splits in neither half."""
+
+    def __init__(self, arrow: tuple[Hashable, Hashable]) -> None:
+        """Keep the arrow and name it."""
+        self.arrow = arrow
+        super().__init__(f"no half keeps the arrow {arrow[0]} -> {arrow[1]}")
 
 
 @dataclass(frozen=True)
@@ -131,3 +140,44 @@ class Digraph[N: Hashable]:
         """The groups with no arrow between them, whichever way the arrows point."""
         groups = [self._in_order(group) for group in self._engine.connected()]
         return sorted(groups, key=lambda g: self._place[g[0]])
+
+    def without_edge(self, a: N, b: N) -> Digraph[N]:
+        """A new graph without the arrow ``a -> b``; the nodes stay."""
+        self._known(a, b)
+        return Digraph({n: tuple(t for t in ts if (n, t) != (a, b)) for n, ts in self.arrows.items()})
+
+    def with_edge(self, a: N, b: N) -> Digraph[N]:
+        """A new graph with the arrow ``a -> b`` added; a new node is added last."""
+        return Digraph.of({**self.arrows, a: (*self.arrows.get(a, ()), b)})
+
+    def merged(self, a: N, b: N, into: N) -> Digraph[N]:
+        """A new graph where ``a`` and ``b`` are one node ``into``, in the place of ``a``."""
+        self._known(a, b)
+        one = {a: into, b: into}
+        out: dict[N, tuple[N, ...]] = {}
+        for node, targets in self.arrows.items():
+            name = one.get(node, node)
+            joined = (*out.get(name, ()), *(one.get(t, t) for t in targets))
+            out[name] = tuple(t for t in dict.fromkeys(joined) if t != into or name != into)
+        return Digraph(out)
+
+    def split(self, node: N, halves: Mapping[N, Iterable[N]]) -> Digraph[N]:
+        """A new graph where ``node`` is the ``halves``; each half names the neighbours whose arrows it keeps.
+
+        An arrow out of ``node`` goes to the half naming its target, an arrow
+        into it to the half naming its source. Raises ``UnplacedArrowError``
+        for the first arrow no half names.
+        """
+        self._known(node)
+        keeper = {n: half for half, ns in halves.items() for n in ns}
+        sources = [s for s, ts in self.arrows.items() if node in ts and s != node]
+        for arrow in [(node, t) for t in self.arrows[node]] + [(s, node) for s in sources]:
+            if arrow[0] == arrow[1] or (arrow[1] if arrow[0] == node else arrow[0]) not in keeper:
+                raise UnplacedArrowError(arrow)
+        out: dict[N, tuple[N, ...]] = {}
+        for n, targets in self.arrows.items():
+            if n == node:
+                out |= {half: tuple(t for t in targets if keeper[t] == half) for half in halves}
+            else:
+                out[n] = tuple(dict.fromkeys(keeper[n] if t == node else t for t in targets))
+        return Digraph(out)
