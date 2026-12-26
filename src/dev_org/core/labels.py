@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Collection, Iterable
 
 #: A change to deliver. The loop may pick it once it is ready.
 TYPE_DELIVERY_LABEL = "type:delivery"
@@ -79,6 +79,10 @@ KNOWN_LABELS = frozenset(spec.name for spec in LABELS)
 #: The family the writer owns; known, but never created by dev-org.
 AREA_PREFIX = "area:"
 
+#: The family that names the one engine an issue is for (issue #4473).
+#: Not yet in BOARD-R9's table above: the protected specification must add it first.
+ENGINE_PREFIX = "engine:"
+
 #: The two labels that say what an issue is.
 TYPE_LABELS = frozenset({TYPE_DELIVERY_LABEL, TYPE_EPIC_LABEL})
 
@@ -100,6 +104,32 @@ def priority_label(labels: Iterable[str]) -> str | None:
     """The issue's one ``prio:`` label, or None when it has none or several."""
     found = sorted(label for label in labels if label in PRIORITY_LABELS)
     return found[0] if len(found) == 1 else None
+
+
+def engine_names(labels: Iterable[str]) -> tuple[str, ...]:
+    """The engines the issue's ``engine:`` labels name, sorted; at most one can be followed."""
+    return tuple(sorted(label.removeprefix(ENGINE_PREFIX) for label in labels if _names_engine(label)))
+
+
+def _names_engine(label: str) -> bool:
+    return label.startswith(ENGINE_PREFIX)
+
+
+def engine_label_fault(labels: Iterable[str], engines: Collection[str]) -> str | None:
+    """Why the issue's engine label cannot be followed, or None when it can or there is none.
+
+    ``engines`` names every engine that has lanes. An issue with a label that
+    cannot be followed is never started on a guess (issue #4473).
+    """
+    named = engine_names(labels)
+    if len(named) > 1:
+        both = ", ".join(f"{ENGINE_PREFIX}{name}" for name in named)
+        return f"it has more than one engine label ({both}); keep one"
+    if named and named[0] not in engines:
+        have = ", ".join(sorted(engines)) or "none"
+        label = f"{ENGINE_PREFIX}{named[0]}"
+        return f"its label {label} names an engine without lanes (engines with lanes: {have})"
+    return None
 
 
 def label_names(raw: object) -> list[str]:
@@ -140,6 +170,7 @@ def ensure(
 __all__ = [
     "ACCEPTED_LABEL",
     "AREA_PREFIX",
+    "ENGINE_PREFIX",
     "KNOWN_LABELS",
     "LABELS",
     "NEEDS_HUMAN_LABEL",
@@ -152,6 +183,8 @@ __all__ = [
     "TYPE_EPIC_LABEL",
     "TYPE_LABELS",
     "LabelSpec",
+    "engine_label_fault",
+    "engine_names",
     "ensure",
     "is_known",
     "label_names",
