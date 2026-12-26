@@ -7,7 +7,16 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow import hold_failing_split, same_test_hold
-from dev_org.core.flow.same_test_hold import RULE, Attempt, HoldSameTest, SameTest, hold_comment
+from dev_org.core.flow.same_test_hold import (
+    BODY_START,
+    RULE,
+    Attempt,
+    HoldSameTest,
+    SameTest,
+    failure_section,
+    hold_comment,
+    with_failure,
+)
 from dev_org.core.flow.same_test_rehold import MOVED_EVENT, MoveSameTestHold
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, STOPPED_LABEL
 from dev_org.loop_wiring.flow_watch import same_test_watches
@@ -64,6 +73,7 @@ def test_a_hold_that_waits_on_a_person_is_moved_to_the_groomer_on_the_next_pass(
 class _Board:
     def __init__(self) -> None:
         self.labels: dict[str, set[str]] = {"77": {NEEDS_HUMAN_LABEL}}
+        self.bodies: dict[str, str] = {}
 
     def add_issue_comment(self, external_id: str, body: str) -> None:
         del external_id, body
@@ -73,6 +83,40 @@ class _Board:
 
     def remove_issue_label(self, external_id: str, label: str) -> None:
         self.labels.get(external_id, set()).discard(label)
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        self.bodies[external_id] = str(fields["body"])
+
+
+def _ended(n: int) -> dict[str, object]:
+    payload = {"issue": "GH-77", "pr": "9", "draft": True, "failing_tests": [TEST]}
+    return {"event_type": "delivery.ended", "attempt_id": f"a-{n}", "payload": payload}
+
+
+def test_a_hold_writes_the_test_and_the_approaches_into_the_issue_body(tmp_path: Path) -> None:
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text("".join(json.dumps(_ended(n)) + "\n" for n in (1, 2, 3)), encoding="utf-8")
+    board = _Board()
+    board.labels["77"] = set()
+    held = BoardIssue(external_id="GH-77", title="t", body="## Why\n\nIt matters.", labels=frozenset())
+    step = same_test_watches(lambda: None, trace, lambda: [held], lambda: board, lambda _k, _p: None)
+    step()
+    body = board.bodies["77"]
+    assert body.startswith("## Why\n\nIt matters.")
+    assert TEST in body
+    assert "attempt `a-1`" in body
+    assert "attempt `a-3`" in body
+    assert "another approach" in body
+    assert board.labels["77"] == {STOPPED_LABEL}
+
+
+def test_a_second_hold_replaces_the_failure_section_in_the_body() -> None:
+    first = with_failure("Intro", failure_section(_run()))
+    again = with_failure(first + "\n\nAfter", failure_section(_run()))
+    assert again.count(BODY_START) == 1
+    assert "boom" in again
+    assert again.startswith("Intro")
+    assert again.endswith("After")
 
 
 def test_the_flow_watch_swaps_an_old_needs_human_hold_for_stopped(tmp_path: Path) -> None:
