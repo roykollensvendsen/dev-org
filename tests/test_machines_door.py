@@ -12,7 +12,7 @@ from tests import test_architecture as rules
 
 from dev_org import machines_choice
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.agents.ssh_lanes import NodeLanes
+from dev_org.agents.ssh import NodeLanes
 from dev_org.commands import node_work, node_work_wiring
 from dev_org.core import machines_door
 from dev_org.core.quality import measure
@@ -93,9 +93,7 @@ def test_the_providers_raise_the_refusal_the_core_names() -> None:
 
 
 #: The two engine-side imports node work held before it used the door (issue #3532).
-OLD_NODE_IMPORTS = (
-    "from dev_org.agents.ssh_lanes import NodeLanes\nfrom dev_org.agents.ssh_node import ssh_nodes\n"
-)
+OLD_NODE_IMPORTS = "from dev_org.agents.ssh import NodeLanes\nfrom dev_org.agents.ssh.node import ssh_nodes\n"
 
 
 def _imported(module: Any) -> set[str]:
@@ -145,5 +143,5 @@ def test_node_work_adds_no_shortcut_and_its_old_imports_would_add_two(tmp_path: 
     with (before / "commands" / "node_work.py").open("a", encoding="utf-8") as command:
         command.write(OLD_NODE_IMPORTS)
     old_count, old_names = _shortcuts(before)
-    assert old_names == ["agents.ssh_lanes.NodeLanes", "agents.ssh_node.ssh_nodes"]
+    assert old_names == ["agents.ssh.NodeLanes", "agents.ssh.node.ssh_nodes"]
     assert old_count - count == 2

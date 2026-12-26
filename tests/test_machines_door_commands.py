@@ -18,7 +18,7 @@ from tests import test_architecture as rules
 from tests import test_sandbox_job as sandbox_tests
 
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.agents.ssh_lanes import NodeLanes
+from dev_org.agents.ssh import NodeLanes
 from dev_org.commands import node_work, node_work_wiring
 from dev_org.commands import sandbox as sandbox_cmd
 from dev_org.core.quality import measure
@@ -31,8 +31,7 @@ MACHINES = (
     "dev_org.machines",
     "dev_org.providers",
     "dev_org.runtime",
-    "dev_org.agents.ssh_lanes",
-    "dev_org.agents.ssh_node",
+    "dev_org.agents.ssh",
 )
 #: The stand-in room the sandbox tests rent, shared rather than copied.
 room = sandbox_tests.room
