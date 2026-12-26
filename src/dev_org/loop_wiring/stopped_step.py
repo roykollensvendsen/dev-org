@@ -13,6 +13,7 @@ import re
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.released_split import named_tests, saved_tag
+from dev_org.core.set_aside import aside_of, had_last_round, waits_for
 from dev_org.core.stopped_groom import TOO_BIG, StoppedChoice, StoppedIssue
 from dev_org.git_run import run_git
 
@@ -37,6 +38,7 @@ UNKNOWN = "attempts-failed"
 _KIND = re.compile(r"`([a-z]+(?:-[a-z]+)+)`")
 _BRANCH = re.compile(r"Its branch `([^`]+)` is pushed")
 _NOTE_OPENING = "**Needs you"
+_OWN_MARKER = "<!-- dev-org:"
 
 
 class StoppedBoard(Protocol):
@@ -73,8 +75,13 @@ def diagnosis(comments: Sequence[str]) -> str:
 
 
 def last_report(comments: Sequence[str]) -> str:
-    """The newest comment that is not dev-org's own stopped note."""
-    return next((c for c in reversed(comments) if not c.lstrip().startswith(_NOTE_OPENING)), "")
+    """The newest comment that is not dev-org's own note."""
+    return next((c for c in reversed(comments) if not _own(c)), "")
+
+
+def _own(comment: str) -> bool:
+    """Whether the comment is dev-org's own: the stopped note, or a groomer's round or set-aside."""
+    return comment.lstrip().startswith(_NOTE_OPENING) or _OWN_MARKER in comment
 
 
 def kept_work(comments: Sequence[str]) -> str:
@@ -89,10 +96,11 @@ def kept_work(comments: Sequence[str]) -> str:
 class BoardStopped:
     """Read a stopped issue's facts and write the groomer's choice, in the checkout ``root``."""
 
-    def __init__(self, board: Callable[[], StoppedBoard], root: Path) -> None:
-        """Bind the adapter to the board, opened lazily, and the main checkout."""
+    def __init__(self, board: Callable[[], StoppedBoard], root: Path, strongest: str = "") -> None:
+        """Bind the adapter to the board, opened lazily, the checkout, and the strongest engine's label."""
         self.board = board
         self.root = root
+        self.strongest = strongest
 
     def on_main(self, test: str) -> bool:
         """Whether a ``path::name`` test is on ``origin/main``."""
@@ -117,6 +125,10 @@ class BoardStopped:
             last_report=last_report(comments),
             kept_work=kept_work(comments),
             evidence_on_main=self.evidence(issue),
+            last_round_done=had_last_round(comments),
+            aside=aside_of(comments),
+            waits_for=waits_for(comments),
+            strongest_label=self.strongest,
         )
 
     def write_stopped(self, issue: BoardIssue, choice: StoppedChoice) -> None:

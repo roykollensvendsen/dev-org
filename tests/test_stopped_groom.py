@@ -40,7 +40,7 @@ def test_a_stopped_issue_with_unmet_criteria_is_rewritten_and_starts_from_kept_w
     )
     choice = choose(stopped)
     assert choice.action == "rewrite"
-    assert choice.attempts_allowed == 3
+    assert choice.attempts_allowed == 1
     assert choice.start_from == "devorg/2094-cut-a-coupling"
     assert choice.add_labels == ("ready",)
     assert choice.body.startswith(BODY.rstrip())
