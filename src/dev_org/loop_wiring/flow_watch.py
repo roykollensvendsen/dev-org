@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.backlog_groom import groom_needs
 from dev_org.core.decision_hold import read_statuses
+from dev_org.core.flow.fix_effect import FixEffectWatch
 from dev_org.core.flow.hold_and_move_on import EVENTS as TIMED_HOLD_EVENTS
 from dev_org.core.flow.hold_and_move_on import HoldAndMoveOn
 from dev_org.core.flow.hold_failing_split import HOLD_LABEL
@@ -234,8 +235,20 @@ def daily_losses_watch(
     return DailyLosses(read=lambda: read_losses_records(trace), emit=emit, open_issues=open_issues, now=now)
 
 
+def fix_effect_watch(
+    trace: Path,
+    board: Callable[[], object],
+    emit: Callable[[str, dict[str, object]], None],
+    *,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> FixEffectWatch:
+    """The flow watch's check that a closed lesson for a cause of loss helped, a week on (issue #4502)."""
+    return FixEffectWatch(read=lambda: read_losses_records(trace), board=board, emit=emit, now=now)
+
+
 __all__ = [
     "daily_losses_watch",
+    "fix_effect_watch",
     "ready_blocker_watch",
     "rework_relief",
     "same_test_hold_watch",

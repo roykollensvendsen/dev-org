@@ -26,7 +26,10 @@ RECORDED = "flow.losses"
 EVERY = timedelta(hours=1)
 
 _EVENT = re.compile(r'"event_type": ?"([a-z_.]+)"')
-_WANTED = (*flow_losses.RESUMED, flow_losses.ENGINE_CHOSEN, RECORDED)
+#: The check of a fix's effect (``fix_effect.py``); named here, as that module reads this one's records.
+FIX_CHECKED = "flow.fix_checked"
+
+_WANTED = (*flow_losses.RESUMED, flow_losses.ENGINE_CHOSEN, RECORDED, FIX_CHECKED)
 
 
 def _wanted(event: str) -> bool:
