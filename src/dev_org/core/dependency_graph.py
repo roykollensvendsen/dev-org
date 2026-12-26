@@ -129,6 +129,32 @@ class DependencyGraph:
         return self._graph.order()
 
 
+def link(graph: DependencyGraph, source: int, target: int) -> DependencyGraph:
+    """The graph with ``source`` waiting on ``target``; raises CircleError naming a closed circle."""
+    circle = graph.closing_circle(source, target)
+    if circle is not None:
+        raise CircleError(circle)
+    edges = {node: list(targets) for node, targets in graph.edges.items()}
+    waits = edges.setdefault(source, [])
+    if target not in waits:
+        waits.append(target)
+    return DependencyGraph.from_edges(edges)
+
+
+def deliver(graph: DependencyGraph, number: int) -> DependencyGraph:
+    """The graph without ``number``: a delivered issue's arrows to it and from it are gone."""
+    return DependencyGraph.from_edges(
+        {node: [t for t in targets if t != number] for node, targets in graph.edges.items() if node != number}
+    )
+
+
+def split(graph: DependencyGraph, number: int, parts: Iterable[int]) -> DependencyGraph:
+    """The graph with ``number`` waiting on each of its parts; raises CircleError on a circle."""
+    for part in parts:
+        graph = link(graph, number, part)
+    return graph
+
+
 #: The event a refused board change writes: the edge and the circle it would close.
 CIRCLE_REFUSED = "graph.circle_refused"
 
@@ -171,11 +197,15 @@ class GraphKeeper:
 
     store: GraphStore
     emit: Callable[[str, dict[str, object]], None]
+    #: Of the given numbers, those closed as completed; a read that fails names none.
+    delivered: Callable[[frozenset[int]], frozenset[int]] | None = None
 
     def __call__(self, issues: Iterable[BoardIssue]) -> None:
-        """Take in this look's board and keep the result."""
+        """Take in this look's board, drop the issues delivered since, and keep the result."""
+        issues = list(issues)
         kept = DependencyGraph.from_edges(self.store.load_dependency_graph())
         graph, refused = take_in(kept, DependencyGraph.from_issues(issues))
+        graph = self._without_delivered(graph, issues)
         if graph.edges != kept.edges:
             self.store.save_dependency_graph(graph.edges)
         for circle in refused:
@@ -183,3 +213,15 @@ class GraphKeeper:
                 CIRCLE_REFUSED,
                 {"source": circle[0], "target": circle[1], "circle": circle_text(circle)},
             )
+
+    def _without_delivered(self, graph: DependencyGraph, issues: list[BoardIssue]) -> DependencyGraph:
+        """The graph after each node off the open board that closed as completed is delivered."""
+        if self.delivered is None:
+            return graph
+        shown = {_issue_number(issue) for issue in issues}
+        gone = frozenset(node for node in graph.nodes() if node not in shown)
+        if not gone:
+            return graph
+        for number in sorted(self.delivered(gone)):
+            graph = deliver(graph, number)
+        return graph

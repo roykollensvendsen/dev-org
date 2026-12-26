@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from dev_org.core.board import BoardIssue, read_slice
-from dev_org.core.dependency_graph import CircleError, DependencyGraph, circle_text
+from dev_org.core.dependency_graph import CircleError, DependencyGraph, circle_text, deliver, link, split
 
 
 def _issue(number: int, depends: tuple[int, ...] = (), epic: int | None = None) -> BoardIssue:
@@ -66,3 +66,22 @@ def test_read_slice_finds_a_circle_through_the_board_graph() -> None:
 
     assert "circle" in codes(peers[2])
     assert "circle" not in codes(peers[3])
+
+
+def test_link_adds_an_arrow_and_refuses_a_circle_by_name() -> None:
+    graph = link(DependencyGraph.from_edges({2: [1], 1: []}), 3, 2)
+    assert graph.edges[3] == (2,)
+    with pytest.raises(CircleError, match=r"#1 -> #3 -> #2 -> #1"):
+        link(graph, 1, 3)
+
+
+def test_split_makes_the_issue_wait_on_its_parts_and_refuses_a_circle() -> None:
+    graph = split(DependencyGraph.from_edges({1: [], 5: [1]}), 1, (6, 7))
+    assert graph.edges[1] == (6, 7)
+    with pytest.raises(CircleError, match=r"#1 -> #5 -> #1"):
+        split(graph, 1, (5,))
+
+
+def test_deliver_takes_the_arrows_to_and_from_the_issue_away() -> None:
+    graph = deliver(DependencyGraph.from_edges({3: [2], 2: [1], 1: []}), 2)
+    assert dict(graph.edges) == {3: (), 1: ()}
