@@ -112,6 +112,4 @@ def test_without_a_spec_the_source_brief_is_unchanged() -> None:
     with_spec = _brief(EPIC, spec=SPEC)
     without_spec = _brief(EPIC, spec="")
     assert with_spec.count("**DEL-R30**") == 1
-    assert without_spec == with_spec.replace(
-        requirements_brief(SPEC, [EPIC]) + "\n\n", ""
-    )
+    assert without_spec == with_spec.replace(requirements_brief(SPEC, [EPIC]) + "\n\n", "")

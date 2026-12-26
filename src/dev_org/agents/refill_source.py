@@ -227,8 +227,10 @@ class RefillSource:
             module_map=module_map, epics=listed, hotspots=hotspot_lines(top), **TRIAGE_LIMITS
         )
         requirements = requirements_brief(self.spec(), bodies)
-        return brief if not requirements else brief.replace(
-            EPICS_HEADING, requirements + "\n\n" + EPICS_HEADING, 1
+        return (
+            brief
+            if not requirements
+            else brief.replace(EPICS_HEADING, requirements + "\n\n" + EPICS_HEADING, 1)
         )
 
     def redraft(self, candidate: Candidate, fault: str) -> Candidate | None:
