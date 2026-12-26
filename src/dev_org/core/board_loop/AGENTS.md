@@ -15,6 +15,7 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 - `run_state.py`: what the loop remembers during a run, and its starting values.
 - `selection.py`: which issue is picked, and the reason every other one waits.
 - `open_pr_limit.py`: at the open pull request limit, a lane only mends one.
+- `stuck_rows.py`: which open pull requests stand still, from GitHub's rows.
 - `engine_lanes.py`: how many lanes each engine has, and whether one is free.
 - `lanes.py`: starts a delivery on a lane, frees it, and empties all at a stop.
 - `accounting.py`: what a failure leads to: a retry, a parked issue or a pause.
@@ -45,8 +46,7 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 - Never start an issue twice: `_started` and the live sessions guard this.
 - Never let a failed delivery or caller's step stop the loop: write an event.
 - `run_once` delivers without a lane: change it together with `_start_lane`.
-- A new failure reason goes in `policy.py`, and a new value the loop remembers
-  in `run_state.py`. `loop.py` is long: put code in the file that owns the decision.
+- A failure reason goes in `policy.py`, a remembered value in `run_state.py`; `loop.py` is long.
 - Explain a new argument in the text of the `BoardLoop` class.
 - Give a new file its own line, with its job, under What is here: a test checks it.
 
