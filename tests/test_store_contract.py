@@ -18,7 +18,15 @@ import pytest
 
 from dev_org.gateway.service import ExternalOperation
 from dev_org.state import InMemoryStore, PostgresStore
-from dev_org.state.models import Attempt, CiWaitCondition, Event, KnowledgeRecord, Reservation, Task
+from dev_org.state.models import (
+    Attempt,
+    CiWaitCondition,
+    Event,
+    KnowledgeRecord,
+    Reservation,
+    Task,
+    TrackerRef,
+)
 from dev_org.state.operation_journal import StoreOperationJournal
 from dev_org.state.store import (
     AttemptStore,
@@ -141,6 +149,30 @@ def test_a_task_is_found_again_and_replaced_by_its_id(store: _BothStores) -> Non
     assert loaded is not None
     assert loaded.status == "Blocked"
     assert [t.id for t in store.all_tasks()] == ["t-1"]
+
+
+def test_a_task_keeps_its_text_and_a_number_per_tracker(store: _BothStores) -> None:
+    """Text and two trackers' numbers come back exactly as saved (issue #4557)."""
+    task = _task("t-1").model_copy(
+        update={
+            "body": "## Why\n\nThe whole text.",
+            "trackers": {
+                "github": TrackerRef(number="4557", url="https://github.com/o/r/issues/4557"),
+                "gitlab": TrackerRef(number="12"),
+            },
+        }
+    )
+    store.save_task(task)
+    assert store.get_task("t-1") == task
+    assert store.all_tasks() == [task]
+
+
+def test_a_task_with_only_its_old_id_reads_it_as_its_github_number() -> None:
+    """A task stored before trackers existed comes back with ``external_id`` as GitHub's number."""
+    old = {"id": "t-1", "organization_id": "o", "project_id": "p", "external_id": "GH-7", "title": "x"}
+    task = Task.model_validate(old)
+    assert task.trackers == {"github": TrackerRef(number="GH-7")}
+    assert task.body == ""
 
 
 def test_ready_tasks_come_most_urgent_first(store: _BothStores) -> None:
