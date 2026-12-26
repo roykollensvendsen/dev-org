@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, cli_shell
+from dev_org import checkout_staleness, cli, cli_shell
 from dev_org.commands.status import health_gather
 
 if TYPE_CHECKING:
@@ -59,6 +59,9 @@ def github_down(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         monkeypatch.setenv(name, str(tmp_path / folder))
     # `health` fixes the watch's heartbeat path when it is imported.
     monkeypatch.setattr(health_gather, "MERGE_PASS_HEARTBEAT", tmp_path / "config" / "night-watch-heartbeat")
+    # `upgrade` fetches the checkout it runs from; pointing the probe at no
+    # checkout keeps it from reaching the real GitHub over git (issue #4809).
+    monkeypatch.setattr(checkout_staleness, "_checkout_root", lambda: None)
     monkeypatch.delenv("DEVORG_ATTEMPT", raising=False)
     monkeypatch.setenv("NO_COLOR", "1")
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
