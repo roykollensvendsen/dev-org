@@ -75,6 +75,12 @@ def test_an_open_issue_with_no_stored_task_counts_as_a_difference() -> None:
     assert found.lines() == ["#7 has no stored task: Show the total"]
 
 
+def test_labels_and_dependencies_in_another_order_are_not_a_difference() -> None:
+    reordered = _task(labels=["prio:1", "ready"], dependencies=["t-GH-3", "t-GH-4"])
+    found = task_diff([ISSUE], [reordered], tracker="github")
+    assert found.differences == ()
+
+
 def test_a_dependency_is_compared_by_the_issue_number_its_task_carries() -> None:
     other = _task(id="own-1", tracker_numbers={"github": 3})
     agrees = _task(dependencies=["own-1", "t-GH-4"])
