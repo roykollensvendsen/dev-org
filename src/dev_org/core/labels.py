@@ -37,6 +37,10 @@ READY_LABEL = "ready"
 #: Waits for the operator, who must answer first.
 NEEDS_HUMAN_LABEL = "needs:human"
 
+#: Waits for the supervisor's code review, not the owner's (issue #4662).
+#: Not yet in BOARD-R9's table below: the protected specification must add it first.
+REVIEW_SUPERVISOR_LABEL = "review:supervisor"
+
 #: dev-org gave up on it; its groomer looks at it again (DEL-R14, issue #4109).
 STOPPED_LABEL = "stopped"
 
@@ -178,6 +182,7 @@ __all__ = [
     "PARTIAL_LABEL",
     "PRIORITY_LABELS",
     "READY_LABEL",
+    "REVIEW_SUPERVISOR_LABEL",
     "STOPPED_LABEL",
     "TYPE_DELIVERY_LABEL",
     "TYPE_EPIC_LABEL",
