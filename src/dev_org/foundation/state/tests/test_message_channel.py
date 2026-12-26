@@ -216,6 +216,147 @@ def test_a_handover_through_the_channel_continues_to_the_next_worker() -> None:
     assert getattr(engine, "continued_to", "") == attempt_id
 
 
+def test_a_question_fills_both_records_with_the_message_fields() -> None:
+    """A question's fields land on the inbox message and the event alike."""
+    store = InMemoryStore()
+    inbox = MessageInbox()
+    channel = MessageChannel(store=store, inbox=inbox)
+
+    channel.ask(
+        task=_task(),
+        from_role="worker",
+        to_role="maintainer",
+        text="how do I fix this?",
+        message_id="msg-1",
+        sender_node="alpha",
+        recipient_node="beta",
+    )
+
+    # The inbox message carries every admission field (A23, issue #200).
+    admitted = inbox.deliver("msg-1")
+    assert admitted is not None
+    assert admitted.message_id == "msg-1"
+    assert admitted.sender == "worker"
+    assert admitted.recipient == "maintainer"
+    assert admitted.task_id == "t-1"
+    assert admitted.kind == "question"
+    assert admitted.payload == "how do I fix this?"
+    assert admitted.thread_id == "t-1"  # no reply: threads on the task
+    assert admitted.reply_to is None
+    assert admitted.sender_node == "alpha"
+    assert admitted.recipient_node == "beta"
+
+    # The event carries the same message and its identity fields (A53).
+    event = channel.messages("t-1")[0]
+    assert event.payload["message_id"] == "msg-1"
+    assert event.payload["sender_node"] == "alpha"
+    assert event.payload["recipient_node"] == "beta"
+    assert event.source == "channel:worker"
+    assert event.idempotency_key == "message:msg-1"
+    assert event.organization_id == "o-1"
+    assert event.project_id == "p-1"
+
+
+def test_node_names_are_absent_from_both_records_when_not_supplied() -> None:
+    """Without node names neither record names a node (issue #200)."""
+    store = InMemoryStore()
+    inbox = MessageInbox()
+    channel = MessageChannel(store=store, inbox=inbox)
+
+    channel.ask(
+        task=_task(),
+        from_role="worker",
+        to_role="maintainer",
+        text="help",
+        message_id="msg-1",
+    )
+
+    admitted = inbox.deliver("msg-1")
+    assert admitted is not None
+    assert admitted.sender_node is None
+    assert admitted.recipient_node is None
+
+    event = channel.messages("t-1")[0]
+    assert "sender_node" not in event.payload
+    assert "recipient_node" not in event.payload
+
+
+def test_an_answer_records_nodes_and_threading_on_both_records() -> None:
+    """An answer's reply and nodes land on the inbox message and the event."""
+    store = InMemoryStore()
+    inbox = MessageInbox()
+    channel = MessageChannel(store=store, inbox=inbox)
+
+    question = channel.ask(
+        task=_task(), from_role="worker", to_role="maintainer", text="q?", message_id="msg-q"
+    )
+    channel.answer(
+        task=_task(),
+        from_role="maintainer",
+        to_role="worker",
+        text="a!",
+        question_id=question.id,
+        message_id="msg-a",
+        sender_node="beta",
+        recipient_node="alpha",
+    )
+
+    admitted = inbox.deliver("msg-a")
+    assert admitted is not None
+    assert admitted.kind == "answer"
+    assert admitted.reply_to == question.id
+    assert admitted.thread_id == question.id  # an answer threads on its question
+    assert admitted.sender_node == "beta"
+    assert admitted.recipient_node == "alpha"
+
+    event = channel.messages("t-1")[-1]
+    assert event.causation_id == question.id
+    assert event.payload["sender_node"] == "beta"
+    assert event.payload["recipient_node"] == "alpha"
+
+
+def test_a_handover_records_nodes_on_both_records() -> None:
+    """A handover request's nodes land on the inbox message and the event."""
+    service, _, store, engine, task = _handover_rig()
+    inbox = MessageInbox()
+    channel = MessageChannel(store=store, inbox=inbox, handover=service)
+    checkpoint = Checkpoint(
+        id="cp-1",
+        attempt_id="a-1",
+        task_id=task.id,
+        code_reference="branch/commit",
+        test_evidence=["checks green"],
+        decisions=["reuse the PR"],
+        wait_conditions=["ci:sha:checks"],
+        next_action="merge the PR",
+    )
+
+    channel.hand_over(
+        task=task,
+        from_role="worker",
+        to_role="maintainer",
+        text="please take this over",
+        engine=engine,
+        engine_name="fake",
+        checkpoint=checkpoint,
+        message_id="msg-h",
+        sender_node="alpha",
+        recipient_node="beta",
+    )
+
+    admitted = inbox.deliver("msg-h")
+    assert admitted is not None
+    assert admitted.kind == "handover"
+    assert admitted.thread_id == task.id  # no reply: threads on the task
+    assert admitted.sender_node == "alpha"
+    assert admitted.recipient_node == "beta"
+
+    request = channel.messages(task.id)[0]
+    assert request.payload["message_id"] == "msg-h"
+    assert request.payload["sender_node"] == "alpha"
+    assert request.payload["recipient_node"] == "beta"
+
+
 def test_wrong_recipient_gets_no_message() -> None:
     """A23: a message for the wrong recipient grants nothing."""
     store = InMemoryStore()
