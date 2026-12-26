@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 from typing import Any
 
@@ -86,3 +87,21 @@ def test_the_history_keeps_the_new_grade_and_the_old_score_side_by_side(tmp_path
     assert system["grades"]["coupling"] == "E"
     assert system["propagation_cost"] == 36.0
     assert system["coupling_points"] is not None
+
+
+#: The graph walks the measures kept before they asked the shared graph library (issue #4265).
+OWN_WALKS = {"_Union", "_depends_on", "_pop_component", "_level_from"}
+
+
+def test_the_measures_ask_the_graph_library_and_walk_no_graph_themselves() -> None:
+    folder = ROOT / "src" / "dev_org" / "core" / "quality"
+    for name in ("measure.py", "propagation.py", "jobs.py"):
+        tree = ast.parse((folder / name).read_text())
+        defined = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef | ast.ClassDef)}
+        imported = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+        assert "dev_org.graph" in imported, name
+        assert not defined & OWN_WALKS, name
+    ring = {"a": {"b"}, "b": {"c"}, "c": {"a"}, "d": {"a"}}
+    assert propagation.reach(ring, "abcde") == {"a": 2, "b": 2, "c": 2, "d": 3, "e": 0}
+    assert quality.cycles(ring) == [["a", "b", "c"]]
+    assert quality.derived_levels(set("abcd"), ring) == {"a": 0, "b": 0, "c": 0, "d": 1}

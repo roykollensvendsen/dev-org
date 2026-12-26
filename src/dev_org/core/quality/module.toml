@@ -11,6 +11,7 @@ name = "dev_org.core.quality"
 uses = [
     "dev_org.core.adapter_contracts",
     "dev_org.core.runner",
+    "dev_org.graph",
     "dev_org.state.forms",
 ]
 
