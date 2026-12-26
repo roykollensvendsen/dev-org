@@ -1,0 +1,416 @@
+[
+  {
+    "change": {
+      "number": 1597,
+      "title": "fix: Stop dev-org top claiming nothing waits before its first read",
+      "merged_at": "2026-12-18T14:13:59+00:00",
+      "issues": [
+        1566
+      ]
+    },
+    "repair": {
+      "number": 1614,
+      "title": "fix: Name every pull request a pass saw when one is handed back",
+      "merged_at": "2026-12-18T14:47:30+00:00",
+      "issues": [
+        1604
+      ],
+      "says": "The merge pass looks at each open pull request and arms every green one, which means it turns on GitHub's automatic merge for it.\nOn 18 Dec from 15.00 to 15.13 (Oslo), PR #1597 was green, yet five passes in a row never armed it or named it.\nEach of those passes reported only PR #1187, which conflicts with the main branch and was handed back to its engine to fix.\nBefore this change, that report named only the handed-back pull request, so nobody could see why the green one behind it waited.\nNow the report names every pull request the pass looked at, and what it did with each one.\nThe pass already went on past a conflicted pull request to the next one, and a new test now keeps it that way."
+    },
+    "right": false,
+    "why": "The fix names it as a green pull request the merge pass left out, not as the fault."
+  },
+  {
+    "change": {
+      "number": 1615,
+      "title": "fix: Say a passing test was left unchanged, not that it sits on main",
+      "merged_at": "2026-12-18T14:52:51+00:00",
+      "issues": [
+        1603
+      ]
+    },
+    "repair": {
+      "number": 1696,
+      "title": "fix: Say a passing test already on main counts unchanged",
+      "merged_at": "2026-12-18T21:46:15+00:00",
+      "issues": [
+        1689
+      ],
+      "says": "Since issue #1603, a test that already exists on main and passed in the local checks counts as evidence for a criterion, even when the branch does not change that test.\nBefore this change, that test's evidence line read \"passed; this branch did not change it\". A reader could take that for a refusal, although the box was ticked.\nThe line now reads \"passed (unchanged on this branch)\", so it plainly says the test counts.\nA test name that does not exist and did not run is still refused as \"not found\"."
+    },
+    "right": true,
+    "why": "The fix rewords the same evidence line, which readers took for a refusal."
+  },
+  {
+    "change": {
+      "number": 1688,
+      "title": "docs: Require quality measured in any project and graded by its profile",
+      "merged_at": "2026-12-18T21:24:15+00:00",
+      "issues": [
+        1608
+      ]
+    },
+    "repair": {
+      "number": 2673,
+      "title": "fix: Show dev-org's own work before what it needs from the owner",
+      "merged_at": "2026-12-22T01:49:07+00:00",
+      "issues": [
+        2646
+      ],
+      "says": "The needs view is the screen that tells the owner what dev-org does next by itself with each delivery.\nOne long chain of conditions used to choose that sentence, which made every new state risky to add.\nWork on issue #2598 had already replaced the chain with small rules, but it lost part of the order between them.\nAn open need, such as a question to the owner, could then hide work that was still under way.\nThis change restores the original order and adds tests, so that it cannot be lost unseen again.\nIt rests on requirement [TMUX-R17](https://github.com/roykollensvendsen/dev-org/blob/main/spec/surfaces/tmux.md), which says what the `next` row tells the owner.\nIt delivers issue #2646, which belongs to epic #1608."
+    },
+    "right": false,
+    "why": "Both only belong to the same epic."
+  },
+  {
+    "change": {
+      "number": 1703,
+      "title": "docs: Keep the approved Quality tab demo on main as the reference",
+      "merged_at": "2026-12-18T21:44:45+00:00",
+      "issues": [
+        1608
+      ]
+    },
+    "repair": {
+      "number": 2673,
+      "title": "fix: Show dev-org's own work before what it needs from the owner",
+      "merged_at": "2026-12-22T01:49:07+00:00",
+      "issues": [
+        2646
+      ],
+      "says": "The needs view is the screen that tells the owner what dev-org does next by itself with each delivery.\nOne long chain of conditions used to choose that sentence, which made every new state risky to add.\nWork on issue #2598 had already replaced the chain with small rules, but it lost part of the order between them.\nAn open need, such as a question to the owner, could then hide work that was still under way.\nThis change restores the original order and adds tests, so that it cannot be lost unseen again.\nIt rests on requirement [TMUX-R17](https://github.com/roykollensvendsen/dev-org/blob/main/spec/surfaces/tmux.md), which says what the `next` row tells the owner.\nIt delivers issue #2646, which belongs to epic #1608."
+    },
+    "right": false,
+    "why": "Both only belong to the same epic."
+  },
+  {
+    "change": {
+      "number": 1825,
+      "title": "feat(demo): Follow each started issue on Now until it is in main",
+      "merged_at": "2026-12-19T08:54:11+00:00",
+      "issues": []
+    },
+    "repair": {
+      "number": 1832,
+      "title": "revert: Take the Now demo out again, the real view must match it",
+      "merged_at": "2026-12-19T09:08:18+00:00",
+      "issues": [],
+      "says": "Main has been red since 10.00 Oslo time. The terminal view has a test that compares each real screen with the design demo (`test_top_matches_demo`). The supervisor merged a new demo of the Now tab in #1825, but the real Now tab does not follow issues through the flow yet. The test failed on `project-shop-now`."
+    },
+    "right": true,
+    "why": "The revert takes the demo out because it turned main red."
+  },
+  {
+    "change": {
+      "number": 2034,
+      "title": "docs: Show the engine protocol adapter's finished move in the module map",
+      "merged_at": "2026-12-20T03:23:21+00:00",
+      "issues": [
+        1835
+      ]
+    },
+    "repair": {
+      "number": 4277,
+      "title": "fix: Raise the sandbox engine contract to version 2 for its new paths",
+      "merged_at": "2026-12-25T14:24:17+00:00",
+      "issues": [
+        4234
+      ],
+      "says": "Every engine helper sat in one flat folder, and the sandbox engine was there too, so a change to it did not stay local.\nThe sandbox engine is the code that delivers an issue from inside a rented machine, called a room, including the rented machines on TrajRL.\nThat engine already had a contract of its own, a written promise about which modules it offers to the rest of dev-org.\nThis change moves its three files into a folder of their own, the same way the engine for the Agent Client Protocol (ACP) was moved in issue #1835.\nNothing behaves differently. Only the module names change, so the contract goes up from version 1 to version 2."
+    },
+    "right": false,
+    "why": "The fix names it as an earlier move done the same way."
+  },
+  {
+    "change": {
+      "number": 2282,
+      "title": "fix: Keep a title holding a path out of the intent dev-org writes",
+      "merged_at": "2026-12-21T00:44:56+00:00",
+      "issues": [
+        2263
+      ]
+    },
+    "repair": {
+      "number": 2289,
+      "title": "fix: Count only real unfinished endings toward a split",
+      "merged_at": "2026-12-21T01:33:29+00:00",
+      "issues": [
+        2273
+      ],
+      "says": "Before this change, dev-org asked for an issue to be split whenever two attempts in a row ended unfinished, whatever stopped them.\nOn 20 December this took issue #2235 out of the queue, although both attempts had finished the work.\nBoth attempts were stopped by dev-org's own check on the pull-request text (issue #2263), not by the size of the issue.\nThe note it posted also said the attempts ran out of time and left drafts, which never happened.\nWith this change, an attempt that ended on one of dev-org's own steps no longer counts toward a split.\nExamples of such steps are a refused pull-request text or a failed changelog rewrite.\nThe split note now repeats the reason each counted attempt really ended with, so it never claims a time-out or a draft that did not happen."
+    },
+    "right": false,
+    "why": "The fix names its issue as what stopped two attempts, and changes how they are counted."
+  },
+  {
+    "change": {
+      "number": 3013,
+      "title": "test: Let a rented machine add its own rules to a brief",
+      "merged_at": "2026-12-22T17:43:08+00:00",
+      "issues": [
+        2994
+      ]
+    },
+    "repair": {
+      "number": 3040,
+      "title": "fix: Bring home work a rented engine never committed",
+      "merged_at": "2026-12-22T18:47:03+00:00",
+      "issues": [
+        2994
+      ],
+      "says": "When a coding agent changes files on a rented machine, that paid work should come home, or the report should say where it was left.\nOnly commits made in one folder are sent back from such a machine, which is deleted afterwards.\nBefore this, changes the agent had not committed were kept only when it failed or ran out of time.\nWork it did in a second copy of the repository was lost without a word."
+    },
+    "right": false,
+    "why": "The first only loosened a test for the same issue; the fix is the issue's own work."
+  },
+  {
+    "change": {
+      "number": 3141,
+      "title": "feat: Find which issues already work on each module of the code",
+      "merged_at": "2026-12-22T23:58:10+00:00",
+      "issues": [
+        3096
+      ]
+    },
+    "repair": {
+      "number": 3157,
+      "title": "fix: Hold a project-tab change instead of calling it identical",
+      "merged_at": "2026-12-23T00:56:22+00:00",
+      "issues": [
+        3145
+      ],
+      "says": "A pull request that changes how the terminal view looks must wait for a person to compare it with the approved demo before it merges.\nBefore this change, a shortcut skipped that wait when dev-org drew every screen on main and on the pull request and found them identical.\nThat shortcut draws only the organisation screens, never a project tab such as Quality, Stats or Upkeep.\nSo a pull request that changed only a project tab always looked identical, and PR #3141 merged this way on 23 December without a person looking.\nNow such a pull request keeps waiting for the person's comparison, and dev-org comments on it which file caused the wait."
+    },
+    "right": false,
+    "why": "The fix closes a hole in the merge check that let it through; the change itself held."
+  },
+  {
+    "change": {
+      "number": 3149,
+      "title": "feat: Name each slow upkeep step in the trace with its length",
+      "merged_at": "2026-12-23T00:33:33+00:00",
+      "issues": [
+        3142
+      ]
+    },
+    "repair": {
+      "number": 3234,
+      "title": "fix: Bound the loop's split proposal so it cannot hold the round",
+      "merged_at": "2026-12-23T04:43:09+00:00",
+      "issues": [
+        3174
+      ],
+      "says": "Before this change, the board loop left lanes empty for minutes while it worked out which issues to split. A lane is one place where a delivery can run.\nOn 23 December the loop spent more than six minutes on this split proposal. It did not look at the board once in that time, while 3 lanes stood free.\nThis change makes the loop look at the board on time and fill a free lane, even while the split proposal is still working.\nThe loop now waits at most two minutes for the split proposal. The trace says when a proposal was cut short, or when it was still running from an earlier round.\nWhen the last look at the board is overdue, a new look now runs even if the lanes seem full. It either fills a lane or writes down why it cannot.\nIssue #3142 asked for a free lane to be filled while slow upkeep runs. This change closes the gap its second point described, now that the slow step has a name."
+    },
+    "right": true,
+    "why": "It closed its issue, but a slow step could still leave a free lane empty; the fix ends that."
+  },
+  {
+    "change": {
+      "number": 3290,
+      "title": "fix: Hand a conflict back again when its engine never pushed",
+      "merged_at": "2026-12-23T09:54:41+00:00",
+      "issues": [
+        3271
+      ]
+    },
+    "repair": {
+      "number": 3416,
+      "title": "fix: Say which screens to compare when a change waits for a person",
+      "merged_at": "2026-12-23T13:32:06+00:00",
+      "issues": [
+        3329
+      ],
+      "says": "dev-org has a terminal view, the screens an operator watches in a terminal. A pull request that changes the view's code waits until a person has compared its screens with the approved design.\nSome of that code only takes pictures of the screens for reviewers, and users never see it. Changing it caused the same wait.\nOn 23 December, PR #3290 waited about two hours this way, and nobody was told that a check was needed.\nNow a change to the picture code alone passes without a person, as long as the compared screens look the same as on main.\nAny pull request that starts such a wait gets one comment naming the screens to compare."
+    },
+    "right": false,
+    "why": "The fix names it as a pull request that waited two hours for a person."
+  },
+  {
+    "change": {
+      "number": 3333,
+      "title": "test: Show the whole-store list accepting a module with small contracts",
+      "merged_at": "2026-12-23T11:33:38+00:00",
+      "issues": [
+        3296
+      ]
+    },
+    "repair": {
+      "number": 3359,
+      "title": "fix: Hand a red pull request back after a restart, not rerun it twice",
+      "merged_at": "2026-12-23T13:33:28+00:00",
+      "issues": [
+        3343
+      ],
+      "says": "A pull request is red when its required checks fail; dev-org reruns those checks once, then hands the pull request back to its engine, the coding agent that wrote it.\nBefore this change, dev-org kept the fact that it had rerun a pull request only in the loop's memory, so a restart of the loop erased it.\nOn 23 December the loop restarted at 10:32 UTC, forgot that PR #3333 had been rerun at 10:20, and reran it a second time at 10:45.\nThe stall watch then reported the rule red-not-handed-back as broken for PR #3333, which opened issue #3343, and the hand-back came about 25 minutes late.\nThis change makes the one-rerun limit survive a restart, as the self-healing contract asks: https://github.com/roykollensvendsen/dev-org/blob/main/dev-org-specification.md#95-the-self-healing-contract"
+    },
+    "right": false,
+    "why": "The fix names it as a pull request whose checks were rerun twice."
+  },
+  {
+    "change": {
+      "number": 3342,
+      "title": "test: Give the 1,828 tests without a measured time one, so main is green",
+      "merged_at": "2026-12-23T10:38:04+00:00",
+      "issues": [
+        3334
+      ]
+    },
+    "repair": {
+      "number": 3650,
+      "title": "fix: Let CI's time refresh fill in view tests that have no time yet",
+      "merged_at": "2026-12-24T08:10:22+00:00",
+      "issues": [
+        3634
+      ],
+      "says": "Before this change, the terminal view's new tests never got a measured time recorded. The time ceiling on the view's tests then counted each of them at a guess of 3 seconds.\nOn 24 December those guesses pushed the sum over the 800-second ceiling, and main turned red until the times were recorded by hand in PR #3633.\nThe cause was the time refresh that CI runs after each green run on main. It skipped every view test so that CI's slower times could not raise the sum, as issue #3342 asked.\nNow the refresh fills in CI's time for a view test that has no time yet. It still leaves every view test that already has a time unchanged.\nThe local checks now fail while any view test has no recorded time. The failure names each such test and the command that measures it."
+    },
+    "right": false,
+    "why": "It added test times by hand and they held; the fix is to the refresh of those times."
+  },
+  {
+    "change": {
+      "number": 3345,
+      "title": "feat: Keep the worst functions in the quality document",
+      "merged_at": "2026-12-24T06:57:37+00:00",
+      "issues": [
+        3303
+      ]
+    },
+    "repair": {
+      "number": 3633,
+      "title": "fix: Record the times of the view tests that had none",
+      "merged_at": "2026-12-24T07:14:07+00:00",
+      "issues": [],
+      "says": "Main turned red at 08.02 Oslo time on 24 December, after PR #3345 merged. A guard caps the summed recorded time of the terminal view's own tests at 800 seconds, so the view's suite cannot quietly grow slower. A test with no recorded time counts as 3 seconds. Recent deliveries added 76 view tests without a time, and the guessed sum came to 808 seconds."
+    },
+    "right": true,
+    "why": "It turned main red because its tests had no recorded time; the fix records them."
+  },
+  {
+    "change": {
+      "number": 3540,
+      "title": "feat: Let the local board say which milestone an issue belongs to",
+      "merged_at": "2026-12-24T00:31:19+00:00",
+      "issues": [
+        3539
+      ]
+    },
+    "repair": {
+      "number": 3553,
+      "title": "fix: Hold merging and picking while the loop is stopped",
+      "merged_at": "2026-12-24T00:31:23+00:00",
+      "issues": [
+        3543
+      ],
+      "says": "`dev-org stop` promises that once the loop is stopped, nothing new starts and nothing merges.\nThat promise did not hold before this change.\nOn 23 December the loop was stopped at 22.11 Oslo time, yet one minute later it set PR #3540 to merge on its own.\nMerge rounds then ran again at 22.12 and 22.16.\nA loop that the night watch started again also never looked at the stored stop, so a restart quietly undid the pause.\nWith this change, a stopped loop merges nothing and starts no new work, also after a restart.\nIt writes one line in its journal saying that it waits for `dev-org start`.\nThe rule it rests on is the meaning of stopped in the word list: https://github.com/roykollensvendsen/dev-org/blob/main/spec/vocabulary.md#stopped"
+    },
+    "right": false,
+    "why": "The fix names it as a pull request that merged while the loop was stopped."
+  },
+  {
+    "change": {
+      "number": 3627,
+      "title": "feat: Lift a pending split from a sent-back PR after an idle spell",
+      "merged_at": "2026-12-24T09:00:15+00:00",
+      "issues": [
+        3620
+      ]
+    },
+    "repair": {
+      "number": 4133,
+      "title": "fix: Update a pull request red from main even after main turns green",
+      "merged_at": "2026-12-25T08:54:20+00:00",
+      "issues": [
+        3659
+      ],
+      "says": "Sometimes a pull request fails only because main, the shared branch every change builds on, was broken when the pull request's tests ran.\nBefore this change, dev-org's regular pass over red pull requests updated such a pull request from main only while main itself was still red.\nOnce main turned green, the same failure no longer counted as main's, so the pull request sat red until someone updated it by hand.\nOn 24 December this left PR #3616, PR #3627 and PR #3631 red for an hour after main turned green, and the supervisor updated them by hand at 09.21.\nNow the pass compares a red pull request's failing tests with main's runs on its base commit and with every main run since then.\nIf main's runs failed all of the same tests, the pull request is updated from main, even when main is green again.\nThis also applies to a pull request that is already waiting to be handed back to the engine that made it, and that wait is cleared.\nThe event written for each such update names the main run, or runs, whose failures matched."
+    },
+    "right": false,
+    "why": "The fix names it as a pull request left red by a broken main."
+  },
+  {
+    "change": {
+      "number": 3658,
+      "title": "fix: Say in one place whether a pull request finishes its issue",
+      "merged_at": "2026-12-24T10:00:06+00:00",
+      "issues": [
+        3307
+      ]
+    },
+    "repair": {
+      "number": 3710,
+      "title": "fix: Stop calling a pick a re-pick when the ready PR was closed",
+      "merged_at": "2026-12-24T10:38:01+00:00",
+      "issues": [
+        3677
+      ],
+      "says": "The flow diagnosis looks back over the trace, dev-org's record of events, to find picks that went wrong.\nUntil now it treated a pull request as ready, waiting only for its merge, until the trace recorded it merged.\nA pull request closed without a merge therefore still looked ready, so the next pick of its issue looked like a mistaken second pick.\nThis happened on 24 December: PR #3390 was closed at 06.46 UTC, and the trace recorded that at 06.50.\nAt 07.53 UTC the loop picked issue #3307 again, and the diagnosis wrongly reported a re-pick of an issue with a ready pull request.\nNow a pull request stops counting as ready once the trace records it closed, the same way a merge already ended it.\nThe rule this protects is that a held issue always has a way to be released; see https://github.com/roykollensvendsen/dev-org/blob/main/dev-org-specification.md#the-queue-cannot-deadlock.\nThe diagnosis itself is part of the self-diagnostics in https://github.com/roykollensvendsen/dev-org/blob/main/dev-org-specification.md#85-the-organizations-self-insight-and-self-diagnostics."
+    },
+    "right": false,
+    "why": "The fix names its issue as one the diagnosis misread."
+  },
+  {
+    "change": {
+      "number": 3782,
+      "title": "refactor: Let the core define the gateway contract it calls",
+      "merged_at": "2026-12-24T14:41:53+00:00",
+      "issues": [
+        3776
+      ]
+    },
+    "repair": {
+      "number": 4147,
+      "title": "fix: Raise the contract versions the new home pages changed",
+      "merged_at": "2026-12-25T09:43:25+00:00",
+      "issues": [
+        3785
+      ],
+      "says": "The core is the central part of dev-org that runs the work. The specification wants it to own the contracts its adapters fulfil, as decided in [ADR-DEV-043](https://github.com/roykollensvendsen/dev-org/blob/main/decisions/ADR-DEV-043-core-owns-adapter-contracts.md). An adapter is the code that talks to an outside system such as GitHub, and a contract is the set of names it must offer.\nBefore this change, issue #3776 had moved the gateway's contract into the core, at `dev_org.core.adapter_contracts`. The gateway is the part of dev-org that does all outside work, on the board and on the code host.\nIssue #3776 left the old address, `dev_org.gateway.protocol`, behind as a re-export. A re-export is a module that only passes on names defined somewhere else.\nFour of the gateway's own files still read the contract through that old address: its package entry, its service, the adapter for a board kept in a local folder, and its board migration.\nThree pages also still named the old address as the contract's home: the gateway's contract page, the GitHub adapter's contract page and the GitHub adapter's guide for agents.\nNow all four files and all three pages use the core's address. Nothing in the gateway itself still depends on the old address, so a later change can remove it.\nThe pull request also brings one fix from outside the issue. It stops two of the work loop's tests from failing when the machine running the tests is busy, which issue #4114 caused."
+    },
+    "right": false,
+    "why": "The fix is the planned next step of the same move."
+  },
+  {
+    "change": {
+      "number": 3982,
+      "title": "feat: Decide an unexplained idle spell's lesson in one place",
+      "merged_at": "2026-12-25T00:30:42+00:00",
+      "issues": [
+        3973
+      ]
+    },
+    "repair": {
+      "number": 3997,
+      "title": "fix: Let the flow idle lesson see reliefs and record what it did",
+      "merged_at": "2026-12-25T01:29:20+00:00",
+      "issues": [
+        3989
+      ],
+      "says": "Lanes sometimes stand idle while ready issues wait, and no relief rule explains why. dev-org should then file exactly one lesson issue so a person can add the missing rule.\nBefore this change, two separate pieces of code filed that lesson: the board loop's own filer, and the flow lesson behind the work command's event sink.\nThey looked for an existing lesson under different titles, so one idle spell could file two lessons, or one lesson and a comment on another.\nNow only the flow lesson files it, so each idle spell no rule explains gets one lesson, and a later spell with the same blocker comments on that lesson.\nThe change also fixes a bug that turned up along the way. A relief names the blocking issue as 3325 while the spell names it as #3325, so the flow lesson never matched them.\nBecause of that, the flow lesson filed a lesson even for a spell a relief had already lifted. It now compares the bare numbers, so a relieved spell files nothing.\nThis carries out the rule in section 8.5 of the specification: where no rule fits, the organization files one lesson issue with the trace excerpt (https://github.com/roykollensvendsen/dev-org/blob/main/dev-org-specification.md#85-the-organizations-self-insight-and-self-diagnostics).\nCloses issue #3989. That issue is part of the epic whose second acceptance criterion asks for one lesson per unexplained spell, and it follows issues #3637, #3645 and #3973."
+    },
+    "right": false,
+    "why": "The fault was older; this change had not touched the lines that held it."
+  },
+  {
+    "change": {
+      "number": 4105,
+      "title": "fix: Name the failed test when a red pull request goes back",
+      "merged_at": "2026-12-25T07:16:42+00:00",
+      "issues": [
+        4103
+      ]
+    },
+    "repair": {
+      "number": 4218,
+      "title": "fix: Keep the GitHub token off a job log's redirect to storage",
+      "merged_at": "2026-12-25T12:12:27+00:00",
+      "issues": [
+        4195
+      ],
+      "says": "A pull request whose tests fail on CI is handed back to the engine, and the hand-back should name the failing test so the engine fixes the right thing.\nIssue #4103 was meant to do this, but on 25.12 all 20 live hand-backs between 10.00 and 12.00 still named no test.\nThe real cause was not the one the issue guessed: every download of a job's log came back empty.\nGitHub answers a request for a job log by redirecting it to a separate storage service.\nPython's standard web library (urllib) sent our GitHub token along on that redirect, the storage service refused it, and the refusal was quietly turned into an empty log.\nWith this change, the log download leaves the token off when a redirect points to another host, so the whole log arrives and its failing tests are named.\nA refused log download is now written to the log as ci.log_unavailable, with the job and its HTTP status, so it can no longer go unnoticed.\nThis rests on requirement DEL-R40 of the specification, which says a later attempt's brief names up to three failing tests: https://github.com/roykollensvendsen/dev-org/blob/main/spec/delivery.md#del-r40"
+    },
+    "right": true,
+    "why": "The hand-back still named no failed test, because the job log came back empty."
+  }
+]
