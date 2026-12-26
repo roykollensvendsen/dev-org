@@ -378,12 +378,12 @@ def is_delivery_worktree(path: Path | str) -> bool:
         roots.append(Path(overridden))
     try:
         target = Path(path).resolve()
-    except (OSError, RuntimeError):
+    except OSError, RuntimeError:
         return False
     for root in roots:
         try:
             resolved = root.resolve()
-        except (OSError, RuntimeError):
+        except OSError, RuntimeError:
             continue
         if target != resolved and target.is_relative_to(resolved):
             return True

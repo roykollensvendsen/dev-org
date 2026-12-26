@@ -125,9 +125,7 @@ def test_worktrees_removes_a_clean_worktree_inside_the_work_folder(tmp_path: pat
     tree = _worktree(repo, work / branch, branch)
 
     assert (
-        worktrees.remove_worktree(
-            _checkout(repo), _setup(work, tmp_path), branch, git=lambda *_args: ""
-        )
+        worktrees.remove_worktree(_checkout(repo), _setup(work, tmp_path), branch, git=lambda *_args: "")
         is True
     )
 
@@ -145,9 +143,7 @@ def test_worktrees_removes_a_worktree_inside_the_legacy_folder(
     tree = _worktree(repo, legacy / branch, branch)
 
     assert (
-        worktrees.remove_worktree(
-            _checkout(repo), _setup(legacy, tmp_path), branch, git=lambda *_args: ""
-        )
+        worktrees.remove_worktree(_checkout(repo), _setup(legacy, tmp_path), branch, git=lambda *_args: "")
         is True
     )
 
