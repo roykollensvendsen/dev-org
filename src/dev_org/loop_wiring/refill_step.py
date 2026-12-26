@@ -9,8 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents import groom_proposer
-from dev_org.agents.refill_source import RefillSource, RefillStep
+from dev_org.agents.groom import proposer
+from dev_org.agents.groom.refill import RefillSource, RefillStep
 from dev_org.core.backlog_refill import DraftMend
 from dev_org.core.board_holds import closed_by_body
 from dev_org.core.decision_hold import read_statuses
@@ -45,7 +45,7 @@ def idle_refill_step(
         )
 
     def ask(prompt: str) -> str:
-        return groom_proposer.claude_print(prompt)
+        return proposer.claude_print(prompt)
 
     def issue_for(number: int) -> int | None:
         """The issue a draft's ``## Depends on`` number stands for (issue #2291)."""

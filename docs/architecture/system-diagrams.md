@@ -89,7 +89,7 @@ sequenceDiagram
     Groom->>Gateway: Carry out the proposal and label ready
 ```
 
-The groomer (`core/backlog_groom.py`) decides only which issue and what is missing: a split for an issue that must be split first, or a missing `## Why`, `## Expected files` or `## Depends on` section. Writing the comment and carrying it out are callables the caller hands in (`agents/groom_proposer.py`). It never touches an issue labelled `needs:human` or `needs:decision`, or an epic.
+The groomer (`core/backlog_groom.py`) decides only which issue and what is missing: a split for an issue that must be split first, or a missing `## Why`, `## Expected files` or `## Depends on` section. Writing the comment and carrying it out are callables the caller hands in (`agents/groom/proposer.py`). It never touches an issue labelled `needs:human` or `needs:decision`, or an epic.
 
 ## Sequence: the night watch starts the loop again
 
