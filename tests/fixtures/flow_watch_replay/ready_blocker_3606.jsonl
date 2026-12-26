@@ -1,9 +1,37 @@
-# From issue #3606: seven ready issues waited on issue #3325, never labelled ready, cut from the trace of 24 December.
-{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:18:36.050941+00:00", "payload": {"external_id": "3454", "reason": "waits for #3325 to merge"}}
-{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:18:36.100000+00:00", "payload": {"external_id": "3471", "reason": "waits for #3325 to merge"}}
-{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:18:36.200000+00:00", "payload": {"external_id": "3472", "reason": "waits for #3325 to merge"}}
-{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:18:36.300000+00:00", "payload": {"external_id": "3489", "reason": "waits for #3325 to merge"}}
-{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:18:36.400000+00:00", "payload": {"external_id": "3490", "reason": "waits for #3325 to merge"}}
-{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:18:36.500000+00:00", "payload": {"external_id": "3491", "reason": "waits for #3325 to merge"}}
-{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:18:36.600000+00:00", "payload": {"external_id": "3492", "reason": "waits for #3325 to merge"}}
-{"event_type": "loop.no_eligible", "occurred_at": "2026-12-24T06:18:46.747744+00:00", "payload": {}}
+# From issue #3606: seven ready issues waited behind issue #3325, never labelled ready, cut from the trace of 24 December.
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:52:53.879066+00:00", "payload": {"external_id": "3492", "reason": "waits for #3472 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:52:53.884349+00:00", "payload": {"external_id": "3491", "reason": "waits for #3472 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:52:53.889602+00:00", "payload": {"external_id": "3490", "reason": "waits for #3472 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:52:53.895201+00:00", "payload": {"external_id": "3489", "reason": "waits for #3472 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:52:53.902787+00:00", "payload": {"external_id": "3472", "reason": "waits for #3454 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:52:53.909293+00:00", "payload": {"external_id": "3471", "reason": "waits for #3454 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:52:53.915522+00:00", "payload": {"external_id": "3454", "reason": "waits for #3325 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:52:54.008090+00:00", "payload": {"external_id": "3325", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-24T05:52:54.466518+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:53:49.774500+00:00", "payload": {"external_id": "3492", "reason": "waits for #3472 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:53:49.779640+00:00", "payload": {"external_id": "3491", "reason": "waits for #3472 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:53:49.784688+00:00", "payload": {"external_id": "3490", "reason": "waits for #3472 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:53:49.789871+00:00", "payload": {"external_id": "3489", "reason": "waits for #3472 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:53:49.795213+00:00", "payload": {"external_id": "3472", "reason": "waits for #3454 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:53:49.800954+00:00", "payload": {"external_id": "3471", "reason": "waits for #3454 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:53:49.806637+00:00", "payload": {"external_id": "3454", "reason": "waits for #3325 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:53:49.971682+00:00", "payload": {"external_id": "3325", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-24T05:53:50.582140+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:54:48.674435+00:00", "payload": {"external_id": "3492", "reason": "waits for #3472 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:54:48.683938+00:00", "payload": {"external_id": "3491", "reason": "waits for #3472 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:54:48.692924+00:00", "payload": {"external_id": "3490", "reason": "waits for #3472 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:54:48.700434+00:00", "payload": {"external_id": "3489", "reason": "waits for #3472 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:54:48.708560+00:00", "payload": {"external_id": "3472", "reason": "waits for #3454 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:54:48.714715+00:00", "payload": {"external_id": "3471", "reason": "waits for #3454 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:54:48.723514+00:00", "payload": {"external_id": "3454", "reason": "waits for #3325 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:54:48.868240+00:00", "payload": {"external_id": "3325", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-24T05:54:49.257681+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:55:43.480189+00:00", "payload": {"external_id": "3492", "reason": "waits for #3472 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:55:43.485225+00:00", "payload": {"external_id": "3491", "reason": "waits for #3472 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:55:43.490281+00:00", "payload": {"external_id": "3490", "reason": "waits for #3472 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:55:43.495299+00:00", "payload": {"external_id": "3489", "reason": "waits for #3472 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:55:43.500711+00:00", "payload": {"external_id": "3472", "reason": "waits for #3454 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:55:43.507970+00:00", "payload": {"external_id": "3471", "reason": "waits for #3454 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:55:43.513344+00:00", "payload": {"external_id": "3454", "reason": "waits for #3325 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T05:55:43.645404+00:00", "payload": {"external_id": "3325", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-24T05:55:44.049752+00:00", "payload": {}}

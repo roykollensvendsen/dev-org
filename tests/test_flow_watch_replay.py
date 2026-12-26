@@ -6,8 +6,10 @@ sent-back PRs) and issue #3606 (ready issues waiting on an issue never
 labelled ready). Their trimmed trace excerpts are kept under
 ``tests/fixtures/flow_watch_replay/``, each naming its issue on its first line.
 Each is replayed minute by minute on a fake clock through the idle watch, the
-split hold, the hold lift, the ready relief, the rework relief and the idle
-lesson together, so a later change to any one rule that lets a stall come back turns this test red.
+split hold, the hold lift, the ready relief, the groomer's blocker relief, the
+rework relief and the idle lesson together, so a later change to any one rule
+that lets a stall come back turns this test red. No lane picks unless a test
+asks for it, so a spell is named even when its blocker is relieved early.
 """
 
 from __future__ import annotations
@@ -17,11 +19,13 @@ import re
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 import pytest
 
-from dev_org.core.board import BoardIssue
+from dev_org.commands.groom_apply import standing_applier
+from dev_org.core.backlog_groom import GroomNeed, serve_groom_needs
+from dev_org.core.board import BoardIssue, slice_reasons
 from dev_org.core.flow.idle_relief import ReworkRelief
 from dev_org.core.flow.ready_top_blocker import no_relief_reason
 from dev_org.core.flow.top_blocker import top_blocker
@@ -32,13 +36,16 @@ from dev_org.core.stall.idle import IdleWatch
 from dev_org.loop_wiring.flow_watch import ready_blocker_watch, split_lift_watch
 from dev_org.loop_wiring.groom_split import split_hold_watch
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 FIXTURES = Path(__file__).parent / "fixtures" / "flow_watch_replay"
 #: Each stall's kept excerpt, and the relief rules that lift it (issue #3805). Without the
 #: split hold, the ready relief labels issue #863 ready, so stall #3534 loses both.
 EXCERPTS: dict[str, tuple[str, frozenset[str]]] = {
     "3534": ("split_proposal_3534.jsonl", frozenset({"split_hold", "ready_blocker"})),
     "3541": ("rework_3541.jsonl", frozenset({"rework"})),
-    "3606": ("ready_blocker_3606.jsonl", frozenset({"ready_blocker"})),
+    "3606": ("ready_blocker_3606.jsonl", frozenset({"groom_ready"})),
 }
 LIMIT = timedelta(minutes=15)
 #: A personal path or a token that must never be kept in a fixture.
@@ -49,19 +56,26 @@ SLICE = (
 )
 SPLIT = frozenset({"ready", "type:delivery", NEEDS_SPLIT_LABEL, "prio:2"})
 UNREADY_SPLIT = SPLIT - {"ready"}
+SLICED = frozenset({"type:delivery", "prio:2"})
+#: What each issue of stall #3606 depended on, as its skip reasons in the trace say.
+DEPENDS = {
+    "3454": "3325",
+    "3471": "3454",
+    "3472": "3454",
+    "3489": "3472",
+    "3490": "3472",
+    "3491": "3472",
+    "3492": "3472",
+}
 #: Each stall's board as (issue, labels, open PR), and the blocking items its reliefs must name.
 STALLS: dict[str, tuple[list[tuple[str, frozenset[str], bool]], list[str]]] = {
     "3534": (
         [("863", UNREADY_SPLIT, False)] + [(key, SPLIT, False) for key in ("2198", "3181", "3361", "3437")],
         ["863"],
     ),
-    "3541": ([("3303", SPLIT, True), ("3181", SPLIT, True)], ["3345", "3358"]),
+    "3541": ([("3303", UNREADY_SPLIT, True), ("3181", SPLIT, True)], ["3345", "3358"]),
     "3606": (
-        [("3325", frozenset(), False)]
-        + [
-            (key, frozenset({"ready"}), False)
-            for key in ("3454", "3471", "3472", "3489", "3490", "3491", "3492")
-        ],
+        [("3325", SLICED, False)] + [(key, SLICED | {"ready"}, False) for key in DEPENDS],
         ["3325"],
     ),
 }
@@ -92,7 +106,7 @@ class Board:
                 labels=labels,
                 body=SLICE,
                 has_open_pr=pr,
-                ready_by_operator=pr,
+                dependencies={DEPENDS[key]: "open"} if key in DEPENDS else {},
             )
             for key, labels, pr in STALLS[issue][0]
         }
@@ -150,6 +164,23 @@ class _Retry:
 
 
 @dataclass
+class GroomReady:
+    """The idle groomer's blocker relief alone; what its split proposals did is on the trace."""
+
+    board: Board
+    emit: Callable[[str, dict[str, object]], None]
+
+    def step(self) -> object:
+        def propose(need: GroomNeed) -> bool:
+            raise AssertionError(need)  # no replayed relief may need the engine
+
+        propose.apply = standing_applier(lambda: self.board)  # type: ignore[attr-defined, arg-type, return-value]
+        issues = self.board.listed()
+        on_trace = frozenset(i.external_id for i in issues if NEEDS_SPLIT_LABEL in i.labels)
+        return serve_groom_needs(issues, propose, self.emit, served=on_trace)
+
+
+@dataclass
 class Replay:
     """One stall on a fake clock, through the idle watch, every relief the loop runs, and the lesson."""
 
@@ -157,14 +188,17 @@ class Replay:
     trace: Path
     #: The relief rules taken out of this replay, if any (issue #3805).
     without: frozenset[str] = frozenset()
+    #: Whether a free lane picks an issue a relief made ready, as the loop would.
+    lane_picks: bool = False
     events: list[tuple[datetime, str, dict[str, object]]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.records = records(self.issue)
-        # The spell begins at the first skip; a send-back before it is already on the trace.
-        self.start = min(_at(r) for r in self.records if r["event_type"] == "loop.skipped")
+        # The spell opens when the first empty pass ends; earlier send-backs and failed splits are kept too.
+        self.start = min(_at(r) for r in self.records if r["event_type"] == "loop.no_eligible")
         self.now, self.fed = self.start, 0
         self.skips: dict[str, dict[str, object]] = {}
+        self.picked: set[str] = set()
         self.board, self.lessons, self.retry = Board(self.issue), LessonBoard(), _Retry()
         self.lesson = IdleLesson(board=self.lessons)
         self.trace.write_text("", encoding="utf-8")
@@ -177,6 +211,7 @@ class Replay:
             "split_hold": split_hold_watch(self.trace, listed, board, self.emit),
             "split_lift": split_lift_watch(self.trace, listed, board, self.emit),
             "ready_blocker": ready_blocker_watch(self.trace, listed, board, self.emit),
+            "groom_ready": GroomReady(self.board, self.emit),
         }
         self.watches = tuple(watch for name, watch in watches.items() if name not in self.without)
 
@@ -208,6 +243,14 @@ class Replay:
     def _ready(self) -> set[str]:
         return {key for key in self.skips if "ready" in self.board.issues[key].labels}
 
+    def _pick(self) -> None:
+        """Let a free lane take each issue that may start now, once."""
+        board = self.board.listed()
+        for issue in board:
+            if issue.external_id not in self.picked and not slice_reasons(issue, board):
+                self.picked.add(issue.external_id)
+                self.idle.note("loop.picked", {"external_id": issue.external_id})
+
     def minute(self, minute: int) -> None:
         """One pick pass and one round of every relief, ``minute`` minutes into the spell."""
         self.now = self.start + timedelta(minutes=minute)
@@ -217,6 +260,8 @@ class Replay:
         self.fed += len(due)
         for payload in self.skips.values():  # each pass skips the same issues again
             self.idle.note("loop.skipped", payload)
+        if self.lane_picks:
+            self._pick()
         for kind, payload in self.idle.pass_ended(minute * 60.0, free_lanes=2, ready=self._ready()):
             self.emit(kind, payload)
         for watch in self.watches:
@@ -248,7 +293,8 @@ def test_each_kept_excerpt_is_private_free(issue: str) -> None:
     assert _PRIVATE.search(text) is None
     kept = records(issue)
     assert all(set(r) == {"event_type", "occurred_at", "payload"} for r in kept)
-    assert max(map(_at, kept)) - min(map(_at, kept)) <= LIMIT + timedelta(minutes=1)
+    skips = [_at(r) for r in kept if r["event_type"] == "loop.skipped"]
+    assert max(skips) - min(skips) <= LIMIT
 
 
 @pytest.mark.parametrize("issue", sorted(STALLS))
@@ -266,7 +312,7 @@ def test_each_replayed_stall_is_relieved_within_15_minutes(issue: str, tmp_path:
 @pytest.mark.parametrize("issue", sorted(STALLS))
 def test_a_replayed_stall_files_no_lesson_once_relieved(issue: str, tmp_path: Path) -> None:
     """Acceptance 3: a rule explains each stall, so the lesson files and comments on nothing."""
-    replay = Replay(issue, tmp_path / "trace.jsonl").run()
+    replay = Replay(issue, tmp_path / "trace.jsonl", lane_picks=True).run()
     assert replay.relieved()
     assert replay.lessons.filed == []
     assert replay.lessons.commented == []
