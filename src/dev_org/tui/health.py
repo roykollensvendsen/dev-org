@@ -24,6 +24,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from dev_org.runtime import file_slots
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -88,12 +90,15 @@ class Machine:
     tmp_gb: float | None
     disk_gb: float | None
     mem_gb: float | None
+    #: The share of /tmp's file slots in use (issue #4644); None until reported.
+    tmp_slots_pct: float | None = None
 
     @property
     def short(self) -> bool:
-        """Whether the machine is short of room: /tmp or memory under 2 GB, or disk under 10."""
+        """Whether the machine is short of room: /tmp or memory under 2 GB, disk under 10, slots over 80 %."""
         return (
-            (self.tmp_gb is not None and self.tmp_gb < TMP_RED_GB)
+            file_slots.is_warning(self.tmp_slots_pct)
+            or (self.tmp_gb is not None and self.tmp_gb < TMP_RED_GB)
             or (self.mem_gb is not None and self.mem_gb < MEM_RED_GB)
             or (self.disk_gb is not None and self.disk_gb < DISK_RED_GB)
         )
@@ -147,6 +152,7 @@ def machines(document: Mapping[str, object]) -> list[Machine]:
             tmp_gb=_gb(item.get("tmp_gb")),
             disk_gb=_gb(item.get("disk_gb")),
             mem_gb=_gb(item.get("mem_gb")),
+            tmp_slots_pct=_gb(item.get("tmp_slots_pct")),
         )
 
     found = [one(item) for item in _list(document.get("machines"))]
