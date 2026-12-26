@@ -218,19 +218,18 @@ def graph_lines(modules: list[Module]) -> list[str]:
     return lines
 
 
-def source_root() -> Path:
-    """The folder of the installed ``dev_org`` package."""
-    return Path(__file__).resolve().parent.parent
-
-
 def modules_root(checkout: Path) -> Path:
-    """Where the modules are declared: a Rust crate's own source, or dev-org's package (issue #3179).
+    """Where the modules are declared: a Rust crate's own source, or a Python project's ``src``.
 
     A folder with a ``Cargo.toml`` and no ``pyproject.toml`` is a Rust project, by
     the same rule ``dev-org quality`` uses; its ``module.toml`` files sit in the
-    crate's ``mod`` folders.
+    crate's ``mod`` folders. Any other checkout is a Python project whose modules
+    live under its ``src`` folder, or at its root when there is no ``src`` (issue #4609).
     """
-    return quality_reading.rust_source(checkout) if quality_reading.is_rust(checkout) else source_root()
+    if quality_reading.is_rust(checkout):
+        return quality_reading.rust_source(checkout)
+    src = checkout / "src"
+    return src if src.is_dir() else checkout
 
 
 def print_files(folder: Path) -> int:
