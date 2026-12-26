@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from _nested_run import plain_env
+from _nested_run import isolated_env, plain_env
 
 from dev_org.tui.tests import shots
 
@@ -51,11 +51,12 @@ def test_the_refresh_page_names_the_setting() -> None:
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
-def test_picture_tests_leave_the_tree_clean() -> None:
+def test_picture_tests_leave_the_tree_clean(tmp_path: Path) -> None:
     watched = [str(shots.COMMITTED.relative_to(ROOT)), *PICTURE_TESTS]
     if _status(watched):
         pytest.skip("the pictures were already changed before this test ran")
-    env = {k: v for k, v in plain_env().items() if k != shots.UPDATE_SETTING}
+    base = {k: v for k, v in plain_env().items() if k != shots.UPDATE_SETTING}
+    env = isolated_env(tmp_path, base)
     done = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *PICTURE_TESTS],
         cwd=ROOT,
