@@ -67,7 +67,7 @@ from dev_org.loop_control.machine_room import places as machine_places
 from dev_org.loop_wiring import escalation as loop_escalation
 from dev_org.loop_wiring import handback as loop_handback
 from dev_org.loop_wiring import main_mend as loop_main_mend
-from dev_org.loop_wiring import merge_gateway
+from dev_org.loop_wiring import merge_gateway, task_mirror
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import refill_step as loop_refill
 from dev_org.loop_wiring import stall_facts as loop_stall_facts
@@ -500,7 +500,7 @@ def board_step(store: PostgresStore | None, on_event: Sink) -> Callable[[list[se
     A store lost while the loop runs is written to the trace and never stops
     the look, so the loop still picks from the board (issue #4439).
     """
-    fill = loop_merge_pass.loop_backlog_fill(store, on_event)
+    fill = task_mirror.loop_backlog_fill(store, on_event)
     keep = board_keeper(store, on_event)
 
     def step(issues: list[service.BoardIssue]) -> None:

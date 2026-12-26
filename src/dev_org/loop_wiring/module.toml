@@ -10,7 +10,8 @@
 # and the idle lane's refill step on the engine and the GitHub board (issue #3720),
 # and a kept partial tried on main with git and the test runner (issue #3927),
 # and a red main's fix-forward mend filed on the board (issue #4176),
-# and the groomer's reader and writer for stopped issues (issue #4109);
+# and the groomer's reader and writer for stopped issues (issue #4109),
+# and the open issues saved as backlog tasks at each look (issue #4477);
 # the escalation rules stay in core/escalation.py.
 # tests/test_architecture.py refuses an import from this folder's code into any
 # dev_org module not listed, and dev_org.service is never one of them.
