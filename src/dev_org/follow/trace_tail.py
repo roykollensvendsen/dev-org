@@ -119,7 +119,7 @@ class TraceTail:
             self._restart()  # the trace was rotated or cut short: read it again from the top
         if size > self.offset:
             self._take(self._whole_lines(size), midnight, _dates(midnight, now))
-        return [*self._running(now), *self.today]
+        return [*self._running(now, midnight), *self.today]
 
     def _turn_day(self, midnight: datetime) -> None:
         """Drop the records of a day that has ended since the last read."""
@@ -143,11 +143,14 @@ class TraceTail:
             if record is not None:
                 self._keep(record, midnight)
 
-    def _running(self, now: datetime) -> list[Record]:
-        """The start of each delivery still open, recent enough, and not already in today's."""
-        today = {id(r) for r in self.today}
+    def _running(self, now: datetime, midnight: datetime) -> list[Record]:
+        """The start of each delivery still open, recent enough, and not already in today's.
+
+        Asks each open start for its time instead of walking today's records: with
+        177 000 of them the walk took 0.15 s at every read (issue #4455).
+        """
         since = now - STALE_START
-        return [r for r in self.open.values() if id(r) not in today and _since(r, since)]
+        return [r for r in self.open.values() if _since(r, since) and not _since(r, midnight)]
 
 
 def _since(record: Record, moment: datetime) -> bool:
