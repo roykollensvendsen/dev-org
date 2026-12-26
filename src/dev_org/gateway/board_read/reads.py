@@ -17,6 +17,7 @@ from dev_org.core.board_holds import pr_claims, waits_in_inbox
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.labels import ensure as ensure_labels
 from dev_org.core.slice_parser import parse_issue
+from dev_org.gateway.board_read.closed_keep import keep_closed
 from dev_org.gateway.board_read.expert_reads import expert_lines
 from dev_org.gateway.board_read.kept_copy import (
     journal_read_from_copy,
@@ -178,12 +179,27 @@ def _fetch_github_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
     parsed = {str(issue["number"]): parse_issue(str(issue.get("body") or "")) for issue in issues}
     needed = {str(number) for form in parsed.values() for number in form.depends_on}
     closed = closed_dependency_states(gh_path, repo, needed - open_numbers, run=run)
-    held, ready = pr_claims(open_prs(gh_path, repo, run=run), branch_issue=branch_issue_number)
+    prs = open_prs(gh_path, repo, run=run)
+    held, ready = pr_claims(prs, branch_issue=branch_issue_number)
     board = [_board_issue(issue, held, ready, open_numbers, closed) for issue in issues]
     owner = repo.split("/", maxsplit=1)[0]
     board = [_with_inbox(issue, raw, owner=owner) for issue, raw in zip(board, issues, strict=True)]
-    read = [replace(issue, expert_lines=expert_lines(gh_path, repo, issue.body, run=run)) for issue in board]
-    return _marked(read)
+    read = _marked([replace(i, expert_lines=expert_lines(gh_path, repo, i.body, run=run)) for i in board])
+    _keep_closed(gh_path, repo, read, prs, run=run)
+    return read
+
+
+def _keep_closed(
+    gh_path: str, repo: str, read: list[BoardIssue], prs: list[dict[str, object]], *, run: GhRunner
+) -> None:
+    """Keep the tasks closed since the last complete read in dev-org's records, best effort (issue #4681)."""
+    if not isinstance(read, CompleteRead):
+        return
+    seen = [issue.external_id for issue in read] + [str(pr.get("number")) for pr in prs]
+    try:
+        keep_closed(gh_path, repo, {int(number) for number in seen if number.isdigit()}, run=run)
+    except OSError:
+        return
 
 
 def _marked(read: list[BoardIssue]) -> list[BoardIssue]:
