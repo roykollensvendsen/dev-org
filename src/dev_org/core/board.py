@@ -71,6 +71,10 @@ class BoardIssue:
 
     external_id: str
     title: str
+    #: The login of the person or account that opened the issue, so the stored
+    #: task copy carries who wrote it (epic #4283); "" when the board read knows
+    #: no author.
+    author: str = ""
     labels: frozenset[str] = frozenset()
     has_open_pr: bool = False
     #: Whether an open, non-draft pull request holds the issue: finished work

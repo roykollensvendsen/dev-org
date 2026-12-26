@@ -125,7 +125,7 @@ def _fetch_github_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
     # are invisible to the loop (HANDOVER §0.3, issue #254). The call runs as
     # the app, so a hub with no gh login reads the board too (issue #1335).
     command = [gh_path, "issue", "list", "-R", repo, "--state", "open", "--limit", "500"]
-    probe = run([*command, "--json", "number,title,labels,body"], repo=repo)
+    probe = run([*command, "--json", "number,title,labels,body,user"], repo=repo)
     if probe.returncode != 0:
         message = f"dev-org work: cannot read the board: {probe.stderr.strip()[-200:]}"
         raise DeliveryError(message)
@@ -149,9 +149,12 @@ def _board_issue(
     """One issue of the GitHub board's answer as the selector sees it."""
     number = str(issue["number"])
     body = str(issue.get("body") or "")
+    user = issue.get("user")
+    author = str(user.get("login") or "") if isinstance(user, dict) else ""
     return BoardIssue(
         external_id=number,
         title=str(issue["title"]),
+        author=author,
         labels=frozenset(str(label["name"]) for label in (issue.get("labels") or [])),
         has_open_pr=number in held,
         has_ready_pr=number in ready,
@@ -218,6 +221,7 @@ def fetch_local_issues(directory: str) -> list[BoardIssue]:
             BoardIssue(
                 external_id=external_id,
                 title=str(raw.get("title") or external_id),
+                author=str(raw.get("author") or ""),
                 labels=frozenset(str(label) for label in labels_values),
                 body=body,
                 dependencies=dependencies,

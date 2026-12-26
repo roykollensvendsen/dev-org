@@ -68,6 +68,7 @@ from dev_org.loop_wiring import merge_gateway
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import refill_step as loop_refill
 from dev_org.loop_wiring import stall_facts as loop_stall_facts
+from dev_org.loop_wiring import task_mirror as loop_task_mirror
 from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.loop_wiring.flow_watch import (
     ready_blocker_watch,
@@ -221,6 +222,22 @@ def _pr_gateway(repo: str) -> object:
 def main_watch_gateway(repo: str) -> MainWatchGateway:
     """The gateway the main watch reads main through; the caller's choice (ADR-DEV-012)."""
     return merge_gateway.board_adapter(repo)
+
+
+def _keep_board_and_mirror(
+    keeper: Callable[[list[service.BoardIssue]], None] | None,
+    mirror: Callable[[list[service.BoardIssue]], None],
+    issues: list[service.BoardIssue],
+) -> None:
+    """Run the graph keeper and the backlog mirror together at each look (epic #4283).
+
+    ``keeper`` is the dependency-graph keeper, or None when the store could not
+    be opened; ``mirror`` is the whole-task mirror, which journals a store it
+    cannot reach and still lets the look go on.
+    """
+    if keeper is not None:
+        keeper(issues)
+    mirror(issues)
 
 
 def _loop_writing_code(issue: service.BoardIssue) -> bool:
@@ -475,6 +492,11 @@ def _build_loop(
     """The loop with every step it is built with, and the timer that merges beside a running one."""
     # The store keeps the dependency graph; each look's board only proposes (issue #1249).
     graph_store = durable_store.open_store()
+    # The database holds the whole tasks too, filled from GitHub at each look (epic #4283,
+    # step 2 of docs/design/own-backlog.md); the mirror is best-effort, so it runs even when
+    # the store could not be opened (it journals once and the look goes on).
+    mirror = loop_task_mirror.loop_mirror_backlog(graph_store, emit=on_event)
+    keeper = GraphKeeper(graph_store, on_event) if graph_store is not None else None
     # A single look merges in its cycle; the running loop merges on its own timer (issue #1572).
     # A stored stop holds merging and picking, also in a loop the watch restarted (issue #3543).
     hold = loop_control.StoppedHold(on_event)
@@ -483,7 +505,7 @@ def _build_loop(
     )
     fetch = hold.picking(fetch)
     loop = service.BoardLoop(
-        keep_board=GraphKeeper(graph_store, on_event) if graph_store is not None else None,
+        keep_board=partial(_keep_board_and_mirror, keeper, mirror),
         places=lanes.places,
         fetch=_guarded_fetch(args.repo, fetch, on_event) if getattr(args, "loop", False) else fetch,
         deliver=lanes.deliver,
