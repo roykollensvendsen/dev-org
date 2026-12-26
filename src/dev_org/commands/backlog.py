@@ -22,12 +22,12 @@ from typing import TYPE_CHECKING, Any
 from dev_org import board_wiring, cli_errors, cli_shell, hub_repo, hub_store
 from dev_org.backlog import lookup
 from dev_org.commands import durable_store
-from dev_org.core.task_diff import DiffRecorder, task_diff
+from dev_org.core.task_diff import task_diff
 from dev_org.core.task_diff_days import agreed_since_from_trace
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable
     from datetime import datetime
 
     from dev_org.core.board import BoardIssue
@@ -111,21 +111,6 @@ def _stored_tasks() -> list[BacklogTask]:
         raise cli_shell.unreachable(
             "the stored tasks cannot be read", why=str(error)[:200], next_step="dev-org doctor"
         ) from None
-
-
-def comparing(
-    keep: Callable[[Iterable[BoardIssue]], None],
-    store: BacklogStore,
-    emit: Callable[[str, dict[str, object]], None],
-) -> Callable[[list[BoardIssue]], None]:
-    """The loop's board-keeping step, followed by the count of stored tasks that differ."""
-    record = DiffRecorder(store, emit, TRACKER, UNREADABLE_STORE)
-
-    def step(issues: list[BoardIssue]) -> None:
-        keep(issues)
-        record(issues)
-
-    return step
 
 
 def print_entry(args: argparse.Namespace, *, command: str, find: Finder) -> int:
