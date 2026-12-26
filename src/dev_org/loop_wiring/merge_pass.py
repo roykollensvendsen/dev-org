@@ -32,7 +32,7 @@ from dev_org.core.reconcile import ReconcileOperation, Reconciler
 from dev_org.core.review_facts import review_summary
 from dev_org.core.stall import watch as stall_watch
 from dev_org.gateway.github import GitHubAdapter
-from dev_org.loop_wiring import stall_facts
+from dev_org.loop_wiring import backlog_backup, stall_facts
 from dev_org.reconcilers import (
     AttemptOnClosedIssueReconciler,
     BranchWithoutPrReconciler,
@@ -402,15 +402,21 @@ def reconcile_hook(repo: str, store: LockRecords | None) -> Callable[[bool], lis
     ``store`` is the durable store the caller opened, or None when unreachable.
     """
     reconcilers = compose_reconcilers(repo, store)
+    sink = loop_event_sink()
+    backup = backlog_backup.loop_backlog_backup(repo, sink)
 
     def reconcile(dry_run: bool) -> list[object]:  # noqa: FBT001 - matched to the loop's Callable[[bool], ...] type
-        operation = ReconcileOperation(reconcilers=reconcilers, on_event=loop_event_sink())
+        operation = ReconcileOperation(reconcilers=reconcilers, on_event=sink)
         leftovers = operation.run(dry_run=dry_run)
         for leftover in leftovers:
             print(  # noqa: T201
                 f"dev-org work: reconcile [{leftover.kind}] {leftover.id}: "
                 f"{leftover.detail} ({'listed' if dry_run else 'repaired'})"
             )
+        # The daily backlog backup is a state write, never a leftover repair, so a
+        # dry run that only lists state leaves it unread (issue #4373).
+        if not dry_run:
+            print(backup())  # noqa: T201 - the reconcile hook reports each step on stdout
         return [leftover.id for leftover in leftovers]
 
     return reconcile
