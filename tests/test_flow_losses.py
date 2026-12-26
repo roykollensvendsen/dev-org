@@ -13,7 +13,11 @@ from dev_org.core.flow import losses, losses_daily
 from dev_org.loop_wiring import flow_watch
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     import pytest
+
+    from dev_org.core.board import BoardIssue
 
 FIXTURE = Path(__file__).parent / "fixtures" / "flow" / "losses.jsonl"
 NOW = datetime(2026, 12, 26, tzinfo=UTC)
@@ -119,6 +123,26 @@ def test_the_loop_watch_writes_flow_losses_from_the_trace() -> None:
     watch = flow_watch.daily_losses_watch(FIXTURE, lambda kind, _: emitted.append(kind), now=lambda: NOW)
     watch.step()
     assert emitted == [losses_daily.RECORDED]
+
+
+def _split_hours_written(issues: Callable[[], list[BoardIssue]]) -> float:
+    written: list[dict[str, object]] = []
+    watch = flow_watch.daily_losses_watch(
+        FIXTURE, lambda _, data: written.append(data), issues=issues, now=lambda: NOW
+    )
+    watch.step()
+    causes = written[0]["causes"]
+    assert isinstance(causes, list)
+    return float(next(c["hours"] for c in causes if str(c["cause"]).startswith(SPLIT_SHAPE)))
+
+
+def test_the_loop_watch_reads_the_boards_open_issues_and_survives_a_failed_read() -> None:
+    def broken() -> list[BoardIssue]:
+        failed = "gh failed"
+        raise RuntimeError(failed)
+
+    assert _split_hours_written(list) == 3.0
+    assert _split_hours_written(broken) > 46
 
 
 def test_an_unreadable_trace_reads_as_empty(tmp_path: Path) -> None:

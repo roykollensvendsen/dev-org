@@ -191,10 +191,24 @@ def daily_losses_watch(
     trace: Path,
     emit: Callable[[str, dict[str, object]], None],
     *,
+    issues: Callable[[], Sequence[BoardIssue]] | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> DailyLosses:
-    """The flow watch's daily sum of what stopped work, by cause, as ``flow.losses`` (issue #4500)."""
-    return DailyLosses(read=lambda: read_losses_records(trace), emit=emit, now=now)
+    """The flow watch's daily sum of what stopped work, by cause, as ``flow.losses`` (issue #4500).
+
+    Given the board's ``issues``, a stop whose issue is no longer open stands
+    still for no time; a board that cannot be read leaves the sum without it.
+    """
+
+    def open_issues() -> set[str] | None:
+        if issues is None:
+            return None
+        try:
+            return {issue.external_id.removeprefix("GH-").removeprefix("#") for issue in issues()}
+        except RuntimeError, OSError, ValueError:  # a failed board read must not stop the loop
+            return None
+
+    return DailyLosses(read=lambda: read_losses_records(trace), emit=emit, open_issues=open_issues, now=now)
 
 
 __all__ = [

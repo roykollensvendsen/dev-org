@@ -459,7 +459,7 @@ def _blockage_check(
     check = flow_rate.watched(check, same_test_hold_watch(trace, lambda: _groom_board(repo), on_event))
     # A rule that met its situations and never acted files one lesson a day (issue #4446).
     check = flow_rate.watched(check, silent_rule_watch(trace, lambda: _groom_board(repo), on_event))
-    check = flow_rate.watched(check, daily_losses_watch(trace, on_event))  # issue #4500
+    check = flow_rate.watched(check, daily_losses_watch(trace, on_event, issues=fetch))  # issue #4500
     return flow_rate.watched(
         check,
         flow_rate.FlowWatch(
