@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.core.task_diff import DIFF_FAILED, DIFFED
@@ -38,17 +38,23 @@ def agreed_since_from_trace(trace: Path | None = None) -> datetime | None:
     same ones :func:`agreed_since` reads; a missing or unreadable trace has no
     records, so it counts as no agreement (issue #4616).
     """
-    return agreed_since(_read_records(trace or forms.config_dir() / "follow.jsonl"))
+    records = _read_records(trace or forms.config_dir() / "follow.jsonl")
+    return agreed_since(records, now=datetime.now(UTC))
 
 
 def _read_records(trace: Path) -> list[Mapping[str, object]]:
-    """The trace's records, one JSON object a line; a broken line is skipped."""
+    """The trace's comparison records; a broken line is skipped.
+
+    The trace holds hundreds of megabytes, nearly all of it other records, so
+    it is read line by line and only a line that names a comparison is parsed.
+    """
     try:
-        lines = trace.read_text(encoding="utf-8").splitlines()
+        with trace.open(encoding="utf-8", errors="replace") as lines:
+            named = [line for line in lines if DIFFED in line or DIFF_FAILED in line]
     except OSError:
         return []
     records: list[Mapping[str, object]] = []
-    for line in lines:
+    for line in named:
         try:
             record = json.loads(line)
         except ValueError:
@@ -58,25 +64,23 @@ def _read_records(trace: Path) -> list[Mapping[str, object]]:
     return records
 
 
-def agreed_since(records: Iterable[Mapping[str, object]], *, gap: timedelta = DEFAULT_GAP) -> datetime | None:
+def agreed_since(
+    records: Iterable[Mapping[str, object]], *, now: datetime, gap: timedelta = DEFAULT_GAP
+) -> datetime | None:
     """When the current run of agreeing comparisons began, or None for no agreement.
 
-    ``records`` are the trace's records, whole; only the two comparison kinds
-    are read. The run begins at the oldest agreeing look after the last reset
-    (a differing look, a failed comparison, or a gap longer than ``gap``). None
-    when there is no agreeing run: no records at all, or a newest record that
-    shows a difference or a failed comparison.
+    Only the two comparison kinds among ``records`` are read. The run begins
+    at the oldest agreeing look after the last reset (a differing look, a
+    failed comparison, or a silence longer than ``gap``). The silence from the
+    newest look until ``now`` counts too, so a loop that stopped comparing
+    keeps no old agreement alive.
     """
-    looks = sorted(_comparisons(records), key=lambda look: look.at)
-    if not looks:
-        return None
-    if not looks[-1].agreeing:
-        return None
-    since = looks[-1].at
-    for look in reversed(looks[:-1]):
-        if since - look.at > gap or not look.agreeing:
+    since: datetime | None = None
+    later = now
+    for look in sorted(_comparisons(records), key=lambda look: look.at, reverse=True):
+        if later - look.at > gap or not look.agreeing:
             break
-        since = look.at
+        since = later = look.at
     return since
 
 
@@ -123,6 +127,7 @@ def _moment(record: Mapping[str, object]) -> datetime | None:
     if not value:
         return None
     try:
-        return datetime.fromisoformat(str(value))
+        at = datetime.fromisoformat(str(value))
     except ValueError:
         return None
+    return at if at.tzinfo else at.replace(tzinfo=UTC)
