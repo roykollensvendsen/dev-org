@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING
 
 import _log_guard
 import _pg
+import _tmux_guard
 import _tree_guard
 import live_state_writes
 import pytest
@@ -326,6 +327,8 @@ def _refuse_operator_writes(event: str, args: tuple[object, ...]) -> None:
 
 
 sys.addaudithook(_refuse_operator_writes)
+_tmux_guard.isolate()
+sys.addaudithook(_tmux_guard.refuse_live_tmux)
 
 
 @pytest.fixture(autouse=True)
