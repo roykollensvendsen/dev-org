@@ -37,7 +37,7 @@ import _tree_guard
 import live_state_writes
 import pytest
 
-from dev_org import loop_control, service, settings
+from dev_org import delivery_wiring, loop_control, service, settings
 from dev_org.agents import diagnosis_engine
 from dev_org.commands import work as work_command
 from dev_org.core import tmux_ending, workspace
@@ -408,6 +408,7 @@ def the_operators_loop_is_left_alone(
     monkeypatch.setenv(forms.CONFIG_DIR_ENV, str(config))
     monkeypatch.setattr(loop_control, "STOP_MARKER", forms.loop_stop_path(state / "dev-org"))
     monkeypatch.setattr(service, "CONFIG_DIR", config)
+    monkeypatch.setattr(delivery_wiring, "CONFIG_DIR", config)
     # Paths built from CONFIG_DIR at import keep the operator's folder unless
     # they move with it: the settings file was read from the operator's own
     # config.toml, so three loop tests passed or failed by that file (t-GH-844).
