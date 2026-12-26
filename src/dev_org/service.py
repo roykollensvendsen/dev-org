@@ -33,7 +33,7 @@ from dev_org.core.board import (
     pick,
     slice_reasons,
 )
-from dev_org.core.board_loop import BoardLoop, CheckoutStaleError
+from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, stuck_from
 from dev_org.core.board_states import BoardKeeper, IssueFacts
 from dev_org.core.board_states import stamp as board_stamp
 from dev_org.core.checkout_status import CheckoutStatus
@@ -440,4 +440,5 @@ __all__ = [
     "read_trace_records",
     "start_loop",
     "stop_loop",
+    "stuck_from",
 ]
