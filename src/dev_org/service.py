@@ -21,6 +21,7 @@ import psycopg
 from dev_org import board_wiring as _board_wiring
 from dev_org import look_wiring as _look_wiring
 from dev_org import settings, stuck_pr_wiring
+from dev_org.delivery_wiring import _run_delivery as _run_delivery  # handed to the loop as a seam
 from dev_org.core import attempt_claim
 from dev_org.core.board import (
     BoardIssue,

@@ -20,7 +20,7 @@ import time
 import uuid
 from typing import TYPE_CHECKING, Any
 
-from dev_org import attempt_time, delivery_wiring, engine_facts, gh_auth, hub_facts, settings
+from dev_org import attempt_time, engine_facts, gh_auth, hub_facts, settings
 from dev_org.attempts import dispatch, lease_takeover, trajrl_checks, trajrl_place
 from dev_org.attempts.records import issue_records
 from dev_org.core import delivery_hooks, tmux_ending
@@ -88,7 +88,7 @@ def _checkout(seams: types.ModuleType, args: argparse.Namespace, external_id: st
     workspace = pathlib.Path(seams.default_workspace())
     try:
         recreated = seams.ensure_delivery_workspace(
-            workspace, remote=delivery_wiring.delivery_clone_remote(args.repo)
+            workspace, remote=seams.delivery_clone_remote(args.repo)
         )
     except DeliveryError as error:
         raise _fail(seams, args, external_id, error) from error
@@ -138,10 +138,10 @@ def _gate_model(run: _Run) -> None:
             next=f"add it there, or run dev-org deliver {number} --model <model>",
             external_id=run.external_id,
         )
-        raise _Stop(delivery_wiring.refuse_delivery(("error", "why", "next"), refusal))
+        raise _Stop(seams.refuse_delivery(("error", "why", "next"), refusal))
     engine_key = settings.resolve_engine_key(run.model)
     if engine_key is None or engine_key.value is None:
-        raise _Stop(delivery_wiring.refuse_delivery(("error", "why", "next"), _key_refusal(run, engine_key)))
+        raise _Stop(seams.refuse_delivery(("error", "why", "next"), _key_refusal(run, engine_key)))
 
 
 def _choose_engine(run: _Run) -> None:
@@ -350,7 +350,7 @@ def _runner(run: _Run, gateway: Any, engine: Any, durable_sink: Any) -> Any:
         engine_budget_s=attempt_time.for_issue(limits, trace, run.external_id),
         verify_budget_s=limits.local_checks_time_s,
         # The checks' last measured time is withheld from the engine (t-GH-931).
-        last_check_time_s=delivery_wiring.last_check_time(trace),
+        last_check_time_s=seams.last_check_time(trace),
         # A second repository may name its own checks, such as cargo test (issue #3155).
         verify_commands=settings.project_check_commands(run.args.repo) or (seams.DELIVERY_VERIFY_COMMAND,),
         worktrees_root=seams.default_worktrees_root(),
@@ -512,7 +512,7 @@ def run_delivery_followed(
         try:
             ran[0] = seams._run_delivery(args, external_id=external_id)
         except seams.DeliveryRefusedError as refusal:
-            ran[0] = delivery_wiring.refused_exit(refusal)
+            ran[0] = seams.refused_exit(refusal)
 
     def show_new() -> None:
         for record in issue_records(store, the_number):
