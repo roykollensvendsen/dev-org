@@ -28,7 +28,14 @@ from dev_org.core.merge.conflict_give_up import (
     returns_on_head,
 )
 from dev_org.core.merge.conflict_release import release_if_blocking
-from dev_org.core.merge.conflict_resolve import ENGINE_HAS_IT, ENGINE_STEP, NO_STEP, ask_owner, hand_on_any
+from dev_org.core.merge.conflict_resolve import (
+    ENGINE_HAS_IT,
+    ENGINE_STEP,
+    NO_STEP,
+    ask_owner,
+    hand_back_due,
+    hand_on_any,
+)
 from dev_org.core.merge.likeness_overdue import forget_likeness_waits, note_likeness_wait
 from dev_org.core.merge.review_ask import ask_for_review
 from dev_org.core.rebase_wait import waits_for_rebase
@@ -213,7 +220,12 @@ class ArmEvery:
         if "conflict" not in stuck or not isinstance(self.gateway, ConflictHandOff):
             return [f"#{pr.number} ({stuck})"]
         offered: dict[str, str] = self.__dict__.setdefault("_conflict_offered", {})
-        if offered.get(pr.number) == (main_sha or "?"):
+        # A return older than the delivery bound is handed back again even on
+        # the same head, so an engine that never pushed is reminded and the
+        # pass can close the PR before the conflict rule names it (issue #4435).
+        if offered.get(pr.number) == (main_sha or "?") and not hand_back_due(
+            self.state.conflict_returns, pr, self._now()
+        ):
             return [f"#{pr.number} ({stuck})"]
         offered[pr.number] = main_sha or "?"
         refused[pr.number] = self._place_refused(pr)
