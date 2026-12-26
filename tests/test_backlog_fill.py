@@ -21,7 +21,7 @@ from dev_org.commands import work
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop.loop import BoardLoop
 from dev_org.core.task_diff import DIFFED
-from dev_org.loop_wiring import merge_pass
+from dev_org.loop_wiring import task_mirror
 from dev_org.state import InMemoryStore, PostgresStore
 
 if TYPE_CHECKING:
@@ -121,7 +121,7 @@ def test_loop_backlog_fill_saves_the_open_issues_of_a_look() -> None:
     """The loop's fill step keeps each open issue of a look as a whole task."""
     store: BacklogStore = InMemoryStore()
     events: list[tuple[str, dict[str, object]]] = []
-    keep = merge_pass.loop_backlog_fill(store, lambda kind, payload: events.append((kind, payload)))
+    keep = task_mirror.loop_backlog_fill(store, lambda kind, payload: events.append((kind, payload)))
     keep([_issue(1), _issue(2)])
     assert [t.id for t in store.all_backlog_tasks()] == ["t-GH-1", "t-GH-2"]
     assert events == []
@@ -130,7 +130,7 @@ def test_loop_backlog_fill_saves_the_open_issues_of_a_look() -> None:
 def test_a_look_stores_every_field_of_an_issue_and_a_second_look_adds_nothing() -> None:
     """Through the loop's step, a look keeps the whole issue; the same look again keeps no change."""
     store: BacklogStore = InMemoryStore()
-    keep = merge_pass.loop_backlog_fill(store, lambda _kind, _payload: None)
+    keep = task_mirror.loop_backlog_fill(store, lambda _kind, _payload: None)
     keep([_issue(external_id=f"GH-{NUMBER}")])
     keep([_issue(external_id=f"GH-{NUMBER}")])
     [task] = store.all_backlog_tasks()
@@ -145,7 +145,7 @@ def test_a_look_stores_every_field_of_an_issue_and_a_second_look_adds_nothing() 
 def test_an_unreachable_store_is_written_to_the_trace_and_never_stops_the_look() -> None:
     """A store that cannot be reached writes a fill_failed event and the look goes on."""
     events: list[tuple[str, dict[str, object]]] = []
-    keep = merge_pass.loop_backlog_fill(None, lambda kind, payload: events.append((kind, payload)))
+    keep = task_mirror.loop_backlog_fill(None, lambda kind, payload: events.append((kind, payload)))
     keep([_issue()])
     assert events == [("backlog.fill_failed", {"reason": "the backlog store is unreachable"})]
 
@@ -159,7 +159,7 @@ def test_a_failed_save_is_written_to_the_trace_and_never_stops_the_look() -> Non
             message = "disk full"
             raise RuntimeError(message)
 
-    keep = merge_pass.loop_backlog_fill(Broken(), lambda kind, payload: events.append((kind, payload)))  # type: ignore[arg-type]
+    keep = task_mirror.loop_backlog_fill(Broken(), lambda kind, payload: events.append((kind, payload)))  # type: ignore[arg-type]
     keep([_issue()])
     assert events == [("backlog.fill_failed", {"error": "disk full"})]
 
@@ -193,7 +193,7 @@ def _picked_with(store: object) -> tuple[str | None, list[str]]:
         fetch=lambda: [_ready("7"), _ready("8")],
         deliver=lambda chosen: delivered.append(chosen.external_id),
         on_event=on_event,
-        keep_board=merge_pass.loop_backlog_fill(store, on_event),  # type: ignore[arg-type]
+        keep_board=task_mirror.loop_backlog_fill(store, on_event),  # type: ignore[arg-type]
     )
     chosen = loop.run_once()
     return (chosen.external_id if chosen else None), [kind for kind, _ in events]
@@ -317,7 +317,7 @@ def test_a_refused_save_leaves_the_database_ready_for_the_next_look(pg_test_dsn:
     with psycopg.connect(pg_test_dsn) as conn:
         store = PostgresStore(conn)
         _pg.wipe_connection(conn, expected=_pg.dbname_of(pg_test_dsn))
-        keep = merge_pass.loop_backlog_fill(store, lambda kind, _payload: events.append(kind))
+        keep = task_mirror.loop_backlog_fill(store, lambda kind, _payload: events.append(kind))
         keep([_issue(1, body="a zero byte \x00")])
         assert events == ["backlog.fill_failed"]
         assert store.load_dependency_graph() == {}
@@ -346,6 +346,6 @@ def test_a_failed_save_is_rolled_back_in_the_real_store() -> None:
     conn = _RefusingConnection()
     store = PostgresStore(conn, read_only=True)  # type: ignore[arg-type]
     events: list[str] = []
-    merge_pass.loop_backlog_fill(store, lambda kind, _payload: events.append(kind))([_issue()])
+    task_mirror.loop_backlog_fill(store, lambda kind, _payload: events.append(kind))([_issue()])
     assert events == ["backlog.fill_failed"]
     assert conn.rollbacks == 1

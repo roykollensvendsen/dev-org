@@ -75,6 +75,7 @@ from dev_org.loop_wiring import merge_gateway
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import refill_step as loop_refill
 from dev_org.loop_wiring import stall_facts as loop_stall_facts
+from dev_org.loop_wiring import task_mirror as loop_task_mirror
 from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.loop_wiring.flow_watch import (
     daily_losses_watch,
@@ -521,7 +522,7 @@ def board_step(
     A store lost while the loop runs is written to the trace and never stops
     the look, so the loop still picks from the board (issue #4439).
     """
-    fill = loop_merge_pass.loop_backlog_fill(store, on_event, open_numbers)
+    fill = loop_task_mirror.loop_backlog_fill(store, on_event, open_numbers)
     keep = board_keeper(store, on_event)
 
     def step(issues: list[service.BoardIssue]) -> None:
