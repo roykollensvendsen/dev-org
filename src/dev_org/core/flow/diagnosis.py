@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.flow.ends import End, end_of, issue_of, moment_of, payload_of
 from dev_org.core.flow.merge_findings import merge_findings
-from dev_org.core.flow.merge_stalls import stall_lines
+from dev_org.core.flow.merge_stalls import stall_lines, stalls_in, stalls_open_at
 from dev_org.core.flow.model_calls import MODEL_CALLS_FAIL, Cause, FailedCall, failed_calls
 from dev_org.core.flow.step_failures import STEP_FAILS, repeated, same_cause, step_of
 from dev_org.core.ready_pr_guard import GONE_EVENTS, READY_RELEASES, handed_back, ready_pr_at
@@ -544,13 +544,13 @@ def _passed_over(window: list[Mapping[str, object]], until: datetime) -> dict[st
 
 def _minutes_by_rule(
     every: list[Mapping[str, object]],
-    window: list[Mapping[str, object]],
+    stalls: list[Mapping[str, object]],
     until: datetime,
     skipped: Mapping[str, tuple[str, int]],
 ) -> dict[str, dict[str, int]]:
     """Per stall rule, the longest each subject stalled; a PR passed over every pass is skipped-again."""
     minutes: dict[str, dict[str, int]] = defaultdict(dict)
-    for stalled in _of(window, "flow.stalled"):
+    for stalled in stalls:
         rule, subject, lost = _stall_minutes(stalled, every, until)
         minutes[rule][subject] = max(lost, minutes[rule].get(subject, 0))
     for pr, (_why, lost) in skipped.items():
@@ -587,22 +587,27 @@ def _quoted(
 
 
 def _step_merge(
-    every: list[Mapping[str, object]], window: list[Mapping[str, object]], until: datetime
+    every: list[Mapping[str, object]], since: datetime, until: datetime
 ) -> tuple[Step, list[Finding]]:
-    """Step 8: the merge side, from the stall watch's records and the merge pass's skips (issue #1623)."""
+    """Step 8: the merge side, from the stall watch's records and the merge pass's skips (issue #1623).
+
+    A stall still open when the window starts is read too (issue #4445).
+    """
+    window = _in(every, since, until)
+    stalls = stalls_in(window, stalls_open_at(every, since, moment=moment_of))
     skipped = _passed_over(window, until)
-    minutes = _minutes_by_rule(every, window, until, skipped)
+    minutes = _minutes_by_rule(every, stalls, until, skipped)
     if not minutes and not _of(window, "loop.merge"):
         return Step(8, "merge", "missing", "no stall and no merge pass in the window"), []
-    lines = stall_lines(window)
+    lines = stall_lines(stalls)
     findings = [_rule_finding(rule, lost, skipped, lines) for rule, lost in sorted(minutes.items())]
     findings += [  # the queue's own stalls (issue #1750), with age and records (issue #2202)
         Finding(s.kind, s.summary, (), (), s.evidence, s.subjects, s.minutes)
         for s in merge_findings(window, until=until, moment=moment_of)
     ]
     state = "found" if findings else "clear"
-    stalls = len(_of(window, "flow.stalled"))  # the stall watch's records it read (issue #3320)
-    return Step(8, "merge", state, f"{stalls} stall records, {len(findings)} merge-side causes"), findings
+    note = f"{len(stalls)} stall records, {len(findings)} merge-side causes"  # what it read (issue #3320)
+    return Step(8, "merge", state, note), findings
 
 
 def _lost(finding: Finding, durations: Mapping[str, int]) -> Finding:
@@ -654,7 +659,7 @@ def diagnose(
     repicks, repick_findings = _step_repicks(every, since, until)
     guard, guard_findings = _step_guard(other_ends)  # a provider's "connection refused" is no guard
     lanes, lane_findings = _step_lanes(window)
-    merge, merge_findings = _step_merge(every, window, until)
+    merge, merge_findings = _step_merge(every, since, until)
     timed_findings += [*_step_failures(other_ends), *_model_calls(on_a_call, calls)]
     delivery = [*test_findings, *timed_findings, *repick_findings, *guard_findings, *lane_findings]
     durations = _durations(every, ends)

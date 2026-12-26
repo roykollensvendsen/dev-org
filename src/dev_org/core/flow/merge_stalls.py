@@ -15,7 +15,8 @@ run of those messages, and each finding names the pull requests it covers:
   without it (the owner took it off), then held again.
 
 It also hands back the stall watch's own ``flow.stalled`` records as trace
-lines, so a finding can quote the line that shows it (issue #4333).
+lines, so a finding can quote the line that shows it (issue #4333), and
+finds those of a stall still open when a window starts (issue #4445).
 
 The module only reads the records it is handed; it changes nothing.
 """
@@ -201,6 +202,40 @@ def merge_stalls(
     ]
 
 
+def _stall_key(record: Mapping[str, object]) -> tuple[str, str]:
+    """The rule and subject a stall watch record names."""
+    payload = record.get("payload")
+    facts = payload if isinstance(payload, Mapping) else {}
+    return str(facts.get("rule") or "unknown"), str(facts.get("subject") or "?")
+
+
+def stalls_open_at(
+    records: Iterable[Mapping[str, object]],
+    since: datetime,
+    *,
+    moment: Callable[[Mapping[str, object]], datetime | None],
+) -> list[Mapping[str, object]]:
+    """The ``flow.stalled`` records written before ``since`` whose stall had not ended by then (issue #4445).
+
+    The stall watch writes a stall once, when its limit passes. A long stall
+    can so hold back every merge of a window that has no record of it.
+    """
+    earlier = [
+        (at, record)
+        for record in records
+        if record.get("event_type") in {"flow.stalled", "flow.unstalled"}
+        and (at := moment(record)) is not None
+        and at < since
+    ]
+    still_open: dict[tuple[str, str], Mapping[str, object]] = {}
+    for _at, record in sorted(earlier, key=lambda item: item[0]):
+        if record.get("event_type") == "flow.stalled":
+            still_open[_stall_key(record)] = record
+        else:
+            still_open.pop(_stall_key(record), None)
+    return list(still_open.values())
+
+
 #: The most trace lines one stalled subject quotes; the oldest come first.
 LINES_MAX = 5
 
@@ -214,9 +249,25 @@ def stall_lines(records: Iterable[Mapping[str, object]]) -> dict[tuple[str, str]
     for record in records:
         payload = record.get("payload")
         if record.get("event_type") == "flow.stalled" and isinstance(payload, Mapping):
-            key = (str(payload.get("rule") or "unknown"), str(payload.get("subject") or "?"))
-            lines[key].append(json.dumps(dict(record), sort_keys=True, default=str))
+            lines[_stall_key(record)].append(json.dumps(dict(record), sort_keys=True, default=str))
     return {key: tuple(found[:LINES_MAX]) for key, found in lines.items()}
 
 
-__all__ = ["LINES_MAX", "RED_LIMIT_S", "MergeStall", "merge_stalls", "stall_lines"]
+def stalls_in(
+    window: Iterable[Mapping[str, object]], open_before: Iterable[Mapping[str, object]]
+) -> list[Mapping[str, object]]:
+    """The window's ``flow.stalled`` records, after those open before it that it does not name again."""
+    named = [record for record in window if record.get("event_type") == "flow.stalled"]
+    again = {_stall_key(record) for record in named}
+    return [*(record for record in open_before if _stall_key(record) not in again), *named]
+
+
+__all__ = [
+    "LINES_MAX",
+    "RED_LIMIT_S",
+    "MergeStall",
+    "merge_stalls",
+    "stall_lines",
+    "stalls_in",
+    "stalls_open_at",
+]
