@@ -13,6 +13,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from dev_org.core.board import BoardIssue
+
 if TYPE_CHECKING:
     from dev_org.core.backlog_graph.graph import BacklogGraph
     from dev_org.state.models import BacklogTask
@@ -25,7 +27,51 @@ FALLBACK = "backlog.fallback"
 
 Emit = Callable[[str, dict[str, object]], None]
 
-__all__ = ["FALLBACK", "MAX_STORED_AGE_S", "stored_candidates"]
+#: The prefix of a stored task's ID before its GitHub issue number.
+_TASK_PREFIX = "t-GH-"
+
+__all__ = ["FALLBACK", "MAX_STORED_AGE_S", "stored_board", "stored_candidates"]
+
+
+def stored_board(
+    read_graph: Callable[[], tuple[BacklogGraph, float]],
+    error: str,
+    emit: Emit,
+    unreadable: tuple[type[Exception], ...] = (OSError,),
+) -> list[BoardIssue]:
+    """The stored open tasks as the selector's board issues, in dependency order.
+
+    Empty when the stored copy cannot be trusted; see :func:`stored_candidates`.
+    """
+    holder: list[BacklogGraph] = []
+
+    def read() -> tuple[BacklogGraph, float]:
+        graph, age = read_graph()
+        holder.append(graph)
+        return graph, age
+
+    candidates = stored_candidates(read, error, emit, unreadable)
+    return [_board_issue(holder[0], task) for _, task in candidates]
+
+
+def _board_issue(graph: BacklogGraph, task: BacklogTask) -> BoardIssue:
+    """One stored task as the selector sees an open issue.
+
+    A dependency the store does not know counts as open, so the task waits.
+    """
+    states = {_number(dep): "open" if graph.is_open(dep) else "completed" for dep in task.dependencies}
+    return BoardIssue(
+        external_id=_number(task.id),
+        title=task.title,
+        labels=frozenset(task.labels),
+        body=task.text,
+        dependencies=states,
+    )
+
+
+def _number(task_id: str) -> str:
+    """The GitHub issue number of a stored task ID, ``t-GH-<n>`` -> ``<n>``."""
+    return task_id.removeprefix(_TASK_PREFIX)
 
 
 def stored_candidates(
