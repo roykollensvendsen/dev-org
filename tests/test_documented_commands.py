@@ -413,9 +413,7 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911,
         for name in names:
             row = next((line for line in got_lines if line.startswith(name + ": ")), "")
             verdict = row.split(":", 1)[1].strip().split(" — ", 1)[0] if row else ""
-            assert verdict in {"found", "missing"}, (
-                f"`init` must name {name} as found or missing:\n{got}"
-            )
+            assert verdict in {"found", "missing"}, f"`init` must name {name} as found or missing:\n{got}"
             assert r.returncode in (0, 1), f"`init` must exit 0 or 1, not {r.returncode}:\n{got}"
         return
     # A `work --dry-run` names the next issue from the live board, so its

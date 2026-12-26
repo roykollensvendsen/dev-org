@@ -42,9 +42,7 @@ def init(args: argparse.Namespace) -> int:
             engine=getattr(args, "engine", "") or "opencode",
             model=getattr(args, "model", "") or "",
         )
-    report = repository_readiness.assess(
-        pathlib.Path.cwd(), check_commands=_check_commands()
-    )
+    report = repository_readiness.assess(pathlib.Path.cwd(), check_commands=_check_commands())
     _print_report(report)
     return 0 if not repository_readiness.missing(report) else 1
 
