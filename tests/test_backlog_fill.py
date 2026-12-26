@@ -12,11 +12,15 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+import _pg
+import psycopg
+import pytest
+
 from dev_org.backlog.fill import AUTHOR, DEFAULT_PRIORITY, StoredIssue, fill, task_for
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop.loop import BoardLoop
 from dev_org.loop_wiring import merge_pass
-from dev_org.state import InMemoryStore
+from dev_org.state import InMemoryStore, PostgresStore
 
 if TYPE_CHECKING:
     from dev_org.state.store import BacklogStore
@@ -180,3 +184,62 @@ def test_a_failing_store_never_changes_which_issue_the_loop_picks() -> None:
     assert "backlog.fill_failed" not in working_events
     assert "backlog.fill_failed" in missing_events
     assert "backlog.fill_failed" in broken_events
+
+
+class _LostDatabase:
+    """A store whose database closed the connection, as a PostgreSQL crash does."""
+
+    def save_backlog_task(self, *_args: object, **_kwargs: object) -> None:
+        message = "the connection is closed"
+        raise psycopg.OperationalError(message)
+
+
+def test_a_lost_database_is_traced_and_never_changes_the_pick() -> None:
+    """The real store raises the database driver's own error; the look still picks the same issue."""
+    working, _ = _picked_with(InMemoryStore())
+    lost, events = _picked_with(_LostDatabase())
+    assert working is not None
+    assert lost == working
+    assert "backlog.fill_failed" in events
+
+
+def test_a_refused_save_leaves_the_database_ready_for_the_next_look(pg_test_dsn: str | None) -> None:
+    """PostgreSQL refuses a zero byte; the failure is traced and the shared connection still works."""
+    if pg_test_dsn is None:
+        pytest.skip("PostgreSQL is not reachable")
+    events: list[str] = []
+    with psycopg.connect(pg_test_dsn) as conn:
+        store = PostgresStore(conn)
+        _pg.wipe_connection(conn, expected=_pg.dbname_of(pg_test_dsn))
+        keep = merge_pass.loop_backlog_fill(store, lambda kind, _payload: events.append(kind))
+        keep([_issue(1, body="a zero byte \x00")])
+        assert events == ["backlog.fill_failed"]
+        assert store.load_dependency_graph() == {}
+        keep([_issue(1)])
+        assert [task.id for task in store.all_backlog_tasks()] == ["t-GH-1"]
+        assert events == ["backlog.fill_failed"]
+
+
+class _RefusingConnection:
+    """A stand-in connection that refuses every statement and counts its rollbacks."""
+
+    def __init__(self) -> None:
+        self.closed = False
+        self.rollbacks = 0
+
+    def cursor(self) -> psycopg.Cursor:
+        message = "statement refused"
+        raise psycopg.DataError(message)
+
+    def rollback(self) -> None:
+        self.rollbacks += 1
+
+
+def test_a_failed_save_is_rolled_back_in_the_real_store() -> None:
+    """The PostgreSQL store ends the failed transaction, so the graph can still be read."""
+    conn = _RefusingConnection()
+    store = PostgresStore(conn, read_only=True)  # type: ignore[arg-type]
+    events: list[str] = []
+    merge_pass.loop_backlog_fill(store, lambda kind, _payload: events.append(kind))([_issue()])
+    assert events == ["backlog.fill_failed"]
+    assert conn.rollbacks == 1

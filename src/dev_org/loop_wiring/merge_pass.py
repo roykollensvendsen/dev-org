@@ -15,7 +15,6 @@ from __future__ import annotations
 import json
 import pathlib
 import shutil
-import sqlite3
 import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
@@ -35,6 +34,7 @@ from dev_org.core.reconcile import ReconcileOperation, Reconciler
 from dev_org.core.review_facts import review_summary
 from dev_org.core.stall import watch as stall_watch
 from dev_org.gateway.github import GitHubAdapter
+from dev_org.hub_store import UNREACHABLE
 from dev_org.loop_wiring import stall_facts
 from dev_org.reconcilers import (
     AttemptOnClosedIssueReconciler,
@@ -295,9 +295,9 @@ def merge_event_sink() -> Callable[[str, dict[str, object]], None]:
     return sink
 
 
-#: What a backlog store raises when it cannot keep a task: a lost disk or file
-#: (OSError), a database error, a refused record (ValueError) or a closed store.
-_STORE_FAILURES = (OSError, RuntimeError, ValueError, sqlite3.Error)
+#: What a backlog store raises when it cannot keep a task: the hub's database is
+#: out of reach or errs, a record is refused (ValueError) or the store is closed.
+_STORE_FAILURES = (*UNREACHABLE, RuntimeError, ValueError)
 
 
 def loop_backlog_fill(
