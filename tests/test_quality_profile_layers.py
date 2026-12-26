@@ -36,6 +36,14 @@ def test_every_top_module_has_its_layer_in_the_map() -> None:
     )
 
 
+def test_the_decouple_skill_asks_for_the_layer_and_both_measures() -> None:
+    """A moved module gets its layer in the same pull request; cost and grade are read before and after."""
+    text = " ".join((PACKAGE.parent.parent / "skills" / "dev-org-decouple" / "SKILL.md").read_text().split())
+    assert "A moved or new module gets its layer in the same pull request" in text
+    assert "Read the coupling grade too, before and after" in text
+    assert "Put the propagation cost and the coupling grade, before and after" in text
+
+
 def test_a_new_module_left_out_of_the_map_is_named(tmp_path: pathlib.Path) -> None:
     (tmp_path / "placed.py").write_text("", encoding="utf-8")
     (tmp_path / "fresh.py").write_text("", encoding="utf-8")
