@@ -7,7 +7,8 @@ import pathlib
 from typing import TYPE_CHECKING
 
 from dev_org.core import actual_files
-from dev_org.core.board import READY_LABEL, BoardIssue, expected_files, lane_files, overlap_partners, select
+from dev_org.core.board import READY_LABEL, BoardIssue, select
+from dev_org.core.board_files import expected_files, lane_files, overlap_partners
 
 if TYPE_CHECKING:
     import pytest
