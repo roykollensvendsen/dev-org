@@ -41,6 +41,7 @@ from dev_org.core.comments import (
     post_question,
     post_split,
     render_answer_comment,
+    render_attempts_failed_comment,
     render_done_comment,
     render_operator_stopped_comment,
     render_question_comment,
@@ -302,6 +303,24 @@ def test_attempts_failed_comment_matches_board_e14():
     assert "stopped" in board.labels(13)
     assert "needs:human" not in board.labels(13)
     _fits(STOPPED_E14)
+
+
+def test_attempts_failed_note_without_branch_or_notes_keeps_its_text_and_label():
+    board = FakeBoard()
+    board.seed(13, labels=("ready",))
+    facts = AttemptsFailedFacts(
+        attempts_failed=3, attempts_max=3, last_failure="The last one changed nothing."
+    )
+    result = post_attempts_failed(board, 13, facts)
+    body = board.comments[13][0]
+    assert result.posted
+    assert body == render_attempts_failed_comment(13, facts)
+    assert body.startswith("**Needs you: stopped.** #13 failed 3 of 3 attempts, so dev-org starts no more.")
+    assert "branch" not in body
+    assert "\n    dev-org deliver 13\n" in body
+    assert board.writes == ["comment #13", "label+ stopped #13"]
+    with pytest.raises(AttributeError):
+        facts.branch = "devorg/13-x"  # type: ignore[misc]
 
 
 def test_operator_stopped_comment_asks_for_deliver():
