@@ -57,9 +57,19 @@ def _dev_org_imports(path: pathlib.Path) -> set[str]:
     }
 
 
+def _shared(module: str) -> bool:
+    """Whether ``module``, or the core folder holding it, ranks with the core's common part.
+
+    A contract file such as ``core.adapter_contracts.gateway`` takes its folder's layer (issue #4727).
+    """
+    name = module.removeprefix("dev_org.")
+    folder = ".".join(name.split(".")[:2])
+    return "core-common" in {quality_profile.CLEAN.layer_of(name), quality_profile.CLEAN.layer_of(folder)}
+
+
 @pytest.mark.parametrize("name", ["pulls.py", "conflicts.py"])
 def test_the_new_files_use_only_shared_core_modules_and_the_folder(name: str) -> None:
     for module in _dev_org_imports(FOLDER / name):
         inside = module.startswith("dev_org.gateway.github.")
-        shared = quality_profile.CLEAN.layer_of(module.removeprefix("dev_org.")) == "core-common"
+        shared = _shared(module)
         assert inside or shared or module.startswith("dev_org.state"), module
