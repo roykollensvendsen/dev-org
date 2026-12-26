@@ -37,6 +37,7 @@ from dev_org.core.backlog_refill import (
 )
 from dev_org.core.labels import TYPE_EPIC_LABEL
 from dev_org.core.refill_hotspots import EPIC_SOURCE, HOTSPOT_TOP, Hotspot, hotspot_lines, with_cleanups
+from dev_org.core.refill_spec import requirements_section
 from dev_org.core.slice_parser import CRITERIA_MAX, FILES_MAX, TITLE_MAX
 
 if TYPE_CHECKING:
@@ -79,7 +80,7 @@ the refill files a cleanup for a hotspot no other work touches.
 
 {hotspots}
 
-Open epics:
+{requirements}Open epics:
 
 {epics}
 """
@@ -97,7 +98,7 @@ epic's goal and from the module map's entries that main does not hold yet:
 Do not draft a slice whose title or new files are listed above as done.
 Answer in the same ```json form as before.
 
-Open epics:
+{requirements}Open epics:
 
 {epics}
 """
@@ -180,6 +181,8 @@ class RefillSource:
     exists_on_main: Callable[[str], bool] | None = None  # None reads origin/main
     #: The quality hotspot list, worst first; the caller reads it (issue #2343).
     hotspots: Callable[[], Sequence[Hotspot]] = tuple
+    #: The project's specification as text, empty when it has none; the caller reads it (issue #4523).
+    specification: Callable[[], str] = str
 
     def __call__(self, epics: Sequence[BoardIssue]) -> Drafted:
         """Draft slices for the epics, dropping one whose new target main already has.
@@ -189,10 +192,15 @@ class RefillSource:
         epics' goals and the module map's entries main lacks (issue #1544).
         """
         listed = "\n\n".join(f"Epic #{e.external_id}: {e.title}\n\n{e.body}" for e in epics)
+        requirements = self._requirements(epics)
         module_map = self.module_map()
         top = tuple(self.hotspots())[:HOTSPOT_TOP]
         brief = REFILL_BRIEF.format(
-            module_map=module_map, epics=listed, hotspots=hotspot_lines(top), **TRIAGE_LIMITS
+            module_map=module_map,
+            epics=listed,
+            hotspots=hotspot_lines(top),
+            requirements=requirements,
+            **TRIAGE_LIMITS,
         )
         kept, done = self._sort(self.ask(brief))
         if done and not kept:
@@ -201,6 +209,7 @@ class RefillSource:
                 done="\n".join(f"- {c.title} (epic #{c.epic})" for c in done),
                 remaining="\n".join(remaining) or "- (the module map names no missing folder)",
                 epics=listed,
+                requirements=requirements,
             )
             done_titles = {c.title for c in done}
             more, more_done = self._sort(self.ask(brief))
@@ -218,6 +227,10 @@ class RefillSource:
         except RuntimeError, OSError, ValueError, KeyError, TypeError:
             return None
         return drafts[0][0] if drafts else None
+
+    def _requirements(self, epics: Sequence[BoardIssue]) -> str:
+        """The brief's part about the specification, judged against the open epics (issue #4523)."""
+        return requirements_section(self.specification(), [f"{e.title}\n\n{e.body}" for e in epics])
 
     def _sort(self, answer: str) -> tuple[list[Candidate], list[Candidate]]:
         kept: list[Candidate] = []

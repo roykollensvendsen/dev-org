@@ -629,7 +629,7 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     # A look that picks nothing refills the ready stock from the open epics (issue #1531).
     # It drafts beside the loop, so a pick never waits for it (issue #2542).
     # It reads the whole board before it files, so no draft repeats an open issue (issue #3001).
-    reads = (refill_wiring.module_map_text, refill_wiring.kept_hotspots)
+    reads = (refill_wiring.module_map_text, refill_wiring.kept_hotspots, refill_wiring.specification_text)
     step = loop_refill.idle_refill_step(loop, board, lambda: board_wiring.fetch_open_issues(repo), reads)
     loop.select_fn = refill_wiring.refilling(loop.select_fn, refill_wiring.in_background(step))
 

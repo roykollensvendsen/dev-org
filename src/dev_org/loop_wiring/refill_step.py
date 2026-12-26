@@ -1,7 +1,7 @@
 """The idle lane's refill step on Claude Code and the GitHub board (issue #3720).
 
-The command hands in what only it can read, the module map and the hotspots;
-this seam chooses the engine and the GitHub adapter (ADR-DEV-012).
+The command hands in what only it can read, the module map, the hotspots
+and the specification; this seam chooses the engine and the GitHub adapter (ADR-DEV-012).
 """
 
 from __future__ import annotations
@@ -29,13 +29,14 @@ def idle_refill_step(
     loop: BoardLoop,
     open_board: Callable[[], GitHubAdapter],
     read_open: Callable[[], list[BoardIssue]],
-    reads: tuple[Callable[[], str], Callable[[], list[Hotspot]]],
+    reads: tuple[Callable[[], str], Callable[[], list[Hotspot]], Callable[[], str]],
 ) -> RefillStep:
     """The refill step on Claude Code and the GitHub board; opened at the first filing.
 
     ``read_open`` reads every open issue, because the loop's selection is
     never handed the ones already being delivered (issue #3001). ``reads``
-    is the module map's text and the kept hotspots, which the command reads.
+    is the module map's text, the kept hotspots and the specification's text,
+    which the command reads.
     """
 
     def file_issue(candidate: Candidate) -> str:
@@ -59,8 +60,8 @@ def idle_refill_step(
         closes = sorted(closed_by_body(str(item.get("body") or "")), key=int)
         return int(closes[0]) if closes else None
 
-    module_map, hotspots = reads
-    source = RefillSource(ask=ask, module_map=module_map, hotspots=hotspots)
+    module_map, hotspots, specification = reads
+    source = RefillSource(ask=ask, module_map=module_map, hotspots=hotspots, specification=specification)
     return RefillStep(
         source=source,
         file_issue=file_issue,
