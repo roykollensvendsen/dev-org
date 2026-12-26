@@ -104,3 +104,28 @@ def test_a_dropped_link_is_taken_out(opened: Opened) -> None:
     keeper([_issue(1), _issue(2)])
 
     assert reopen().load_dependency_graph() == {1: (), 2: ()}
+
+
+def _closed(states: dict[int, str]) -> Callable[[frozenset[int]], frozenset[int]]:
+    """The delivered reader over these closed states: only ``completed`` counts."""
+    return lambda numbers: frozenset(n for n in numbers if states.get(n) == "completed")
+
+
+def test_an_issue_closed_as_completed_leaves_the_stored_graph(opened: Opened) -> None:
+    store, reopen = opened
+    keeper = GraphKeeper(store, lambda *_: None, _closed({1: "completed"}))
+    keeper([_issue(1), _issue(2, 1)])
+
+    keeper([_issue(2, 1)])
+
+    assert reopen().load_dependency_graph() == {2: ()}
+
+
+def test_an_issue_not_planned_or_unreadable_keeps_its_arrows(opened: Opened) -> None:
+    store, reopen = opened
+    keeper = GraphKeeper(store, lambda *_: None, _closed({1: "not_planned"}))
+    keeper([_issue(1), _issue(2, 1), _issue(3, 4)])
+
+    keeper([_issue(2, 1), _issue(3, 4)])
+
+    assert reopen().load_dependency_graph() == {1: (), 2: (1,), 3: (4,)}
