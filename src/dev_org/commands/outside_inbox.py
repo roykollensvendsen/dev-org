@@ -12,7 +12,6 @@ import json
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org.state import forms
 from dev_org.state.outside_inbox import InboxEntry, InboxFile
 
 if TYPE_CHECKING:
@@ -21,7 +20,7 @@ if TYPE_CHECKING:
 
 def show_outside_inbox(args: argparse.Namespace) -> int:
     """Print the waiting entries, as lines or as one JSON document."""
-    inbox = InboxFile(forms.outside_inbox_path())
+    inbox = InboxFile()
     if getattr(args, "json", False):
         sys.stdout.write(json.dumps(inbox.document(), indent=2) + "\n")
         return 0
