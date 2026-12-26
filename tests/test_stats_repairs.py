@@ -9,7 +9,7 @@ import subprocess
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import settings
 from dev_org.commands import stats, stats_github, stats_repairs
 from dev_org.state import forms
 
@@ -71,7 +71,7 @@ def _print_json(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rows: stats_github.Rows, asked: list[str]
 ) -> None:
     monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
-    monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(stats, "read_github", lambda _since, _now: ([], []))
     monkeypatch.setattr(stats_github, "_gh_list", _answering(rows, asked))
     monkeypatch.chdir(tmp_path)
