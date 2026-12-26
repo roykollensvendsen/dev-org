@@ -13,7 +13,12 @@ uses = [
     "dev_org.state.models",
     "dev_org.state.store",
 ]
-tests = ["tests/test_backlog_lookup.py", "tests/test_backlog_fill.py", "tests/test_backlog_close.py"]
+tests = [
+    "tests/test_backlog_lookup.py",
+    "tests/test_backlog_fill.py",
+    "tests/test_backlog_close.py",
+    "tests/test_backlog_close_criteria.py",
+]
 
 # Who looks after the backlog module: read by dev-org who and the delivery brief.
 [maintainers]
