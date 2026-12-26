@@ -9,7 +9,9 @@ one document, in the shape the backup stores it (issue #4372).
 ``dev-org backlog diff`` reads the open issues from the board and names each
 one whose task in dev-org's own store differs, with the fields that do. It
 says so in one line when nothing differs; ``--json`` prints the same as one
-``dev-org.task-diff.v1`` document (issue #4558).
+``dev-org.task-diff.v1`` document (issue #4558). It also says since when the
+two have agreed, from the comparison records the looks already wrote
+(issue #4616).
 """
 
 from __future__ import annotations
@@ -21,10 +23,12 @@ from dev_org import board_wiring, cli_errors, cli_shell, hub_repo, hub_store
 from dev_org.backlog import lookup
 from dev_org.commands import durable_store
 from dev_org.core.task_diff import DiffRecorder, task_diff
+from dev_org.core.task_diff_days import agreed_since_from_trace
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Iterable
+    from datetime import datetime
 
     from dev_org.core.board import BoardIssue
     from dev_org.state.models import BacklogTask
@@ -64,10 +68,26 @@ def _diff(*, as_json: bool) -> int:
         if as_json:
             return cli_shell.json_error(error)
         raise
-    printed = [json.dumps(found.document(), ensure_ascii=False)] if as_json else found.lines()
+    since = agreed_since_from_trace()
+    if as_json:
+        printed = [json.dumps(_document(found.document(), since), ensure_ascii=False)]
+    else:
+        printed = [*found.lines(), _agreed_line(since)]
     for line in printed:
         cli_shell.result(line)
     return int(cli_shell.Exit.OK)
+
+
+def _document(document: dict[str, object], since: datetime | None) -> dict[str, object]:
+    """The task-diff document with the agreement time as one new field (issue #4616)."""
+    return {**document, "agreed_since": since.isoformat() if since else None}
+
+
+def _agreed_line(since: datetime | None) -> str:
+    """One line for people: when the agreement began, or that none has begun."""
+    if since is None:
+        return "no comparison has found the stored tasks agreeing with the board"
+    return f"the stored tasks have agreed with the board since {since.isoformat()}"
 
 
 def _open_issues() -> list[BoardIssue]:
