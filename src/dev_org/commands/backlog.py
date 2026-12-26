@@ -24,7 +24,7 @@ from dev_org.core.task_diff import DiffRecorder, task_diff
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable
 
     from dev_org.core.board import BoardIssue
     from dev_org.state.models import BacklogTask
@@ -93,19 +93,9 @@ def _stored_tasks() -> list[BacklogTask]:
         ) from None
 
 
-def comparing(
-    keep: Callable[[Iterable[BoardIssue]], None],
-    store: BacklogStore,
-    emit: Callable[[str, dict[str, object]], None],
-) -> Callable[[list[BoardIssue]], None]:
-    """The loop's board-keeping step, followed by the count of stored tasks that differ."""
-    record = DiffRecorder(store, emit, TRACKER, UNREADABLE_STORE)
-
-    def step(issues: list[BoardIssue]) -> None:
-        keep(issues)
-        record(issues)
-
-    return step
+def difference_counter(store: BacklogStore, emit: Callable[[str, dict[str, object]], None]) -> DiffRecorder:
+    """The loop's count of how many stored tasks differ from their open issues, written at each look."""
+    return DiffRecorder(store, emit, TRACKER, UNREADABLE_STORE)
 
 
 def print_entry(args: argparse.Namespace, *, command: str, find: Finder) -> int:
