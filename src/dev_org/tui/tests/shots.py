@@ -26,12 +26,18 @@ def updating() -> bool:
 
 
 @functools.cache
-def _scratch() -> pathlib.Path:
-    return pathlib.Path(tempfile.mkdtemp(prefix="dev-org-shots-"))
+def _held() -> tempfile.TemporaryDirectory[str]:
+    # Held for the whole run and removed when the run ends (issue #4644).
+    return tempfile.TemporaryDirectory(prefix="dev-org-shots-")
+
+
+def scratch() -> pathlib.Path:
+    """The run's own picture folder, removed when the test run ends (issue #4644)."""
+    return pathlib.Path(_held().name)
 
 
 def folder() -> pathlib.Path:
     """The folder a picture test writes into: the committed one only when updating."""
-    target = COMMITTED if updating() else _scratch()
+    target = COMMITTED if updating() else scratch()
     target.mkdir(parents=True, exist_ok=True)
     return target
