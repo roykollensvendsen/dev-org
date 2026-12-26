@@ -10,6 +10,7 @@ The architecture tests read the same files through this module.
 
 from __future__ import annotations
 
+import ast
 import json
 import tomllib
 from dataclasses import dataclass
@@ -146,6 +147,36 @@ def allowed_names(module: Module, modules: list[Module]) -> list[str]:
             for name in contract.names
         )
     return allowed
+
+
+def dev_org_targets(path: Path) -> set[str]:
+    """Every dev_org name a file imports, nested imports and ``from dev_org import x`` included."""
+    targets: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.Import):
+            targets.update(alias.name for alias in node.names if alias.name.startswith("dev_org."))
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and within(node.module or "", "dev_org"):
+            # ``from dev_org.commands import places`` uses dev_org.commands.places, not
+            # all of dev_org.commands; a name that is no module still falls inside its own.
+            targets.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return targets
+
+
+def undeclared(module: Module, targets: set[str], modules: list[Module]) -> list[str]:
+    """Each imported dotted name that falls in no module or contract ``module`` lists under ``uses``."""
+    allowed = allowed_names(module, modules)
+    return [target for target in sorted(targets) if not any(within(target, name) for name in allowed)]
+
+
+def undeclared_line(module: Module, file_name: str, target: str) -> str:
+    """The architecture check's words for one undeclared import."""
+    return f"{module.name} ({file_name}) imports {target}, which it does not declare"
+
+
+def owner_of(path: Path, modules: list[Module]) -> Module | None:
+    """The innermost declared module whose folder holds ``path``, if any."""
+    around = [module for module in modules if path.is_relative_to(module.folder)]
+    return max(around, key=lambda module: len(module.folder.parts), default=None)
 
 
 def _owner(target: str, providers: list[Module]) -> Module | None:

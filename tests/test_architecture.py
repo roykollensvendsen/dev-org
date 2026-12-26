@@ -211,15 +211,7 @@ DECLARED_USES = "module.toml"
 
 def _dev_org_targets(path: pathlib.Path) -> set[str]:
     """Every dev_org name a file imports, nested imports and ``from dev_org import x`` included."""
-    targets: set[str] = set()
-    for node in ast.walk(ast.parse(path.read_text())):
-        if isinstance(node, ast.Import):
-            targets.update(alias.name for alias in node.names if alias.name.startswith("dev_org."))
-        elif isinstance(node, ast.ImportFrom) and node.level == 0 and _within(node.module or "", "dev_org"):
-            # ``from dev_org.commands import places`` uses dev_org.commands.places, not
-            # all of dev_org.commands; a name that is no module still falls inside its own.
-            targets.update(f"{node.module}.{alias.name}" for alias in node.names)
-    return targets
+    return module_map.dev_org_targets(path)
 
 
 def _within(target: str, module: str) -> bool:
@@ -243,15 +235,13 @@ def undeclared_imports(folder: pathlib.Path, modules: list[module_map.Module] | 
     declared = module_map.read_module(folder / DECLARED_USES)
     known = module_map.read_modules(SRC) if modules is None else modules
     known = [other for other in known if other.name != declared.name] + [declared]
-    allowed = module_map.allowed_names(declared, known)
     code = [path for path in sorted(folder.rglob("*.py")) if "tests" not in path.relative_to(folder).parts]
     offenders = []
     for path in code:
-        targets = _dev_org_targets(path)
+        targets = module_map.dev_org_targets(path)
         offenders += [
-            f"{declared.name} ({path.name}) imports {target}, which it does not declare"
-            for target in sorted(targets)
-            if not any(_within(target, name) for name in allowed)
+            module_map.undeclared_line(declared, path.name, target)
+            for target in module_map.undeclared(declared, targets, known)
         ]
         offenders += [f"{line} ({path.name})" for line in module_map.unprovided(declared, targets, known)]
     return offenders
