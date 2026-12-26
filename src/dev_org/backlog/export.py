@@ -12,6 +12,8 @@ document is never written over the tasks a live dev-org already holds. It
 reads no tracker. ``export`` and ``import_backlog`` work on the document in
 memory; ``write_export`` and ``import_file`` keep it as one JSON file at a
 path the caller chooses, and read it back in exactly the shape it was written.
+``dev-org backlog import --file <path>`` reads such a file into the store of
+the dev-org it runs in (issue #4744).
 """
 
 from __future__ import annotations
@@ -34,6 +36,10 @@ SCHEMA = "dev-org.work.v2"
 #: The author a task imported back is attributed to, since the import saves
 #: each task as it stands rather than rewriting the original change rows.
 IMPORT_BY = "import"
+
+
+class UnreadableExportError(ValueError):
+    """The export file cannot be read, or is not in a format this module knows."""
 
 
 class NotEmptyError(ValueError):
@@ -75,7 +81,7 @@ def import_backlog(
     task is saved as it stands, restoring the graph with its dependencies.
     """
     _check_schema(document.get("schema"))
-    tasks = [BacklogTask.model_validate(item) for item in document["tasks"]]
+    tasks = _tasks(document)
     if store.all_backlog_tasks() or store.backlog_changes():
         raise NotEmptyError
     moment = at or datetime.now(UTC)
@@ -92,24 +98,59 @@ def write_export(store: BacklogStore, path: Path) -> Path:
 
 
 def import_file(path: Path, store: BacklogStore, *, by: str = IMPORT_BY) -> list[str]:
-    """Import the export file at ``path`` into an empty store; return the IDs."""
-    document = json.loads(path.read_text(encoding="utf-8"))
-    return import_backlog(document, store, by=by)
+    """Import the export file at ``path`` into an empty store; return the IDs.
+
+    The whole file is read and checked before the store is asked anything, so
+    a file that cannot be read, or of an unknown schema, raises
+    ``UnreadableExportError`` and leaves the store untouched.
+    """
+    return import_backlog(read_export(path), store, by=by)
+
+
+def read_export(path: Path) -> dict[str, Any]:
+    """The JSON document at ``path``, or ``UnreadableExportError`` saying in one line why not."""
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        message = f"{path} cannot be read: {error}"
+        raise UnreadableExportError(message) from None
+    if not isinstance(document, dict):
+        message = f"{path} is not an export document"
+        raise UnreadableExportError(message)
+    return document
+
+
+def check_document(document: dict[str, Any]) -> None:
+    """Refuse, with ``UnreadableExportError``, a document of an unknown schema or a broken task."""
+    _check_schema(document.get("schema"))
+    _tasks(document)
+
+
+def _tasks(document: dict[str, Any]) -> list[BacklogTask]:
+    """Every task the document holds, or ``UnreadableExportError`` naming the first fault."""
+    try:
+        return [BacklogTask.model_validate(item) for item in document["tasks"]]
+    except (KeyError, TypeError, ValueError) as error:
+        message = f"the export holds a task that cannot be read: {str(error).splitlines()[0]}"
+        raise UnreadableExportError(message) from None
 
 
 def _check_schema(schema: object) -> None:
     """Refuse a document in a format this module does not understand."""
     if schema != SCHEMA:
         message = f"unsupported export schema {schema}"
-        raise ValueError(message)
+        raise UnreadableExportError(message)
 
 
 __all__ = [
     "IMPORT_BY",
     "SCHEMA",
     "NotEmptyError",
+    "UnreadableExportError",
+    "check_document",
     "export",
     "import_backlog",
     "import_file",
+    "read_export",
     "write_export",
 ]
