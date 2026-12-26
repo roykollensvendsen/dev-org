@@ -78,19 +78,17 @@ def test_loop_reads_the_send_back_and_redelivers_with_the_conflict() -> None:
     assert sent_back_source(lambda: github)(Issue()) is None  # type: ignore[arg-type]
 
 
-def test_twice_sent_back_and_still_in_conflict_waits_for_a_person() -> None:
+def test_twice_sent_back_and_still_in_conflict_is_left_for_the_restart() -> None:
+    """The third round is refused without asking the owner; the merge pass restarts it (issue #4497)."""
     github = FakeGitHub(head="aaa111")
     assert github.return_to_engine(pr="7", hunks=()) is True
     github.head = "bbb222"
     assert github.return_to_engine(pr="7", hunks=()) is True
     github.head = "ccc333"
     assert github.return_to_engine(pr="7", hunks=()) is False
-    assert "needs:human" in github.labels["42"]
-    assert "needs:human" in github.labels["7"]
+    assert "needs:human" not in github.labels.get("42", [])
+    assert "needs:human" not in github.labels.get("7", [])
     assert "2 times" in github.comments["7"][-1]
-    # Once it waits for a person, later passes leave it alone.
-    assert github.return_to_engine(pr="7", hunks=()) is False
-    assert len(github.comments["7"]) == 3
 
 
 def _git(folder: Path, *args: str) -> str:
