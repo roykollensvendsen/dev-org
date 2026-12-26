@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import json
 import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -346,6 +347,30 @@ def test_migrate_brings_version_n_to_n_plus_one(store: PostgresStore) -> None:
     assert row is not None
     assert row[0] is not None
     assert pg_migrations.migrate(store.conn, target=2) == []  # nothing left to apply up to 2
+
+
+def test_migration_4_brings_old_tasks_up_without_losing_one(store: PostgresStore) -> None:
+    """An old task row, without text or trackers, survives migration 4 with its GitHub number."""
+    _reset_to_baseline(store)
+    pg_migrations.migrate(store.conn, target=3)
+    old = {"id": "t-old", "organization_id": "o", "project_id": "p", "external_id": "GH-7", "title": "x"}
+    with store.conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO devorg_tasks (id, data, project_id, status) VALUES (%s, %s::jsonb, %s, %s)",
+            ("t-old", json.dumps(old), "p", "Ready"),
+        )
+    store.conn.commit()
+    assert pg_migrations.current_version(store.conn) == 3  # opening alone moved nothing
+    assert pg_migrations.migrate(store.conn, target=4) == [4]
+    with store.conn.cursor() as cur:
+        cur.execute("SELECT data FROM devorg_tasks WHERE id = 't-old'")
+        row = cur.fetchone()
+    assert row is not None
+    assert row[0]["trackers"] == {"github": {"number": "GH-7", "url": None}}
+    assert row[0]["body"] == ""
+    loaded = store.get_task("t-old")
+    assert loaded is not None
+    assert loaded.trackers["github"].number == "GH-7"
 
 
 # -- where the store's files live (issue #3880) ---------------------------
