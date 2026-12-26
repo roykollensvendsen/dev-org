@@ -54,21 +54,31 @@ def _entry(item: dict[str, Any]) -> dict[str, Any]:
     pull request as ``closed`` with a ``merged_at`` on its ``pull_request``).
     """
     is_pr = "pull_request" in item
-    merged = (item.get("pull_request") or {}).get("merged_at") if is_pr else None
-    state = str(item.get("state") or "")
-    if is_pr and merged:
-        state = "merged"
     return {
         "number": int(item.get("number") or 0),
         "kind": "pull_request" if is_pr else "issue",
         "title": str(item.get("title") or ""),
-        "state": state,
+        "state": _entry_state(item, is_pr),
         "body": item.get("body") or "",
-        "labels": [
-            str(label.get("name") or "") for label in (item.get("labels") or []) if isinstance(label, dict)
-        ],
+        "labels": _entry_labels(item),
         "url": str(item.get("html_url") or ""),
     }
+
+
+def _entry_state(item: dict[str, Any], is_pr: bool) -> str:
+    """How the item ended: ``merged`` for a merged pull request, else its own state."""
+    merged = (item.get("pull_request") or {}).get("merged_at") if is_pr else None
+    state = str(item.get("state") or "")
+    if is_pr and merged:
+        return "merged"
+    return state
+
+
+def _entry_labels(item: dict[str, Any]) -> list[str]:
+    """The item's labels as a list of their names."""
+    return [
+        str(label.get("name") or "") for label in (item.get("labels") or []) if isinstance(label, dict)
+    ]
 
 
 __all__ = ["BacklogCopyMixin"]
