@@ -347,7 +347,16 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
     ),
     "api": (Option(("--socket",), "the Unix socket to listen on (default in the state folder)"),),
-    "inbox": (Option(("--session",), "the session id whose inbox to read", dest="session_id"),),
+    "inbox": (
+        Option(
+            ("--session",),
+            "the session id whose inbox to read; without it, the issues from outside",
+            dest="session_id",
+        ),
+        Option(
+            ("--json",), "print the issues from outside as one dev-org.inbox.v1 document", action="store_true"
+        ),
+    ),
     "merge": (
         _REPO,
         Option(("--state",), "the durable state file (~/.config/dev-org/merge-state.json)"),
