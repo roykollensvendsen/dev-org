@@ -98,11 +98,7 @@ def lift_if_reviewed(
     mark = asked.get(pr.number, "").partition(":")[2]
     if not mark or not reviewed(pr):
         return pr
-    if mark == LABELLED and pr.review_by == "supervisor":
-        _unlabel(gateway, pr)  # the supervisor's label never holds; a failed removal only leaves it shown
-        del asked[pr.number]
-        return pr
-    if not pr.is_held:
+    if _supervisor_label_off(gateway, pr, mark) or not pr.is_held:
         del asked[pr.number]  # nothing left to take off; a later label is the owner's own
         return pr
     if mark != LABELLED or pr.held_by_rule or not _unlabel(gateway, pr):
@@ -111,6 +107,17 @@ def lift_if_reviewed(
     record("merge.review_hold_lifted", {"pr": pr.number}, f"PR #{pr.number} has its review; hold taken off")
     labels = frozenset(label for label in pr.labels if label.strip().lower() != NEEDS_HUMAN_LABEL)
     return replace(pr, labels=labels, needs_human=False)
+
+
+def _supervisor_label_off(gateway: object, pr: PullRequest, mark: str) -> bool:
+    """Take off the ``review:supervisor`` this step put on; whether it was the supervisor's ask.
+
+    That label never holds the pull request, so a failed removal only leaves it shown.
+    """
+    if mark != LABELLED or pr.review_by != "supervisor":
+        return False
+    _unlabel(gateway, pr)
+    return True
 
 
 def review_label(pr: PullRequest) -> str:
