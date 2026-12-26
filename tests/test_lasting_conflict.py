@@ -6,11 +6,11 @@ a gateway whose conflict steps all give up, and reads what it did.
 
 from __future__ import annotations
 
+from dev_org.core import set_aside
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, STOPPED_LABEL
 from dev_org.core.merge import MergeState, PullRequest
 from dev_org.core.merge.arm_every import ArmEvery
-from dev_org.core.merge.conflict_restart import RESTART_EVENT, RESTART_MARKER
-from dev_org.core.set_aside import SET_ASIDE_EVENT
+from dev_org.core.merge.conflict_restart import RESTART_EVENT, RESTART_MARKER, SET_ASIDE_EVENT, aside_marker
 
 OWN = "devorg/42-fix-the-thing"
 
@@ -115,3 +115,8 @@ def test_a_persons_pr_is_never_closed_and_still_waits_for_a_person() -> None:
     _Pass(gateway).place("fix/42-decimals")
     assert gateway.released == []
     assert gateway.labels == [("7", NEEDS_HUMAN_LABEL)]
+
+
+def test_the_set_aside_words_match_the_groomers() -> None:
+    assert SET_ASIDE_EVENT == set_aside.SET_ASIDE_EVENT
+    assert aside_marker("text") == set_aside.aside_marker("text", "")
