@@ -54,6 +54,14 @@ def test_an_epic_naming_a_missing_requirement_is_reported() -> None:
     assert result.unknown == ("GEN-R99",)
 
 
+def test_a_new_project_s_plain_numbers_are_requirements_too() -> None:
+    # The start-project skill numbers requirements R1, R2 and on, with no prefix.
+    spec = "**R1.** Anyone can take a tool.\n\n**R12.** A late tool is shown.\n"
+    result = check_spec_coverage(spec, ["## Done when\n\n- R1 and R3 hold, as DEL-R12 says."])
+    assert result.uncovered == ("R12",)
+    assert result.unknown == ("R3", "DEL-R12")
+
+
 def _imported_modules(source: str) -> set[str]:
     """Every module a source file imports, read from its syntax tree."""
     found: set[str] = set()
