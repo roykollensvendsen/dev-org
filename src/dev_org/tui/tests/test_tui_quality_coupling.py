@@ -5,12 +5,14 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+from rich.console import Console
 from textual.widgets import DataTable
 
-from dev_org.tui.quality import coupling, coverage, hotspots, jobs
+from dev_org.tui.quality import coupling, coupling_trend, coverage, hotspots, jobs
 from dev_org.tui.quality.screen import LAYERS, Explain, QualityTab
 from dev_org.tui.tests import number_columns
-from dev_org.tui.tests.test_tui_quality_jobs import _open
+from dev_org.tui.tests.test_top_matches_demo import _text
+from dev_org.tui.tests.test_tui_quality_jobs import _open, to_view
 from dev_org.tui.tests.test_tui_quality_modules import DOC as REAL_DOC
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
@@ -112,6 +114,54 @@ def test_coloured_and_plain_numbers_line_up_under_their_header() -> None:
     assert [row[6].plain for row in drawn] == ["0.71", "0.50", "1.00"]
     assert [row[10].plain for row in drawn] == ["1,560", "588", "48"]
     assert [row[11].plain for row in drawn] == ["3,873", "8,331", "722"]
+
+
+def _cost_day(day: str, cost: float) -> dict[str, Any]:
+    """One kept record of a day's coupling, with the propagation cost the grade rests on."""
+    return {
+        "measured_at": f"{day}T12:00:00+00:00",
+        "commit": day,
+        "system": {
+            coupling_trend.COST: cost,
+            "whole_store": [],
+            "sdp_clear": 5,
+            "zone_of_pain": [],
+            "upward_imports": 0,
+            "modules_in_cycles": 0,
+            "modules": 200,
+        },
+    }
+
+
+def test_the_coupling_trend_shows_the_propagation_cost_and_its_grade() -> None:
+    history = [_cost_day("2026-12-01", 9.8), _cost_day("2026-12-02", 9.2), _cost_day("2026-12-03", 8.8)]
+    points = coupling_trend.days(history)
+    assert [p[coupling_trend.COST] for p in points] == [9.8, 9.2, 8.8]
+    assert coupling_trend.grade_line(points).plain == "8.8 %, grade D, 0.8 to C"
+    assert coupling_trend.next_limit(points) == 8.0
+    console = Console(width=150, record=True, color_system="truecolor")
+    console.print(coupling_trend.table(points))
+    drawn = console.export_text()
+    row = next(line for line in drawn.splitlines() if "propagation cost %" in line)
+    assert row.split()[-3:] == ["8.8", "↓", "9.8"]
+
+    async def run() -> None:
+        async def reader() -> dict[str, Any]:
+            return {"history": history}
+
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(140, 44)) as pilot:
+            await _open(view, pilot)
+            await pilot.press(*to_view(coupling_trend.VIEW))
+            await pilot.pause()
+            tab = view.screen.query_one(QualityTab)
+            assert tab.view == coupling_trend.VIEW
+            shown = _text(view.export_screenshot())
+            assert "propagation cost" in shown
+            assert "8.8 %, grade D, 0.8 to C" in shown
+
+    asyncio.run(run())
 
 
 def test_numbers_line_up_in_the_other_quality_views() -> None:

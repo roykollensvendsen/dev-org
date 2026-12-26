@@ -270,7 +270,9 @@ class QualityTab(Vertical, can_focus=True):
         else:
             under = Text.from_markup(quality_rows.bottleneck(self.doc)).cell_len
             room = height - quality_head.LINES - 1 - under // width
-            chart.update(quality_coupling_trend.body(self.doc, width, room))
+            # The coupling trend draws the cost chart and the counts chart, both with a
+            # side margin like the ratchet's, and the room the table and lines under need.
+            chart.update(quality_coupling_trend.body(self.doc, width - 2, room))
         return True
 
     def shown(self) -> None:

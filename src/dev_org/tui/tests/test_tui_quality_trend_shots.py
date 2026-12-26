@@ -112,6 +112,10 @@ def _load_draft() -> ModuleType:
     return module
 
 
+#: The draft's eight days' propagation cost, falling toward the next grade's limit (part of epic #1608).
+PROPAGATION = (12.0, 11.4, 10.9, 10.2, 9.6, 9.2, 8.9, 8.8)
+
+
 def _drafted() -> dict[str, Any]:
     """The draft's numbers as the document the tab reads: its day counts as the history keeps them."""
     draft: dict[str, Any] = json.loads((DEMO_DIR / "quality-draft.json").read_text())
@@ -126,9 +130,10 @@ def _drafted() -> dict[str, Any]:
                 "upward_imports": day["upward"],
                 "modules_in_cycles": day["cycles"],
                 "modules": day["modules"],
+                coupling_trend.COST: cost,
             },
         }
-        for day in draft["coupling_history"]
+        for day, cost in zip(draft["coupling_history"], PROPAGATION, strict=True)
     ]
     history[-1]["system"]["whole_store"] = draft["wide_store_now"]
     return {**draft, "history": history}
@@ -196,7 +201,21 @@ def test_the_coupling_chart_holds_no_stray_marks() -> None:
     assert _strays(built) == []
 
 
-def test_the_coupling_trend_reads_the_same_as_the_approved_draft(monkeypatch: pytest.MonkeyPatch) -> None:
+def _shared_table(rows: list[str]) -> list[str]:
+    """The table's header, the draft's six count rows and the line under it, spaces left out.
+
+    The coupling trend adds a propagation-cost row the approved draft has not
+    yet, so that one row is left out of the comparison.
+    """
+    first = next(i for i, row in enumerate(rows) if "last day" in row and "now" in row)
+    last = next(i for i, row in enumerate(rows) if "Still taking the whole store" in row)
+    text = ["".join(row.split()) for row in rows[first : last + 1]]
+    return [row for row in text if not row.startswith("propagationcost")]
+
+
+def test_the_coupling_trend_reads_the_drafts_and_adds_the_propagation_cost(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("DEVORG_QUALITY_JSON", str(DEMO_DIR / "quality-draft.json"))
     monkeypatch.setattr(sys, "path", [*sys.path])
     folder = _folder()
@@ -205,9 +224,15 @@ def test_the_coupling_trend_reads_the_same_as_the_approved_draft(monkeypatch: py
     (folder / "demo-coupling-trend.svg").write_text(svg)
     (folder / "real-coupling-trend.svg").write_text(built)
     assert shown == coupling_trend.VIEW
-    # Each side has its own line of views and its own words on the bottleneck; the view between them is one.
-    assert _view_text(real) == _view_text(draft)
+    # The propagation cost, on its own chart, with its grade and the distance to the next one.
+    assert any("Propagation cost" in row for row in real)
+    assert any("8.8 %, grade D, 0.8 to C" in row for row in real)
+    assert any("propagation cost %" in row for row in real)
+    # The draft's counts chart and table still read the same under it.
+    assert _shared_table(real) == _shared_table(draft)
     assert any("files taking the whole store" in row for row in real)
+    # The counts chart keeps the draft's four line colours, below the cost chart's own.
     assert len(_line_colours(svg)) == len(coupling_trend.LINES)
-    assert _line_colours(built) == _line_colours(svg)
-    assert tuple(_load_draft().qd.VIEW_HELP["ctrend"]) == coupling_trend.HELP
+    assert _line_colours(built)[1:] == _line_colours(svg)
+    draft_help = list(_load_draft().qd.VIEW_HELP["ctrend"])
+    assert tuple(draft_help) == tuple(coupling_trend.HELP[: len(draft_help)])

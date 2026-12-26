@@ -14,7 +14,8 @@ demo is `docs/design/tui-demo/quality_demo.py`, approved at fffa1800 on
 
 Both sides draw `quality-draft.json`. The draft is
 `docs/design/tui-demo/quality_draft.py`, approved on 22 December. The test
-fails when the chart, the table or the line under it reads differently.
+fails when the draft's counts chart, its table and the line under it read
+differently.
 
 | Approved draft | Built tab |
 | --- | --- |
@@ -23,6 +24,11 @@ fails when the chart, the table or the line under it reads differently.
 The views above differ: the built tab lists only the views it has, and gives
 each a title with the time it was measured. A count first measured later than
 the history's first day names its own day, as in `3 (03.12)`.
+
+The built view also adds what the grade rests on: the system's
+propagation cost `%` per day, on its own chart above the draft's counts, with
+a red mark at the next grade's limit and a line saying how far away it is
+(`8.8 %, grade D, 0.8 to C`). The approved draft has none of this.
 
 ## Every difference
 
