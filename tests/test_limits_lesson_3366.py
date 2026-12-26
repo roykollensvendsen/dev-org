@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_limits import _attempt_events, _wire_delivery_entry
 
-from dev_org import service, settings
+from dev_org import delivery_wiring, service, settings
 from dev_org.attempts import run
 from dev_org.commands import evidence_split
 from dev_org.commands.diagnose import read_trace
@@ -97,7 +97,7 @@ def budgets(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> list[obj
     settings_file.write_text('[project]\nmodel = "engy/test-model"\n', encoding="utf-8")
     monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", settings_file)
     monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
-    monkeypatch.setattr(service, "DeliveryRunner", RecordingRunner)
+    monkeypatch.setattr(delivery_wiring, "DeliveryRunner", RecordingRunner)
     _wire_delivery_entry(monkeypatch, tmp_path)
     return given
 
