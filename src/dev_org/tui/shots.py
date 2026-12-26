@@ -8,6 +8,7 @@ that the only difference between the two sets is the change itself.
 Run as ``python -m dev_org.tui.shots <folder>``: one SVG per screen lands in
 the folder, named after the screen, and one per project tab of
 :mod:`dev_org.tui.shots_tabs` (Quality, Stats, Upkeep), named ``tab-<name>``.
+Each Stats chart follows as ``stats-<chart>`` (:mod:`dev_org.tui.shots_stats`).
 Each Quality view follows as ``quality-<view>`` (:mod:`dev_org.tui.shots_views`),
 and each view of the approved demo as ``demo-quality-<view>`` (:mod:`dev_org.tui.shots_demo`).
 """
@@ -21,7 +22,7 @@ import re
 import sys
 from pathlib import Path
 
-from dev_org.tui import shots_demo, shots_tabs, shots_views
+from dev_org.tui import shots_demo, shots_stats, shots_tabs, shots_views
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.widgets import Base
 from dev_org.tui.world import World
@@ -77,6 +78,7 @@ def take(world: World | None = None) -> dict[str, str]:
     """
     pictures = asyncio.run(_take(world if world is not None else World(seed=SEED)))
     pictures.update(take_tabs(world))
+    pictures.update(shots_stats.take())
     pictures.update(shots_views.take_pictures())
     pictures.update(shots_demo.take())
     return pictures
