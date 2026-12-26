@@ -28,6 +28,26 @@ _LOG = logging.getLogger(__name__)
 #: Where the kernel shows every process. A test points this at a made-up tree.
 _PROC = pathlib.Path("/proc")
 
+#: Set by pytest while a test runs; its presence is how clean-up knows it is under a test.
+_UNDER_TEST_ENV = "PYTEST_CURRENT_TEST"
+
+
+def outside_test_state(path: pathlib.Path) -> bool:
+    """Whether a test is running and the path lies outside its temporary state folder (DEL-R38).
+
+    Under a test dev-org's folders are temporary ones, so a worktree to remove
+    must lie inside the state folder the test set up. A wrongly set-up test
+    (say a ``DEVORG_WORKTREES_ROOT`` left pointing at the operator's work
+    folder) is then refused instead of moving a live working copy away.
+    Outside a test this is always False and removal works as before.
+    """
+    if _UNDER_TEST_ENV not in os.environ:
+        return False
+    try:
+        return not path.resolve().is_relative_to(forms.state_dir().resolve())
+    except OSError, RuntimeError:
+        return True
+
 
 def delivery_branches(repo: str) -> list[str]:
     """Every delivery branch in the local clone (GIT-E8), or [] on failure.
@@ -134,6 +154,7 @@ def remove_worktree(repo: str, path: str) -> None:
     own work folder, its legacy worktrees folder or a ``DEVORG_WORKTREES_ROOT``
     override is ever moved (DEL-R38); any other folder is somebody else's
     working copy and is left where it is with a warning that names it.
+    While a test runs, a folder outside the test's state folder is refused too.
     Best-effort and idempotent.
     """
     git = shutil.which("git")
@@ -144,6 +165,14 @@ def remove_worktree(repo: str, path: str) -> None:
             "refusing to move worktree folder %s: it lies outside dev-org's "
             "work folder, legacy worktrees folder and DEVORG_WORKTREES_ROOT (DEL-R38)",
             worktree,
+        )
+        return
+    if outside_test_state(worktree):
+        _LOG.error(
+            "refusing to move worktree folder %s: a test is running and it lies "
+            "outside the test's temporary state folder %s (DEL-R38)",
+            worktree,
+            state,
         )
         return
     if git is not None and worktree.is_dir():

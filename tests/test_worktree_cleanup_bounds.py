@@ -47,7 +47,8 @@ def state(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def legacy(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> pathlib.Path:
     """The legacy worktrees folder, pointed at a throwaway place."""
-    legacy = tmp_path / "legacy-worktrees"
+    # Inside the test's state folder: under a test clean-up refuses anything else.
+    legacy = tmp_path / "state" / "dev-org" / "legacy-worktrees"
     monkeypatch.setattr(forms, "legacy_worktrees_dir", lambda: legacy)
     return legacy
 
