@@ -11,14 +11,20 @@ from typing import TYPE_CHECKING
 
 from dev_org.core import maintainers
 from dev_org.core.board import AttemptText, BoardIssue, declared_files, held_reason, slice_reasons
-from dev_org.core.board_loop.open_pr_limit import limit_to_mending, open_pr_count
+from dev_org.core.board_loop.open_pr_limit import (
+    StuckPr,
+    limit_to_mending,
+    not_taken_reason,
+    open_pr_count,
+    stuck_mends,
+)
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.limits import DEFAULT_OPEN_PR_LIMIT
 from dev_org.core.review_retry import ReviewRetry, skipped_payload
 from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
 
     from dev_org.core.board_loop.engine_lanes import EngineLanes
 
@@ -40,6 +46,8 @@ class IssueSelection:
     engine_lanes: EngineLanes | None
     #: At this many open, non-draft pull requests a free lane only mends one (issue #4671).
     open_pr_limit: int = DEFAULT_OPEN_PR_LIMIT
+    #: The open, non-draft pull requests that stand still, which a free lane mends at the limit (issue #4732).
+    stuck_prs: Callable[[], Iterable[StuckPr]] | None = None
     #: This look's copy of ``engine_lanes``, asking each engine's gate once (issue #4053).
     _look_lanes: EngineLanes | None
     _lane_engines: dict[str, str]
@@ -181,11 +189,7 @@ class IssueSelection:
         # the full board minus the live-held issues is handed to it as the peer
         # set — a live session already advances its own issue, so that issue
         # must never be picked as the holder to continue (issue #406).
-        peers = [
-            issue
-            for issue in issues
-            if issue.external_id not in self._started and issue.external_id not in held
-        ]
+        peers = self._peers(issues, held)
         self._last_peers = peers
 
         def report_skip(issue: BoardIssue, reason: str) -> None:
@@ -209,8 +213,58 @@ class IssueSelection:
             on_skip=report_skip,
             peers=peers,
         )
+        if chosen is None and open_prs >= self.open_pr_limit:
+            chosen = self._mend_stuck(issues, held, age, peers)
         self._report_waiting_reasons(issues, chosen=chosen, held=held)
         return candidates, chosen
+
+    def _peers(self, issues: list[BoardIssue], held: Mapping[str, str]) -> list[BoardIssue]:
+        """The open board the selection judges holders against: not started, not held by a session."""
+        return [
+            issue
+            for issue in issues
+            if issue.external_id not in self._started and issue.external_id not in held
+        ]
+
+    def _mend_stuck(
+        self, issues: list[BoardIssue], held: Mapping[str, str], age: dict[str, int], peers: list[BoardIssue]
+    ) -> BoardIssue | None:
+        """At the limit, the oldest stuck pull request's issue as a mend, or None (issue #4732).
+
+        Nothing has to send the pull request back. When no lane takes any,
+        each is named in a ``loop.skipped`` with the pull request and why.
+        """
+        if self.stuck_prs is None:
+            return None
+        skipped: list[tuple[BoardIssue, StuckPr, str]] = []
+        for stuck, mend in stuck_mends(issues, self.stuck_prs()):
+            causes: list[str] = []
+            cause = self._stuck_wait(mend, held)
+            if cause is None:
+                chosen = self.select_fn(
+                    [mend],
+                    running_files=self._running_files,
+                    age=age,
+                    on_skip=lambda _issue, why, causes=causes: causes.append(why),
+                    peers=peers,
+                )
+                if chosen is not None:
+                    return chosen
+                cause = causes[0] if causes else "the selection left it waiting"
+            skipped.append((mend, stuck, cause))
+        for mend, stuck, cause in skipped:
+            payload = {"external_id": mend.external_id, "title": mend.title, "pr": stuck.pr}
+            self._emit("loop.skipped", {**payload, "reason": not_taken_reason(stuck, cause)})
+        return None
+
+    def _stuck_wait(self, issue: BoardIssue, held: Mapping[str, str]) -> str | None:
+        """Why a stuck pull request's issue may not be mended this look, or None when it may."""
+        key = issue.external_id
+        if issue_number(issue) in self._running_issues:
+            return "a lane already works on it"
+        if key in held:
+            return held[key]
+        return retry_hold_reason(self._retry_at.get(key), self._round) or self._lane_wait(issue)
 
     def _begin_look_lanes(self) -> None:
         """Give this look its own copy of the lanes, so a new look asks each gate again (issue #4053)."""
