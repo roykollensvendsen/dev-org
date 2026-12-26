@@ -147,8 +147,8 @@ Today: a failed attempt is recorded as `loop.delivered` with result "1", the
 same event as a success. See DEL-E1, DEL-E4 and DEL-E12.
 
 The issue then shows done, partial, failed or waiting. It needs the operator
-once the attempts are used up, after a question, and after `dev-org stop
-<issue>`. `session.ended` is written only when the engine's turn ends by
+after a question and after `dev-org stop <issue>`, but not when the attempts
+are used up (DEL-R14). `session.ended` is written only when the engine's turn ends by
 itself or dev-org ends it.
 
 **DEL-R3** `target` No model may run for a delivery that is `checking`. The
@@ -223,7 +223,7 @@ and merges pull requests that a person opened. See DEL-E15 for processes.
 |---|---|---|---|
 | The loop looks at the board | every 60 seconds (OD-DEL-10) | `look_every = "60s"` | Nothing. It is a rhythm, not a ceiling. |
 | Engine time for one attempt | 30 minutes | `attempt_time = "30m"` | `PARTIAL` `attempt 1 after 30m 54s: out of time, 2 of 4 criteria met (claimed)`. See DEL-E4. |
-| Failed attempts on one issue before it needs the operator | 3 | `attempts_per_issue = 3` | `NEEDS YOU` `stopped: 3 of 3 attempts failed; fix the cause`, then `next: dev-org deliver 13`. See DEL-E12. |
+| Failed attempts on one issue before dev-org gives up on it | 3, then one more with the strongest engine (DEL-R14) | `attempts_per_issue = 3` | `FAILED`, then `3 of 3 failed; attempt 4 follows with the strongest engine`. See DEL-E12. |
 | Deliveries running at once | 2, and only when their expected files do not overlap | `running_at_once = 2` | `idle` `2 of 2 deliveries are running` |
 | No sign of life before a delivery is shown as quiet | 10 minutes | `quiet_after = "10m"` | `QUIET` `no sign of life for 10m 00s`, then whether the engine still runs. See DEL-E13. |
 | Time for the local checks of one attempt | 30 minutes | `local_checks_time = "30m"` | `CHECKS FAILED` `local checks did not end within 30m` |
@@ -281,18 +281,35 @@ test (DEL-R12). The commit at
 files the engine was seen to touch, never every changed file. See DEL-E4.
 Proof: `tests/test_delivery.py::test_a_leftover_commit_stages_only_the_engine_named_files`.
 
-**DEL-R14** `target` After three attempts on an issue that end as `FAILED`,
-dev-org must start no further attempt and must ask the operator. A failure
-that would only repeat asks the operator at once: local checks in which a
-test fails, or a commit message that the message check refuses. A failure
+**DEL-R14** `target` Work that gave up must not wait for the operator
+(OD-BOARD-14). dev-org gives up on an issue after three attempts that end as
+`FAILED`, and labels it `stopped`. It gives up at once on a failure that would
+only repeat: local checks in which a test fails, or a commit message that the
+message check refuses. It gives up in the same way when another step keeps
+failing, such as a split proposal or the reading of a pull request. A failure
 that a new try may pass, such as `engine_died` or `no_change`, is followed by
-the next attempt. A `stopped`
-attempt keeps its number but is not counted. `dev-org deliver <issue>` then
+the next attempt.
+
+- **One new attempt.** The issue gets one more attempt, with the strongest
+  engine dev-org has, in a fresh session. The attempt is given the causes and
+  the last report, and `stopped` is off while it runs.
+- **Then set aside.** If that attempt fails too, the issue is set aside. It
+  carries `stopped`, nothing more starts on it, and the other work goes on.
+- **A daily report** lists every issue set aside, with its cause. It gives
+  their number for that day and for the days before it.
+- **The way back.** The issue comes back when its text changes, or when the
+  issue its cause waits for is closed. The operator can bring it back by
+  taking `stopped` off, or with `dev-org deliver <issue>`.
+
+The operator is asked only for what BOARD-R12 names. A `stopped`
+attempt keeps its number but is not counted. `dev-org deliver <issue>`
 counts failures from 0 again, and the numbering goes on. So a view gives the
 attempt's number alone, and the failures against the limit apart from it:
-`attempt 2 follows, 1 of 3 failed`. Today: nothing counts attempts, and
-nothing asks the operator. A failed issue is tried again only after the loop
-restarts, whatever the failure (#646). See DEL-E12.
+`attempt 2 follows, 1 of 3 failed`. The log line `set aside` joins the log
+page's catalogue with the change that builds this rule. Today: three failed
+attempts add `stopped`, and the issue can then get three more attempts, time
+after time. Some steps that give up still ask the operator (#4496), and there
+is no daily report (#4498). See DEL-E12.
 
 **DEL-R46** `target` An engine that fails for every issue must pause the
 loop, not use up the attempts of each issue in turn. When attempts on two
@@ -1091,7 +1108,7 @@ How to read it: attempt 2 works on the same branch, and is given the failing
 test, named from the check's output (at most three names). #12 and #13 now
 run at once, the limit; attempt 2 is not tested for overlap again.
 
-**Example DEL-E12.** Variant `three-fails`: three attempts on #13 end without a pull request, each in its own way; `edited` lines are left out. Status: target.
+**Example DEL-E12.** Variant `three-fails`: three attempts on #13 end without a pull request, each in its own way, and so does the one with the strongest engine; `edited` lines are left out. Status: target.
 <!-- not run: target example; the product does not print this yet -->
 ```text
 09:21:02  #13  started        attempt 1: opencode, deepseek-v4-flash, local
@@ -1110,17 +1127,28 @@ run at once, the limit; attempt 2 is not tested for overlap again.
                               (test_price_has_two_decimals), in 42s
 09:40:02  #13  FAILED         attempt 3 after 7m 57s: local checks failed
                               used: 7m 15s, 33k tokens, USD 0.10 (claimed)
+                              then: 3 of 3 failed; attempt 4 follows with the
+                              strongest engine
 09:40:05  #13  pushed         devorg/13-two-decimal-prices
-09:40:05  #13  NEEDS YOU      stopped: 3 of 3 attempts failed; fix the cause
-                              next: dev-org deliver 13
+09:41:05  #13  started        attempt 4: claude-code, claude-opus-5-5, local
+09:49:10  #13  committed      fix: Round each price once, in on… (2 files)
+09:49:35  #13  engine done    turn ended after 8m 30s; 1 commit
+09:50:17  #13  CHECKS FAILED  local checks: 1 test failed
+                              (test_price_has_two_decimals), in 42s
+09:50:17  #13  FAILED         attempt 4 after 9m 12s: local checks failed
+                              used: unknown
+09:50:20  #13  pushed         devorg/13-two-decimal-prices
+09:50:20  #13  set aside      the strongest engine failed too: local checks
+                              then: it stands in the daily report
 ```
 
 How to read it: failed work is never proposed, and a dead engine writes no
-`engine done`. After the third failure dev-org starts nothing more on #13,
-and pushes the branch so the commit can be read on GitHub (OD-DEL-9). The
-three causes stand on the `FAILED` lines above the ask, and `dev-org show
-13` gives them too. Running `dev-org deliver 13` before the cause is fixed
-spends three more attempts.
+`engine done`. After the third failure dev-org labels #13 `stopped`, and
+pushes the branch so the commit can be read on GitHub (OD-DEL-9). It then
+tries once more with the strongest engine. When that fails too, #13 is set
+aside: no line says `NEEDS YOU`, and the other work goes on. The causes
+stand on the `FAILED` lines, and `dev-org show 13` gives them too. Running
+`dev-org deliver 13` before the cause is fixed spends more attempts.
 
 **Example DEL-E13.** Variant `quiet`: #13 has shown no sign of life since 09:30:40. Status: target.
 <!-- not run: target example; the product does not print this yet -->
@@ -1177,7 +1205,7 @@ Every failure in one table. The examples give the words of the log.
 | The engine asks a question | Ends the attempt as stopped and keeps the work. Starts nothing on the issue until the answer, which the next attempt is given. | `dev-org answer 15 "<your answer>"`. |
 | The engine dies | Sees it at once. Ends the attempt, keeps the work, starts the next attempt. | Nothing. `dev-org transcript 13` shows its last words. |
 | The engine changes nothing | Opens no pull request. Starts the next attempt. | Nothing; or make the issue say more clearly what must change. |
-| Local checks fail, or run out of time | Pushes nothing. When a test fails, starts no next attempt and asks the operator (DEL-R14). When the checks ran out of time, the next attempt follows. | Read the failing lines with `dev-org show 13`, fix the cause, then `dev-org deliver 13`. See DEL-E12. |
+| Local checks fail, or run out of time | Pushes nothing. When a test fails, goes straight to the one attempt with the strongest engine, and then sets the issue aside (DEL-R14). When the checks ran out of time, the next attempt follows. | Nothing; or read the failing lines with `dev-org show 13`, fix the cause, then `dev-org deliver 13`. See DEL-E12. |
 | Checks fail on the pull request, or run out of time | Leaves it open. The next attempt works on the same branch and is given the failing check. | Nothing. See DEL-E11. |
 | A pull request has no checks | Does not merge it, and asks for an approval. | Read it, then `dev-org approve <issue>`. |
 | The branch is behind the main branch | Rebases, runs the local checks again, pushes. | Nothing. See DEL-E7. |
@@ -1186,7 +1214,7 @@ Every failure in one table. The examples give the words of the log.
 | The log store cannot be reached | Goes on, and keeps the events on the hub until the store answers. | Start the log store. See DEL-E14. |
 | GitHub cannot be reached | Writes `LOOP PAUSED`; starts, pushes and merges nothing. Sessions go on; a delivery whose push waits stays running. Resumes by itself. | Usually nothing. If GitHub refuses the identity: `dev-org doctor`. |
 | The time budget is used up | Ends the session, runs the local checks, and opens a draft pull request. Then closes the draft, keeps the work as a tag, and picks the issue again (DEL-R12). | Nothing. See DEL-E4. |
-| The attempts are used up | Starts nothing more. Pushes the branch, and opens no pull request. | Read the causes with `dev-org show 13`, fix the cause, then `dev-org deliver 13`. See DEL-E12. |
+| The attempts are used up | Labels the issue `stopped`, pushes the branch, and opens no pull request. Tries once more with the strongest engine. If that fails too, sets the issue aside for the daily report (DEL-R14). | Nothing; or read the causes with `dev-org show 13`, fix the cause, then `dev-org deliver 13`. See DEL-E12. |
 | The operator wants one delivery to end now | `dev-org stop 13` ends its attempt as stopped and keeps the work. Other deliveries go on. The issue needs the operator. | `dev-org deliver 13` to go on. See DEL-E20. |
 | The issue's text is edited while an attempt runs | The attempt goes on with the brief it started with. At its next look dev-org writes a line in the log (BOARD-R42). | Nothing; or `dev-org stop 13`, then `dev-org deliver 13`, to start again from the new text. |
 | `ready` is taken off, or the issue is closed, while an attempt runs | Ends the attempt now, as `dev-org stop` does, and keeps the work. Asks nothing: the person's change is the answer (BOARD-R42). | Mark it ready again to go on, or leave it. |
@@ -1336,7 +1364,8 @@ Each rule's "Today:" sentence says where generation 1 differs, and the
 > Depends on it: DEL-R37, DEL-R45, DEL-E10, DEL-E15, DEL-E20.
 
 > **Settled decision OD-DEL-5.** The limit on attempts.
-> Settled by the owner on 4 December 2026: the default.
+> Settled by the owner on 4 December 2026: the default. The limit stands, but
+> since 25 December 2026 OD-BOARD-14 decides what follows it, not the operator.
 > Default: three failed attempts on an issue, each with at most 30 minutes of
 > engine time; then the operator is asked. Alternative: no limit, as today; or
 > the old specification's three attempts within 60 minutes of model time.

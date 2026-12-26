@@ -162,7 +162,7 @@ to their defaults.
 | Topic | Answer | Decision |
 |---|---|---|
 | How often the loop looks | Default: every 60 seconds | OD-DEL-10, open |
-| Time budget | Settled: 30 minutes for each attempt, 3 attempts, then `needs you` | OD-DEL-5, settled |
+| Time budget | Settled: 30 minutes for each attempt, 3 attempts, then one with the strongest engine, then set aside | OD-DEL-5 and OD-BOARD-14, settled |
 | What steers selection | Settled: labels steer; dev-org keeps the board true as a display | OD-BOARD-1, settled |
 | Board columns | Default: six columns that cover every state | OD-BOARD-9, open |
 | Isolation of a delivery | Settled: a worktree per delivery; the missing container is a written, accepted risk | OD-DEL-2, settled |
@@ -185,7 +185,7 @@ settled, and the open ones are written to agree with it.
 - **Where sessions run, and how the voice reaches them.** OD-TMUX-2, settled, keeps the engine out of the tmux window, where the voice bridge could see it. OD-VOICE-5 asks which session the bridge reaches for the words lane, and OD-TMUX-7 shows a transcript only because the engine is not in the window. Talking to a delivery by voice waits for the change to the bridge that OD-VOICE-6, settled, asks for.
 - **How the board steers.** OD-BOARD-1 and OD-BOARD-9 are the third and fourth of the six places above. OD-BOARD-1, settled, makes labels the switch, so the columns of OD-BOARD-9 are a display that dev-org keeps.
 - **Iterations and epics.** OD-BOARD-4 makes an iteration a milestone, and GEN-R4 on the generations page follows it. A build keeps an epic of its own, an outcome whose body holds the budget (GEN-R17).
-- **Attempts.** OD-DEL-5, settled, sets the limit. OD-DEL-9 pushes the branch "when the attempts are used up", and OD-GEN-5, settled, counts a generation's budget in the same attempts. OD-DEL-4 decides what the next attempt finds.
+- **Attempts.** OD-DEL-5, settled, sets the limit, and OD-BOARD-14, settled, says what follows it. OD-DEL-9 pushes the branch "when the attempts are used up", and OD-GEN-5, settled, counts a generation's budget in the same attempts. OD-DEL-4 decides what the next attempt finds.
 - **Isolation.** OD-DEL-2, settled, runs the engine as the operator's user, so under OD-GEN-4 nothing on the hub can be held out.
 - **Versions.** OD-DEL-3 (which version the loop runs), OD-GEN-9 (how a version names its generation), OD-GEN-11 (how the switch is made) and OD-GIT-6 (a changelog made when a version is tagged) all rest on one way of making and installing a version.
 - **The switch.** OD-GEN-3 decides who switches, OD-GEN-11 how. One command that switches by itself fits only the alternative of OD-GEN-3.
@@ -207,7 +207,7 @@ pages are written to it.
 3. **What a delivery's tmux window shows** ([OD-TMUX-2](surfaces/tmux.md)). dev-org's view, drawn from the log. The operator speaks to a delivery with `dev-org say`, from any shell.
 4. **What you may change by voice** ([OD-VOICE-2, OD-VOICE-6 and OD-VOICE-8](surfaces/voice.md)). Look and steer: answer a question, say words to a running delivery, start and stop the loop, each after a read-back and a clear yes. The yes calls the same tool again with its code. Nothing that decides is done by voice. Steering waits until the voice bridge marks which calls come from the voice, a change to the bridge.
 5. **Which engine does which work** ([OD-BOARD-5](surfaces/board-and-issues.md)). Reopened on 11 December, when OpenCode and Claude Code both became engines. Settled again on 12 December: the loop chooses the engine for each task. OpenCode with an inexpensive model implements most issues, and dev-org calls Claude Code to find and fix what keeps it stuck. The operator can name the engine for one delivery with `--engine`.
-6. **How often dev-org tries before it asks you** ([OD-DEL-5](delivery.md)). Three failed attempts on an issue, each with at most 30 minutes of engine time. Then the issue needs the operator, of kind `stopped`.
+6. **How often dev-org tries before it asks you** ([OD-DEL-5](delivery.md)). Three failed attempts on an issue, each with at most 30 minutes of engine time. What follows them changed on 25 December: see number 19.
 7. **Labels or board columns** ([OD-BOARD-1](surfaces/board-and-issues.md)). Labels steer. The board is a display that dev-org keeps, and a card dragged by hand is put back.
 8. **How heavy a new generation is** ([OD-GEN-1, OD-GEN-5 and OD-GEN-7](generations.md)). A fresh build in a new repository with no code, which the owner creates, after a cheap trial that builds `status` and `log`. The budget is 200 attempts, 14 days and a money cap the owner names. A candidate still counts as at least as good when it does worse on at most one delivery in ten.
 9. **A container for each delivery** ([OD-DEL-2](delivery.md)). Not in this generation. The engine runs as the operator's user, and `dev-org doctor` prints that risk.
@@ -228,6 +228,10 @@ On 13 December 2026 the owner settled two more, in
 
 17. **How many projects one hub serves** ([OD-BOX-2](black-box.md)). One, as the default says. More projects are more hubs, under a small parent, and each hub can run on a place the owner chooses.
 18. **How the log shows more than one project** ([OD-LOG-6](surfaces/log.md)). Both: a hub's views show its one project, and the parent's views write each issue as `shop#13`.
+
+On 25 December 2026 the owner settled one more:
+
+19. **When dev-org may ask you** ([OD-BOARD-14](surfaces/board-and-issues.md)). Only for a question about the goal, an approval, money, access or deletion. Work that gave up is labelled `stopped` and tried once more with the strongest engine. If that fails too, it is set aside for a daily report while the other work goes on. In two weeks 127 of 179 waits for the owner were machinery that gave up. The sign that the rule is wrong: the count of work set aside grows three days in a row.
 
 Three of these ask something more of the owner later: the money cap of a
 generation's budget (OD-GEN-5), the new repository for a fresh build

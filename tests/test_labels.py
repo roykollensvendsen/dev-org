@@ -45,7 +45,7 @@ def _spec_label_table() -> list[tuple[str, str]]:
 
 
 def test_the_label_table_is_the_table_of_board_r9():
-    """The nine fixed labels, in the table's order, with the page's descriptions."""
+    """The fixed labels, in the table's order, with the page's descriptions."""
     spec = [(name, words) for name, words in _spec_label_table() if not name.startswith("area:")]
     assert [(label.name, label.description) for label in LABELS] == spec
     # An area: label is the writer's own words: known, but never created.
