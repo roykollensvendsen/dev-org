@@ -13,8 +13,9 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from dev_org.core import issue_flow
 from dev_org.state import forms
-from dev_org.tui import model, real_events
+from dev_org.tui import model, now_flow, real_events
 
 if TYPE_CHECKING:
     import pytest
@@ -90,7 +91,11 @@ TRACES = {
 
 def world(name: str) -> World:
     """The world ``dev-org top`` builds from the named trace."""
-    return model.real_world(TRACES[name](), now=NOW, lanes=2)
+    records = TRACES[name]()
+    built = model.real_world(records, now=NOW, lanes=2)
+    dated = [(datetime.fromisoformat(str(r["occurred_at"])), r) for r in records]
+    built.flows = tuple(now_flow.row_of(f, UTC) for f in issue_flow.book_of(dated).started(NOW))
+    return built
 
 
 def own_home(monkeypatch: pytest.MonkeyPatch, folder: pathlib.Path) -> None:
