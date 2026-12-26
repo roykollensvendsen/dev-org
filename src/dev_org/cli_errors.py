@@ -9,6 +9,7 @@ to their caller without importing the shell above them (issue #2229).
 from __future__ import annotations
 
 from enum import IntEnum, StrEnum
+from urllib.error import URLError
 
 
 class Exit(IntEnum):
@@ -109,6 +110,26 @@ def not_built(command: str) -> CliError:
         exit_code=Exit.NOT_BUILT,
         code=Code.NOT_BUILT,
     )
+
+
+def from_os_error(error: OSError) -> CliError:
+    """The three lines for an error from the machine that no command caught (CLI-R42).
+
+    A tool that is not installed is exit 1, with the step to install it; a
+    connection that failed or timed out is a source that cannot be reached,
+    exit 3. Anything else the machine refused is exit 1, never a traceback.
+    """
+    cause = error.strerror or str(error) or type(error).__name__
+    if isinstance(error, FileNotFoundError) and error.filename:
+        tool = str(error.filename)
+        return failed(
+            f'"{tool}" is not installed here', why=cause, next_step=f"install {tool}, then run it again"
+        )
+    if isinstance(error, ConnectionError | TimeoutError | URLError):
+        return unreachable(
+            "a source this command needs cannot be reached", why=cause, next_step="dev-org doctor"
+        )
+    return failed("the machine refused what this command asked", why=cause, next_step="dev-org doctor")
 
 
 def log_unreadable() -> CliError:
