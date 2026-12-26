@@ -55,19 +55,21 @@ ENGINE_UNHEALTHY_AFTER = 3
 #: another delivery on it.
 ENGINE_RECOVERY_S = 60 * 30
 
-#: How many deliveries failing the local checks with the same failing test in a
-#: row across different issues pause the loop (t-GH-846, DEL-R64). The loop
-#: then writes ``loop.paused`` with the reason ``checks_broken`` and the test's
-#: name and starts no further delivery — it would otherwise spend the whole
-#: queue against a broken local check, as on the 2026-12-14 night when the
-#: local checks failed the same way for 13 deliveries in a row.
-CHECKS_BROKEN_AFTER = 2
+#: How many deliveries failing the local checks with the same check and the same
+#: failing tests in a row across different issues pause the loop (t-GH-846,
+#: DEL-R64). The loop then writes ``loop.paused`` with the reason
+#: ``checks_broken`` and the check's and tests' names and starts no further
+#: delivery — it would otherwise spend the whole queue against a broken local
+#: check, as on the 2026-12-14 night when the local checks failed the same way
+#: for 13 deliveries in a row.
+CHECKS_BROKEN_AFTER = 3
 
-#: How long the loop stays paused after two deliveries failed the local checks
-#: with the same failing test (t-GH-846, DEL-R64): 30 minutes, matching the
-#: engine's recovery wait (DEL-R46). A paused loop costs the queue nothing
-#: extra, so the wait lets a broken check get fixed before the loop spends
-#: another delivery on it; the owner starts it again sooner by restarting.
+#: How long the loop stays paused after :data:`CHECKS_BROKEN_AFTER` deliveries
+#: failed the local checks with the same check and the same failing tests
+#: (t-GH-846, DEL-R64): 30 minutes, matching the engine's recovery wait
+#: (DEL-R46). A paused loop costs the queue nothing extra, so the wait lets a
+#: broken check get fixed before the loop spends another delivery on it; the
+#: owner starts it again sooner by restarting.
 CHECKS_BROKEN_RECOVERY_S = 60 * 30
 
 

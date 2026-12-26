@@ -123,6 +123,27 @@ def remembering(
     return _fetch
 
 
+def local_checks_failure(error: Exception) -> tuple[str, frozenset[str]] | None:
+    """The failing check and tests a local-checks failure names, or None (DEL-R63).
+
+    Like :func:`failure_reason`, the loop reads which check failed and which
+    tests failed off the exception itself — its ``failed_check`` and
+    ``failed_tests`` attributes — so it stays unaware of which concrete
+    delivery raised it (ADR-DEV-012). Returns None when the failure names no
+    check or no test, so such a failure never drives the checks-broken pause.
+    The pair is the ``same way`` a failure failed: two issues failing the same
+    check and the same set of tests fail alike (DEL-R64).
+    """
+    check = getattr(error, "failed_check", None)
+    tests = getattr(error, "failed_tests", None)
+    if not (isinstance(check, str) and check):
+        return None
+    if not isinstance(tests, (list, tuple, set, frozenset)):
+        return None
+    names = frozenset(str(test) for test in tests)
+    return (check, names) if names else None
+
+
 def _number(issue: str) -> str:
     return str(issue).removeprefix("GH-")
 

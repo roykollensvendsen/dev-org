@@ -133,26 +133,28 @@ class RunState:
         #: when the streak reached the stop. Missing keys mean the engine is
         #: healthy or already recovered.
         self._engine_resumes_at: dict[str, float] = {}
-        #: How many deliveries failed the local checks with each failing test
-        #: (t-GH-846): the count that, at ``CHECKS_BROKEN_AFTER``, pauses
-        #: the loop with ``checks_broken``. Keyed by test name so two broken
-        #: tests are told apart; a delivery that names a different or no test
-        #: clears the streak, so it stays a run of the same test back to back.
-        self._checks_streak: dict[str, int] = {}
+        #: How many deliveries failed the local checks with each check and
+        #: failing-test set (t-GH-846): the count that, at
+        #: ``CHECKS_BROKEN_AFTER``, pauses the loop with ``checks_broken``.
+        #: Keyed by the (check, tests) pair so two broken ways are told apart;
+        #: a delivery that names a different check, different tests or no tests
+        #: clears the streak, so it stays a run of the same way back to back.
+        self._checks_streak: dict[tuple[str, frozenset[str]], int] = {}
         #: The external id of the last issue that failed the local checks with
-        #: each test (t-GH-846): the pause needs two *different* issues in a
-        #: row (DEL-R64), so the same issue retried after its own failure is
-        #: not counted a second time.
-        self._checks_last_issue: dict[str, str] = {}
+        #: each (check, tests) pair (t-GH-846): the pause needs different
+        #: issues in a row (DEL-R64), so the same issue retried after its own
+        #: failure is not counted a second time.
+        self._checks_last_issue: dict[tuple[str, frozenset[str]], str] = {}
         #: The monotonic time after which a checks-broken pause lifts on its
         #: own (t-GH-846), or None while the loop is not paused on broken
-        #: checks. Set to ``now + CHECKS_BROKEN_RECOVERY_S`` when two issues
-        #: failed the local checks with the same test; while set, the loop
-        #: starts no new delivery until the time passes or a fresh run starts.
+        #: checks. Set to ``now + CHECKS_BROKEN_RECOVERY_S`` when
+        #: ``CHECKS_BROKEN_AFTER`` issues failed the local checks with the same
+        #: check and the same tests; while set, the loop starts no new delivery
+        #: until the time passes or a fresh run starts.
         self._checks_paused_until: float | None = None
-        #: The failing test that holds the checks-broken pause now, when there
-        #: is one (t-GH-846): named on the ``loop.paused`` event and in the
-        #: skips written while paused, so the stop says what is broken.
+        #: The check and tests that hold the checks-broken pause now, when
+        #: there is one (t-GH-846): named on the ``loop.paused`` event and in
+        #: the skips written while paused, so the stop says what is broken.
         self._checks_blocking_test: str | None = None
 
     def _start_stop_state(self) -> None:

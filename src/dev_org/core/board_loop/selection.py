@@ -303,16 +303,16 @@ class IssueSelection:
         - An engine went unhealthy: deliveries on it failed in a row, so the
           loop starts nothing new on it while it still merges and reports
           (t-GH-754).
-        - The local checks failed the same way for two issues in a row: the
-          loop paused on broken checks until the wait passes or the owner
-          restarts it (t-GH-846, DEL-R64).
+        - The local checks failed the same way for issues in a row: the loop
+          paused on broken checks until the wait passes or the owner restarts
+          it (t-GH-846, DEL-R64).
 
         Each eligible issue then waits with the cause named, so the stop is
         visible in the flow rather than a silent idle.
         """
         waits: tuple[tuple[Callable[[], str | None], str], ...] = (
             (self._engine_blocking, "the model engine {!r} is still down"),
-            (self._checks_blocking, "the local checks are broken on test {!r}"),
+            (self._checks_blocking, "the local checks are broken on {}"),
         )
         for check, reason in waits:
             cause = check()
