@@ -963,6 +963,13 @@ error: #4390 is not in dev-org's own copy
   next: dev-org show 4390 reads it from GitHub
 ```
 
+`dev-org backlog diff` compares each open issue with the task dev-org keeps
+for it in its own store (issue #4558). It prints one line for each issue
+that differs, naming the fields, and one single line when nothing differs.
+`--json` prints the same as one `dev-org.task-diff.v1` document, with the
+number of tasks compared and the number that differ. The loop writes those
+two numbers to its trace at each look, as `backlog.diffed`.
+
 ## A day of work
 
 The everyday loop is *pick → watch → steer → review → merge*. Each stage is a
