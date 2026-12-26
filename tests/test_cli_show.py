@@ -1108,8 +1108,11 @@ def test_status_running_line_names_the_lane_agent_node_model_and_pr() -> None:
 _REAL_FACTS = vars(show_gather)["_facts"]
 
 
-def test_the_facts_are_read_through_the_shown_records_alone() -> None:
+def test_the_facts_are_read_through_the_shown_records_alone(monkeypatch: pytest.MonkeyPatch) -> None:
     """A double with only the issue, attempt and event records gives the attempt rows (issue #3466)."""
+    # The needs-you reading fetches the live issue; a blank shell keeps the
+    # records-only proof off the real GitHub (issue #4809).
+    monkeypatch.setattr(show_gather, "_issue_of", lambda _number: None)
     records = IssueRecordsOnly()
     records.save_task(dev_org_models_Task(id="t-GH-13", organization_id="o", project_id="p", title="13"))
     start = datetime(2026, 12, 2, 9, 0, tzinfo=UTC)
