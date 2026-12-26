@@ -12,7 +12,7 @@ import json
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell
-from dev_org.commands.status import show_gather, show_object, show_render
+from dev_org.commands.status import show_backlog, show_gather, show_object, show_render
 from dev_org.commands.status.show_gather import REPO
 
 if TYPE_CHECKING:
@@ -54,7 +54,14 @@ def show(args: argparse.Namespace) -> int:
     if repo.startswith("local:"):
         print(show_render.human_view(number, show_object.local_object(repo, number)))  # noqa: T201
         return 0
-    shown = show_gather.gather(number, narrow=bool(getattr(args, "narrow", False)))
+    try:
+        shown = show_gather.gather(number, narrow=bool(getattr(args, "narrow", False)))
+    except cli_shell.CliError as error:
+        if error.code != cli_shell.Code.UNREACHABLE:
+            raise
+        for line in show_backlog.backlog_lines(number):
+            cli_shell.result(line)
+        return 0
     for line in show_render.render(shown):
         cli_shell.result(line)
     return 0
