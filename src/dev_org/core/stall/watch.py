@@ -642,7 +642,7 @@ def watched_pass(
     held = green_draft.with_held_deliveries(open_drafts, live.delivery_running)
     still_open = green_draft.without_queued_releases(held, decision, asked=live.delivery_running is not None)
     still_open = green_draft.without_ready_drafts(still_open)
-    still_open = armed_by_pass(still_open, decision)
+    still_open = refused_by_pass(armed_by_pass(still_open, decision), decision)
     sink = record or _no_record
     stalls: list[dict[str, object]] = []
 
@@ -666,6 +666,19 @@ def armed_by_pass(snapshots: Sequence[Mapping[str, object]], decision: object) -
     armed = {str(number) for number in getattr(decision, "armed_prs", ()) or ()}
     now_armed = {"auto_merge_armed": True, ARMED_NOW: True}
     return [{**snap, **now_armed} if _number(snap) in armed else snap for snap in snapshots]
+
+
+def refused_by_pass(
+    snapshots: Sequence[Mapping[str, object]], decision: object
+) -> list[Mapping[str, object]]:
+    """The snapshots with each PR whose update on main this pass was refused shown in conflict.
+
+    On 26 Dec main refused to update green PR #4625, and the pass handed it to
+    its engine to rebase. GitHub did not call it conflicting, so the watch
+    named it as waiting behind a blocker (issue #4562). Only a rebase moves it.
+    """
+    refused = {str(number) for number in getattr(decision, "refused_prs", ()) or ()}
+    return [{**snap, "conflict": True} if _number(snap) in refused else snap for snap in snapshots]
 
 
 def _number(snapshot: Mapping[str, object]) -> str:
