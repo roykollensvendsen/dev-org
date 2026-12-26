@@ -136,13 +136,7 @@ class BackupService:
             "--file",
             str(path),
         ]
-        done = subprocess.run(  # noqa: S603 - the database's own tool, our arguments
-            _command(command, self._runner, pgpass_file),
-            capture_output=True,
-            text=True,
-            check=False,
-            env=_run_env(pgpass_file),
-        )
+        done = _run(_command(command, self._runner, pgpass_file), pgpass_file)
         if done.returncode != 0:
             msg = f"pg_dump failed: {done.stderr.strip()[-300:]}"
             raise BackupError(msg)
@@ -185,16 +179,9 @@ class BackupService:
         restored, and the verification runs *before* any table is dropped so
         the surviving data is never wiped for a dump that would then fail.
         """
-        done = subprocess.run(  # noqa: S603 - the database's own tool, our arguments
-            _command(
-                [*self._runner, self._restore_bin, "--list", str(path)],
-                self._runner,
-                pgpass_file,
-            ),
-            capture_output=True,
-            text=True,
-            check=False,
-            env=_run_env(pgpass_file),
+        done = _run(
+            _command([*self._runner, self._restore_bin, "--list", str(path)], self._runner, pgpass_file),
+            pgpass_file,
         )
         listing = done.stdout.strip() if done.returncode == 0 else ""
         if done.returncode != 0 or not listing:
@@ -220,27 +207,36 @@ class BackupService:
         """
         if wipe_tables:
             _drop_tables(dsn)
-        done = subprocess.run(  # noqa: S603 - the database's own tool, our arguments
-            _command(
-                [
-                    *self._runner,
-                    self._restore_bin,
-                    "--no-owner",
-                    "--dbname",
-                    _credentialed_dsn(dsn, pgpass_file),
-                    str(path),
-                ],
-                self._runner,
-                pgpass_file,
-            ),
-            capture_output=True,
-            text=True,
-            check=False,
-            env=_run_env(pgpass_file),
-        )
+        restore = [
+            *self._runner,
+            self._restore_bin,
+            "--no-owner",
+            "--dbname",
+            _credentialed_dsn(dsn, pgpass_file),
+            str(path),
+        ]
+        done = _run(_command(restore, self._runner, pgpass_file), pgpass_file)
         if done.returncode != 0:
             msg = f"pg_restore failed: {done.stderr.strip()[-300:]}"
             raise BackupError(msg)
+
+    def dump_row_counts(self, path: Path) -> dict[str, int]:
+        """How many rows the dump holds for each table, read from the file alone.
+
+        ``pg_restore --data-only --file -`` prints the dump's data as SQL with
+        no database: each table is a ``COPY`` block with one line per row, ended
+        by a line holding a backslash and a dot. A table the dump holds no data block for is
+        left out. Raises :class:`BackupError` when the dump cannot be read.
+        """
+        if not self._restore_bin:
+            msg = "pg_restore is not installed; the dump cannot be read"
+            raise BackupError(msg)
+        command = [*self._runner, self._restore_bin, "--data-only", "--file", "-", str(path)]
+        done = _run(command, None)
+        if done.returncode != 0:
+            msg = f"pg_restore could not read the dump: {done.stderr.strip()[-300:]}"
+            raise BackupError(msg)
+        return copy_row_counts(done.stdout)
 
     @staticmethod
     def pgpass_entry(dsn: str) -> str:
@@ -292,6 +288,46 @@ def _credentialed_dsn(dsn: str, pgpass_file: str | None) -> str:
     params.pop("password", None)
     kept = cast("dict[str, str]", {key: value for key, value in params.items() if value is not None})
     return conninfo.make_conninfo(**kept)
+
+
+def copy_row_counts(sql: str) -> dict[str, int]:
+    """The rows in each ``COPY ... FROM stdin`` block of a data-only SQL text.
+
+    The table is the last dotted part of the name after ``COPY``, so
+    ``COPY public.devorg_tasks (id, ...)`` counts under ``devorg_tasks``. The
+    text format writes one line per row and escapes a newline inside a value.
+    """
+    counts: dict[str, int] = {}
+    table: str | None = None
+    for line in sql.splitlines():
+        if table is None:
+            table = _copy_table(line)
+            if table is not None:
+                counts[table] = 0
+        elif line == "\\.":
+            table = None
+        else:
+            counts[table] += 1
+    return counts
+
+
+def _copy_table(line: str) -> str | None:
+    """The table a ``COPY ... FROM stdin;`` line starts, or None for any other line."""
+    if not (line.startswith("COPY ") and line.endswith("FROM stdin;")):
+        return None
+    name = line.split()[1]
+    return name.rsplit(".", 1)[-1].strip('"')
+
+
+def _run(command: list[str], pgpass_file: str | None) -> subprocess.CompletedProcess[str]:
+    """Run one of the database's own tools and keep what it printed."""
+    return subprocess.run(  # noqa: S603 - the database's own tool, our arguments
+        command,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=_run_env(pgpass_file),
+    )
 
 
 def _run_env(pgpass_file: str | None) -> dict[str, str]:
