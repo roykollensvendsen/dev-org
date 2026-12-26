@@ -16,9 +16,15 @@ from __future__ import annotations
 
 import http.client
 import json
+import socket
+import threading
 import urllib.parse
+from contextlib import contextmanager, suppress
 from http import HTTPStatus
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 #: Seconds a request may wait for the server before it is given up.
 DEFAULT_TIMEOUT = 10.0
@@ -44,8 +50,12 @@ class RedmineHttpClient:
         """Bind the client to one server address and API key."""
         self._url = url.rstrip("/")
         parts = urllib.parse.urlsplit(self._url)
-        if parts.scheme not in {"http", "https"} or not parts.netloc:
+        if parts.scheme not in {"http", "https"} or not parts.netloc or not _has_a_usable_port(parts):
             msg = f"the Redmine address {self._url!r} is not an http or https address"
+            raise RedmineError(msg)
+        # Python's own error for a bad header quotes the header's value, so the key is checked here.
+        if not (key.isascii() and key.isprintable()):
+            msg = "the Redmine API key holds a character that a request header cannot carry"
             raise RedmineError(msg)
         self._scheme, self._host, self._base_path = parts.scheme, parts.netloc, parts.path
         self._key = key
@@ -96,17 +106,22 @@ class RedmineHttpClient:
         where = f"{method} {self._url}{path.split('?', maxsplit=1)[0]}"
         connection = self._connection()
         try:
-            connection.request(method, self._base_path + path, body=data, headers=headers)
-            response = connection.getresponse()
-            status, body = response.status, response.read()
+            connection.connect()
+            with _time_bound(connection.sock, self._timeout):
+                connection.request(method, self._base_path + path, body=data, headers=headers)
+                response = connection.getresponse()
+                status, body = response.status, response.read()
         except (OSError, http.client.HTTPException) as error:
             msg = f"Redmine did not answer {where} within {self._timeout}s: {type(error).__name__}"
             raise RedmineError(msg) from None
         finally:
             connection.close()
-        if status >= HTTPStatus.BAD_REQUEST:
+        # A redirect is an error too: an update sent to the old address was never carried out.
+        if status >= HTTPStatus.MULTIPLE_CHOICES:
             msg = f"Redmine answered {status} to {where}"
             raise RedmineError(msg, status=status)
+        if payload is not None and not body.strip():
+            return {}  # Redmine confirms an update with an empty answer.
         return _json_answer(body, where, status)
 
     def _connection(self) -> http.client.HTTPConnection:
@@ -116,10 +131,43 @@ class RedmineHttpClient:
         return http.client.HTTPConnection(self._host, timeout=self._timeout)
 
 
+@contextmanager
+def _time_bound(sock: socket.socket, seconds: float) -> Iterator[None]:
+    """Give the whole exchange ``seconds``, and raise ``TimeoutError`` when it takes longer.
+
+    A socket's own timeout starts again with every byte, so a server that
+    sends one byte at a time would hold the caller for ever.
+    """
+    expired = threading.Event()
+
+    def give_up() -> None:
+        expired.set()
+        with suppress(OSError):
+            # The plain socket's shutdown wakes the reader and leaves its TLS state alone.
+            socket.socket.shutdown(sock, socket.SHUT_RDWR)
+
+    timer = threading.Timer(seconds, give_up)
+    timer.daemon = True
+    timer.start()
+    try:
+        yield
+    finally:
+        timer.cancel()
+        if expired.is_set():
+            raise TimeoutError
+
+
+def _has_a_usable_port(parts: urllib.parse.SplitResult) -> bool:
+    """Whether the address names no port, or one that is a number in range."""
+    try:
+        _ = parts.port
+    except ValueError:
+        return False
+    return True
+
+
 def _json_answer(body: bytes, where: str, status: int) -> dict[str, Any]:
     """The JSON object a server answered, or :class:`RedmineError` when it is not one."""
-    if not body.strip():
-        return {}
     try:
         answer = json.loads(body)
     except ValueError:
