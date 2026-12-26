@@ -798,8 +798,17 @@ working copy. Each check runs in a process group of its own, killed with it.
 This isolates by path, not by kernel. A mount sandbox (`bwrap`, or
 `systemd-run --user`) is the next step only if a further leak is measured.
 Today: the attempt's own home and the checks' process groups are built
-(#647), and the suite starts no real engine (#384). Some tests still write
-into the operator's live log (#617).
+(#647), and the suite starts no real engine (#384). In the suite, a write
+audit hook refuses any write to the operator's two dev-org folders and fails
+the test that made it. A report at the end of the session names each such
+write and its test, or says that none were. A snapshot of the operator's log
+before and after the suite fails a change to it (#1402). A tmux guard points
+tmux at a throwaway folder and refuses a call on the live server (#4769). A
+GitHub guard refuses a real `gh` and a `git` push, fetch or pull to GitHub
+(#4809). No leak is known. The audit hook cannot see a write made by a child
+process. For the log, the snapshot still catches one. For the rest of the two
+folders, a child process is only pointed at temporary folders, and nothing yet
+sees it write past them.
 
 **DEL-R65** `target` The check that admits a change to the `main` branch runs
 the whole suite, never only the tests the change seems to touch. A pull
