@@ -13,7 +13,13 @@ BOARD-R41's table with a board double, in the pattern of ``test_approve.py``.
 from __future__ import annotations
 
 from dev_org.core.epic import CAP
-from dev_org.core.pull_request import check_object, merge_object, pull_request_object
+from dev_org.core.pull_request import (
+    PullRequestGitHub,
+    PullRequestRecord,
+    check_object,
+    merge_object,
+    pull_request_object,
+)
 from dev_org.core.show import SCHEMA, show_object
 
 
@@ -211,27 +217,31 @@ def test_pull_request_object_git_ok_carries_github_and_own_fields():
     ``commits``) land on one ``dev-org.pull-request.v1`` object.
     """
     obj = pull_request_object(
-        number=21,
-        issue=11,
-        read_at="2026-12-02T08:31:00Z",
-        github="ok",
-        maker="dev-org",
-        author="dev-org-app[bot]",
-        title="feat: Add shipping to the cart total",
-        branch="devorg/11-cart-total-shipping",
-        protected=[],
-        outcome="complete",
-        draft=False,
-        labels=[],
-        last_line="closes",
-        checks=check_object(state="passed", passed=6, total=6, duration_s=462, failed=[]),
-        merge=merge_object(
-            state="merged",
-            at="2026-12-02T08:20:02Z",
-            by="dev-org",
-            method="rebase",
-            rule="green_complete_unprotected",
-            approved_by=None,
+        record=PullRequestRecord(
+            number=21,
+            issue=11,
+            read_at="2026-12-02T08:31:00Z",
+            maker="dev-org",
+            title="feat: Add shipping to the cart total",
+            branch="devorg/11-cart-total-shipping",
+            protected=[],
+            outcome="complete",
+            last_line="closes",
+        ),
+        github=PullRequestGitHub(
+            status="ok",
+            author="dev-org-app[bot]",
+            draft=False,
+            labels=[],
+            checks=check_object(state="passed", passed=6, total=6, duration_s=462, failed=[]),
+            merge=merge_object(
+                state="merged",
+                at="2026-12-02T08:20:02Z",
+                by="dev-org",
+                method="rebase",
+                rule="green_complete_unprotected",
+                approved_by=None,
+            ),
         ),
     )
 
@@ -256,15 +266,8 @@ def test_pull_request_object_git_unreachable_reads_null_or_unknown():
     so a program can tell "not known" from "no" (GIT-R26).
     """
     obj = pull_request_object(
-        number=22,
-        issue=12,
-        read_at="2026-12-02T08:31:00Z",
-        github="unreachable",
-        author=None,
-        draft=None,
-        labels=None,
-        checks=None,
-        merge=None,
+        record=PullRequestRecord(number=22, issue=12, read_at="2026-12-02T08:31:00Z"),
+        github=PullRequestGitHub(status="unreachable"),
     )
 
     assert obj["github"] == "unreachable"
