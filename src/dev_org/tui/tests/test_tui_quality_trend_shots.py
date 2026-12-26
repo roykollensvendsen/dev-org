@@ -17,10 +17,8 @@ import functools
 import html
 import importlib.util
 import json
-import pathlib
 import re
 import sys
-import tempfile
 from typing import TYPE_CHECKING, Any
 
 from textual.widgets import TabbedContent
@@ -41,6 +39,7 @@ from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
 
 if TYPE_CHECKING:
+    import pathlib
     from types import ModuleType
 
     import pytest
@@ -54,11 +53,7 @@ TALLER = (SIZE[0], SIZE[1] + 2 + quality_head.LINES)
 
 
 def _folder() -> pathlib.Path:
-    target = (
-        DEMO_DIR / "shots" / "quality"
-        if shots.updating()
-        else pathlib.Path(tempfile.mkdtemp(prefix="dev-org-quality-"))
-    )
+    target = DEMO_DIR / "shots" / "quality" if shots.updating() else shots.scratch() / "quality"
     target.mkdir(parents=True, exist_ok=True)
     return target
 
