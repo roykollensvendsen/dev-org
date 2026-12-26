@@ -1,0 +1,598 @@
+{
+ "adapter": "python",
+ "layer_edges": [
+  {
+   "from": "commands",
+   "imports": 1,
+   "to": "core"
+  },
+  {
+   "from": "core",
+   "imports": 1,
+   "to": "state"
+  },
+  {
+   "from": "state",
+   "imports": 1,
+   "to": "commands"
+  },
+  {
+   "from": "support",
+   "imports": 1,
+   "to": "commands"
+  },
+  {
+   "from": "support",
+   "imports": 1,
+   "to": "state"
+  }
+ ],
+ "layers": [
+  {
+   "cc_max": 0,
+   "cc_mean": 0,
+   "coverage": null,
+   "extra_jobs": 0,
+   "files": 1,
+   "files_over_800": 0,
+   "functions": 0,
+   "functions_over_80": 0,
+   "grade": "A",
+   "grades": {
+    "complexity": "A",
+    "coupling": "B",
+    "coverage": null,
+    "responsibility": "A",
+    "size": "A"
+   },
+   "in_pain": 0,
+   "layer": "state",
+   "lines": 1,
+   "lines_in_big_files": 0,
+   "modules": 1,
+   "modules_in_cycles": 1,
+   "noqa": 0,
+   "over_10": 0,
+   "over_20": 0,
+   "propagation_cost": 60.0,
+   "rank": 0,
+   "sdp_clear": 0,
+   "upward_imports": 1
+  },
+  {
+   "cc_max": 0,
+   "cc_mean": 0,
+   "coverage": null,
+   "extra_jobs": 1,
+   "files": 4,
+   "files_over_800": 0,
+   "functions": 0,
+   "functions_over_80": 0,
+   "grade": "A",
+   "grades": {
+    "complexity": "A",
+    "coupling": "B",
+    "coverage": null,
+    "responsibility": "B",
+    "size": "A"
+   },
+   "in_pain": 0,
+   "layer": "support",
+   "lines": 3,
+   "lines_in_big_files": 0,
+   "modules": 1,
+   "modules_in_cycles": 0,
+   "noqa": 0,
+   "over_10": 0,
+   "over_20": 0,
+   "propagation_cost": 80.0,
+   "rank": 0,
+   "sdp_clear": 0,
+   "upward_imports": 1
+  },
+  {
+   "cc_max": 4,
+   "cc_mean": 4,
+   "coverage": null,
+   "extra_jobs": 0,
+   "files": 2,
+   "files_over_800": 0,
+   "functions": 1,
+   "functions_over_80": 0,
+   "grade": "A",
+   "grades": {
+    "complexity": "A",
+    "coupling": "B",
+    "coverage": null,
+    "responsibility": "A",
+    "size": "A"
+   },
+   "in_pain": 0,
+   "layer": "core",
+   "lines": 9,
+   "lines_in_big_files": 0,
+   "modules": 2,
+   "modules_in_cycles": 1,
+   "noqa": 0,
+   "over_10": 0,
+   "over_20": 0,
+   "propagation_cost": 40.0,
+   "rank": 3,
+   "sdp_clear": 0,
+   "upward_imports": 0
+  },
+  {
+   "cc_max": 0,
+   "cc_mean": 0,
+   "coverage": null,
+   "extra_jobs": 0,
+   "files": 1,
+   "files_over_800": 0,
+   "functions": 0,
+   "functions_over_80": 0,
+   "grade": "A",
+   "grades": {
+    "complexity": "A",
+    "coupling": "B",
+    "coverage": null,
+    "responsibility": "A",
+    "size": "A"
+   },
+   "in_pain": 0,
+   "layer": "commands",
+   "lines": 1,
+   "lines_in_big_files": 0,
+   "modules": 1,
+   "modules_in_cycles": 1,
+   "noqa": 0,
+   "over_10": 0,
+   "over_20": 0,
+   "propagation_cost": 60.0,
+   "rank": 5,
+   "sdp_clear": 0,
+   "upward_imports": 0
+  }
+ ],
+ "longest_functions": [
+  {
+   "args": 1,
+   "body": 5,
+   "cc": 4,
+   "file": "core/a.py",
+   "flags": 0,
+   "length": 6,
+   "module": "core.a",
+   "name": "f"
+  }
+ ],
+ "modules": [
+  {
+   "abstractness": 0.0,
+   "cc_max": 0,
+   "cc_mean": 0,
+   "complex": {
+    "over_10": [],
+    "over_20": []
+   },
+   "coverage": null,
+   "distance": 0.67,
+   "fan_in": 2,
+   "fan_out": 1,
+   "files": 1,
+   "files_over_800": 0,
+   "functions": 0,
+   "functions_over_80": 0,
+   "grade": "A",
+   "grades": {
+    "complexity": "A",
+    "coupling": "B",
+    "coverage": null,
+    "size": "A"
+   },
+   "in_cycle": true,
+   "in_pain": false,
+   "instability": 0.33,
+   "jobs": {
+    "extra_jobs": 0,
+    "groups": {
+     "by_changes": [],
+     "by_imports": [
+      [
+       "cli.py"
+      ]
+     ],
+     "by_variables": []
+    },
+    "job_sentence": "",
+    "mixed_words": []
+   },
+   "layer": "commands",
+   "lines": 1,
+   "lines_in_big_files": 0,
+   "module": "cli",
+   "noqa": 0,
+   "over_10": 0,
+   "over_20": 0,
+   "reach": 2,
+   "sdp_breaks": 1,
+   "sdp_clear": 0,
+   "sdp_violations": 1,
+   "shortcut_lines": [],
+   "shortcuts": 0,
+   "upward_imports": 0,
+   "upward_lines": []
+  },
+  {
+   "abstractness": 0.0,
+   "cc_max": 0,
+   "cc_mean": 0,
+   "complex": {
+    "over_10": [],
+    "over_20": []
+   },
+   "coverage": null,
+   "distance": null,
+   "fan_in": 0,
+   "fan_out": 0,
+   "files": 1,
+   "files_over_800": 0,
+   "functions": 0,
+   "functions_over_80": 0,
+   "grade": "A",
+   "grades": {
+    "complexity": "A",
+    "coupling": "A",
+    "coverage": null,
+    "size": "A"
+   },
+   "in_cycle": false,
+   "in_pain": false,
+   "instability": null,
+   "jobs": {
+    "extra_jobs": 0,
+    "groups": {
+     "by_changes": [],
+     "by_imports": [
+      [
+       "core/__init__.py"
+      ]
+     ],
+     "by_variables": []
+    },
+    "job_sentence": "",
+    "mixed_words": []
+   },
+   "layer": "core",
+   "lines": 0,
+   "lines_in_big_files": 0,
+   "module": "core.__init__",
+   "noqa": 0,
+   "over_10": 0,
+   "over_20": 0,
+   "reach": 0,
+   "sdp_breaks": 0,
+   "sdp_clear": 0,
+   "sdp_violations": 0,
+   "shortcut_lines": [],
+   "shortcuts": 0,
+   "upward_imports": 0,
+   "upward_lines": []
+  },
+  {
+   "abstractness": 0.0,
+   "cc_max": 4,
+   "cc_mean": 4,
+   "complex": {
+    "over_10": [],
+    "over_20": []
+   },
+   "coverage": null,
+   "distance": 0.5,
+   "fan_in": 1,
+   "fan_out": 1,
+   "files": 1,
+   "files_over_800": 0,
+   "functions": 1,
+   "functions_over_80": 0,
+   "grade": "A",
+   "grades": {
+    "complexity": "A",
+    "coupling": "B",
+    "coverage": null,
+    "size": "A"
+   },
+   "in_cycle": true,
+   "in_pain": false,
+   "instability": 0.5,
+   "jobs": {
+    "extra_jobs": 0,
+    "groups": {
+     "by_changes": [],
+     "by_imports": [
+      [
+       "core/a.py"
+      ]
+     ],
+     "by_variables": []
+    },
+    "job_sentence": "",
+    "mixed_words": []
+   },
+   "layer": "core",
+   "lines": 9,
+   "lines_in_big_files": 0,
+   "module": "core.a",
+   "noqa": 0,
+   "over_10": 0,
+   "over_20": 0,
+   "reach": 2,
+   "sdp_breaks": 0,
+   "sdp_clear": 0,
+   "sdp_violations": 0,
+   "shortcut_lines": [],
+   "shortcuts": 0,
+   "upward_imports": 0,
+   "upward_lines": []
+  },
+  {
+   "abstractness": 0.0,
+   "cc_max": 0,
+   "cc_mean": 0,
+   "complex": {
+    "over_10": [],
+    "over_20": []
+   },
+   "coverage": null,
+   "distance": 0.67,
+   "fan_in": 2,
+   "fan_out": 1,
+   "files": 1,
+   "files_over_800": 0,
+   "functions": 0,
+   "functions_over_80": 0,
+   "grade": "A",
+   "grades": {
+    "complexity": "A",
+    "coupling": "B",
+    "coverage": null,
+    "size": "A"
+   },
+   "in_cycle": true,
+   "in_pain": false,
+   "instability": 0.33,
+   "jobs": {
+    "extra_jobs": 0,
+    "groups": {
+     "by_changes": [],
+     "by_imports": [
+      [
+       "state/__init__.py"
+      ]
+     ],
+     "by_variables": []
+    },
+    "job_sentence": "",
+    "mixed_words": []
+   },
+   "layer": "state",
+   "lines": 1,
+   "lines_in_big_files": 0,
+   "module": "state",
+   "noqa": 0,
+   "over_10": 0,
+   "over_20": 0,
+   "reach": 2,
+   "sdp_breaks": 0,
+   "sdp_clear": 0,
+   "sdp_violations": 0,
+   "shortcut_lines": [],
+   "shortcuts": 0,
+   "upward_imports": 1,
+   "upward_lines": [
+    {
+     "file": "state/__init__.py",
+     "from_layer": "state",
+     "line": 1,
+     "name": "cli",
+     "to": "cli",
+     "to_layer": "commands"
+    }
+   ]
+  },
+  {
+   "abstractness": 0.0,
+   "cc_max": 0,
+   "cc_mean": 0,
+   "complex": {
+    "over_10": [],
+    "over_20": []
+   },
+   "coverage": null,
+   "distance": 0.0,
+   "fan_in": 0,
+   "fan_out": 2,
+   "files": 4,
+   "files_over_800": 0,
+   "functions": 0,
+   "functions_over_80": 0,
+   "grade": "A",
+   "grades": {
+    "complexity": "A",
+    "coupling": "B",
+    "coverage": null,
+    "size": "A"
+   },
+   "in_cycle": false,
+   "in_pain": false,
+   "instability": 1.0,
+   "jobs": {
+    "extra_jobs": 1,
+    "groups": {
+     "by_changes": [
+      [
+       "tools/x.py",
+       "tools/y.py"
+      ]
+     ],
+     "by_imports": [
+      [
+       "tools/x.py",
+       "tools/y.py"
+      ],
+      [
+       "tools/z.py"
+      ]
+     ],
+     "by_variables": [
+      [
+       "tools/x.py:a",
+       "tools/x.py:b"
+      ],
+      [
+       "tools/z.py:c"
+      ]
+     ]
+    },
+    "job_sentence": "",
+    "mixed_words": []
+   },
+   "layer": "support",
+   "lines": 3,
+   "lines_in_big_files": 0,
+   "module": "tools",
+   "noqa": 0,
+   "over_10": 0,
+   "over_20": 0,
+   "reach": 3,
+   "sdp_breaks": 0,
+   "sdp_clear": 0,
+   "sdp_violations": 0,
+   "shortcut_lines": [],
+   "shortcuts": 0,
+   "upward_imports": 1,
+   "upward_lines": [
+    {
+     "file": "tools/x.py",
+     "from_layer": "support",
+     "line": 2,
+     "name": "cli",
+     "to": "cli",
+     "to_layer": "commands"
+    }
+   ]
+  }
+ ],
+ "most_args": [
+  {
+   "args": 1,
+   "body": 5,
+   "cc": 4,
+   "file": "core/a.py",
+   "flags": 0,
+   "length": 6,
+   "module": "core.a",
+   "name": "f"
+  }
+ ],
+ "path_breaks": [
+  {
+   "from": "cli",
+   "from_layer": "commands",
+   "imports": 1,
+   "to": "core.a",
+   "to_layer": "core"
+  },
+  {
+   "from": "state",
+   "from_layer": "state",
+   "imports": 1,
+   "to": "cli",
+   "to_layer": "commands"
+  },
+  {
+   "from": "tools",
+   "from_layer": "support",
+   "imports": 1,
+   "to": "cli",
+   "to_layer": "commands"
+  }
+ ],
+ "profile": {
+  "name": "clean",
+  "version": 1
+ },
+ "schema": "dev-org.quality.v1",
+ "sdp": [
+  {
+   "from": "cli",
+   "from_I": 0.33,
+   "gap": 0.17,
+   "imports": 1,
+   "to": "core.a",
+   "to_I": 0.5
+  }
+ ],
+ "system": {
+  "cc_max": 4,
+  "cc_mean": 4,
+  "coupling_points": 5,
+  "coverage": null,
+  "extra_jobs": 1,
+  "files": 8,
+  "files_over_800": 0,
+  "functions": 1,
+  "functions_over_80": 0,
+  "grade": "B",
+  "grades": {
+   "complexity": "A",
+   "coupling": "E",
+   "coverage": null,
+   "responsibility": "B",
+   "size": "A"
+  },
+  "lines": 14,
+  "lines_in_big_files": 0,
+  "module_cycles": [
+   [
+    "cli",
+    "core.a",
+    "state"
+   ]
+  ],
+  "modules": 5,
+  "modules_in_cycles": 3,
+  "noqa": 0,
+  "over_10": 0,
+  "over_20": 0,
+  "propagation_cost": 56.0,
+  "sdp_breaks": 1,
+  "sdp_clear": 0,
+  "shortcuts": 0,
+  "upward_imports": 2,
+  "zone_of_pain": []
+ },
+ "upward": [
+  {
+   "from": "state",
+   "imports": 1,
+   "to": "cli"
+  },
+  {
+   "from": "tools",
+   "imports": 1,
+   "to": "cli"
+  }
+ ],
+ "worst_functions": [
+  {
+   "args": 1,
+   "body": 5,
+   "cc": 4,
+   "file": "core/a.py",
+   "flags": 0,
+   "length": 6,
+   "module": "core.a",
+   "name": "f"
+  }
+ ]
+}
