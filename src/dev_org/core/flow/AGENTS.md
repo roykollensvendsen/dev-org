@@ -56,5 +56,4 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 Only what `uses` in `module.toml` lists (`tests/test_architecture.py`); the caller hands in trace and board.
 
 ## Skills it loads
-
 - [dev-org-flow-diagnosis](../../../../skills/dev-org-flow-diagnosis/SKILL.md) and [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
