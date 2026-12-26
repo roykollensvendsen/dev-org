@@ -106,8 +106,7 @@ def hold(
     ``ci_released`` naming it. A label or disarm that fails is ignored.
     """
     shaped = dict(snapshot)
-    paths = shaped.get("changed_paths")
-    if not isinstance(paths, list) or not changes_ci([str(path) for path in paths]):
+    if not changes_ci(_counted_paths(shaped)):
         return shaped
     memory = memory or HoldMemory()
     facts = _read_facts(shaped)
@@ -116,6 +115,18 @@ def hold(
         return {**shaped, "ci_hold": False, "ci_released": facts.head}
     _put_in_place(memory, gateway, facts)
     return {**shaped, "needs_human": True, "auto_merge_armed": False, "ci_hold": True}
+
+
+def _counted_paths(snapshot: Mapping[str, object]) -> list[str]:
+    """The changed paths, without a file whose change is only comments (issue #4662).
+
+    ``words_only_paths`` comes from the risk facts, which read each file's text.
+    """
+    paths, words = snapshot.get("changed_paths"), snapshot.get("words_only_paths")
+    if not isinstance(paths, list):
+        return []
+    skipped = {str(path) for path in words} if isinstance(words, list) else set()
+    return [str(path) for path in paths if str(path) not in skipped]
 
 
 @dataclass(frozen=True)
