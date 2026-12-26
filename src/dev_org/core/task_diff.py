@@ -9,7 +9,8 @@ them: :func:`task_diff` answers for one reading of the board, and
 An open issue the store holds no task for counts as a difference, so an empty
 store never looks like one that agrees. Only what the board shows is compared:
 the board gives no author, and a stored task whose issue is no longer open is
-not looked at.
+not looked at. An issue in the inbox, from outside and not yet accepted by the
+owner, is no task, so it is not compared either (issue #4607).
 """
 
 from __future__ import annotations
@@ -90,12 +91,19 @@ class TaskDiff:
 
 
 def task_diff(issues: Iterable[BoardIssue], tasks: Sequence[BacklogTask], *, tracker: str) -> TaskDiff:
-    """Compare each open issue with the task that carries its number in ``tracker``."""
+    """Compare each open issue that is a task with the one that carries its number in ``tracker``."""
     numbers = {task.id: task.tracker_numbers.get(tracker) for task in tasks}
     by_number = {number: task for task in tasks if (number := numbers[task.id]) is not None}
-    numbered = sorted((int(i.external_id), i) for i in issues if i.external_id.isdigit())
+    numbered = _numbered_tasks(issues)
     found = [_difference(number, issue, by_number.get(number), numbers) for number, issue in numbered]
     return TaskDiff(len(numbered), tuple(one for one in found if one is not None))
+
+
+def _numbered_tasks(issues: Iterable[BoardIssue]) -> list[tuple[int, BoardIssue]]:
+    """The issues that are tasks, by number: one waiting in the inbox for the owner is not."""
+    accepted = [issue for issue in issues if not issue.in_inbox]
+    numbered = [(int(issue.external_id), issue) for issue in accepted if issue.external_id.isdigit()]
+    return sorted(numbered, key=lambda pair: pair[0])
 
 
 def _difference(

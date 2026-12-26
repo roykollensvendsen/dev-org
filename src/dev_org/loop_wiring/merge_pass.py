@@ -336,7 +336,13 @@ def loop_backlog_fill(
 
 
 def _stored(issue: BoardIssue) -> StoredIssue | None:
-    """One open issue as the backlog fill stores it, or None for a non-numbered one."""
+    """One open issue as the backlog fill stores it, or None for one that is no task.
+
+    An issue without a number is none, and neither is one from outside that
+    waits in the inbox until the owner accepts it (issue #4607).
+    """
+    if issue.in_inbox:
+        return None
     try:
         number = int(issue.external_id.removeprefix("GH-"))
     except ValueError:
