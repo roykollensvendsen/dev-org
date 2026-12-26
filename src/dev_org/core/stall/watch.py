@@ -191,9 +191,19 @@ def _waits_for_person(snapshot: Mapping[str, object]) -> bool:
     return bool(asked) or _persons_own(snapshot)
 
 
+#: Set on a PR the pass being judged armed itself; one armed earlier carries only ``auto_merge_armed``.
+ARMED_NOW = "armed_this_pass"
+
+
 def _free_green(snapshot: Mapping[str, object]) -> bool:
-    """Whether the PR is green, nobody holds it on purpose, and it waits for no person."""
-    return _checks(snapshot) in _GREEN and not _held(snapshot) and not _waits_for_person(snapshot)
+    """Whether the PR is green and nothing but the queue keeps it waiting.
+
+    On 26 Dec one pass armed PR #4539 and then named it as blocked for the 39
+    minutes before (issue #4562). Arming ends that wait, so a PR armed just now
+    is left out; one still open 15 minutes after its arming is named again.
+    """
+    waits = (_held(snapshot), _waits_for_person(snapshot), snapshot.get(ARMED_NOW))
+    return _checks(snapshot) in _GREEN and not any(waits)
 
 
 def _blocked_behind(snapshots: Sequence[Mapping[str, object]]) -> list[Broken]:
@@ -654,7 +664,8 @@ def armed_by_pass(snapshots: Sequence[Mapping[str, object]], decision: object) -
     list taken before the pass, named it as green and not armed 14 seconds later.
     """
     armed = {str(number) for number in getattr(decision, "armed_prs", ()) or ()}
-    return [{**snap, "auto_merge_armed": True} if _number(snap) in armed else snap for snap in snapshots]
+    now_armed = {"auto_merge_armed": True, ARMED_NOW: True}
+    return [{**snap, **now_armed} if _number(snap) in armed else snap for snap in snapshots]
 
 
 def _number(snapshot: Mapping[str, object]) -> str:

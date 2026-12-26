@@ -3,14 +3,21 @@
 from __future__ import annotations
 
 import ast
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 from dev_org.agents import quality_python
 from dev_org.core import merge_pass
 from dev_org.core.stall import relief as stall_relief
 from dev_org.core.stall import watch as stall_watch
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    import pytest
 
 T0 = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
 BLOCKER = {"number": 1187, "checks": "SUCCESS", "mergeable": "CONFLICTING"}
@@ -137,3 +144,66 @@ def test_a_rule_with_no_relief_gets_none_and_is_journalled(caplog) -> None:  # t
     assert behind == {}
     assert ordered == snaps
     assert any("red-ready-pr" in r.getMessage() for r in caplog.records)
+
+
+#: The trace of issue #4562: one pass armed PR #4539 and named it as blocked for the time before.
+ARMED_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "green_armed_behind_red.jsonl"
+
+
+def _armed_stall() -> tuple[str, str, datetime, datetime]:
+    """The trace's stalled PR and its blocker, when the wait began, and when the watch named it."""
+    record = json.loads(ARMED_TRACE.read_text(encoding="utf-8").splitlines()[0])
+    payload, named_at = record["payload"], datetime.fromisoformat(record["occurred_at"])
+    assert payload["rule"] == stall_relief.RULE
+    assert f"armed auto-merge for {payload['subject']}:" in payload["reason"]
+    subject, blocker = (payload[key].removeprefix("PR #") for key in ("subject", "blocked_by"))
+    return subject, blocker, named_at - timedelta(seconds=payload["age_seconds"]), named_at
+
+
+def _named_behind(
+    passes: Sequence[tuple[datetime, bool, tuple[str, ...]]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> list[tuple[datetime, object]]:
+    """Run the real hook once per pass; each PR named as blocked, with the time of the pass.
+
+    A pass is its time, whether GitHub's list already shows the PR armed, and the PRs it arms.
+    """
+    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "s.json")
+    monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
+    subject, blocker, _, _ = _armed_stall()
+    named: list[tuple[datetime, object]] = []
+    for now, listed_armed, arms in passes:
+        red = {"number": blocker, "checks": "FAILURE"}
+        green = {"number": subject, "checks": "SUCCESS", "auto_merge_armed": listed_armed}
+        decision = SimpleNamespace(reason="r", armed_prs=arms)
+
+        def record(event: str, payload: dict[str, object], at: datetime = now) -> None:
+            if event == "flow.stalled" and payload["rule"] == stall_relief.RULE:
+                named.append((at, payload["subject"]))
+
+        def run_once(_snaps: object, answer: SimpleNamespace = decision) -> SimpleNamespace:
+            return answer
+
+        live = stall_watch.LiveFacts(now=now)
+        stall_watch.watched_pass([red, green], object(), run_once, record, live)
+    return named
+
+
+def test_the_replayed_pass_that_arms_a_green_pr_does_not_name_it_blocked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Replay of 26 Dec: PR #4539 waited unarmed 39 minutes, and the pass that armed it named it."""
+    subject, blocker, began, named_at = _armed_stall()
+    unarmed = [(began, False, ()), (named_at, False, ())]
+    assert _named_behind(unarmed, tmp_path / "unarmed", monkeypatch) == [(named_at, f"PR #{subject}")]
+    armed = [(began, False, ()), (named_at, False, (blocker, subject))]
+    assert _named_behind(armed, tmp_path / "armed", monkeypatch) == []
+
+
+def test_an_armed_pr_that_stays_behind_the_blocker_is_named_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Arming starts the wait afresh and never ends the watch: 15 more minutes behind is a stall."""
+    subject, _, began, armed_at = _armed_stall()
+    later = [armed_at + timedelta(minutes=minute) for minute in (3, 17, 18)]
+    passes = [(began, False, ()), (armed_at, False, (subject,)), *((at, True, ()) for at in later)]
+    assert _named_behind(passes, tmp_path, monkeypatch) == [(later[-1], f"PR #{subject}")]

@@ -16,6 +16,8 @@ person, so it is not named as one nobody armed (issue #3043). Neither is one
 on a branch dev-org did not open: the merge gate never arms it (issue #3122).
 Nor is a green one waiting for a person, such as for its first review, blamed
 on a blocker ahead of it (issue #3397).
+A pass that arms a pull request ends its wait behind a blocker, so that pass does
+not name it; the wait starts afresh from there (issue #4562).
 A red pull request in conflict with main is named by the conflict rule alone,
 since only a rebase can move it (issue #3590).
 It also names the item most waiting issues wait on when lanes stand idle (issue #3613).
