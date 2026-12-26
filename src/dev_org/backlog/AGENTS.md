@@ -11,6 +11,7 @@ reads them without GitHub (epic #4283).
 
 - `__init__.py`: what the folder is for.
 - `lookup.py`: finds one issue or pull request in the newest backlog backup by its number.
+- `backup_write.py`: writes one day's backlog backup file, atomically, for the lookup to read.
 
 ## Rules
 
