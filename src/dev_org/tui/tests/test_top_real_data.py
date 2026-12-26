@@ -18,8 +18,8 @@ from zoneinfo import ZoneInfo
 
 from textual.widgets import DataTable, Static
 
-from dev_org.core import issue_flow
 from dev_org.core.flow import hourly as flow_hourly
+from dev_org.core.flow import issue_flow
 from dev_org.tui import board_order, command, model, now_flow
 from dev_org.tui.screens import ProjectScreen
 from dev_org.tui.tests import shots as picture_folder

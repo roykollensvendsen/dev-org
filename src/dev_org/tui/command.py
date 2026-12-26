@@ -24,7 +24,7 @@ from dev_org.commands import file_slots
 from dev_org.commands import follow as _follow
 from dev_org.commands import places as _places
 from dev_org.commands import status as _status
-from dev_org.core.issue_flow import FlowReader
+from dev_org.core.flow.issue_flow import FlowReader
 from dev_org.follow import needs
 from dev_org.settings import load_limits
 from dev_org.state import forms

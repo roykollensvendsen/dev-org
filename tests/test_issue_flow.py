@@ -6,8 +6,8 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core import issue_flow
-from dev_org.core.issue_flow import FlowBook, FlowReader
+from dev_org.core.flow import issue_flow
+from dev_org.core.flow.issue_flow import FlowBook, FlowReader
 
 if TYPE_CHECKING:
     from pathlib import Path
