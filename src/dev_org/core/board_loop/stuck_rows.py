@@ -16,7 +16,9 @@ _RED = {"FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTU
 
 def _is_red(row: dict[str, object]) -> bool:
     """Whether a check on the pull request's head ended red."""
-    checks = row.get("statusCheckRollup") or []
+    checks = row.get("statusCheckRollup")
+    if not isinstance(checks, list):
+        return False
     states = {str(c.get("conclusion") or c.get("state") or "").upper() for c in checks if isinstance(c, dict)}
     return bool(states & _RED)
 
@@ -39,7 +41,8 @@ def stuck_from(rows: list[dict[str, object]]) -> list[StuckPr]:
         if closes is None or why is None:
             continue
         opened = str(row.get("createdAt") or "")
-        stuck.append(StuckPr(f"GH-{closes.group(1)}", str(row.get("number") or ""), why, opened))
+        # The board names an issue by its bare number, so the mend finds its holder.
+        stuck.append(StuckPr(closes.group(1), str(row.get("number") or ""), why, opened))
     return stuck
 
 
