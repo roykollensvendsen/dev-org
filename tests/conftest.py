@@ -134,6 +134,7 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
     """Name the running test, so a write to the operator's folders is attributed to it."""
     live_state_writes.set_current_test(item.nodeid)
     _github_guard.set_current_test(item.nodeid)
+    os.environ["DEVORG_CHILD_GUARD_TEST"] = item.nodeid
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
@@ -143,6 +144,7 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     """
     if getattr(session.config, "option", None) is None:
         return
+    live_state_writes.read_child_log(CHILD_GUARD_LOG)
     report = live_state_writes.render()
     # A worker sets its basetemp through the session fixture and writes its own
     # report there. The controller runs no tests and no session fixture, so it
@@ -334,6 +336,23 @@ def _refuse_operator_writes(event: str, args: tuple[object, ...]) -> None:
 
 
 sys.addaudithook(_refuse_operator_writes)
+
+#: Where the guard in a Python child logs the writes it refused, one file per
+#: process, read into the session report (issue #4866).
+CHILD_GUARD_LOG = Path(_SUITE_TMP) / f"devorg-child-guard-{os.getpid()}.log"
+CHILD_GUARD_LOG.unlink(missing_ok=True)
+os.environ.update(
+    {
+        "DEVORG_CHILD_GUARD_FOLDERS": os.pathsep.join(OPERATOR_FOLDERS),
+        "DEVORG_CHILD_GUARD_ALLOWED": os.pathsep.join((_SUITE_DIR, _SUITE_TMP)),
+        "DEVORG_CHILD_GUARD_LOG": str(CHILD_GUARD_LOG),
+        "PYTHONPATH": os.pathsep.join(
+            part
+            for part in (str(Path(__file__).parent / "child_guard"), os.environ.get("PYTHONPATH"))
+            if part
+        ),
+    }
+)
 _tmux_guard.isolate()
 sys.addaudithook(_tmux_guard.refuse_live_tmux)
 sys.addaudithook(_github_guard.refuse_real_github)
