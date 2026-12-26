@@ -20,12 +20,14 @@ from dev_org.core.flow.idle_relief import ReworkRelief
 from dev_org.core.flow.lift_held_split import LIFT_EVENTS, LiftHeldSplit
 from dev_org.core.flow.losses_daily import DailyLosses
 from dev_org.core.flow.losses_daily import read_records as read_losses_records
-from dev_org.core.flow.rate import read_flow_records
+from dev_org.core.flow.rate import read_flow_records, watched
 from dev_org.core.flow.ready_top_blocker import EVENTS as READY_EVENTS
 from dev_org.core.flow.ready_top_blocker import ReadyTopBlocker
 from dev_org.core.flow.same_test_hold import EVENTS as SAME_TEST_EVENTS
 from dev_org.core.flow.same_test_hold import HOLD_LABEL as SAME_TEST_LABEL
 from dev_org.core.flow.same_test_hold import HoldSameTest
+from dev_org.core.flow.same_test_rehold import EVENTS as MOVE_EVENTS
+from dev_org.core.flow.same_test_rehold import MoveSameTestHold
 from dev_org.core.flow.set_aside_report import EVENTS as SET_ASIDE_EVENTS
 from dev_org.core.flow.set_aside_report import GROWING as SET_ASIDE_GROWING
 from dev_org.core.flow.set_aside_report import DailySetAside
@@ -35,7 +37,7 @@ from dev_org.core.flow.silent_rule import SilentRuleWatch
 from dev_org.core.flow.stale_quality import StaleQualityWatch, moment
 from dev_org.core.flow.stopped_count import GROWING as STOPPED_GROWING
 from dev_org.core.flow.stopped_count import StoppedCountWatch
-from dev_org.core.labels import READY_LABEL
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import measure as quality_measure
 from dev_org.loop_wiring.flow_lesson import file_lesson
@@ -151,6 +153,46 @@ def same_test_hold_watch(
         opened.add_issue_label(external_id, SAME_TEST_LABEL)
 
     return HoldSameTest(read=lambda: read_flow_records(trace, SAME_TEST_EVENTS), hold=hold, emit=emit)
+
+
+class SameTestMoveBoard(SameTestBoard, LiftBoard, Protocol):
+    """The board surface moving an old same-test hold needs: add one label, remove another (issue #4810)."""
+
+
+def same_test_move_watch(
+    trace: Path,
+    issues: Callable[[], Sequence[BoardIssue]],
+    board: Callable[[], SameTestMoveBoard],
+    emit: Callable[[str, dict[str, object]], None],
+) -> MoveSameTestHold:
+    """The flow watch's move of a same-test hold off ``needs:human`` onto the groomer's path (issue #4810)."""
+
+    def labels_of(external_id: str) -> frozenset[str]:
+        found = (i.labels for i in issues() if i.external_id.removeprefix("GH-") == external_id)
+        return next(found, frozenset())
+
+    def move(external_id: str) -> None:
+        opened = board()
+        opened.add_issue_label(external_id, SAME_TEST_LABEL)
+        opened.remove_issue_label(external_id, NEEDS_HUMAN_LABEL)
+
+    return MoveSameTestHold(
+        read=lambda: read_flow_records(trace, MOVE_EVENTS), labels_of=labels_of, move=move, emit=emit
+    )
+
+
+def same_test_watches[Result](
+    check: Callable[[], Result],
+    trace: Path,
+    issues: Callable[[], Sequence[BoardIssue]] | None,
+    board: Callable[[], SameTestMoveBoard],
+    emit: Callable[[str, dict[str, object]], None],
+) -> Callable[[], Result]:
+    """``check`` followed by the same-test hold, and by the move of old holds when the board is read."""
+    check = watched(check, same_test_hold_watch(trace, board, emit))
+    if issues is None:
+        return check
+    return watched(check, same_test_move_watch(trace, issues, board, emit))
 
 
 def _merge_moments(trace: Path) -> list[datetime]:
@@ -282,6 +324,8 @@ __all__ = [
     "ready_blocker_watch",
     "rework_relief",
     "same_test_hold_watch",
+    "same_test_move_watch",
+    "same_test_watches",
     "silent_rule_watch",
     "split_lift_watch",
     "stale_quality_watch",
