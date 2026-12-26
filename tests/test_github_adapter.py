@@ -18,7 +18,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from dev_org.core.adapter_contracts.board import BoardAdapter
-from dev_org.core.adapter_contracts.gateway import GitPrAdapter, RebaseRefusedError
+from dev_org.core.adapter_contracts.gateway import DraftRefusedError, GitPrAdapter, RebaseRefusedError
 from dev_org.gateway import GitHubAdapter
 from dev_org.gateway import github as gh_module
 
@@ -389,6 +389,19 @@ def test_a_branch_github_cannot_rebase_is_refused_by_name(monkeypatch):
 
     with pytest.raises(RebaseRefusedError, match="can't be rebased"):
         adapter.arm_auto_merge(pr="4625", actor="promotion-service", context={})
+
+    assert len(commands) == 1
+
+
+def test_a_pr_drafted_since_the_read_is_refused_by_name(monkeypatch):
+    """GitHub's "is a draft" is the contract's named refusal, so the pass can go on (issue #4868)."""
+    _wire_gh(monkeypatch)
+    adapter = make_adapter()
+    refusal = "GraphQL: Pull request Pull request is a draft (enablePullRequestAutoMerge)"
+    commands = _refusing_auto_merge(adapter, refusal)
+
+    with pytest.raises(DraftRefusedError, match="is a draft"):
+        adapter.arm_auto_merge(pr="4858", actor="promotion-service", context={})
 
     assert len(commands) == 1
 

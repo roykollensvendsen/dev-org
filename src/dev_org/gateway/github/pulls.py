@@ -15,7 +15,7 @@ import urllib.request
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.adapter_contracts.gateway import RebaseRefusedError
+from dev_org.core.adapter_contracts.gateway import DraftRefusedError, RebaseRefusedError
 from dev_org.core.branches import is_delivery_branch
 from dev_org.gateway.github.client import GitHubClient
 from dev_org.gateway.github.shapes import (
@@ -38,6 +38,7 @@ _ALREADY_UPDATED = ("up to date", "up-to-date", "no new commits on the base bran
 _ALREADY_CLEAN = "is in clean status"
 # GitHub's words when it cannot replay the branch on main commit by commit (PR #4625).
 _CANNOT_REBASE = "can't be rebased"
+_IS_DRAFT = "pull request is a draft"
 # Another PR landed on main while gh merged this one at once (PR #3664).
 _BASE_MOVED = "base branch was modified"
 # GitHub's words when a PR has no auto-merge left to turn off, such as one closed since it was read
@@ -259,7 +260,9 @@ class GitHubPullsMixin(GitHubClient):
 
         GitHub refuses with "This branch can't be rebased" when one commit
         conflicts with main though the whole branch does not (PR #4625); that
-        is raised as the contract's ``RebaseRefusedError``.
+        is raised as the contract's ``RebaseRefusedError``. A PR drafted since
+        the caller read it is refused as "is a draft", raised as
+        ``DraftRefusedError`` (issue #4868).
         """
         del actor, context  # the gateway service already enforced them
         arm = ["pr", "merge", "--auto", "--rebase", pr, "--repo", self.repo]
@@ -273,6 +276,8 @@ class GitHubPullsMixin(GitHubClient):
         except RuntimeError as error:
             if _CANNOT_REBASE in str(error).lower():  # an early commit conflicts with main (issue #4727)
                 raise RebaseRefusedError(str(error)) from error
+            if _IS_DRAFT in str(error).lower():  # drafted by another pass since the read (issue #4868)
+                raise DraftRefusedError(str(error)) from error
             if _ALREADY_CLEAN not in str(error).lower():
                 raise
             self._run_gh(["pr", "merge", "--rebase", pr, "--repo", self.repo])
