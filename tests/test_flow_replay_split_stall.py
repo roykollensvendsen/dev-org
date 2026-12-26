@@ -26,7 +26,7 @@ from dev_org.core.flow.owner_blocker import owner_blocker
 from dev_org.core.flow.ready_top_blocker import no_relief_reason
 from dev_org.core.flow.top_blocker import top_blocker
 from dev_org.core.stall.idle import IdleWatch
-from dev_org.loop_wiring.flow_watch import ready_blocker_watch, split_lift_watch
+from dev_org.loop_wiring.flow_watch import ready_blocker_watch, rework_relief, split_lift_watch
 from dev_org.loop_wiring.groom_split import split_hold_watch
 
 FIXTURE = Path(__file__).parent / "fixtures" / "flow_replay" / "stall_3534.jsonl"
@@ -163,10 +163,13 @@ class LoopReplay(Replay):
             split_lift_watch(self.trace, listed, board, self.emit),
             ready_blocker_watch(self.trace, listed, board, self.emit),
         )
+        #: The rework relief, which keeps a limit of its own; nothing was sent back that night.
+        self.rework = replace(rework_relief(), clock=lambda: self.now)
 
     def _read(self, kind: str, payload: dict[str, object]) -> None:
         super()._read(kind, payload)
         if kind == "loop.no_eligible":
+            self.rework(self.board.listed(), object(), self.emit)
             for watch in self.others:
                 watch.step()
 
@@ -257,6 +260,13 @@ def test_the_loops_other_reliefs_leave_the_hold_and_the_four_in_place(tmp_path: 
     assert HOLD_LABEL in replay.board.issues[BLOCKER].labels
     assert "ready" not in replay.board.issues[BLOCKER].labels
     assert Groomer().passes(replay.board, len(WAITING)) == list(WAITING)
+
+
+def test_the_hold_of_issue_863_acts_before_any_other_relief(tmp_path: Path) -> None:
+    """Every relief the loop runs looks at its last look inside its limit; the hold still comes first."""
+    replay = LoopReplay(tmp_path / "follow.jsonl").run()
+    acts = [(p.get("rule"), p.get("item")) for _, kind, p in replay.events if kind == "flow.relieved"]
+    assert acts == [(RULE, BLOCKER)]
 
 
 def test_without_the_hold_the_groomer_keeps_asking_for_issue_863() -> None:
