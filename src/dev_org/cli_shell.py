@@ -306,15 +306,25 @@ def spinner(  # noqa: PLR0913 - one keyword per seam the helper passes through
 
 
 def render_error(error: CliError) -> None:
-    """The three lines an error may have at most, on stderr (CLI-R7)."""
-    lines = [f"error: {error.message}"]
+    """The three lines an error may have at most, on stderr (CLI-R7).
+
+    A cause often carries a tool's own output, such as the two lines ``gh``
+    prints when GitHub is down; each part is folded onto its one line, so the
+    error stays three lines whatever it quotes (issue #4710).
+    """
+    lines = [f"error: {_one_line(error.message)}"]
     if error.why:
-        lines.append(f"  why:  {error.why}")
+        lines.append(f"  why:  {_one_line(error.why)}")
     if error.next:
-        lines.append(f"  next: {error.next}")
+        lines.append(f"  next: {_one_line(error.next)}")
     with contextlib.suppress(BrokenPipeError, OSError):
         # stderr is closed too: there is nowhere left to say it.
         print("\n".join(lines), file=sys.stderr, flush=True)  # noqa: T201 - the shell prints
+
+
+def _one_line(text: str) -> str:
+    """``text`` with its line breaks folded into ``; ``: one line of an error."""
+    return "; ".join(part.strip() for part in text.splitlines() if part.strip())
 
 
 def error_object(error: CliError) -> dict[str, object]:
@@ -363,7 +373,9 @@ def run[A](handler: Callable[[A], int], args: A) -> int:
     any long-running command that loops or sleeps is cut short here, quietly,
     with the shell's code 130 (CLI-R42), never a traceback. SIGINT has already
     drawn ``^C`` on the terminal, so there is nothing to print — returning
-    :data:`SIGINT_CODE` is the whole answer.
+    :data:`SIGINT_CODE` is the whole answer. An error from the machine that the
+    command did not catch, such as a missing tool or a refused connection,
+    becomes the three lines of :func:`cli_errors.from_os_error` (CLI-R42).
     """
     try:
         code = handler(args)
@@ -372,6 +384,13 @@ def run[A](handler: Callable[[A], int], args: A) -> int:
         return error.exit
     except KeyboardInterrupt:
         return SIGINT_CODE
+    except BrokenPipeError:
+        # A reader closed stdout; main ends the command quietly (CLI-R5).
+        raise
+    except OSError as escaped:
+        answer = cli_errors.from_os_error(escaped)
+        render_error(answer)
+        return answer.exit
     return checked(code)
 
 
