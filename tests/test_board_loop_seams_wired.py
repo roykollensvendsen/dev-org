@@ -90,8 +90,8 @@ def test_the_reader_names_red_and_conflicting_pull_requests_with_their_issue() -
     ]
     stuck = stuck_pr_wiring.reader("o/r", stuck_from, read=lambda _repo: prs)()
     assert stuck == [
-        StuckPr("GH-1001", "1", RED_CHECK, "2026-12-01T00:00:00Z"),
-        StuckPr("GH-1002", "2", BEHIND_IN_CONFLICT, "2026-12-02T00:00:00Z"),
+        StuckPr("1001", "1", RED_CHECK, "2026-12-01T00:00:00Z"),
+        StuckPr("1002", "2", BEHIND_IN_CONFLICT, "2026-12-02T00:00:00Z"),
     ]
 
 
