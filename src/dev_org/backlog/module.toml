@@ -1,7 +1,8 @@
 # The backlog module (epic #4283, docs/design/own-backlog.md): dev-org's own
 # records of its issues and pull requests, read without GitHub. It finds
 # one entry in the newest backlog backup by its number (issue #4372) and
-# fills the store with whole tasks from the issues the loop read (issue #4439).
+# fills the store with whole tasks from the issues the loop read (issue #4439),
+# and closes a stored task whose issue has closed (issue #4615).
 # tests/test_architecture.py refuses an import from this folder's code into any
 # dev_org module not listed under uses.
 
@@ -12,7 +13,7 @@ uses = [
     "dev_org.state.models",
     "dev_org.state.store",
 ]
-tests = ["tests/test_backlog_lookup.py", "tests/test_backlog_fill.py"]
+tests = ["tests/test_backlog_lookup.py", "tests/test_backlog_fill.py", "tests/test_backlog_close.py"]
 
 # Who looks after the backlog module: read by dev-org who and the delivery brief.
 [maintainers]
