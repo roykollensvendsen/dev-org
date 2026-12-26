@@ -14,12 +14,10 @@ the three source files to keep a raw ``shutil.rmtree`` out of them.
 from __future__ import annotations
 
 import pathlib
-from typing import TYPE_CHECKING
+
+import pytest
 
 from dev_org.state import forms
-
-if TYPE_CHECKING:
-    import pytest
 
 #: The three source files whose removals must all go through the bounded check.
 _BOUNDED_FILES = (
@@ -29,16 +27,34 @@ _BOUNDED_FILES = (
 )
 
 
-def _expect_refused(tmp_path: pathlib.Path, boundary: pathlib.Path) -> None:
-    """Prove that the boundary itself and a folder outside it are both left alone.
+@pytest.mark.parametrize(
+    ("name", "boundary"),
+    [
+        # the keep purge's boundary is the state folder
+        ("keep purge", pathlib.Path("state")),
+        # the scratch sweep's boundary is its work folder
+        ("scratch sweep", pathlib.Path("work") / "scratch"),
+        # the attempt's temporary removal is bounded by its tmp/ base
+        ("attempt tmp", pathlib.Path("tmp")),
+    ],
+)
+def test_a_removal_outside_the_state_folder_is_left_in_place_and_named(
+    tmp_path: pathlib.Path,
+    recwarn: pytest.WarningsRecorder,
+    name: str,
+    boundary: pathlib.Path,
+) -> None:
+    """Every removal's boundary, and a folder outside it, is refused and named.
 
-    Each of the three removals owns one boundary (the state folder for the keep
-    purge, the work folder for the scratch sweep, the ``tmp/`` base for an
-    attempt's temporary folder). A removal handed that boundary, or a folder
-    outside it, must refuse: the folder and everything in it stays in place.
+    The three removals each own one boundary: the state folder for the keep
+    purge, the work folder for the scratch sweep, the ``tmp/`` base for the
+    attempt's temporary folder. Handed that boundary itself, or a folder
+    outside it, the bounded check leaves the folder and everything in it in
+    place and a warning names the refused path.
     """
-    marker = boundary / "in-place"
-    boundary.mkdir(parents=True, exist_ok=True)
+    del name
+    boundary = tmp_path / boundary
+    boundary.mkdir(parents=True)
     (boundary / "kept.txt").write_text("kept", encoding="utf-8")
     outside = tmp_path / "elsewhere" / "work"
     outside.mkdir(parents=True)
@@ -52,34 +68,10 @@ def _expect_refused(tmp_path: pathlib.Path, boundary: pathlib.Path) -> None:
     assert (boundary / "kept.txt").exists()
     assert outside.exists()
     assert (outside / "precious.txt").exists()
-    assert not marker.exists()  # the marker we never made is still absent
-
-
-def test_the_keep_purge_leaves_the_state_folder_and_an_outside_folder_alone(
-    tmp_path: pathlib.Path, recwarn: pytest.WarningsRecorder
-) -> None:
-    """The keep purge's boundary is the state folder; a removal outside it is refused."""
-    _expect_refused(tmp_path, tmp_path / "state")
+    # A warning names the refused paths.
     names = " ".join(str(w.message) for w in recwarn)
-    assert "refusing to remove" in names
-
-
-def test_the_scratch_sweep_leaves_its_root_and_an_outside_folder_alone(
-    tmp_path: pathlib.Path, recwarn: pytest.WarningsRecorder
-) -> None:
-    """The scratch sweep's boundary is its work folder; a removal outside it is refused."""
-    _expect_refused(tmp_path, tmp_path / "work" / "scratch")
-    names = " ".join(str(w.message) for w in recwarn)
-    assert str(tmp_path / "work" / "scratch") in names
-
-
-def test_the_attempt_tmp_removal_leaves_its_root_and_an_outside_folder_alone(
-    tmp_path: pathlib.Path, recwarn: pytest.WarningsRecorder
-) -> None:
-    """The attempt's temporary removal is bounded by its ``tmp/`` base."""
-    _expect_refused(tmp_path, tmp_path / "tmp")
-    names = " ".join(str(w.message) for w in recwarn)
-    assert str(tmp_path / "tmp") in names
+    assert str(boundary) in names
+    assert str(outside) in names
 
 
 def test_a_folder_inside_the_state_folder_is_still_removed(tmp_path: pathlib.Path) -> None:
