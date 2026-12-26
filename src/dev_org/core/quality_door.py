@@ -25,6 +25,7 @@ from dev_org.core.quality import project_store as _project_store
 from dev_org.core.quality import self_reviews as _self_reviews
 from dev_org.core.quality import stability as _stability
 from dev_org.core.quality import sublevels as _sublevels
+from dev_org.core.quality import trial as _trial
 from dev_org.core.quality.jobs import CHANGE_DAYS, JobInputs
 from dev_org.core.quality.profile import CLEAN, Profile
 
@@ -42,6 +43,7 @@ __all__ = [
     "WHOLE_STORE",
     "JobInputs",
     "Profile",
+    "UnknownPartError",
     "append_history",
     "attach_jobs",
     "big_functions",
@@ -74,6 +76,8 @@ __all__ = [
     "source_root",
     "sublevels",
     "tab_sublevels",
+    "tried_change",
+    "tried_lines",
     "upward_imports_created",
     "whole_store",
 ]
@@ -106,6 +110,23 @@ def costly_edges(
 ) -> list[_edges.Edge]:
     """The ``count`` import edges whose removal alone lowers propagation cost most (issue #4205)."""
     return _edges.measure_ranked(root, count, adapter=adapter, profile=profile)
+
+
+#: A trial named a module or import the graph does not hold (issue #4267).
+UnknownPartError = _trial.UnknownPartError
+
+
+def tried_change(
+    root: Path, change: str, spec: str, *, adapter: LanguageAdapter, profile: Profile = CLEAN
+) -> dict[str, Any]:
+    """Read the tree at ``root`` and try ``change`` on the modules ``spec`` names; no file changes."""
+    read = _edges.by_module((adapter.read(root, p) for p in adapter.files(root)), profile)
+    return _trial.tried(read, change, spec, profile)
+
+
+def tried_lines(result: Mapping[str, Any]) -> list[str]:
+    """A trial's result as the lines ``dev-org quality --try-cut`` and ``--try-join`` print."""
+    return _trial.lines(result)
 
 
 def costly_edges_section(facts: Iterable[FileFacts], profile: Profile = CLEAN) -> dict[str, Any]:

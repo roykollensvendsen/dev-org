@@ -24,6 +24,7 @@ of those grades, and turns the worst finding into a cleanup issue. Its numbers d
 - `stability.py`: how stable and abstract each module is, and which much used modules also change often.
 - `propagation.py`: how many modules each module depends on, and the propagation cost the system's coupling grade comes from.
 - `edges.py`: the import edges whose removal alone lowers propagation cost most, and the names that cross each.
+- `trial.py`: tries a named change on the import graph (cut an import, join or divide modules) and says what it would cause, changing no file.
 - `jobs.py`: how many jobs a module seems to do, by imports, changes and shared variables.
 - `deliveries.py`: what the deliveries that touched each module went through, from the trace.
 - `self_reviews.py`: how the deliveries' self-reviews of the last 14 days ended, from the trace.
@@ -44,8 +45,7 @@ of those grades, and turns the worst finding into a cleanup issue. Its numbers d
 2. Work the measure out in a file of its own (`measure.py` is near the 800-line limit); what was not measured is `None`, never 0.
 3. Add it to the rows: `_document` for modules, `_layers` and `_system` for the rest.
 4. To grade it, add its cuts to `_CLEAN_CUTS` in `profile.py` and its letter to `_grades`; for cleanup issues, to `_FIELDS`, `_SKILLS` and `_WORDS` in `groom.py`.
-5. Only a count that may never rise goes in `RATCHET_MEASURES`: CI then refuses each rise.
-6. Test it on a small source tree in `tests/test_quality_measures.py`.
+5. Only a count that may never rise goes in `RATCHET_MEASURES`: CI then refuses each rise. Test it on a small source tree in `tests/test_quality_measures.py`.
 
 ## What it may use
 
