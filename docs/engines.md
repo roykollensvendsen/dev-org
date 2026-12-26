@@ -23,7 +23,7 @@ settings, OpenCode by default) for every issue, except when the evidence
 sends the issue to Claude Code (issue #941):
 
 - the issue carries the label `engine:claude-code`, so the operator sent it
-  there directly; or
+  there directly (see the next section); or
 - the issue's last attempt with the configured engine ended unfinished,
   because time ran out or criteria stayed unmet. The next attempt runs on the
   same issue branch, so it builds on the work that attempt kept. An attempt
@@ -37,11 +37,41 @@ the configured engine instead. Each choice is traced as `loop.engine_chosen`,
 naming the engine and why it was chosen. The attempts and their endings are
 kept in `engine-attempts.jsonl` in the state folder.
 
+## Send an issue to one engine with a label
+
+The label `engine:<name>` on an issue says which engine must do it. It works
+the same for every engine that has lanes, for example:
+
+- `engine:opencode`: the issue starts only on an OpenCode lane, the engine
+  DeepSeek runs on. An OpenCode lane on a rented place counts too.
+- `engine:claude-code`: the issue starts only on a Claude Code lane.
+
+While every lane of that engine is busy, the issue waits, and the trace says
+which engine it waits for. An issue without such a label takes any lane.
+
+The loop does not start an issue whose label it cannot follow: one that names
+an engine without lanes, or two engine labels on one issue. The reason stands
+in the trace as `loop.skipped`, and in `dev-org show <issue>` on the row
+`engine`. Correct the labels, and the next look picks the issue.
+
+The label wins over the limits in the next section, and over an earlier
+attempt that engine left unfinished. It never wins over a daily cap. When
+OpenCode has spent `[opencode] usd_per_day`, the issue waits until the next
+day in Oslo.
+
+When `[lanes]` counts no engine on the hub, the engines that can be named are
+the configured one, `claude-code`, and any with lanes on a rented place. There
+the cap `[claude_code] attempts_per_day` still sends an issue labelled
+`engine:claude-code` to the configured engine once it is reached.
+
+The label chooses an engine, not a model inside it. Only a person sets it to
+choose; dev-org puts `engine:claude-code` on some issues it writes itself.
+
 ## Which issues an engine's lane may take
 
-When `[lanes]` counts lanes for more than one engine, an issue without the
-label `engine:claude-code` takes a free lane of any engine, in the order the
-table names them. A written rule can keep an engine to the work that suits it
+When `[lanes]` counts lanes for more than one engine, an issue without an
+engine label takes a free lane of any engine, in the order the table names
+them. A written rule can keep an engine to the work that suits it
 (issue #4472). `[lane_rules.<engine>]` sets two limits for one engine:
 
 - `highest_priority`: the most important priority it may take. `prio:0` is the
