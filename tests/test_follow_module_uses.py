@@ -66,10 +66,24 @@ def test_an_unlisted_import_from_the_follow_code_is_refused(tmp_path: pathlib.Pa
     ]
 
 
+def names_the_follow_module(page: str) -> bool:
+    """Whether the drawn module page has a line for the follow module.
+
+    Only the name is held: main redraws the uses under it, never a delivery (issue #4315).
+    """
+    return NAME in page.splitlines()
+
+
 def test_the_follow_module_is_printed_and_shown_in_the_design_note(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert cli.main(["modules"]) == 0
     printed = printed_block(capsys.readouterr().out)
     assert "  -> dev_org.core.views [views@1]" in printed
-    assert printed_block(PAGE.read_text()) == printed
+    page = PAGE.read_text()
+    assert names_the_follow_module(page)
+    # A page drawn before the follow code gained its last use still passes.
+    lines = page.splitlines()
+    last_use = lines.index(NAME) + len(printed) - 1
+    assert names_the_follow_module("\n".join(lines[:last_use] + lines[last_use + 1 :]))
+    assert not names_the_follow_module("dev_org\n  -> dev_org.follow [module]\n")
