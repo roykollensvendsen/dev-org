@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_errors
 from dev_org.commands import durable_store
+from dev_org.commands.outside_inbox import show_outside_inbox
 from dev_org.core.comm import SessionComms
 
 if TYPE_CHECKING:
@@ -21,6 +22,8 @@ def inbox(args: argparse.Namespace) -> int:
     message waits on it.
     """
     session_id = args.session_id or ""
+    if not session_id:
+        return show_outside_inbox(args)
     del args
     store = durable_store.open_store(read_only=True)
     if store is None:
