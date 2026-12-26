@@ -382,7 +382,7 @@ def test_any_other_refusal_to_arm_merges_nothing(monkeypatch):
 
 
 def test_a_branch_github_cannot_rebase_is_refused_by_name(monkeypatch):
-    """GitHub's "can't be rebased" is the contract's named refusal, so the pass can hand it back (issue #4727)."""
+    """GitHub's "can't be rebased" is the contract's named refusal, so the pass can hand it back."""
     _wire_gh(monkeypatch)
     adapter = make_adapter()
     commands = _refusing_auto_merge(adapter, "GraphQL: This branch can't be rebased (mergePullRequest)")

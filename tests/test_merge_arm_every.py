@@ -15,6 +15,7 @@ import pytest
 
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import merge_pass as likeness_pass
+from dev_org.core.adapter_contracts.gateway import RebaseRefusedError
 from dev_org.core.flow import merge_stalls as merge_side
 from dev_org.core.merge import (
     MergeDecision,
@@ -26,8 +27,10 @@ from dev_org.core.merge import (
     PullRequest,
 )
 from dev_org.core.merge.arm_every import ArmEvery, no_candidate_reason
+from dev_org.core.merge.conflict_give_up import returns_on_head
 from dev_org.core.merge.review_ask import mark_awaited
 from dev_org.core.quality import measure as quality
+from dev_org.core.sent_back import NOT_REBASABLE
 from dev_org.core.stall import watch
 from dev_org.core.stall_memory import GREEN_NOT_ARMED
 
@@ -152,6 +155,62 @@ def test_the_pass_message_is_unchanged() -> None:
         "#5 (held by needs:human); #7 (it has a rebase conflict); "
         "#8 (required check(s) failed: tests); #9 not updated, handed to the engine"
     )
+
+
+class _HandOff:
+    """A gateway double that takes a pull request back to its engine and keeps the note."""
+
+    def __init__(self) -> None:
+        self.returned: list[tuple[str, tuple[object, ...]]] = []
+
+    def resolve_conflict(self, *, pr: str) -> bool:
+        message = f"PR #{pr} has no conflict as a whole to resolve"
+        raise AssertionError(message)
+
+    def conflict_hunks(self, *, pr: str) -> list[object]:
+        del pr
+        return []
+
+    def return_to_engine(self, *, pr: str, hunks: Sequence[object]) -> bool:
+        self.returned.append((pr, tuple(hunks)))
+        return True
+
+
+class _UnrebasablePass(_Pass):
+    """Two green, clean pull requests; GitHub cannot rebase the first (PR #4625)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.gateway = _HandOff()
+
+    def run_pass(self) -> MergeDecision:
+        prs = [PullRequest(number="4625", head_sha="h4625"), PullRequest(number="4626", head_sha="h4626")]
+        decisions = [(prs[0], GREEN), (prs[1], GREEN)]
+        return self._arm_every(decisions, (None, set(), False), "abc123")
+
+    def _merge_status(self, pr: PullRequest) -> MergeStatus:
+        del pr
+        return MergeStatus(state="clean")
+
+    def _place_refused(self, pr: PullRequest) -> str:
+        message = f"PR #{pr.number} was not refused an update"
+        raise AssertionError(message)
+
+    def _arm(self, pr: PullRequest, context: Mapping[str, object]) -> None:
+        if pr.number == "4625":
+            refusal = "GraphQL: This branch can't be rebased (mergePullRequest)"
+            raise RebaseRefusedError(refusal)
+        super()._arm(pr, context)
+
+
+def test_a_pr_github_cannot_rebase_goes_back_to_its_engine_and_the_next_is_armed() -> None:
+    arming = _UnrebasablePass()
+    decision = arming.run_pass()
+    assert arming.armed == ["4626"]
+    assert "#4625 not updated, handed to its engine" in decision.reason
+    assert returns_on_head(arming.state.conflict_returns, PullRequest(number="4625", head_sha="h4625")) == 1
+    assert arming.gateway.returned == [("4625", (NOT_REBASABLE,))]
+    assert "rebase the branch onto main commit by commit" in NOT_REBASABLE.lower()
 
 
 #: The merge pass's reason for PR #3374 in the trace of 23 Dec (issue #3400).

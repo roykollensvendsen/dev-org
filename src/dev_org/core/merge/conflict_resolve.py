@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 from dev_org.core.adapter_contracts.conflict import ConflictHandOff
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.merge.conflict_give_up import last_returned, returns_on_head
-from dev_org.core.sent_back import DELIVERY_LIMIT
+from dev_org.core.sent_back import DELIVERY_LIMIT, NOT_REBASABLE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -42,6 +42,18 @@ OWNER_NOTE = (
 )
 #: The note sent back when main refused the update but no hunk could be read.
 NO_HUNKS = "the update onto main was refused, but no conflicting hunk could be read; rebase onto main"
+
+
+def hand_back_unrebasable(gateway: object, pr: str, record: Record) -> str:
+    """Send PR ``pr``, which GitHub cannot rebase commit by commit, back to its engine (issue #4727).
+
+    The conflict step is skipped: the branch as a whole has no conflict to resolve.
+    """
+    if isinstance(gateway, ConflictHandOff) and gateway.return_to_engine(pr=pr, hunks=(NOT_REBASABLE,)):
+        message = f"PR #{pr} sent back to {ENGINE_STEP}: GitHub cannot rebase its branch commit by commit"
+        record("merge.conflict_returned", {"pr": pr, "step": "engine", "hunks": [NOT_REBASABLE]}, message)
+        return ENGINE_STEP
+    return _unplaced(pr, record)
 
 
 def hand_on_any(gateway: object, pr: str, record: Record) -> str:
