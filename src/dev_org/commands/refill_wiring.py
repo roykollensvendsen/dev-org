@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 from dev_org.commands.modules import graph_lines, modules_root, read_modules
 from dev_org.commands.quality import documents_of
 from dev_org.core import quality_door as quality
-from dev_org.core.board import lane_files
+from dev_org.core.board_files import lane_files
 from dev_org.core.refill_hotspots import Hotspot
 
 if TYPE_CHECKING:
