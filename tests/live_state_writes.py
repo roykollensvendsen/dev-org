@@ -24,7 +24,10 @@ says none.
 
 from __future__ import annotations
 
+import os
+import sys
 from dataclasses import dataclass
+from pathlib import Path as _Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -70,9 +73,32 @@ def begin_session() -> None:
     _CURRENT_TEST[0] = None
 
 
+#: The folder whose ``sitecustomize.py`` a Python child process imports at start.
+CHILD_AUDIT_DIR = _Path(__file__).resolve().parent / "_child_audit"
+
+
+def guard_children(folders: tuple[str, ...], suite_dir: str, suite_tmp: str) -> None:
+    """Make every Python child process refuse a write to the operator's folders (issue #4872).
+
+    The suite's working copy is always its own; its temporary folder is
+    exempt only where it lies inside an operator folder, as in ``conftest.py``.
+    """
+    places = [suite_dir]
+    if any(suite_tmp.startswith(folder + os.sep) for folder in folders):
+        places.append(suite_tmp)
+    os.environ["DEVORG_GUARDED_FOLDERS"] = os.pathsep.join(folders)
+    os.environ["DEVORG_GUARDED_SUITE_PLACES"] = os.pathsep.join(places)
+    paths = [str(CHILD_AUDIT_DIR), *filter(None, os.environ.get("PYTHONPATH", "").split(os.pathsep))]
+    os.environ["PYTHONPATH"] = os.pathsep.join(dict.fromkeys(paths))
+    own = sys.modules.get("sitecustomize")
+    if own is not None and getattr(own, "__file__", "").startswith(str(CHILD_AUDIT_DIR)):
+        own.ACTIVE[0] = False  # this process runs the conftest's own hook instead
+
+
 def set_current_test(nodeid: str | None) -> None:
     """Name the test currently running, or None once it ends."""
     _CURRENT_TEST[0] = nodeid
+    os.environ["DEVORG_GUARDED_TEST"] = nodeid or ""
 
 
 def record(event: str, path: str) -> None:

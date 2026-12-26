@@ -249,6 +249,11 @@ _SUITE_DIR = os.path.realpath(Path.cwd())
 #: a delivery failed at start on 15 December.
 _SUITE_TMP = os.path.realpath(tempfile.gettempdir())
 
+#: Every Python child process a test starts imports ``tests/_child_audit/
+#: sitecustomize.py`` through ``PYTHONPATH`` and refuses the same writes
+#: (issue #4872); these settings tell it which folders and the suite's places.
+live_state_writes.guard_children(OPERATOR_FOLDERS, _SUITE_DIR, _SUITE_TMP)
+
 #: What a test tried to change in the operator's folders, filled by the audit
 #: hook below and emptied by the fixture that fails the test.
 OPERATOR_WRITES: list[str] = []
