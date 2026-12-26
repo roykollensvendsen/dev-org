@@ -333,3 +333,22 @@ def test_an_empty_answer_to_a_read_raises_the_gateway_error(server):
     fake.raw_answer = b""
     with pytest.raises(RedmineError, match="not a JSON object"):
         RedmineHttpClient(url=url, key=PLANTED_KEY).get_issue("1")
+
+
+@pytest.mark.parametrize("answer", [b"{}", b'{"issue": null}', b'{"issue": {"subject": "No id"}}'])
+def test_an_answer_without_the_issue_raises_the_gateway_error(server, answer):
+    fake, url = server
+    fake.seed(1)
+    fake.raw_answer = answer
+    with pytest.raises(RedmineError, match="no id") as caught:
+        RedmineHttpClient(url=url, key=PLANTED_KEY).get_issue("1")
+    assert caught.value.status == 200
+
+
+@pytest.mark.parametrize("answer", [b"{}", b'{"issues": null}'])
+def test_an_answer_without_a_list_of_issues_is_not_an_empty_board(server, answer):
+    fake, url = server
+    fake.raw_answer = answer
+    with pytest.raises(RedmineError, match="without a list of issues") as caught:
+        RedmineHttpClient(url=url, key=PLANTED_KEY).list_issues()
+    assert caught.value.status == 200
