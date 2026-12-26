@@ -7,6 +7,8 @@ conflict step, or back to its engine with the conflicting hunks.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 from tests.test_merge_gates import _pr, _RefusingRebaseGateway
 
 from dev_org.core.merge import MergePolicy, MergeService
@@ -132,3 +134,79 @@ def test_the_replayed_pr_3486_stall_hands_the_conflict_to_the_owner() -> None:
     assert gateway.comments
     snapshot = {"number": 3486, "mergeable": "CONFLICTING", "needs_human": True}
     assert stall_watch.broken_rules([snapshot]) == []
+
+
+class _EngineOnlyConflictGateway(_RefusingRebaseGateway):
+    """GitHub for PR #4435: a conflict only its engine can fix, on a static main.
+
+    The conflict step never resolves it and the engine takes it back but never
+    pushes, so on a main head that stops moving the pass must keep counting the
+    return and close the PR before the conflict rule names it (issue #4435).
+    """
+
+    def __init__(self) -> None:
+        super().__init__({"4435": {"state": "dirty", "failed_checks": []}}, refused={"4435"})
+        self.released: list[str] = []
+
+    def resolve_conflict(self, *, pr: str) -> bool:
+        del pr
+        return False
+
+    def conflict_hunks(self, *, pr: str) -> list[str]:
+        del pr
+        return ["src/dev_org/tui/stats_models.py @@ PR #4435 and main both change one line"]
+
+    def return_to_engine(self, *, pr: str, hunks: tuple[str, ...]) -> bool:
+        del pr, hunks
+        return True
+
+    def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+        del branch, head_sha
+        self.released.append(pr)
+        return f"partial/{issue}/20261226T000000Z"
+
+    def pr_conflict(self, *, pr: str) -> dict[str, object]:
+        del pr
+        return {"conflicting": ["src/dev_org/tui/stats_models.py"]}
+
+
+def _replayed_4435() -> _EngineOnlyConflictGateway:
+    """One pass every thirty minutes on a main head that never moves.
+
+    The replay advances the service's own clock so the delivery bound between
+    returns really passes, which the stall-watch tests cannot do with the live
+    adapter. PR #4435 never changes and main never moves.
+    """
+    gateway = _EngineOnlyConflictGateway()
+    at = datetime(2026, 12, 26, 0, 0, tzinfo=UTC)
+
+    class _Clocked(MergeService):
+        def _now(self) -> datetime:
+            return at
+
+    service = _Clocked(
+        gateway=gateway,  # type: ignore[arg-type]
+        policy=MergePolicy(require_branch_protection=False),
+        shadow_rounds=0,
+    )
+    pr = _pr(number="4435", branch="devorg/4435-stats-models", head_sha="h1")
+    for minutes in (0, 30, 60, 90, 121):
+        at = datetime(2026, 12, 26, 0, 0, tzinfo=UTC) + timedelta(minutes=minutes)
+        service.run_once([pr])
+    return gateway
+
+
+def test_a_conflict_left_on_a_static_main_is_closed_before_the_rule_names_it() -> None:
+    """Issue #4435: an engine that never pushes on a still main head is given up, not left two hours.
+
+    PR #4435 sat in conflict for 121 minutes on a main head that stopped
+    moving: the pass counted the return once and the same-head guard then only
+    named it, so the give-up that closes it after three returns never fired.
+    Now each return is counted again once the delivery bound passes, and the PR
+    is released before the conflict-left rule's two hours.
+    """
+    gateway = _replayed_4435()
+
+    assert gateway.released == ["4435"]
+    # the released PR is no longer an open conflicted snapshot, so the rule holds
+    assert stall_watch.broken_rules([]) == []

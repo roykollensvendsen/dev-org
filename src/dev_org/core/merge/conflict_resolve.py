@@ -15,9 +15,14 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.adapter_contracts.conflict import ConflictHandOff
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
+from dev_org.core.merge.conflict_give_up import last_returned, returns_on_head
+from dev_org.core.sent_back import DELIVERY_LIMIT
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
+    from datetime import datetime
+
+    from dev_org.core.merge.model import PullRequest
 
     Record = Callable[[str, dict[str, object], str], None]
 
@@ -62,6 +67,22 @@ def hand_on(gateway: ConflictHandOff, pr: str, record: Record) -> str:
         record("merge.conflict_returned", {"pr": pr, "step": "engine", "hunks": list(hunks)}, message)
         return ENGINE_STEP
     return _unplaced(pr, record)
+
+
+def hand_back_due(returns: Mapping[str, str], pr: PullRequest, now: datetime) -> bool:
+    """Whether PR ``pr``'s conflict is due for another return count on the same head (issue #4435).
+
+    A conflicted PR sent back to its engine on a head that then stops moving is
+    otherwise only named on every pass: the same-head guard keeps it from being
+    counted again, so the give-up that closes it after three returns never
+    fires, and the conflict rule names it after two hours. Once the delivery
+    bound has passed since the last return, it is offered again so the count
+    can reach the limit and close it before the rule names it.
+    """
+    if returns_on_head(returns, pr) <= 0:
+        return False
+    last = last_returned(returns, pr)
+    return last is None or now - last >= DELIVERY_LIMIT
 
 
 def _record_mend_sides(gateway: object, pr: str, record: Record) -> None:
