@@ -18,7 +18,7 @@ from tests.rented_room import BROKEN, MAKES_A_COMMIT, RentedRoom
 from tests.test_limits import _wire_delivery_entry
 from tests.test_sandbox_engine import _Board, _engine, _Git
 
-from dev_org import board_wiring, cli, delivery_wiring, hub_facts, service, settings
+from dev_org import board_wiring, cli, delivery_wiring, hub_facts, settings
 from dev_org.agents.sandbox import room as sandbox_room
 from dev_org.agents.sandbox import trajrl_adapter
 from dev_org.agents.sandbox.engine import RoomFiles
@@ -171,7 +171,7 @@ class _Rig:
     def deliver(self) -> int:
         words = ["deliver", "349", "--engine", "opencode", "--place", "trajrl", "--repo", "owner/repo"]
         args = cli.build_parser().parse_args([*words, "--workspace", str(self.checkout)])
-        return vars(service)["_run_delivery"](args, external_id="GH-349")
+        return vars(delivery_wiring)["_run_delivery"](args, external_id="GH-349")
 
 
 def _checkout(where: pathlib.Path) -> None:
