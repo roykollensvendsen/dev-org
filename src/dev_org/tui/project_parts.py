@@ -12,19 +12,14 @@ from rich.text import Text
 
 from dev_org.tui import board_order
 from dev_org.tui.widgets import (
-    MID,
-    SMALL,
     WIDE,
     WIDEST,
-    ViewApp,
     ago,
-    attention_first,
     hub_health,
     hub_name,
-    session_state,
     spent_of_cap,
 )
-from dev_org.tui.world import AMBER, BLUE, HELD, RED, YEL, Hub, Issue, Session, World, at, bar, mk, ref
+from dev_org.tui.world import AMBER, HELD, RED, YEL, Hub, Issue, Session, World, at, mk, ref
 
 Cols = list[tuple[str, int]]
 Rows = list[tuple[str, list[Any]]]
@@ -50,43 +45,6 @@ def hub_line(h: Hub) -> Text:
         "\n ",
         hub_health(h),
     )
-
-
-# ------------------------------------------------------------------ Now tab
-def now_sessions(app: ViewApp, p: str) -> list[Session]:
-    """The project's sessions, attention first, after the place and attention filters."""
-    world = app.world
-    ss = attention_first([s for s in world.sessions if s.project == p])
-    if app.place_filter:
-        ss = [s for s in ss if s.place == app.place_filter]
-    if app.attention_only:
-        ss = [s for s in ss if session_state(world, s) != "running" or s.minutes >= LATE_MINUTES]
-    return ss
-
-
-def now_columns(w: int) -> Cols:
-    """The Now table's columns; a narrower terminal drops where, time and engine."""
-    cols = [("issue", 34 if w >= MID else (24 if w >= SMALL else 18)), ("state", 10 if w >= SMALL else 2)]
-    if w >= SMALL:
-        cols.append(("where", 24))
-    if w >= MID:
-        cols += [("time of 30m", 18), ("engine", 18)]
-    return cols
-
-
-def now_cells(world: World, s: Session, w: int) -> list[Text]:
-    """One running session's row, cell by cell."""
-    iss = world.issue(s.project, s.issue)
-    cells = [titled(s.project, s.issue, iss.title), mk(session_state(world, s), w >= SMALL)]
-    if w >= SMALL:
-        cells.append(at(s.place, s.machine, s.lane))
-    if w >= MID:
-        cells += [
-            bar(s.minutes / 30, 10, RED if s.minutes >= LATE_MINUTES else BLUE)
-            + Text(f" {int(s.minutes)}m", style="grey70"),
-            Text(s.engine, style="grey70"),
-        ]
-    return cells
 
 
 # ---------------------------------------------------------------- Board tab
