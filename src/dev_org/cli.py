@@ -560,9 +560,9 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
         "verb",
         {
             "nargs": "?",
-            "choices": ("requirements",),
+            "choices": ("requirements", "overview"),
             "default": "requirements",
-            "help": "requirements: list each requirement of the specification no epic names",
+            "help": "requirements: list each requirement no epic names; overview: one page of the plan",
         },
     ),
 }
