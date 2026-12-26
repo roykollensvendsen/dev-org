@@ -9,18 +9,22 @@ an empty store.
 
 The import refuses a store that is not empty and changes nothing then, so a
 document is never written over the tasks a live dev-org already holds. It
-reads no tracker and opens no file: the caller hands in the store and the
-document, and the document comes back in exactly the shape the export wrote.
+reads no tracker. ``export`` and ``import_backlog`` work on the document in
+memory; ``write_export`` and ``import_file`` keep it as one JSON file at a
+path the caller chooses, and read it back in exactly the shape it was written.
 """
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from dev_org.state.models import BacklogTask
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from dev_org.state.store import BacklogStore
 
 #: The versioned format an export carries (docs/design/own-backlog.md). It
@@ -79,6 +83,19 @@ def import_backlog(
     return [task.id for task in tasks]
 
 
+def write_export(store: BacklogStore, path: Path) -> Path:
+    """Write the whole backlog graph to the one JSON file at ``path``; return it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(export(store), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return path
+
+
+def import_file(path: Path, store: BacklogStore, *, by: str = IMPORT_BY) -> list[str]:
+    """Import the export file at ``path`` into an empty store; return the IDs."""
+    document = json.loads(path.read_text(encoding="utf-8"))
+    return import_backlog(document, store, by=by)
+
+
 def _check_schema(schema: object) -> None:
     """Refuse a document in a format this module does not understand."""
     if schema != SCHEMA:
@@ -86,4 +103,12 @@ def _check_schema(schema: object) -> None:
         raise ValueError(message)
 
 
-__all__ = ["IMPORT_BY", "SCHEMA", "NotEmptyError", "export", "import_backlog"]
+__all__ = [
+    "IMPORT_BY",
+    "SCHEMA",
+    "NotEmptyError",
+    "export",
+    "import_backlog",
+    "import_file",
+    "write_export",
+]
