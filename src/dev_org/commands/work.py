@@ -48,6 +48,7 @@ from dev_org.commands import (
 from dev_org.commands.already_on_main import already_on_main
 from dev_org.commands.groom_apply import holder, standing_applier, whole_keeper
 from dev_org.core.delivery_door import (
+    DEFAULT_OPEN_PR_LIMIT,
     DeliveryError,
     GraphKeeper,
     LimitsError,
@@ -56,6 +57,7 @@ from dev_org.core.delivery_door import (
     default_workspace,
     lanes_line,
     loop_handover,
+    parse_open_pr_limit,
     pick,
     ready_on_ci_round,
     restart_handoff,
@@ -64,7 +66,6 @@ from dev_org.core.delivery_door import (
 )
 from dev_org.core.flow_door import rate as flow_rate
 from dev_org.core.groom_door import FailedProposals, close_repeats, file_guide_trims
-from dev_org.core.limits import DEFAULT_OPEN_PR_LIMIT, parse_open_pr_limit
 from dev_org.loop_control.machine_room import InFlight, low_disk_check, machine_full_check, with_draining
 from dev_org.loop_control.machine_room import places as machine_places
 from dev_org.loop_wiring import escalation as loop_escalation
