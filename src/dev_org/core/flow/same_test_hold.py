@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from dev_org.core.flow.ends import issue_of
-from dev_org.core.labels import NEEDS_HUMAN_LABEL
+from dev_org.core.labels import STOPPED_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 ATTEMPTS = 3
 
 #: The label that holds the issue; the board does not pick an issue that has it.
-HOLD_LABEL = NEEDS_HUMAN_LABEL
+HOLD_LABEL = STOPPED_LABEL
 
 #: The rule ``flow.relieved`` names for this hold.
 RULE = "same-test-keeps-failing"

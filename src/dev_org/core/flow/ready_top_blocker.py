@@ -3,7 +3,7 @@
 On 24 December seven ready issues waited on issue #3325, which nobody had
 labelled ``ready`` (issue #3606). ``flow.idle`` names the item most waiting
 issues wait on as ``top_blocker``. This rule lifts that item when it is an
-open issue on the board, not yet ready, free of ``needs:human``, with no
+open issue on the board, not yet ready, free of ``needs:human`` and ``stopped``, with no
 open dependency, and parses as a slice: a title of at most 60 characters,
 at most 3 criteria, and a ``## Depends on`` list. Then the watch labels it
 ``ready`` once and records ``flow.relieved`` with :data:`RULE`. When the rule
@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from dev_org.core.decision_hold import owner_decision
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL, STOPPED_LABEL
 from dev_org.core.slice_parser import CRITERIA_MAX, TITLE_MAX, parse_body
 
 if TYPE_CHECKING:
@@ -72,6 +72,8 @@ def _state_reason(issue: BoardIssue) -> str | None:
         return "the blocker is already ready"
     if NEEDS_HUMAN_LABEL in issue.labels:
         return f"the blocker carries {NEEDS_HUMAN_LABEL}"
+    if STOPPED_LABEL in issue.labels:
+        return f"the blocker carries {STOPPED_LABEL}, and the stopped groom takes it"
     open_deps = sorted(number for number, state in issue.dependencies.items() if state == "open")
     if open_deps:
         return "the blocker has an open dependency: " + ", ".join(f"#{_key(n)}" for n in open_deps)

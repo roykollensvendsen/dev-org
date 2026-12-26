@@ -23,7 +23,7 @@ NOW = datetime(2026, 12, 24, 9, 30, tzinfo=UTC)
 
 
 def issue(number: str, body: str, *, held: bool = True) -> BoardIssue:
-    labels = {"ready", "needs:split"} | ({"needs:human"} if held else set())
+    labels = {"ready", "needs:split"} | ({"stopped"} if held else set())
     return BoardIssue(external_id=number, title=f"issue {number}", labels=frozenset(labels), body=body)
 
 
@@ -74,8 +74,8 @@ def test_a_held_split_whose_body_was_rewritten_loses_its_hold(tmp_path: Path) ->
 
     assert watch.step() == ["863"]
 
-    assert board.removed == [("863", "needs:human")]
-    assert "needs:human" not in board.issues["863"].labels
+    assert board.removed == [("863", "stopped")]
+    assert "stopped" not in board.issues["863"].labels
     [(kind, relief)] = events
     assert kind == "flow.relieved"
     check_relieved(relief)
@@ -99,8 +99,8 @@ def test_a_persons_hold_and_an_unchanged_body_keep_their_label(tmp_path: Path) -
 
     assert by_person.removed == []
     assert unchanged.removed == []
-    assert "needs:human" in by_person.issues["700"].labels
-    assert "needs:human" in unchanged.issues["863"].labels
+    assert "stopped" in by_person.issues["700"].labels
+    assert "stopped" in unchanged.issues["863"].labels
     assert person_events == same_events == []
 
 
