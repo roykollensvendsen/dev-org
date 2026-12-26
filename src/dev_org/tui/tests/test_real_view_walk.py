@@ -47,10 +47,11 @@ ALWAYS = {
     "VersionsScreen",
 }
 #: Per world, the keys pressed and the screens visited, recorded before issue #2671 made the walk quicker.
+#: Since issue #1824 a row on Now opens the issue's flow, not its running session.
 COVERED = {
-    "full": (56, ALWAYS | {"HeldScreen", "IssueScreen", "SessionScreen"}),
+    "full": (58, ALWAYS | {"FlowScreen", "HeldScreen", "IssueScreen"}),
     "empty": (41, ALWAYS),
-    "one-of-each": (47, ALWAYS | {"IssueScreen", "SessionScreen"}),
+    "one-of-each": (47, ALWAYS | {"FlowScreen", "IssueScreen"}),
 }
 
 
