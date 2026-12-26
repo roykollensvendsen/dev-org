@@ -135,9 +135,12 @@ The columns:
   their owner, computed on the import graph of `ee9fbef35`: the adapter is
   dropped from a command when none of its other shortcuts still needs it,
   and the owner is added.
-- *Now* is the measured sum on this checkout. It is lower mostly because
-  `commands.work` and others were split or slimmed since, not because of
-  the doors.
+- *Now* is the measured sum on `a730ce858`, 26 December 2026. It is lower
+  mostly because `commands.work` and others were split or slimmed since,
+  not because of the doors. It is a dated reading, not pinned: every import
+  a command gains on main moves it, and a test that pinned it went red
+  three times without anything in the note being wrong. The test keeps
+  each area's commands real and its reading within 10 of the checkout.
 - *Owner imports the adapter* says whether the owner, on this checkout,
   itself imports the adapter layer. When it does, the import was passed on,
   not removed: the system's reach from the command to the adapter is the
@@ -152,7 +155,7 @@ passes the import through is **not worth doing**, the lesson of issue #4060.
 | Engine contract | 1 | `cli_shell` | `core.adapter_contracts`, core-common | 3 | 3 | 3 | no | worth doing |
 | Board and issues | 15 | `commands.approve`, `commands.audit`, `commands.evidence_split`, `commands.iteration`, `commands.ready_check`, `commands.status`, `commands.stop_issue`, `commands.work` | `board_wiring`, service | 112 | 113 | 95 | yes, the gateway | not worth doing |
 | Machines | 7 | `commands.flow`, `commands.node_work`, `commands.work` | `loop_control` and `machines_choice`, service | 59 | 58 | 51 | yes, the machines, the agents and the gateway | not worth doing |
-| Pull requests and CI | 15 | `commands.merge_step_wiring`, `commands.work` | `loop_wiring`, service | 63 | 62 | 43 | yes, the gateway | not worth doing |
+| Pull requests and CI | 15 | `commands.merge_step_wiring`, `commands.work` | `loop_wiring`, service | 63 | 62 | 44 | yes, the gateway | not worth doing |
 | Quality measure | 5 | `commands.quality` | `quality_reading`, service | 6 | 6 | 6 | yes, the agents | not worth doing |
 | Engines | 5 | `commands.refill_wiring`, `commands.work` | `engine_facts`, service | 51 | 52 | 44 | yes, the agents | not worth doing |
 | Idle refill | 3 | `commands.refill_wiring` | `core.refill_hotspots`, core-common | 5 | 6 | 5 | no | worth doing |
