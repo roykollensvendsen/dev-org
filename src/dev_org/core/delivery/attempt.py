@@ -330,6 +330,9 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
             outcome=outcome,
             issue_body=run.issue_text,
             closing=engine_closing(self.engine),  # the engine's last message (issue #3760)
+            fix_proof=self._prove_fix(
+                branch=run.branch, title=run.title, ids=(run.task.id, run.attempt.id, run.external_id)
+            ),
         )
         body = self._pr_body(facts, report=report, budget_s=self.engine_budget_s)
         # GIT-R13: a body failing CI's ``pr-body`` check never reaches GitHub, save as a draft (#1426).
