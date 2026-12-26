@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, issued_tokens, service
+from dev_org import cli, delivery_wiring, issued_tokens
 from dev_org import profile as pf
 from dev_org.cli_shell import CliError, Exit
 from dev_org.commands import privilege
@@ -272,7 +272,7 @@ def test_a_delivery_from_a_session_is_refused_before_its_run_starts(monkeypatch:
     folders: list[str] = []
     monkeypatch.setattr(delivery_workspace, "attempt_tmp", folders.append)
     # The entry every delivery passes: ``dev-org deliver``, the work lanes and the loop's start.
-    run_delivery = vars(service)["_run_delivery"]
+    run_delivery = vars(delivery_wiring)["_run_delivery"]
     with pytest.raises(CliError) as refusal:
         run_delivery(argparse.Namespace(), external_id="GH-17")
     assert refusal.value.exit == Exit.NOT_ALLOWED

@@ -49,16 +49,23 @@ def test_no_test_patches_the_moved_steps_on_the_service() -> None:
 
 
 def test_the_engine_run_of_a_delivery_lives_in_the_attempts_module() -> None:
-    # Issue #2209: the service no longer defines the run, it binds itself in as the seams.
-    source = (TESTS.parent / "src" / "dev_org" / "service.py").read_text(encoding="utf-8")
-    assert "def _run_delivery" not in source
+    # Issues #2209, #4869: the delivery wiring binds itself in as the seams, the service holds no run.
     entries = (("_run_delivery", run.run_delivery), ("_run_delivery_followed", run.run_delivery_followed))
     for name, moved in entries:
-        bound = getattr(service, name)
-        bound = inspect.unwrap(bound)  # the mandate gate and the run's own temporary folder wrap it
+        assert not hasattr(service, name), name
+        bound = inspect.unwrap(getattr(delivery_wiring, name))  # the mandate gate and scratch folder wrap it
         assert bound.func is moved
-        assert bound.args == (service,)
+        assert bound.args == (delivery_wiring,)
         assert moved.__module__ == "dev_org.attempts.run"
+
+
+def test_the_service_imports_nothing_from_the_delivery_runner() -> None:
+    # Issue #4869: importing the service no longer reaches the whole delivery runner.
+    source = (TESTS.parent / "src" / "dev_org" / "service.py").read_text(encoding="utf-8")
+    assert "dev_org.core.delivery " not in source
+    assert "dev_org.core.delivery." not in source
+    assert "from dev_org.core.delivery import" not in source
+    assert "_RUN_SEAMS" not in source
 
 
 def test_every_engine_step_kind_of_the_script_writes_the_log() -> None:

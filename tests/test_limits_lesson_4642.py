@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_limits_lesson_3426 import _write, budgets
 
-from dev_org import service
+from dev_org import delivery_wiring
 from dev_org.attempts import run
 from dev_org.commands import evidence_split
 from dev_org.commands.diagnose import read_trace
@@ -82,11 +82,11 @@ def test_an_issue_gets_more_time_or_a_split_only_when_its_engine_ran_out(
     base = limits.parse_limits("")
 
     in_time = _write(tmp_path, [*_attempt(FIRST), *_attempt(SECOND)])
-    assert run.run_delivery(service, args, external_id="GH-4466") == 0
+    assert run.run_delivery(delivery_wiring, args, external_id="GH-4466") == 0
     assert evidence_split.time_split_issues(base, ["4466"], in_time) == ()
 
     late_once = _write(tmp_path, _attempt(FIRST, ran_out=True))
-    assert run.run_delivery(service, args, external_id="GH-4466") == 0
+    assert run.run_delivery(delivery_wiring, args, external_id="GH-4466") == 0
     assert evidence_split.time_split_issues(base, ["4466"], late_once) == ()
 
     late_twice = _write(tmp_path, [*_attempt(FIRST, ran_out=True), *_attempt(SECOND, ran_out=True)])

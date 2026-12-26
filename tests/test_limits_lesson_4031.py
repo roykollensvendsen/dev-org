@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 from tests.test_limits import _attempt_events
 from tests.test_limits_lesson_3426 import _write, budgets
 
-from dev_org import service
+from dev_org import delivery_wiring
 from dev_org.attempts import run
 from dev_org.commands.diagnose import read_trace
 from dev_org.core.flow import diagnosis as flow_diagnosis
@@ -51,8 +51,8 @@ def test_every_issue_lesson_4031_names_starts_its_next_attempt_with_twice_the_ti
     found = flow_diagnosis.diagnose(read_trace(trace), since=_SINCE, until=_UNTIL).findings
     named = [issue for finding in found if finding.kind == "ran-out-of-time" for issue in finding.issues]
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
-    assert run.run_delivery(service, args, external_id="GH-77") == 0
+    assert run.run_delivery(delivery_wiring, args, external_id="GH-77") == 0
     for issue in named:
-        assert run.run_delivery(service, args, external_id=f"GH-{issue}") == 0
+        assert run.run_delivery(delivery_wiring, args, external_id=f"GH-{issue}") == 0
     assert budgets == [1800, *[3600] * len(named)]
     assert named == [3991]
