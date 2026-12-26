@@ -10,7 +10,10 @@ issue share a failing test, :class:`HoldSameTest` calls the caller's
 ``hold`` with a comment naming the test and the attempts, and records one
 ``flow.relieved`` with rule :data:`RULE`.
 
-The hold is a label a person removes. The ``flow.relieved`` record starts
+The hold is the ``stopped`` label, never the owner's label: the groomer gives
+the issue its last round on the strongest engine (issues #4496, #4810). When
+the caller passes ``note``, the test, its last error and the earlier
+approaches go into the issue body, where that round reads them. The ``flow.relieved`` record starts
 the issue's count again, so the watch holds it once more only after three
 new failures of one test. A hold that cannot be written records
 ``flow.lesson_failed`` and the watch carries on. Writing the label and the
@@ -214,6 +217,29 @@ def hold_comment(run: SameTest) -> str:
     return "\n".join(lines)
 
 
+#: The markers around the failure section a hold writes into the issue body (issue #4810).
+BODY_START = "<!-- dev-org:same-test -->"
+BODY_END = "<!-- /dev-org:same-test -->"
+
+
+def failure_section(run: SameTest) -> str:
+    """The issue body's section the last round reads: the test, its last error, the earlier approaches."""
+    lines = [BODY_START, "## The test that keeps failing", "", f"`{run.test}` failed in each attempt below."]
+    if run.message:
+        lines += ["", f"Its last error: `{run.message}`"]
+    lines += ["", "The earlier approaches, each of which failed it:", ""]
+    lines += [f"- {_where(a)}" for a in run.attempts]
+    lines += ["", "Take another approach than these.", BODY_END]
+    return "\n".join(lines)
+
+
+def with_failure(body: str, section: str) -> str:
+    """``body`` with ``section`` in place of an earlier one, or added at its end."""
+    head, start, rest = body.partition(BODY_START)
+    tail = rest.partition(BODY_END)[2] if start else ""
+    return f"{head.rstrip()}\n\n{section}{tail}".lstrip()
+
+
 def relieved_record(run: SameTest) -> dict[str, object]:
     """The ``flow.relieved`` payload for one held issue."""
     attempts = [{"pr": a.pr, "head_sha": a.head, "attempt": a.attempt} for a in run.attempts]
@@ -248,6 +274,8 @@ class HoldSameTest:
     hold: Callable[[str, str], None]
     emit: Callable[[str, dict[str, object]], None]
     limit: int = ATTEMPTS
+    #: Writes the failure section into the issue body, when the caller can (issue #4810).
+    note: Callable[[str, str], None] | None = None
 
     def step(self) -> list[str]:
         """Hold what is due this pass, and return the issues held."""
@@ -256,6 +284,8 @@ class HoldSameTest:
     def _held(self, run: SameTest) -> bool:
         try:
             self.hold(run.external_id, hold_comment(run))
+            if self.note is not None:
+                self.note(run.external_id, failure_section(run))
         except (RuntimeError, OSError, ValueError) as error:  # a failed hold must not stop the loop
             self.emit(FAILED_EVENT, {"rule": RULE, "item": run.external_id, "error": str(error)})
             return False
@@ -266,6 +296,8 @@ class HoldSameTest:
 
 __all__ = [
     "ATTEMPTS",
+    "BODY_END",
+    "BODY_START",
     "EVENTS",
     "FAILED_EVENT",
     "HELD_EVENT",
@@ -275,8 +307,10 @@ __all__ = [
     "Attempt",
     "HoldSameTest",
     "SameTest",
+    "failure_section",
     "held_record",
     "hold_comment",
     "relieved_record",
     "same_test_runs",
+    "with_failure",
 ]
