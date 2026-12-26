@@ -32,3 +32,7 @@ def test_a_resumed_start_asks_only_the_next_question() -> None:
     project_start.record_answer("garden", "interview", "What must it do?", "Grow")
     project_start.record_answer("garden", "interview", "When is it done?", "Spring")
     assert project_start.next_question("garden", questions) is None
+
+
+def test_a_start_keeps_its_answers_under_the_state_folder() -> None:
+    assert forms.project_start_dir() == forms.state_dir() / "project-start"
