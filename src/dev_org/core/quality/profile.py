@@ -63,9 +63,6 @@ _CLEAN_MEMBERS = {
     # Starts, stops and watches the loop.
     "loop_control": "service",
     "reconcilers": "service",
-    # The use cases the REST and MCP entries drive, cut out of the service (issue #4775);
-    # left out, it fell to the bottom layer and its four imports counted as upward.
-    "entry_service": "service",
     # Top-level modules placed by their job (issue #2219); left unnamed, each
     # fell to the bottom layer and its wiring imports counted as upward.
     # Builds a delivery's next attempt time from the flow and its limits.
