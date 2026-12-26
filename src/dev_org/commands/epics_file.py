@@ -15,6 +15,7 @@ import re
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org import board_wiring, cli_shell, hub_repo
+from dev_org.core import requirement_refs
 from dev_org.core.requirement_epics import EPIC_LABEL
 
 if TYPE_CHECKING:
@@ -43,16 +44,28 @@ def read_epics(text: str) -> list[dict[str, str]]:
     ]
 
 
+def _skip_reason(epic: dict[str, str], open_titles: set[str], spec_text: str | None) -> str | None:
+    """Why the epic is not filed: already open, or a requirement the specification lacks."""
+    if epic["title"] in open_titles:
+        return "already open"
+    return None if spec_text is None else requirement_refs.refusal(epic["body"], spec_text)
+
+
 def file_epics(
-    epics: list[dict[str, str]], board: _FilingBoard, *, yes: bool
+    epics: list[dict[str, str]], board: _FilingBoard, *, yes: bool, spec_text: str | None = None
 ) -> dict[str, list[dict[str, str]]]:
-    """File the epics not yet open on the board when ``yes``; name the ones skipped."""
+    """File the epics not yet open on the board when ``yes``; name the ones skipped.
+
+    With ``spec_text``, an epic whose ``## Requirement`` section is missing or
+    names an id the specification lacks is refused, and the reason names it.
+    """
     open_titles = {str(issue.get("title") or "") for issue in board.fetch_changes()}
     filed: list[dict[str, str]] = []
     skipped: list[dict[str, str]] = []
     for epic in epics:
-        if epic["title"] in open_titles:
-            skipped.append({"title": epic["title"], "reason": "already open"})
+        reason = _skip_reason(epic, open_titles, spec_text)
+        if reason:
+            skipped.append({"title": epic["title"], "reason": reason})
             continue
         number = (
             board.create_issue(title=epic["title"], body=epic["body"], labels=(EPIC_LABEL,), milestone=None)
@@ -69,7 +82,9 @@ def epics_file(args: argparse.Namespace) -> int:
     epics = read_epics(_text(getattr(args, "file", None)))
     repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
     yes = bool(getattr(args, "yes", False))
-    outcome = file_epics(epics, _board(repo), yes=yes)
+    spec = getattr(args, "spec", None)
+    spec_text = _text(spec) if spec else None
+    outcome = file_epics(epics, _board(repo), yes=yes, spec_text=spec_text)
     if getattr(args, "json", False):
         cli_shell.result(
             json.dumps({"schema": "dev-org.epics-file.v1", "dry_run": not yes, **outcome}, indent=2)
@@ -81,7 +96,7 @@ def epics_file(args: argparse.Namespace) -> int:
             f"{verb}: {epic['title']} {('#' + epic['number']) if epic['number'] else ''}".rstrip()
         )
     for epic in outcome["skipped"]:
-        cli_shell.result(f"skipped, already open: {epic['title']}")
+        cli_shell.result(f"skipped, {epic['reason']}: {epic['title']}")
     if not yes:
         cli_shell.result("nothing filed; run again with --yes to file")
     return int(cli_shell.Exit.OK)
