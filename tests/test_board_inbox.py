@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue as slice_issue
 
+from dev_org import cli
 from dev_org.core.board import BoardIssue, pick, slice_reasons
 from dev_org.core.board_holds import INBOX_REASON, waits_in_inbox
 from dev_org.gateway.board_read import reads
@@ -96,3 +97,15 @@ def test_a_live_read_stores_the_outside_issue_and_the_pick_never_names_it(
     entries = InboxFile(forms.outside_inbox_path()).entries()
     assert [(e.issue, e.author, e.untrusted) for e in entries] == [(7, "stranger", True)]
     assert entries[0].url == "https://github.com/roy/dev-org/issues/7"
+
+
+def test_the_owner_sees_what_two_board_reads_stored_once(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _read(monkeypatch, [_payload(7, "stranger"), _payload(5, "roy")])
+    _read(monkeypatch, [_payload(7, "stranger"), _payload(5, "roy")])
+    assert cli.main(["inbox", "--json"]) == 0
+    document = json.loads(capsys.readouterr().out)
+    assert document["schema"] == "dev-org.inbox.v1"
+    assert [(e["issue"], e["author"], e["untrusted"]) for e in document["entries"]] == [(7, "stranger", True)]
