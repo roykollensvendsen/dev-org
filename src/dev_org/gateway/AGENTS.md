@@ -19,7 +19,7 @@ contracts in `protocol.py` and never learns which service answers.
 - `github_ci_handback.py`: a pull request's failed checks, for the loop to act on.
 - `pr_ready.py`: takes a pull request out of draft and confirms it.
 - `pr_shots/__init__.py`: before and after pictures of the view on a pull request.
-- `pr_shots/text.py`: the words of the comment that shows those pictures.
+- `pr_shots/text.py`: the words of the comment that shows those pictures; `pr_shots/demos.py`: the approved demo's beside them.
 - `conflict_hunks.py`: finds conflicting lines by a trial rebase in a scratch clone.
 - `scenario/`: drives the scenario run's test project; `board.py` resets it, `watch.py` follows a case.
 - `scenario_board.py`, `scenario_watch.py`: the old addresses; they only re-export.

@@ -8,6 +8,8 @@ import subprocess
 from pathlib import Path
 
 from dev_org.gateway import pr_shots
+from dev_org.gateway.pr_shots import demos
+from dev_org.gateway.pr_shots.text import Comparison, comment_body
 from dev_org.tui import shots, shots_tabs
 
 
@@ -58,9 +60,10 @@ def _delivery(tmp_path: Path, head: str = "a" * 40) -> pr_shots.Delivery:
 def test_every_screen_is_drawn_at_120_by_35_the_same_each_time() -> None:
     pictures = _pictures()
     tabs = tuple(f"tab-{tab}" for tab in shots_tabs.TABS)
-    assert tuple(pictures) == (*shots.SCREENS, *tabs, shots_tabs.RUST_PICTURE)
+    screens = (*shots.SCREENS, *tabs, shots_tabs.RUST_PICTURE)
+    assert tuple(pictures)[: len(screens)] == screens
     assert shots.SIZE == (120, 35)
-    for svg in pictures.values():
+    for svg in (pictures[name] for name in screens):
         rows = {float(y) for y in re.findall(r'<text [^>]*y="([0-9.]+)"', svg)}
         # The terminal's 35 rows, and the window title above them.
         assert len(rows) == 35 + 1
@@ -111,8 +114,12 @@ def test_unchanged_screens_are_named_not_shown(tmp_path: Path) -> None:
         _runner({delivery.main_checkout: before, delivery.head_checkout: after}, []),
     )
     [(_, body)] = github.comments
-    tabs = "tab-quality-rust, tab-quality, tab-stats, tab-upkeep"
-    assert f"Unchanged: follow, moves, needs, places, {tabs}, versions." in body
+    # The pictures are read in the order of their file names, ``.svg`` included.
+    kept = sorted(f"{name}.svg" for name in before if name != "org" and not name.startswith("demo-"))
+    unchanged = ", ".join(name.removesuffix(".svg") for name in kept)
+    assert f"Unchanged: {unchanged}." in body
+    assert "tab-quality-rust, tab-quality, tab-stats, tab-upkeep" in unchanged
+    assert "demo-" not in body
     assert "places.svg" not in body
     assert not any("places" in path for _, path in github.files)
 
@@ -162,3 +169,41 @@ def test_a_refused_push_is_traced_and_never_raises(tmp_path: Path) -> None:
 def test_only_a_pr_that_changes_the_view_wants_pictures() -> None:
     assert pr_shots.wants_shots(["src/dev_org/tui/top.py", "README.md"])
     assert not pr_shots.wants_shots(["src/dev_org/core/loop.py"])
+
+
+RAW = "https://raw.githubusercontent.com/owner/repo/pr-shots"
+
+
+def test_a_changed_quality_view_is_shown_beside_the_demos_picture(tmp_path: Path) -> None:
+    before = _pictures()
+    view = "quality-complexity"
+    after = {**before, view: before[view].replace("Complexity", "Complexities")}
+    delivery = _delivery(tmp_path)
+    github = FakeGitHub()
+    runner = _runner({delivery.main_checkout: before, delivery.head_checkout: after}, [])
+    assert pr_shots.post(github, delivery, lambda _e: None, runner)
+    folder = f"pr-1500/{'a' * 12}"
+    assert github.files == {
+        ("pr-shots", f"{folder}/before/{view}.svg"): before[view].encode(),
+        ("pr-shots", f"{folder}/after/{view}.svg"): after[view].encode(),
+        ("pr-shots", f"{folder}/demo/{view}.svg"): before[f"demo-{view}"].encode(),
+    }
+    [(_, body)] = github.comments
+    assert "| Screen | Before | After | Demo |" in body
+    assert f"![{view} demo]({RAW}/{folder}/demo/{view}.svg?sanitize=true)" in body
+    assert "the approved demo's picture of the same view" in body
+
+
+def test_a_screen_the_demo_lacks_gets_an_empty_demo_cell() -> None:
+    comparison = Comparison(("org", "quality-summary"), (), ("quality-summary",))
+    body = comment_body("owner/repo", "pr-1/abc", "abc", comparison)
+    [org] = [line for line in body.splitlines() if line.startswith("| org |")]
+    assert org.endswith("|  |")
+    assert "quality-summary demo" in body
+
+
+def test_demo_pictures_are_set_apart_and_never_compared() -> None:
+    screens, demo = demos.split({"org": b"o", "demo-quality-summary": b"d"})
+    assert screens == {"org": b"o"}
+    assert demo == {"quality-summary": b"d"}
+    assert demos.beside(Comparison(("org",), (), ()), demo).demos == ()
