@@ -65,6 +65,7 @@ class PrFacts:
     outcome: AttemptOutcome
     issue_body: str = ""
     closing: str = ""  # the engine's last message, carried as its closing report (issue #3760)
+    fix_proof: str = ""  # whether a fix's new tests fail without it; empty for no fix (issue #4482)
 
 
 class PrBodyMixin:
@@ -319,7 +320,8 @@ class PrBodyMixin:
         parts.extend(closing_part(facts.closing))  # the engine's measured result (issue #3760)
         parts.extend(self._criteria_part(outcome))
         parts.extend(self._reviewer_part(report=report, outcome=outcome, external_id=external_id))
-        parts.extend(["## How it was checked", _checked_text(verification, verified_head), ""])
+        parts.extend(["## How it was checked", _checked_text(verification, verified_head)])
+        parts.extend([facts.fix_proof, ""] if facts.fix_proof else [""])
         details = self._details_part(
             number=number, branch=branch, verified_head=verified_head, budget_s=budget_s
         )
