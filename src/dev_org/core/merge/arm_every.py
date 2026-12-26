@@ -36,6 +36,7 @@ from dev_org.core.merge.conflict_resolve import (
     hand_back_due,
     hand_on_any,
 )
+from dev_org.core.merge.conflict_restart import restart_or_set_aside
 from dev_org.core.merge.likeness_overdue import forget_likeness_waits, note_likeness_wait
 from dev_org.core.merge.review_ask import ask_for_review
 from dev_org.core.rebase_wait import waits_for_rebase
@@ -274,7 +275,10 @@ class ArmEvery:
         tag = release_if_blocking(self.gateway, pr, self.ready_wanting, self._record)
         if tag:
             return f"no step, so released as {tag}"
-        return ask_owner(self.gateway, pr.number, self._record) or step
+        restarted = restart_or_set_aside(self.gateway, pr, self._record)
+        if restarted:
+            return restarted
+        return ask_owner(self.gateway, pr.number, self._record, branch=pr.branch) or step
 
     def _now(self) -> datetime:
         """The moment a return is counted at; a test replaces it with its own clock."""
