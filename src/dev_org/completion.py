@@ -59,6 +59,7 @@ COMMAND_HELP: dict[str, str] = {
     "flow": "show throughput from the durable log: how long CI checks take",
     "graph": "the backlog's dependency graph, one state per issue",
     "health": "one screen answers the tilsyn's agenda: sessions, next, holds, chain, last",
+    "import": "read an exported dev-org.work.v2 task file into an empty dev-org",
     "init": "map the repo, CI, board, and resources; establish project links",
     "api": "serve the local API socket a session outside the hub reads and sends through",
     "inbox": "a session reads its own durable message inbox",
@@ -297,6 +298,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
     ),
     "health": (),
+    "import": (),
     "init": (
         Option(("--hub",), "the folder to set one project hub up in (the hub's own two dev-org folders)"),
         Option(
