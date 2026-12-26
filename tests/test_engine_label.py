@@ -46,8 +46,8 @@ def _issue(number: str, *names: str) -> BoardIssue:
     )
 
 
-def _look(tmp_path: pathlib.Path, *board: BoardIssue) -> tuple[dict[str, str], Events]:
-    """One look of the real loop with the settings' lanes: each started issue's engine, and the trace."""
+def _look(tmp_path: pathlib.Path, *board: BoardIssue, looks: int = 1) -> tuple[dict[str, str], Events]:
+    """Look with the real loop and the settings' lanes: each started issue's engine, and the trace."""
     events: Events = []
 
     def on_event(kind: str, payload: dict[str, object]) -> None:
@@ -68,7 +68,7 @@ def _look(tmp_path: pathlib.Path, *board: BoardIssue) -> tuple[dict[str, str], E
         on_event=on_event,
         max_concurrent=wired.width(4),
         engine_lanes=wired.lanes,
-    ).run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
+    ).run(max_cycles=looks, sleep=lambda _s: None, interval_s=0)
     return {number: wired.assignments.engines.get(number, "") for number in started}, events
 
 
@@ -211,6 +211,49 @@ def test_the_label_wins_over_the_limits_but_not_over_the_daily_cap(settle, tmp_p
     assert started == {}
     assert "loop.engine_capped" in [kind for kind, _ in events]
     assert _skips(events, "1") == ["it waits for a free opencode lane"]
+
+
+@pytest.mark.parametrize(("engine", "other"), [("opencode", "claude-code"), ("claude-code", "opencode")])
+def test_a_labelled_issue_waits_for_its_engine_while_one_without_a_label_takes_the_free_lane(
+    settle, tmp_path, engine: str, other: str
+) -> None:
+    """AC1: the second labelled issue never takes the other engine's lane, and the trace says why it waits."""
+    settle(BOTH)
+    board = [_issue("1", f"engine:{engine}"), _issue("2", f"engine:{engine}")]
+    started, events = _look(tmp_path, *board, looks=2)
+    assert started == {"1": engine}
+    assert f"it waits for a free {engine} lane" in _skips(events, "2")
+    started, _ = _look(tmp_path, *board, _issue("3"))
+    assert started == {"1": engine, "3": other}
+
+
+@pytest.mark.parametrize(("names", "why"), FAULTS)
+def test_an_issue_held_for_its_label_starts_once_the_label_is_corrected(
+    settle, tmp_path, names: tuple[str, ...], why: str
+) -> None:
+    """AC2: the trace names the label as what holds the issue, and correcting it is all that is needed."""
+    settle(BOTH)
+    started, events = _look(tmp_path, _issue("13", *names))
+    assert started == {}
+    [reason] = _skips(events, "13")
+    assert why in reason
+    started, events = _look(tmp_path, _issue("13", "engine:opencode"))
+    assert started == {"13": "opencode"}
+    assert _skips(events, "13") == []
+
+
+def test_limits_let_an_issue_through_once_it_is_labelled_but_a_spent_day_does_not(
+    settle, tmp_path, monkeypatch
+) -> None:
+    """AC3: the same issue waits without the label and starts with it, until the day's money is spent."""
+    settle("[lanes]\nopencode = 1\n" + STRICT + "[opencode]\nusd_per_day = 2.0\n")
+    started, _ = _look(tmp_path, _issue("1"))
+    assert started == {}
+    started, _ = _look(tmp_path, _issue("1", "engine:opencode"))
+    assert started == {"1": "opencode"}
+    monkeypatch.setattr(engine_facts.SpendTally, "spent", lambda _self, _day: 2.0)
+    started, _ = _look(tmp_path, _issue("1", "engine:opencode"))
+    assert started == {}
 
 
 def test_the_engines_page_explains_the_label() -> None:
