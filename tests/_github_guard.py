@@ -108,7 +108,9 @@ def _remote_url(name: str, folder: str | None) -> str:
         command[1:1] = ["-C", folder]
     try:
         done = subprocess.run(command, capture_output=True, text=True, timeout=10, check=False)
-    except (OSError, subprocess.SubprocessError):
+    except OSError:
+        return ""
+    except subprocess.SubprocessError:
         return ""
     return done.stdout.strip()
 
