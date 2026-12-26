@@ -15,7 +15,7 @@ from typing import Any
 from textual.widgets import TabbedContent
 
 from dev_org.commands import stats as stats_cmd
-from dev_org.tui import screens
+from dev_org.tui import screens, shots_stats
 from dev_org.tui import stats as stats_tab
 from dev_org.tui.tests import shots as picture_folder
 from dev_org.tui.top import DevOrgTop
@@ -54,3 +54,14 @@ def test_the_stats_tab_is_photographed_as_bars_and_as_a_curve() -> None:
         assert "Merges" in svg
         (target / f"stats-1-merges-{name}.svg").write_text(svg)
     assert shots["bars"] != shots["curve"]
+
+
+def test_the_pull_request_picture_shows_two_models_delivering() -> None:
+    """A Stats document of a day when two models delivered is pictured for the PR."""
+    pictures = shots_stats.take()
+    name = shots_stats.picture("PRs by model")
+    assert name in pictures
+    svg = pictures[name].lower()
+    assert "claude-code/sonnet" in svg
+    assert "opencode/deepseek" in svg
+    assert "merged" in svg
