@@ -18,7 +18,7 @@ import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org import board_wiring, delivery_work_wiring, settings, workspace_wiring
+from dev_org import board_wiring, delivery_work_wiring, loop_events, settings, workspace_wiring
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core.limits import LimitsError
 from dev_org.core.live_sessions import live_engine_session_from_trace
@@ -105,8 +105,8 @@ def start_once(args: argparse.Namespace, seams: types.ModuleType, attempts: Atte
     """``dev-org start --once``: one look at the board, then stop (CLI-R39).
 
     ``seams`` is the service the default look reads its delivery run, board
-    read, loop and merge pass off at call time; ``attempts`` reads the stored
-    attempts and runs the seamed look.
+    read and loop off at call time; ``attempts`` reads the stored attempts and
+    runs the seamed look.
 
     With the seams of GEN-R44 set — ``DEVORG_BOARD_DIR``, ``DEVORG_ENGINE_SCRIPT``
     and ``DEVORG_GITHUB_DIR`` — the look reads the board folder, plays every
@@ -192,7 +192,7 @@ def _start_once_default(args: argparse.Namespace, service: types.ModuleType) -> 
     loop = service.BoardLoop(
         fetch=lambda: board_wiring.fetch_open_issues(args.repo),
         deliver=deliver,
-        on_event=service._merge_pass.loop_event_sink(),  # noqa: SLF001 - the service's merge pass
+        on_event=loop_events.loop_event_sink(),
         max_concurrent=concurrent,
         measure_delivery=delivery_work_wiring.delivery_work_measure(args.repo),
     )

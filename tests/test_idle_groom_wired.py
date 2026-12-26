@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from dev_org import board_wiring, engine_facts, service
+from dev_org import board_wiring, engine_facts, loop_events, service
 from dev_org.agents.groom_proposer import GroomProposer, split_comment
 from dev_org.commands import work
 from dev_org.core import loop_handover
@@ -22,7 +22,6 @@ from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.limits import parse_limits
 from dev_org.core.split.proposal import SPLIT_MARKER, newest_proposal
-from dev_org.loop_wiring import merge_pass
 from dev_org.loop_wiring.groom_split import SPLIT_STEPS
 
 BODY = (
@@ -99,7 +98,7 @@ def test_dev_org_work_loop_sets_an_idle_lane_that_writes_a_split_proposal(monkey
     monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
     monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda _repo: [split_issue()])
     monkeypatch.setattr(
-        merge_pass, "loop_event_sink", lambda: lambda kind, payload: events.append((kind, payload))
+        loop_events, "loop_event_sink", lambda: lambda kind, payload: events.append((kind, payload))
     )
     monkeypatch.setattr(service, "BoardLoop", loop_from_the_command)
     monkeypatch.setattr(work, "_ready_limits", lambda: parse_limits(""))

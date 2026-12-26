@@ -19,6 +19,7 @@ uses = [
     "dev_org.delivery_work_wiring",
     "dev_org.gateway:folder-seams@1",
     "dev_org.hub_facts",
+    "dev_org.loop_events",
     "dev_org.runtime",
     "dev_org.settings",
     "dev_org.state.forms",

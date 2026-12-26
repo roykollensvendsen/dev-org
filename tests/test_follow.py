@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import cli
+from dev_org import cli, loop_events
 from dev_org.agents import quality_python
 from dev_org.core import log as log_core
 from dev_org.core.log import LOG_DIR_ENV
@@ -82,7 +82,7 @@ def test_the_log_shows_start_and_end_lines_with_the_reason_and_no_progress(
     (LOG-R16). ``dev-org log`` then renders start and end, reason on each.
     """
     monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "log"))
-    sink = merge_pass.loop_event_sink()  # the stand-in loop's journal
+    sink = loop_events.loop_event_sink()  # the stand-in loop's journal
     sink("loop.picked", {"external_id": "1", "title": "The cart includes shipping"})
     sink("task.progress", {"external_id": "2", "title": "Two"})
     # The two deliveries' progress rows alternate, as the Why describes.
