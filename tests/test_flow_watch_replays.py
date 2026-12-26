@@ -35,6 +35,8 @@ from dev_org.loop_wiring.groom_split import split_hold_watch
 
 FIXTURES = Path(__file__).parent / "fixtures" / "flow_replays"
 PASS_ENDS = frozenset({"loop.picked", "loop.no_eligible"})
+#: The only records the watch and its reliefs read from the loop.
+READ_KINDS = PASS_ENDS | {"loop.skipped", "loop.retry_after_review", "backlog.groom_failed"}
 #: The loop looks about once a minute, so the watch acts at the first look after its limit.
 LOOK = timedelta(minutes=1)
 LIMIT = timedelta(minutes=15) + LOOK
@@ -53,6 +55,8 @@ class Stall:
     """What one stall's trace cannot say: labels from GitHub, and the items a relief must name."""
 
     blockers: frozenset[str]
+    #: The issues that stood still behind the blockers.
+    held: frozenset[str]
     unready: frozenset[str]
     split: frozenset[str] = frozenset()
 
@@ -60,15 +64,21 @@ class Stall:
 STALLS = {
     "3534": Stall(
         blockers=frozenset({"863"}),
+        held=frozenset({"2198", "3181", "3361", "3437"}),
         unready=frozenset({"863"}),
         split=frozenset({"863", "2198", "3181", "3361", "3437"}),
     ),
     "3541": Stall(
         blockers=frozenset({"3345", "3358"}),
+        held=frozenset({"3303", "3181"}),
         unready=frozenset({"3303"}),
         split=frozenset({"3303", "3181"}),
     ),
-    "3606": Stall(blockers=frozenset({"3325"}), unready=frozenset({"3325"})),
+    "3606": Stall(
+        blockers=frozenset({"3325"}),
+        held=frozenset({"3454", "3471", "3472", "3489", "3490", "3491", "3492"}),
+        unready=frozenset({"3325"}),
+    ),
 }
 
 Record = dict[str, object]
@@ -241,6 +251,7 @@ def test_each_excerpt_is_trimmed_and_holds_nothing_private(stall: str) -> None:
     records = _records(stall)
     assert _PRIVATE.search((FIXTURES / f"{stall}.jsonl").read_text(encoding="utf-8")) is None
     assert {key for record in records for key in record} == {"event_type", "occurred_at", "payload"}
+    assert {record["event_type"] for record in records} <= READ_KINDS
     kept = {key for record in records for key in _payload(record)}
     assert kept <= {"external_id", "reason", "pr", "kind", "error"}
     assert records == sorted(records, key=_at)
@@ -253,8 +264,33 @@ def test_each_stall_is_named_idle_within_15_minutes(stall: str, tmp_path: Path) 
     [idle] = replay.within_limit("flow.idle")
     waiting = idle["waiting"]
     assert isinstance(waiting, list)
-    assert waiting
-    assert set(waiting) <= set(replay.board.issues)
+    assert set(waiting) >= STALLS[stall].held
+
+
+@pytest.mark.parametrize("stall", ["3534", "3541"])
+def test_a_lifted_stall_is_noticed_and_every_held_issue_freed(stall: str, tmp_path: Path) -> None:
+    """Acceptance 2: within the limit the idle spell is recorded and the reliefs free all it held."""
+    replay = Replay(stall, tmp_path / "trace.jsonl").run()
+    assert len(replay.within_limit("flow.idle")) == 1
+    freed: set[str] = set()
+    for relief in replay.within_limit("flow.relieved"):
+        frees = relief["frees"]
+        assert isinstance(frees, list)
+        freed.update(frees)
+    assert freed == STALLS[stall].held
+
+
+def test_every_wait_of_the_unlifted_stall_ends_at_its_one_blocker() -> None:
+    """Acceptance 3: following the recorded waits, as issue #4587 asks, always reaches issue #3325."""
+    stall = STALLS["3606"]
+    issues = Board(stall, _records("3606")).issues
+    roots: set[str] = set()
+    for key in stall.held:
+        root = key
+        for _ in issues:
+            root = next(iter(issues[root].dependencies), root)
+        roots.add(root)
+    assert roots == stall.blockers
 
 
 @pytest.mark.parametrize(
