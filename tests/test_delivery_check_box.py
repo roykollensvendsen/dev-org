@@ -17,7 +17,7 @@ import pytest
 from tests.podman_needed import CONTAINER_MARK, needs_podman, podman_missing
 from tests.test_delivery import _make_runner
 
-from dev_org import delivery_wiring, service
+from dev_org import delivery_wiring
 from dev_org.attempts import run as attempt_run
 from dev_org.commands import check
 from dev_org.core import processes
@@ -73,7 +73,7 @@ def _real_flow_runner(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -
     """The runner exactly as ``dev-org deliver`` builds it."""
     monkeypatch.setattr(delivery_wiring, "DELIVERY_VERIFY_COMMAND", "true")
     run = attempt_run._Run(  # noqa: SLF001 - the seam under test
-        seams=service,
+        seams=delivery_wiring,
         args=argparse.Namespace(repo="owner/repo"),
         external_id="GH-77",
         delivered=None,

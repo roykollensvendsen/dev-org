@@ -18,6 +18,7 @@ import pytest
 
 from dev_org import (
     board_wiring,
+    delivery_wiring,
     delivery_work_wiring,
     loop_events,
     service,
@@ -65,8 +66,8 @@ def test_the_loop_wiring_uses_the_moved_functions() -> None:
     assert vars(merge_pass)["loop_events"] is loop_events
     assert not hasattr(loop_tmux, "apply_tmux_view")
     assert not hasattr(merge_pass, "loop_event_sink")
-    assert vars(service)["apply_tmux_view"] is tmux_view.apply_tmux_view
-    assert vars(service)["record_session_start"] is tmux_view.record_session_start
+    assert vars(delivery_wiring)["apply_tmux_view"] is tmux_view.apply_tmux_view
+    assert vars(delivery_wiring)["record_session_start"] is tmux_view.record_session_start
 
 
 def test_the_service_loads_no_loop_wiring() -> None:
@@ -101,7 +102,7 @@ def test_one_look_journals_without_the_services_merge_pass(
     )
     look = vars(start)["_start_once_default"]
 
-    assert look(argparse.Namespace(repo="owner/repo"), seams, lambda: None) == 0
+    assert look(argparse.Namespace(repo="owner/repo"), seams, lambda: None, delivery_wiring.deliver_issue) == 0
 
     lines = (tmp_path / "follow.jsonl").read_text(encoding="utf-8").splitlines()
     assert [json.loads(line)["event_type"] for line in lines] == ["loop.no_eligible"]

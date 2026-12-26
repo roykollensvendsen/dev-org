@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 from tests.test_architecture_service_adapters import SRC, adapter_imports
 from tests.test_seams import cet, issue_records, seam
 
-from dev_org import look_wiring, service
+from dev_org import delivery_wiring, look_wiring, service
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.delivery_identity import delivery_identity
 from dev_org.core.quality import measure as quality_measure
@@ -103,7 +103,8 @@ def test_a_seamed_look_runs_through_the_wiring(
     assert service.ATTEMPT_PARTS.look is look_wiring.seamed_look
     monkeypatch.setenv(CLOCK_ENV, cet(9, 0, 5))
     args = argparse.Namespace(once=True, dry_run=False, workspace=str(seam.repo))
-    assert loop_start.start_once(args, service, service.ATTEMPT_PARTS, lambda: None) == 0
+    run = delivery_wiring.deliver_issue
+    assert loop_start.start_once(args, service, service.ATTEMPT_PARTS, lambda: None, run) == 0
     assert [r["event_type"] for r in issue_records(seam)] == ["delivery.picked", "delivery.started"]
     attempts = json.loads((seam.state / "dev-org" / "attempts.json").read_text(encoding="utf-8"))
     assert attempts["11"]["phase"] == "engine"

@@ -61,7 +61,8 @@ def test_the_attempt_parts_live_in_the_look_wiring() -> None:
     """AC1: the look wiring builds the attempt parts; the service only re-exports them."""
     assert look_wiring.ATTEMPT_PARTS.look is look_wiring.seamed_look
     assert service.ATTEMPT_PARTS is look_wiring.ATTEMPT_PARTS
-    assert loop_once.once_seams() == (service, look_wiring.ATTEMPT_PARTS, delivery_wiring.loop_start_pause)
+    pause, run = delivery_wiring.loop_start_pause, delivery_wiring.deliver_issue
+    assert loop_once.once_seams() == (service, look_wiring.ATTEMPT_PARTS, pause, run)
 
 
 def test_start_once_through_the_command_still_looks(

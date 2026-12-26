@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from tests.test_limits import _attempt_events
 from tests.test_limits_lesson_3426 import _write, budgets
 
-from dev_org import service
+from dev_org import delivery_wiring
 from dev_org.attempts import run
 from dev_org.commands import evidence_split
 from dev_org.commands.diagnose import read_trace
@@ -45,8 +45,8 @@ def test_the_delivery_entry_gives_issue_3550_twice_the_time(
     """The attempt after the late one starts with an hour; an issue with no late attempt keeps 30 minutes."""
     _write(tmp_path, _attempt_events(3550, *_LATE, pr=False))
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
-    assert run.run_delivery(service, args, external_id="GH-77") == 0
-    assert run.run_delivery(service, args, external_id="GH-3550") == 0
+    assert run.run_delivery(delivery_wiring, args, external_id="GH-77") == 0
+    assert run.run_delivery(delivery_wiring, args, external_id="GH-3550") == 0
     assert budgets == [1800, 3600]
 
 
