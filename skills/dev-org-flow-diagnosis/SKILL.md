@@ -40,7 +40,9 @@ Pick a window, usually the last two hours against the last 24 as baseline.
    provider's words. An error that opens with "refused:" or "engine made no
    change" is dev-org's own end, so it stays with steps 4 and 6.
 2. **Compare draft durations with the engine's time.** Out of time means the
-   drafts ran close to the budget. Most drafts far under it means the engine
+   engine itself worked close to its budget. An attempt's whole length also
+   holds dev-org's checks and reviews, so a long attempt whose engine finished
+   in time is judged by its verdict instead (issue #4642). Most drafts far under it means the engine
    stopped early (step 4), whatever the end message says.
 3. **Look for the same failing test across several issues.** When unrelated
    issues fail on one test, run that test on main. A failure there is a fault
