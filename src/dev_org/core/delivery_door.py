@@ -8,13 +8,15 @@ the scratch warning the doctor shows. It adds no behaviour of its own.
 
 The work command runs the delivery loop, so it also takes the loop's own
 parts here (issue #3939): the issue pick, the board graph keeper, the lane
-limits and their line, the open pull request limit, the main watch step, the merge timer, and the
-handover, restart and CI-round rules.
+limits and their line, the main watch step, the merge timer, and the
+handover, restart and CI-round rules. Each look also compares the stored
+tasks with the board after the keeper saves them (issue #4287).
 """
 
 from __future__ import annotations
 
 from dev_org.core import loop_handover, ready_on_ci_round, restart_handoff
+from dev_org.core.backlog_copy import CopyRecorder, comparing
 from dev_org.core.board import pick
 from dev_org.core.delivery import DeliveryError, default_workspace
 from dev_org.core.delivery.generators import GENERATORS
@@ -38,6 +40,7 @@ __all__ = [
     "DEFAULT_OPEN_PR_LIMIT",
     "GENERATORS",
     "TMP_SWEPT_EVENT",
+    "CopyRecorder",
     "DeliveryError",
     "GraphKeeper",
     "LaneRoom",
@@ -49,6 +52,7 @@ __all__ = [
     "Places",
     "SweepPorts",
     "WorkspaceSweep",
+    "comparing",
     "default_workspace",
     "issue_of",
     "lanes_line",
