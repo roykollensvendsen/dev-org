@@ -191,6 +191,7 @@ def _depends(lines: list[str]) -> tuple[int, ...]:
 SECTION_NAMES = (
     "## Why",
     "## Source",
+    "## Requirement",
     "## Acceptance criteria",
     TRY_HEADING,
     "## Out of scope",
