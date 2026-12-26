@@ -147,7 +147,7 @@ def test_at_most_two_drafts_a_day() -> None:
     assert [number for number, _edge in days.kept["2026-12-25"]] == ["501", "502"]
 
 
-def test_an_import_under_a_fifth_of_a_point_is_never_drafted() -> None:
+def test_an_import_worth_less_than_a_fifth_of_a_point_is_never_drafted() -> None:
     board, events = Board(), []
     draft_coupling_issue([], drafter(board, [SMALL_EDGE]), lambda k, p: events.append((k, p)))
     assert board.filed == []
@@ -207,7 +207,7 @@ def test_the_day_file_counts_only_today(tmp_path: Path) -> None:
     assert days.drafted("2026-12-25") == ["a -> b", "c -> d"]
 
 
-def test_the_loop_drafts_two_a_day_and_never_under_a_fifth_of_a_point(
+def test_the_loop_drafts_two_a_day_and_never_one_worth_less_than_a_fifth_of_a_point(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Criterion 3 of issue #4205, on the loop's own wiring and day file."""
