@@ -1,0 +1,38 @@
+"""The ssh lanes and nodes live in one folder of the agents, under no old address (issue #4422)."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+from dev_org import machines_choice
+from dev_org.agents import ssh
+from dev_org.agents.ssh import node
+
+ROOT = Path(__file__).resolve().parents[1]
+AGENTS = ROOT / "src" / "dev_org" / "agents"
+OLD_NAMES = ("ssh_lanes", "ssh_node")
+OLD_ADDRESSES = {f"dev_org.agents.{name}" for name in OLD_NAMES}
+
+
+def _imported(path: Path) -> set[str]:
+    """Every module a file imports, with ``from a import b`` read as both ``a`` and ``a.b``."""
+    names: set[str] = set()
+    for item in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(item, ast.Import):
+            names.update(alias.name for alias in item.names)
+        elif isinstance(item, ast.ImportFrom):
+            names.add(str(item.module))
+            names.update(f"{item.module}.{alias.name}" for alias in item.names)
+    return names
+
+
+def test_the_ssh_code_is_one_folder_and_no_file_imports_an_old_address() -> None:
+    """AC1: the folder defines the lanes and nodes, the wiring uses them, and the old files are gone."""
+    assert [name for name in OLD_NAMES if (AGENTS / f"{name}.py").exists()] == []
+    assert ssh.NodeLanes.__module__ == "dev_org.agents.ssh"
+    assert node.SshNode.__module__ == "dev_org.agents.ssh.node"
+    wiring = _imported(Path(machines_choice.__file__))
+    assert {"dev_org.agents.ssh.NodeLanes", "dev_org.agents.ssh.node.ssh_nodes"} <= wiring
+    files = [path for top in ("src", "tests") for path in (ROOT / top).rglob("*.py")]
+    assert [str(path) for path in files if _imported(path) & OLD_ADDRESSES] == []
