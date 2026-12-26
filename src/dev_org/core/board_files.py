@@ -3,8 +3,9 @@
 An issue names the files its delivery may touch under ``## Expected files``;
 two open deliveries must not touch the same file at once (issue #335). This
 module holds those rules in one place, apart from the board's selection
-(issue #2143). ``dev_org.core.board`` re-exports every name, so its callers
-do not change.
+(issue #2143); callers import the rules from here, not through the board
+(issue #4863). The ``## Actual files`` reader it leans on lives in
+``dev_org.core.actual_files``, which imports nothing (issue #4890).
 
 The rules read an issue through ``FileHolder``, the four fields they need,
 so this module does not import the board's issue type and the two modules
