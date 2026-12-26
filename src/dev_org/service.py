@@ -23,8 +23,8 @@ from typing import TYPE_CHECKING, Any, NoReturn, Protocol
 import psycopg
 
 from dev_org import board_wiring as _board_wiring
+from dev_org import cli_errors, settings
 from dev_org import look_wiring as _look_wiring
-from dev_org import settings
 from dev_org.attempts import run as _run
 from dev_org.attempts.records import issue_records
 from dev_org.core import attempt_claim
@@ -70,6 +70,7 @@ from dev_org.loop_wiring.tmux import apply_tmux_view, record_session_start
 from dev_org.profile import (
     ProfileError,
     hub_credentialed,
+    mandate_refusal,
     resolve_profile,
 )
 from dev_org.settings import load_limits as _load_limits
@@ -522,8 +523,25 @@ def _refused_exit(refusal: DeliveryRefusedError) -> int:
 
 # The engine run of a delivery is defined in the attempts module (issue #2209);
 # the service hands itself in as the seams that run reads at call time, and
-# the run keeps its attempt's own temporary folder.
-_run_delivery = with_attempt_tmp(functools.partial(_run.run_delivery, sys.modules[__name__]))
+# the run keeps its attempt's own temporary folder. A delivery outside the
+# operator's hub mandate is refused before any of that (issue #211).
+def _within_deliver_mandate[**P](run: Callable[P, int]) -> Callable[P, int]:
+    """Refuse ``deliver`` outside the hub mandate, before the run writes anything (issue #211)."""
+
+    @functools.wraps(run)
+    def gated(*args: P.args, **kwargs: P.kwargs) -> int:
+        refusal = mandate_refusal("deliver")
+        if refusal is not None:
+            raise cli_errors.not_allowed(refusal, next_step="dev-org --help")
+        return run(*args, **kwargs)
+
+    return gated
+
+
+_run_delivery = _within_deliver_mandate(
+    with_attempt_tmp(functools.partial(_run.run_delivery, sys.modules[__name__]))
+)
+
 _run_delivery_followed = functools.partial(_run.run_delivery_followed, sys.modules[__name__])
 
 

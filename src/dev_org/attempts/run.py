@@ -4,7 +4,7 @@
 ``run_delivery`` is the shared delivery setup and run that ``dev-org deliver``
 and the board loop start for every attempt; ``run_delivery_followed`` runs it
 while printing the issue's events. The service hands itself in as ``seams``:
-the service-owned helpers (the privilege gate, the journal lines, the durable
+the service-owned helpers (the journal lines, the durable
 lease, the adapters a test replaces) are read through it at call time, so
 this module never imports the service and a test that replaces one of them on
 the service still replaces it here. Each step below either hands its result
@@ -20,13 +20,12 @@ import time
 import uuid
 from typing import TYPE_CHECKING, Any
 
-from dev_org import attempt_time, cli_errors, engine_facts, gh_auth, hub_facts, settings
+from dev_org import attempt_time, engine_facts, gh_auth, hub_facts, settings
 from dev_org.attempts import dispatch, lease_takeover, trajrl_checks, trajrl_place
 from dev_org.attempts.records import issue_records
 from dev_org.core import delivery_hooks, tmux_ending
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.limits import LimitsError
-from dev_org.profile import mandate_refusal
 from dev_org.runtime.check_box import CheckBox
 from dev_org.settings import claude_code_budget as _claude_code_budget
 from dev_org.settings import claude_spend_ledger as _claude_spend_ledger
@@ -469,11 +468,11 @@ def run_delivery(
     external_id: str,
     _delivered: Callable[[dict[str, object]], None] | None = None,
 ) -> int:
-    """Shared delivery setup and run; the exit code."""
-    # The delivery surface is the operator's hub mandate (issue #211): refused before any writing.
-    refusal = mandate_refusal("deliver")
-    if refusal is not None:
-        raise cli_errors.not_allowed(refusal, next_step="dev-org --help")
+    """Shared delivery setup and run; the exit code.
+
+    The service's ``_run_delivery`` refuses a delivery outside the hub mandate
+    before it calls this (issue #211), so the run itself holds no gate.
+    """
     try:
         run = _Run(seams, args, external_id, _delivered, _checkout(seams, args, external_id))
         _choose_engine(run)

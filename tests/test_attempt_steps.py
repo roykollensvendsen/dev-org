@@ -8,6 +8,7 @@ service, and that no test patches them on the service any more.
 from __future__ import annotations
 
 import argparse
+import inspect
 import pathlib
 import re
 from typing import TYPE_CHECKING
@@ -54,7 +55,7 @@ def test_the_engine_run_of_a_delivery_lives_in_the_attempts_module() -> None:
     entries = (("_run_delivery", run.run_delivery), ("_run_delivery_followed", run.run_delivery_followed))
     for name, moved in entries:
         bound = getattr(service, name)
-        bound = getattr(bound, "__wrapped__", bound)  # the run's own temporary folder wraps it
+        bound = inspect.unwrap(bound)  # the mandate gate and the run's own temporary folder wrap it
         assert bound.func is moved
         assert bound.args == (service,)
         assert moved.__module__ == "dev_org.attempts.run"

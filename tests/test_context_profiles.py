@@ -23,15 +23,17 @@ primitives, matching the issue's acceptance criteria:
 
 from __future__ import annotations
 
+import argparse
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, issued_tokens
+from dev_org import cli, issued_tokens, service
 from dev_org import profile as pf
 from dev_org.cli_shell import CliError, Exit
 from dev_org.commands import privilege
+from dev_org.core.delivery import workspace as delivery_workspace
 from dev_org.core.message_channel import MessageChannel
 from dev_org.follow import watch as follow_watch
 from dev_org.sinks import records as sinks_records
@@ -261,6 +263,22 @@ def test_cli_refuses_privileged_command_under_session(monkeypatch: pytest.Monkey
     assert refusal.value.exit == Exit.NOT_ALLOWED
     assert "outside the session context mandate" in refusal.value.message
     assert "deliver" in refusal.value.message
+
+
+def test_a_delivery_from_a_session_is_refused_before_its_run_starts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The service refuses ``deliver`` outside the mandate; the attempt's run never starts (issue #4489)."""
+    _clear(monkeypatch)
+    monkeypatch.setenv("DEVORG_SESSION_TOKEN", _SESSION["DEVORG_SESSION_TOKEN"])
+    folders: list[str] = []
+    monkeypatch.setattr(delivery_workspace, "attempt_tmp", folders.append)
+    # The entry every delivery passes: ``dev-org deliver``, the work lanes and the loop's start.
+    run_delivery = vars(service)["_run_delivery"]
+    with pytest.raises(CliError) as refusal:
+        run_delivery(argparse.Namespace(), external_id="GH-17")
+    assert refusal.value.exit == Exit.NOT_ALLOWED
+    assert "deliver" in refusal.value.message
+    # Refused before the attempt's own temporary folder is made, so nothing was written.
+    assert folders == []
 
 
 def test_hub_profile_is_not_refused_for_a_privileged_command(monkeypatch: pytest.MonkeyPatch) -> None:
