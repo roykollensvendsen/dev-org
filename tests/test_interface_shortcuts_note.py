@@ -1,0 +1,171 @@
+"""The note on each interface shortcut agrees with the measure (issue #4258).
+
+``docs/design/interface-shortcuts.md`` states how many shortcuts the checkout
+holds, lists them, and sorts the 61 of 23 December by area with a fan-out
+verdict per area. These tests measure the source the way ``dev-org quality
+--json`` does and fail when the note's total or its rows differ, so the note
+cannot go stale silently.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.quality import measure as quality
+from dev_org.core.quality import profile as quality_profile
+
+ROOT = Path(__file__).resolve().parent.parent
+NOTE = ROOT / "docs" / "design" / "interface-shortcuts.md"
+
+
+def _text() -> str:
+    return NOTE.read_text(encoding="utf-8")
+
+
+def _rows(heading: str) -> list[list[str]]:
+    """The body rows of the table under the level-two ``heading``."""
+    lines = _text().splitlines()
+    start = lines.index(f"## {heading}")
+    rows: list[list[str]] = []
+    for line in lines[start + 1 :]:
+        if line.startswith("## "):
+            break
+        if line.startswith("|"):
+            rows.append([cell.strip() for cell in line.strip("|").split("|")])
+    return rows[2:]
+
+
+def _file(path: object) -> str:
+    tail = Path(str(path)).as_posix().split("src/dev_org/")[-1]
+    return f"src/dev_org/{tail}"
+
+
+@cache
+def _document() -> dict[str, Any]:
+    """The measure of the checkout, read once for every test in this file."""
+    return quality.measure(
+        ROOT / "src" / "dev_org", adapter=PythonAdapter(), profile=quality_profile.load(ROOT)
+    )
+
+
+def _measured() -> tuple[int, list[tuple[str, str, str]]]:
+    doc = _document()
+    lines = [line for module in doc["modules"] for line in module.get("shortcut_lines") or []]
+    found = sorted((_file(line["file"]), str(line["line"]), str(line["name"])) for line in lines)
+    return doc["system"]["shortcuts"], found
+
+
+def _fan_out() -> dict[str, int]:
+    doc = _document()
+    return {module["module"]: module["fan_out"] for module in doc["modules"]}
+
+
+def test_the_notes_total_is_what_the_measure_finds_on_the_checkout() -> None:
+    total, found = _measured()
+    noted = re.search(r"Total on this checkout: (\d+) shortcuts", _text())
+    assert noted is not None, "the note does not state the checkout's total"
+    assert int(noted.group(1)) == total, "the note's total differs from the measure"
+    rows = sorted(
+        (row[2].strip("`"), row[3], row[4].strip("`")) for row in _rows("Shortcuts on this checkout")
+    )
+    assert rows == found, "the note's current shortcuts differ from the measure"
+
+
+def test_the_area_table_counts_every_listed_shortcut_of_23_december() -> None:
+    listed = Counter(row[0] for row in _rows("The 61 shortcuts of 23 December, by area"))
+    areas = {row[0]: int(row[1]) for row in _rows("Fan-out before and after, by area")}
+    assert dict(listed) == areas
+    assert sum(areas.values()) == 61
+
+
+def test_every_listed_shortcut_names_its_owner_or_why_it_stays() -> None:
+    rows = _rows("The 61 shortcuts of 23 December, by area")
+    unowned = [row for row in rows if not row[5].startswith(("`", "stays"))]
+    assert not unowned, unowned
+
+
+def _is_module(dotted: str) -> bool:
+    base = ROOT / "src" / "dev_org" / Path(*dotted.split("."))
+    return base.with_suffix(".py").is_file() or (base / "__init__.py").is_file()
+
+
+def test_every_named_owner_is_a_module_on_the_checkout() -> None:
+    rows = _rows("The 61 shortcuts of 23 December, by area")
+    owners = {row[5].strip("`") for row in rows if row[5].startswith("`")}
+    missing = sorted(owner for owner in owners if not _is_module(owner))
+    assert not missing, missing
+
+
+def test_every_area_gives_its_fan_out_before_after_and_now() -> None:
+    rows = _rows("Fan-out before and after, by area")
+    assert rows, "the note has no fan-out table"
+    for row in rows:
+        assert all(cell.isdigit() for cell in row[4:7]), row[0]
+
+
+def test_an_area_whose_owner_imports_the_adapter_is_marked_not_worth_doing() -> None:
+    for row in _rows("Fan-out before and after, by area"):
+        passes = row[7].startswith("yes")
+        assert row[8] == ("not worth doing" if passes else "worth doing"), row[0]
+
+
+def test_no_areas_move_lowers_fan_out_by_more_than_one() -> None:
+    """The note's finding: a door is one module for one module, so fan-out barely moves."""
+    for row in _rows("Fan-out before and after, by area"):
+        assert int(row[5]) >= int(row[4]) - 1, row[0]
+
+
+def test_only_areas_owned_by_the_cores_common_part_are_worth_doing() -> None:
+    rows = _rows("Fan-out before and after, by area")
+    worth = sorted(row[0] for row in rows if row[8] == "worth doing")
+    assert worth == ["Engine contract", "Idle refill"]
+    for row in rows:
+        if row[8] == "worth doing":
+            assert "core-common" in row[3], row[0]
+
+
+def test_each_areas_now_fan_out_is_the_sum_of_its_commands_on_the_checkout() -> None:
+    fan_out = _fan_out()
+    for row in _rows("Fan-out before and after, by area"):
+        commands = [c.strip().strip("`") for c in row[2].split(",") if c.strip()]
+        missing = [c for c in commands if c not in fan_out]
+        assert not missing, missing
+        assert sum(fan_out[c] for c in commands) == int(row[6]), row[0]
+
+
+def test_each_acceptance_criterion_is_pinned_on_this_checkout() -> None:
+    """All three issue #4258 criteria hold on this checkout at once."""
+    _pin_criterion_one()
+    _pin_criterion_two()
+    _pin_criterion_three()
+
+
+def _pin_criterion_one() -> None:
+    """Each listed shortcut names the module that owns it, or why it stays."""
+    owned = _rows("The 61 shortcuts of 23 December, by area")
+    assert all(
+        row[5].startswith(("`", "stays")) and (row[5].startswith("stays") or _is_module(row[5].strip("`")))
+        for row in owned
+    ), "every listed shortcut lacks a real owner"
+
+
+def _pin_criterion_two() -> None:
+    """Every area gives a fan-out before and after and a worth-doing verdict."""
+    rows = _rows("Fan-out before and after, by area")
+    assert rows
+    for row in rows:
+        assert all(cell.isdigit() for cell in row[4:7]), row[0]
+    assert sum(1 for row in rows if row[8] == "worth doing") >= 1
+
+
+def _pin_criterion_three() -> None:
+    """The note's total is what the measure finds on the checkout."""
+    shortcuts, _found = _measured()
+    total = re.search(r"Total on this checkout: (\d+) shortcuts", _text())
+    assert total is not None, "the note does not state the checkout's total"
+    assert int(total.group(1)) == shortcuts
