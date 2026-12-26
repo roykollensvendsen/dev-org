@@ -15,6 +15,7 @@ from dev_org.core.groom_door import (
     KEPT_WHOLE_COMMENT,
     NEEDS_SPLIT_LABEL,
     READY_LABEL,
+    STOPPED_LABEL,
     LabelBoard,
     ReadyMarks,
     SplitBoard,
@@ -23,7 +24,6 @@ from dev_org.core.groom_door import (
     carry_out_split,
     groomed_issue,
 )
-from dev_org.core.labels import STOPPED_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
