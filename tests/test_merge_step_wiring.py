@@ -11,7 +11,7 @@ import pytest
 
 from dev_org import loop_control, quality_refresh
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import merge_step_wiring, workspace_round
+from dev_org.commands import file_slots, merge_step_wiring, workspace_round
 from dev_org.core import hub_checks, merge_pass_clock, ready_on_ci_round, stranded_drafts, waiting_conflicts
 from dev_org.core.board import BoardIssue
 from dev_org.core.merge_timer import MergeTimer
@@ -72,6 +72,11 @@ def _board(_repo: str) -> GitHubAdapter:
     return cast("GitHubAdapter", object())
 
 
+def _without_slots(events: list[tuple[str, dict[str, object]]]) -> list[tuple[str, dict[str, object]]]:
+    """The records left once each round's reading of /tmp's file slots (issue #4644) is set aside."""
+    return [event for event in events if event[0] != file_slots.TMP_SLOTS_EVENT]
+
+
 def _build(
     *, loop: bool, events: list[tuple[str, dict[str, object]]]
 ) -> tuple[Callable[[], object] | None, MergeTimer | None]:
@@ -97,6 +102,7 @@ def test_the_parts_run_in_order_and_only_a_continuous_loop_gets_a_timer(ran: lis
     assert isinstance(timer, MergeTimer)
     assert timer.run_if_due()
     assert ran == _IN_ORDER
+    events = _without_slots(events)
     assert events[0] == ("loop.merge", {"pass": "merged #1"})
     kind, timed = events[1]
     assert kind == "merge.pass_timed"
@@ -182,6 +188,7 @@ def test_the_loops_step_hands_a_conflicting_draft_to_the_merge_pass_conflict_ste
     )()
     assert "look at drafts waiting on CI" not in ran
     assert [number for number, _ in github.written] == ["2905", "GH-2897"]
+    events = _without_slots(events)
     assert [kind for kind, _ in events] == ["merge.conflict_returned", waiting_conflicts.CONFLICT_EVENT]
     assert events[-1][1] == {"pr": "2905", "head": "abc", "step": "its engine"}
 
