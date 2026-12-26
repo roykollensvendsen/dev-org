@@ -445,9 +445,10 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
             "action",
             {
                 "nargs": "?",
-                "choices": ("show",),
+                "choices": ("show", "diff"),
                 "default": "show",
-                "help": "show: print one entry from the newest backlog backup",
+                "help": "show: print one entry from the newest backlog backup; "
+                "diff: name each open issue whose stored task differs",
             },
         ),
         ("number", {"nargs": "?", "help": "the number of the issue or pull request to show"}),
