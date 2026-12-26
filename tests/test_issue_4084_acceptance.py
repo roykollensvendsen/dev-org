@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 from dev_org import settings
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import flow as flow_command
+from dev_org.commands import flow_pace
 from dev_org.commands.status import gather as status_gather
 from dev_org.core.quality import measure as quality
 
@@ -78,6 +79,22 @@ def test_criterion_2_the_status_view_reads_the_settings_trace(
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     trace = vars(status_gather)["_trace"]
     assert trace() == tmp_path / "follow.jsonl"
+
+
+def test_criterion_2_the_pace_view_reads_the_settings_trace(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`dev-org flow --pace` reads the trace in the folder settings names when it runs."""
+    monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
+    read: list[pathlib.Path] = []
+
+    def remember(path: pathlib.Path, _events: object) -> list[object]:
+        read.append(path)
+        return []
+
+    monkeypatch.setattr(flow_pace.flow_rate, "read_flow_records", remember)
+    assert flow_pace.show(argparse.Namespace(json=True, since="3h")) == 0
+    assert read == [tmp_path / "follow.jsonl"]
 
 
 def test_criterion_3_the_service_has_fewer_modules_leaning_on_it() -> None:
