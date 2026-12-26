@@ -153,11 +153,16 @@ class BodyBoard(Protocol):
 def _body_note(
     issues: Callable[[], Sequence[BoardIssue]], board: Callable[[], BodyBoard]
 ) -> Callable[[str, str], None]:
-    """Write a hold's failure section into the issue body, in place of an earlier one."""
+    """Write a hold's failure section into the issue body, in place of an earlier one.
+
+    An issue the board read does not show is left alone, so its body is never replaced.
+    """
 
     def note(external_id: str, section: str) -> None:
         found = (i.body for i in issues() if i.external_id.removeprefix("GH-") == external_id)
-        board().update_issue(external_id, {"body": with_failure(next(found, ""), section)})
+        body = next(found, None)
+        if body is not None:
+            board().update_issue(external_id, {"body": with_failure(body, section)})
 
     return note
 
