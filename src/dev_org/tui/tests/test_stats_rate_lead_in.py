@@ -6,7 +6,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import settings
 from dev_org.commands import stats as stats_cmd
 from dev_org.tui import stats as stats_tab
 
@@ -29,7 +29,7 @@ def _steady_trace(tmp_path: Path) -> None:
 
 def _read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
     _steady_trace(tmp_path)
-    monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(stats_cmd, "read_github", lambda _since, _now: ([], []))
     return stats_cmd.read_stats_document("24h", now=NOW)
 
