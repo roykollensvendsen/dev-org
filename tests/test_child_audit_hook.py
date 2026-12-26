@@ -6,8 +6,10 @@ import subprocess
 import sys
 import uuid
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import pytest
+if TYPE_CHECKING:
+    import pytest
 
 
 def test_a_child_write_to_the_real_config_folder_is_refused(request: pytest.FixtureRequest) -> None:
