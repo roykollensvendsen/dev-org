@@ -21,9 +21,9 @@ from dev_org.mcp.registry import Tool, ToolGroup, ToolRegistry, role_access_leve
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from dev_org.entry_service import EntryRecords
     from dev_org.identity import PrincipalContext
     from dev_org.policy.engine import PolicyEngine
-    from dev_org.service import EntryRecords
 
 
 class McpService:
