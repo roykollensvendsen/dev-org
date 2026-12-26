@@ -107,6 +107,14 @@ def test_the_suite_inside_the_live_state_folder_watches_nothing(tmp_path: Path) 
     assert guard.watched(folders, str(tmp_path / "elsewhere")) == folders
 
 
+def test_the_checks_own_sandbox_inside_the_working_copy_is_not_watched(tmp_path: Path) -> None:
+    """``dev-org check`` names a state folder in the copy's sandbox; its tests may write there."""
+    copy = tmp_path / "check-copy"
+    sandbox = str(copy / ".devorg-sandbox" / "state")
+    real = str(tmp_path / "home" / ".config" / "dev-org")
+    assert guard.watched((real, sandbox), str(copy)) == (real,)
+
+
 def test_a_leaking_test_in_a_parallel_worker_fails_by_name_and_path(tmp_path: Path) -> None:
     home = tmp_path / "home"
     (home / ".config" / "dev-org").mkdir(parents=True)
