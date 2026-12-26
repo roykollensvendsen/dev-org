@@ -19,3 +19,15 @@ error: 1 requirement(s) belong to no epic
 
 When every requirement is named by an epic, it prints
 `every requirement belongs to an epic` and exits 0.
+
+`dev-org coverage` is the fuller look-up: it lists each requirement with the
+epics that name it, and places the ones no epic names last with their count
+(issue #4773). It reads the given files alone, so it runs on any project:
+
+```console
+$ dev-org coverage --spec docs/examples/project-requirements/spec.md --epic docs/examples/project-requirements/board/1.json
+ABC-R1: docs/examples/project-requirements/board/1.json
+ABC-R3: docs/examples/project-requirements/board/1.json
+ABC-R2: no epic names it
+1 of 3 requirements belong to no epic
+```
