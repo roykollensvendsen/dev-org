@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 UTCNOW = lambda: datetime.now(UTC)  # noqa: E731 - a callable default
 
@@ -27,6 +27,19 @@ class DomainModel(BaseModel):
     id: str = Field(min_length=1, description="stable internal ID, never reused")
 
 
+#: The tracker an old task's single ``external_id`` belongs to.
+GITHUB_TRACKER = "github"
+
+
+class TrackerRef(BaseModel):
+    """One tracker's own number for a task, and the link to it there."""
+
+    model_config = ConfigDict(frozen=True)
+
+    number: str = Field(min_length=1)
+    url: str | None = None
+
+
 class Task(DomainModel):
     """A piece of work, tied to external board IDs."""
 
@@ -34,6 +47,10 @@ class Task(DomainModel):
     project_id: str
     external_id: str | None = None  # the board's own ID, when there is one
     title: str
+    #: The task's full text, so it reads without the tracker (ADR-DEV-046).
+    body: str = ""
+    #: Each tracker's own number and link, by tracker name (issue #4557).
+    trackers: dict[str, TrackerRef] = Field(default_factory=dict)
     priority: Literal["P0", "P1", "P2"] = "P2"
     status: str = "Ready"
     #: Which queue the task belongs to: ordinary client work, or a
@@ -44,6 +61,13 @@ class Task(DomainModel):
     dependencies: list[str] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=UTCNOW)
     updated_at: datetime = Field(default_factory=UTCNOW)
+
+    @model_validator(mode="after")
+    def _old_id_is_the_github_number(self) -> Task:
+        """A task stored with only ``external_id`` reads it back as its GitHub number."""
+        if self.external_id and GITHUB_TRACKER not in self.trackers:
+            self.trackers[GITHUB_TRACKER] = TrackerRef(number=self.external_id)
+        return self
 
 
 class Attempt(DomainModel):
