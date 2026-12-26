@@ -20,14 +20,14 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, TypedDict, cast
+
+from dev_org.backlog import export as backlog_export
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from dev_org.core.adapter_contracts.board import BoardAdapter
-    from dev_org.state.models import BacklogTask
     from dev_org.state.store import BacklogStore
 
 
@@ -36,8 +36,9 @@ WORK_V1 = "dev-org.work.v1"
 
 #: The versioned export format for dev-org's own backlog (docs/design/own-backlog.md).
 #: It adds to ``dev-org.work.v1`` what that lacks: the task's own ID, its text,
-#: its dependencies, its author, and one number per tracker.
-WORK_V2 = "dev-org.work.v2"
+#: its dependencies, its author, and one number per tracker. The backlog module
+#: owns it and reads it back into an empty store (issue #4661).
+WORK_V2 = backlog_export.SCHEMA
 
 #: Source export fields that map onto a target board's owned fields, with the
 #: target-side name each one is written as. Source fields absent from this map
@@ -139,15 +140,11 @@ def export_work_v2(store: BacklogStore) -> WorkExportV2:
     exported, closed ones too. The export carries only what a task itself says:
     its own ID, title, text, priority, status, labels, dependencies, author and
     one number per tracker. It never reads the settings, so a key, token or
-    password cannot leak into the file. Writing the file is separate; a later
-    slice reads it back (issue in epic #4283).
+    password cannot leak into the file. The document is the backlog module's
+    own export, which :func:`dev_org.backlog.export.import_backlog` reads
+    back into an empty store (issue #4661).
     """
-    tasks = [_exported_task(task) for task in store.all_backlog_tasks()]
-    return {
-        "schema": WORK_V2,
-        "exported_at": datetime.now(UTC).isoformat(),
-        "tasks": tasks,
-    }
+    return cast("WorkExportV2", backlog_export.export(store))
 
 
 def write_work_v2(store: BacklogStore, path: Path) -> Path:
@@ -157,9 +154,7 @@ def write_work_v2(store: BacklogStore, path: Path) -> Path:
     JSON, so two exports of the same tasks differ only in their time.
     Returns the path written.
     """
-    text = json.dumps(export_work_v2(store), indent=2, sort_keys=True, ensure_ascii=True)
-    path.write_text(text + "\n", encoding="utf-8")
-    return path
+    return backlog_export.write_export(store, path)
 
 
 def read_work_v1(path: Path) -> WorkExport:
@@ -169,21 +164,6 @@ def read_work_v1(path: Path) -> WorkExport:
         msg = f"{path} is not a {WORK_V1} file"
         raise ValueError(msg)
     return cast("WorkExport", data)
-
-
-def _exported_task(task: BacklogTask) -> ExportedTask:
-    """One task as its v2 export row, from the stored model's fields."""
-    return {
-        "id": task.id,
-        "title": task.title,
-        "text": task.text,
-        "priority": task.priority,
-        "status": task.status,
-        "labels": list(task.labels),
-        "dependencies": list(task.dependencies),
-        "author": task.author,
-        "tracker_numbers": dict(task.tracker_numbers),
-    }
 
 
 class BoardMigration:
