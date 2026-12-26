@@ -15,6 +15,7 @@ from dev_org import cli_view
 from dev_org.attempts.settle import DIED_NO_ENDING
 from dev_org.commands.status import health_gather as _health
 from dev_org.commands.status.gather import AT_ONCE, ATTEMPT_BUDGET, MAX_SHOWN, Entry, Overview, _View
+from dev_org.core import backlog_agreement
 from dev_org.core import board as board_core
 
 if TYPE_CHECKING:
@@ -274,7 +275,7 @@ def overview_lines(overview: Overview) -> list[str]:
     lines.extend(_block("NEXT", f"{len(ready)} ready, {len(waiting)} waiting", blocks["next"], view))
     counts = f"{today_merged} merged, {today_failed} failed, {today_partial} partial"
     lines.extend(_block("TODAY", counts, blocks["today"], view))
-    lines.extend([*overview.flow_lines(), ""])
+    lines.extend([*overview.flow_lines(), backlog_agreement.agreement_line(overview.agreement()), ""])
     lines.extend(needs_you_lines(overview))
 
     # The most recent refused delivery, read from the same trace the health
@@ -354,6 +355,7 @@ def overview_document(overview: Overview) -> dict[str, object]:
         },
         "needs_you": needs_body(overview),
         "flow": overview.flow_document(),
+        "backlog_agreement": backlog_agreement.agreement_document(overview.agreement()),
     }
     return cli_view.view_document("status", read_at=overview.now, body=body)
 
