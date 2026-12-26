@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.core.board_states import BoardCard, BoardSnapshot, BoardUnreadableError, BoardWriteError
 from dev_org.gateway.github.already_on_main import GitHubAlreadyOnMainMixin
+from dev_org.gateway.github.backlog_copy import GitHubBacklogCopyMixin
 from dev_org.gateway.github.ci import GitHubCiMixin
 from dev_org.gateway.github.client import JSON, GitHubClient, rebase_taking_main
 from dev_org.gateway.github.conflicts import GitHubConflictsMixin
@@ -105,6 +106,7 @@ class GitHubAdapter(
     ConflictReturnMixin,
     GitHubConflictsMixin,
     GitHubAlreadyOnMainMixin,
+    GitHubBacklogCopyMixin,
     GitHubPullsMixin,
     GitHubReworkCommentsMixin,
     GitHubClient,
