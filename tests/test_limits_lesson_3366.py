@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_limits import _attempt_events, _wire_delivery_entry
 
-from dev_org import delivery_wiring, service, settings
+from dev_org import delivery_wiring, settings
 from dev_org.attempts import run
 from dev_org.commands import evidence_split
 from dev_org.commands.diagnose import read_trace
@@ -96,7 +96,7 @@ def budgets(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> list[obj
     settings_file = tmp_path / "config.toml"
     settings_file.write_text('[project]\nmodel = "engy/test-model"\n', encoding="utf-8")
     monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", settings_file)
-    monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(delivery_wiring, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(delivery_wiring, "DeliveryRunner", RecordingRunner)
     _wire_delivery_entry(monkeypatch, tmp_path)
     return given
@@ -109,8 +109,8 @@ def test_the_delivery_entry_gives_a_late_issue_twice_the_time(
     """The attempt after the late one starts with an hour; an issue with no late attempt keeps 30 minutes."""
     _write(tmp_path, _late_lines(issue))
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
-    assert run.run_delivery(service, args, external_id="GH-77") == 0
-    assert run.run_delivery(service, args, external_id=f"GH-{issue}") == 0
+    assert run.run_delivery(delivery_wiring, args, external_id="GH-77") == 0
+    assert run.run_delivery(delivery_wiring, args, external_id=f"GH-{issue}") == 0
     assert budgets == [1800, 3600]
 
 
