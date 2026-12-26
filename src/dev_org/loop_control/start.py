@@ -18,7 +18,14 @@ import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org import board_wiring, delivery_work_wiring, loop_events, settings, workspace_wiring
+from dev_org import (
+    board_wiring,
+    delivery_wiring,
+    delivery_work_wiring,
+    loop_events,
+    settings,
+    workspace_wiring,
+)
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core.limits import LimitsError
 from dev_org.core.live_sessions import live_engine_session_from_trace
@@ -157,8 +164,8 @@ def _start_once_default(args: argparse.Namespace, service: types.ModuleType) -> 
     # At start the loop removes scratch a dead attempt left, and pauses instead
     # of starting when the work folder's disk or /tmp is too full (t-GH-823
     # AC2/AC3), so a full mount never spends a delivery budget.
-    service._loop_startup_cleanup()  # noqa: SLF001 - the service's start-up seam
-    pause = service._loop_disk_pause_reason()  # noqa: SLF001 - the service's disk seam
+    delivery_wiring.loop_startup_cleanup()
+    pause = delivery_wiring.loop_disk_pause_reason()
     if pause is not None:
         print(f"dev-org start: {pause}")  # noqa: T201
         return 1

@@ -17,8 +17,7 @@ import tempfile
 
 import pytest  # noqa: TC002 - only the annotation uses pytest in this file
 
-from dev_org import service as service_module
-from dev_org import settings
+from dev_org import delivery_wiring, settings
 from dev_org.agents.acp import AcpAdapter, process
 from dev_org.core import delivery as delivery_module
 from dev_org.state import forms
@@ -195,10 +194,10 @@ def test_scratch_dir_defaults_under_the_state_when_not_named(monkeypatch: pytest
 def test_the_loop_pause_reason_uses_the_work_folder(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 ) -> None:
-    """The service's loop pause reason follows the disk gate on the work folder."""
-    monkeypatch.setattr(service_module, "_scratch_dir", lambda: tmp_path)
-    monkeypatch.setattr(service_module, "scratch_pause_reason", lambda root: f"blocked on {root}")
-    assert service_module._loop_disk_pause_reason() == f"blocked on {tmp_path}"  # noqa: SLF001
+    """The loop pause reason follows the disk gate on the work folder."""
+    monkeypatch.setattr(delivery_wiring, "_scratch_dir", lambda: tmp_path)
+    monkeypatch.setattr(delivery_wiring, "scratch_pause_reason", lambda root: f"blocked on {root}")
+    assert delivery_wiring.loop_disk_pause_reason() == f"blocked on {tmp_path}"
 
 
 def test_a_work_folder_not_made_yet_does_not_pause_the_loop(tmp_path: pathlib.Path) -> None:

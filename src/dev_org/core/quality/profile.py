@@ -97,6 +97,8 @@ _CLEAN_MEMBERS = {
     # Lets the work command's look pick from the stored tasks when GitHub is down (issue #4301).
     "stored_board_wiring": "service",
     "stuck_pr_wiring": "service",
+    # Starts and guards a delivery: loop start-up, disk pause, refusals (issue #4846).
+    "delivery_wiring": "service",
     # Builds the per-delivery work measure the board loop asks (issue #3884).
     "delivery_work_wiring": "service",
     # Builds the folder adapters and scripted engine of one seamed look (issue #3823).
