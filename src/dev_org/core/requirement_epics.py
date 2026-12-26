@@ -61,6 +61,16 @@ def epic_bodies(board: BoardAdapter) -> list[str]:
     return [str(issue.get("body") or "") for issue in issues if EPIC_LABEL in _labels(issue)]
 
 
+def named_epics(board: BoardAdapter) -> list[tuple[str, str]]:
+    """Each open epic on the board as a ``("#<number>", body)`` pair (issue #4851)."""
+    issues = (_with_labels(board, issue) for issue in board.fetch_changes())
+    return [
+        (f"#{issue.get('external_id')}", str(issue.get("body") or ""))
+        for issue in issues
+        if EPIC_LABEL in _labels(issue)
+    ]
+
+
 def uncovered_requirements(spec_text: str, board: BoardAdapter) -> list[str]:
     """The requirement ids of the specification that no open epic on the board names."""
     return uncovered(requirement_ids(spec_text), epic_bodies(board))
