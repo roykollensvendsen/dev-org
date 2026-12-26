@@ -2,8 +2,16 @@
 
 from __future__ import annotations
 
-from dev_org.core.failure_diagnosis import DIAGNOSED
-from dev_org.core.retry_gate import WAITS_FOR_DIAGNOSIS, RetryGate
+import json
+from typing import TYPE_CHECKING
+
+from dev_org.commands.retry_wiring import TraceGate
+from dev_org.core.board import BoardIssue
+from dev_org.core.failure_diagnosis import CAPPED, DIAGNOSED
+from dev_org.core.retry_gate import UNDIAGNOSED, WAITS_FOR_DIAGNOSIS, RetryGate
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _refused(reason: str) -> dict[str, object]:
@@ -76,3 +84,38 @@ def test_the_retry_brief_opens_with_the_cause_and_what_changed() -> None:
 
 def test_a_brief_without_a_diagnosis_is_the_failure_text() -> None:
     assert RetryGate().brief("issue:1550", "failed") == "failed"
+
+
+def _capped() -> dict[str, object]:
+    payload = {"step": "loop.refused", "subject": "issue:1550", "day": "2026-12-26"}
+    return {"event_type": CAPPED, "payload": payload}
+
+
+def test_a_capped_failure_no_longer_holds_the_retry() -> None:
+    gate = RetryGate([_refused("tests failed"), _capped()])
+    assert gate.waits("issue:1550", _never) is None
+    assert gate.waits("1550", _never) is None
+
+
+def test_a_capped_failure_briefs_the_attempt_to_find_the_cause_first() -> None:
+    gate = RetryGate([_refused("tests failed"), _capped()])
+    brief = gate.brief("1550", "## Why\n\nthe issue body")
+    assert brief.startswith(f"## {UNDIAGNOSED}")
+    assert brief.index("tests failed") < brief.index("## Why")
+
+
+def test_the_loop_picks_a_capped_issue_with_the_undiagnosed_brief(tmp_path: Path) -> None:
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text("".join(json.dumps(r) + "\n" for r in [_refused("tests failed"), _capped()]), "utf-8")
+    picked: list[BoardIssue] = []
+
+    def select(issues: list[BoardIssue], **_kwargs: object) -> BoardIssue | None:
+        picked.extend(issues)
+        return issues[0] if issues else None
+
+    gated = TraceGate(trace, _never).selecting(select)
+    chosen = gated([BoardIssue(external_id="GH-1550", title="t", body="## Why\n\nbody")])
+    assert chosen is not None
+    assert chosen.body.startswith(f"## {UNDIAGNOSED}")
+    assert "tests failed" in chosen.body
+    assert chosen.body.endswith("## Why\n\nbody")

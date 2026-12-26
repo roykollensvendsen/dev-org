@@ -16,6 +16,7 @@ caller chooses; a question that cannot be answered counts as not merged.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from typing import TYPE_CHECKING
 
@@ -88,6 +89,17 @@ class TraceGate:
         self._catch_up()
         return self._gate.waits(issue_number(issue), self._merged)
 
+    def briefed(self, issue: BoardIssue) -> BoardIssue:
+        """The issue with an undiagnosed failure's note at the head of its brief (issue #4828).
+
+        When the day's diagnoses ran out, the attempt is told to find the cause first,
+        with the failure's text; any other issue is handed on unchanged.
+        """
+        found = self._gate.last(issue_number(issue))
+        if found is None or not found.capped or found.diagnosed:
+            return issue
+        return dataclasses.replace(issue, body=self._gate.brief(issue_number(issue), issue.body))
+
     def selecting(self, select: Select) -> Select:
         """The loop's selection with every issue the gate holds left out and named."""
 
@@ -97,7 +109,7 @@ class TraceGate:
             for issue in issues:
                 reason = self.waits(issue)
                 if reason is None:
-                    kept.append(issue)
+                    kept.append(self.briefed(issue))
                 elif callable(on_skip):
                     on_skip(issue, reason)
             return select(kept, **kwargs)
