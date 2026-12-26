@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Protocol
 from dev_org.core.board import READY_LABEL
 from dev_org.core.branches import is_delivery_branch
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
-from dev_org.core.red_runs import RedRun, give_up_comment, partial_release_comment, red_run
+from dev_org.core.red_runs import RedRun, give_up_comment, partial_release_comment, red_run, relief_comment
 from dev_org.core.rework_comments import Comment, comments_brief
 
 if TYPE_CHECKING:
@@ -200,6 +200,36 @@ def still_red_drafted_on(gateway: Callable[[], CiReader]) -> Callable[[str], Non
             github.mark_pr_draft(pr)
 
     return draft
+
+
+class ReliefCloser(CiReader, Protocol):
+    """What closing a red pull request no rework came for needs on top of reading its CI (issue #3625)."""
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Change an issue's or pull request's fields, such as its state."""
+        ...
+
+
+def relieved_on(gateway: Callable[[], ReliefCloser]) -> Callable[[str, str, str, float], bool]:
+    """Close a pull request still red on the head it went back on, keeping its branch (issue #3625).
+
+    Given ``(issue, pr, head, waited_s)``, it answers whether the PR was closed.
+    A PR with a new head, or no longer red, is left open.
+    """
+
+    def relieve(issue: str, pr: str, head: str, waited_s: float) -> bool:
+        github = gateway()
+        live = [p for p in github.list_open_prs() if str(p.get("number") or "") == pr]
+        red = _red(github, live[0]) if live else None
+        if red is None or (head and red.head_sha != head):
+            return False
+        comment = relief_comment(red, waited_s)
+        github.add_issue_comment(pr, comment)
+        github.update_issue(pr, {"state": "closed"})
+        github.add_issue_comment(issue, comment)
+        return True
+
+    return relieve
 
 
 class PartialReleaser(CiReader, Protocol):

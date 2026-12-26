@@ -130,6 +130,23 @@ def give_up_comment(red: RedRun) -> str:
     )
 
 
+def relief_comment(red: RedRun, waited_s: float) -> str:
+    """The comment a red pull request and its issue get when no rework came after its hand-back (issue #3625).
+
+    It names each failing test with its message, as pytest's summary lines
+    give them, or the log's last lines when the log names no test.
+    """
+    lines = red.log.splitlines()
+    failed = [line.strip() for line in lines if line.lstrip().startswith(("FAILED ", "ERROR "))]
+    shown = "\n".join(failed or [line.rstrip() for line in lines[-10:]]) or "(no log)"
+    return (
+        f"PR #{red.pr} went back to its engine red on {red.head_sha[:12]} (`{red.check}`), "
+        f"and no new commit came in {int(waited_s // 60)} minutes. It is closed so its issue "
+        f"can be picked again; its branch is kept, so the pull request can be reopened.\n\n"
+        f"```\n{shown}\n```"
+    )
+
+
 def partial_release_comment(pr: str, checks: Iterable[str]) -> str:
     """The comment a red ``partial`` PR, and its issue, get when the PR is closed (issue #1504)."""
     named = ", ".join(f"`{check}`" for check in checks) or "a required check"
