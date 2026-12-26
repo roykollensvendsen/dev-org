@@ -669,7 +669,7 @@ def test_the_twentieth_streak_holds_the_issue_until_its_lesson_closes() -> None:
     watcher = IssueDiagnosis(read=lambda: records, board=board, emit=lambda _kind, _payload: None)
     result = watcher.after_delivery(2020)
     assert result is not None
-    assert list(result.filed) == ["step-fails"]
+    assert list(result.filed) == [f"step-fails ({CHANGELOG_STOP})"]
     assert "engine-stops-early" not in board.comments[0][1]
     assert CHANGELOG_STOP in str(board.created[0]["body"])
     assert board.labels == [("2020", "needs:human")]

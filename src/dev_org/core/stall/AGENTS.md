@@ -31,8 +31,8 @@ It moved into this folder in issue #2021 (ADR-DEV-036).
   and rule names live in `core/stall_memory.py` (issue #4259).
 - `relief.py`: for the next merge pass, moves the green pull requests behind
   a blocker to the front, so the pass arms them instead of waiting.
-- `lesson.py`: files one lesson issue for a stall that stayed broken, or
-  comments on the open one, so the cause gets a test.
+- `lesson.py`: files one lesson issue for a stall that stayed broken, comments
+  on the open one, or reopens a lately closed one, so the cause gets a test.
 - `idle.py`: names an idle spell, when lanes stand free while ready issues
   wait, grouped by the item they wait on, largest first (issue #3613).
 - `idle_sent_back.py`: keeps the sent-back pull requests an idle spell names.

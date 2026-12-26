@@ -6,8 +6,8 @@ issue's attempts end without a ready pull request three times in a row,
 issue's attempts only and acts on it:
 
 - the findings, with their evidence, become one comment on the issue;
-- a finding kind with no open lesson issue is filed as one, as the flow
-  response does (issue #1149);
+- a finding with no open lesson issue reopens the one that closed lately, or
+  is filed as one, as the flow response does (issues #1149 and #4481);
 - when no finding names a cause, the comment says so and the issue gets
   ``needs:split`` with that reason.
 
@@ -19,24 +19,30 @@ changes a check. The caller supplies the board adapter (ADR-DEV-012).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.flow.diagnosis import Diagnosis, Finding, diagnose
 from dev_org.core.flow.ends import end_of, issue_of
+from dev_org.core.flow.lesson_returns import ClosedLessons
 from dev_org.core.flow.response import (
     LESSON_LABELS,
     LessonBoard,
     evidence_json,
+    finding_key,
     lesson_body,
     lesson_title,
     open_lessons,
+    problems,
+    reopened_lesson,
 )
 from dev_org.core.flow.step_failures import STEP_FAILS
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
+
+    from dev_org.core.flow.lesson_returns import LessonKey
 
 #: Failed ends in a row that start the diagnosis.
 STREAK = 3
@@ -58,12 +64,13 @@ class IssueBoard(LessonBoard, Protocol):
 
 @dataclass(frozen=True)
 class IssueResult:
-    """What one diagnosis led to: the comment, lessons filed, a split asked."""
+    """What one diagnosis led to: the comment, lessons filed or reopened, a split asked."""
 
     issue: int
     comment: str
     filed: dict[str, str]
     split: bool
+    reopened: dict[str, str] = field(default_factory=dict)
 
 
 def _number(record: Mapping[str, object]) -> int | None:
@@ -192,6 +199,7 @@ class IssueDiagnosis:
                 "failures": len(streak),
                 "findings": [f.kind for f in diagnosis.findings],
                 "filed": result.filed,
+                "reopened": result.reopened,
                 "split": result.split,
             },
         )
@@ -200,30 +208,49 @@ class IssueDiagnosis:
     def _act(self, issue: int, diagnosis: Diagnosis, failures: int) -> IssueResult:
         text = comment(issue, diagnosis, failures)
         self._board.add_issue_comment(str(issue), text)
-        filed: dict[str, str] = {}
-        if diagnosis.findings:
-            open_by_kind = open_lessons(self._board.fetch_changes())
-            for finding in diagnosis.findings:
-                if finding.kind in open_by_kind or finding.kind in filed:
-                    continue
-                # The same 60-character title the flow diagnosis gives a lesson: a
-                # longer one waits for a person to split it (#2082, 20 Dec).
-                title = lesson_title(finding)
-                filed[finding.kind] = self._board.create_issue(
-                    title=title, body=lesson_body(finding, diagnosis), labels=LESSON_LABELS, milestone=None
-                )
-            self._hold(issue, diagnosis, {**open_by_kind, **filed})
-            return IssueResult(issue, text, filed, split=False)
-        self._board.add_issue_label(str(issue), NEEDS_SPLIT_LABEL)
-        return IssueResult(issue, text, filed, split=True)
+        if not diagnosis.findings:
+            self._board.add_issue_label(str(issue), NEEDS_SPLIT_LABEL)
+            return IssueResult(issue, text, {}, split=True)
+        lessons = open_lessons(self._board.fetch_changes())
+        filed, reopened = self._teach(diagnosis, lessons)
+        self._hold(issue, diagnosis, {**lessons, **filed, **reopened})
+        return IssueResult(
+            issue,
+            text,
+            {str(key): number for key, number in filed.items()},
+            split=False,
+            reopened={str(key): number for key, number in reopened.items()},
+        )
 
-    def _hold(self, issue: int, diagnosis: Diagnosis, lessons: Mapping[str, str]) -> None:
+    def _teach(
+        self, diagnosis: Diagnosis, lessons: Mapping[LessonKey, str]
+    ) -> tuple[dict[LessonKey, str], dict[LessonKey, str]]:
+        """Reopen or file the lesson of each problem without an open one: the filed, then the reopened."""
+        filed: dict[LessonKey, str] = {}
+        reopened: dict[LessonKey, str] = {}
+        closed = ClosedLessons(self._board, diagnosis.until)
+        for key, finding in problems(diagnosis).items():
+            if key in lessons:
+                continue
+            returned = reopened_lesson(closed, finding, diagnosis)
+            if returned is not None:
+                reopened[key] = returned
+                continue
+            # The same 60-character title the flow diagnosis gives a lesson: a
+            # longer one waits for a person to split it (#2082, 20 Dec).
+            title = lesson_title(finding)
+            filed[key] = self._board.create_issue(
+                title=title, body=lesson_body(finding, diagnosis), labels=LESSON_LABELS, milestone=None
+            )
+        return filed, reopened
+
+    def _hold(self, issue: int, diagnosis: Diagnosis, lessons: Mapping[LessonKey, str]) -> None:
         """Stop picking an issue whose dev-org step failed the same way three times (issue #2236)."""
         steps = [f for f in diagnosis.findings if f.kind == STEP_FAILS]
         held = next((f for f in steps if f.evidence.get("repeated")), None)
         if held is None:
             return
-        self._board.add_issue_comment(str(issue), hold_comment(held, lessons.get(STEP_FAILS, "")))
+        self._board.add_issue_comment(str(issue), hold_comment(held, lessons.get(finding_key(held), "")))
         self._board.add_issue_label(str(issue), NEEDS_HUMAN_LABEL)
 
 

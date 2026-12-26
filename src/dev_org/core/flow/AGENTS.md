@@ -17,7 +17,8 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 - `merge_findings.py`: turns the merge pass's stalls into findings with their age.
 - `merge_side_findings.py`: sorts findings into merge, supply and engine side (issue #4131).
 - `merge_side.py`: a finished diagnosis as one row per stalled PR, for `dev-org diagnose`.
-- `response.py`: files or comments on a lesson per finding, or starts an investigation.
+- `response.py`: files, reopens or comments on a lesson per finding, or starts an investigation.
+- `lesson_returns.py`: reopens a lesson closed within 14 days when its problem returns (issue #4481).
 - `unexplained_idle.py`: one lesson issue per idle spell no rule explains, or a comment on the open one (epic #3611).
 - `relief_effect.py`: a relief the next round finds left its blocker on top, and its one lesson (issue #4072).
 - `lesson.py`: decides, from one idle spell's records, to file a lesson, comment, or do nothing.

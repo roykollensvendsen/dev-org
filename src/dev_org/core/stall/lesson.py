@@ -9,7 +9,8 @@ replays the excerpt. The issue names the files a fix is expected to touch and
 is ready for the loop to take; a rule with no known files waits for the
 operator instead (issue #2657). A later stall of the same rule comments on the open
 lesson instead; the open lesson is found on the board by its title, so a
-loop restart never files a second one. Filing is best-effort: a failure is
+loop restart never files a second one. A rule whose lesson closed in the last
+14 days has that lesson reopened (issue #4481). Filing is best-effort: a failure is
 recorded as ``flow.lesson_failed`` and never stops the merge pass.
 """
 
@@ -17,8 +18,10 @@ from __future__ import annotations
 
 import logging
 from collections import deque
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from dev_org.core.flow.lesson_returns import ClosedLessons
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL, TYPE_DELIVERY_LABEL
 from dev_org.state import forms
 
@@ -161,23 +164,29 @@ def _open_lesson(board: LessonBoard, rule: str) -> str:
 def file_one(
     stall: Mapping[str, object],
     board: LessonBoard,
-    path: Path | None = None,
-    filed: dict[str, str] | None = None,
+    path: Path | None,
+    filed: dict[str, str],
+    closed: ClosedLessons,
 ) -> tuple[str, str]:
-    """File or comment the lesson for one stall; answer what was done and the issue number.
+    """File, reopen or comment the lesson for one stall; answer what was done and the issue number.
 
     ``filed`` holds the lessons opened earlier in the same pass, so two
     stalls of one rule in one pass never race the board's own listing.
+    ``closed`` holds the lessons closed lately, for a rule that broke again.
     """
     rule = str(stall.get("rule") or "")
-    filed = {} if filed is None else filed
     lines = excerpt(str(stall.get("subject") or ""), path)
     number = filed.get(rule) or _open_lesson(board, rule)
     if number:
         board.add_issue_comment(number, comment_body(stall, lines))
         return "commented", number
+    wanted = title(rule)
+    returned = closed.bring_back(lambda issue: issue.get("title") == wanted, comment_body(stall, lines))
+    if returned is not None:
+        filed[rule] = returned
+        return "reopened", returned
     number = board.create_issue(
-        title=title(rule), body=issue_body(stall, lines), labels=lesson_labels(rule), milestone=None
+        title=wanted, body=issue_body(stall, lines), labels=lesson_labels(rule), milestone=None
     )
     filed[rule] = number
     return "filed", number
@@ -193,10 +202,11 @@ def file_lessons(
     if not stalls or not isinstance(board, LessonBoard):
         return
     filed: dict[str, str] = {}
+    closed = ClosedLessons(board, datetime.now(UTC))
     for stall in stalls:
         facts: dict[str, object] = {"rule": stall.get("rule"), "subject": stall.get("subject")}
         try:
-            action, number = file_one(stall, board, path, filed)
+            action, number = file_one(stall, board, path, filed, closed)
         except FAILURES as error:
             _LOG.warning("stall lesson not filed: %s", error)
             record_safely(record, "flow.lesson_failed", {**facts, "error": str(error)})

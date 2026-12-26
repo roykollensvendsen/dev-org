@@ -159,6 +159,68 @@ def test_two_stalls_of_one_rule_in_one_pass_file_one_issue(tmp_path: Path) -> No
     assert len(board.comments) == 1
 
 
+class ReturnsBoard(FakeBoard):
+    """The in-memory board that can also close a lesson and open it again."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.closed: dict[str, dict[str, object]] = {}
+        self.fixes: list[str] = []
+
+    def close_all(self, fix: str) -> None:
+        """A merged pull request closes every open lesson."""
+        at = datetime.now(UTC).isoformat()
+        self.closed |= {n: {**issue, "closed_at": at} for n, issue in self.issues.items()}
+        self.issues = {}
+        self.fixes.append(fix)
+
+    def closed_issues_labelled(self, label: str, since: datetime) -> list[dict[str, object]]:
+        del label, since
+        return [{"number": n, **issue} for n, issue in self.closed.items()]
+
+    def issue_comments(self, external_id: str) -> list[str]:
+        return [body for number, body in self.comments if number == external_id]
+
+    def closing_pulls(self, external_id: str) -> list[str]:
+        del external_id
+        return self.fixes
+
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        issue = self.closed[external_id]
+        issue["labels"] = tuple(kept for kept in issue["labels"] if kept != label)  # type: ignore[attr-defined]
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        assert fields == {"state": "open"}
+        self.issues[external_id] = self.closed.pop(external_id)
+
+
+def test_a_rule_that_breaks_again_reopens_its_closed_lesson(tmp_path: Path) -> None:
+    """Issue #4481: one rule keeps one issue, and its third return takes it out of the queue."""
+    board, events, ready = ReturnsBoard(), list[str](), list[bool]()
+    trace = _trace(tmp_path / "follow.jsonl", "PR #1597")
+    for fix in ("PR #1: fix: Try", "PR #2: fix: Try", "PR #3: fix: Try", ""):
+        stall_lesson.file_lessons([STALL, STALL], board, lambda e, _p: events.append(e), trace)
+        assert list(board.issues) == ["1700"]
+        ready.append("ready" in board.issues["1700"]["labels"])  # type: ignore[operator]
+        if fix:
+            board.close_all(fix)
+    back = ["flow.lesson_reopened", "flow.lesson_commented"]
+    assert events == ["flow.lesson_filed", "flow.lesson_commented", *back, *back, *back]
+    assert ready == [True, True, True, False]
+    assert "PR #1: fix: Try" in board.comments[-2][1]
+    assert '"flow.stalled"' in board.comments[-2][1]
+
+
+def test_another_rules_closed_lesson_stays_closed(tmp_path: Path) -> None:
+    board = ReturnsBoard()
+    stall_lesson.file_lessons([STALL], board, lambda *_: None, tmp_path / "missing.jsonl")
+    board.close_all("PR #1: fix: Try")
+    other = {**STALL, "rule": "red-ready-pr"}
+    stall_lesson.file_lessons([other], board, lambda *_: None, tmp_path / "missing.jsonl")
+    assert [issue["title"] for issue in board.issues.values()] == ["Lesson: stall rule red-ready-pr broke"]
+    assert list(board.closed) == ["1700"]
+
+
 def test_unreachable_github_records_lesson_failed(tmp_path: Path) -> None:
     events: list[tuple[str, dict[str, object]]] = []
     stall_lesson.file_lessons(

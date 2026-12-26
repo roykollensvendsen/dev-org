@@ -16,6 +16,8 @@ from dev_org.core.flow.response import LESSON_LABELS, FlowResponse, already_met,
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 TEST = "tests/test_tmux_views.py::test_views_leave_no_server"
+#: The problem as a response names it: the finding's kind and the failing test.
+PROBLEM = f"same-test-fails ({TEST})"
 
 
 class _Board:
@@ -69,13 +71,13 @@ def test_a_fall_files_one_lesson_per_new_kind() -> None:
     records = _fall(NOW, f"checks failed: FAILED {TEST}")
     result = _response(records, board, started).on_event(DROPPED, {}, NOW)
     assert result is not None
-    assert list(result.filed) == ["same-test-fails"]
+    assert list(result.filed) == [PROBLEM]
     (issue,) = board.issues
     assert issue["labels"] == LESSON_LABELS
     body = str(issue["body"])
     assert TEST in body
     assert body.count("- [ ] ") <= 3
-    assert open_lessons(board.issues) == {"same-test-fails": result.filed["same-test-fails"]}
+    assert {str(key): number for key, number in open_lessons(board.issues).items()} == result.filed
     assert not started  # one kind covers every draft: nothing to investigate
 
 
@@ -89,7 +91,7 @@ def test_a_second_fall_comments_on_the_open_lesson() -> None:
     second = response.on_event(DROPPED, {}, later)
     assert second is not None
     assert not second.filed
-    assert second.commented == {"same-test-fails": str(board.issues[0]["external_id"])}
+    assert second.commented == {PROBLEM: str(board.issues[0]["external_id"])}
     assert len(board.issues) == 1
     assert [number for number, _ in board.comments] == [str(board.issues[0]["external_id"])]
 
