@@ -32,7 +32,7 @@ from dev_org.core.reconcile import ReconcileOperation, Reconciler
 from dev_org.core.review_facts import review_summary
 from dev_org.core.stall import watch as stall_watch
 from dev_org.gateway.github import GitHubAdapter
-from dev_org.loop_wiring import backlog_backup, stall_facts
+from dev_org.loop_wiring import stall_facts
 from dev_org.reconcilers import (
     AttemptOnClosedIssueReconciler,
     BranchWithoutPrReconciler,
@@ -53,7 +53,11 @@ if TYPE_CHECKING:
 
 
 def loop_merge_pass(
-    repo: str, *, gateway_type: Callable[..., MergeGateway], delivery_running: Callable[[str], bool]
+    repo: str,
+    *,
+    gateway_type: Callable[..., MergeGateway],
+    delivery_running: Callable[[str], bool],
+    backup: Callable[[GitHubAdapter, Callable[[str, dict[str, object]], None]], object] | None = None,
 ) -> Callable[[], str]:
     """The loop's own merge pass, wired to run one at-a-time merge per cycle.
 
@@ -83,7 +87,8 @@ def loop_merge_pass(
         if adapter is None:
             return "merge skipped: the GitHub App id or key is missing"
         sink, store = merge_event_sink(), MergeStateStore()  # a partial nobody works is freed (#1739)
-        backlog_backup.take_daily_backup(adapter, sink)  # at most once a day (issue #4566)
+        if backup is not None:
+            backup(adapter, sink)  # the running loop's daily backlog backup (issue #4566)
         service = door.service(adapter, store, on_event=sink, delivery_running=delivery_running)
         try:
             snapshots = stale_review.ask_again(loop_merge_snapshots(adapter), adapter, service.on_event)
