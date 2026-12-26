@@ -200,8 +200,12 @@ class CiHandback:
         if self._mains(red):
             self._on_main.add(key)
             return None
+        # A rerun rides this look: the run is left unmarked so the next look with the same
+        # run (an aggregate gate's rerun moves no key, issue #4529) reaches the hand-back
+        # when the rerun landed, instead of being returned as None by the handled check.
         reran = self._reran(red)  # only a burst-limited rerun raises, so the red run is asked again
-        self._handled.add(key)
+        if not reran:
+            self._handled.add(key)
         return None if reran else self._hand_back(red, issue.external_id)
 
     def rerun_first(self, issue: BoardIssue) -> bool:
