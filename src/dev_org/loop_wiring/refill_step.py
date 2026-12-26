@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.agents import groom_proposer
-from dev_org.agents.refill_source import RefillSource, RefillStep
+from dev_org.agents.refill_source import RefillSource, RefillStep, read_spec
 from dev_org.core.backlog_refill import DraftMend
 from dev_org.core.board_holds import closed_by_body
 from dev_org.core.decision_hold import read_statuses
@@ -60,7 +60,12 @@ def idle_refill_step(
         return int(closes[0]) if closes else None
 
     module_map, hotspots = reads
-    source = RefillSource(ask=ask, module_map=module_map, hotspots=hotspots)
+    source = RefillSource(
+        ask=ask,
+        module_map=module_map,
+        hotspots=hotspots,
+        spec=lambda: read_spec(Path.cwd() / "spec"),
+    )
     return RefillStep(
         source=source,
         file_issue=file_issue,

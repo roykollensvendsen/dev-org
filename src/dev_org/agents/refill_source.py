@@ -25,6 +25,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from dev_org.agents.refill_requirements import read_spec, requirements_brief
 from dev_org.core.backlog_refill import (
     REFILL_EVENT,
     STOCK_PER_LANE,
@@ -53,6 +54,12 @@ REFILL_AFTER_FILING_S = 300
 
 #: The triage's limits on a slice (BOARD-R5), stated in the brief so a draft meets them (issue #1557).
 TRIAGE_LIMITS = {"title_max": TITLE_MAX, "criteria_max": CRITERIA_MAX, "files_max": FILES_MAX}
+
+#: The brief's heading that opens the epics, where the requirements section is placed before.
+EPICS_HEADING = "Open epics:\n\n"
+
+#: What the adapter offers to its caller, beside the classes: the specification reader (issue #4310).
+__all__ = ["Drafted", "RefillSource", "RefillStep", "read_spec", "requirements_brief"]
 
 _JSON_BLOCK = re.compile(r"```json\n(.*?)```", re.DOTALL)
 
@@ -180,6 +187,8 @@ class RefillSource:
     exists_on_main: Callable[[str], bool] | None = None  # None reads origin/main
     #: The quality hotspot list, worst first; the caller reads it (issue #2343).
     hotspots: Callable[[], Sequence[Hotspot]] = tuple
+    #: The project's specification text, read by the caller; empty when there is none (issue #4310).
+    spec: Callable[[], str] = lambda: ""
 
     def __call__(self, epics: Sequence[BoardIssue]) -> Drafted:
         """Draft slices for the epics, dropping one whose new target main already has.
@@ -191,22 +200,36 @@ class RefillSource:
         listed = "\n\n".join(f"Epic #{e.external_id}: {e.title}\n\n{e.body}" for e in epics)
         module_map = self.module_map()
         top = tuple(self.hotspots())[:HOTSPOT_TOP]
+        brief = self._brief(listed, module_map, top, [e.body for e in epics])
+        kept, done = self._sort(self.ask(brief))
+        if done and not kept:
+            kept, done = self._beyond(done, listed, module_map)
+        return Drafted(tuple(kept), tuple(done), top)
+
+    def _beyond(
+        self, done: list[Candidate], listed: str, module_map: str
+    ) -> tuple[list[Candidate], list[Candidate]]:
+        """Draft beyond the epics' own lists, from their goals and the missing modules (issue #1544)."""
+        remaining = remaining_modules(module_map, self.exists_on_main or on_main)
+        brief = BEYOND_BRIEF.format(
+            done="\n".join(f"- {c.title} (epic #{c.epic})" for c in done),
+            remaining="\n".join(remaining) or "- (the module map names no missing folder)",
+            epics=listed,
+        )
+        done_titles = {c.title for c in done}
+        more, more_done = self._sort(self.ask(brief))
+        kept = [c for c in more if c.title not in done_titles]
+        return kept, done + more_done
+
+    def _brief(self, listed: str, module_map: str, top: Sequence[Hotspot], bodies: list[str]) -> str:
+        """The refill brief, with the paragraphs of the requirements the epics name added (issue #4310)."""
         brief = REFILL_BRIEF.format(
             module_map=module_map, epics=listed, hotspots=hotspot_lines(top), **TRIAGE_LIMITS
         )
-        kept, done = self._sort(self.ask(brief))
-        if done and not kept:
-            remaining = remaining_modules(module_map, self.exists_on_main or on_main)
-            brief = BEYOND_BRIEF.format(
-                done="\n".join(f"- {c.title} (epic #{c.epic})" for c in done),
-                remaining="\n".join(remaining) or "- (the module map names no missing folder)",
-                epics=listed,
-            )
-            done_titles = {c.title for c in done}
-            more, more_done = self._sort(self.ask(brief))
-            kept = [c for c in more if c.title not in done_titles]
-            done += more_done
-        return Drafted(tuple(kept), tuple(done), top)
+        requirements = requirements_brief(self.spec(), bodies)
+        return brief if not requirements else brief.replace(
+            EPICS_HEADING, requirements + "\n\n" + EPICS_HEADING, 1
+        )
 
     def redraft(self, candidate: Candidate, fault: str) -> Candidate | None:
         """The engine's second draft of a slice the ready-check refused, or None (issue #2291)."""
