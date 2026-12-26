@@ -155,3 +155,23 @@ options:
 Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
 4 not allowed, 5 not built yet.
 ```
+
+`dev-org set-aside` lists the issues the machinery gave up on, by cause, each
+with its number, title, days set aside and what brings it back. It reads the
+board and the trace, so the page shows its help instead.
+
+```console
+$ dev-org set-aside --help
+usage: dev-org set-aside [-h] [--repo REPO] [--json]
+
+List the issues set aside by cause; ``--json`` prints the same as JSON.
+
+options:
+  -h, --help   show this help message and exit
+  --repo REPO  the GitHub repository to read or deliver on, or local:<dir> for
+               the file-based board
+  --json       print the same report as JSON
+
+Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
+4 not allowed, 5 not built yet.
+```
