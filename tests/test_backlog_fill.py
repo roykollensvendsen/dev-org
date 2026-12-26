@@ -250,6 +250,28 @@ def test_after_one_look_no_stored_task_differs_from_its_issue() -> None:
     assert numbers == {"t-GH-4439": {"github": NUMBER}, "t-GH-7": {"github": 7}}
 
 
+class _RefusingStore(InMemoryStore):
+    """A store that can be read, but refuses every save."""
+
+    def save_backlog_task(self, *_args: object, **_kwargs: object) -> None:
+        message = "disk full"
+        raise OSError(message)
+
+
+def test_an_inbox_issue_is_left_out_and_a_failed_save_is_one_record() -> None:
+    """An outsider's issue is neither stored nor counted; a store that cannot save stops no look."""
+    issues = [_issue(in_inbox=True), _ready("7")]
+    store = InMemoryStore()
+    picked, events = _look_with(store, issues)
+    assert [task.id for task in store.all_backlog_tasks()] == ["t-GH-7"]
+    assert [payload for kind, payload in events if kind == DIFFED] == [{"compared": 1, "differ": 0}]
+
+    still_picked, events = _look_with(_RefusingStore(), issues)
+    assert picked == still_picked == "7"
+    failures = [(kind, payload) for kind, payload in events if kind.endswith("_failed")]
+    assert failures == [("backlog.fill_failed", {"error": "disk full"})]
+
+
 def test_a_store_lost_while_the_loop_runs_never_stops_the_whole_board_step() -> None:
     """The fill and the graph share one store; losing it is traced, and the same issue is picked."""
     issues = [_ready("7"), _ready("8")]
