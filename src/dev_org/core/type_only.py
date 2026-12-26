@@ -2,8 +2,9 @@
 
 Two texts of a Python file are read as syntax trees. Type annotations,
 imports, docstrings and comments are left out of both, and what remains is
-compared. Any other file is compared line by line, because dev-org cannot
-tell what its lines mean, and so is a Python file that cannot be read.
+compared. A YAML file is compared without its comment and blank lines
+(issue #4662). Any other file is compared line by line, because dev-org
+cannot tell what its lines mean, and so is a Python file that cannot be read.
 
 Two kinds stay in, because they can change what runs: an import whose name
 the code uses, and a type that is read while the program runs.
@@ -39,7 +40,26 @@ def first_real_change(path: str, before: str, after: str) -> int | None:
         except SyntaxError, ValueError, RecursionError:
             return _first_changed_line(before, after)
         return _first_changed_part(old, new)
+    if path.endswith((".yml", ".yaml")):
+        return _first_changed_yaml_line(before, after)
     return _first_changed_line(before, after)
+
+
+def _first_changed_yaml_line(before: str, after: str) -> int | None:
+    """The first line of ``after`` that changes more than comments and blank lines (issue #4662)."""
+    old, new = _yaml_lines(before), _yaml_lines(after)
+    if [text for _, text in old] == [text for _, text in new]:
+        return None
+    for (_, was), (line, now) in zip(old, new, strict=False):
+        if was != now:
+            return line
+    return new[min(len(old), len(new) - 1)][0] if new else 1
+
+
+def _yaml_lines(text: str) -> list[tuple[int, str]]:
+    """Each line of a YAML text that is neither blank nor a whole-line comment, with its number."""
+    lines = enumerate(text.splitlines(), start=1)
+    return [(at, line) for at, line in lines if line.strip() and not line.strip().startswith("#")]
 
 
 def _first_changed_line(before: str, after: str) -> int | None:
