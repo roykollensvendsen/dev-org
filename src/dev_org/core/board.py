@@ -27,13 +27,7 @@ from dev_org.core.board_files import (
     lane_files,
     overlap_partners,
 )
-from dev_org.core.board_holds import (
-    closed_by_body,
-    in_inbox,
-    issues_held_by_open_prs,
-    issues_held_by_ready_prs,
-    pr_claims,
-)
+from dev_org.core.board_holds import in_inbox
 from dev_org.core.dependency_graph import DependencyGraph
 from dev_org.core.expert_room import full_expert_reasons
 from dev_org.core.labels import (
@@ -55,13 +49,10 @@ if TYPE_CHECKING:
     #: Told each issue the walk passes by, with the reason.
     _OnSkip = collections.abc.Callable[["BoardIssue", str], None]
 
-# READY_LABEL re-exported: the label that marks an issue as ready for the
-# loop to pick. The name stands in dev_org.core.labels; the alias stays
-# here because callers already import it from the selector. The hold rules
-# (which pull requests hold which issues) live in dev_org.core.board_holds
-# and are re-exported here for the same reason (issue #4075). The file rules
-# live in dev_org.core.board_files; callers import them from there, and this
-# module imports only the ones its own selection uses (issue #4863).
+# The label names live in dev_org.core.labels, the hold rules (which pull
+# requests hold which issues) in dev_org.core.board_holds and the file rules
+# in dev_org.core.board_files. Callers import them from there, and this module
+# imports only the ones its own selection uses (issues #4863 and #4864).
 
 
 @dataclass(frozen=True)
@@ -694,22 +685,17 @@ def edit_notice(started: AttemptText, current: BoardIssue) -> dict[str, str] | N
 
 __all__ = [
     "NOT_FOUND",
-    "READY_LABEL",
     "UNREADABLE",
     "AttemptText",
     "BoardIssue",
-    "closed_by_body",
     "dependency_states",
     "edit_notice",
     "effective_priority",
     "eligible",
     "held_reason",
     "inherited_priorities",
-    "issues_held_by_open_prs",
-    "issues_held_by_ready_prs",
     "open_dependencies",
     "pick",
-    "pr_claims",
     "priority_of",
     "read_slice",
     "ready_reasons",

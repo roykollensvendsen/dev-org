@@ -24,7 +24,7 @@ from dev_org.commands.status.health_gather import (
 )
 
 if TYPE_CHECKING:
-    from dev_org.core.board import BoardIssue
+    from dev_org.core.status_door import BoardIssue
 
 #: The most sessions and holding claims one screen shows: the report fits
 #: ~80x24, so a backlog of stale views and hanging claims is counted, then

@@ -15,15 +15,15 @@ from dev_org import cli_view, settings
 from dev_org.attempts.settle import DIED_NO_ENDING
 from dev_org.commands.status import health_gather as _health
 from dev_org.commands.status.gather import AT_ONCE, ATTEMPT_BUDGET, MAX_SHOWN, Entry, Overview, _View
-from dev_org.core import backlog_agreement
-from dev_org.core import board as board_core
+from dev_org.core import backlog_agreement, status_door
+from dev_org.core.labels import READY_LABEL
 from dev_org.core.views.needs import open_stalls, stall_count_words, stall_need_line
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from datetime import datetime
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.core.status_door import BoardIssue
     from dev_org.state.models import Attempt
 
 
@@ -196,14 +196,14 @@ def _in_flight_line(
 def _gate_line(issue: BoardIssue, state: str, *, picked: str | None) -> str:
     """Line two of an issue the log does not know: ready, or what holds it."""
     if state == "ready":
-        band = f", priority {board_core.priority_of(issue)}" if _has_priority(issue) else ""
+        band = f", priority {status_door.priority_of(issue)}" if _has_priority(issue) else ""
         if picked == issue.external_id:
             return f"ready{band}, next to be picked"
         return f"ready{band}"
-    blockers = board_core.open_dependencies(issue)
+    blockers = status_door.open_dependencies(issue)
     if blockers:
         return f"waiting for #{min(blockers, key=int)}"
-    if board_core.READY_LABEL not in issue.labels:
+    if READY_LABEL not in issue.labels:
         return "waiting to be marked ready"
     return "waiting for its list of files"
 

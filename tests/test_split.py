@@ -18,7 +18,6 @@ import pytest
 
 from dev_org.commands import evidence_split
 from dev_org.core import comments, delivery, labels, merge, split, split_evidence
-from dev_org.core.board import READY_LABEL as BOARD_READY_LABEL
 from dev_org.core.board import BoardIssue, eligible, select
 from dev_org.core.slice_parser import parse_slice
 from dev_org.core.spec_surface import SpecRule, SpecSurface
@@ -214,7 +213,7 @@ def test_building_from_a_surface_places_every_target_rule_once():
 
 def test_the_label_names_stand_in_one_place():
     """BOARD-R9's names are written once; the modules that use them agree."""
-    assert labels.READY_LABEL == BOARD_READY_LABEL == split.READY_LABEL == comments.READY_LABEL == "ready"
+    assert labels.READY_LABEL == split.READY_LABEL == comments.READY_LABEL == "ready"
     assert labels.NEEDS_SPLIT_LABEL == split.NEEDS_SPLIT_LABEL == comments.NEEDS_SPLIT_LABEL
     assert labels.NEEDS_SPLIT_LABEL == delivery.LABEL_NEEDS_SPLIT == "needs:split"
     assert labels.PARTIAL_LABEL == delivery.LABEL_PARTIAL == "partial"

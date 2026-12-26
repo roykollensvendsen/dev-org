@@ -4,8 +4,8 @@ The board's selection stayed responsible for choosing the next issue; working
 out from the open pull requests which issues they hold is one job apart, and
 it sat in ``core/board.py`` where every change touched a file 28 modules
 depend on and nudged it toward the size limit. These tests pin the move: the
-rules live in ``dev_org.core.board_holds``, the board re-exports the public
-names so its callers keep working, the production callers import the new
+rules live in ``dev_org.core.board_holds``, the board no longer passes the
+public names on (issue #4864), the production callers import the new
 module directly, and the board stays under 730 lines.
 """
 
@@ -17,16 +17,6 @@ import re
 from dev_org.core.board import (
     __all__ as board_all,
 )
-from dev_org.core.board import (
-    closed_by_body,
-    issues_held_by_open_prs,
-    issues_held_by_ready_prs,
-    pr_claims,
-)
-from dev_org.core.board_holds import closed_by_body as holds_closed
-from dev_org.core.board_holds import issues_held_by_open_prs as holds_open
-from dev_org.core.board_holds import issues_held_by_ready_prs as holds_ready
-from dev_org.core.board_holds import pr_claims as holds_claims
 from dev_org.core.quality import profile as quality_profile
 
 SOURCE = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
@@ -40,7 +30,7 @@ HELD_FUNCTIONS = (
     "_kept_for_retry",
 )
 
-#: The four public names the board keeps re-exporting for its callers and tests.
+#: The four public names callers take from dev_org.core.board_holds (issue #4864).
 PUBLIC_NAMES = ("closed_by_body", "issues_held_by_open_prs", "issues_held_by_ready_prs", "pr_claims")
 
 #: The production callers moved to the new module by name (issue #4075).
@@ -57,15 +47,10 @@ def test_the_five_hold_rules_live_in_their_own_module() -> None:
         assert re.search(rf"^def {name}\(", module, re.MULTILINE), name
 
 
-def test_the_board_re_exports_the_four_public_names_for_its_callers() -> None:
-    # The re-export is the very same function, so behaviour cannot drift (issue #4075).
-    assert closed_by_body is holds_closed
-    assert issues_held_by_open_prs is holds_open
-    assert issues_held_by_ready_prs is holds_ready
-    assert pr_claims is holds_claims
-    # Each public name still stands in the board's declared public surface.
+def test_the_board_no_longer_passes_the_four_public_names_on() -> None:
+    # A re-export only moves an import without cutting it (issue #4864).
     for name in PUBLIC_NAMES:
-        assert name in board_all, name
+        assert name not in board_all, name
 
 
 def test_the_source_callers_import_the_hold_rules_from_the_new_module() -> None:

@@ -21,15 +21,15 @@ from typing import TYPE_CHECKING
 from dev_org import cli_view
 from dev_org.commands.status.gather import ATTEMPT_BUDGET, _needs_you_kind
 from dev_org.commands.status.render import _has_priority
-from dev_org.core import board as board_core
 from dev_org.core import status_door
+from dev_org.core.labels import READY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from datetime import datetime
 
     from dev_org.commands.status.show_gather import Blocker, Facts, Page, Shown
-    from dev_org.core.board import BoardIssue
+    from dev_org.core.status_door import BoardIssue
 
 #: How many attempts one delivery may spend before it has failed (DEL-R14).
 ATTEMPT_LIMIT = 3
@@ -138,17 +138,17 @@ def _gate_state_line(issue: BoardIssue, facts: Facts, state: str, page: Page) ->
     if state == "needs you":
         return _needs_you_line(issue, facts, page)
     if state == "ready":
-        band = f", priority {board_core.priority_of(issue)}" if _has_priority(issue) else ""
+        band = f", priority {status_door.priority_of(issue)}" if _has_priority(issue) else ""
         return f"ready{band}"
     return _waiting_line(issue, facts)
 
 
 def _waiting_line(issue: BoardIssue, facts: Facts) -> str:
     """Line two of a waiting issue: the first gate that holds it."""
-    blockers = board_core.open_dependencies(issue)
+    blockers = status_door.open_dependencies(issue)
     if blockers:
         return f"waiting for #{min(blockers, key=int)} to merge"
-    if board_core.READY_LABEL not in issue.labels:
+    if READY_LABEL not in issue.labels:
         return "waiting to be marked ready"
     if facts.engine_hold:
         return "waiting: its engine label cannot be followed"
@@ -190,9 +190,9 @@ def _title_lines(issue: BoardIssue, state: str, page: Page) -> list[str]:
 
 def _ready_line(issue: BoardIssue) -> str:
     """The ``ready`` row: how many of the three gates hold, and which miss."""
-    blockers = board_core.open_dependencies(issue)
+    blockers = status_door.open_dependencies(issue)
     gates = (
-        ("marked ready", board_core.READY_LABEL in issue.labels, "it is not marked ready"),
+        ("marked ready", READY_LABEL in issue.labels, "it is not marked ready"),
         ("lists its files", bool(status_door.expected_files(issue.body)), "it does not list its files"),
         ("depends on nothing open", not blockers, ""),
     )

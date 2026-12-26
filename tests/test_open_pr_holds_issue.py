@@ -11,7 +11,8 @@ import json
 import subprocess
 
 from dev_org import service as cli
-from dev_org.core.board import BoardIssue, closed_by_body, issues_held_by_open_prs, wait_reasons
+from dev_org.core.board import BoardIssue, wait_reasons
+from dev_org.core.board_holds import closed_by_body, issues_held_by_open_prs
 
 
 def _branch_issue(branch: str) -> str:
