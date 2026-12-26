@@ -8,6 +8,7 @@ name = "dev_org.tui"
 uses = [
     "dev_org.cli_shell",
     "dev_org.cli_view",
+    "dev_org.commands.file_slots",
     "dev_org.commands.follow",
     "dev_org.commands.places",
     "dev_org.commands.stats",

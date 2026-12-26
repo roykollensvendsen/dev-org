@@ -20,11 +20,11 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view
 from dev_org import settings as _settings
+from dev_org.commands import file_slots
 from dev_org.commands import follow as _follow
 from dev_org.commands import places as _places
 from dev_org.commands import status as _status
 from dev_org.follow import needs
-from dev_org.runtime import file_slots
 from dev_org.settings import load_limits
 from dev_org.state import forms
 from dev_org.tui import app, model, node_lanes, real_world
