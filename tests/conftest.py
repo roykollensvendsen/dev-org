@@ -12,7 +12,8 @@ sessions. ``the_machine_is_left_alone`` is the guard for that: no test may stop
 a process, remove a working copy or delete a branch for real. The operator's
 log is guarded the same way: ``the_operators_log_is_left_alone`` compares its
 store and kept-events file byte for byte before and after the suite (DEL-R38,
-LOG-R9).
+LOG-R9). ``_live_folders_guard`` fails the test that created, changed or
+removed a file in dev-org's real config or state folder (issue #4830).
 
 A test that starts a real engine is opt-in: it carries the ``real_engine``
 marker, and the marker is skipped unless the operator passes ``--real-engines``
@@ -47,6 +48,10 @@ from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+#: The guard that fails a test which touched dev-org's real folders, even by
+#: a subprocess the audit hook below cannot see (issue #4830).
+pytest_plugins = ["_live_folders_guard"]
 
 #: The helpers that change the machine for real. The loop's start-up clean-up
 #: is their only caller, and a test reaches them by running the ``work``
