@@ -807,8 +807,13 @@ tmux at a throwaway folder and refuses a call on the live server (#4769). A
 GitHub guard refuses a real `gh` and a `git` push, fetch or pull to GitHub
 (#4809). No leak is known. The audit hook cannot see a write made by a child
 process. For the log, the snapshot still catches one. For the rest of the two
-folders, a child process is only pointed at temporary folders, and nothing yet
-sees it write past them.
+folders, a folder snapshot before and after each test fails the test when a
+file in them was created, changed or removed, by the test or by a child
+process it started (#4830, #4838). No hook yet watches a Python child process
+from inside, so the gap that remains is plain: any child process, a Python
+one or one that is not Python, such as `git` or a shell script, is caught only
+by the snapshot. The snapshot does not name the test that made the write: it
+fails the test that was running when the change appeared.
 
 **DEL-R65** `target` The check that admits a change to the `main` branch runs
 the whole suite, never only the tests the change seems to touch. A pull
