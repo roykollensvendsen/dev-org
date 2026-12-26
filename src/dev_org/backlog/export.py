@@ -45,10 +45,14 @@ class UnreadableExportError(ValueError):
 class NotEmptyError(ValueError):
     """The store already holds a task or a change row; an import refuses it."""
 
-    def __init__(self) -> None:
-        """Name the empty-store rule the import refused."""
-        message = "import refused: the store already holds a task or a change row"
+    def __init__(self, task_count: int) -> None:
+        """Name the empty-store rule the import refused, with how many tasks it holds."""
+        message = (
+            f"import refused: the store already holds {task_count} task"
+            f"{'' if task_count == 1 else 's'}"
+        )
         super().__init__(message)
+        self.task_count = task_count
 
 
 def export(store: BacklogStore) -> dict[str, Any]:
@@ -82,8 +86,9 @@ def import_backlog(
     """
     _check_schema(document.get("schema"))
     tasks = _tasks(document)
-    if store.all_backlog_tasks() or store.backlog_changes():
-        raise NotEmptyError
+    existing = store.all_backlog_tasks()
+    if existing or store.backlog_changes():
+        raise NotEmptyError(len(existing))
     moment = at or datetime.now(UTC)
     for task in tasks:
         store.save_backlog_task(task, by=by, at=moment)

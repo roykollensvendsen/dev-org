@@ -81,7 +81,7 @@ def test_import_into_a_store_that_holds_tasks_changes_nothing_and_exits_1(
     before = _state(target)
     assert cli.main(["backlog", "import", "--file", str(path)]) == 1
     assert _state(target) == before
-    assert "already holds a task" in capsys.readouterr().err
+    assert "already holds 1 task" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
