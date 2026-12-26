@@ -29,7 +29,6 @@ from __future__ import annotations
 import contextlib
 import functools
 import os
-import shutil
 from dataclasses import dataclass, field
 from functools import partial
 from typing import TYPE_CHECKING, Final
@@ -277,7 +276,8 @@ def attempt_tmp_path(attempt: str, root: pathlib.Path | None = None) -> pathlib.
 @contextlib.contextmanager
 def attempt_tmp(attempt: str, root: pathlib.Path | None = None) -> Iterator[pathlib.Path]:
     """Make the attempt's ``tmp/<attempt>`` folder, and remove it however the attempt ends."""
-    folder = attempt_tmp_path(attempt, root)
+    base = root if root is not None else forms.attempt_tmp_dir()
+    folder = base / attempt
     folder.mkdir(parents=True, exist_ok=True)
     with contextlib.suppress(OSError):
         (folder / _TMP_OWNER).write_text(str(os.getpid()), encoding="utf-8")
@@ -286,7 +286,7 @@ def attempt_tmp(attempt: str, root: pathlib.Path | None = None) -> Iterator[path
         yield folder
     finally:
         _LIVE_TMP.discard(str(folder))
-        shutil.rmtree(folder, ignore_errors=True)
+        forms.remove_folder_bounded(folder, base)
 
 
 def with_attempt_tmp[**P, R](run: Callable[P, R]) -> Callable[P, R]:
@@ -333,7 +333,7 @@ def sweep_attempt_tmp(
         if not folder.is_dir() or _tmp_running(folder):
             continue
         size = forms.dir_size(folder)
-        shutil.rmtree(folder, ignore_errors=True)
+        forms.remove_folder_bounded(folder, base)
         count += 1
         freed += size
     emit(TMP_SWEPT_EVENT, {"removed": count, "freed_bytes": freed, "tmp_root": str(base)})
