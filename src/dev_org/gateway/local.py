@@ -130,6 +130,26 @@ class LocalBoardAdapter:
         owned.update({k: v for k, v in fields.items() if k in owned_names})
         self.board.save_issue(external_id, owned)
 
+    def create_issue(self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None) -> str:
+        """File a new open issue under the next free number, as the GitHub board does."""
+        numbers = [
+            int(str(issue["external_id"]))
+            for issue in self.board.list_issues()
+            if str(issue.get("external_id", "")).isdigit()
+        ]
+        external_id = str(max(numbers, default=0) + 1)
+        fields: dict[str, object] = {
+            "external_id": external_id,
+            "title": title,
+            "body": body,
+            "labels": list(labels),
+            "state": "open",
+        }
+        if milestone:
+            fields["milestone"] = milestone
+        self.board.save_issue(external_id, fields)
+        return external_id
+
     # -- MilestoneBoard contract (BOARD-R26) -------------------------------
 
     def milestone_issues(self, title: str) -> list[dict[str, object]]:
