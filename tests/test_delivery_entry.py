@@ -360,9 +360,9 @@ def test_a_non_delivery_error_releases_the_lease_so_a_retry_can_run(
     monkeypatch.setattr(engine_facts, "opencode_adapter", lambda: lambda **_: object())
     monkeypatch.setattr(sinks_records, "durable_event_sink", lambda: None)
     monkeypatch.setattr(settings, "engine_model", lambda: "test/model")
-    monkeypatch.setattr(cli, "apply_tmux_view", staticmethod(lambda **_: None))
-    monkeypatch.setattr(cli, "record_session_start", staticmethod(lambda _start: None))
-    monkeypatch.setattr(cli, "DeliveryRunner", FailingRunner)
+    monkeypatch.setattr(delivery_wiring, "apply_tmux_view", staticmethod(lambda **_: None))
+    monkeypatch.setattr(delivery_wiring, "record_session_start", staticmethod(lambda _start: None))
+    monkeypatch.setattr(delivery_wiring, "DeliveryRunner", FailingRunner)
 
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
     code = cli._run_delivery(args, external_id="GH-77")  # noqa: SLF001 - direct test of the entry
@@ -453,14 +453,16 @@ def _entry(  # noqa: PLR0913 - the entry's fixed doubles plus settings: model, o
 
     monkeypatch.setattr(engine_facts, "opencode_adapter", lambda: make_engine)
     monkeypatch.setattr(sinks_records, "durable_event_sink", lambda: None)
-    monkeypatch.setattr(cli, "apply_tmux_view", staticmethod(lambda **_: None))
-    monkeypatch.setattr(cli, "record_session_start", staticmethod(lambda start: captured.update(start=start)))
+    monkeypatch.setattr(delivery_wiring, "apply_tmux_view", staticmethod(lambda **_: None))
+    monkeypatch.setattr(
+        delivery_wiring, "record_session_start", staticmethod(lambda start: captured.update(start=start))
+    )
     settings_file = tmp_path / "config.toml"
     if settings_model is not None:
         settings_file.write_text(f'[project]\nmodel = "{settings_model}"\n')
     monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", settings_file)
     if runner is not None:
-        monkeypatch.setattr(cli, "DeliveryRunner", runner)
+        monkeypatch.setattr(delivery_wiring, "DeliveryRunner", runner)
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
     if explicit_model is not None:
         args.model = explicit_model
@@ -898,9 +900,9 @@ def _run_with_result(
     monkeypatch.setattr(engine_facts, "opencode_adapter", lambda: lambda **_: object())
     monkeypatch.setattr(sinks_records, "durable_event_sink", lambda: None)
     monkeypatch.setattr(settings, "engine_model", lambda: "test/model")
-    monkeypatch.setattr(cli, "apply_tmux_view", staticmethod(lambda **_: None))
-    monkeypatch.setattr(cli, "record_session_start", staticmethod(lambda _start: None))
-    monkeypatch.setattr(cli, "DeliveryRunner", OpeningRunner)
+    monkeypatch.setattr(delivery_wiring, "apply_tmux_view", staticmethod(lambda **_: None))
+    monkeypatch.setattr(delivery_wiring, "record_session_start", staticmethod(lambda _start: None))
+    monkeypatch.setattr(delivery_wiring, "DeliveryRunner", OpeningRunner)
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
     return cli._run_delivery(args, external_id="GH-78")  # noqa: SLF001 - direct test of the entry
 
