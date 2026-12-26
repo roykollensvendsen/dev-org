@@ -29,9 +29,9 @@ from dev_org.commands import backup as _backup
 from dev_org.commands import check as _check
 from dev_org.commands import commands as _commands
 from dev_org.commands import compare as _compare
-from dev_org.commands import coverage as _coverage
 from dev_org.commands import completion as _completion
 from dev_org.commands import cooperate as _cooperate
+from dev_org.commands import coverage as _coverage
 from dev_org.commands import deliver as _deliver
 from dev_org.commands import deploy as _deploy
 from dev_org.commands import diagnose as _diagnose
