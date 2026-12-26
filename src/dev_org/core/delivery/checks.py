@@ -62,6 +62,31 @@ CHECKS_MEASURED_EVENT = "delivery.checks_measured"
 #: killed; only a process that left the group could still hold its pipes.
 _REAP_GRACE_S = 30
 
+#: How many lines of a check's output its result keeps as the hand-back's tail,
+#: enough for pytest's summary of a failed test, small enough for the prompt.
+_TAIL_LINES = 6
+
+#: The line that starts a failed gate's report, printed by ``dev-org check``.
+_GATE_FAILED = "gate failed:"
+
+
+def check_tail(printed: str) -> list[str]:
+    """The lines of a check's output the hand-back may read.
+
+    ``dev-org check`` prints a failed gate's report with its name and failing
+    lines first, ahead of the last lines the engine was shown as only six.
+    Cutting at the tail threw the report's reason away (issue #4699): a ruff
+    error kept its ``-->`` file line and rule only when the report's start is
+    kept. So a check whose output holds a ``gate failed:`` report keeps every
+    line from the last report on; any other output keeps only its last six
+    lines.
+    """
+    lines = printed.strip().splitlines()
+    report = [i for i, line in enumerate(lines) if line.startswith(_GATE_FAILED)]
+    if report:
+        return lines[report[-1] :]
+    return lines[-_TAIL_LINES:]
+
 
 def last_check_time_from(lines: Iterable[str]) -> int | None:
     """The newest measured time of the whole suite's check among trace lines, or None.
@@ -458,7 +483,7 @@ class ChecksMixin:
                 "passed": done.returncode == 0,
                 "elapsed_s": round(time.monotonic() - started),
                 "budget_s": self.verify_budget_s,
-                "tail": printed.strip().splitlines()[-6:],
+                "tail": check_tail(printed),
             }
             | machine_load()
             | ({FIRST_LINES: first_lines(printed)} if tried else {})
