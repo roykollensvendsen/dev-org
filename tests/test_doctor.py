@@ -22,6 +22,10 @@ from dev_org.commands.doctor.checks import _check_engine, _check_log
 from dev_org.core import machine_door
 from dev_org.core import tmux as tmux_sessions
 from dev_org.core.quality import history as quality_history
+from dev_org.core.quality import measure as quality
+
+#: The checkout's root, where the quality measure reads the source from.
+ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 #: The checks the doctor package makes itself, by the name it gives each.
 OWN_CHECKS = (
@@ -113,6 +117,14 @@ def test_no_file_of_the_doctor_imports_an_adapter_layer() -> None:
         assert reached == [], path.name
 
 
+def test_doctor_has_no_shortcut() -> None:
+    """The doctor's module holds no shortcut import past the core's door (epic #3322, issue #3520)."""
+    doc = quality.measure(ROOT / "src" / "dev_org", adapter=PythonAdapter())
+    record = next(module for module in doc["modules"] if module["module"] == "commands.doctor")
+    assert record["shortcuts"] == 0
+    assert record["shortcut_lines"] == []
+
+
 def test_the_quality_report_lists_no_doctor_file_as_taking_the_whole_store(tmp_path: pathlib.Path) -> None:
     """The ``whole_store`` list of ``dev-org quality --json``, over the doctor's files (issue #3467)."""
     root = pathlib.Path(str(dev_org.__file__)).parent
@@ -160,10 +172,8 @@ def _report(engine_row: checks.Row) -> list[str]:
 
 
 @pytest.mark.parametrize("version", ["1.4.0", None])
-def test_the_doctor_prints_the_same_engine_report_through_a_stub_machine(
-    version: str | None, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The report from a stub machine matches the one the machine itself gives (issue #3520)."""
+def test_doctor_report_is_unchanged(version: str | None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """What doctor prints before is printed unchanged after, on the same faked machine (issue #3520)."""
     monkeypatch.setattr(checks.shutil, "which", lambda name: None if version is None else f"/stub/{name}")
     done = subprocess.CompletedProcess(["opencode"], 0, stdout=f"{version}\n", stderr="")
     monkeypatch.setattr(checks, "_run", lambda *_a, **_k: done)
