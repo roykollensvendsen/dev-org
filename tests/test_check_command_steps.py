@@ -99,7 +99,8 @@ def test_the_progress_log_is_put_back_after_success_and_failure(
     with pytest.raises(CliError) as refused:
         check.check(argparse.Namespace())
     assert refused.value.why == f"the gate `{TYPES}` exited 3"
-    assert ran == [LINT, TYPES]
+    # The gates after a failed one still run, so one report names every failure (issue #4546).
+    assert ran == [LINT, TYPES, check.CONTRACT_GATE, *check.GENERATOR_GATES]
     assert log.read_text(encoding="utf-8") == kept
     assert not list(tmp_path.glob("follow.jsonl.check-bak.*"))
     assert capsys.readouterr().out == f"gate failed: {TYPES}\n"

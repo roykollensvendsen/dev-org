@@ -11,6 +11,7 @@ import tempfile
 from typing import TYPE_CHECKING
 
 from dev_org import board_wiring, cli_shell, settings
+from dev_org.cli_errors import CliError
 from dev_org.cli_shell import failed
 from dev_org.commands import check_workers
 from dev_org.commands.check_speed import left_out_note, speed_selection
@@ -64,10 +65,29 @@ def check(args: argparse.Namespace) -> int:
         _trace_kept(settings.CONFIG_DIR / "follow.jsonl"),
         tempfile.TemporaryDirectory(prefix="dev-org-check-") as home,
     ):
-        gate_env = gate_environment(os.environ, pathlib.Path(home))
-        notes = [_run_gate(gate, gate_env) for gate in gates]
+        notes = _run_gates(gates, gate_environment(os.environ, pathlib.Path(home)))
         print("\n".join([*filter(None, notes), "All checks passed!"]))  # noqa: T201
     return 0
+
+
+def _run_gates(gates: list[str], env: dict[str, str]) -> list[str]:
+    """Run every gate, even after one fails, and raise once naming each failed gate.
+
+    The check once stopped at the first failed gate. A delivery's one
+    hand-back then held only that gate's error, and a failing test behind it
+    was seen only on the re-run, too late to fix (PR #4541, issue #4546).
+    """
+    notes: list[str] = []
+    refused: list[str] = []
+    for gate in gates:
+        try:
+            notes.append(_run_gate(gate, env))
+        except CliError as error:
+            refused.append(str(error.why))
+    if not refused:
+        return notes
+    why = refused[0] if len(refused) == 1 else f"{len(refused)} gates failed: {'; '.join(refused)}"
+    raise failed("the checks failed", why=why, next_step="read each gate's output above")
 
 
 def _gates() -> list[str]:
