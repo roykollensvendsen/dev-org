@@ -975,6 +975,10 @@ that differs, naming the fields, and one single line when nothing differs.
 `--json` prints the same as one `dev-org.task-diff.v1` document, with the
 number of tasks compared and the number that differ. The loop writes those
 two numbers to its trace at each look, as `backlog.diffed`.
+A last line says since when every look has found the two alike, or that there
+is no agreement to count; `--json` gives that time as `agreed_since`, or
+`null`. A difference, a failed comparison, or more than 24 hours without a
+look starts the count again (issue #4616).
 
 ## A day of work
 
