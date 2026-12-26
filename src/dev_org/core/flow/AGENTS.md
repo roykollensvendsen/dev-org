@@ -11,6 +11,7 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 - `lanes.py`: lane use, the best-day baseline, skip reasons, the supply finding.
 - `diagnosis.py`: runs the diagnosis steps over a window, the most minutes lost first.
 - `ends.py`: reads one finished attempt out of a trace record, judging nothing.
+- `engine_time.py`: tells an engine that finished inside its own time from one that ran out of it (issue #4642).
 - `step_failures.py`: tells a failed dev-org step from an engine that stopped.
 - `model_calls.py`: finds the attempts that a failed model call ended.
 - `merge_stalls.py`: reads merge-side stalls, such as a conflict at the queue's head, from the trace (issue #4259).
