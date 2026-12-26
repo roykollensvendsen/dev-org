@@ -90,6 +90,11 @@ def test_the_list_of_existing_command_wiring_files_names_only_real_files():
     assert on_disk >= EXISTING_COMMAND_WIRING
 
 
+def test_no_wiring_file_joins_the_commands_folder_unlisted():
+    on_disk = {path.name for path in (ROOT / "src/dev_org/commands").rglob("*wiring*.py")}
+    assert on_disk <= EXISTING_COMMAND_WIRING, "new wiring belongs in src/dev_org/loop_wiring/"
+
+
 def test_a_drafted_issue_naming_commands_wiring_is_sent_back_and_redrafted():
     sent_back: list[str] = []
 

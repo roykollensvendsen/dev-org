@@ -39,6 +39,7 @@ EXISTING_COMMAND_WIRING = frozenset(
         "engine_lanes_wiring.py",
         "iteration_wiring.py",
         "merge_step_wiring.py",
+        "message_wiring.py",
         "node_work_wiring.py",
         "refill_wiring.py",
         "repeat_wiring.py",
