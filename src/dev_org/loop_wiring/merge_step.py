@@ -34,6 +34,7 @@ from dev_org.gateway.github_ci_handback import (
     still_red_drafted_on,
 )
 from dev_org.loop_control import StoppedHold
+from dev_org.loop_wiring import backlog_backup
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring.timed_gateway import TimedGateway
 
@@ -77,7 +78,10 @@ def merge_step(
 ) -> Callable[[], object]:
     """The whole merge step; each adapter is opened when a part first asks for it."""
     merge_pass = loop_merge_pass.loop_merge_pass(
-        repo, gateway_type=TimedGateway, delivery_running=delivery_running
+        repo,
+        gateway_type=TimedGateway,
+        delivery_running=delivery_running,
+        backup=backlog_backup.take_daily_backup,  # at most once a day (issue #4566)
     )
     # Drafts waiting on CI turn ready on green before the merge step (issue #1264).
     # A red delivery PR is held for the CI hand-back on start and hourly (issue #1493).
