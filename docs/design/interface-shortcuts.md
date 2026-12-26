@@ -150,8 +150,8 @@ passes the import through is **not worth doing**, the lesson of issue #4060.
 | Area | Shortcuts | Commands | Owner and its layer | Before | After the move | Now | Owner imports the adapter | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Engine contract | 1 | `cli_shell` | `core.adapter_contracts`, core-common | 3 | 3 | 3 | no | worth doing |
-| Board and issues | 15 | `commands.approve`, `commands.audit`, `commands.evidence_split`, `commands.iteration`, `commands.ready_check`, `commands.status`, `commands.stop_issue`, `commands.work` | `board_wiring`, service | 112 | 113 | 94 | yes, the gateway | not worth doing |
-| Machines | 7 | `commands.flow`, `commands.node_work`, `commands.work` | `loop_control` and `machines_choice`, service | 59 | 58 | 50 | yes, the machines, the agents and the gateway | not worth doing |
+| Board and issues | 15 | `commands.approve`, `commands.audit`, `commands.evidence_split`, `commands.iteration`, `commands.ready_check`, `commands.status`, `commands.stop_issue`, `commands.work` | `board_wiring`, service | 112 | 113 | 95 | yes, the gateway | not worth doing |
+| Machines | 7 | `commands.flow`, `commands.node_work`, `commands.work` | `loop_control` and `machines_choice`, service | 59 | 58 | 51 | yes, the machines, the agents and the gateway | not worth doing |
 | Pull requests and CI | 15 | `commands.merge_step_wiring`, `commands.work` | `loop_wiring`, service | 63 | 62 | 43 | yes, the gateway | not worth doing |
 | Quality measure | 5 | `commands.quality` | `quality_reading`, service | 6 | 6 | 6 | yes, the agents | not worth doing |
 | Engines | 5 | `commands.refill_wiring`, `commands.work` | `engine_facts`, service | 51 | 52 | 44 | yes, the agents | not worth doing |
