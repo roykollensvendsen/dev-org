@@ -24,6 +24,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final
 
 from dev_org import gh_auth
+from dev_org.commands import file_slots
 from dev_org.core.delivery_door import (
     TMP_SWEPT_EVENT,
     SweepPorts,
@@ -32,7 +33,6 @@ from dev_org.core.delivery_door import (
     sweep_old_pytest_runs,
 )
 from dev_org.git_run import run_git
-from dev_org.runtime import file_slots
 from dev_org.state import forms
 
 if TYPE_CHECKING:
