@@ -13,9 +13,10 @@ Nothing here writes to a board, so a look-up changes nothing.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
+
+from dev_org.core.spec_coverage import covers
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -69,16 +70,6 @@ class Reach:
     epics: tuple[Item, ...]
     issues: tuple[Item, ...]
     uncovered: bool
-
-
-def covers(body: str, requirement: str) -> bool:
-    r"""Whether ``body`` names ``requirement`` as a whole word.
-
-    ``\b`` on each side stops a short id such as ``R7`` from matching inside
-    ``R75``, while a bare ``R7`` still matches within a prefixed ``CLI-R7``
-    because the hyphen is not a word character.
-    """
-    return re.search(rf"\b{re.escape(requirement)}\b", body) is not None
 
 
 def is_epic(entry: dict[str, Any]) -> bool:
