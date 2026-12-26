@@ -15,8 +15,8 @@ from dev_org.tui.quality.screen import QualityTab
 from dev_org.tui.sections import NO_PLACES, FollowScreen, MachinesScreen, PlacesScreen
 from dev_org.tui.stats import StatsTab
 from dev_org.tui.upkeep import UpkeepTab
-from dev_org.tui.widgets import Base, Scroll, Table, fill, held_line
-from dev_org.tui.world import HELD, RED, Hub
+from dev_org.tui.widgets import Base, Scroll, Still, Table, fill, held_line
+from dev_org.tui.world import HELD, RED, Hub, World
 
 #: Tab and Shift+Tab share one entry in the key bar (issue #1232).
 TABLE_KEYS = Binding.Group("tables")
@@ -44,13 +44,13 @@ class OrgScreen(Base):
 
     def body(self) -> ComposeResult:
         with Scroll():
-            yield Static(id="banner")
+            yield Still(id="banner")
             yield Table(id="hubs", cursor_type="row", zebra_stripes=False)
-            yield Static(id="heldline")
+            yield Still(id="heldline")
             yield Table(id="places", cursor_type="row")
             yield Static(NO_PLACES, id="no-places", classes="dim")
             yield Static("[b]Org events[/]", classes="title")
-            yield Static(id="events")
+            yield Still(id="events")
 
     def update_body(self, w: int) -> None:
         """Place each section the org screen shows; org_parts builds them."""
@@ -113,6 +113,8 @@ class OrgScreen(Base):
 
 # ---------------------------------------------------------------- project (zoom)
 class ProjectScreen(Base):
+    #: The world and the width the Board tab was last filled for.
+    board_shown: tuple[World, int] | None = None
     BINDINGS = Base.BINDINGS + [
         Binding("M", "move", "move"),
         Binding("tab", "next_tab", "next tab", priority=True, group=TAB_KEYS),
@@ -127,11 +129,11 @@ class ProjectScreen(Base):
         self.command = f"dev-org status --project {project}"
 
     def body(self) -> ComposeResult:
-        yield Static(id="hubline")
+        yield Still(id="hubline")
         with TabbedContent(id="tabs"):
             with TabPane("Now", id="now"):
                 yield Table(id="now_t", cursor_type="row")
-                yield Static(id="now_more")
+                yield Still(id="now_more")
             with TabPane("Board", id="board"):
                 yield Table(id="board_t", cursor_type="row")
             with TabPane("Flow", id="flow"):
@@ -151,7 +153,7 @@ class ProjectScreen(Base):
             with TabPane("Where", id="where"):
                 yield Table(id="where_t", cursor_type="row")
             with TabPane("Settings", id="settings"):
-                yield Static(id="settings_s")
+                yield Still(id="settings_s")
 
     CMDS = {
         "now": "dev-org status --project {p}",
@@ -173,11 +175,7 @@ class ProjectScreen(Base):
         self.command = self.CMDS[tab].format(p=self.project)
         self.query_one("#hubline", Static).update(project_parts.hub_line(h))
         self.fill_now(w)
-        fill(
-            self.query_one("#board_t", DataTable),
-            project_parts.BOARD_COLUMNS,
-            project_parts.board_rows(world, h.project),
-        )
+        self.fill_board(world, h)
         self.fill_flow(h, w)
         fill(
             self.query_one("#hist_t", DataTable),
@@ -190,6 +188,19 @@ class ProjectScreen(Base):
             project_parts.where_rows(world, h),
         )
         self.query_one("#settings_s", Static).update(project_parts.settings_text(h))
+
+    def fill_board(self, world: World, h: Hub) -> None:
+        """The Board tab: every open issue, its rows built once for each world read (issue #4455).
+
+        Building 438 rows each second only to find them unchanged took 6 % of a
+        core. The demo's world changes in place, so its rows are always built.
+        """
+        table = self.query_one("#board_t", DataTable)
+        shown = (world, table.size.width)
+        if world.real and shown == self.board_shown:
+            return
+        self.board_shown = shown
+        fill(table, project_parts.BOARD_COLUMNS, project_parts.board_rows(world, h.project))
 
     def fill_now(self, w: int) -> None:
         """The Now tab: the project's running sessions and the count under them."""

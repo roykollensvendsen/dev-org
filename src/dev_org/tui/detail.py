@@ -9,7 +9,7 @@ from textual.binding import Binding
 from textual.widgets import DataTable, Static
 
 from dev_org.tui.dialogs import MoveDialog
-from dev_org.tui.widgets import Base, Scroll, Table, fill, session_state
+from dev_org.tui.widgets import Base, Scroll, Still, Table, fill, session_state
 from dev_org.tui.world import GREEN, GREY, HELD, RED, YEL, Issue, Session, World, at, mk, ref
 
 
@@ -23,7 +23,7 @@ class HeldScreen(Base):
         self.command = f"dev-org board --project {project} --held '{reason}'"
 
     def body(self) -> ComposeResult:
-        yield Static(id="hhead")
+        yield Still(id="hhead")
         yield Table(id="hl", cursor_type="row")
 
     def on_mount(self) -> None:
@@ -84,11 +84,11 @@ class IssueScreen(Base):
 
     def body(self) -> ComposeResult:
         with Scroll():
-            yield Static(id="head")
-            yield Static(id="goal", classes="box")
+            yield Still(id="head")
+            yield Still(id="goal", classes="box")
             yield Static("[b]Attempts[/]", classes="title")
             yield Table(id="att", cursor_type="row")
-            yield Static(id="pr")
+            yield Still(id="pr")
 
     def update_body(self, w: int) -> None:
         i = self.app.world.issue(self.project, self.n)
@@ -212,9 +212,9 @@ class SessionScreen(Base):
         self.command = f"dev-org follow {project}#{n}"
 
     def body(self) -> ComposeResult:
-        yield Static(id="head")
+        yield Still(id="head")
         with Scroll(id="logbox"):
-            yield Static(id="log")
+            yield Still(id="log")
 
     def session(self) -> Session | None:
         return next(

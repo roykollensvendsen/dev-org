@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Protocol, TypedDict, Unpack
+from typing import TYPE_CHECKING, Protocol, TypedDict, Unpack, override
 
 from rich.text import Text
 from textual.app import ComposeResult
@@ -16,11 +16,32 @@ from dev_org.tui.keybar import KeyBar
 from dev_org.tui.world import AMBER, ATTENTION, GREEN, HELD, MAG, RED, YEL, Hub, Issue, Session, World, mk
 
 if TYPE_CHECKING:
+    from textual.visual import VisualType
     from textual.widgets.data_table import CursorType
 
 
 class Scroll(VerticalScroll, can_focus=False):
     """A scroll area that Tab skips, so the cursor only lands on things you can see."""
+
+
+class Still(Static):
+    """A text that is drawn again only when its words or colours changed (issue #4455).
+
+    Textual lays out and paints the whole screen at every update of a text, also
+    with the same words. The once-a-second redraw did that to each text of the
+    open screen, for as long as the view stood open.
+    """
+
+    _shown: object = None
+
+    @override
+    def update(self, content: VisualType = "", *, layout: bool = True) -> None:
+        """Show ``content``, or do nothing when it is what already stands there."""
+        seen = _cell_text(content) if isinstance(content, (str, Text)) else None
+        if seen is not None and seen == self._shown:
+            return
+        self._shown = seen
+        super().update(content, layout=layout)
 
 
 class _TableArgs(TypedDict, total=False):
@@ -77,10 +98,10 @@ class Base(Screen):
     ]
 
     def compose(self) -> ComposeResult:
-        yield Static(id="top")
-        yield Static(id="strip")
+        yield Still(id="top")
+        yield Still(id="strip")
         yield from self.body()
-        yield Static(id="cmd")
+        yield Still(id="cmd")
         yield KeyBar()
 
     def body(self) -> ComposeResult:

@@ -14,7 +14,7 @@ from dev_org.follow import needs as held
 from dev_org.tui.detail import IssueScreen, SessionScreen
 from dev_org.tui.dialogs import MoveDialog
 from dev_org.tui.needs_hold import ReleaseDialog, what_cell
-from dev_org.tui.widgets import Base, Scroll, Table, fill, spent_of_cap
+from dev_org.tui.widgets import Base, Scroll, Still, Table, fill, spent_of_cap
 from dev_org.tui.world import GREEN, MAG, MARK, RED, Machine, Session, bar, mk, ref
 
 #: The line an empty Needs you screen shows, so nothing reads as loading or broken (issue #1386).
@@ -85,7 +85,7 @@ class PlacesScreen(Base):
             )
             yield Table(id="pl", cursor_type="row")
             yield Static(NO_PLACES, id="no-places", classes="dim")
-            yield Static(id="grid", classes="box")
+            yield Still(id="grid", classes="box")
 
     def update_body(self, w: int) -> None:
         world = self.app.world
@@ -218,7 +218,7 @@ class MachinesScreen(Base):
         self.command = f"dev-org places {place} --machines"
 
     def body(self) -> ComposeResult:
-        yield Static(id="mhead")
+        yield Still(id="mhead")
         yield Table(id="mt", cursor_type="row")
 
     def update_body(self, w: int) -> None:
@@ -330,7 +330,7 @@ class FollowScreen(Base):
 
     def body(self) -> ComposeResult:
         with Scroll(id="fbox"):
-            yield Static(id="flog")
+            yield Still(id="flog")
 
     def update_body(self, w: int) -> None:
         if self.paused:
@@ -375,8 +375,8 @@ class NeedsScreen(Base):
 
     def body(self) -> ComposeResult:
         yield Table(id="nd", cursor_type="row")
-        yield Static(NO_NEEDS, id="no-needs", classes="dim")
-        yield Static(id="sel", classes="box")
+        yield Still(NO_NEEDS, id="no-needs", classes="dim")
+        yield Still(id="sel", classes="box")
 
     def update_body(self, w: int) -> None:
         rows = []
@@ -523,7 +523,7 @@ class MovesScreen(Base):
 
     def body(self) -> ComposeResult:
         yield Table(id="mv", cursor_type="row")
-        yield Static(id="steps", classes="box")
+        yield Still(id="steps", classes="box")
 
     def update_body(self, w: int) -> None:
         rows = []
@@ -584,7 +584,7 @@ class VersionsScreen(Base):
             classes="dim",
         )
         yield Table(id="vt", cursor_type="row")
-        yield Static(id="rel", classes="box")
+        yield Still(id="rel", classes="box")
 
     def update_body(self, w: int) -> None:
         rows = []
