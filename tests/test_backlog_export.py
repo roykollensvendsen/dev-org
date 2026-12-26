@@ -1,0 +1,83 @@
+"""Export and import the whole backlog graph as one document (epic #4283).
+
+Step 7 of the own-backlog plan (epic #4283): every task can be exported and
+imported into an empty dev-org, so the backlog survives the loss of a tracker
+or a machine. ``dev_org.backlog.export`` writes the stored tasks, with their
+dependencies and state, to one versioned document, and imports such a document
+back into an empty store; a non-empty store is refused and left unchanged.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from dev_org.backlog import export as backlog_export
+from dev_org.state import InMemoryStore
+from dev_org.state.models import BacklogTask
+
+if TYPE_CHECKING:
+    from dev_org.state.store import BacklogStore
+
+DAY = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
+
+
+def _task(task_id: str, *, title: str, deps: list[str] | None = None, **overrides: Any) -> BacklogTask:
+    """One stored task, with its author and an optional dependency list."""
+    return BacklogTask(id=task_id, title=title, author="github", dependencies=list(deps or []), **overrides)
+
+
+def _graph() -> tuple[BacklogStore, list[str]]:
+    """A small graph: an epic and one part that waits on it."""
+    store: BacklogStore = InMemoryStore()
+    store.save_backlog_task(_task("t-GH-1", title="the epic", status="open"), by="github", at=DAY)
+    store.save_backlog_task(
+        _task("t-GH-2", title="the part", deps=["t-GH-1"], priority="P1"), by="github", at=DAY
+    )
+    return store, ["t-GH-1", "t-GH-2"]
+
+
+def test_export_carries_every_task_with_its_dependencies_and_state() -> None:
+    """The document holds each task, its dependencies and its status, under the versioned schema."""
+    store, _ids = _graph()
+    document = backlog_export.export(store)
+    assert document["schema"] == backlog_export.SCHEMA
+    tasks = {task["id"]: task for task in document["tasks"]}
+    assert set(tasks) == {"t-GH-1", "t-GH-2"}
+    assert tasks["t-GH-2"]["dependencies"] == ["t-GH-1"]
+    assert tasks["t-GH-1"]["status"] == "open"
+
+
+def test_import_into_an_empty_store_gives_a_graph_equal_to_the_one_exported() -> None:
+    """Importing the document into an empty store rebuilds the same tasks."""
+    source, ids = _graph()
+    document = backlog_export.export(source)
+    target: BacklogStore = InMemoryStore()
+    imported = backlog_export.import_backlog(document, target, at=DAY)
+    assert imported == ids
+    assert [task.model_dump(mode="json") for task in target.all_backlog_tasks()] == [
+        task.model_dump(mode="json") for task in source.all_backlog_tasks()
+    ]
+
+
+def test_import_into_a_nonempty_store_is_refused_and_changes_nothing() -> None:
+    """A store that already holds a task refuses the import and keeps its tasks."""
+    source, _ids = _graph()
+    document = backlog_export.export(source)
+    target: BacklogStore = InMemoryStore()
+    target.save_backlog_task(_task("t-GH-9", title="already here"), by="github", at=DAY)
+    before = [task.model_dump(mode="json") for task in target.all_backlog_tasks()]
+    with pytest.raises(backlog_export.NotEmptyError):
+        backlog_export.import_backlog(document, target, at=DAY)
+    assert [task.model_dump(mode="json") for task in target.all_backlog_tasks()] == before
+
+
+def test_import_refuses_an_unknown_schema_and_leaves_the_store_empty() -> None:
+    """A document in an unknown format is refused and writes nothing."""
+    store: BacklogStore = InMemoryStore()
+    with pytest.raises(ValueError, match="unsupported export schema"):
+        backlog_export.import_backlog({"schema": "dev-org.work.v1", "tasks": []}, store, at=DAY)
+    assert store.all_backlog_tasks() == []
+    assert store.backlog_changes() == []
