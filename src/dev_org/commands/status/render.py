@@ -17,6 +17,7 @@ from dev_org.commands.status import health_gather as _health
 from dev_org.commands.status.gather import AT_ONCE, ATTEMPT_BUDGET, MAX_SHOWN, Entry, Overview, _View
 from dev_org.core import backlog_agreement
 from dev_org.core import board as board_core
+from dev_org.core.views.needs import open_stalls, stall_count_words, stall_need_line
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -286,6 +287,7 @@ def overview_lines(overview: Overview) -> list[str]:
     lines.extend(_block("TODAY", counts, blocks["today"], view))
     lines.extend([*overview.flow_lines(), backlog_agreement.agreement_line(_agreement(overview)), ""])
     lines.extend(needs_you_lines(overview))
+    lines.extend(stall_needs_lines(overview))
 
     # The most recent refused delivery, read from the same trace the health
     # view reads (t-GH-615): after a quiet night the operator sees the cause
@@ -298,6 +300,18 @@ def needs_you_lines(overview: Overview) -> list[str]:
     """The NEEDS YOU block alone: what waits on the operator, each with its command."""
     entries = overview.blocks["needs_you"]
     return _block("NEEDS YOU", str(len(entries)), entries, overview.view, needs_you=True)
+
+
+def stall_needs_lines(overview: Overview) -> list[str]:
+    """The open stalls in the needs block: their count first, then one line each (issue #4814).
+
+    A stall dev-org relieved itself, or one whose rule cleared, has left the trace's
+    open stalls already, so only those whose relief waits on the owner remain.
+    """
+    stalls = open_stalls(overview.trace_records, overview.now)
+    if not stalls:
+        return []
+    return [f"  {stall_count_words(len(stalls))}", *(f"  {stall_need_line(s)}" for s in stalls)]
 
 
 # --------------------------------------------------------------------------

@@ -466,10 +466,21 @@ def open_stall_rows(
     records: Sequence[Mapping[str, object]], read_at: datetime, closed: Iterable[str] = ()
 ) -> list[str]:
     """One Needs you row per open stall, naming its subject, rule and age in minutes."""
-    return [
-        f"{s['subject']}  stalled: {s['rule']}, {s['age_minutes']} min"
-        for s in open_stalls(records, read_at, closed)
-    ]
+    return [stall_need_line(s) for s in open_stalls(records, read_at, closed)]
+
+
+def stall_need_line(stall: Mapping[str, object]) -> str:
+    """One open stall as every surface words it: its subject, rule and age (BOX-R5, issue #4814).
+
+    The voice answer says the same words; ``dev_org.voice.say.needs`` keeps its
+    own copy, since the voice may not import the core, and a test holds them equal.
+    """
+    return f"{stall['subject']}  stalled: {stall['rule']}, {stall['age_minutes']} min"
+
+
+def stall_count_words(count: int) -> str:
+    """How many open stalls wait on the owner, said before their list (BOX-R4)."""
+    return "1 stall waits on you" if count == 1 else f"{count} stalls wait on you"
 
 
 def _note_stall(opened: dict[tuple[str, str], object], record: Mapping[str, object]) -> None:
