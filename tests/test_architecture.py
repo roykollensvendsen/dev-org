@@ -731,6 +731,10 @@ UNWIRED_CORE: dict[str, str] = {
         "the board read holds a stranger's issue already; journalling the "
         "owner's accept or turn-down waits on who added the label (issue #4376)"
     ),
+    "dev_org.core.comments.inbox": (
+        "the author can only be answered once the running program sees the "
+        "owner's decision, as dev_org.core.inbox waits (issue #4592)"
+    ),
     "dev_org.core.inbox_edits": (
         "a later edit can only wait as a proposal once the running program "
         "knows which outside issues were accepted, as dev_org.core.inbox waits (issue #4591)"
