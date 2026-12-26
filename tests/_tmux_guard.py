@@ -9,7 +9,9 @@ call which names neither its own socket (``-S``) nor a throwaway folder.
 
 from __future__ import annotations
 
+import atexit
 import os
+import shutil
 import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -17,14 +19,29 @@ from pathlib import Path
 #: The ``TMUX_TMPDIR`` the operator had before the suite replaced it.
 _OPERATORS: list[str | None] = [None]
 
+#: The throwaway folder the suite isolated into, so cleanup can remove it.
+_FOLDER: list[str | None] = [None]
+
 
 def isolate() -> str:
     """Point tmux at a fresh temporary folder and forget the operator's session."""
     _OPERATORS[0] = os.environ.get("TMUX_TMPDIR")
     folder = tempfile.mkdtemp(prefix="devorg-test-tmux-")
+    _FOLDER[0] = folder
     os.environ["TMUX_TMPDIR"] = folder
     os.environ.pop("TMUX", None)
     return folder
+
+
+def cleanup() -> None:
+    """Remove the throwaway folder so the suite leaves nothing behind (issue #4644)."""
+    folder = _FOLDER[0]
+    _FOLDER[0] = None
+    if folder:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+atexit.register(cleanup)
 
 
 def _is_tmux(args: object) -> bool:
