@@ -18,14 +18,7 @@ import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org import (
-    board_wiring,
-    delivery_wiring,
-    delivery_work_wiring,
-    loop_events,
-    settings,
-    workspace_wiring,
-)
+from dev_org import board_wiring, delivery_work_wiring, loop_events, settings, workspace_wiring
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core.limits import LimitsError
 from dev_org.core.live_sessions import live_engine_session_from_trace
@@ -108,12 +101,18 @@ def _attempts_running_line(load: Callable[[Path], dict[str, Any]]) -> Callable[[
     return running
 
 
-def start_once(args: argparse.Namespace, seams: types.ModuleType, attempts: AttemptParts) -> int:
+def start_once(
+    args: argparse.Namespace,
+    seams: types.ModuleType,
+    attempts: AttemptParts,
+    start_pause: Callable[[], str | None],
+) -> int:
     """``dev-org start --once``: one look at the board, then stop (CLI-R39).
 
     ``seams`` is the service the default look reads its delivery run, board
     read and loop off at call time; ``attempts`` reads the stored attempts and
-    runs the seamed look.
+    runs the seamed look; ``start_pause`` cleans up dead attempts' scratch and
+    says why the loop must pause instead of starting, or None.
 
     With the seams of GEN-R44 set — ``DEVORG_BOARD_DIR``, ``DEVORG_ENGINE_SCRIPT``
     and ``DEVORG_GITHUB_DIR`` — the look reads the board folder, plays every
@@ -138,7 +137,7 @@ def start_once(args: argparse.Namespace, seams: types.ModuleType, attempts: Atte
         return _refuse_start(refusal)
     board_dir = os.environ.get(BOARD_DIR_ENV, "").strip()
     if not board_dir:
-        return _start_once_default(args, seams)
+        return _start_once_default(args, seams, start_pause)
     script = os.environ.get(SCRIPT_ENV, "").strip()
     github_dir = os.environ.get(GITHUB_DIR_ENV, "").strip()
     missing = [name for name, value in ((SCRIPT_ENV, script), (GITHUB_DIR_ENV, github_dir)) if not value]
@@ -151,7 +150,9 @@ def start_once(args: argparse.Namespace, seams: types.ModuleType, attempts: Atte
     return attempts.look(args, board_dir, github_dir, script)
 
 
-def _start_once_default(args: argparse.Namespace, service: types.ModuleType) -> int:
+def _start_once_default(
+    args: argparse.Namespace, service: types.ModuleType, start_pause: Callable[[], str | None]
+) -> int:
     """One look with the real board and the real engine: the default (GEN-R44).
 
     The seams exist so a test can stand in for the outside world; with no
@@ -164,8 +165,7 @@ def _start_once_default(args: argparse.Namespace, service: types.ModuleType) -> 
     # At start the loop removes scratch a dead attempt left, and pauses instead
     # of starting when the work folder's disk or /tmp is too full (t-GH-823
     # AC2/AC3), so a full mount never spends a delivery budget.
-    delivery_wiring.loop_startup_cleanup()
-    pause = delivery_wiring.loop_disk_pause_reason()
+    pause = start_pause()
     if pause is not None:
         print(f"dev-org start: {pause}")  # noqa: T201
         return 1
