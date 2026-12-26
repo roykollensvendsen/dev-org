@@ -6,6 +6,7 @@ issues waited for a split, so the pick skipped both for eleven hours (issue
 waited a whole idle spell, the loop sees it without the split, the next free
 lane reworks the open pull request, and the split waits until after it. The
 board itself is not changed, and :meth:`ReworkRelief.undo` takes a release back.
+Like the idle watch, it acts at the last look inside its limit (issue #4726).
 When a released rework's attempt ends without a ready pull request,
 :meth:`ReworkRelief.ended` undoes it and writes one ``flow.relief_undone``
 (issue #3679), so the split holds the issue again for the rest of the spell.
@@ -21,6 +22,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.core.board import slice_reasons
+from dev_org.core.flow.last_look import due
 from dev_org.core.flow.relief import idle_record, release_rework_record
 from dev_org.core.labels import NEEDS_SPLIT_LABEL
 from dev_org.core.released_split import for_rework
@@ -107,6 +109,9 @@ class ReworkRelief:
     undone: set[str] = field(default_factory=set)
     #: Whether this spell's one ``flow.idle`` has already named its waiting reworks.
     _spell_named: bool = False
+    #: When the last look came, and how long before this one, as the idle watch keeps them.
+    _last_look: datetime | None = None
+    _gap: timedelta = timedelta(0)
 
     def __call__(
         self,
@@ -119,6 +124,7 @@ class ReworkRelief:
 
         An issue in ``running`` already has its rework under way and is left alone (issue #4002).
         """
+        self._look()
         prs = sent_back_prs(retry)
         waiting = {
             issue.external_id
@@ -134,10 +140,15 @@ class ReworkRelief:
             self._released(issue, prs, emit) if issue.external_id in waiting else issue for issue in issues
         ]
 
-    def _due(self, key: str, now: datetime) -> bool:
-        """Whether this waiting issue reaches its idle spell's end now and is not released yet."""
-        first = self.since.get(key, now)
-        return key not in self.relieved and key not in self.undone and now - first >= self.idle_after
+    def _look(self) -> None:
+        """Note this look's time, so the gap since the last one tells how late the next would come."""
+        now = self.clock()
+        self._gap = timedelta(0) if self._last_look is None else now - self._last_look
+        self._last_look = now
+
+    def _reached(self, waited: timedelta) -> bool:
+        """Whether this look is the last inside the limit, by the idle watch's own rule (issue #4726)."""
+        return due(waited.total_seconds(), self._gap.total_seconds(), self.idle_after.total_seconds())
 
     def _name_spell(
         self, waiting: set[str], prs: Mapping[str, int], emit: Callable[[str, dict[str, object]], None]
@@ -147,7 +158,7 @@ class ReworkRelief:
         if not waiting or self._spell_named:
             return
         first = min(self.since.get(key, now) for key in waiting)
-        if now - first < self.idle_after:
+        if not self._reached(now - first):
             return
         self._spell_named = True
         order = sorted(waiting)
@@ -186,7 +197,7 @@ class ReworkRelief:
         now = self.clock()
         first = self.since.setdefault(key, now)
         if key not in self.relieved:
-            if now - first < self.idle_after:
+            if not self._reached(now - first):
                 return issue
             self.relieved.add(key)
             minutes = int((now - first).total_seconds() // 60)
