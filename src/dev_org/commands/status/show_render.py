@@ -139,11 +139,18 @@ def _gate_state_line(issue: BoardIssue, facts: Facts, state: str, page: Page) ->
     if state == "ready":
         band = f", priority {board_core.priority_of(issue)}" if _has_priority(issue) else ""
         return f"ready{band}"
+    return _waiting_line(issue, facts)
+
+
+def _waiting_line(issue: BoardIssue, facts: Facts) -> str:
+    """Line two of a waiting issue: the first gate that holds it."""
     blockers = board_core.open_dependencies(issue)
     if blockers:
         return f"waiting for #{min(blockers, key=int)} to merge"
     if board_core.READY_LABEL not in issue.labels:
         return "waiting to be marked ready"
+    if facts.engine_hold:
+        return "waiting: its engine label cannot be followed"
     return "waiting for its list of files"
 
 
@@ -289,6 +296,8 @@ def _rows(shown: Shown) -> list[str]:
     lines = _row("state", _state_line(issue, facts, state, page), page.width)
     if shown.blocker is not None:
         lines.extend(_waits_rows(shown.blocker, page))
+    if facts.engine_hold:
+        lines.extend(_row("engine", facts.engine_hold, page.width))
     if facts.attempts:
         lines.extend(_attempt_rows(issue, facts, page.width))
     else:
