@@ -10,8 +10,8 @@ its daily cap, the diagnosis engine and the groomer's proposer from here
 The attempt runner takes the engine setting, the engine names, the build
 request with its default OpenCode adapter, and the engine's key environment
 from here, since the service no longer hands them in (issue #3732). The
-agents and the trace reader in follow own every answer; nothing is worked
-out here.
+agents and the trace reader in engine_spend own every answer; nothing is
+worked out here.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from dev_org.agents.engine_settings import (
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.agents.reading_session import ClaudeCodeReader
 from dev_org.agents.registry import EngineBuild, lookup, names, opencode_adapter
-from dev_org.follow.engine_spend import SpendTally, opencode_spend, oslo_day, read_events
+from dev_org.engine_spend import SpendTally, opencode_spend, oslo_day, read_events
 
 __all__ = [
     "ClaudeCodeDiagnosis",
