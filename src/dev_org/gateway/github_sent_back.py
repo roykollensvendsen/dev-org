@@ -20,6 +20,7 @@ from dev_org.core.sent_back import (
     LIKENESS_EVENT,
     LIKENESS_HEADING,
     LIKENESS_MARK,
+    NOT_REBASABLE,
     Review,
     SentBack,
     changes_requested,
@@ -122,6 +123,8 @@ def _give_up(writer: _Writer, pr: str, issue: str, rounds: int) -> None:
 
 def conflict_note(head: str, hunks: Sequence[object]) -> str:
     """The comment that sends a pull request back, with its conflicting files and hunks."""
+    if tuple(hunks) == (NOT_REBASABLE,):  # no conflict as a whole, only commit by commit (issue #4727)
+        return f"{CONFLICT_MARK}{head} -->\nThis pull request goes back to its engine: {NOT_REBASABLE}.\n"
     listed = "\n".join(f"- `{hunk}`" for hunk in hunks) or "- (git names them on a rebase onto main)"
     return (
         f"{CONFLICT_MARK}{head} -->\n"

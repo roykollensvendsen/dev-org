@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from dev_org.core.board import BoardIssue
 from dev_org.core.merge_pass import LIKENESS_LABEL, hold_for_likeness
 from dev_org.core.review_retry import CONFLICT_EVENT, ReviewRetry
+from dev_org.core.sent_back import NOT_REBASABLE
 from dev_org.gateway.github_sent_back import CONFLICT_HEADING, conflict_note, sent_back_source
 
 if TYPE_CHECKING:
@@ -136,3 +137,12 @@ def test_the_resolved_pr_keeps_the_likeness_label_a_person_gave(tmp_path: Path) 
     assert LIKENESS_LABEL in reader.labels
     assert not shaped[0].get("needs_human")
     assert ("merge.likeness_kept_on_rebase", {"pr": "1562", "from_sha": "c1", "to_sha": "d2"}) in record
+
+
+def test_a_branch_github_cannot_rebase_is_told_to_rebase_commit_by_commit() -> None:
+    """The engine is told to replay its commits on main or squash them, not that the branch conflicts."""
+    note = conflict_note("c1", [NOT_REBASABLE])
+
+    assert "rebase the branch onto main commit by commit" in note.lower()
+    assert "squash its commits" in note
+    assert "conflicts with main, and no step could resolve it" not in note
