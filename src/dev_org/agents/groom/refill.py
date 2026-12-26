@@ -25,6 +25,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from dev_org.agents.refill_requirements import named_requirements_section
 from dev_org.core.backlog_refill import (
     REFILL_EVENT,
     STOCK_PER_LANE,
@@ -229,8 +230,13 @@ class RefillSource:
         return drafts[0][0] if drafts else None
 
     def _requirements(self, epics: Sequence[BoardIssue]) -> str:
-        """The brief's part about the specification, judged against the open epics (issue #4523)."""
-        return requirements_section(self.specification(), [f"{e.title}\n\n{e.body}" for e in epics])
+        """The brief's part about the specification, judged against the open epics (issue #4523).
+
+        After the list, each requirement an epic names is quoted whole (issue #4584).
+        """
+        spec_text = self.specification()
+        texts = [f"{e.title}\n\n{e.body}" for e in epics]
+        return requirements_section(spec_text, texts) + named_requirements_section(spec_text, texts)
 
     def _sort(self, answer: str) -> tuple[list[Candidate], list[Candidate]]:
         kept: list[Candidate] = []
