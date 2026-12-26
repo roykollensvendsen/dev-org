@@ -30,6 +30,7 @@ from psycopg import conninfo
 from dev_org import cli_shell, settings
 from dev_org.commands import backup as backup_command
 from dev_org.commands import durable_store
+from dev_org.commands.doctor.backup_note import backup_note
 from dev_org.state import BackupService, CheckResult, PostgresStore
 from dev_org.state.backup import STORE_TABLES, BackupError, RestoreResult, copy_row_counts
 from dev_org.state.backup_check import MAX_DUMP_AGE_DAYS, BackupCheck
@@ -331,6 +332,37 @@ def test_backup_check_command_refuses_when_no_dump_exists(
     with pytest.raises(cli_shell.CliError) as raised:
         backup_command.backup(SimpleNamespace(check=True))
     assert raised.value.exit == 1
+
+
+def test_doctor_shows_a_failed_check_and_a_stale_dump(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After a failed check, and with a stale dump, doctor names the backup as a note."""
+    failed = CheckResult(
+        dump="store-20261201-000000.dump", seconds=0.0, ok=False, counts={}, detail="unreadable"
+    )
+    _, state = _drive_command(monkeypatch, tmp_path, result=failed)
+    with pytest.raises(cli_shell.CliError):
+        backup_command.backup(SimpleNamespace(check=True))
+    note = backup_note()
+    assert note is not None
+    assert (note.name, note.state) == ("backup", "note")
+    assert "failed: unreadable" in note.found
+    past = (datetime.now(UTC) - timedelta(days=MAX_DUMP_AGE_DAYS + 1)).timestamp()
+    os.utime(state / "store-backups" / "store-20261201-000000.dump", (past, past))
+    stale = backup_note()
+    assert stale is not None
+    assert "days old" in stale.found
+
+
+def test_doctor_is_quiet_about_a_backup_that_restores(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A recent dump whose last check passed adds no note, and no dump at all adds none."""
+    ok = CheckResult(dump="store-20261201-000000.dump", seconds=0.4, ok=True, counts={}, detail="restored")
+    _drive_command(monkeypatch, tmp_path, result=ok)
+    assert backup_command.backup(SimpleNamespace(check=True)) == 0
+    assert backup_note() is None
 
 
 # --------------------------------------------------------------------------

@@ -20,6 +20,7 @@ from dev_org import cli_shell
 from dev_org.commands import lessons as _lessons
 from dev_org.commands.doctor import checks as _checks
 from dev_org.commands.doctor import report
+from dev_org.commands.doctor.backup_note import backup_note
 from dev_org.commands.doctor.checks import (
     CHECK_NAMES,
     NOT_REQUIRED,
@@ -59,12 +60,14 @@ def doctor(args: argparse.Namespace) -> int:
     rows = _rows()
     required_missing = [row for row in rows if row.state == "MISSING" and row.name not in NOT_REQUIRED]
     # The disk warning (t-GH-823), what dev-org keeps aside (t-GH-873) and
-    # engine processes left in an ended delivery (t-GH-879) are notes an
-    # operator should see, never a missing delivery prerequisite.
+    # engine processes left in an ended delivery (t-GH-879) and a stale or
+    # unrestorable backup (issue #4284) are notes an operator should see,
+    # never a missing delivery prerequisite.
     found = (
         _check_scratch_disk(),
         _kept_note(),
         _leftover_process_note(),
+        backup_note(),
         _lessons.doctor_note(REPO, _checks._run),
     )
     lines = report.render(rows, [row for row in found if row is not None], now)
