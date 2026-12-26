@@ -34,13 +34,12 @@ from dev_org.backlog import export as backlog_export
 from dev_org.backlog import lookup
 from dev_org.backlog.edit import Edit, EditRefusedError, Stamp, edit_task
 from dev_org.commands import durable_store
-from dev_org.core.backlog_copy import CopyRecorder
 from dev_org.core.task_diff import task_diff
 from dev_org.core.task_diff_days import agreed_since_from_trace
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable
 
     from dev_org.backlog.edit import IssueBoard
     from dev_org.core.board import BoardIssue
@@ -228,21 +227,6 @@ def _board() -> IssueBoard:
 def _in_inbox(issues: list[BoardIssue], number: int) -> bool:
     """Whether the open issue with this number still waits for the owner's acceptance."""
     return any(issue.in_inbox for issue in issues if issue.external_id.removeprefix("GH-") == str(number))
-
-
-def comparing(
-    keep: Callable[[Iterable[BoardIssue]], None],
-    store: BacklogStore,
-    emit: Callable[[str, dict[str, object]], None],
-) -> Callable[[list[BoardIssue]], None]:
-    """The loop's board-keeping step, followed by the comparison that reports each difference."""
-    record = CopyRecorder(store, emit, TRACKER, UNREADABLE_STORE)
-
-    def step(issues: list[BoardIssue]) -> None:
-        keep(issues)
-        record(issues)
-
-    return step
 
 
 def print_entry(args: argparse.Namespace, *, command: str, find: Finder) -> int:
