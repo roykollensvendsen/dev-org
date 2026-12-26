@@ -25,8 +25,8 @@ from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.flow.idle_relief import RULE, ReworkRelief
 from dev_org.core.flow.relief import SKIP_REASON
+from dev_org.core.idle_watch.idle_relief import check_relieved
 from dev_org.core.labels import NEEDS_SPLIT_LABEL
-from dev_org.core.stall.idle_relief import check_relieved
 
 FIXTURE = Path(__file__).parent / "fixtures" / "flow" / "stall_3541.jsonl"
 #: Each held issue with the pull request that was sent back for it.

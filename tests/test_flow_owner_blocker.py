@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 
 from dev_org.core.flow.owner_blocker import PROPOSED_DECISION, PROTECTED_PR, owner_blocker
 from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.stall.idle import IdleWatch
+from dev_org.core.idle_watch.idle import IdleWatch
 from dev_org.tui import command
 
 READ_AT = datetime(2026, 12, 24, 12, 0, tzinfo=UTC)

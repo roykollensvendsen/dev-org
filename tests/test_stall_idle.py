@@ -5,7 +5,7 @@ from __future__ import annotations
 from tests.test_board_loop import issue
 
 from dev_org.core.board_loop import BoardLoop
-from dev_org.core.stall.idle import IDLE_LIMIT_S, Event, IdleWatch, blocker_of
+from dev_org.core.idle_watch.idle import IDLE_LIMIT_S, Event, IdleWatch, blocker_of
 
 #: The skip reasons of 24 December 06.30-06.52 Oslo time: seven issues wait for #3325.
 REPLAY_24_DEC = {

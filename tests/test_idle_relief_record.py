@@ -15,8 +15,8 @@ import pytest
 
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
-from dev_org.core.stall.idle import IDLE_LIMIT_S, IdleWatch
-from dev_org.core.stall.idle_relief import ReliefRecordError, check_relieved
+from dev_org.core.idle_watch.idle import IDLE_LIMIT_S, IdleWatch
+from dev_org.core.idle_watch.idle_relief import ReliefRecordError, check_relieved
 
 if TYPE_CHECKING:
     from dev_org.core.backlog_groom import GroomNeed

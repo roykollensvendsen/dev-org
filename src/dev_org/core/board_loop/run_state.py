@@ -15,8 +15,8 @@ from dev_org.core.decision_hold import read_statuses
 from dev_org.core.flow.owner_blocker import owner_blocker
 from dev_org.core.flow.ready_top_blocker import no_relief_reason
 from dev_org.core.flow.top_blocker import top_blocker
+from dev_org.core.idle_watch.idle import IdleWatch
 from dev_org.core.loop_cycle import SplitCadence
-from dev_org.core.stall.idle import IdleWatch
 
 if TYPE_CHECKING:
     import threading

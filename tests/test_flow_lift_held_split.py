@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow.hold_failing_split import FAILURES_IN_A_ROW, failing_splits, relieved_record
 from dev_org.core.flow.lift_held_split import LiftHeldSplit, held_splits
-from dev_org.core.stall.idle_relief import check_relieved
+from dev_org.core.idle_watch.idle_relief import check_relieved
 from dev_org.loop_wiring.flow_watch import split_lift_watch
 
 if TYPE_CHECKING:

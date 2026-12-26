@@ -18,7 +18,7 @@ from dev_org.commands.needs import idle_lines
 from dev_org.core.decision_hold import OWNER_DECISION
 from dev_org.core.flow.owner_blocker import PROTECTED_PR, owner_blocker
 from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.stall.idle import IdleWatch
+from dev_org.core.idle_watch.idle import IdleWatch
 from dev_org.core.views.needs import open_needs
 from dev_org.tui import command
 

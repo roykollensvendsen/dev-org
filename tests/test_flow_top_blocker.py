@@ -9,7 +9,7 @@ from tests.test_board_loop import issue
 
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.stall.idle import IDLE_LIMIT_S, IdleWatch, grouped
+from dev_org.core.idle_watch.idle import IDLE_LIMIT_S, IdleWatch, grouped
 
 SPELL = Path(__file__).parent / "data" / "idle_spells" / "3606_waits_on_3325.jsonl"
 

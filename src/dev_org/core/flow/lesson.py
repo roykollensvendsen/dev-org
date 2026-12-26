@@ -31,7 +31,7 @@ _MARKER = "<!-- dev-org:idle-lesson item={item} -->"
 _MARKER_RE = re.compile(r"<!-- dev-org:idle-lesson item=(.+?) -->")
 
 #: Where a new relief rule goes, so the loop can take the lesson without a hand.
-_FILES = ("src/dev_org/core/stall/idle_relief.py", "tests/test_idle_relief_record.py")
+_FILES = ("src/dev_org/core/idle_watch/idle_relief.py", "tests/test_idle_relief_record.py")
 
 _CRITERIA = (
     "A relief rule acts on the item quoted in the evidence, or the reason it waits is removed.",

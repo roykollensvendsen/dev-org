@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.stall.idle import IdleWatch
+from dev_org.core.idle_watch.idle import IdleWatch
 from dev_org.tui import command
 
 START = datetime(2026, 12, 24, 9, 0, tzinfo=UTC)

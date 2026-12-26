@@ -24,7 +24,7 @@ from dev_org.loop_wiring.flow_watch import ready_blocker_watch
 if TYPE_CHECKING:
     import pytest
 
-    from dev_org.core.stall.idle import IdleWatch
+    from dev_org.core.idle_watch.idle import IdleWatch
 
 FIXTURE = Path(__file__).parent / "fixtures" / "flow" / "stall_3606.jsonl"
 LIMIT = timedelta(minutes=15)

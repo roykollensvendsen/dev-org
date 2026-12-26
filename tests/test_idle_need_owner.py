@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from dev_org.core.decision_hold import OWNER_DECISION
 from dev_org.core.flow.owner_blocker import owner_blocker
 from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.stall.idle import IdleWatch
+from dev_org.core.idle_watch.idle import IdleWatch
 from dev_org.tui import command
 
 START = datetime(2026, 12, 25, 9, 0, tzinfo=UTC)

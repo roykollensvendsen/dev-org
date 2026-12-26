@@ -3,8 +3,8 @@
 - ``watch``: the rules that name a stuck pull request or issue.
 - ``relief``: moving a green pull request past the blocked one ahead of it.
 - ``lesson``: filing a lesson issue for a stall that stayed broken.
-- ``idle``: naming an idle spell, when lanes stand free while ready issues wait.
-- ``idle_relief``: tying a relief to the idle spell it ends.
+
+The idle watch moved to ``dev_org.core.idle_watch`` (issue #4724).
 
 Callers import the submodule they need; this file re-exports nothing, so
 importing one part never loads the others.

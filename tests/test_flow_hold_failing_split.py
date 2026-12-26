@@ -15,7 +15,7 @@ from dev_org.core.flow.hold_failing_split import (
     failing_splits,
     labels_digest,
 )
-from dev_org.core.stall.idle_relief import check_relieved
+from dev_org.core.idle_watch.idle_relief import check_relieved
 from dev_org.loop_wiring.groom_split import split_hold_watch
 
 if TYPE_CHECKING:

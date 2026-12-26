@@ -10,7 +10,7 @@ from typing import Any
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow.ready_top_blocker import RULE, UNDO_HINT, ReadyTopBlocker, no_relief_reason
 from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.stall.idle import IDLE_LIMIT_S, IdleWatch
+from dev_org.core.idle_watch.idle import IDLE_LIMIT_S, IdleWatch
 from dev_org.loop_wiring.flow_watch import ready_blocker_watch
 
 SPELL = Path(__file__).parent / "data" / "idle_spells" / "3606_waits_on_3325.jsonl"

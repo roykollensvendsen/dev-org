@@ -19,7 +19,7 @@ from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.flow.idle_relief import ReworkRelief
 from dev_org.core.flow.relief import ACTION, OUTCOME
-from dev_org.core.stall.idle_relief import check_relieved
+from dev_org.core.idle_watch.idle_relief import check_relieved
 
 if TYPE_CHECKING:
     from collections.abc import Callable
