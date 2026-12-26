@@ -149,13 +149,15 @@ def test_the_write_action_use_case_is_identical_through_rest_and_mcp():
     assert allowed_rest["allow"] is True
 
 
-def test_both_entries_share_one_identity_boundary_and_deny_the_same():
+def test_both_entries_share_one_identity_boundary_and_deny_the_same(monkeypatch):
+    # One fixed clock for both entries, so a second boundary cannot split them.
+    monkeypatch.setenv(CLOCK_ENV, (_stamp() + IN_STATE).isoformat())
     rest, mcp = make_pair()
     server = McpServer(service=mcp)
     # The observed role can read insight over both entries, identically.
-    assert rest.queue_delay(claims=HUMAN, task_id="t-1") == mcp.queue_delay(
-        principal=verify_identity(HUMAN), task_id="t-1"
-    )
+    via_rest = rest.queue_delay(claims=HUMAN, task_id="t-1")
+    assert via_rest == mcp.queue_delay(principal=verify_identity(HUMAN), task_id="t-1")
+    assert via_rest["in_state_seconds"] == int(IN_STATE.total_seconds())
     # The shared verifier denies a model/subscription account for both entries:
     # the REST service and the MCP server both refuse it at the boundary.
     model = dict(HUMAN, actor_id="model-sub-9", actor_type="model")
