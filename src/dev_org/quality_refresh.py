@@ -13,19 +13,28 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import json
 import multiprocessing
+import shutil
 import subprocess
-from typing import TYPE_CHECKING, Protocol
+import tempfile
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Protocol
 
+from dev_org import gh_auth
 from dev_org.commands.quality import documents_of, kept_or_measured, record_in_history
 from dev_org.core.merge import MergeStateStore
+from dev_org.core.quality import ci_coverage
 from dev_org.core.quality import measure as quality
+from dev_org.core.quality import profile as quality_profile
 from dev_org.core.runner import _git as runner_git
 from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
+
+    #: Reads CI's kept coverage figures of one commit, or None when there are none yet.
+    FetchFigures = Callable[[Path, str], dict[str, Any] | None]
 
 #: The ref measured: the remote's main branch as fetched into the shared checkout.
 MAIN_REF = "origin/main"
@@ -115,7 +124,70 @@ def checkout_main(workspace: Path, target: Path) -> Path:
     return target
 
 
-def measure_main(workspace: Path, target: Path | None = None) -> bool:
+def _repo_of(workspace: Path) -> str:
+    """``owner/name`` of the shared checkout's GitHub origin, or '' when it is not on GitHub."""
+    url = runner_git(workspace, "remote", "get-url", "origin").strip().removesuffix(".git")
+    _, found, rest = url.partition("github.com")
+    return rest.lstrip(":/") if found else ""
+
+
+def _artifact_run(gh: str, repo: str, commit: str) -> str:
+    """The id of the CI run on main that kept coverage figures for ``commit``, or ''."""
+    query = (
+        f'[.artifacts[] | select(.expired | not) | select(.workflow_run.head_sha == "{commit}")]'
+        " | max_by(.created_at) | .workflow_run.id // empty"
+    )
+    path = f"repos/{repo}/actions/artifacts?name=module-coverage&per_page=100"
+    found = gh_auth.run_gh([gh, "api", path, "--jq", query], repo=repo, timeout=60)
+    return found.stdout.strip() if found.returncode == 0 else ""
+
+
+def _download(gh: str, repo: str, run_id: str) -> dict[str, Any] | None:
+    with tempfile.TemporaryDirectory() as folder:
+        command = [
+            gh,
+            "run",
+            "download",
+            run_id,
+            "--repo",
+            repo,
+            "--name",
+            "module-coverage",
+            "--dir",
+            folder,
+        ]
+        got = gh_auth.run_gh(command, repo=repo, timeout=120)
+        figures = Path(folder) / "module-coverage.json"
+        if got.returncode != 0 or not figures.exists():
+            return None
+        return dict(json.loads(figures.read_text(encoding="utf-8")))
+
+
+def ci_figures(workspace: Path, commit: str) -> dict[str, Any] | None:
+    """The per-module coverage CI kept for ``commit`` (issue #2722), or None when it kept none yet."""
+    gh = shutil.which("gh") or "gh"
+    try:
+        repo = _repo_of(workspace)
+        run_id = _artifact_run(gh, repo, commit) if repo else ""
+        return _download(gh, repo, run_id) if run_id else None
+    except OSError, subprocess.SubprocessError, ValueError, RuntimeError:
+        return None
+
+
+def with_ci_coverage(
+    workspace: Path, checkout: Path, doc: dict[str, Any], fetch: FetchFigures
+) -> dict[str, Any]:
+    """``doc`` with CI's coverage filled in and kept again; a document that has it already is left alone."""
+    if doc.get("system", {}).get("coverage") is not None or not doc.get("commit"):
+        return doc
+    ci_coverage.apply(doc, fetch(workspace, doc["commit"]), quality_profile.load(checkout))
+    folder = documents_of(checkout)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{doc['commit']}.json").write_text(json.dumps(doc, sort_keys=True), encoding="utf-8")
+    return doc
+
+
+def measure_main(workspace: Path, target: Path | None = None, fetch: FetchFigures | None = None) -> bool:
     """Check main out and keep its document, unless another child holds the lock; True when it ran."""
     target = forms.quality_checkout_dir() if target is None else target
     lock_path = forms.quality_lock_file()
@@ -127,5 +199,6 @@ def measure_main(workspace: Path, target: Path | None = None) -> bool:
             return False
         checkout = checkout_main(workspace, target)
         # the trend charts read the history, so each refresh appends main's record once
-        record_in_history(checkout, kept_or_measured(checkout))
+        doc = with_ci_coverage(workspace, checkout, kept_or_measured(checkout), fetch or ci_figures)
+        record_in_history(checkout, doc)
         return True

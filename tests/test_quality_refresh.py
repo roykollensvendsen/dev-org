@@ -6,7 +6,10 @@ import fcntl
 import subprocess
 from typing import TYPE_CHECKING
 
+import pytest
+
 from dev_org import quality_refresh
+from dev_org.core.quality import ci_coverage
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import measure as quality
 from dev_org.state import forms
@@ -14,7 +17,11 @@ from dev_org.state import forms
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
+
+@pytest.fixture(autouse=True)
+def _no_ci(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test asks GitHub for CI's coverage figures."""
+    monkeypatch.setattr(quality_refresh, "ci_figures", lambda _w, _c: None)
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -152,3 +159,41 @@ def test_only_one_child_measures_at_a_time(tmp_path: Path, monkeypatch: pytest.M
     with lock_path.open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         assert not quality_refresh.measure_main(workspace)
+
+
+def _no_figures(_workspace: Path, _commit: str) -> None:
+    return None
+
+
+def test_ci_figures_fill_the_coverage_grade_of_main_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
+    workspace, sha = _shared_checkout(tmp_path)
+    assert quality_refresh.measure_main(workspace, fetch=_no_figures)
+    kept = quality.kept_document(quality.documents_folder(), sha)
+    assert kept is not None
+    names = [m["module"] for m in kept["modules"]]
+
+    def figures(_workspace: Path, commit: str) -> dict[str, object]:
+        return {"commit": commit, "modules": dict.fromkeys(names, 92.0)}
+
+    assert quality_refresh.measure_main(workspace, fetch=figures)
+    filled = quality.kept_document(quality.documents_folder(), sha)
+    assert filled is not None
+    assert filled["system"]["coverage"] == 92.0
+    assert filled["system"]["grades"]["coverage"] is not None
+    assert all(m["coverage"] == 92.0 for m in filled["modules"])
+    assert "coverage_missing" not in filled
+
+
+def test_missing_ci_figures_leave_coverage_empty_with_the_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
+    workspace, sha = _shared_checkout(tmp_path)
+    assert quality_refresh.measure_main(workspace, fetch=_no_figures)
+    kept = quality.kept_document(quality.documents_folder(), sha)
+    assert kept is not None
+    assert kept["system"]["grades"]["coverage"] is None
+    assert kept["coverage_missing"] == ci_coverage.NO_FIGURES
