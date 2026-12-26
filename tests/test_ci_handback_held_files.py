@@ -11,8 +11,9 @@ import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from dev_org.core.board import READY_LABEL, BoardIssue, pick
+from dev_org.core.board import BoardIssue, pick
 from dev_org.core.ci_handback import CI_EVENT, CiHandback, RedRun, review_or_ci
+from dev_org.core.labels import READY_LABEL
 from dev_org.core.review_retry import ReviewRetry
 from dev_org.core.stall import watch as stall_watch
 

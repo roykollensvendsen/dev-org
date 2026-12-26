@@ -12,7 +12,7 @@ import pathlib
 import subprocess
 from typing import Any, cast
 
-from dev_org.core.board import issues_held_by_open_prs
+from dev_org.core.board_holds import issues_held_by_open_prs
 from dev_org.core.delivery import DeliveryRunner
 
 

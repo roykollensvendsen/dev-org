@@ -16,6 +16,7 @@ from dev_org import board_wiring, cli_shell, cli_view, hub_repo, loop_control
 from dev_org.commands import durable_store
 from dev_org.core import board as board_core
 from dev_org.core import board_files, loop_handover
+from dev_org.core.labels import READY_LABEL
 
 if TYPE_CHECKING:
     import argparse
@@ -182,7 +183,7 @@ def _waiting_reason(issue: BoardIssue, running: dict[str, BoardIssue]) -> str | 
     runner = _waits_on_runner(issue, running)
     if runner is not None:
         return f"#{number}, shares files with #{runner}"
-    if board_core.READY_LABEL not in issue.labels or not board_files.has_expected_files(issue.body):
+    if READY_LABEL not in issue.labels or not board_files.has_expected_files(issue.body):
         return f"#{number}"
     held = board_core.eligible(issue)
     return None if held is None else f"#{number}, {held}"
