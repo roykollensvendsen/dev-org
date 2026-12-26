@@ -5,7 +5,7 @@ from __future__ import annotations
 import pathlib
 import re
 
-from dev_org import service
+from dev_org import delivery_wiring, service
 from dev_org.attempts import run
 from dev_org.commands import restart as restart_command
 from dev_org.commands import scenario_run
@@ -32,12 +32,11 @@ def test_loop_start_and_restart_live_in_loop_control() -> None:
     assert [name for name in MOVED if hasattr(service, name)] == []
 
 
-def test_every_name_the_delivery_run_reads_off_the_service_is_there() -> None:
-    """The engine run reads ``seams.<name>`` off the service; a move must not drop one."""
+def test_every_name_the_delivery_run_reads_off_the_delivery_wiring_is_there() -> None:
+    """The engine run reads ``seams.<name>`` off the delivery wiring (issue #4869); none may be missing."""
     text = pathlib.Path(run.__file__).read_text(encoding="utf-8")
     read = set(re.findall(r"\bseams\.(\w+)", text))
-    # ``cli_shell`` was already missing on main before this slice; it is a separate gap.
-    assert sorted(name for name in read - {"cli_shell"} if not hasattr(service, name)) == []
+    assert sorted(name for name in read if not hasattr(delivery_wiring, name)) == []
 
 
 def test_the_commands_call_loop_control() -> None:

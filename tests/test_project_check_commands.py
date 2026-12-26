@@ -6,7 +6,7 @@ import argparse
 import operator
 from typing import TYPE_CHECKING
 
-from dev_org import service, settings
+from dev_org import delivery_wiring, settings
 from dev_org.attempts import run as attempt_run
 from dev_org.runtime.check_box import CheckBox
 
@@ -52,7 +52,7 @@ def test_a_real_rust_delivery_hands_its_cargo_checks_to_the_sealed_box(
     """The runner as ``dev-org deliver`` builds it runs the Rust checks in the check box."""
     _settings(tmp_path, monkeypatch, '[checks."roy/rust-demo"]\ncommands = ["cargo test"]\n')
     run = operator.attrgetter("_Run")(attempt_run)(
-        seams=service,
+        seams=delivery_wiring,
         args=argparse.Namespace(repo="roy/rust-demo"),
         external_id="GH-1",
         delivered=None,

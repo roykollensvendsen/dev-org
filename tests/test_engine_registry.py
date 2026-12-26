@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_limits import _wire_delivery_entry
 
-from dev_org import delivery_wiring, engine_choice, service
+from dev_org import delivery_wiring, engine_choice
 from dev_org.agents import registry
 from dev_org.core.delivery import DeliveryRunner
 
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 
-_run_delivery = vars(service)["_run_delivery"]  # the delivery entry under test
+_run_delivery = vars(delivery_wiring)["_run_delivery"]  # the delivery entry under test
 
 
 class _MadeUpAdapter:
