@@ -19,6 +19,7 @@ from dev_org.core.labels import ensure as ensure_labels
 from dev_org.core.slice_parser import parse_issue
 from dev_org.gateway.board_read.closed_keep import keep_closed
 from dev_org.gateway.board_read.expert_reads import expert_lines
+from dev_org.gateway.board_read.inbox_keep import keep_inbox
 from dev_org.gateway.board_read.kept_copy import (
     journal_read_from_copy,
     read_copy,
@@ -184,6 +185,7 @@ def _fetch_github_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
     board = [_board_issue(issue, held, ready, open_numbers, closed) for issue in issues]
     owner = repo.split("/", maxsplit=1)[0]
     board = [_with_inbox(issue, raw, owner=owner) for issue, raw in zip(board, issues, strict=True)]
+    keep_inbox(repo, board, issues)
     read = _marked([replace(i, expert_lines=expert_lines(gh_path, repo, i.body, run=run)) for i in board])
     _keep_closed(gh_path, repo, read, prs, run=run)
     return read
