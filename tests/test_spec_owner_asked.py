@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from dev_org.core.labels import LABELS, STOPPED_LABEL
+
 SPEC = Path(__file__).parent.parent / "spec"
 BOARD = "surfaces/board-and-issues.md"
 
@@ -55,6 +57,14 @@ def test_needs_human_is_only_for_the_owners_own_decisions():
     notes = _between(BOARD, "**BOARD-R23**", "**BOARD-R24**")
     for kind in ("stopped", "set-aside"):
         assert "needs:human" not in _row(notes, kind)
+
+
+def test_the_loop_creates_the_stopped_label_with_the_words_of_board_r9():
+    """The label table the loop creates from holds `stopped`, worded as BOARD-R9's row."""
+    table = _between(BOARD, "**BOARD-R9**", "No label chooses the engine.")
+    created = {label.name: label.description for label in LABELS}
+    assert STOPPED_LABEL in created
+    assert f"| `{STOPPED_LABEL}` | {created[STOPPED_LABEL]} |" in table
 
 
 @pytest.mark.parametrize(
