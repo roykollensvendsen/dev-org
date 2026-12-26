@@ -116,8 +116,5 @@ next to the code being touched, such as an engine's commit behaviour read with
 `getattr` in the delivery runner. Move the responsibility to the layer that owns
 it, and add a guard in the same change so it cannot recur.
 
-To cut one costly import, follow the recipe in
-[dev-org-decouple](../dev-org-decouple/SKILL.md).
-
-In another project dev-org delivers in, these rules do not travel; follow
-[dev-org-host-architecture](../dev-org-host-architecture/SKILL.md) instead.
+To cut one costly import, follow [dev-org-decouple](../dev-org-decouple/SKILL.md). In another
+project these rules do not travel; follow [dev-org-host-architecture](../dev-org-host-architecture/SKILL.md).
