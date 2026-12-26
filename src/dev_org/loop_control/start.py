@@ -23,7 +23,6 @@ from dev_org import (
     delivery_work_wiring,
     loop_events,
     settings,
-    stuck_pr_wiring,
     workspace_wiring,
 )
 from dev_org.core import loop_lock as _loop_lock
@@ -202,8 +201,8 @@ def _start_once_default(args: argparse.Namespace, service: types.ModuleType) -> 
         on_event=loop_events.loop_event_sink(),
         max_concurrent=concurrent,
         measure_delivery=delivery_work_wiring.delivery_work_measure(args.repo),
-        stuck_prs=stuck_pr_wiring.reader(args.repo, service.stuck_from),
     )
+    loop.stuck_prs = service.stuck_pr_reader(args.repo)  # at the limit, mend one (issue #4808)
     chosen = loop.run_once()
     if chosen is None:
         print("dev-org start: no clear eligible issue to deliver right now.")  # noqa: T201
