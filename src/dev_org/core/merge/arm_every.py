@@ -127,6 +127,25 @@ class ArmEvery:
             return self._none_armed(decisions, (waiting, stuck), walk.passed_over, walk.refused)
         return self._armed_answer(walk)
 
+    def _arm_after_release(
+        self,
+        released: MergeDecision,
+        decisions: Sequence[tuple[PullRequest, MergeDecision]],
+        in_flight: InFlight,
+        main_sha: str,
+    ) -> MergeDecision:
+        """Arm every gated PR in the pass that released a stale draft too (issue #4553).
+
+        A release used to end the pass before any arming. On 26 Dec two passes
+        in a row released a partial draft, so PR #4539 stood green and unarmed
+        for 14 minutes. The answer stays the release, with the PRs armed after it.
+        """
+        others = [(pr, decision) for pr, decision in decisions if pr.number != released.pr]
+        armed = self._arm_every(others, in_flight, main_sha)
+        reason = f"{released.reason}; {armed.reason}" if armed.armed_prs else released.reason
+        self.state.last_action = reason
+        return replace(released, reason=reason, armed_prs=armed.armed_prs)
+
     def _take(self, pr: PullRequest, decision: MergeDecision, walk: _Walk) -> MergeDecision | None:
         """Leave ``pr`` alone for the first reason that applies, in order, or arm it.
 
