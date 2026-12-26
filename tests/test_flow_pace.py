@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli_shell, service
+from dev_org import cli_shell, settings
 from dev_org.cli import build_parser
 from dev_org.commands import flow as flow_command
 from dev_org.commands import flow_pace
@@ -157,7 +157,7 @@ def test_the_command_reads_the_trace_and_prints_the_hours(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _live_trace(tmp_path)
-    monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     assert flow_command.flow(build_parser().parse_args(["flow", "--pace", "--since", "4h"])) == 0
     out = capsys.readouterr().out
     assert "over 4.0 h: 1 started, 1 merged, 0 waiting now, median lead 1h 00m, load unknown" in out
@@ -168,7 +168,7 @@ def test_json_carries_the_same_figures(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _live_trace(tmp_path)
-    monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     assert flow_command.flow(Namespace(json=True, pace=True, since="4h")) == 0
     document = json.loads(capsys.readouterr().out)
     assert document["schema"] == "dev-org.flow.v1"
