@@ -67,6 +67,12 @@ RED_LIMIT_S = 30 * 60
 #: The word the kept first red moment carries once the sweep drafted the pull request.
 DRAFTED_MARK = "drafted"
 
+#: How long a handed-back red pull request waits for a new commit before it is closed (issue #3625).
+RELIEVE_AFTER_S = 2 * 3600
+#: The event, and its rule, for a red pull request closed because no rework came (issue #3625).
+RELIEVED_EVENT = "flow.relieved"
+RELIEF_RULE = "red-pr-not-reworked"
+
 #: How often the sweep looks, in seconds, after its first look on start.
 EVERY_S = 3600.0
 
@@ -107,6 +113,9 @@ class RedPrSweep:
     #: Turns a pull request still red past ``limit_s`` into a draft, given its number (issue #3676).
     draft: Callable[[str], None] | None = None
     limit_s: float = RED_LIMIT_S
+    #: Closes a PR handed back with no new commit, given ``(issue, pr, head, waited_s)`` (issue #3625).
+    relieve: Callable[[str, str, str, float], bool] | None = None
+    relieve_after_s: float = RELIEVE_AFTER_S
     _last: float | None = field(default=None, init=False)
     #: When the sweep first saw each pull request red, and which ones it drafted.
     _red_since: dict[str, float] = field(default_factory=dict, init=False)
@@ -142,7 +151,8 @@ class RedPrSweep:
             self.emit(SWEPT_EVENT, {"issue": str(issue), "pr": str(pr)})
             held_now.append((str(issue), str(pr)))
             self._note(str(pr), asked=self._ask_rerun(str(issue), str(pr)), otherwise=WAITING_RERUN)
-        self._draft_overdue([str(pr) for _issue, pr in red], now)
+        relieved = self._relieve_stuck(red, now)
+        self._draft_overdue([str(pr) for _issue, pr in red if str(pr) not in relieved], now)
         self._release_partials()
         return held_now
 
@@ -150,7 +160,63 @@ class RedPrSweep:
         """Whether to look now: first call, the hour up, a new stall, a rerun asked, or a red PR overdue."""
         if self._last is None or now - self._last >= self.every_s or stalled:
             return True
-        return bool(self._asked) or self._overdue(now)
+        return bool(self._asked) or self._overdue(now) or self._relief_due(now)
+
+    def _relief_due(self, now: float) -> bool:
+        """Whether a handed-back PR the sweep saw red has waited past ``relieve_after_s`` (issue #3625)."""
+        return self.relieve is not None and any(
+            now - _handed_at(self.register, pr) >= self.relieve_after_s for pr in self._red_since
+        )
+
+    def _relieve_stuck(self, red: list[tuple[str, str]], now: float) -> set[str]:
+        """Close each red PR handed back with no new commit for ``relieve_after_s`` (issue #3625).
+
+        PR #3390 went back to its engine at 17.40 UTC on 23 December and no
+        rework came. The merge pass passed it over as red and the pick pass
+        skipped issue #3307 for its open PR, so it sat for 13 hours.
+        """
+        if self.relieve is None:
+            return set()
+        relieved: set[str] = set()
+        for issue, pr in red:
+            waited = now - self._handed_stamp(str(pr), now)
+            if waited < self.relieve_after_s or not self._closed(str(issue), str(pr), waited):
+                continue
+            relieved.add(str(pr))
+            self.emit(
+                RELIEVED_EVENT,
+                {"rule": RELIEF_RULE, "pr": str(pr), "issue": str(issue), "waited_s": int(waited)},
+            )
+        return relieved
+
+    def _handed_stamp(self, pr: str, now: float) -> float:
+        """When ``pr`` was first seen handed back on its kept head; ``now`` for one not handed back."""
+        if self.register.red_note(pr) != HANDED_BACK:
+            self.register.note_red(_handed_key(pr), "")
+            return now
+        head = self.register.red_note(_head_key(pr))
+        kept = self.register.red_note(_handed_key(pr)).split()
+        if kept[1:2] == [head] or (not head and len(kept) == 1):
+            return _float_or(kept[0], now)
+        self.register.note_red(_handed_key(pr), f"{now} {head}".strip())
+        return now
+
+    def _closed(self, issue: str, pr: str, waited: float) -> bool:
+        """Close ``pr`` through the caller's callable and free its issue; whether it was closed."""
+        relieve = self.relieve
+        if relieve is None:
+            return False
+        head = self.register.red_note(_head_key(pr))
+        try:
+            closed = relieve(issue, pr, head, waited)
+        except (RuntimeError, OSError) as error:
+            self.emit(SWEEP_FAILED_EVENT, {"reason": str(error), "pr": pr})
+            return False
+        if closed:
+            self.register.release_handback(pr)
+            for key in (pr, _handed_key(pr), _since_key(pr), _head_key(pr)):
+                self.register.note_red(key, "")
+        return closed
 
     def _overdue(self, now: float) -> bool:
         """Whether a red PR the sweep has not drafted yet passed the limit (issue #3676)."""
@@ -326,6 +392,25 @@ def _since_key(pr: str) -> str:
     return f"{pr}@red_since"
 
 
+def _handed_key(pr: str) -> str:
+    """The note that keeps when the sweep first saw a pull request handed back, and its head (issue #3625)."""
+    return f"{pr}@handed_back"
+
+
+def _handed_at(register: WaitingDrafts, pr: str) -> float:
+    """When ``pr`` was first seen handed back, as kept; infinitely late when it was not."""
+    kept = register.red_note(_handed_key(pr)).split()
+    return _float_or(kept[0], float("inf")) if kept else float("inf")
+
+
+def _float_or(text: str, default: float) -> float:
+    """``text`` as a number, or ``default`` when it is not one."""
+    try:
+        return float(text)
+    except ValueError:
+        return default
+
+
 def _head_key(pr: str) -> str:
     """The note that keeps the head a pull request was handed back on."""
     return f"{pr}@head"
@@ -408,6 +493,7 @@ __all__ = [
     "FROM_MAIN_EVENT",
     "HANDED_BACK",
     "PARTIAL_RELEASED_EVENT",
+    "RELIEVED_EVENT",
     "SWEPT_EVENT",
     "WAITING_RERUN",
     "RedPrSweep",
