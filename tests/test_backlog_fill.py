@@ -17,8 +17,10 @@ import psycopg
 import pytest
 
 from dev_org.backlog.fill import AUTHOR, DEFAULT_PRIORITY, StoredIssue, fill, task_for
+from dev_org.commands import work
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop.loop import BoardLoop
+from dev_org.core.task_diff import DIFFED
 from dev_org.loop_wiring import merge_pass
 from dev_org.state import InMemoryStore, PostgresStore
 
@@ -192,6 +194,49 @@ class _LostDatabase:
     def save_backlog_task(self, *_args: object, **_kwargs: object) -> None:
         message = "the connection is closed"
         raise psycopg.OperationalError(message)
+
+    load_dependency_graph = save_backlog_task
+
+
+def _look_with(
+    store: object, issues: list[BoardIssue]
+) -> tuple[str | None, list[tuple[str, dict[str, object]]]]:
+    """One real look with the whole board step the work command builds; the pick and the events."""
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def on_event(kind: str, payload: dict[str, object]) -> None:
+        events.append((kind, payload))
+
+    loop = BoardLoop(
+        fetch=lambda: issues,
+        deliver=lambda _issue: None,
+        on_event=on_event,
+        keep_board=work.board_step(store, on_event),  # type: ignore[arg-type]
+    )
+    chosen = loop.run_once()
+    return (chosen.external_id if chosen else None), events
+
+
+def test_after_one_look_no_stored_task_differs_from_its_issue() -> None:
+    """The loop's own step fills an empty store, and its own count then finds no difference."""
+    store = InMemoryStore()
+    body = "## Why\n\nA slice.\n\n## Depends on\n\n- #1\n- #2\n"
+    _, events = _look_with(store, [_issue(body=body), _ready("7")])
+    assert [payload for kind, payload in events if kind == DIFFED] == [{"compared": 2, "differ": 0}]
+    numbers = {task.id: task.tracker_numbers for task in store.all_backlog_tasks()}
+    assert numbers == {"t-GH-4439": {"github": NUMBER}, "t-GH-7": {"github": 7}}
+
+
+def test_a_store_lost_while_the_loop_runs_never_stops_the_whole_board_step() -> None:
+    """The fill and the graph share one store; losing it is traced, and the same issue is picked."""
+    issues = [_ready("7"), _ready("8")]
+    working, _ = _look_with(InMemoryStore(), issues)
+    missing, missing_events = _look_with(None, issues)
+    lost, lost_events = _look_with(_LostDatabase(), issues)
+    assert working is not None
+    assert working == missing == lost
+    assert "backlog.fill_failed" in [kind for kind, _ in missing_events]
+    assert {"backlog.fill_failed", "graph.keep_failed"} <= {kind for kind, _ in lost_events}
 
 
 def test_a_lost_database_is_traced_and_never_changes_the_pick() -> None:
