@@ -16,7 +16,8 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_delivery import FakeBoard, FakeEngine, FakeGateway, FakeGit, _git, _git_out, _worktree_repo
 
-from dev_org.core.delivery import DeliveryError, DeliveryRunner, default_worktrees_root
+from dev_org.core.delivery import DeliveryError, DeliveryRunner
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     import pathlib
@@ -44,7 +45,7 @@ def test_each_delivery_gets_its_own_working_copy_in_the_state_folder(
     differ, and each copy stands on its own issue's branch.
     """
     workspace, _ = _worktree_repo(tmp_path)
-    root = default_worktrees_root()
+    root = forms.work_dir()
 
     results = [_runner(workspace, root=root).deliver(external_id=eid) for eid in ("GH-300", "GH-301")]
     branches = [str(r["branch"]) for r in results]
@@ -69,7 +70,7 @@ def test_a_second_start_of_the_same_issue_is_refused_while_the_first_holds_its_c
     first copy untouched, so two engines never write in the same folder.
     """
     workspace, _ = _worktree_repo(tmp_path)
-    root = default_worktrees_root()
+    root = forms.work_dir()
 
     result = _runner(workspace, root=root).deliver(external_id="GH-77")
     tree = root / str(result["branch"])
