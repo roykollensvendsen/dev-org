@@ -9,6 +9,7 @@ back into an empty store; a non-empty store is refused and left unchanged.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -19,6 +20,8 @@ from dev_org.state import InMemoryStore
 from dev_org.state.models import BacklogTask
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from dev_org.state.store import BacklogStore
 
 DAY = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
@@ -72,6 +75,23 @@ def test_import_into_a_nonempty_store_is_refused_and_changes_nothing() -> None:
     with pytest.raises(backlog_export.NotEmptyError):
         backlog_export.import_backlog(document, target, at=DAY)
     assert [task.model_dump(mode="json") for task in target.all_backlog_tasks()] == before
+
+
+def _dumped(store: BacklogStore) -> list[dict[str, Any]]:
+    """Every task in ``store`` in the shape the export writes it."""
+    return [task.model_dump(mode="json") for task in store.all_backlog_tasks()]
+
+
+def test_a_graph_written_to_one_file_imports_equal_from_a_temporary_state_folder(
+    tmp_path: Path,
+) -> None:
+    """Export a small graph to one file, import it into an empty store, and compare."""
+    source, ids = _graph()
+    path = backlog_export.write_export(source, tmp_path / "state" / "backlog-export.json")
+    assert json.loads(path.read_text(encoding="utf-8"))["schema"] == backlog_export.SCHEMA
+    target: BacklogStore = InMemoryStore()
+    assert backlog_export.import_file(path, target) == ids
+    assert _dumped(target) == _dumped(source)
 
 
 def test_import_refuses_an_unknown_schema_and_leaves_the_store_empty() -> None:
