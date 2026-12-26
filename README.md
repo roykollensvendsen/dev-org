@@ -980,6 +980,19 @@ is no agreement to count; `--json` gives that time as `agreed_since`, or
 `null`. A difference, a failed comparison, or more than 24 hours without a
 look starts the count again (issue #4616).
 
+`dev-org import FILE` reads a `dev-org.work.v2` task file back into an empty
+dev-org, with each task's own ID, text, dependencies and tracker numbers
+(issue #4328). A store that already holds tasks, a dependency on a task the
+file does not hold, or a file in another format is refused before anything is
+written. A file that cannot be read exits 2:
+
+```console
+$ dev-org import /nonexistent/tasks.json
+error: /nonexistent/tasks.json cannot be read
+  why:  No such file or directory
+  next: dev-org import FILE
+```
+
 ## A day of work
 
 The everyday loop is *pick → watch → steer → review → merge*. Each stage is a

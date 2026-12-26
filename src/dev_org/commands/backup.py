@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, settings
-from dev_org.commands import durable_store
+from dev_org.commands import durable_store, work_import
 from dev_org.profile import ProfileError, hub_credentialed, require_hub_dsn
 from dev_org.state import BackupError, BackupService, forms
 from dev_org.state.models import Event
@@ -97,6 +97,20 @@ def backup(args: argparse.Namespace) -> int:
     _prune(directory)
     kept = _kept(directory)
     cli_shell.result(f"stored {path.name} ({size} bytes); kept the newest {kept} dump(s)")
+    return int(cli_shell.Exit.OK)
+
+
+def import_tasks(args: argparse.Namespace) -> int:
+    """Read a dev-org.work.v2 task file into an empty dev-org.
+
+    dev-org import FILE saves every task in the file, dependencies and
+    tracker numbers included. A file in another format, a dependency on a
+    task the file does not hold, or a store that already holds tasks is
+    refused before anything is written (issue #4328). It lives beside the
+    backup because an export is a kept copy that this reads back.
+    """
+    count = work_import.import_file(getattr(args, "file", None))
+    cli_shell.result(f"imported {count} tasks")
     return int(cli_shell.Exit.OK)
 
 
