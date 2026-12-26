@@ -64,7 +64,7 @@ from dev_org.loop_control.machine_room import places as machine_places
 from dev_org.loop_wiring import escalation as loop_escalation
 from dev_org.loop_wiring import handback as loop_handback
 from dev_org.loop_wiring import main_mend as loop_main_mend
-from dev_org.loop_wiring import merge_gateway
+from dev_org.loop_wiring import merge_gateway, task_mirror
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import refill_step as loop_refill
 from dev_org.loop_wiring import stall_facts as loop_stall_facts
@@ -482,6 +482,11 @@ def _build_loop(
         args, on_event, _groom_board, _pr_gateway, hold
     )
     fetch = hold.picking(fetch)
+    # Each look's open issues are mirrored to the backlog store beside the pick, never before it:
+    # a store that cannot be reached writes one journal record and the look goes on (issue #4286).
+    # A store of its own, so the mirror's background thread never shares a connection with the loop.
+    if (mirror_store := durable_store.open_store()) is not None:
+        fetch = task_mirror.mirroring(fetch, store=mirror_store, by="dev-org-loop", on_event=on_event)
     loop = service.BoardLoop(
         keep_board=GraphKeeper(graph_store, on_event) if graph_store is not None else None,
         places=lanes.places,

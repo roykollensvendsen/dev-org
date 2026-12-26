@@ -60,14 +60,19 @@ def store_parameters(source: str) -> list[tuple[str, str]]:
     return found
 
 
-def test_every_loop_wiring_store_parameter_takes_only_the_lock_records() -> None:
+def test_every_loop_wiring_store_parameter_takes_a_narrow_contract() -> None:
     found = [
         hit
         for path in sorted((PACKAGE / "loop_wiring").glob("*.py"))
         for hit in store_parameters(path.read_text())
     ]
 
-    assert found == [("reconcile_hook", "LockRecords | None"), ("compose_reconcilers", "LockRecords | None")]
+    assert found == [
+        ("reconcile_hook", "LockRecords | None"),
+        ("compose_reconcilers", "LockRecords | None"),
+        ("mirror_look", "BacklogStore"),
+        ("mirroring", "BacklogStore"),
+    ]
     assert store_parameters("def wide(store: Store) -> None: ...\n") == [("wide", "Store")]
 
 

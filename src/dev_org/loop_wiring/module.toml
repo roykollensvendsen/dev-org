@@ -72,6 +72,9 @@ uses = [
     "dev_org.reconcilers",
     "dev_org.settings",
     "dev_org.sinks",
+    # The backlog task and its change rows, and the narrow store that keeps them (issue #4286).
+    "dev_org.state.models",
+    "dev_org.state.store",
     "dev_org.workspace_wiring",
 ]
 
