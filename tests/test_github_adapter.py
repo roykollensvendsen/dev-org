@@ -252,7 +252,7 @@ def test_release_partial_pr_retries_a_transient_api_error(monkeypatch):
         calls.append((method, path))
         if len(calls) == 1:
             raise _json.JSONDecodeError(_TRANSIENT, "<empty>", 0)  # the observed transient
-        return {"ref": "refs/tags/partial-GH-1-2026-12-10", "content": {"sha": "abc123"}}
+        return {"ref": "refs/tags/partial-GH-1-2026-12-10", "object": {"sha": "abc123"}}
 
     monkeypatch.setattr(gh_module.GitHubAdapter, "_api", flaky_api)
     monkeypatch.setattr(gh_module.GitHubAdapter, "_partial_tag_name", _tag_name)
