@@ -87,3 +87,35 @@ def test_created_leaves_out_upward_imports_the_files_already_held() -> None:
 def test_upward_in_finds_nothing_when_the_profile_has_no_layers() -> None:
     files = [_facts("agents/a.py", "commands.tool.NAME")]
     assert moved_upward.upward_in(files, {"agents", "commands.tool"}, Profile(ranks={})) == []
+
+
+def _declared_tree(root: Path, uses: str) -> None:
+    """A command module that declares ``uses``, and a declared target module beside it."""
+    _tree(root)
+    pkg = root / "src" / "dev_org"
+    (pkg / "commands" / "module.toml").write_text(f'[module]\nname = "dev_org.commands"\nuses = [{uses}]\n')
+    (pkg / "agents" / "module.toml").write_text('[module]\nname = "dev_org.agents"\nuses = []\n')
+    (pkg / "commands" / "tool.py").write_text(_COMMAND + "\n\ndef use() -> str:\n    return helper(None)\n")
+
+
+def test_a_move_names_an_import_the_module_does_not_declare(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pytest.importorskip("rope")
+    _declared_tree(tmp_path, "")
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["move", "src/dev_org/commands/tool.py", "helper", "src/dev_org/agents/helper.py"]) == 1
+    out = capsys.readouterr().out
+    assert "undeclared import: dev_org.commands (tool.py) imports dev_org.agents.helper" in out
+    assert "which it does not declare" in out
+
+
+def test_a_move_within_declared_modules_names_no_undeclared_import(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pytest.importorskip("rope")
+    _declared_tree(tmp_path, '"dev_org.agents"')
+    (tmp_path / "src" / "dev_org" / "commands" / "other.py").write_text('"""Another command."""\n')
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["move", "src/dev_org/commands/tool.py", "helper", "src/dev_org/commands/other.py"]) == 0
+    assert "undeclared import" not in capsys.readouterr().out

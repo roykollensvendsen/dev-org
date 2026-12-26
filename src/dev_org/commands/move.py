@@ -5,7 +5,8 @@ picks the mover of the checkout's language. It prints each file the mover
 changed; when NAME is missing or the language has no mover, nothing changes and
 the command says which, with exit code 1. After a move it runs the layer check
 on the changed files and names each upward import the move created, with exit
-code 1; nothing is undone (issue #3759).
+code 1; nothing is undone (issue #3759). It also names each import a changed
+file makes into a module its ``module.toml`` does not use, the same way (issue #4874).
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli_errors, cli_shell, quality_reading
+from dev_org.commands import modules
 from dev_org.core import quality_door as quality
 from dev_org.core.adapter_contracts.move import MOVED
 
@@ -45,7 +47,27 @@ def move(args: argparse.Namespace) -> int:
     found = _created(root, measured, adapter, before, result.changed)
     for line in found:
         cli_shell.result(f"upward import created: {measured.relative_to(root)}/{line}")
-    return 1 if found else 0
+    missing = _undeclared(root, result.changed)
+    for line in missing:
+        cli_shell.result(f"undeclared import: {line}")
+    return 1 if found or missing else 0
+
+
+def _undeclared(root: Path, changed: tuple[str, ...]) -> list[str]:
+    """Each import in a changed file into a module its own ``module.toml`` does not list (issue #4874)."""
+    src = root / "src"
+    if not src.is_dir():
+        return []
+    known = modules.read_modules(src)
+    lines = []
+    for path in (root / name for name in changed):
+        owner = modules.owner_of(path, known)
+        if owner is None or owner.uses is None or not path.is_file():
+            continue
+        targets = modules.dev_org_targets(path)
+        found = modules.undeclared(owner, targets, known)
+        lines += [modules.undeclared_line(owner, path.name, target) for target in found]
+    return lines
 
 
 def _texts(measured: Path, adapter: LanguageAdapter) -> dict[Path, str]:
