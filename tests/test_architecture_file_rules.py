@@ -50,11 +50,32 @@ def _taken_names(tree: ast.Module) -> set[str]:
 
 
 def test_no_module_takes_the_file_rules_from_the_selector() -> None:
-    offenders = []
+    offenders: list[str] = []
     for path in sorted(SRC.rglob("*.py")):
         names = _taken_names(ast.parse(path.read_text(encoding="utf-8")))
         offenders.extend(f"{path.relative_to(SRC)}: {name}" for name in sorted(names))
     assert not offenders, "take these from dev_org.core.board_files instead:\n" + "\n".join(offenders)
+
+
+def _rules_the_board_imports(tree: ast.Module) -> set[str]:
+    """The file-rule names the selector imports from their own module."""
+    imported: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "dev_org.core.board_files":
+            imported.update(alias.asname or alias.name for alias in node.names)
+    return imported
+
+
+def _names_the_board_uses(tree: ast.Module) -> set[str]:
+    """Every bare name the selector reads in its own code."""
+    return {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+
+
+def test_the_board_keeps_only_the_file_rules_it_uses_itself() -> None:
+    tree = ast.parse((SRC / "dev_org" / "core" / "board.py").read_text(encoding="utf-8"))
+    imported = _rules_the_board_imports(tree)
+    assert imported <= FILE_RULES
+    assert imported - _names_the_board_uses(tree) == set(), "a file rule the selector only passes on"
 
 
 def test_the_check_sees_both_ways_of_taking_a_rule() -> None:
