@@ -1,7 +1,6 @@
 # The merge-rate measure and its diagnosis
 
 ## What it is for
-
 Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it. This folder measures how fast work merges, finds the cause of a fall, and files a lesson issue (epic #1146). It never changes a check or a PR to raise the rate.
 
 ## What is here
@@ -38,6 +37,7 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 - `repairs.py`: says which merged changes a later fix or revert repaired within 7 days, per day (issue #4480).
 - `fix_effect.py`: a week after a lesson for a cause of loss closed, reopens it unless its stops per attempt halved (issue #4502).
 - `losses_daily.py`: records that sum once a day as `flow.losses`.
+- `set_aside_report.py`: the issues set aside by cause, their daily count, and a lesson when it grows three days (issue #4498).
 - `self_questions.py`: has one session a day question the largest cause no open issue covers (issue #4501).
 - `silent_rule.py`: one lesson a day for a rule that met its situations and never acted (issue #4446).
 - `top_blocker.py`: names the one item an idle spell's waiting issues wait on most.
