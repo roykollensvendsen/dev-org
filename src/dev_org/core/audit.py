@@ -56,7 +56,6 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.core.board import eligible, open_dependencies, slice_reasons
-from dev_org.core.board_files import declared_files
 from dev_org.core.labels import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPLIT_LABEL,
@@ -538,7 +537,7 @@ def _operator_owned_or_protected(issues: list[BoardIssue]) -> set[str]:
         if TYPE_EPIC_LABEL in types or NEEDS_HUMAN_LABEL in issue.labels or NEEDS_SPLIT_LABEL in issue.labels:
             owned.add(issue.external_id)
             continue
-        if any(is_protected(path) for path in declared_files(issue)):
+        if any(is_protected(path) for path in parse_body(issue.body).expected_files):
             owned.add(issue.external_id)
     return owned
 
