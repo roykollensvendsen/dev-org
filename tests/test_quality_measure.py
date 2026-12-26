@@ -14,6 +14,8 @@ from dev_org import cli_shell
 from dev_org.agents import quality_python
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import quality as command
+from dev_org.core.adapter_contracts.language import Unit
+from dev_org.core.quality import jobs as quality_jobs
 from dev_org.core.quality import measure as quality
 from dev_org.core.quality import profile as quality_profile
 
@@ -321,3 +323,32 @@ def test_a_command_importing_the_gateway_is_one_shortcut(tmp_path: Path) -> None
     assert mods["commands.look"]["shortcut_lines"] == []
     assert mods["core.plan"]["shortcut_lines"] == []
     assert doc["system"]["shortcuts"] == 1
+
+
+#: The quality document of the tree below, kept from before the measures used the graph library (issue #4265).
+KEPT_DOCUMENT = Path(__file__).parent / "fixtures" / "quality_document_with_a_cycle.json"
+
+
+def _document_with_a_cycle(tmp_path: Path) -> dict[str, object]:
+    """Measure a small tree with an import cycle and three files in one module, jobs attached."""
+    root = _checkout(tmp_path) / "src" / "dev_org"
+    (root / "tools").mkdir()
+    (root / "tools" / "__init__.py").write_text("")
+    (root / "tools" / "x.py").write_text("from dev_org.tools import y\nfrom dev_org import cli\n")
+    (root / "tools" / "y.py").write_text("")
+    (root / "tools" / "z.py").write_text("from dev_org.state import thing\n")
+    adapter = PythonAdapter()
+    paths = adapter.files(root)
+    units = {
+        "tools/x.py": [Unit("a", 30, frozenset({"a", "v"})), Unit("b", 20, frozenset({"b", "v"}))],
+        "tools/z.py": [Unit("c", 45, frozenset({"c"}))],
+    }
+    commits = [{"tools/x.py", "tools/y.py"}, {"tools/x.py", "tools/y.py"}, {"tools/z.py"}]
+    inputs = quality_jobs.JobInputs([adapter.read(root, p) for p in paths], units, commits)
+    doc = quality.measure(root, None, adapter=adapter, changes={"tools": 3, "state": 1})
+    return quality_jobs.attach(doc, quality_jobs.module_jobs(inputs))
+
+
+def test_the_document_of_a_tree_with_a_cycle_is_the_one_kept(tmp_path: Path) -> None:
+    doc = json.loads(json.dumps(_document_with_a_cycle(tmp_path)))
+    assert doc == json.loads(KEPT_DOCUMENT.read_text())
