@@ -809,11 +809,17 @@ GitHub guard refuses a real `gh` and a `git` push, fetch or pull to GitHub
 process. For the log, the snapshot still catches one. For the rest of the two
 folders, a folder snapshot before and after each test fails the test when a
 file in them was created, changed or removed, by the test or by a child
-process it started (#4830, #4838). No hook yet watches a Python child process
-from inside, so the gap that remains is plain: any child process, a Python
-one or one that is not Python, such as `git` or a shell script, is caught only
-by the snapshot. The snapshot does not name the test that made the write: it
-fails the test that was running when the change appeared.
+process it started (#4830, #4838). A test's Python child process carries the
+same hook: the suite loads a start-up hook in every Python child, which
+refuses the write before the file is made, names the test and the path, and
+marks the write in the session report (issue #4866, commit `487aa9087`). In a
+test that runs the suite inside itself, such a write is recorded by the inner
+test's name (issue #4866, commit `c78feb546`). The gap that remains is plain:
+a child that is not Python, such as `git` or a shell script, is caught only by
+the folder snapshot. The snapshot does not name the test that made the write:
+it fails the test that was running when the change appeared. No slice yet
+closes this gap; the mount sandbox above is the step if such a leak is
+measured.
 
 **DEL-R65** `target` The check that admits a change to the `main` branch runs
 the whole suite, never only the tests the change seems to touch. A pull
