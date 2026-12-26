@@ -94,6 +94,7 @@ COMMAND_HELP: dict[str, str] = {
     "move": "move a function or class to another module and rewrite its imports",
     "who": "whom to ask: the modules a path or an issue touches, with their experts and owner",
     "places": "where work runs: each place, lanes busy, spend against the cap",
+    "epics-file": "show a new project's epics, and file them once on the board after --yes",
     "project": "check that every requirement of a project's specification belongs to an epic",
     "quality": "code quality per module, layer and system, graded A to E",
     "stats": "how development goes over time: merges per hour over a window",
@@ -522,6 +523,15 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--json",), "print the modules as one dev-org.who.v1 document", action="store_true"),
     ),
     "places": (Option(("--json",), "print the places as one dev-org.view.v1 document", action="store_true"),),
+    "epics-file": (
+        Option(("--yes",), "file the epics; without it the command only shows them", action="store_true"),
+        Option(
+            ("--json",),
+            "print the filed and skipped epics as one dev-org.epics-file.v1 document",
+            action="store_true",
+        ),
+        _REPO,
+    ),
     "project": (
         Option(("--spec",), "the project's specification, whose requirement ids the epics must name"),
         _REPO,

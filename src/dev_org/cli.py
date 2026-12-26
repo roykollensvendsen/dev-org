@@ -36,6 +36,7 @@ from dev_org.commands import deliver as _deliver
 from dev_org.commands import deploy as _deploy
 from dev_org.commands import diagnose as _diagnose
 from dev_org.commands import doctor as _doctor
+from dev_org.commands import epics_file as _epics_file
 from dev_org.commands import flow as _flow
 from dev_org.commands import follow as _follow
 from dev_org.commands import graph as _graph
@@ -145,6 +146,7 @@ COMMANDS: tuple[str, ...] = (
     "node",
     "places",
     "project",
+    "epics-file",
     "quality",
     "stats",
     "reconstruct",
@@ -221,6 +223,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "node": _node.node,
     "places": _places.places,
     "project": _project.project,
+    "epics-file": _epics_file.epics_file,
     "quality": _quality.quality_command,
     "stats": _stats.stats,
     "reconstruct": _reconstruct.reconstruct,
@@ -556,6 +559,7 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
         ),
         ("number", {"nargs": "?", "help": "the iteration's number, as in its milestone Iteration <n>"}),
     ],
+    "epics-file": ("file", {"nargs": "?", "help": "the Markdown file with one ## Epic: heading per epic"}),
     "project": (
         "verb",
         {

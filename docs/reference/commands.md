@@ -28,3 +28,13 @@ the repository.
 folders and its project settings. It prints the two environment settings that
 point a dev-org at that hub. A folder that already holds a hub refuses a second
 project and exits `1`. Plain `dev-org init` leaves this form untouched.
+# The `dev-org epics-file` command
+
+`dev-org epics-file FILE` reads a new project's epics from one Markdown file,
+with a `## Epic: <title>` heading per epic and its outcome and "Done when"
+below it. Without `--yes` it only prints what it would file and changes
+nothing. With `--yes` it files each epic on the board through the board
+contract, labelled `type:epic`. An epic whose title is already open on the
+board is skipped and named, so running it again files nothing new. `--json`
+prints one `dev-org.epics-file.v1` document with the epics filed and skipped,
+and `--repo` chooses the board (`local:<dir>` for a file board).
