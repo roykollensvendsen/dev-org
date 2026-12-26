@@ -12,6 +12,7 @@ import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from dev_org.commands.modules import graph_lines, modules_root, read_modules
 from dev_org.commands.quality import documents_of
 from dev_org.core import quality_door as quality
 from dev_org.core.board import lane_files
@@ -73,8 +74,19 @@ def in_background(
 
 
 def module_map_text() -> str:
-    """The design note's module list, which the refill step is handed; empty when it is missing."""
-    return MODULE_MAP.read_text(encoding="utf-8") if MODULE_MAP.exists() else ""
+    """The module list the refill step is handed: the design note, or the declared modules' lines.
+
+    A checkout with the design note is shown it, exactly as before. One without
+    the note but with declared modules is shown the graph ``dev-org modules``
+    prints; with neither, one sentence says no module list exists and the drafting
+    still runs (issue #4609).
+    """
+    if MODULE_MAP.exists():
+        return MODULE_MAP.read_text(encoding="utf-8")
+    found = read_modules(modules_root(Path.cwd()))
+    if found:
+        return "\n".join(graph_lines(found))
+    return "This project declares no module list, so the engine must guess where code belongs."
 
 
 def hotspots_of(doc: dict[str, Any] | None) -> list[Hotspot]:
