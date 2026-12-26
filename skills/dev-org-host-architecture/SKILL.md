@@ -42,3 +42,10 @@ own boundaries; offer that, do not copy it in.
 The boundary is deliberately the mandate: the core's directive is short and
 general, so it guides without overriding the host's own conventions. The
 host's AGENTS.md always outranks dev-org's directive when they conflict.
+
+## Cutting a costly import
+
+The [decoupling recipe](../dev-org-decouple/SKILL.md) works in a host project
+too. Measuring, cuts (a) and (b), one edge per pull request, and
+move-then-repoint hold in any language `dev-org quality` measures; cut (c)
+needs that language's form of an interface.
