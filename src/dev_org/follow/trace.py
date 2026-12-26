@@ -134,7 +134,15 @@ def load_trace(trace: pathlib.Path, store: TraceRecords) -> int:
 
 
 def _ingest_trace_record(record: dict[str, object], store: TraceRecords) -> int:
-    """Load one trace record into the store; 1 when it added an event."""
+    """Load one trace record into the store; 1 when it added an event.
+
+    A record with no event type is never misread as ``task.progress`` (LOG-R3,
+    LOG-R33): it is skipped whole, so a view draws no state from it and a known
+    event after it still reads.
+    """
+    event_type = record.get("event_type")
+    if not isinstance(event_type, str) or not event_type:
+        return 0
     task_id = str(record.get("task_id") or "")
     if not task_id:
         return 0
