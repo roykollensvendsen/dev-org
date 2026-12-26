@@ -25,6 +25,10 @@ NOT_SET_UP = (
     "The path rules between layers are not set up in this repository's quality profile,"
     " so no import was checked against them."
 )
+#: The interface layers that reach an adapter only through the core (epic #3322).
+INTERFACE_LAYERS = frozenset({"commands", "tui", "voice", "api"})
+#: The adapter layers an interface may not import straight (epic #3322).
+ADAPTER_LAYERS = frozenset({"agents", "gateway", "machines"})
 
 
 def found(
@@ -72,6 +76,22 @@ def _sdp_line(e: dict[str, Any]) -> str:
     )
 
 
+def _interface_adapter(e: dict[str, Any]) -> bool:
+    """Whether a rule break reaches from an interface layer straight into an adapter."""
+    return e["from_layer"] in INTERFACE_LAYERS and e["to_layer"] in ADAPTER_LAYERS
+
+
+def _lead(rules: Breaks) -> str:
+    """The warning's opening line; an interface that imports an adapter fails a check."""
+    for e in rules:
+        if _interface_adapter(e):
+            return (
+                "This change adds imports from an interface into an adapter. An interface may not import"
+                " an adapter; reach it through a front door in the core, where a check fails."
+            )
+    return "This change adds imports that break the layer rules. It is a warning; no check fails."
+
+
 def comment(base: dict[str, Any], head: dict[str, Any]) -> str | None:
     """The warning to post on the pull request; ``None`` when it adds no break or no paths are set up."""
     if head.get(FIELD) is None:
@@ -79,7 +99,7 @@ def comment(base: dict[str, Any], head: dict[str, Any]) -> str | None:
     rules, sdp = new_breaks(base, head)
     if not rules and not sdp:
         return None
-    lines = [MARKER, "This change adds imports that break the layer rules. It is a warning; no check fails."]
+    lines = [MARKER, _lead(rules)]
     if rules:
         lines += ["", "Imports the quality profile does not allow between layers:", *map(_rule_line, rules)]
     if sdp:
