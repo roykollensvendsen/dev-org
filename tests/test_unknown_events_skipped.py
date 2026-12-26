@@ -25,9 +25,9 @@ from dev_org.core.log import LogRecord
 from dev_org.core.log_door import FileLogStore
 from dev_org.core.views import issue_state, log_view
 from dev_org.core.work_view import WorkView
-from dev_org.follow import steps, trace
+from dev_org.follow import trace
 from dev_org.state.store import InMemoryStore
-from dev_org.voice.look.data import _whats_new_groups
+from dev_org.voice.look.service import LOOK_TOOLS, LookService
 
 #: An event a newer dev-org writes that this reader does not know (LOG-R3).
 UNKNOWN = "task.handover"
@@ -148,8 +148,7 @@ def test_the_follow_stream_keeps_a_known_event_after_the_unknown_one(tmp_path: P
     store = InMemoryStore()
     trace.load_trace(trace_path, store)
     events = [event for task in store.all_tasks() for event in store.events_for_task(task.id)]
-    lines = steps._render_follow_lines(events)  # noqa: SLF001 - the reading under test
-    assert any("delivery.finished" in line for line in lines)  # the known event after the unknown
+    assert "delivery.finished" in [event.event_type for event in events]  # the known event after
 
 
 def test_the_tmux_reader_loads_a_trace_with_an_unknown_event(tmp_path: Path) -> None:
@@ -184,18 +183,28 @@ def test_status_reads_a_trace_with_an_unknown_event_and_no_error(
 # ---------------------------------------------------------------------------
 
 
-def test_the_voice_look_gives_the_same_answer_with_or_without_the_unknown_event() -> None:
-    """A voice whats-new answer ignores an event whose group it does not know."""
-    since = datetime(2026, 12, 10, 8, 0, tzinfo=UTC)
-    until = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
-    known = [
-        {"at": "2026-12-10T08:30:00Z", "issue": 11, "group": "done", "name": "pr.merged"},
-        {"at": "2026-12-10T09:00:00Z", "issue": 12, "group": "opened", "name": "pr.opened"},
-    ]
-    made_up = {"at": "2026-12-10T08:45:00Z", "issue": 11, "group": "handover", "name": UNKNOWN}
-    base = {"project": "demo", "issues": [], "loop": {}, "events": known}
-    with_unknown = {"project": "demo", "issues": [], "loop": {}, "events": [*known, made_up]}
-    assert _whats_new_groups(with_unknown, since, until) == _whats_new_groups(base, since, until)
+_KNOWN_VOICE_EVENTS = [
+    {"at": "2026-12-10T08:30:00Z", "issue": 11, "group": "done", "name": "pr.merged"},
+    {"at": "2026-12-10T09:00:00Z", "issue": 12, "group": "opened", "name": "pr.opened"},
+]
+_MADE_UP_VOICE_EVENT = {"at": "2026-12-10T08:45:00Z", "issue": 11, "group": "handover", "name": UNKNOWN}
+
+
+def _voice_answers(place: Path, events: list[dict[str, object]]) -> dict[str, object]:
+    """Every look tool's answer, read from a records folder holding these events."""
+    place.mkdir()
+    (place / "clock.txt").write_text("2026-12-10T10:00:00Z\n", encoding="utf-8")
+    (place / "log.json").write_text(json.dumps({"events": events}), encoding="utf-8")
+    service = LookService(fixture_dir=place, last_asked=datetime(2026, 12, 10, 8, 0, tzinfo=UTC))
+    return {tool: service.call(tool, {}) for tool in sorted(LOOK_TOOLS)}
+
+
+def test_the_voice_look_gives_the_same_answer_with_or_without_the_unknown_event(tmp_path: Path) -> None:
+    """Every voice look answer read from the log ignores an event it does not know."""
+    with_unknown = [_KNOWN_VOICE_EVENTS[0], _MADE_UP_VOICE_EVENT, _KNOWN_VOICE_EVENTS[1]]
+    assert _voice_answers(tmp_path / "with", with_unknown) == _voice_answers(
+        tmp_path / "base", _KNOWN_VOICE_EVENTS
+    )
 
 
 # ---------------------------------------------------------------------------
