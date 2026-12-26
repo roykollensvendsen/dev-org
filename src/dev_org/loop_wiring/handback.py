@@ -23,7 +23,7 @@ from dev_org.core.ci_rerun_skip import local_failures_on
 from dev_org.core.ci_unreachable import UnreachableReruns
 from dev_org.core.main_green_queue import MainGreenQueue
 from dev_org.core.quality.deliveries import read_trace
-from dev_org.core.red_pr_sweep import noting
+from dev_org.core.red_pr_sweep import noting, rerun_asked
 from dev_org.core.repeated_red import RepeatedRed
 from dev_org.core.review_retry import ReviewRetry
 from dev_org.gateway.github_ci_handback import (
@@ -76,6 +76,7 @@ def review_retry(board: Board, on_event: Sink, refresh: Callable[[RedRun], None]
         rerun=rerun_on(board),
         # The merge step may already have asked for this head's one rerun (issue #3078).
         rerun_heads=RERUN_HEADS,
+        rerun_asked=lambda red: rerun_asked(red.pr, red.head_sha),
         main_failures=main_failures_from(main_logs_on(board)),
         # A PR red only from main is brought up to date once main is fixed (issue #3346),
         # oldest first and two at a time (issue #4493).
