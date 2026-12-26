@@ -24,7 +24,7 @@ from dev_org.core.merge import make_merge_policy
 from dev_org.core.merge.conflict_resolve import hand_on_any
 from dev_org.core.merge_timer import MergeTimer
 from dev_org.core.quality.deliveries import read_trace
-from dev_org.core.red_pr_sweep import RedPrSweep, noting
+from dev_org.core.red_pr_sweep import RedPrSweep, noting, rerun_asked
 from dev_org.gateway.github_ci_handback import (
     main_logs_on,
     red_partials_released_on,
@@ -147,6 +147,7 @@ def first_rerun_on(board: Callable[[], GitHubAdapter], on_event: Sink) -> Callab
         emit=noting(on_event),
         local_failures=local_failures_on(lambda: read_trace(settings.CONFIG_DIR / "follow.jsonl")),
         rerun_heads=RERUN_HEADS,
+        rerun_asked=lambda red: rerun_asked(red.pr, red.head_sha),
     )
     return lambda issue: step.rerun_first(BoardIssue(external_id=f"GH-{issue}", title="", has_open_pr=True))
 

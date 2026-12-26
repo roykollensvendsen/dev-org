@@ -167,6 +167,9 @@ class CiHandback:
     local_failures: Callable[[RedRun], Iterable[str]] | None = None
     #: The heads already rerun once, as ``(pr, head)``; the caller shares one set between steps.
     rerun_heads: set[tuple[str, str]] = field(default_factory=set)
+    #: An aggregate gate's rerun moves no run or attempt, so a restart forgets it (issue #4574);
+    #: the register note that a rerun waits answers, read by the caller over its gateway.
+    rerun_asked: Callable[[RedRun], bool] | None = None
     #: Brings a PR red only from main up to date once main no longer fails its tests (issue #3346).
     refresh: Callable[[RedRun], None] | None = None
     #: Holds an issue whose attempts fail the same test the same way twice in a row (issue #3526).
@@ -231,8 +234,16 @@ class CiHandback:
         The loop restarted at 10:32 on 23 December and forgot PR #3333's rerun,
         so it reran the head a second time instead of handing it back. A run on
         its second attempt or later says on GitHub itself that it was rerun.
+
+        An aggregate gate's rerun moves no run or attempt, so neither of those
+        says it was rerun after a restart; the register note that a rerun waits,
+        asked by the caller over its gateway, does (issue #4574).
         """
-        return (red.pr, red.head_sha) in self.rerun_heads or rerun_attempt(red)
+        return (
+            (red.pr, red.head_sha) in self.rerun_heads
+            or rerun_attempt(red)
+            or (self.rerun_asked is not None and self.rerun_asked(red))
+        )
 
     def _waits_on_main(self, red: RedRun, key: tuple[str, str, str, str]) -> bool:
         """Whether a run red from main still waits for main, or was brought up to date (issue #3346).

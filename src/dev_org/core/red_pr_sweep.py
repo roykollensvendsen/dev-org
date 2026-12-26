@@ -351,6 +351,19 @@ def handed_back(pr: str, head: str, register: WaitingDrafts = WAITING) -> bool:
     return noted and bool(head) and kept in {head, ""}
 
 
+def rerun_asked(pr: str, head: str, register: WaitingDrafts = WAITING) -> bool:
+    """Whether ``pr``'s red CI on ``head`` already had its one rerun asked (issue #4574).
+
+    PR #4518 stalled red and ready on 26 December because the loop restarted
+    between asking the aggregate gate's rerun and the next look. The in-memory
+    rerun memory was lost, and the gate's rerun moves no run or attempt, so the
+    fresh loop reran the head instead of handing the run back. The register
+    note that a rerun waits survives the restart, as a hand-back's does.
+    """
+    kept = register.red_note(_head_key(pr))
+    return register.red_note(pr) == WAITING_RERUN and bool(head) and kept in {head, ""}
+
+
 def waits_for_operator(snapshot: Mapping[str, object]) -> bool:
     """Whether the operator holds the red pull request back, so it waits for no hand-back (issue #3647).
 
@@ -399,6 +412,7 @@ __all__ = [
     "left_reason",
     "noting",
     "partial_release_comment",
+    "rerun_asked",
     "waits_for_author",
     "waits_for_operator",
 ]
