@@ -65,7 +65,9 @@ Pick a window, usually the last two hours against the last 24 as baseline.
    stall sat on the merge side, and the first lesson (#1583) still named an
    engine cause. Read the stall watch's `flow.stalled` records: each rule
    becomes a `merge-<rule>` finding (for example `merge-green-not-armed`)
-   with the PRs or issues it covers and the minutes each stalled. A PR the
+   with the PRs or issues it covers and the minutes each stalled. The watch
+   writes a stall once, so also read the stalls still open when the window
+   starts: those with no `flow.unstalled` yet. A PR the
    merge pass (`loop.merge`) passed over for one reason on every pass is a
    `merge-skipped-again` finding that quotes the reason.
 
