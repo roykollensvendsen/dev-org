@@ -69,7 +69,14 @@ def test_an_unlisted_import_from_the_follow_code_is_refused(tmp_path: pathlib.Pa
 def test_the_follow_module_is_printed_and_shown_in_the_design_note(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """The module list prints what the follow code declares, and the drawn page names it.
+
+    The page is redrawn on main, never by a delivery (issue #4315), so only its
+    heading for the follow code is held here, not each line under it (issue #4875).
+    """
     assert cli.main(["modules"]) == 0
     printed = printed_block(capsys.readouterr().out)
+    follow = module_map.read_module(FOLLOW / DECLARED_USES)
+    assert printed[1:] == [f"  -> {use.module} [{use.label}]" for use in follow.uses or ()]
     assert "  -> dev_org.core.views [views@1]" in printed
-    assert printed_block(PAGE.read_text()) == printed
+    assert printed_block(PAGE.read_text(encoding="utf-8"))[0] == NAME
