@@ -30,7 +30,6 @@ from dev_org.attempts.records import (
     _utc_ts,
 )
 from dev_org.core.adapter_contracts.board import BoardAdapter
-from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.log import FileLogStore, make_record
 
@@ -42,7 +41,7 @@ if TYPE_CHECKING:
 
 #: ``load_attempts`` is offered with the steps: the look's wiring hands it to
 #: loop control as the reader of the attempts these steps keep in flight.
-__all__ = ["SeamedLook", "Seams", "load_attempts", "start_once_seamed"]
+__all__ = ["LookLoop", "MakeLookLoop", "SeamedLook", "Seams", "load_attempts", "start_once_seamed"]
 
 #: One attempt's engine time (the story's 30 minutes).
 _ATTEMPT_MINUTES = 30
@@ -90,6 +89,24 @@ class _SeamEngine(Protocol):
         ...
 
 
+class LookLoop(Protocol):
+    """The board loop one look runs: move what is in flight, then start one issue."""
+
+    def run_look(self, *, advance: Callable[[], None] | None = None) -> object:
+        """Run ``advance`` first, then pick and deliver one clear issue."""
+        ...
+
+
+class MakeLookLoop(Protocol):
+    """The caller's way to build the look's loop from its issue reader and its delivery step."""
+
+    def __call__(
+        self, *, fetch: Callable[[], list[BoardIssue]], deliver: Callable[[BoardIssue], object]
+    ) -> LookLoop:
+        """A loop that reads issues with ``fetch`` and starts one with ``deliver``."""
+        ...
+
+
 @dataclass(frozen=True)
 class Seams:
     """The outside world of one look, built by the caller (GEN-R44).
@@ -122,8 +139,12 @@ class SeamedLook:
     created: _CreatedStore
 
 
-def start_once_seamed(args: argparse.Namespace, seams: Seams) -> int:
-    """One look through the seams: the story's whole, end to end (BOARD-R27)."""
+def start_once_seamed(args: argparse.Namespace, seams: Seams, *, make_loop: MakeLookLoop) -> int:
+    """One look through the seams: the story's whole, end to end (BOARD-R27).
+
+    ``make_loop`` builds the board loop; the caller chooses it, so the
+    attempts never import the loop itself (ADR-DEV-012, issue #4733).
+    """
     now = seams.clock()
     place = state_dir()
     log_place = os.environ.get("DEVORG_LOG_DIR", "").strip() or str(place / "log")
@@ -161,7 +182,7 @@ def start_once_seamed(args: argparse.Namespace, seams: Seams) -> int:
         _start_attempt(issue, look, attempts)
         return f"started {issue.external_id}"
 
-    loop = BoardLoop(fetch=lambda: _seamed_issues(seams.board, seams.github, workspace), deliver=deliver)
+    loop = make_loop(fetch=lambda: _seamed_issues(seams.board, seams.github, workspace), deliver=deliver)
     try:
         loop.run_look(advance=advance_all)
     except DeliveryError as error:

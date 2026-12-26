@@ -5,6 +5,8 @@ a GitHub folder and an engine script instead of the real services. The
 attempt steps know only the shape of its seams (``Seams``); this module is
 the composition root in the service layer that chooses the folder adapters,
 the scripted engine and the clock behind them, so the service imports none.
+It also chooses the board loop the look runs, so the attempts never import it
+(issue #4733).
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.attempts.finish import advance_checking, finish_attempt
 from dev_org.attempts.steps import Seams, load_attempts, start_once_seamed
+from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery_identity import delivery_identity
 from dev_org.gateway.board_dir import BoardDirAdapter, BoardDirError
 from dev_org.gateway.clock import Clock
@@ -53,7 +56,7 @@ def look_seams(clock: Clock, board_dir: str, github_dir: str, script: str) -> Se
 
 def seamed_look(args: argparse.Namespace, board_dir: str, github_dir: str, script: str) -> int:
     """One seamed look with the board folder, the GitHub folder and the engine script."""
-    return start_once_seamed(args, look_seams(Clock(), board_dir, github_dir, script))
+    return start_once_seamed(args, look_seams(Clock(), board_dir, github_dir, script), make_loop=BoardLoop)
 
 
 #: The attempt parts loop control's start, restart and update run (issue
