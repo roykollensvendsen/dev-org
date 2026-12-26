@@ -89,7 +89,10 @@ def test_one_look_journals_without_the_services_merge_pass(
             self.on_event("loop.no_eligible", {"open": []})
 
     seams: Any = types.SimpleNamespace(
-        BoardLoop=Loop, _loop_startup_cleanup=lambda: None, _loop_disk_pause_reason=lambda: None
+        BoardLoop=Loop,
+        _loop_startup_cleanup=lambda: None,
+        _loop_disk_pause_reason=lambda: None,
+        stuck_pr_reader=lambda _repo: list,
     )
     look = vars(start)["_start_once_default"]
 

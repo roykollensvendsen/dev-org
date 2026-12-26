@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, NoReturn
 import psycopg
 
 from dev_org import board_wiring as _board_wiring
-from dev_org import cli_errors, settings
+from dev_org import cli_errors, settings, stuck_pr_wiring
 from dev_org import look_wiring as _look_wiring
 from dev_org.attempts import run as _run
 from dev_org.attempts.records import issue_records
@@ -89,6 +89,7 @@ if TYPE_CHECKING:
     from collections.abc import Set as AbstractSet
 
     from dev_org.board_wiring import OperationJournal as MemoryJournal
+    from dev_org.core.board_loop.open_pr_limit import StuckPr
 
 
 #: The loop's board reads, under the names they had here before they moved to
@@ -408,6 +409,11 @@ _run_delivery_followed = functools.partial(_run.run_delivery_followed, sys.modul
 ATTEMPT_PARTS = _look_wiring.ATTEMPT_PARTS
 
 
+def stuck_pr_reader(repo: str) -> Callable[[], list[StuckPr]]:
+    """The running loop's reader of stuck pull requests on ``repo`` (issue #4808)."""
+    return stuck_pr_wiring.reader(repo, stuck_from)
+
+
 __all__ = [
     "DEVORG_TMUX_SERVER",
     "BoardIssue",
@@ -440,5 +446,5 @@ __all__ = [
     "read_trace_records",
     "start_loop",
     "stop_loop",
-    "stuck_from",
+    "stuck_pr_reader",
 ]
