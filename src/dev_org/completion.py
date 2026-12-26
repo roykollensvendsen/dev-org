@@ -55,6 +55,7 @@ COMMAND_HELP: dict[str, str] = {
     "deploy": "set up or upgrade a hub on another machine over SSH, as a user service",
     "diagnose": "find why merges fell: the flow playbook over the trace and transcripts",
     "doctor": "is everything this program needs in place?",
+    "epics-file": "show what would be filed from a file of epic drafts, in waiting order",
     "follow": "stream the organisation's event log; look back with a filter",
     "flow": "show throughput from the durable log: how long CI checks take",
     "graph": "the backlog's dependency graph, one state per issue",
@@ -233,6 +234,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
     ),
     "doctor": (),
+    "epics-file": (_DRY_RUN,),
     "follow": (
         _TASK,
         Option(("--since",), "look back starting at this ISO time (e.g. 2026-12-01T09:00:00)"),

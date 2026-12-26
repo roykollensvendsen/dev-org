@@ -405,6 +405,16 @@ Each step is useful by itself, and the order can stop after any of them.
 6. **The change of mind by look-up**, `--touches`. *Useful alone: any change
    to a specification shows its reach.*
 
+The first slice of step 4 builds the first look only; filing comes later, so a
+run without `--dry-run` says so and exits 5:
+
+```console
+$ dev-org epics-file start/epics.md
+error: filing epics is not built yet
+  why:  this slice only shows the first look; --dry-run prints it
+  next: dev-org epics-file --dry-run FILE
+```
+
 Step 3 comes before 4 for a reason. Filing epics that refill then splits
 blindly would make poor work faster.
 
