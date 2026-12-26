@@ -46,6 +46,36 @@ A fault counts as found when one of the reported faults names the same
 behaviour the repairing pull request fixed. A report on an unrepaired change
 counts as right only when reading the code at that change shows it.
 
-## Results
+## Results so far
 
-Not yet run.
+The runs started on 26.12 with the `sonnet` model, five changes at a time
+in four rows. When the delivery's time ran out, 12 of the 20 had finished.
+No finding has yet been checked against the repairing pull request, so the
+counts below are reports, not hits.
+
+| Change | Kind | Faults reported | Seconds | Cost (USD) |
+|---|---|---|---|---|
+| PR #2427 | repaired | 2 | 30 | 0.23 |
+| PR #3022 | repaired | 2 | 91 | 0.36 |
+| PR #3533 | repaired | 0 | 28 | 0.20 |
+| PR #3540 | repaired | 3 | 24 | 0.23 |
+| PR #3562 | repaired | 3 | 24 | 0.21 |
+| PR #3616 | repaired | 0 | 38 | 0.25 |
+| PR #2905 | held | 0 | 21 | 0.18 |
+| PR #2979 | held | 0 | 24 | 0.21 |
+| PR #3313 | held | 3 | 23 | 0.21 |
+| PR #3411 | held | 1 | 19 | 0.19 |
+| PR #3480 | held | 3 | 28 | 0.20 |
+| PR #3527 | held | 3 | 26 | 0.22 |
+
+A review took 19 to 91 seconds and about 0.2 US dollars, reading 100,000 to
+350,000 input tokens, most of them cached, and writing 1,200 to 9,800.
+
+## Still to do before a recommendation
+
+- Finish the eight remaining runs.
+- Read each repairing pull request and mark whether a reported fault names
+  what it fixed.
+- Check each report on a held change by reading the code at that change.
+
+No recommendation is given until those counts exist.
