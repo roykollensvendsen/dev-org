@@ -8,6 +8,9 @@ it, and the labels alone decide only when the classifier cannot.
 
 A high-risk file whose change is only types, imports, docstrings and comments
 does not count (issue #2975). A file whose change cannot be read does.
+
+A pull request that is high only through migrations that add, and never
+remove or rename, is marked ``review_by: supervisor`` (issue #4662).
 """
 
 from __future__ import annotations
@@ -16,8 +19,10 @@ import contextlib
 import logging
 from typing import TYPE_CHECKING, Protocol, cast
 
+from dev_org.core.ci_hold import changes_ci
 from dev_org.core.merge import higher_risk, risk_from_declaration, risk_from_labels
 from dev_org.core.risk import RiskClassifier
+from dev_org.core.schema_change import is_migration, only_adds
 from dev_org.core.type_only import first_real_change
 
 if TYPE_CHECKING:
@@ -44,14 +49,32 @@ def risk_facts(
     ``reader`` is asked only about high-risk files.
     """
     risky = [path for path in paths if RiskClassifier().classify(paths=[path], labels=[]) == "high"]
-    lines = _real_changes(risky, _file_texts(reader, pr, risky))
+    texts = _file_texts(reader, pr, risky)
+    lines = _real_changes(risky, texts)
     counted = [path for path in paths if path not in risky or path in lines]
     risk = decided_risk(counted, labels, body)
+    facts: dict[str, object] = {"risk": risk, "risk_rule": _rule_text(lines, counted, labels, body)}
+    facts.update(_words_only_ci(risky, lines))
+    if risk == "high" and _supervisor_reviews(counted, _adding_migrations(lines, texts), labels, body):
+        facts["review_by"] = "supervisor"
+    return facts
+
+
+def _rule_text(
+    lines: Mapping[str, int | None], counted: Sequence[str], labels: Sequence[str], body: str
+) -> str:
+    """The rule that set the class, and the first changed line of a high-risk file that counts."""
     if not lines:
-        return {"risk": risk, "risk_rule": deciding_rule(counted, labels, body)}
+        return deciding_rule(counted, labels, body)
     first, line = next(iter(lines.items()))
     where = f"its first changed line that counts is {line}" if line else "no changed line of it could be read"
-    return {"risk": risk, "risk_rule": f"{deciding_rule([first], labels, body)}, and {where}"}
+    return f"{deciding_rule([first], labels, body)}, and {where}"
+
+
+def _words_only_ci(risky: Sequence[str], lines: Mapping[str, int | None]) -> dict[str, object]:
+    """The CI workflow files whose change is only comments, which the CI hold lets go (issue #4662)."""
+    words = [path for path in risky if path not in lines and changes_ci([path])]
+    return {"words_only_paths": words} if words else {}
 
 
 def _file_texts(reader: PrFileTexts, pr: str, paths: Sequence[str]) -> Mapping[str, tuple[str, str]]:
@@ -75,6 +98,18 @@ def _real_changes(paths: Sequence[str], texts: Mapping[str, tuple[str, str]]) ->
         if line is not None or before == after:
             changes[path] = line
     return changes
+
+
+def _adding_migrations(lines: Mapping[str, int | None], texts: Mapping[str, tuple[str, str]]) -> set[str]:
+    """The migration files that were read and whose change only adds (issue #4662)."""
+    read = (path for path, line in lines.items() if line is not None and is_migration(path))
+    return {path for path in read if only_adds(path, *texts.get(path, ("", "")))}
+
+
+def _supervisor_reviews(counted: Sequence[str], adding: set[str], labels: Sequence[str], body: str) -> bool:
+    """Whether the class would not be high without the migrations that only add (issue #4662)."""
+    rest = [path for path in counted if path not in adding]
+    return bool(adding) and decided_risk(rest, labels, body) != "high"
 
 
 def decided_risk(paths: Sequence[str], labels: Sequence[str], body: str) -> str:
