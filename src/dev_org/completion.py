@@ -551,6 +551,12 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             action="append",
             dest="touches",
         ),
+        Option(
+            ("--epic",),
+            "an epic file to search with --file and --touches; give it again for more",
+            action="append",
+            dest="epics",
+        ),
         Option(("--json",), "print the reach or the holes as one document", action="store_true"),
     ),
     "start": (
