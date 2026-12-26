@@ -358,12 +358,15 @@ def run[A](handler: Callable[[A], int], args: A) -> int:
     The one boundary every command's answer crosses. It renders a
     :class:`CliError` and returns the error's exit code; any other ``int`` is
     passed through :func:`checked` so the six codes are the only codes a
-    command may return. An operator's Ctrl-C (:class:`KeyboardInterrupt`,
-    which is not a :class:`CliError`) is not passed through a command at all:
-    any long-running command that loops or sleeps is cut short here, quietly,
-    with the shell's code 130 (CLI-R42), never a traceback. SIGINT has already
-    drawn ``^C`` on the terminal, so there is nothing to print — returning
-    :data:`SIGINT_CODE` is the whole answer.
+    command may return. An error a command did not expect — a failed ``gh``
+    or an unreachable board — is turned into the shell's answer here too, so
+    no command ends in a traceback (CLI-R42). An operator's Ctrl-C
+    (:class:`KeyboardInterrupt`, which is not a :class:`CliError`) is not
+    passed through a command at all: any long-running command that loops or
+    sleeps is cut short here, quietly, with the shell's code 130 (CLI-R42),
+    never a traceback. SIGINT has already drawn ``^C`` on the terminal, so
+    there is nothing to print — returning :data:`SIGINT_CODE` is the whole
+    answer.
     """
     try:
         code = handler(args)
@@ -372,6 +375,17 @@ def run[A](handler: Callable[[A], int], args: A) -> int:
         return error.exit
     except KeyboardInterrupt:
         return SIGINT_CODE
+    except BrokenPipeError:
+        # A reader such as head closed stdout: main() ends the command quietly
+        # (CLI-R5). Not an OSError to classify — a closed pipe is no source.
+        raise
+    except Exception as error:  # noqa: BLE001 - the one boundary any error crosses (CLI-R42)
+        # No command ends in a traceback (CLI-R42): an error the command did
+        # not expect becomes the shell's answer, exit 3 when a source cannot
+        # be reached, exit 1 otherwise (cli_errors.from_unexpected).
+        rendered = cli_errors.from_unexpected(error)
+        render_error(rendered)
+        return rendered.exit
     return checked(code)
 
 

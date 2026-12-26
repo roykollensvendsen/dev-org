@@ -22,6 +22,16 @@ if TYPE_CHECKING:
     GhRunner = Callable[..., subprocess.CompletedProcess[str]]
 
 
+class GatewayUnreachableError(RuntimeError):
+    """The gateway's source (GitHub) cannot be reached.
+
+    ``gh`` ran but failed, or the API answered no network. It lives in the
+    adapter contract so the CLI boundary can tell a source it cannot reach
+    (exit 3, CLI-R42) from an error a command did not expect (exit 1),
+    without depending on any one adapter.
+    """
+
+
 @runtime_checkable
 class Gateway(Protocol):
     """Perform one external action under the current mandate."""

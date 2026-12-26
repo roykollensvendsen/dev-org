@@ -11,6 +11,7 @@
 [module]
 name = "dev_org.gateway.github"
 uses = [
+    "dev_org.core.adapter_contracts.gateway",
     "dev_org.core.board_states",
     "dev_org.core.branches",
     "dev_org.core.main_runs",

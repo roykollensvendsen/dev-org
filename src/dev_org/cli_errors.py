@@ -10,6 +10,9 @@ from __future__ import annotations
 
 from enum import IntEnum, StrEnum
 
+from dev_org.core.adapter_contracts.gateway import GatewayUnreachableError
+from dev_org.core.board_states import BoardUnreadableError
+
 
 class Exit(IntEnum):
     """The six exit codes of CLI-R6, and nothing else.
@@ -109,6 +112,36 @@ def not_built(command: str) -> CliError:
         exit_code=Exit.NOT_BUILT,
         code=Code.NOT_BUILT,
     )
+
+
+def _why(exc: BaseException) -> str:
+    """One short, single-line cause for an error a command did not expect.
+
+    The exception message may carry newlines or a long tail; an error is at
+    most three lines (CLI-R7), so the cause is collapsed to one line and cut
+    short. The type names the answer when the message is empty.
+    """
+    text = str(exc).strip() or type(exc).__name__
+    return " ".join(text.split())[:200]
+
+
+def from_unexpected(exc: BaseException) -> CliError:
+    """The CLI-R7 answer for an error a command did not expect (CLI-R42).
+
+    A command may only end in one of the six answers, never a traceback. A
+    source it cannot reach — the gateway's ``gh`` or API being down — is
+    exit 3; a missing tool, or any other error, is exit 1. The shell
+    (:func:`dev_org.cli_shell.run`) calls this for the one exception it lets
+    past a command.
+    """
+    if isinstance(exc, GatewayUnreachableError):
+        return unreachable("GitHub cannot be reached", why=_why(exc), next_step="dev-org status")
+    if isinstance(exc, BoardUnreadableError):
+        return unreachable("the board cannot be read", why=_why(exc), next_step="dev-org status")
+    if isinstance(exc, OSError):
+        # A pipe, file or socket the command needed could not be reached.
+        return unreachable("a source cannot be reached", why=_why(exc), next_step="dev-org status")
+    return failed("the command failed", why=_why(exc))
 
 
 def log_unreadable() -> CliError:

@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 import jwt
 
+from dev_org.core.adapter_contracts.gateway import GatewayUnreachableError
 from dev_org.core.branches import is_folder_guide, merge_guide_edits, merge_json_maps
 from dev_org.gateway.github.mend_side import keep_mend_sides
 
@@ -452,5 +453,7 @@ class GitHubClient:
             returncode, stdout, stderr = done.returncode, done.stdout, done.stderr
         if returncode != 0:
             msg = f"gh {' '.join(args)} failed: {stderr.strip()[-300:]}"
-            raise RuntimeError(msg)
+            # gh ran but could not reach its source: the boundary reads this as
+            # "cannot reach" (exit 3, CLI-R42), never as a command bug.
+            raise GatewayUnreachableError(msg)
         return stdout
