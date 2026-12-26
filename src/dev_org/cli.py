@@ -117,6 +117,7 @@ COMMANDS: tuple[str, ...] = (
     "flow",
     "graph",
     "health",
+    "import",
     "init",
     "api",
     "inbox",
@@ -190,6 +191,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "flow": _flow.flow,
     "graph": _graph.graph,
     "health": _health.health,
+    "import": _backup.import_tasks,
     "init": _init.init,
     "api": _api.api,
     "inbox": _inbox.inbox,
@@ -443,6 +445,7 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
             "help": "share a record or query the memory (default query)",
         },
     ),
+    "import": ("file", {"nargs": "?", "help": "the dev-org.work.v2 file an export wrote"}),
     "backlog": [
         (
             "action",
