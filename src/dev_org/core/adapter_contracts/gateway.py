@@ -68,6 +68,17 @@ class PartialReleaseAdapter(Protocol):
         ...
 
 
+class RebaseRefusedError(RuntimeError):
+    """GitHub will not arm a pull request because its branch cannot be rebased (issue #4727).
+
+    The merge method replays each commit of the branch on main in turn. An
+    early commit can conflict with main while a later one undoes it, so the
+    branch merges cleanly as a whole and GitHub still calls it clean, yet it
+    cannot be replayed commit by commit. The merge pass hands such a pull
+    request back to its engine instead of ending the pass.
+    """
+
+
 @runtime_checkable
 class MergeAdapter(Protocol):
     """The PR merge contract (t-GH-266): read PRs, arm auto-merge, rebase.
@@ -96,7 +107,10 @@ class MergeAdapter(Protocol):
         ...
 
     def arm_auto_merge(self, *, pr: str, actor: str, context: Mapping[str, object]) -> None:
-        """Arm GitHub auto-merge for one PR (``gh pr merge --auto --rebase``)."""
+        """Arm GitHub auto-merge for one PR (``gh pr merge --auto --rebase``).
+
+        Raises ``RebaseRefusedError`` when GitHub cannot rebase the branch.
+        """
         ...
 
     def disarm_auto_merge(self, *, pr: str) -> None:
@@ -124,4 +138,4 @@ class MergeAdapter(Protocol):
         ...
 
 
-__all__ = ["Gateway", "GitPrAdapter", "MergeAdapter", "PartialReleaseAdapter"]
+__all__ = ["Gateway", "GitPrAdapter", "MergeAdapter", "PartialReleaseAdapter", "RebaseRefusedError"]
