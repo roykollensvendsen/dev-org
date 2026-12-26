@@ -324,3 +324,42 @@ def test_follow_reads_nothing_without_hub_credentials(monkeypatch: pytest.Monkey
     monkeypatch.setattr(follow_watch, "hub_credentialed", lambda: False)
     assert vars(follow_watch)["_open_event_log"]() is None
     assert follow_watch.durable_events() is None
+
+
+def _source_names(path: Path) -> set[str]:
+    """Every name a file imports, reads or reaches through a module."""
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.alias):
+            names.add(node.name)
+        elif isinstance(node, ast.Name):
+            names.add(node.id)
+        elif isinstance(node, ast.Attribute):
+            names.add(node.attr)
+    return names
+
+
+def test_the_follow_module_takes_only_the_record_contracts_it_uses() -> None:
+    """No follow file imports or names the whole store, and the daily measure counts none (issue #4670)."""
+    root = Path(follow_watch.__file__).parent.parent
+    files = sorted((root / "follow").rglob("*.py"))
+    facts = [quality_python.facts(ast.parse(f.read_text()), f.relative_to(root), "dev_org", 1) for f in files]
+    assert quality_history.whole_store(facts) == []
+    for f in files:
+        assert not _source_names(f) & {"Store", "InMemoryStore"}, f.name
+
+
+def test_the_system_whole_store_count_stays_at_zero() -> None:
+    """The source tree's whole_store count is zero, as ``dev-org quality --json`` reports it (issue #4670)."""
+    root = Path(follow_watch.__file__).parent.parent
+    adapter = quality_python.PythonAdapter()
+    facts = [adapter.read(root, path) for path in adapter.files(root)]
+    listed = quality_history.whole_store(facts)
+    assert listed is not None
+    assert listed == []
+
+
+def test_the_follow_tests_need_no_whole_store_double() -> None:
+    """The follow test file runs on record contracts, never a whole store for a type (issue #4670)."""
+    test_file = Path(follow_watch.__file__).parent.parent.parent.parent / "tests" / "test_follow.py"
+    assert not _source_names(test_file) & {"Store", "InMemoryStore"}
