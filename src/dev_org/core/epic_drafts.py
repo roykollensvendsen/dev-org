@@ -63,30 +63,38 @@ def waiting_order(drafts: list[EpicDraft]) -> tuple[EpicDraft, ...]:
     be ordered. Drafts that wait for nothing come first, and ties are broken
     by title so the printed order is stable.
     """
-    by_name = {draft.title: draft for draft in drafts}
-    names = set(by_name)
+    _refuse_unknown_waits(drafts)
+    return _ordered(drafts)
+
+
+def _refuse_unknown_waits(drafts: list[EpicDraft]) -> None:
+    """Refuse the drafts when one waits for a name no draft has, naming each."""
+    names = {draft.title for draft in drafts}
     missing: dict[str, tuple[str, ...]] = {}
     for draft in drafts:
         unknown = tuple(name for name in draft.waits_for if name not in names)
         if unknown:
             missing[draft.title] = unknown
-    if missing:
-        lines = [
-            f'"{title}" waits for {', '.join(unknown)}, which no draft has'
-            for title, unknown in sorted(missing.items())
-        ]
-        raise EpicDraftsError("the drafts cannot be ordered: " + "; ".join(lines))
+    if not missing:
+        return
+    lines = [
+        f'"{title}" waits for {", ".join(unknown)}, which no draft has'
+        for title, unknown in sorted(missing.items())
+    ]
+    raise EpicDraftsError("the drafts cannot be ordered: " + "; ".join(lines))
+
+
+def _ordered(drafts: list[EpicDraft]) -> tuple[EpicDraft, ...]:
+    """The drafts placed in rounds of those whose waits are met; a circle is refused."""
+    by_name = {draft.title: draft for draft in drafts}
     ordered: list[EpicDraft] = []
     placed: set[str] = set()
     remaining = {draft.title: set(draft.waits_for) for draft in drafts}
     while remaining:
-        ready = sorted(
-            title for title, waits in remaining.items() if waits <= placed
-        )
+        ready = sorted(title for title, waits in remaining.items() if waits <= placed)
         if not ready:
             raise EpicDraftsError(
-                "the drafts cannot be ordered: the waits circle among "
-                + ", ".join(sorted(remaining))
+                "the drafts cannot be ordered: the waits circle among " + ", ".join(sorted(remaining))
             )
         for title in ready:
             ordered.append(by_name[title])
@@ -117,11 +125,7 @@ def _draft(title: str, body: str) -> EpicDraft:
     """One draft read from its title and body."""
     done_when = _section(body, "done when")
     requirements = tuple(dict.fromkeys(_REQUIREMENT.findall(done_when)))
-    waits = tuple(
-        name
-        for name in _bullet_names(_section(body, "waits for"))
-        if name.casefold() != "nothing"
-    )
+    waits = tuple(name for name in _bullet_names(_section(body, "waits for")) if name.casefold() != "nothing")
     return EpicDraft(title=title, requirements=requirements, waits_for=waits)
 
 
