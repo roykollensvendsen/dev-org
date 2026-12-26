@@ -9,15 +9,28 @@ agreement.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
-from dev_org.core.backlog_copy import DIFFERS
+if TYPE_CHECKING:
+    from pathlib import Path
 
 OSLO = ZoneInfo("Europe/Oslo")
+#: The comparison record of issue #4287. Named here rather than imported, so the
+#: comparison stays free to change; a test holds the two names equal.
+DIFFERS = "backlog.differs"
 
-__all__ = ["Agreement", "agreement", "agreement_document", "agreement_line"]
+__all__ = [
+    "DIFFERS",
+    "Agreement",
+    "agreement",
+    "agreement_document",
+    "agreement_from_trace",
+    "agreement_line",
+]
 
 
 @dataclass(frozen=True)
@@ -93,6 +106,28 @@ def agreement(records: list[dict[str, object]], now: datetime) -> Agreement:
     fields = last[1].get("fields")
     named = tuple(str(name) for name in fields) if isinstance(fields, list) else ()
     return Agreement(days, broken_on, broken_by, str(last[1]["issue"]), named, last[0])
+
+
+def agreement_from_trace(trace: Path, now: datetime) -> Agreement:
+    """The run of matching days from the loop's trace; a missing trace has no looks.
+
+    The trace is large and nearly all other records, so only a line that names
+    the comparison is parsed.
+    """
+    try:
+        with trace.open(encoding="utf-8", errors="replace") as lines:
+            named = [line for line in lines if DIFFERS in line]
+    except OSError:
+        return agreement([], now)
+    return agreement([record for record in map(_parsed, named) if record is not None], now)
+
+
+def _parsed(line: str) -> dict[str, object] | None:
+    try:
+        record = json.loads(line)
+    except ValueError:
+        return None
+    return record if isinstance(record, dict) else None
 
 
 def agreement_line(found: Agreement) -> str:

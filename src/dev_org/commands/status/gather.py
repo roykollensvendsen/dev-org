@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 from dev_org import board_wiring, cli_view, hub_repo, loop_control, settings
 from dev_org.attempts import settle
 from dev_org.commands import durable_store
-from dev_org.core import backlog_agreement, status_door
+from dev_org.core import status_door
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -582,10 +582,6 @@ class Overview:
     def flow_document(self) -> dict[str, object]:
         """The FLOW figures of the document, read from the trace when drawn."""
         return status_door.flow_document(_trace(), self.now)
-
-    def agreement(self) -> backlog_agreement.Agreement:
-        """How many days the backlog copy has matched GitHub, read from the trace (issue #4296)."""
-        return backlog_agreement.agreement(self.trace_records, self.now)
 
     def today_counts(self) -> tuple[int, int, int]:
         """How many deliveries merged, failed and ended partial today, each once.

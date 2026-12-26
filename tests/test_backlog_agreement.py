@@ -3,9 +3,14 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
+from dev_org.core import backlog_agreement, backlog_copy
 from dev_org.core.backlog_agreement import agreement, agreement_document, agreement_line
+
+if TYPE_CHECKING:
+    import pathlib
 
 OSLO = ZoneInfo("Europe/Oslo")
 NOW = datetime(2026, 12, 26, 12, 0, tzinfo=OSLO)
@@ -45,3 +50,14 @@ def test_status_line_and_document_carry_the_same_facts() -> None:
     assert document["days"] == 1
     at = "2026-12-25T09:00:00+01:00"
     assert document["last_difference"] == {"issue": "4287", "fields": ["title"], "at": at}
+
+
+def test_the_record_read_is_the_one_the_comparison_writes() -> None:
+    """The name kept here to avoid leaning on the comparison stays the one it writes (issue #4287)."""
+    assert backlog_agreement.DIFFERS == backlog_copy.DIFFERS
+
+
+def test_a_missing_trace_counts_no_days(tmp_path: pathlib.Path) -> None:
+    """No trace means no look at all, never agreement."""
+    found = backlog_agreement.agreement_from_trace(tmp_path / "follow.jsonl", NOW)
+    assert (found.days, found.last_issue) == (0, None)
