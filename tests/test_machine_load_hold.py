@@ -56,7 +56,7 @@ def test_short_memory_and_high_load_hold_the_lane_and_name_both_numbers() -> Non
 def test_either_limit_alone_holds_and_a_roomy_machine_does_not() -> None:
     """AC1: each limit holds on its own; room on both holds nothing."""
     assert lane_hold(MachineLoad(free_memory=2 * _GIB, load_1m=1.0, cores=12), LIMITS) is not None
-    assert lane_hold(MachineLoad(free_memory=20 * _GIB, load_1m=13.0, cores=12), LIMITS) is not None
+    assert lane_hold(MachineLoad(free_memory=20 * _GIB, load_1m=25.0, cores=12), LIMITS) is not None
     assert lane_hold(ROOMY, LIMITS) is None
 
 
@@ -75,7 +75,7 @@ def test_both_limits_are_set_under_limits_in_the_settings() -> None:
     assert limits.load_per_core == 3
     assert lane_hold(SHORT, limits) is None
     assert LIMITS.free_memory_floor == 3 * _GIB
-    assert LIMITS.load_per_core == 1
+    assert LIMITS.load_per_core == 2
 
 
 def test_top_shows_a_held_lane_with_its_reason() -> None:
