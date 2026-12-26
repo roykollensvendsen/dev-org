@@ -18,7 +18,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from dev_org.core.adapter_contracts.board import BoardAdapter
-from dev_org.core.adapter_contracts.gateway import GitPrAdapter
+from dev_org.core.adapter_contracts.gateway import GitPrAdapter, RebaseRefusedError
 from dev_org.gateway import GitHubAdapter
 from dev_org.gateway import github as gh_module
 
@@ -377,6 +377,18 @@ def test_any_other_refusal_to_arm_merges_nothing(monkeypatch):
 
     with pytest.raises(RuntimeError, match="not allowed"):
         adapter.arm_auto_merge(pr="2869", actor="promotion-service", context={})
+
+    assert len(commands) == 1
+
+
+def test_a_branch_github_cannot_rebase_is_refused_by_name(monkeypatch):
+    """GitHub's "can't be rebased" is the contract's named refusal, so the pass can hand it back (issue #4727)."""
+    _wire_gh(monkeypatch)
+    adapter = make_adapter()
+    commands = _refusing_auto_merge(adapter, "GraphQL: This branch can't be rebased (mergePullRequest)")
+
+    with pytest.raises(RebaseRefusedError, match="can't be rebased"):
+        adapter.arm_auto_merge(pr="4625", actor="promotion-service", context={})
 
     assert len(commands) == 1
 
