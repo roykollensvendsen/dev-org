@@ -26,7 +26,12 @@ EXTRA_JOBS_BEFORE_THE_MOVE = 11
 
 @pytest.fixture(scope="module")
 def state_dir(tmp_path_factory: pytest.TempPathFactory) -> pathlib.Path:
-    """The test's own state folder, so the measured document never lands in live state (issue #4885)."""
+    """The test's own state folder, so the measured document never lands in live state (issue #4885).
+
+    The module fixtures run before the per-test one that moves the folders, so
+    the child needs this folder of its own; the guard every Python child carries
+    refuses a write to the operator's folders (DEL-R38, issue #4866).
+    """
     return tmp_path_factory.mktemp("state")
 
 
