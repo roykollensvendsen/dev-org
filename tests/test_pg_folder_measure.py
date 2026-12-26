@@ -9,6 +9,7 @@ higher than the 11 measured on the commit before the move.
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -24,11 +25,31 @@ EXTRA_JOBS_BEFORE_THE_MOVE = 11
 
 
 @pytest.fixture(scope="module")
-def modules() -> dict[str, dict[str, Any]]:
-    """The modules ``dev-org quality --json`` reports for this checkout, by name."""
+def state_dir(tmp_path_factory: pytest.TempPathFactory) -> pathlib.Path:
+    """The test's own state folder, so the measured document never lands in live state (issue #4885)."""
+    return tmp_path_factory.mktemp("state")
+
+
+@pytest.fixture(scope="module")
+def measured(state_dir: pathlib.Path) -> dict[str, Any]:
+    """The document ``dev-org quality --json`` reports for this checkout, kept in ``state_dir``."""
     command = [str(pathlib.Path(sys.executable).parent / "dev-org"), "quality", "--json"]
-    done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=True, timeout=600)
-    return {module["module"]: module for module in json.loads(done.stdout)["modules"]}
+    env = {**os.environ, "DEVORG_STATE_DIR": str(state_dir)}
+    done = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, check=True, timeout=600)
+    doc: dict[str, Any] = json.loads(done.stdout)
+    return doc
+
+
+@pytest.fixture(scope="module")
+def modules(measured: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The modules of the measured document, by name."""
+    return {module["module"]: module for module in measured["modules"]}
+
+
+def test_the_measured_document_is_kept_in_the_tests_own_state_folder(
+    measured: dict[str, Any], state_dir: pathlib.Path
+) -> None:
+    assert (state_dir / "quality" / f"{measured['commit']}.json").is_file()
 
 
 def _grouped_files(module: dict[str, Any]) -> set[str]:
