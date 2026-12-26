@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core.adapter_contracts.conflict import ConflictHandOff
+from dev_org.core.adapter_contracts.gateway import RebaseRefusedError
 from dev_org.core.branches import issue_number_from_branch
 from dev_org.core.merge.conflict_give_up import (
     RETURN_LIMIT,
@@ -34,6 +35,7 @@ from dev_org.core.merge.conflict_resolve import (
     NO_STEP,
     ask_owner,
     hand_back_due,
+    hand_back_unrebasable,
     hand_on_any,
 )
 from dev_org.core.merge.likeness_overdue import forget_likeness_waits, note_likeness_wait
@@ -45,6 +47,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.merge import MergeDecision, MergeState, MergeStatus, PullRequest
     from dev_org.core.merge.conflict_release import Wanting
+    from dev_org.core.merge.conflict_resolve import Record
 
     #: What tending the armed PRs found: an armed PR still in flight (or
     #: None), the PRs disarmed as stuck, and whether a PR merged since.
@@ -169,9 +172,21 @@ class ArmEvery:
         if self.state.shadow_active():
             return self._shadow_round(pr, decision)
         if self._updated(pr, walk, behind=status is not None and status.behind):
-            self._arm_one(pr, decision)
-            walk.armed.append((pr, decision))
+            self._arm_taken(pr, decision, walk)
         return None
+
+    def _arm_taken(self, pr: PullRequest, decision: MergeDecision, walk: _Walk) -> None:
+        """Arm ``pr``; hand it back when GitHub cannot rebase it, and go on (issue #4727).
+
+        GitHub refused to arm PR #4625 while calling it clean, and the refusal
+        ended the pass, so no green PR behind it was armed.
+        """
+        try:
+            self._arm_one(pr, decision)
+        except RebaseRefusedError:
+            walk.refused[pr.number] = self._place_unrebasable(pr)
+            return
+        walk.armed.append((pr, decision))
 
     def _tend_likeness(self, pr: PullRequest, walk: _Walk) -> None:
         """Hand back the conflict of a PR held for the likeness check, and time its wait (issue #3798).
@@ -257,6 +272,14 @@ class ArmEvery:
         One sent back on the head it still has is only counted, never sent back or
         written about again: PR #2868 was sent back 19 times in half an hour (issue #2889).
         """
+        return self._place(pr, hand_on_any)
+
+    def _place_unrebasable(self, pr: PullRequest) -> str:
+        """Hand back a PR GitHub cannot rebase commit by commit, under the same return limit (issue #4727)."""
+        return self._place(pr, hand_back_unrebasable)
+
+    def _place(self, pr: PullRequest, hand: Callable[[object, str, Record], str]) -> str:
+        """Close, count or ``hand`` on a PR that cannot be updated; else release it or ask the owner."""
         returns = self.state.conflict_returns
         given_up = give_up_if_returned(returns, self.gateway, pr, self._record)
         if given_up:
@@ -264,7 +287,7 @@ class ArmEvery:
         if returns_on_head(returns, pr):
             count_return(returns, pr, self._now(), self._delivered(pr))
             return f"{ENGINE_HAS_IT}, {waits_for_rebase(last_returned(returns, pr))}"
-        step = hand_on_any(self.gateway, pr.number, self._record)
+        step = hand(self.gateway, pr.number, self._record)
         if step == ENGINE_STEP:
             count_return(returns, pr, self._now(), self._delivered(pr))
         if step != NO_STEP:

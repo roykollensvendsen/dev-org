@@ -31,6 +31,12 @@ LIKENESS_MARK = "<!-- dev-org:likeness-return head="
 LIKENESS_HEADING = "## Likeness to fix"
 #: How long one delivery may take; a return counts again only once this has passed (issue #2088).
 DELIVERY_LIMIT = timedelta(minutes=30)
+#: The note sent back when GitHub cannot rebase the branch commit by commit (issue #4727).
+NOT_REBASABLE = (
+    "the branch as a whole merges with main, but GitHub cannot rebase it commit by commit: an early "
+    "commit conflicts with main and a later one undoes it. Rebase the branch onto main commit by "
+    "commit, resolving each commit in turn, or squash its commits into one, then push"
+)
 
 
 @dataclass(frozen=True)
