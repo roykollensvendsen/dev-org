@@ -149,6 +149,9 @@ class TestCheckIssue:
 
     def test_a_valid_issue_is_reported_as_following_the_grammar(self, monkeypatch, capsys) -> None:
         monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda *_a, **_k: [_valid_board_issue()])
+        # The size estimate reads recent issues and pull requests; the grammar
+        # verdict is the point here, so the estimate is left out (issue #4809).
+        monkeypatch.setattr(issue_check, "_report_size", lambda *_a, **_k: None)
         code = issue_check.issue_check(_args(issue="13"))
         out = capsys.readouterr().out
         assert code == 0
@@ -162,6 +165,9 @@ class TestCheckIssue:
             body=_board_body().replace("## Depends on\n\n- nothing\n", ""),
         )
         monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda *_a, **_k: [issue_13])
+        # The size estimate reads recent issues and pull requests; the grammar
+        # verdict is the point here, so the estimate is left out (issue #4809).
+        monkeypatch.setattr(issue_check, "_report_size", lambda *_a, **_k: None)
         code = issue_check.issue_check(_args(issue="13"))
         out = capsys.readouterr().out
         assert code == 1
@@ -228,6 +234,9 @@ class TestUsageAndRegistration:
 
     def test_the_issue_number_is_typed_as_13_or_quoted_hash(self, monkeypatch) -> None:
         monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda *_a, **_k: [_valid_board_issue()])
+        # The size estimate reads recent issues and pull requests; the grammar
+        # verdict is the point here, so the estimate is left out (issue #4809).
+        monkeypatch.setattr(issue_check, "_report_size", lambda *_a, **_k: None)
         code = issue_check.issue_check(_args(issue="#13"))
         assert code == 0
 
