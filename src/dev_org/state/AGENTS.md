@@ -30,6 +30,7 @@ them, and its folders' paths. Every module may build on it, so a change here can
 - `log_exporter.py`: exports the events with known secrets removed.
 - `backup.py`: backs up and restores the database; `STORE_TABLES` lists its tables.
 - `forms.py`: every folder, file and branch name dev-org keeps, defined once.
+- `project_start.py`: keeps each answer of a paused project start, and gives the next question.
 - `trace_file.py`: safe writes to the loop's trace, `follow.jsonl`.
 - `generations.py`: the installed generations' folders and their record files.
 - `generation_record/__init__.py`: the record of one generation, apart from the store.
@@ -44,8 +45,8 @@ them, and its folders' paths. Every module may build on it, so a change here can
 3. `PostgresStore` saves the model as JSON and commits at once; inside `atomic()` all land or none.
 4. Reads such as `get_task` rebuild the model from that JSON: a new field needs a default.
 
-Opening a `PostgresStore` creates missing tables, unless it is `read_only`. A later change to a
-table is a new entry in `MIGRATIONS`; only `migrate` applies it. Add a new table to `STORE_TABLES` too.
+Opening a `PostgresStore` creates missing tables, unless `read_only`. A later table change is a
+`MIGRATIONS` entry that only `migrate` applies; a new table goes in `STORE_TABLES` too.
 
 ## What it may use
 
