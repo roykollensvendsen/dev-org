@@ -20,7 +20,7 @@ from dev_org.core import green_draft
 from dev_org.core.branches import issue_number_from_branch
 from dev_org.core.merge import orphaned
 from dev_org.core.merge.model import MergeDecision
-from dev_org.core.red_pr_sweep import left_reason
+from dev_org.core.red_pr_sweep import left_reason, unproven_waits
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -91,9 +91,10 @@ class PartialRelease:
                     "a ready draft waits for its own un-draft/merge flow and is never released",
                     pr.number,
                 )
-            if orphaned.is_orphaned(pr, self._now_fn(), self.delivery_running):
+            waits = unproven_waits(pr.number)  # CI still judges it: never stale (issue #4675)
+            if not waits and orphaned.is_orphaned(pr, self._now_fn(), self.delivery_running):
                 return MergeDecision("release", orphaned.ORPHANED_REASON, pr.number)
-            if not self._is_stale_for_release(pr):
+            if waits or not self._is_stale_for_release(pr):
                 return MergeDecision("skip", left_reason(pr.number), pr.number)  # red says so (#1493)
             return MergeDecision(
                 "release",

@@ -127,5 +127,5 @@ def test_a_mend_that_changes_ci_itself_never_waits() -> None:
     reason = ready_on_ci_round.draft_reason(
         outcome, criteria={}, failing_tests=[], changed=[".github/workflows/ci.yml"], where=("9", "h", "GH-9")
     )
-    assert reason == OUTCOME_FAILED
+    assert reason == ready_on_ci.CRITERIA_UNPROVEN  # its checks passed: never "failed" (issue #4675)
     assert ready_on_ci_round.WAITING.get("9") is None

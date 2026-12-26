@@ -132,12 +132,14 @@ def test_a_draft_held_by_skipped_tests_stays_draft_on_red_ci(
 def test_a_draft_with_a_missing_test_does_not_wait(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 ) -> None:
-    """AC3: a skipped test beside a truly missing one leaves the draft failed, not waiting."""
+    """AC3: a skipped test beside a truly missing one leaves the draft unproven, not waiting on CI (#4675)."""
     outcome = attempt_outcome(
         evidence=(
             _evidence(1, "tests/test_ok.py::test_missing", {}, changed=False),
             _evidence(2, "tests/test_db.py::test_store", _results(_SKIPPED)),
         )
     )
-    assert _wait(monkeypatch, tmp_path, outcome) == "failed"
-    assert ready_on_ci_round.WAITING.all() == ()
+    assert _wait(monkeypatch, tmp_path, outcome) == ready_on_ci.CRITERIA_UNPROVEN
+    waiting = ready_on_ci_round.WAITING.get("1289")
+    assert waiting is not None
+    assert waiting.unproven == ("1",)
