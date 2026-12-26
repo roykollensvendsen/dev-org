@@ -97,6 +97,12 @@ def loop_disk_pause_reason() -> str | None:
     return scratch_pause_reason(_scratch_dir())
 
 
+def loop_start_pause() -> str | None:
+    """Clean up dead attempts' scratch, then say why the loop must pause, or None."""
+    loop_startup_cleanup()
+    return loop_disk_pause_reason()
+
+
 def delivery_clone_remote(repo: str) -> str:
     """The git URL the shared delivery checkout is cloned from (t-GH-848).
 
