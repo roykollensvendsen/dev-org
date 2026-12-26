@@ -22,7 +22,8 @@ from typing import TYPE_CHECKING, Any
 from dev_org import board_wiring, cli_errors, cli_shell, hub_repo, hub_store
 from dev_org.backlog import lookup
 from dev_org.commands import durable_store
-from dev_org.core.task_diff import DiffRecorder, task_diff
+from dev_org.core.backlog_copy import CopyRecorder
+from dev_org.core.task_diff import task_diff
 from dev_org.core.task_diff_days import agreed_since_from_trace
 
 if TYPE_CHECKING:
@@ -118,8 +119,8 @@ def comparing(
     store: BacklogStore,
     emit: Callable[[str, dict[str, object]], None],
 ) -> Callable[[list[BoardIssue]], None]:
-    """The loop's board-keeping step, followed by the count of stored tasks that differ."""
-    record = DiffRecorder(store, emit, TRACKER, UNREADABLE_STORE)
+    """The loop's board-keeping step, followed by the comparison that reports each difference."""
+    record = CopyRecorder(store, emit, TRACKER, UNREADABLE_STORE)
 
     def step(issues: list[BoardIssue]) -> None:
         keep(issues)
