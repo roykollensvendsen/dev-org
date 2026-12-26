@@ -29,6 +29,8 @@ MOST_TESTS = 10
 #: The status line of a draft whose checks failed, and the one it reads while it waits on CI.
 _CHECKS_FAILED_LINE = "Status: checks failed."
 _WAITING_LINE = f"Status: {ready_on_ci.WAITING_ON_CI}."
+#: The status line of a draft whose checks passed while a criterion was not checked.
+_NOT_CHECKED_LINE = "Status: criteria not checked."
 
 
 @runtime_checkable
@@ -63,9 +65,21 @@ def waiting_status(body: str, *, pr: object) -> str:
     The reason was recorded only in the trace, so a waiting draft still read
     ``Status: checks failed.`` on the pull request itself.
     """
-    if ready_on_ci_round.WAITING.get(str(pr)) is None:
+    waiting = ready_on_ci_round.WAITING.get(str(pr))
+    if waiting is None:
         return body
+    if waiting.unproven:
+        return body.replace(_NOT_CHECKED_LINE, unproven_line(waiting.unproven), 1)
     return body.replace(_CHECKS_FAILED_LINE, _WAITING_LINE, 1)
+
+
+def unproven_line(numbers: tuple[str, ...]) -> str:
+    """The status line of a draft whose local checks passed but named no test for ``numbers`` (#4675)."""
+    listed = ", ".join(numbers)
+    return (
+        f"Status: {ready_on_ci.CRITERIA_UNPROVEN}. The local checks passed, but no named test "
+        f"proved criteria {listed}; it turns ready on a green CI."
+    )
 
 
 def failing_tests(verification: dict[str, object]) -> list[str]:
