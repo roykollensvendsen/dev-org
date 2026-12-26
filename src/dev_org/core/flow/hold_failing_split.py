@@ -23,7 +23,7 @@ import hashlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.labels import NEEDS_HUMAN_LABEL
+from dev_org.core.labels import STOPPED_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 FAILURES_IN_A_ROW = 3
 
 #: The label that holds an issue; removing it makes the issue groomable again.
-HOLD_LABEL = NEEDS_HUMAN_LABEL
+HOLD_LABEL = STOPPED_LABEL
 
 #: The rule ``flow.relieved`` names for this relief.
 RULE = "split-keeps-failing"
