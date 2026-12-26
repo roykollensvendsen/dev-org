@@ -50,6 +50,7 @@ from dev_org.commands.groom_apply import holder, standing_applier, whole_keeper
 from dev_org.core.delivery_door import (
     DeliveryError,
     GraphKeeper,
+    LaneRoom,
     LimitsError,
     MainWatchGateway,
     MainWatchStep,
@@ -61,10 +62,10 @@ from dev_org.core.delivery_door import (
     restart_handoff,
     sweep_old_pytest_runs,
     sweep_old_trace_copies,
+    waiting_for_main,
 )
 from dev_org.core.flow_door import rate as flow_rate
 from dev_org.core.groom_door import FailedProposals, close_repeats, file_guide_trims
-from dev_org.core.red_main_bound import LaneRoom, waiting_for_main
 from dev_org.loop_control.machine_room import InFlight, low_disk_check, machine_full_check, with_draining
 from dev_org.loop_control.machine_room import places as machine_places
 from dev_org.loop_wiring import escalation as loop_escalation

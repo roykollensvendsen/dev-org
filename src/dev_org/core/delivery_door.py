@@ -25,12 +25,14 @@ from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.limits import Limits, LimitsError, Places, lanes_line
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
 from dev_org.core.merge_timer import MergeTimer
+from dev_org.core.red_main_bound import LaneRoom, waiting_for_main
 
 __all__ = [
     "GENERATORS",
     "TMP_SWEPT_EVENT",
     "DeliveryError",
     "GraphKeeper",
+    "LaneRoom",
     "Limits",
     "LimitsError",
     "MainWatchGateway",
@@ -49,4 +51,5 @@ __all__ = [
     "scratch_warning",
     "sweep_old_pytest_runs",
     "sweep_old_trace_copies",
+    "waiting_for_main",
 ]
