@@ -4,14 +4,14 @@ Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
 
 ## What it is for
 
-This folder keeps what dev-org must still know after a restart: its records,
-the stores that hold them, and the paths of its folders. Every other module
-may build on it, so a changed name or field here can reach all of them.
+This folder keeps what dev-org must still know after a restart: its records, the stores that hold
+them, and its folders' paths. Every module may build on it, so a change here can reach all of them.
 
 ## What is here
 
 - `__init__.py`: the names other modules may import straight from the folder.
-- `inbox.py`: `ProposalFile`, the one edit proposal that waits for each accepted outside issue; `outside_inbox.py`: `InboxFile`, the issues from outside that wait for the owner, kept once each and untrusted.
+- `inbox.py`: `ProposalFile`, the one edit proposal that waits for each accepted outside issue.
+- `outside_inbox.py`: `InboxFile`, the issues from outside that wait for the owner, kept once each and untrusted.
 - `models.py`: the shape of each record, such as `Task`, `Attempt` and `Event`.
 - `store.py`: `InMemoryStore`, lost when the process ends, and what a store must offer. Take
   the smallest contract that holds what you read: `TaskStore` (issues), `AttemptStore` (attempts),
