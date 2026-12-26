@@ -10,9 +10,7 @@ def _run(started: str, *cases: dict[str, object], scenario: str = "synthetic") -
     return {"scenario": scenario, "commit": "abc", "started": started, "cases": list(cases)}
 
 
-def _case(
-    key: str, outcome: str, *times: float | None, expected: str | None = None
-) -> dict[str, object]:
+def _case(key: str, outcome: str, *times: float | None, expected: str | None = None) -> dict[str, object]:
     """One case of a kept run; None is a step that never happened, and ``expected`` is only kept when set."""
     steps = ("pick_to_pr", "pr_to_green", "green_to_merge")
     case: dict[str, object] = {"key": key, "outcome": outcome, **dict(zip(steps, times, strict=True))}
