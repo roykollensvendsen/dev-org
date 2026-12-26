@@ -66,6 +66,7 @@ from dev_org.core.delivery_door import (
 )
 from dev_org.core.flow_door import rate as flow_rate
 from dev_org.core.groom_door import FailedProposals, close_repeats, file_guide_trims
+from dev_org.core.red_main_bound import LaneRoom, waiting_for_main
 from dev_org.loop_control.machine_room import InFlight, low_disk_check, machine_full_check, with_draining
 from dev_org.loop_control.machine_room import places as machine_places
 from dev_org.loop_wiring import escalation as loop_escalation
@@ -439,13 +440,16 @@ def _wire_lanes(args: argparse.Namespace, limits: Limits, at_once: int, on_event
     return _Lanes(wired, in_flight, deliver, width, _loop_places(wired, in_flight, limits))
 
 
-def _guarded_fetch(repo: str, fetch: Fetch, on_event: Sink) -> Fetch:
+def _guarded_fetch(repo: str, fetch: Fetch, on_event: Sink, lanes: int = 1) -> Fetch:
     """The running loop's board read, holding back what a red main or a red draft holds."""
     # A red main holds every pick but the watch's own issue (t-GH-1310).
     # A kept draft gone red stays in front of the CI hand-back (issue #1485).
     # A main red for five minutes starts one fix-forward mend (issue #4176).
-    mend = loop_main_mend.main_mend(merge_gateway.board_adapter(repo))
-    return MainWatchStep(main_watch_gateway(repo), on_event, mend=mend).guard(
+    adapter = merge_gateway.board_adapter(repo)
+    mend = loop_main_mend.main_mend(adapter)
+    # Main red from a known test holds no lane until waiting PRs fill them or two hours pass (issue #4492).
+    room = LaneRoom(lanes, lambda: waiting_for_main(adapter.list_open_prs()))
+    return MainWatchStep(main_watch_gateway(repo), on_event, mend=mend, room=room).guard(
         # A held draft that was closed or merged frees its issue (issue #1545).
         loop_handback.red_draft_hold(fetch, lambda: _groom_board(repo), on_event)
     )
@@ -555,7 +559,9 @@ def _build_loop(
     loop = service.BoardLoop(
         keep_board=board_step(graph_store, on_event, open_numbers),
         places=lanes.places,
-        fetch=_guarded_fetch(args.repo, look, on_event) if getattr(args, "loop", False) else look,
+        fetch=_guarded_fetch(args.repo, look, on_event, lanes.at_once)
+        if getattr(args, "loop", False)
+        else look,
         deliver=lanes.deliver,
         # An issue whose draft waits on CI is not picked again (issue #1322).
         # An issue whose last failure waits for its diagnosis is not picked either (issue #2029).
