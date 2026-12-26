@@ -102,7 +102,8 @@ def test_one_look_journals_without_the_services_merge_pass(
     )
     look = vars(start)["_start_once_default"]
 
-    assert look(argparse.Namespace(repo="owner/repo"), seams, lambda: None, delivery_wiring.deliver_issue) == 0
+    deliver = delivery_wiring.deliver_issue
+    assert look(argparse.Namespace(repo="owner/repo"), seams, lambda: None, deliver) == 0
 
     lines = (tmp_path / "follow.jsonl").read_text(encoding="utf-8").splitlines()
     assert [json.loads(line)["event_type"] for line in lines] == ["loop.no_eligible"]
