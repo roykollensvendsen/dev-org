@@ -253,6 +253,7 @@ def _git(args: Sequence[str]) -> None:
         capture_output=True,
         text=True,
         check=True,
+        timeout=120,
     )
 
 

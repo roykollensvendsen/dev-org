@@ -150,6 +150,7 @@ def on_main(path: str) -> bool:
         capture_output=True,
         text=True,
         check=False,
+        timeout=60,
     )
     return result.returncode == 0 and not result.stdout.strip().endswith("missing")
 

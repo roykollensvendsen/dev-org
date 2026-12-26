@@ -72,6 +72,7 @@ class GitStepsMixin:
             cwd=self._active_dir(),
             capture_output=True,
             check=False,
+            timeout=60,
         )
         if ancestor.returncode != 0:
             # An earlier attempt left a branch of the same name that this

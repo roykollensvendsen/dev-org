@@ -82,6 +82,7 @@ def resolve_commit(repo: Path, ref: str) -> str:
         capture_output=True,
         text=True,
         check=False,
+        timeout=30,
     )
     if found.returncode != 0:
         msg = f"{ref!r} is not a commit in {repo}"
@@ -103,7 +104,7 @@ def bundle_commit(repo: Path, commit: str, dest: Path) -> Path:
         ["git", "-C", str(scratch), "bundle", "create", "--quiet", str(dest), f"refs/heads/{_BUNDLE_BRANCH}"],
     )
     for argv in steps:
-        done = subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603
+        done = subprocess.run(argv, capture_output=True, text=True, check=False, timeout=120)  # noqa: S603
         if done.returncode != 0:
             msg = f"could not bundle {commit} of {repo}: {shlex.join(argv[:4])} said {done.stderr.strip()}"
             raise RuntimeError(msg)

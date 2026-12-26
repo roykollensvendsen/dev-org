@@ -14,11 +14,13 @@ if TYPE_CHECKING:
     import pathlib
     from collections.abc import Sequence
 
-#: How long one git command may run before it is stopped.
+#: How long one git command may run before it is stopped (DEL-R51).
 _TIMEOUT_SECONDS: Final = 120
 
 
-def run_git(folder: pathlib.Path, args: Sequence[str]) -> tuple[int, str]:
+def run_git(
+    folder: pathlib.Path, args: Sequence[str], *, timeout: float = _TIMEOUT_SECONDS
+) -> tuple[int, str]:
     """Git's exit code and standard output for ``args`` run in ``folder``.
 
     A failed command is an answer, not an error: the caller reads the code.
@@ -33,7 +35,7 @@ def run_git(folder: pathlib.Path, args: Sequence[str]) -> tuple[int, str]:
         [git, "-C", str(folder), *args],
         capture_output=True,
         text=True,
-        timeout=_TIMEOUT_SECONDS,
+        timeout=timeout,
         check=False,
     )
     return done.returncode, done.stdout

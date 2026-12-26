@@ -226,7 +226,9 @@ class RemoteEngine:
     def _git(self, workspace: str, *args: str) -> str:
         """Run git in the hub's workspace; a failure is a concrete EngineError."""
         git = shutil.which("git") or "git"
-        done = self._run([git, "-C", workspace, *args], capture_output=True, text=True, check=False)
+        done = self._run(
+            [git, "-C", workspace, *args], capture_output=True, text=True, check=False, timeout=120
+        )
         if done.returncode != 0:
             tail = (done.stderr or done.stdout).strip().splitlines()[-3:]
             msg = f"bringing the commit home from {self.node_id} failed at git {args[0]}: {'; '.join(tail)}"

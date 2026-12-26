@@ -186,6 +186,7 @@ def _working_tree() -> Path:
         capture_output=True,
         text=True,
         check=False,
+        timeout=30,
     )
     if found.returncode != 0:
         msg = "run it inside a git working tree"

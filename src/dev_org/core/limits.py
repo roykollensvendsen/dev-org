@@ -33,10 +33,19 @@ if TYPE_CHECKING:
 #: How many open, non-draft pull requests the board may hold before lanes only mend (issue #4671).
 DEFAULT_OPEN_PR_LIMIT = 12
 
+#: How long one git command may run before it is stopped (DEL-R51): a git call
+#: that hangs must never stall a look, any more than a hung ``gh`` did (issue #485).
+GIT_COMMAND_TIMEOUT_SECONDS = 120
+#: How long one ``gh`` command may run before it is stopped (DEL-R51); the
+#: loop then counts the GitHub read as unreachable (BOARD-R39).
+GH_COMMAND_TIMEOUT_SECONDS = 30
+
 __all__ = [
     "DEFAULT_LITERALS",
     "DEFAULT_OPEN_PR_LIMIT",
     "DURATION_KEYS",
+    "GH_COMMAND_TIMEOUT_SECONDS",
+    "GIT_COMMAND_TIMEOUT_SECONDS",
     "SIZE_KEYS",
     "Limits",
     "LimitsError",
