@@ -58,6 +58,29 @@ class _Style:
     colour: bool
 
 
+@dataclass(frozen=True)
+class HealthFacts:
+    """Everything one health screen draws, as one frozen record.
+
+    One record holds the screen's facts and the style it is drawn with, so
+    drawing takes one input (the shape the log view and the delivery window
+    took, issues #4127 and #4128): a new fact adds a field here, not a
+    growing argument list and a matching caller change.
+    """
+
+    sessions: list[SessionRow]
+    issues: list[BoardIssue]
+    live: set[str]
+    loop_running: bool
+    board_ok: bool
+    blocked: str | None
+    repo: str
+    now: datetime
+    style: _Style
+    merge: MergePass | None = None
+    refusal: Refusal | None = None
+
+
 def _styled(text: str, colour: str, style: _Style) -> str:
     """``colour`` text, or unchanged when colour is not allowed."""
     return cli_view.paint(text, colour, enabled=style.colour)
@@ -148,52 +171,38 @@ def _alarm(*, loop_running: bool, blocked: bool, holds: int, broken: int, merge_
     return f"{holds + broken} need you"
 
 
-def render(  # noqa: PLR0913 - one keyword per fact the one screen holds
-    *,
-    sessions: list[SessionRow],
-    issues: list[BoardIssue],
-    live: set[str],
-    loop_running: bool,
-    board_ok: bool,
-    blocked: str | None,
-    repo: str,
-    now: datetime,
-    style: _Style,
-    merge: MergePass | None = None,
-    refusal: Refusal | None = None,
-) -> list[str]:
+def render(facts: HealthFacts) -> list[str]:
     """The whole one-screen report, in the five rows the tilsyn asks."""
-    next_item = next_pick(issues, live)
-    holds = holding_claims(issues, live)
-    chain = chain_status(issues, live, loop_running=loop_running)
-    broken = [s for s in sessions if s.state == "failed"]
+    style = facts.style
+    holds = holding_claims(facts.issues, facts.live)
+    chain = chain_status(facts.issues, facts.live, loop_running=facts.loop_running)
+    broken = [s for s in facts.sessions if s.state == "failed"]
 
     lines: list[str] = []
     # Line 1: the first alarm that holds, then the count that needs the operator.
     alarm = _alarm(
-        loop_running=loop_running,
-        blocked=blocked is not None,
+        loop_running=facts.loop_running,
+        blocked=facts.blocked is not None,
         holds=len(holds),
         broken=len(broken),
-        merge_silent=bool(merge is not None and merge.silent),
+        merge_silent=bool(facts.merge is not None and facts.merge.silent),
     )
     lines.append(_styled(alarm, "red", style))
-    lines.append(cli_view.read_line(repo, now))
-    board_state = cli_view.SourceState.OK if board_ok else cli_view.SourceState.UNREACHABLE
-    head_sources = [cli_view.Source(name="board", state=board_state, read_at=now if board_ok else None)]
-    wait_loop = cli_view.Loop(state="running" if loop_running else "stopped", at=now)
-    lines.extend(cli_view.header(wait_loop, head_sources, now=now))
+    lines.append(cli_view.read_line(facts.repo, facts.now))
+    board_state = cli_view.SourceState.OK if facts.board_ok else cli_view.SourceState.UNREACHABLE
+    head_sources = [
+        cli_view.Source(name="board", state=board_state, read_at=facts.now if facts.board_ok else None)
+    ]
+    wait_loop = cli_view.Loop(state="running" if facts.loop_running else "stopped", at=facts.now)
+    lines.extend(cli_view.header(wait_loop, head_sources, now=facts.now))
     lines.append("")
 
     # 1. Sessions.
-    lines.extend(_session_lines(sessions, style))
+    lines.extend(_session_lines(facts.sessions, style))
     lines.append("")
 
     # 2. Next.
-    if next_item is None:
-        lines.append("next   nothing is ready")
-    else:
-        lines.append(f"next   #{next_item.number} (prio {next_item.priority}) {next_item.why}")
+    lines.extend(_next_lines(facts))
     lines.append("")
 
     # 3. Holding claims.
@@ -209,13 +218,21 @@ def render(  # noqa: PLR0913 - one keyword per fact the one screen holds
     # run?" from one command (issue #580 AC3). A silent pass with work to merge
     # is the fault the watch itself restarts on; the longest bounded child call
     # names the hung call that would otherwise stall the cycle invisibly (AC4).
-    lines.extend(_merge_lines(merge, now, style))
-    if merge is not None:
+    lines.extend(_merge_lines(facts.merge, facts.now, style))
+    if facts.merge is not None:
         lines.append("")
 
     # 5. Last real event, consolidated, then the most recent refused delivery.
-    lines.extend(_last_lines(sessions, refusal, style))
+    lines.extend(_last_lines(facts.sessions, facts.refusal, style))
     return lines
+
+
+def _next_lines(facts: HealthFacts) -> list[str]:
+    """The next-pick row: what the loop would pick, or that nothing is ready."""
+    item = next_pick(facts.issues, facts.live)
+    if item is None:
+        return ["next   nothing is ready"]
+    return [f"next   #{item.number} (prio {item.priority}) {item.why}"]
 
 
 def _session_lines(sessions: list[SessionRow], style: _Style) -> list[str]:
