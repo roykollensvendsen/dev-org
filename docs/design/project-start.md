@@ -405,6 +405,12 @@ Each step is useful by itself, and the order can stop after any of them.
 6. **The change of mind by look-up**, `--touches`. *Useful alone: any change
    to a specification shows its reach.*
 
+`dev-org epics-file --dry-run FILE` gives the first look over a file of
+drafts: each draft's title, the requirements it covers and the drafts it
+waits for, in waiting order, with nothing filed. A wait for an unknown name,
+or a circle of waits, is refused with the names involved. Without
+`--dry-run` the command shows the filing, and files it after `--yes`.
+
 Step 3 comes before 4 for a reason. Filing epics that refill then splits
 blindly would make poor work faster.
 

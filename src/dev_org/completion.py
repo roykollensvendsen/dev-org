@@ -531,6 +531,11 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             action="store_true",
         ),
         _REPO,
+        Option(
+            ("--dry-run",),
+            "show the first look over a file of epic drafts in waiting order, filing nothing",
+            action="store_true",
+        ),
     ),
     "project": (
         Option(("--spec",), "the project's specification, whose requirement ids the epics must name"),

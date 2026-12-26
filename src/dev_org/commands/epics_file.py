@@ -5,6 +5,13 @@ heading per epic, its outcome and its "Done when" below the heading. With no
 ``--yes`` it only prints what it would file. With ``--yes`` it files each epic
 through the board contract with the ``type:epic`` label, and skips an epic
 whose title is already open on the board, so a second run files nothing new.
+
+``dev-org epics-file --dry-run FILE`` is the first look over a file of epic
+drafts (issue #4525, step 4 of the project start): it prints each draft's
+title, the requirement ids it covers and the drafts it waits for by name, in
+an order where each comes after the drafts it waits for. A draft that waits
+for a name no draft has, or a circle of waits, is refused with the names
+involved, and the board is never touched.
 """
 
 from __future__ import annotations
@@ -12,9 +19,11 @@ from __future__ import annotations
 import json
 import pathlib
 import re
+import sys
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org import board_wiring, cli_shell, hub_repo
+from dev_org.core import epic_drafts
 from dev_org.core.requirement_epics import EPIC_LABEL
 
 if TYPE_CHECKING:
@@ -65,7 +74,9 @@ def file_epics(
 
 
 def epics_file(args: argparse.Namespace) -> int:
-    """Show, or with ``--yes`` file, the epics of one Markdown file."""
+    """Show, or with ``--yes`` file, the epics of one Markdown file; ``--dry-run`` shows the first look."""
+    if getattr(args, "dry_run", False):
+        return _first_look(getattr(args, "file", None))
     epics = read_epics(_text(getattr(args, "file", None)))
     repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
     yes = bool(getattr(args, "yes", False))
@@ -85,6 +96,48 @@ def epics_file(args: argparse.Namespace) -> int:
     if not yes:
         cli_shell.result("nothing filed; run again with --yes to file")
     return int(cli_shell.Exit.OK)
+
+
+def _first_look(path: str | None) -> int:
+    """Print the drafts of one file in waiting order, or refuse them by name (exit 1)."""
+    drafts = epic_drafts.read_drafts(_draft_text(path))
+    try:
+        ordered = epic_drafts.waiting_order(drafts)
+    except epic_drafts.EpicDraftsError as error:
+        raise cli_shell.failed(str(error)) from error
+    _print_first_look(ordered)
+    return int(cli_shell.Exit.OK)
+
+
+def _draft_text(path: str | None) -> str:
+    """The text one draft file holds, or an error naming the fault."""
+    if not path:
+        raise cli_shell.usage(
+            "no file of epic drafts given",
+            why="--dry-run reads the drafts from a FILE",
+            next_step="dev-org epics-file --dry-run FILE",
+        )
+    try:
+        return pathlib.Path(path).read_text(encoding="utf-8")
+    except OSError as error:
+        raise cli_shell.failed(
+            f"the draft file cannot be read: {path}",
+            why=str(error),
+            next_step="point the command at a readable markdown file of epic drafts",
+        ) from error
+
+
+def _print_first_look(ordered: tuple[epic_drafts.EpicDraft, ...]) -> None:
+    """Print each draft in waiting order: its title, its requirements, its waits."""
+    cli_shell.result("The first look — nothing is filed yet:")
+    for number, draft in enumerate(ordered, start=1):
+        covers = ", ".join(draft.requirements) if draft.requirements else "nothing"
+        waits = ", ".join(draft.waits_for) if draft.waits_for else "nothing"
+        cli_shell.result(f"  {number}. {draft.title}")
+        cli_shell.result(f"     covers {covers}")
+        cli_shell.result(f"     waits for {waits}")
+    cli_shell.result("Nothing is filed; run without --dry-run to file the epics.")
+    sys.stdout.flush()
 
 
 def _text(path: str | None) -> str:
