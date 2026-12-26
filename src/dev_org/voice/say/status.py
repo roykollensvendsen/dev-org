@@ -28,6 +28,7 @@ from dev_org.voice.say.common import (
     parse_time,
     quote_text,
 )
+from dev_org.voice.say.needs import stall_sentences
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -503,14 +504,15 @@ def _needs_me_say(data: dict[str, Any], ctx: dict[str, Any], opts: _Opts) -> str
         opening = _lost_opening(data, now, "So I do not know what waits on you.")
         return f"{opening} {_board_marks_sentence(data, opts)}"
     items = data.get("items") or []
+    stalls = stall_sentences(data.get("stalls") or [])
     if not items:
-        return "Nothing needs you."
+        return " ".join(stalls) or "Nothing needs you."
     sentences = [_needs_count_sentence(data, items)]
     for item in items[: opts.max_needs]:
         sentences.extend(_needs_item_sentences(item, now, opts, with_issue=False))
     if len(items) > opts.max_needs:
         sentences.append(f"And {len(items) - opts.max_needs} more need you.")
-    return " ".join(sentences)
+    return " ".join([*sentences, *stalls])
 
 
 def _needs_count_sentence(data: dict[str, Any], items: list[dict[str, Any]]) -> str:
