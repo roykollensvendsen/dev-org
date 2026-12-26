@@ -6,6 +6,7 @@ so nothing checked what its files import.
 
 from __future__ import annotations
 
+import re
 import shutil
 from typing import TYPE_CHECKING
 
@@ -64,6 +65,29 @@ def test_an_unlisted_import_from_the_follow_code_is_refused(tmp_path: pathlib.Pa
     assert undeclared_imports(sample, module_map.read_modules(SRC)) == [
         "dev_org.follow (stray.py) imports dev_org.core.limits.Limits, which it does not declare",
     ]
+
+
+TESTS = SRC.parent.parent / "tests"
+# Ways a test took a module's whole block from the drawn page and compared it.
+WHOLE_BLOCK = (
+    re.compile(r"block\(PAGE\.read_text\(\)\) =="),
+    re.compile(r"\bblock in .*module-map\.md"),
+)
+
+
+def whole_block_checks(source: str) -> list[str]:
+    """The lines of a test file that compare a whole module block of the drawn page."""
+    return [line.strip() for line in source.splitlines() if any(form.search(line) for form in WHOLE_BLOCK)]
+
+
+def test_no_test_compares_a_whole_block_of_the_drawn_page() -> None:
+    # This file is left out: its own samples below have the refused form.
+    others = sorted(set(TESTS.glob("test_*.py")) - {TESTS / "test_follow_module_uses.py"})
+    found = {path.name: whole_block_checks(path.read_text()) for path in others}
+    assert {name: lines for name, lines in found.items() if lines} == {}
+    assert whole_block_checks("assert printed_block(PAGE.read_text()) == printed\n")
+    assert whole_block_checks('assert block in (ROOT / "module-map.md").read_text()\n')
+    assert not whole_block_checks("assert printed_block(PAGE.read_text())[0] == NAME\n")
 
 
 def names_the_follow_module(page: str) -> bool:
