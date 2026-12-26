@@ -344,6 +344,37 @@ def test_a_pr_whose_checks_turn_green_is_armed_on_the_next_pass() -> None:
     assert green.armed_prs == ("3332",)
 
 
+#: The evidence record on whose pass PR #3332's failed check is taken to have passed.
+TURNS_GREEN_AT = 6
+
+
+def _replay_pr_3332() -> tuple[list[int], list[merge_side.MergeStall]]:
+    """The evidence passes run on PR #3332, red until ``TURNS_GREEN_AT``: the passes arming it, the stalls."""
+    arming = _TurnsGreen()
+    armed_on: list[int] = []
+    records = []
+    for index, at in enumerate(EVIDENCE):
+        if index == TURNS_GREEN_AT:
+            arming.status = MergeStatus(state="clean")
+        before = len(arming.armed)
+        decision = arming.one_pass()
+        armed_on += [index] * (len(arming.armed) - before)
+        records.append({"event_type": "loop.merge", "occurred_at": at, "payload": {"pass": decision.reason}})
+    stalls = merge_side.merge_stalls(
+        records, until=LESSON_UNTIL, moment=lambda r: datetime.fromisoformat(str(r["occurred_at"]))
+    )
+    return armed_on, stalls
+
+
+def test_pr_3332_replayed_on_the_evidence_is_armed_on_the_pass_its_checks_turn_green() -> None:
+    """Issue #3365: on the lesson's eight passes, PR #3332 is armed once green, never read as passed over."""
+    armed_on, stalls = _replay_pr_3332()
+    assert armed_on[0] == TURNS_GREEN_AT  # the stand-in never merges, so later passes arm it again
+    kinds = {(stall.kind, stall.subjects) for stall in stalls}
+    assert ("merge-ready-passed-over", ("PR #3332",)) not in kinds
+    assert ("merge-red-past-limit", ("PR #3332",)) in kinds
+
+
 #: The pass of 24 Dec 20.19 UTC: the PRs it armed, in order, and the one it named (issue #3901).
 ARMED_AT_2019 = ["3899", "3898", "3897", "3896", "3894"]
 NAMED_AT = datetime(2026, 12, 24, 20, 19, 14, 424878, tzinfo=UTC)
