@@ -110,6 +110,17 @@ def test_a_hold_writes_the_test_and_the_approaches_into_the_issue_body(tmp_path:
     assert board.labels["77"] == {STOPPED_LABEL}
 
 
+def test_a_hold_leaves_the_body_alone_when_the_board_read_misses_the_issue(tmp_path: Path) -> None:
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text("".join(json.dumps(_ended(n)) + "\n" for n in (1, 2, 3)), encoding="utf-8")
+    board = _Board()
+    board.labels["77"] = set()
+    step = same_test_watches(lambda: None, trace, list, lambda: board, lambda _k, _p: None)
+    step()
+    assert board.bodies == {}
+    assert board.labels["77"] == {STOPPED_LABEL}
+
+
 def test_a_second_hold_replaces_the_failure_section_in_the_body() -> None:
     first = with_failure("Intro", failure_section(_run()))
     again = with_failure(first + "\n\nAfter", failure_section(_run()))
