@@ -1,10 +1,8 @@
 # The merge-rate measure and its diagnosis
 
-Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
-
 ## What it is for
 
-This folder measures how fast work merges, finds the cause of a fall, and files a lesson issue (epic #1146). It never changes a check or a PR to raise the rate.
+Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it. This folder measures how fast work merges, finds the cause of a fall, and files a lesson issue (epic #1146). It never changes a check or a PR to raise the rate.
 
 ## What is here
 
@@ -36,6 +34,7 @@ This folder measures how fast work merges, finds the cause of a fall, and files 
 - `rule_check.py`: counts, per watched rule, the situations it met and the times it acted over a day (issue #4446).
 - `losses.py`: adds up the last 14 days' stops by cause, with hours, change and examples (issue #4500).
 - `losses_daily.py`: records that sum once a day as `flow.losses`.
+- `self_questions.py`: has one session a day question the largest cause no open issue covers (issue #4501).
 - `silent_rule.py`: one lesson a day for a rule that met its situations and never acted (issue #4446).
 - `top_blocker.py`: names the one item an idle spell's waiting issues wait on most.
 - `owner_blocker.py`: says when an idle spell's top blocker waits on the owner alone (issue #3990).
