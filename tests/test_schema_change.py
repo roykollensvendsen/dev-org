@@ -1,8 +1,8 @@
 """Which schema changes only add, and which remove or rewrite (issue #4662).
 
 The supervisor reviews a migration that adds tables, columns, indexes or
-triggers; the owner still reads one that drops, deletes, truncates or
-renames. A file under ``tests/`` only adds, whatever it says.
+triggers; the owner still reads one that drops, deletes, truncates,
+renames, updates rows or changes a column's type. A file under ``tests/`` only adds, whatever it says.
 """
 
 from __future__ import annotations
@@ -47,6 +47,19 @@ def test_a_statement_that_adds_only_adds(statement: str) -> None:
 )
 def test_a_statement_that_removes_or_rewrites_does_not_only_add(statement: str) -> None:
     """Every word that removes or renames keeps the owner's review, in any case of letters."""
+    assert not only_adds(MIGRATIONS, BEFORE, _with(statement))
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE devorg_backlog_tasks SET data = '{}'",
+        "ALTER TABLE a ALTER COLUMN x TYPE text",
+        "ALTER TABLE a ALTER COLUMN x SET DATA TYPE text",
+    ],
+)
+def test_a_statement_that_rewrites_data_keeps_the_owner(statement: str) -> None:
+    """Rewriting rows or a column's type is the owner's to review (OD-BOARD-14)."""
     assert not only_adds(MIGRATIONS, BEFORE, _with(statement))
 
 
