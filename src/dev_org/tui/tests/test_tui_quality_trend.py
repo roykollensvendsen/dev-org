@@ -93,7 +93,8 @@ def test_the_trend_draws_the_demos_chart_and_small_table() -> None:
     for _, label, _ in quality_trend.LINES:
         assert label in text
     colours = {str(span.style) for span in chart.spans}
-    assert {"color(3)", "color(1)", "color(6)"} <= colours  # yellow, red and cyan, as the demo
+    # Purple, red and cyan in RGB, as the demo shows them: the app theme remaps named colours.
+    assert {"#aa78ff", "#eb4646", "#50d2dc"} <= colours
     table = _plain(quality_trend.table(doc))
     head = table.splitlines()[0]
     assert "now" in head
@@ -118,6 +119,29 @@ def test_the_trend_builds_its_chart_once_for_the_same_days_and_size() -> None:
     # A new day draws a new chart.
     doc["history"].append(_day("2026-11-03", 39))
     assert "Last 3 days" in quality_trend.chart(doc, 100, 18).plain
+
+
+#: What may stand inside the plot: blanks and the braille dots of the three lines.
+PLOT_CELLS = {" "} | {chr(char) for char in range(0x2800, 0x2900)}
+
+
+def _inside(line: str) -> str:
+    """A plot row without its y-axis on the left and its frame on the right."""
+    return line.split("│", 1)[-1].split("┤", 1)[-1].rstrip("│")
+
+
+def test_the_trend_chart_fills_the_view_width_with_nothing_but_its_lines() -> None:
+    # A week, so the lines actually slope; measured at every size the view is shown, not
+    # cut to the size of the terminal the tests run in (the chart library caps itself there).
+    doc = {"history": [_day(f"2026-12-{d:02d}", 40 - d) for d in range(1, 9)]}
+    width = 148  # the view's width at 150 x 42, the size the demo and the view are compared at
+    rows = quality_trend.chart(doc, width, 22).plain.splitlines()
+    assert max(len(row) for row in rows) == width
+    # The cells between the frame and the y-axis are only blanks or one of the three lines' braille.
+    inside = [_inside(row) for row in rows if row[4:5] in {"│", "┤"}]
+    legend = {label for _, label, _ in quality_trend.LINES}
+    strays = [row for row in inside if not any(label in row for label in legend) and set(row) - PLOT_CELLS]
+    assert not strays
 
 
 def test_the_coverage_view_lists_the_least_covered_layers_first() -> None:
