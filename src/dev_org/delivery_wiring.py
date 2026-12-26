@@ -170,7 +170,6 @@ def within_deliver_mandate[**P](run: Callable[P, int]) -> Callable[P, int]:
     return gated
 
 
-
 #: The local check a delivery runs before it opens its pull request; it
 #: installs every optional extra, as continuous integration does.
 DELIVERY_VERIFY_COMMAND = "uv run --all-extras dev-org check"
@@ -205,3 +204,5 @@ _run_delivery = within_deliver_mandate(
     with_attempt_tmp(functools.partial(_run.run_delivery, sys.modules[__name__]))
 )
 _run_delivery_followed = functools.partial(_run.run_delivery_followed, sys.modules[__name__])
+#: The same run under a public name, so the service can hand it to loop control (issue #4877).
+run_delivery = _run_delivery

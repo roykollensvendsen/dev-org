@@ -19,9 +19,9 @@ from typing import TYPE_CHECKING
 import psycopg
 
 from dev_org import board_wiring as _board_wiring
+from dev_org import delivery_wiring as _delivery_wiring
 from dev_org import look_wiring as _look_wiring
 from dev_org import settings, stuck_pr_wiring
-from dev_org.delivery_wiring import _run_delivery as _run_delivery  # handed to the loop as a seam
 from dev_org.core import attempt_claim
 from dev_org.core.board import (
     BoardIssue,
@@ -268,3 +268,6 @@ __all__ = [
     "stop_loop",
     "stuck_pr_reader",
 ]
+
+#: The delivery run, handed to loop control as one of the service's seams (issue #4877).
+_run_delivery = _delivery_wiring.run_delivery
