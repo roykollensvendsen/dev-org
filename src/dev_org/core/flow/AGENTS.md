@@ -33,6 +33,7 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 - `same_test_hold.py`: holds an issue whose last three attempts or red CI runs failed one test (issues #3794, #4030).
 - `rule_check.py`: counts, per watched rule, the situations it met and the times it acted over a day (issue #4446).
 - `losses.py`: adds up the last 14 days' stops by cause, with hours, change and examples (issue #4500).
+- `repairs.py`: says which merged changes a later fix or revert repaired within 7 days, per day (issue #4480).
 - `losses_daily.py`: records that sum once a day as `flow.losses`.
 - `self_questions.py`: has one session a day question the largest cause no open issue covers (issue #4501).
 - `silent_rule.py`: one lesson a day for a rule that met its situations and never acted (issue #4446).
