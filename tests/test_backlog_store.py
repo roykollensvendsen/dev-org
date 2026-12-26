@@ -152,7 +152,7 @@ def test_the_backlog_migration_creates_the_tables_and_twice_changes_nothing(pg_t
         with conn.cursor() as cur:
             cur.execute(pg_backlog.SCHEMA_SQL)  # the step itself, run a second time
         conn.commit()
-        assert pg_migrations.current_version(conn) == 3
+        assert pg_migrations.current_version(conn) == pg_migrations.MIGRATIONS[-1].version
         assert [t.id for t in pg.all_backlog_tasks()] == ["t-1"]
         assert len(pg.backlog_changes()) == 1
     finally:

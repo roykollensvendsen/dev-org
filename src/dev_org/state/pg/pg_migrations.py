@@ -32,6 +32,19 @@ class Migration:
     sql: str
 
 
+#: Migration 4 (issue #4557): each task row gains an empty text, and a task
+#: with an old board number gets it as its GitHub number. Rows keep the rest.
+TASK_TRACKERS_SQL = """
+UPDATE devorg_tasks SET data = data || jsonb_build_object('body', '') WHERE NOT data ? 'body';
+UPDATE devorg_tasks
+SET data = data || jsonb_build_object(
+    'trackers', jsonb_build_object('github', jsonb_build_object('number', data->>'external_id', 'url', NULL))
+)
+WHERE NOT data ? 'trackers' AND COALESCE(data->>'external_id', '') <> '';
+UPDATE devorg_tasks SET data = data || jsonb_build_object('trackers', '{}'::jsonb)
+WHERE NOT data ? 'trackers';
+"""
+
 #: Every migration after the baseline, in the order they apply.
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(
@@ -43,6 +56,11 @@ MIGRATIONS: tuple[Migration, ...] = (
         version=3,
         description="keep whole backlog tasks and every change to them",
         sql=pg_backlog.SCHEMA_SQL,
+    ),
+    Migration(
+        version=4,
+        description="give each stored task its text and its GitHub number as a tracker",
+        sql=TASK_TRACKERS_SQL,
     ),
 )
 
