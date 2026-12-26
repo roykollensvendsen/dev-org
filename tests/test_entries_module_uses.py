@@ -63,11 +63,19 @@ def test_an_undeclared_import_is_refused(entry: str, other: str, tmp_path: pathl
     ]
 
 
-def test_the_design_note_shows_both_entries_as_printed(capsys: pytest.CaptureFixture[str]) -> None:
+def test_both_entries_print_the_entry_service_and_the_page_lists_them(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Each entry's printed uses name its own entry service, never the loop's (issue #4487).
+
+    The design note is redrawn on main by the loop's upkeep, not by a delivery
+    (issue #4315), so it must list both entries but may lag their arrows.
+    """
     assert cli.main(["modules"]) == 0
     printed = capsys.readouterr().out
     page = PAGE.read_text()
     for entry in ("mcp", "rest"):
         block = _printed_block(printed, f"dev_org.{entry}")
-        assert "  -> dev_org.service [module]" in block
-        assert _printed_block(page, f"dev_org.{entry}") == block
+        assert "  -> dev_org.entry_service [module]" in block
+        assert "  -> dev_org.service [module]" not in block
+        assert _printed_block(page, f"dev_org.{entry}")
