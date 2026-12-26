@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 __all__ = [
     "GatewayService",
     "GitHubAdapter",
+    "OpenNumbers",
     "OperationJournal",
     "branch_issue_number",
     "closed_dependency_states",
@@ -62,6 +63,7 @@ ensure_loop_labels = functools.partial(_board_reads.ensure_loop_labels, run=gh_a
 fetch_open_issues = functools.partial(_board_reads.fetch_open_issues, run=gh_auth.run_gh)
 open_prs = functools.partial(_board_reads.open_prs, run=gh_auth.run_gh)
 closed_dependency_states = functools.partial(_board_reads.closed_dependency_states, run=gh_auth.run_gh)
+OpenNumbers = _board_reads.OpenNumbers
 fetch_local_issues = _board_reads.fetch_local_issues
 branch_issue_number = _board_reads.branch_issue_number
 
