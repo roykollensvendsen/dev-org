@@ -9,16 +9,12 @@ up to date or mends it. Below the limit the pick is unchanged (spec 8.5).
 
 from __future__ import annotations
 
-import tomllib
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
     from dev_org.core.board import BoardIssue
-
-#: How many open, non-draft pull requests the board may hold before lanes only mend.
-DEFAULT_OPEN_PR_LIMIT = 12
 
 
 def open_pr_count(issues: Iterable[BoardIssue]) -> int:
@@ -52,25 +48,8 @@ def limit_to_mending(
     return [issue for issue in candidates if issue.continues_own_pr]
 
 
-def parse_open_pr_limit(text: str) -> int:
-    """Read ``open_pr_limit`` from the settings' ``[flow]`` table; absent keeps the default.
-
-    A value that is not a whole number of at least one raises ``ValueError``.
-    """
-    flow = tomllib.loads(text).get("flow")
-    if not isinstance(flow, dict):
-        return DEFAULT_OPEN_PR_LIMIT
-    value = flow.get("open_pr_limit", DEFAULT_OPEN_PR_LIMIT)
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        message = f"[flow] open_pr_limit must be a whole number of at least 1, not {value!r}"
-        raise ValueError(message)
-    return value
-
-
 __all__ = [
-    "DEFAULT_OPEN_PR_LIMIT",
     "limit_reason",
     "limit_to_mending",
     "open_pr_count",
-    "parse_open_pr_limit",
 ]

@@ -11,8 +11,9 @@ from typing import TYPE_CHECKING
 
 from dev_org.core import maintainers
 from dev_org.core.board import AttemptText, BoardIssue, declared_files, held_reason, slice_reasons
-from dev_org.core.board_loop.open_pr_limit import DEFAULT_OPEN_PR_LIMIT, limit_to_mending, open_pr_count
+from dev_org.core.board_loop.open_pr_limit import limit_to_mending, open_pr_count
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
+from dev_org.core.limits import DEFAULT_OPEN_PR_LIMIT
 from dev_org.core.review_retry import ReviewRetry, skipped_payload
 from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
 
