@@ -65,7 +65,7 @@ def test_a_strangers_issue_waits_in_the_inbox(monkeypatch: pytest.MonkeyPatch) -
     issues = _read(monkeypatch, [_payload(7, "stranger")])
     assert issues[0].in_inbox is True
     # The loop's ``loop.skipped`` event carries these reasons, first one first.
-    assert slice_reasons(issues[0])[0] == INBOX_REASON == "waits in the inbox for the owner"
+    assert slice_reasons(issues[0])[0] == INBOX_REASON == "waits for the owner in the inbox"
     chosen, _ = _skips(issues)
     assert chosen is None
 
