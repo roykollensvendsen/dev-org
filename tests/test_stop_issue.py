@@ -128,6 +128,33 @@ def test_a_stop_runs_on_a_stand_in_board_and_clock_with_no_gateway_loaded(tmp_pa
     assert seen["attempts"] == []
 
 
+def test_a_stop_ends_an_attempt_stored_before_the_file_had_its_own_module(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    """``dev-org stop 17`` reads an older ``attempts.json`` and changes only the phase (issue #4489)."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("DEVORG_LOG_DIR", str(tmp_path / "log"))
+    monkeypatch.delenv(stop_issue_wiring.BOARD_DIR_ENV, raising=False)
+    stored = stop_issue.state_dir() / "attempts.json"
+    stored.parent.mkdir(parents=True)
+    # Written out as text, the way the attempts package left it, so no code of today shapes it.
+    before = """{
+  "17": {
+    "attempt": 2,
+    "branch": "devorg/17-a-slice",
+    "commits": 3,
+    "phase": "engine",
+    "started_at": "2026-12-24T09:00:00+00:00"
+  }
+}
+"""
+    stored.write_text(before, encoding="utf-8")
+    assert cli.main(["stop", "17"]) == 0
+    assert stored.read_text(encoding="utf-8") == before.replace('"engine"', '"stopped"')
+
+
 def test_the_stop_command_imports_nothing_from_the_attempts_package() -> None:
     """The stop names ``dev_org.attempt_records`` for the stored attempts, never ``dev_org.attempts``."""
     command = _imported_modules(pathlib.Path(stop_issue.__file__))
