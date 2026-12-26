@@ -93,3 +93,41 @@ def test_a_measured_file_writes_the_capped_count(tmp_path, monkeypatch) -> None:
     lines = output_file.read_text().splitlines()
     assert "count=1" in lines
     assert "matrix=[1]" in lines
+
+
+def test_count_collected_reads_the_summary_line_of_a_collect_only_run() -> None:
+    """The count is the summary's number, never the ids or a warnings section."""
+    run = "tests/a.py::test_one\ntests/a.py::test_two\n\n2 tests collected in 0.1s\n"
+    assert _ci_groups.count_collected(run) == 2
+    assert _ci_groups.count_collected("1 test collected in 0.1s") == 1
+    assert _ci_groups.count_collected("3/5 tests collected (2 deselected) in 0.2s") == 3
+    assert _ci_groups.count_collected("ERROR collecting tests/a.py") is None
+
+
+def test_the_planning_job_passes_the_collected_count_next_to_the_groups(tmp_path, monkeypatch) -> None:
+    """The collection file's count reaches the job outputs as ``tests``.
+
+    The planning job collects the suite once and saves the output; the script
+    then hands the count on beside the group count, for the aggregate gate.
+    """
+    collected = tmp_path / "collected.txt"
+    collected.write_text("tests/a.py::test_one\n\n1234 tests collected in 5.6s\n")
+    output_file = tmp_path / "out.txt"
+    monkeypatch.setenv("CI_DURATIONS_PATH", str(tmp_path / "absent.json"))
+    monkeypatch.setenv("CI_COLLECTED_PATH", str(collected))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output_file))
+    assert _ci_groups.main() == 0
+    lines = output_file.read_text().splitlines()
+    assert "count=1" in lines
+    assert "tests=1234" in lines
+
+
+def test_a_collection_without_a_count_fails_the_planning_job(tmp_path, monkeypatch, capsys) -> None:
+    """A broken collection is an error, never a silent zero the gate trusts."""
+    collected = tmp_path / "collected.txt"
+    collected.write_text("ERROR collecting tests/a.py\n")
+    monkeypatch.setenv("CI_DURATIONS_PATH", str(tmp_path / "absent.json"))
+    monkeypatch.setenv("CI_COLLECTED_PATH", str(collected))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out.txt"))
+    assert _ci_groups.main() == 1
+    assert "no test count" in capsys.readouterr().out

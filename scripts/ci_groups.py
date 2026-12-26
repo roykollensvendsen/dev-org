@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -26,6 +27,8 @@ from pathlib import Path
 DEFAULT_TARGET_MIN = 3
 #: Ceiling on the group count, so one pull request cannot take every slot.
 DEFAULT_MAX_GROUPS = 4
+#: The summary line of a collect-only run; the first number is what would run.
+_COLLECTED = re.compile(r"(\d+)(?:/\d+)? tests? collected")
 
 
 def group_count(total_seconds: float, target_min: int, max_groups: int) -> int:
@@ -63,6 +66,40 @@ def load_total(path: Path) -> float | None:
     return total
 
 
+def count_collected(text: str) -> int | None:
+    """The test count a ``pytest --collect-only -q`` run reported, or None.
+
+    The run ends on a line like ``1234 tests collected in 5.6s``, or
+    ``12/34 tests collected (22 deselected)`` when some were left out, where
+    the first number is the count that would run. The summary line is read
+    rather than the node ids above it, because a warnings section repeats ids.
+    """
+    found = _COLLECTED.findall(text)
+    return int(found[-1]) if found else None
+
+
+def collected_output() -> tuple[str, bool]:
+    """The ``tests=N`` output line from the collection file, and whether it read.
+
+    The planning job saves the whole suite's collection to the file named by
+    ``CI_COLLECTED_PATH``; the aggregate gate compares every group's reports
+    with this count. Without the variable (a local run) there is no line, and
+    a file that names no count is an error, never a silent zero.
+    """
+    path = os.environ.get("CI_COLLECTED_PATH")
+    if not path:
+        return "", True
+    try:
+        count = count_collected(Path(path).read_text(encoding="utf-8"))
+    except OSError:
+        count = None
+    if count is None:
+        sys.stdout.write(f"::error::no test count could be read from {path}\n")
+        return "", False
+    sys.stdout.write(f"::notice::the whole suite collects {count} tests\n")
+    return f"tests={count}\n", True
+
+
 def main() -> int:
     """Read the settings and durations, then write the group count and matrix.
 
@@ -90,9 +127,12 @@ def main() -> int:
         )
         print(message)  # noqa: T201
     matrix = "[" + ",".join(str(i) for i in range(1, count + 1)) + "]"
+    tests_line, read = collected_output()
+    if not read:
+        return 1
     output_file = os.environ.get("GITHUB_OUTPUT")
     if output_file:
-        Path(output_file).write_text(f"count={count}\nmatrix={matrix}\n")
+        Path(output_file).write_text(f"count={count}\nmatrix={matrix}\n{tests_line}")
     else:
         print(f"matrix={matrix}")  # noqa: T201
     return 0
