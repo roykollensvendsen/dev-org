@@ -52,10 +52,14 @@ class Record:
     path: str
     test: str | None
     outside: bool = False
+    child: bool = False
 
 
 #: How the report marks a change the folder guard found by comparing the folders.
 _OUTSIDE_MARK = "found by comparing the folder, made outside this process"
+
+#: How the report marks a write the guard in a Python child refused.
+_CHILD_MARK = "refused in a child process"
 
 #: The writes recorded this session, in the order they were seen.
 _RECORDS: list[Record] = []
@@ -91,6 +95,19 @@ def record_outside(event: str, path: str, test: str | None) -> None:
     _RECORDS.append(Record(event, path, test, outside=True))
 
 
+def read_child_log(log: Path) -> None:
+    """Record every write the guard in a Python child refused and logged to ``log``.
+
+    Each line holds the event, the path and the test, separated by tabs.
+    """
+    if not log.exists():
+        return
+    for line in log.read_text(encoding="utf-8").splitlines():
+        event, path, test = [*line.split("\t"), "", "", ""][:3]
+        if path:
+            _RECORDS.append(Record(event, path, None if test == "outside any test" else test, child=True))
+
+
 def records() -> list[Record]:
     """A copy of the writes recorded so far, for a test that drives the report."""
     return list(_RECORDS)
@@ -111,6 +128,8 @@ def _line(record: Record) -> str:
     """One report line: the write, its path, its test, and how it was seen."""
     at = record.test if record.test is not None else "outside any test"
     line = f"  - {record.event}  {record.path}  (while {at} ran)"
+    if record.child:
+        return f"{line}  [{_CHILD_MARK}]"
     return f"{line}  [{_OUTSIDE_MARK}]" if record.outside else line
 
 
