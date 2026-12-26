@@ -42,6 +42,7 @@ uses = [
     "dev_org.core.released_split",
     "dev_org.core.retry_failures",
     "dev_org.core.slice_parser",
+    "dev_org.core.stopped_groom",
     "dev_org.core.stranded_drafts",
     "dev_org.core.verdicts",
     "dev_org.core.workspace",

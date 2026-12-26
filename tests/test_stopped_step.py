@@ -93,7 +93,7 @@ def test_a_recorded_stop_whose_work_is_on_main_is_closed_naming_the_kept_branch(
     assert "tests/test_a.py::test_one" in comment
 
 
-def test_a_recorded_stop_with_work_left_is_rewritten_for_three_more_attempts() -> None:
+def test_a_recorded_stop_with_work_left_is_rewritten_for_one_last_round() -> None:
     written = _groom(["Criterion 1 is done; `engine-stops-early`.", NOTE], {_TESTS[0]})
     bodies = [fields for kind, fields in written if kind == "update"]
     assert len(bodies) == 1

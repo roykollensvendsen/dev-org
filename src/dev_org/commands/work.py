@@ -653,7 +653,8 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
     # A kept partial whose named tests pass on main opens as a PR, not a split (issue #3927).
     propose.kept = GitKeptPartial(lambda: _groom_board(repo), Path.cwd())  # type: ignore[attr-defined]
     # A stopped issue goes back to the groomer, not to the owner (issue #4109).
-    stopped = BoardStopped(lambda: _groom_board(repo), Path.cwd())
+    # Its one last round runs on the strongest engine, pinned by that engine's label (issue #4496).
+    stopped = BoardStopped(lambda: _groom_board(repo), Path.cwd(), engine_choice.strongest_label())
     propose.read_stopped, propose.write_stopped = stopped.read_stopped, stopped.write_stopped  # type: ignore[attr-defined]
     return propose
 

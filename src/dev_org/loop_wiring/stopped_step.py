@@ -13,7 +13,14 @@ import re
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.released_split import named_tests, saved_tag
-from dev_org.core.stopped_groom import TOO_BIG, SetAside, StoppedChoice, StoppedIssue, set_aside_of
+from dev_org.core.stopped_groom import (
+    STRONGEST,
+    TOO_BIG,
+    SetAside,
+    StoppedChoice,
+    StoppedIssue,
+    set_aside_of,
+)
 from dev_org.git_run import run_git
 
 if TYPE_CHECKING:
@@ -30,6 +37,14 @@ UNKNOWN = "attempts-failed"
 _KIND = re.compile(r"`([a-z]+(?:-[a-z]+)+)`")
 _BRANCH = re.compile(r"Its branch `([^`]+)` is pushed")
 _NOTE_OPENING = "**Needs you"
+#: The hidden line on each of the groomer's own comments, so none is read as an engine's report.
+GROOMED_MARK = "<!-- dev-org:stopped-groom -->"
+#: What a comment says when a split of the issue was already tried.
+_SPLIT_TRIED = (
+    "The groomer proposes a split",
+    "a split proposal for this issue",
+    "The split proposal for this issue failed",
+)
 _LESSON = re.compile(r"lesson issue #(\d+)")
 
 
@@ -67,8 +82,18 @@ def diagnosis(comments: Sequence[str]) -> str:
 
 
 def last_report(comments: Sequence[str]) -> str:
-    """The newest comment that is not dev-org's own stopped note."""
-    return next((c for c in reversed(comments) if not c.lstrip().startswith(_NOTE_OPENING)), "")
+    """The newest comment that is neither dev-org's stopped note nor the groomer's own."""
+    return next((c for c in reversed(comments) if not _own_note(c)), "")
+
+
+def _own_note(comment: str) -> bool:
+    """Whether dev-org wrote the comment about the stop itself."""
+    return GROOMED_MARK in comment or comment.lstrip().startswith(_NOTE_OPENING)
+
+
+def split_tried(comments: Sequence[str]) -> bool:
+    """Whether a comment says a split of the issue was already tried."""
+    return any(words in comment for comment in comments for words in _SPLIT_TRIED)
 
 
 def kept_work(comments: Sequence[str]) -> str:
@@ -89,10 +114,15 @@ def waits_for(comments: Sequence[str]) -> str:
 class BoardStopped:
     """Read a stopped issue's facts and write the groomer's choice, in the checkout ``root``."""
 
-    def __init__(self, board: Callable[[], StoppedBoard], root: Path) -> None:
-        """Bind the adapter to the board, opened lazily, and the main checkout."""
+    def __init__(self, board: Callable[[], StoppedBoard], root: Path, strongest_label: str = "") -> None:
+        """Bind the adapter to the board, opened lazily, and the main checkout.
+
+        ``strongest_label`` is the label that pins an issue to the strongest
+        engine; empty when no engine is stronger than the configured one.
+        """
         self.board = board
         self.root = root
+        self.strongest_label = strongest_label
 
     def on_main(self, test: str) -> bool:
         """Whether a ``path::name`` test is on ``origin/main``."""
@@ -117,9 +147,15 @@ class BoardStopped:
             last_report=last_report(comments),
             kept_work=kept_work(comments),
             evidence_on_main=self.evidence(issue),
-            waits_for=waits_for(comments),
+            split_tried=split_tried(comments),
+            waits_for=self.open_wait(comments),
             set_aside=self.set_aside(comments),
         )
+
+    def open_wait(self, comments: Sequence[str]) -> str:
+        """The issue the stop waits for while it is open; a closed one would bring the issue back at once."""
+        number = waits_for(comments)
+        return "" if number and self.is_closed(number) else number
 
     def is_closed(self, number: str) -> bool:
         """Whether issue ``number`` is closed; False when the board cannot say."""
@@ -138,9 +174,11 @@ class BoardStopped:
         """Carry the choice out: comment, body, labels, and the close when it is done."""
         board = self.board()
         number = issue.external_id
-        board.add_issue_comment(number, choice.comment)
+        board.add_issue_comment(number, f"{choice.comment}\n\n{GROOMED_MARK}")
         if choice.body:
             board.update_issue(number, {"body": choice.body})
+        if choice.engine == STRONGEST and self.strongest_label:  # pinned before it is ready to pick
+            board.add_issue_label(number, self.strongest_label)
         for label in choice.add_labels:
             board.add_issue_label(number, label)
         for label in choice.remove_labels:
@@ -150,6 +188,7 @@ class BoardStopped:
 
 
 __all__ = [
+    "GROOMED_MARK",
     "KINDS",
     "UNKNOWN",
     "BoardStopped",
@@ -157,5 +196,6 @@ __all__ = [
     "diagnosis",
     "kept_work",
     "last_report",
+    "split_tried",
     "waits_for",
 ]
