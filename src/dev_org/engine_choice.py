@@ -36,6 +36,12 @@ class EngineChoice:
     why: str
 
 
+def strongest_label() -> str:
+    """The label that sends an issue to the strongest engine; empty when none is declared (issue #4496)."""
+    capped = engine_registry.capped_engine()
+    return f"engine:{capped.name}" if capped is not None else ""
+
+
 def _evidence(configured: str, attempts: Sequence[Mapping[str, object]]) -> str:
     """How the configured engine's own last attempt ended unfinished; empty when it did not.
 
