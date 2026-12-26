@@ -104,11 +104,13 @@ def test_merge_pass_and_escalation_take_only_small_contracts() -> None:
 
 def test_the_quality_measure_counts_no_loop_wiring_holder() -> None:
     """The quality measure lists neither the merge pass nor the escalation as a holder (epic #2917)."""
-    root = pathlib.Path(str(_loop_merge_pass.__file__)).parent
+    wiring = pathlib.Path(str(_loop_merge_pass.__file__)).parent
+    root = wiring.parent  # the measure knows an import only when it reads from the package's own folder
     adapter = quality_reading.adapter_for(root.parents[1])
-    files = [path for path in adapter.files(root) if path.name in {"merge_pass.py", "escalation.py"}]
-    assert files, "the reader found neither the merge pass nor the escalation"
-    assert quality.whole_store([adapter.read(root, path) for path in files]) == []
+    facts = [adapter.read(root, wiring / name) for name in ("escalation.py", "merge_pass.py")]
+    assert [fact.path for fact in facts] == ["loop_wiring/escalation.py", "loop_wiring/merge_pass.py"]
+    assert all(fact.imports for fact in facts), "the measure saw no import, so it could find no holder"
+    assert quality.whole_store(facts) == []
 
 
 def test_the_loop_sink_writes_the_runners_task_id(tmp_path, monkeypatch) -> None:
