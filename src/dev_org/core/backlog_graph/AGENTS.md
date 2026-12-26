@@ -18,6 +18,8 @@ dependencies is refused with `BacklogCircleError`, which names its tasks.
 ## What is here
 
 - `__init__.py`: says what each file holds and re-exports nothing.
+- `differences.py`: compares the stored tasks with the tasks read from the
+  tracker, and names each missing task and each field that differs.
 - `graph.py`: `BacklogGraph`, built from the store's narrow `BacklogStore`
   contract, never the whole `Store`, with the open tasks in order and what
   each waits for.
