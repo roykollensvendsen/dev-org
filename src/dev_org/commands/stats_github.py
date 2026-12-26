@@ -8,6 +8,7 @@ time, does not ask GitHub again.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import shutil
 import subprocess
@@ -27,6 +28,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 KEEP_S = 300.0
+#: No answer is of use longer than this; older ones are removed.
+LONGEST_KEPT_S = 15 * 86400.0
 # The CI-run list pages slowly, about 20 seconds per thousand runs, so it is
 # asked in slices of half a day that run side by side.
 SLICE = timedelta(hours=12)
@@ -148,6 +151,24 @@ def _ask_and_keep(store: Kept, since: datetime, missing: dict[str, list[list[str
             got[name] = joined([f.result() for f in futures])
             store.keep(name, since, asked_at, got[name])
     return got
+
+
+def _drop_old(folder: Path, now: float) -> None:
+    """Remove the answers nobody asks for any more, such as one for a day long past."""
+    with contextlib.suppress(OSError):
+        for path in folder.glob("*.json"):
+            if now - path.stat().st_mtime > LONGEST_KEPT_S:
+                path.unlink(missing_ok=True)
+
+
+def read_kept(name: str, since: datetime, args: list[str], keep_s: float) -> Rows:
+    """GitHub's answer to one question, from disk while it is younger than ``keep_s`` seconds."""
+    store = Kept(forms.stats_cache_dir(), keep_s=keep_s, ask=_gh_list)
+    held = store.kept(name, since)
+    if held is not None:
+        return held
+    _drop_old(store.folder, store.clock())
+    return _ask_and_keep(store, since, {name: [args]})[name]
 
 
 def read_both(since: datetime, now: datetime, kept: Kept | None = None) -> tuple[Rows, Rows]:

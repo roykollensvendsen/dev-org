@@ -33,6 +33,28 @@
             "per_hour": {"type": "array", "items": {"type": "integer", "minimum": 0}},
             "at": {"type": "array", "items": {"type": "string"}}
           }
+        },
+        "repairs": {
+          "description": "The last 14 days' merged changes and how many a later one repaired within 7 days (issue #4480). A count is null, never 0, while a repair can still come. unread says why there are no days.",
+          "type": "object",
+          "required": ["unread", "days"],
+          "properties": {
+            "unread": {"type": ["string", "null"]},
+            "days": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["day", "merged", "repaired", "maybe_repaired", "too_new"],
+                "properties": {
+                  "day": {"type": "string"},
+                  "merged": {"type": "integer", "minimum": 1},
+                  "repaired": {"type": ["integer", "null"], "minimum": 0},
+                  "maybe_repaired": {"type": ["integer", "null"], "minimum": 0},
+                  "too_new": {"type": "integer", "minimum": 0}
+                }
+              }
+            }
+          }
         }
       }
     },
