@@ -74,4 +74,5 @@ def test_the_provider_module_is_printed_and_shown_in_the_design_note(
 ) -> None:
     assert cli.main(["modules"]) == 0
     assert printed_block(capsys.readouterr().out) == BLOCK
-    assert printed_block(PAGE.read_text()) == BLOCK
+    # Only the name is held on the page: main redraws the uses, never a delivery (issue #4315).
+    assert printed_block(PAGE.read_text())[0] == NAME

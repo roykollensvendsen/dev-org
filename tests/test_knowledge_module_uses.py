@@ -50,4 +50,5 @@ def test_the_design_note_shows_the_lessons_code_as_printed(capsys: pytest.Captur
     assert cli.main(["modules"]) == 0
     block = _printed_block(capsys.readouterr().out)
     assert block == ["dev_org.knowledge", "  -> dev_org.state.models [module]"]
-    assert _printed_block(PAGE.read_text()) == block
+    # Only the name is held on the page: main redraws the uses, never a delivery (issue #4315).
+    assert _printed_block(PAGE.read_text())[0] == "dev_org.knowledge"

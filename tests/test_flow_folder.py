@@ -159,4 +159,5 @@ def test_the_printed_module_list_and_the_module_map_show_the_merge_rate_module(
     block = "\n".join([NAME, *(f"  -> {use.module} [module]" for use in flow.uses), ""])
     assert cli.main(["modules"]) == 0
     assert block in capsys.readouterr().out
-    assert block in (SRC.parents[1] / "docs" / "design" / "module-map.md").read_text()
+    # Only the name is held on the page: main redraws the uses, never a delivery (issue #4315).
+    assert NAME in (SRC.parents[1] / "docs" / "design" / "module-map.md").read_text().splitlines()

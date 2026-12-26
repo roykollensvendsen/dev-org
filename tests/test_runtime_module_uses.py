@@ -63,4 +63,5 @@ def test_the_module_page_shows_the_runtime_code(
 ) -> None:
     assert cli.main(["modules"]) == 0
     assert printed_block(capsys.readouterr().out) == BLOCK
-    assert printed_block(PAGE.read_text()) == BLOCK
+    # Only the name is held on the page: main redraws the uses, never a delivery (issue #4315).
+    assert printed_block(PAGE.read_text())[0] == NAME
