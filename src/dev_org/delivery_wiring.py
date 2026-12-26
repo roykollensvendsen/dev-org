@@ -15,15 +15,47 @@ import sys
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, NoReturn
 
-from dev_org import cli_errors
-from dev_org.core.delivery import DeliveryError, DeliveryRefusedError, clean_scratch, scratch_pause_reason
+from dev_org import board_wiring as _board_wiring
+from dev_org import cli_errors, settings
+from dev_org.attempts import run as _run
+from dev_org.core import attempt_claim
+from dev_org.core.delivery import (
+    DeliveryError,
+    DeliveryRefusedError,
+    DeliveryRunner,
+    clean_scratch,
+    default_workspace,
+    default_worktrees_root,
+    ensure_delivery_workspace,
+    make_policy,
+    scratch_pause_reason,
+)
 from dev_org.core.delivery.checks import last_check_time_from
-from dev_org.core.delivery.workspace import sweep_attempt_tmp
+from dev_org.core.delivery.git_auth import PUSH_FAILED
+from dev_org.core.delivery.workspace import attempt_tmp_path, sweep_attempt_tmp, with_attempt_tmp
+from dev_org.hub_store import open_hub_store
 from dev_org.profile import mandate_refusal
+
+__all__ = [
+    "PUSH_FAILED",
+    "DeliveryRunner",
+    "_load_limits",
+    "apply_tmux_view",
+    "attempt_tmp_path",
+    "default_workspace",
+    "default_worktrees_root",
+    "ensure_delivery_workspace",
+    "make_policy",
+    "record_session_start",
+]
+from dev_org.settings import load_limits as _load_limits
 from dev_org.settings import scratch_dir as _scratch_dir
 from dev_org.sinks import loop_journal as _loop_journal
+from dev_org.state import PostgresOperationJournal, forms
+from dev_org.tmux_view import apply_tmux_view, record_session_start
 
 if TYPE_CHECKING:
+    import argparse
     import pathlib
     from collections.abc import Callable
 
@@ -136,3 +168,40 @@ def within_deliver_mandate[**P](run: Callable[P, int]) -> Callable[P, int]:
         return run(*args, **kwargs)
 
     return gated
+
+
+
+#: The local check a delivery runs before it opens its pull request; it
+#: installs every optional extra, as continuous integration does.
+DELIVERY_VERIFY_COMMAND = "uv run --all-extras dev-org check"
+
+#: The board and gateway the run reads here (issue #3920); the board wiring builds both.
+delivery_board = _board_wiring.delivery_board
+delivery_gateway = _board_wiring.delivery_gateway
+CONFIG_DIR = settings.CONFIG_DIR
+
+
+def _verb(args: argparse.Namespace) -> str:
+    """The dispatch verb (deliver or work) for a diagnostic message."""
+    return getattr(args, "command", "deliver") or "deliver"
+
+
+def _issue_held_here(external_id: str) -> bool:
+    """Whether a live attempt on this machine holds the issue's claim file (issue #4119)."""
+    return attempt_claim.live_holder(forms.claims_dir(), external_id) is not None
+
+
+def _durable_operation_journal() -> object:
+    """The durable operations journal for deliveries, or the in-memory twin (issues #168, #211)."""
+    store = open_hub_store()
+    if store is None:
+        return _board_wiring.memory_journal()
+    return PostgresOperationJournal(store=store)
+
+
+# This module is the seams the engine run reads at call time (issues #2209,
+# #4869): each name comes from the module that defines it, never the service.
+_run_delivery = within_deliver_mandate(
+    with_attempt_tmp(functools.partial(_run.run_delivery, sys.modules[__name__]))
+)
+_run_delivery_followed = functools.partial(_run.run_delivery_followed, sys.modules[__name__])

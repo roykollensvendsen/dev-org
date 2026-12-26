@@ -14,17 +14,13 @@ nothing under a layer imports it back, so the module graph stays acyclic.
 from __future__ import annotations
 
 import functools
-import sys
 from typing import TYPE_CHECKING
 
 import psycopg
 
 from dev_org import board_wiring as _board_wiring
-from dev_org import delivery_wiring as _delivery_wiring
 from dev_org import look_wiring as _look_wiring
 from dev_org import settings, stuck_pr_wiring
-from dev_org.attempts import run as _run
-from dev_org.attempts.records import issue_records
 from dev_org.core import attempt_claim
 from dev_org.core.board import (
     BoardIssue,
@@ -37,17 +33,7 @@ from dev_org.core.board_states import BoardKeeper, IssueFacts
 from dev_org.core.board_states import stamp as board_stamp
 from dev_org.core.checkout_status import CheckoutStatus
 from dev_org.core.comm import SessionComms, UnknownRoleError
-from dev_org.core.delivery import (
-    DeliveryError,
-    DeliveryRefusedError,
-    DeliveryRunner,
-    default_workspace,
-    default_worktrees_root,
-    ensure_delivery_workspace,
-    make_policy,
-)
-from dev_org.core.delivery.git_auth import PUSH_FAILED
-from dev_org.core.delivery.workspace import attempt_tmp_path, with_attempt_tmp
+from dev_org.core.delivery_error import DeliveryError, DeliveryRefusedError
 from dev_org.core.message_channel import MessageChannel
 from dev_org.core.session_registry import SessionRegistry
 from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions
@@ -64,13 +50,10 @@ from dev_org.profile import (
     hub_credentialed,
     resolve_profile,
 )
-from dev_org.settings import load_limits as _load_limits
-from dev_org.sinks.records import log_store
 from dev_org.state import PostgresOperationJournal, forms
 from dev_org.state import trace_file as _trace_file
 from dev_org.state.pg.pg_store import PostgresStore
 from dev_org.state.store import InMemoryStore
-from dev_org.tmux_view import apply_tmux_view, record_session_start
 
 # The follow view reads the hub's events read-only; the joining part picks the store.
 _follow_watch.EVENT_LOG = functools.partial(PostgresStore, read_only=True)
@@ -94,36 +77,6 @@ _open_prs = _board_wiring.open_prs
 _closed_dependency_states = _board_wiring.closed_dependency_states
 _fetch_local_issues = _board_wiring.fetch_local_issues
 _branch_issue_number = _board_wiring.branch_issue_number
-
-#: The board and gateway a delivery's engine run reads off this module (issue
-#: #3920): the board wiring builds both, so the service names no adapter.
-delivery_board = _board_wiring.delivery_board
-delivery_gateway = _board_wiring.delivery_gateway
-
-#: The local check a delivery runs before it opens its pull request. It
-#: installs every optional extra, as continuous integration does, because this
-#: module imports the database driver, which is an extra: without it dev-org
-#: cannot start in a fresh delivery folder, the check fails, and good work is
-#: closed as unfinished.
-DELIVERY_VERIFY_COMMAND = "uv run --all-extras dev-org check"
-
-#: Names the attempts' engine run reads off this module at call time (issue
-#: #2209), kept here so a test that replaces one on the service still reaches it.
-_RUN_SEAMS = (
-    DeliveryRunner,
-    PUSH_FAILED,
-    _load_limits,
-    apply_tmux_view,
-    attempt_tmp_path,
-    default_workspace,
-    default_worktrees_root,
-    ensure_delivery_workspace,
-    issue_records,
-    log_store,
-    make_policy,
-    record_session_start,
-)
-
 
 #: dev-org's own config folder, read from the settings (issue #1038); the
 #: follow cursor and trace below live in it.
@@ -268,17 +221,6 @@ def _durable_operation_journal() -> MemoryJournal | PostgresOperationJournal:
     if store is None:
         return _board_wiring.memory_journal()
     return PostgresOperationJournal(store=store)
-
-
-# The engine run of a delivery is defined in the attempts module (issue #2209);
-# the service hands itself in as the seams that run reads at call time, and
-# the run keeps its attempt's own temporary folder. A delivery outside the
-# operator's hub mandate is refused before any of that (issue #211).
-_run_delivery = _delivery_wiring.within_deliver_mandate(
-    with_attempt_tmp(functools.partial(_run.run_delivery, sys.modules[__name__]))
-)
-
-_run_delivery_followed = functools.partial(_run.run_delivery_followed, sys.modules[__name__])
 
 
 #: The attempt parts now live beside the look they use (issue #4107); the

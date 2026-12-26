@@ -46,8 +46,8 @@ def deliver(args: argparse.Namespace) -> int:
     stop_issue.deliver_restart_stopped(issue)
     try:
         if getattr(args, "wait", False):
-            return service._run_delivery_followed(args, external_id=f"GH-{issue}", show=result)
-        return service._run_delivery(args, external_id=f"GH-{issue}")
+            return delivery_wiring._run_delivery_followed(args, external_id=f"GH-{issue}", show=result)
+        return delivery_wiring._run_delivery(args, external_id=f"GH-{issue}")
     except service.DeliveryRefusedError as refusal:
         # A refused delivery carries its full diagnosis (t-GH-615): print the
         # error/why/next to the operator and journal them to the trace, so the
