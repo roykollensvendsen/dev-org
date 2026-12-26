@@ -96,6 +96,9 @@ def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Rig:
     monkeypatch.setattr(reads, "gh", lambda: "gh")
     monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
     monkeypatch.setattr(board_wiring, "fetch_open_issues", partial(reads.fetch_open_issues, run=built.github))
+    # The loop's delivered-reader asks GitHub which closed issues are completed;
+    # this stand-in board keeps it from reaching the real board (issue #4809).
+    monkeypatch.setattr(board_wiring, "delivered_reader", lambda _repo: lambda _numbers: frozenset())
     monkeypatch.setattr(durable_store, "open_store", lambda **_kwargs: built.store)
     monkeypatch.setattr(
         loop_events, "loop_event_sink", lambda: lambda kind, payload: built.events.append((kind, payload))
