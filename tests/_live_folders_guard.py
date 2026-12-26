@@ -81,7 +81,13 @@ def _stamp(entry: os.DirEntry[str]) -> Stamp | None:
 
 
 def _walk(folder: str, taken: dict[str, Stamp], depth: int) -> None:
-    """Add every entry under ``folder`` to ``taken``, skipping the subtrees left out."""
+    """Add every entry under ``folder`` to ``taken``, skipping the subtrees left out.
+
+    A direct ``log`` subfolder holds the operator's live log, which the log
+    guard owns (LOG-R9, ``no_test_writes_the_operators_log``); the walk leaves
+    it alone so a loop appending there is not blamed on a test, and the two
+    guards do not watch the same files twice.
+    """
     try:
         entries = list(os.scandir(folder))
     except OSError:
@@ -91,6 +97,8 @@ def _walk(folder: str, taken: dict[str, Stamp], depth: int) -> None:
     for entry in entries:
         is_folder = entry.is_dir(follow_symlinks=False)
         if is_folder and entry.path in _LEFT_OUT:
+            continue
+        if is_folder and entry.name == "log":
             continue
         stamp = _stamp(entry)
         if stamp is not None:
