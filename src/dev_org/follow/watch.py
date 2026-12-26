@@ -19,10 +19,10 @@ import psycopg
 from dev_org import settings, text_fit
 from dev_org.core.work_view import WorkView
 from dev_org.follow.context import ENDS, told_by
+from dev_org.follow.recovery import RecoveryStore
 from dev_org.follow.steps import _collapse_steps, _fitted_lines, _read_note, _render_follow_lines
-from dev_org.follow.trace import _parse_ts, load_trace, read_trace_records
+from dev_org.follow.trace import TraceRecords, _parse_ts, load_trace, read_trace_records
 from dev_org.profile import hub_credentialed, require_hub_dsn
-from dev_org.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     import pathlib
@@ -193,7 +193,9 @@ def _durable_behind_recovery(durable_latest: Event, trace: pathlib.Path) -> bool
     return newest - durable_at > timedelta(seconds=_FOLLOW_DURABLE_STALE_S)
 
 
-def _follow_recovery(trace: pathlib.Path, *, behind: bool) -> tuple[bool, None]:
+def _follow_recovery(
+    trace: pathlib.Path, *, behind: bool, store: TraceRecords | None = None
+) -> tuple[bool, None]:
     """Show the recovery trace when the durable store cannot be trusted.
 
     ``behind`` is True when the durable store is reachable but empty or far
@@ -201,8 +203,11 @@ def _follow_recovery(trace: pathlib.Path, *, behind: bool) -> tuple[bool, None]:
     unreachable. Either way the view says why it is showing the recovery copy
     rather than a silently stale timeline. Returns ``(False, None)`` so a live
     ``--watch`` never treats recovered trace rows as durable-bound events.
+    ``store`` is the narrow store the trace is loaded into; it defaults to the
+    folder's own issue/attempt/event store, and a test may hand in a double.
     """
-    store = InMemoryStore()
+    if store is None:
+        store = RecoveryStore()
     loaded = load_trace(trace, store)
     if not loaded:
         message = (

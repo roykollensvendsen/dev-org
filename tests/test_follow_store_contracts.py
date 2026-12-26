@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any, get_protocol_members
 from tests.test_architecture_store import new_holders
 from tests.test_architecture_store_contracts import SRC
 
-from dev_org.follow import trace, watch
+from dev_org.follow import recovery, trace, watch
 from dev_org.state.models import Event
 from dev_org.state.store import AttemptStore, EventStore, InMemoryStore, TaskStore
 
@@ -35,8 +35,8 @@ if TYPE_CHECKING:
 FOLDER = SRC / "follow"
 #: The whole record contract; a concrete store that keeps every kind (issue #3039) is not counted.
 WHOLE_STORE = re.compile(r"\bStore\b")
-#: The per-record contracts a follow store read may take.
-_RECORD_CONTRACTS = ("TaskStore", "AttemptStore", "EventStore", "InMemoryStore")
+#: The per-record contracts a follow store read may take (epic #2917: never a whole store).
+_RECORD_CONTRACTS = ("TaskStore", "AttemptStore", "EventStore")
 
 
 def _whole_store_lines(folder: pathlib.Path) -> dict[str, list[int]]:
@@ -222,6 +222,49 @@ def test_a_trace_loads_the_same_through_only_the_contracts_it_uses(tmp_path: pat
     assert _without_load_time(kept.all_tasks()) == _without_load_time(whole.all_tasks())
     assert _without_load_time(attempts) == _without_load_time(whole.attempts_for_task("t-1"))
     assert kept.all_events() == whole.all_events()
+
+
+def test_the_recovery_store_offers_only_the_records_follow_reads() -> None:
+    """The trace fallback's own store keeps only issues, attempts and events (epic #2917)."""
+    store = recovery.RecoveryStore()
+    for whole in (
+        "save_reservation",
+        "save_session",
+        "save_wait_condition",
+        "save_knowledge_record",
+    ):
+        assert not hasattr(store, whole)
+    needed = {"get_task", "save_task", "all_tasks", "get_attempt", "save_attempt", "attempts_for_task"}
+    needed |= {"append_event", "all_events", "events_for_task", "events_for_attempt"}
+    assert needed <= set(vars(type(store)))
+
+
+def test_the_follow_recovery_runs_on_only_the_record_contracts(tmp_path: pathlib.Path, capsys: Any) -> None:
+    """The recovery fallback reads a trace through a store that offers only what it uses.
+
+    ``_follow_recovery`` loads the trace and draws a work row through a stand-in
+    that exposes only the issue, attempt and event operations, never a whole
+    store, so following a delivery stays off every other kind of record.
+    """
+    path = tmp_path / "follow.jsonl"
+    path.write_text(
+        json.dumps(
+            {
+                "event_type": "loop.picked",
+                "task_id": "t-1",
+                "title": "Fix the follow",
+                "occurred_at": "2026-12-22T08:00:00+00:00",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    fewer = _only(InMemoryStore(), TaskStore, AttemptStore, EventStore)
+    assert not hasattr(fewer, "save_reservation")
+
+    vars(watch)["_follow_recovery"](path, behind=True, store=fewer)
+    assert "partial  t-1" in capsys.readouterr().out
+    assert vars(watch)["_follow_recovery"](path, behind=True, store=fewer) == (False, None)
 
 
 def test_the_durable_log_offers_only_events() -> None:

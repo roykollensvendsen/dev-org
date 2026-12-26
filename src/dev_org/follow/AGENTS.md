@@ -16,6 +16,7 @@ back on. It writes no event, but releasing a hold takes a label off a PR.
 - `engine_spend.py`: sums from the trace what the OpenCode deliveries spent today.
 - `module_work.py`: which issues already work on each module, for Hotspots.
 - `needs.py`: the Needs you rows, held pull requests and stalled work; releases a hold.
+- `recovery.py`: the narrow issue/attempt/event store the trace fallback loads into.
 - `steps.py`: folds repeated events into distinct steps and writes their lines.
 - `trace.py`: reads the trace and turns its records into tasks and events.
 - `trace_tail.py`: keeps the trace records `dev-org top` draws from.
