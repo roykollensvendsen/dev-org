@@ -9,6 +9,7 @@ GitHub pull request list, the engine owner mark) is handed in by the caller.
 
 from __future__ import annotations
 
+import logging
 import os
 import pathlib
 import shutil
@@ -21,6 +22,8 @@ from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+_LOG = logging.getLogger(__name__)
 
 #: Where the kernel shows every process. A test points this at a made-up tree.
 _PROC = pathlib.Path("/proc")
@@ -127,11 +130,22 @@ def remove_worktree(repo: str, path: str) -> None:
     The worktree folder dev-org is about to remove is moved whole under the
     state keep tree (t-GH-873), so a clean-up can never lose the working copy
     for good; git's registration is then pruned. A folder that cannot be kept
-    is left where it is, never force-removed. Best-effort and idempotent.
+    is left where it is, never force-removed. Only a folder inside dev-org's
+    own work folder, its legacy worktrees folder or a ``DEVORG_WORKTREES_ROOT``
+    override is ever moved (DEL-R38); any other folder is somebody else's
+    working copy and is left where it is with a warning that names it.
+    Best-effort and idempotent.
     """
     git = shutil.which("git")
     worktree = pathlib.Path(path)
     state = forms.state_dir()
+    if not forms.is_delivery_worktree(worktree):
+        _LOG.warning(
+            "refusing to move worktree folder %s: it lies outside dev-org's "
+            "work folder, legacy worktrees folder and DEVORG_WORKTREES_ROOT (DEL-R38)",
+            worktree,
+        )
+        return
     if git is not None and worktree.is_dir():
         try:
             keep.move_folder_aside(worktree, state)
