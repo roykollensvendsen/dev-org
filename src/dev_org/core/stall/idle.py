@@ -56,6 +56,21 @@ def _no_top_blocker(_groups: list[dict[str, object]]) -> dict[str, object] | Non
 #: How long lanes stand free with ready issues waiting before the spell is named.
 IDLE_LIMIT_S = 15 * 60
 
+#: How far ahead of the limit the watch may act, when the next look would come too late (issue #4725).
+EARLY_AT_MOST_S = 2 * 60
+
+
+def due(idle_s: float, gap_s: float, limit_s: float) -> bool:
+    """True at the last look inside the limit: the next, as far off as the gap just seen, would be late.
+
+    The watch looks once per pick pass, so waiting for the limit itself lands one gap
+    after it. It acts at the look before, but never more than two minutes early (issue #4725).
+    """
+    if idle_s >= limit_s:
+        return True
+    return idle_s >= limit_s - EARLY_AT_MOST_S and idle_s + gap_s > limit_s
+
+
 _PR = re.compile(r"\bPR #(\d+)")
 _ISSUE = re.compile(r"#(\d+)")
 
@@ -115,6 +130,8 @@ class IdleWatch:
     _skipped: dict[str, str] = field(default_factory=dict)
     _picked: bool = False
     _since: float | None = None
+    #: When the last pick pass ended, so the gap to this one tells how late the next would come.
+    _last_look: float | None = None
     _named: str | None = None
     _spell: dict[str, object] | None = None
     #: The issue whose split proposal failed last and has not succeeded since (issue #3954).
@@ -156,12 +173,14 @@ class IdleWatch:
         """
         waiting = {key: reason for key, reason in self._skipped.items() if key in ready}
         picked, self._picked, self._skipped = self._picked, False, {}
+        gap_s = 0.0 if self._last_look is None else now - self._last_look
+        self._last_look = now
         ended_by = _ended_by(picked=picked, waiting=bool(waiting), free_lanes=free_lanes)
         if ended_by is not None:
             return self._end(now, ended_by)
         if self._since is None:
             self._since = now
-        if self._named is not None or now - self._since < self.limit_s:
+        if self._named is not None or not due(now - self._since, gap_s, self.limit_s):
             return []
         groups = grouped(waiting)
         self._named = str(groups[0]["item"])
@@ -237,12 +256,14 @@ def _idle_payload(
 
 
 __all__ = [
+    "EARLY_AT_MOST_S",
     "IDLE_LIMIT_S",
     "RELIEVED_KINDS",
     "SPLIT_FIRST",
     "IdleWatch",
     "blocker_kind",
     "blocker_of",
+    "due",
     "failing_split",
     "grouped",
     "held_by_proposal",
