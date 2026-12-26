@@ -193,6 +193,12 @@ OPERATOR_FOLDERS = tuple(
     }
 )
 
+#: The operator's live log folder, fixed at import from the state folder's own
+#: ``log`` form (LOG-R9). The per-test log guard watches its store and kept
+#: file; the live paths come from ``dev_org.state.forms`` and none is built by
+#: hand from the home folder or an ``XDG_*`` folder.
+_OPERATOR_LOG_PLACE = forms.log_dir()
+
 #: The suite's own working directory, fixed at import: the checkout the suite
 #: runs in. A delivery runs its checks inside the delivery worktree, which
 #: lives under the state folder along with the attempt's own sandbox and
@@ -222,6 +228,11 @@ OPERATOR_READS: list[str] = []
 #: Whether a test is running, so the suite's own guards (which compare the
 #: operator's log before and after the run) may still read their files.
 _A_TEST_RUNS: list[bool] = [False]
+
+#: Set while the per-test log guard reads the operator's live log, so the
+#: read-recording hook does not record the guard's own reads as a test's
+#: (DEL-R62 would otherwise fail every test the guard merely watched).
+_LOG_GUARD_READING: list[bool] = [False]
 
 #: The audit events that change a file or folder (``open`` is checked for a
 #: write mode separately).
@@ -272,7 +283,7 @@ def _refuse_operator_writes(event: str, args: tuple[object, ...]) -> None:
             isinstance(flags, int) and flags & _WRITE_FLAGS
         )
         if not writes:
-            if _A_TEST_RUNS[0] and in_operator_folder(path):
+            if _A_TEST_RUNS[0] and not _LOG_GUARD_READING[0] and in_operator_folder(path):
                 OPERATOR_READS.append(os.fsdecode(path))  # type: ignore[arg-type]
             return
         targets: tuple[object, ...] = (path,)
@@ -401,6 +412,38 @@ def the_operators_log_is_left_alone(
             + "); a test must write to a store and state folder of its own (LOG-R9). "
             "`dev-org check` gives the suite a dev-org home of its own, so the live "
             "loop's writes reach this place only when pytest runs straight in a shell."
+        )
+
+
+def _snapshot_operator_log() -> dict[str, bytes | None]:
+    """The operator's live log files, read so the read-recorder ignores the guard's own read."""
+    _LOG_GUARD_READING[0] = True
+    try:
+        return _log_guard.snapshot(_OPERATOR_LOG_PLACE)
+    finally:
+        _LOG_GUARD_READING[0] = False
+
+
+@pytest.fixture(autouse=True)
+def no_test_writes_the_operators_log(request: pytest.FixtureRequest) -> None:
+    """Fail the test that appended to the operator's live log, naming it and the path.
+
+    LOG-R9 and DEL-R38 fix that tests never write to the operator's log. The
+    store and kept file at the operator's live place (issue #617) are compared
+    byte for byte before and after each test, so a record a test appends there —
+    even by a subprocess that slips past the write audit hook — fails that test
+    on its own name with the path it wrote. A test that writes to a log of its
+    own, reached through ``dev_org.state.forms``, changes nothing here and
+    passes.
+    """
+    before = _snapshot_operator_log()
+    yield
+    changed = _log_guard.changed(_OPERATOR_LOG_PLACE, before)
+    if changed:
+        paths = ", ".join(str(_OPERATOR_LOG_PLACE / name) for name in changed)
+        pytest.fail(
+            f"{request.node.nodeid} appended to the operator's live log (LOG-R9): {paths}; "
+            "give the test a store and a state folder of its own"
         )
 
 
