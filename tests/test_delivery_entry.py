@@ -709,7 +709,7 @@ def test_a_missing_shared_checkout_is_cloned_again_and_the_trace_says_so(
         keys_content="ENGY_API_KEY=sk-engy",
     )
     args.workspace = None  # the entry's own shared checkout, not a caller's
-    monkeypatch.setattr(delivery_wiring, "delivery_clone_remote", lambda _repo: str(source))
+    monkeypatch.setattr(service, "delivery_clone_remote", lambda _repo: str(source))
     # The suite may run inside a sandbox with DEVORG_STATE_DIR set; the default
     # checkout must resolve under this test's own folder, fresh and missing.
     monkeypatch.delenv(forms.STATE_DIR_ENV, raising=False)
@@ -745,7 +745,7 @@ def test_a_healthy_shared_checkout_is_not_recloned(
     )
     args.workspace = None
     # If the entry wrongly recloned, it would clone from ``other`` (a marker).
-    monkeypatch.setattr(delivery_wiring, "delivery_clone_remote", lambda _repo: str(other))
+    monkeypatch.setattr(service, "delivery_clone_remote", lambda _repo: str(other))
 
     assert cli._run_delivery(args, external_id="GH-77") == 0  # noqa: SLF001 - entry test
 
@@ -815,7 +815,7 @@ def test_a_clone_failure_of_the_shared_checkout_journals_the_reason(
     )
     args.workspace = None
     monkeypatch.setattr(
-        delivery_wiring, "delivery_clone_remote", lambda _repo: str(tmp_path / "no-such-source")
+        service, "delivery_clone_remote", lambda _repo: str(tmp_path / "no-such-source")
     )
     monkeypatch.delenv(forms.STATE_DIR_ENV, raising=False)
 
