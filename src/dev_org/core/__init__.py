@@ -26,11 +26,11 @@ if TYPE_CHECKING:
         READY_LABEL,
         BoardIssue,
         eligible,
-        has_expected_files,
         open_dependencies,
         ready_reasons,
         select,
     )
+    from dev_org.core.board_files import has_expected_files
     from dev_org.core.board_loop import BoardLoop
     from dev_org.core.candidate import CandidateEnvironment, CandidateSnapshot
     from dev_org.core.change_frame import (
@@ -129,7 +129,7 @@ _HOME = {
     "READY_LABEL": "dev_org.core.board",
     "BoardIssue": "dev_org.core.board",
     "eligible": "dev_org.core.board",
-    "has_expected_files": "dev_org.core.board",
+    "has_expected_files": "dev_org.core.board_files",
     "open_dependencies": "dev_org.core.board",
     "ready_reasons": "dev_org.core.board",
     "select": "dev_org.core.board",

@@ -20,7 +20,7 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.board import declared_files
+from dev_org.core.board_files import declared_files
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
