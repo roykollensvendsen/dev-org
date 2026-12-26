@@ -5,12 +5,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org.core import checks_handback, red_runs
+from dev_org.core.board import BoardIssue
 from dev_org.core.checks_handback import Room
+from dev_org.core.ci_handback import MAIN_FAILURE_EVENT, CiHandback
 from dev_org.core.delivery.attempt import _a_check_failed
 from dev_org.core.delivery.checks import ChecksMixin
 from dev_org.core.delivery.pr_body import _checked_text
 from dev_org.core.junit_results import JUNIT_FAILED
 from dev_org.core.lifecycle import attempt_outcome
+from dev_org.core.red_runs import RedRun
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -114,3 +117,28 @@ def test_a_red_main_and_a_pull_request_failing_only_mains_test_keeps_the_pull_re
     assert not outcome.checks_failed
     assert checks_handback.red_check_decision(verification, Room(3600, 10.0, 10.0)) is None
     assert red_runs.waits_for_main_lines(verification)
+
+
+def _ci_turn(failed: Sequence[str], on_main: Sequence[str]) -> tuple[object, list[str]]:
+    """One look of the loop's red-CI step at a pull request whose run failed ``failed``."""
+    log = "\n".join(f"FAILED {test} - AssertionError" for test in failed)
+    red = RedRun(pr="7", check="tests", run_id="1", head_sha="abc", log=log)
+    events: list[str] = []
+    step = CiHandback(
+        source=lambda _issue: red,
+        give_up=lambda _red: None,
+        main_failures=lambda: list(on_main),
+        emit=lambda event, _payload: events.append(event),
+    )
+    sent = step(BoardIssue(external_id="GH-7", title="", has_open_pr=True))
+    return sent, events
+
+
+def test_a_pull_requests_ci_failing_only_mains_test_is_kept_and_any_other_is_handed_back() -> None:
+    kept, kept_events = _ci_turn([MAINS, MAINS], [MAINS])
+    own, own_events = _ci_turn([MAINS, OURS], [MAINS])
+
+    assert kept is None
+    assert MAIN_FAILURE_EVENT in kept_events
+    assert own is not None
+    assert MAIN_FAILURE_EVENT not in own_events
