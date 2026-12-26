@@ -10,7 +10,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core.backlog_groom import groom_needs
 from dev_org.core.decision_hold import read_statuses
+from dev_org.core.flow.hold_and_move_on import EVENTS as TIMED_HOLD_EVENTS
+from dev_org.core.flow.hold_and_move_on import HoldAndMoveOn
 from dev_org.core.flow.hold_failing_split import HOLD_LABEL
 from dev_org.core.flow.idle_relief import ReworkRelief
 from dev_org.core.flow.lift_held_split import LIFT_EVENTS, LiftHeldSplit
@@ -42,6 +45,26 @@ if TYPE_CHECKING:
 def rework_relief() -> ReworkRelief:
     """The step that lets the next free lane rework a sent-back PR only a pending split holds."""
     return ReworkRelief(clock=lambda: datetime.now(UTC))
+
+
+def timed_split_hold_watch(
+    trace: Path,
+    issues: Callable[[], Sequence[BoardIssue]],
+    emit: Callable[[str, dict[str, object]], None],
+    *,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> HoldAndMoveOn:
+    """The flow watch's timed hold of a top blocker whose split keeps failing (issue #3955).
+
+    It must run before ``split_hold_watch``: either hold starts the failure
+    count again, and that one waits for a person to remove its label.
+    """
+    return HoldAndMoveOn(
+        read=lambda: read_flow_records(trace, TIMED_HOLD_EVENTS),
+        queue=lambda: [need.issue for need in groom_needs(issues())],
+        emit=emit,
+        clock=now,
+    )
 
 
 class LiftBoard(Protocol):
@@ -220,4 +243,5 @@ __all__ = [
     "split_lift_watch",
     "stale_quality_watch",
     "stopped_count_watch",
+    "timed_split_hold_watch",
 ]

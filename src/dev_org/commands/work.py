@@ -78,8 +78,9 @@ from dev_org.loop_wiring.flow_watch import (
     split_lift_watch,
     stale_quality_watch,
     stopped_count_watch,
+    timed_split_hold_watch,
 )
-from dev_org.loop_wiring.groom_split import SPLIT_STEPS, split_hold_watch
+from dev_org.loop_wiring.groom_split import SPLIT_STEPS, TimedHolds, split_hold_watch
 from dev_org.loop_wiring.kept_partial import GitKeptPartial
 from dev_org.loop_wiring.stopped_step import BoardStopped
 from dev_org.sinks import loop_journal
@@ -445,6 +446,8 @@ def _blockage_check(
     trace = service.CONFIG_DIR / "follow.jsonl"
     check = loop_merge_pass.loop_blockage_check(repo)
     if fetch is not None:
+        # A top blocker whose split keeps failing is first held for a set time (issue #3955).
+        check = flow_rate.watched(check, timed_split_hold_watch(trace, fetch, on_event))
         check = flow_rate.watched(check, split_hold_watch(trace, fetch, lambda: _groom_board(repo), on_event))
         check = flow_rate.watched(check, split_lift_watch(trace, fetch, lambda: _groom_board(repo), on_event))
         # An idle spell's blocker that is a clean slice is labelled ready (issue #3889).
@@ -626,8 +629,10 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
         return proposer[0](need)
 
     propose.apply = standing_applier(lambda: _groom_board(repo))  # type: ignore[attr-defined]
-    # Two failed proposals hand the issue to a person (issue #3534).
-    propose.failures = FailedProposals(holder(lambda: _groom_board(repo)))  # type: ignore[attr-defined]
+    # Two failed proposals hand the issue to a person (issue #3534); a timed hold is skipped (issue #3955).
+    propose.failures = FailedProposals(  # type: ignore[attr-defined]
+        holder(lambda: _groom_board(repo)), paused=TimedHolds(service.CONFIG_DIR / "follow.jsonl")
+    )
     # One part that takes every criterion of a fitting issue keeps it whole (issue #4495).
     propose.keep_whole = whole_keeper(lambda: _groom_board(repo))  # type: ignore[attr-defined]
     # A guide that alone keeps a ready issue waiting gets one trim issue (issue #3845).
