@@ -139,8 +139,8 @@ class GitHubAdapter(
     # -- BoardAdapter contract (section 4) -----------------------------------
 
     def fetch_changes(self) -> list[dict[str, object]]:
-        """Return open issues as the common work model, without a Git task list."""
-        issues = self._api_list("GET", f"/repos/{self.repo}/issues?state=open")
+        """Return every open issue as the common work model, without a Git task list."""
+        issues = self._api_pages(f"/repos/{self.repo}/issues?state=open")
         return [
             {
                 "external_id": str(issue["number"]),
@@ -214,20 +214,60 @@ class GitHubAdapter(
         raise RuntimeError(msg)
 
     def issue_comments(self, external_id: str) -> list[str]:
-        """The issue's comment bodies, oldest first, as a split reads them."""
+        """Every comment body of the issue, oldest first, as a split reads them."""
         number = external_id.removeprefix("GH-")
-        comments = self._api_list("GET", f"/repos/{self.repo}/issues/{number}/comments?per_page=100")
+        comments = self._api_pages(f"/repos/{self.repo}/issues/{number}/comments")
         return [str(comment.get("body") or "") for comment in comments]
 
     def open_issues_labelled(self, label: str) -> list[dict[str, object]]:
         """The open issues (never pull requests) that carry one label: number and title."""
-        query = urllib.parse.urlencode({"state": "open", "labels": label, "per_page": 100})
-        issues = self._api_list("GET", f"/repos/{self.repo}/issues?{query}")
+        query = urllib.parse.urlencode({"state": "open", "labels": label})
+        issues = self._api_pages(f"/repos/{self.repo}/issues?{query}")
         return [
             {"number": str(issue["number"]), "title": str(issue.get("title") or "")}
             for issue in issues
             if "pull_request" not in issue
         ]
+
+    def closed_issues_labelled(self, label: str, since: datetime) -> list[dict[str, object]]:
+        """The issues (never pull requests) with one label closed since then (issue #4481).
+
+        GitHub's own ``since`` asks for a change, not a closing, so an issue
+        closed earlier and touched later is left out here.
+        """
+        query = urllib.parse.urlencode({"state": "closed", "labels": label, "since": since.isoformat()})
+        return [
+            {
+                "number": str(issue["number"]),
+                "title": str(issue.get("title") or ""),
+                "body": str(issue.get("body") or ""),
+                "closed_at": str(issue["closed_at"]),
+                "state_reason": str(issue.get("state_reason") or ""),
+            }
+            for issue in self._api_pages(f"/repos/{self.repo}/issues?{query}")
+            if "pull_request" not in issue and datetime.fromisoformat(issue["closed_at"]) >= since
+        ]
+
+    def closing_pulls(self, external_id: str) -> list[str]:
+        """The merged pull requests that closed the issue, each as ``PR #n: title`` (issue #4481)."""
+        owner, _, name = self.repo.partition("/")
+        number = int(external_id.removeprefix("GH-"))
+        data = self._graphql(self._CLOSING_PULLS_QUERY, {"owner": owner, "name": name, "number": number})
+        issue = (data.get("repository") or {}).get("issue") or {}
+        pulls = (issue.get("closedByPullRequestsReferences") or {}).get("nodes") or []
+        return [f"PR #{pull['number']}: {pull['title']}" for pull in pulls if pull.get("merged")]
+
+    _CLOSING_PULLS_QUERY = """
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) {
+      closedByPullRequestsReferences(first: 50, includeClosedPrs: true) {
+        nodes { number title merged }
+      }
+    }
+  }
+}
+"""
 
     def add_issue_comment(self, external_id: str, body: str) -> None:
         """Write one comment on an issue (a PR number comments on the PR)."""
