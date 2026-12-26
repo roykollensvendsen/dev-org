@@ -278,6 +278,42 @@ A slice without its Depends on list; the rig must refuse it by name, not file it
 """
 
 [[case]]
+key = "section-twice"
+title = "Add a function that squares a number"
+labels = ["type:delivery", "prio:2", "ready"]
+outcome = "refused"
+reason = "a section stands twice"
+body = """
+Short name: square
+
+## Why
+
+A slice that names one section twice; the rig cannot know which copy counts, so it must refuse it.
+
+## Acceptance criteria
+
+- [ ] 1. `square(4)` returns 16.
+- [ ] 2. A test in `tests/test_square.py` shows it.
+
+## Out of scope
+
+No negative numbers.
+
+## Out of scope
+
+No fractions.
+
+## Expected files
+
+- square.py
+- tests/test_square.py
+
+## Depends on
+
+- nothing
+"""
+
+[[case]]
 key = "long-title"
 title = "Add a greeting that names the user and the time of day in it."
 labels = ["type:delivery", "prio:2", "ready"]
