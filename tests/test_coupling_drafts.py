@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import argparse
 from typing import TYPE_CHECKING
 
-from dev_org.commands import coupling_wiring, work
+from dev_org.commands import coupling_wiring, issue_check, work
 from dev_org.core import coupling_drafts
 from dev_org.core.adapter_contracts.language import FileFacts
 from dev_org.core.board import BoardIssue
@@ -229,3 +230,18 @@ def test_the_loop_drafts_two_a_day_and_never_under_a_fifth_of_a_point(
     assert len(board.filed) == 2
     reasons = [str(p["reason"]) for k, p in events if k == coupling_drafts.SKIPPED]
     assert reasons == [f"no import gains {coupling_drafts.MIN_GAIN} points that no open issue names"]
+
+
+def test_both_kinds_of_draft_pass_the_issue_check_command(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Criterion 2 of issue #4205: the command itself, not only its parser, accepts each draft."""
+    for edge in (LABEL_EDGE, SPLIT_EDGE):
+        _title, body = draft(edge, Ranking(edges=[edge], files=FILES))
+        body_file = tmp_path / "body.md"
+        body_file.write_text(body, encoding="utf-8")
+        args = argparse.Namespace(
+            repo="owner/repo", path=str(body_file), scan_all=False, json=False, issue=""
+        )
+        assert issue_check.issue_check(args) == 0
+        assert "follows the grammar" in capsys.readouterr().out
