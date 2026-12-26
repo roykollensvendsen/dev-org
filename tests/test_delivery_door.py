@@ -58,6 +58,7 @@ def test_the_door_offers_nothing_beyond_its_list() -> None:
             "DeliveryError",
             "GENERATORS",
             "GraphKeeper",
+            "LaneRoom",
             "Limits",
             "LimitsError",
             "MainWatchGateway",
@@ -77,5 +78,6 @@ def test_the_door_offers_nothing_beyond_its_list() -> None:
             "scratch_warning",
             "sweep_old_pytest_runs",
             "sweep_old_trace_copies",
+            "waiting_for_main",
         ]
     )
