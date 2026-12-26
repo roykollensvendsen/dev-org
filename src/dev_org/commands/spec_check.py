@@ -2,7 +2,7 @@
 
 This command serves two look-ups (issues #4440, #4580).
 
-``dev-org spec-check --spec FILE`` reads a project's specification, in the form
+``dev-org spec-check --file FILE`` reads a project's specification, in the form
 the start-project skill writes, and names its holes: a number defined twice, a
 requirement without an example, and an open decision without a default. It
 prints one line per hole and exits 1, exits 0 when the structure holds, and a

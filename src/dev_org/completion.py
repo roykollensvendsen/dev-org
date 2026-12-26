@@ -529,7 +529,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     ),
     "spec-check": (
         Option(
-            ("--spec",),
+            ("--file",),
             "a specification file to check for holes in its structure",
             dest="spec",
         ),

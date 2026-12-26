@@ -32,16 +32,17 @@ _DEFAULT = re.compile(r"Default\s*:")
 
 @dataclass(frozen=True)
 class Holes:
-    """The holes a specification's structure holds, each a list of ids.
+    """The holes a specification's structure holds, each an id and its line.
 
-    ``duplicated`` lists the ids (such as ``R3``) defined more than once.
-    ``no_example`` lists the requirements no example links to. ``no_default``
-    lists the open decisions whose block names no default answer.
+    ``duplicated`` names the ids (such as ``R3``) defined more than once,
+    ``no_example`` the requirements no example links to, and ``no_default``
+    the open decisions whose block names no default answer. Each entry is an
+    ``(id, line)`` pair, ``line`` the one-based line the hole is written on.
     """
 
-    duplicated: tuple[str, ...] = ()
-    no_example: tuple[str, ...] = ()
-    no_default: tuple[str, ...] = ()
+    duplicated: tuple[tuple[str, int], ...] = ()
+    no_example: tuple[tuple[str, int], ...] = ()
+    no_default: tuple[tuple[str, int], ...] = ()
 
     @property
     def count(self) -> int:
@@ -76,21 +77,33 @@ def find(text: str) -> Holes:
 
 
 def lines(holes: Holes) -> list[str]:
-    """The holes as text, one line per hole with its number."""
+    """The holes as text, one line per hole with its own line number.
+
+    A specification with no hole gives a single line that says so, so the
+    reader sees the check ran even when it found nothing.
+    """
+    if holes.count == 0:
+        return ["the specification has no holes"]
     out: list[str] = []
-    out.extend(f"{duplicated} defined twice" for duplicated in holes.duplicated)
-    out.extend(f"{requirement} has no example" for requirement in holes.no_example)
-    out.extend(f"{decision} (open) has no default" for decision in holes.no_default)
+    out.extend(f"line {line}: {id_} defined twice" for id_, line in holes.duplicated)
+    out.extend(f"line {line}: {id_} has no example" for id_, line in holes.no_example)
+    out.extend(f"line {line}: {id_} (open) has no default" for id_, line in holes.no_default)
     return out
 
 
-def document(holes: Holes) -> dict[str, list[str]]:
-    """The holes as one JSON-ready object, so ``--json`` prints the same facts."""
+def document(holes: Holes) -> dict[str, object]:
+    """The holes as one JSON-ready object, so ``--json`` prints the same findings."""
     return {
-        "duplicated": list(holes.duplicated),
-        "requirements_without_example": list(holes.no_example),
-        "open_decisions_without_default": list(holes.no_default),
+        "duplicated": [_hole(item) for item in holes.duplicated],
+        "requirements_without_example": [_hole(item) for item in holes.no_example],
+        "open_decisions_without_default": [_hole(item) for item in holes.no_default],
+        "count": holes.count,
     }
+
+
+def _hole(item: tuple[str, int]) -> dict[str, object]:
+    """One hole as a JSON-ready ``id`` and ``line`` pair."""
+    return {"id": item[0], "line": item[1]}
 
 
 def _entry(line: str, index: int) -> _Entry | None:
@@ -104,32 +117,34 @@ def _entry(line: str, index: int) -> _Entry | None:
     return _Entry(f"{kind}{number}", kind, link, match.group("open") is not None, index)
 
 
-def _duplicated(entries: Sequence[_Entry]) -> tuple[str, ...]:
-    """The ids defined more than once, in the order their repeat appears."""
+def _duplicated(entries: Sequence[_Entry]) -> tuple[tuple[str, int], ...]:
+    """The ids defined more than once, each with the line of its repeat."""
     seen: set[str] = set()
-    out: list[str] = []
+    reported: set[str] = set()
+    out: list[tuple[str, int]] = []
     for entry in entries:
-        if entry.id in seen and entry.id not in out:
-            out.append(entry.id)
+        if entry.id in seen and entry.id not in reported:
+            reported.add(entry.id)
+            out.append((entry.id, entry.index + 1))
         seen.add(entry.id)
     return tuple(out)
 
 
-def _no_example(entries: Sequence[_Entry]) -> tuple[str, ...]:
-    """The requirements no example links to, in the order they are defined."""
-    requirements = [entry.id for entry in entries if entry.kind == "R"]
+def _no_example(entries: Sequence[_Entry]) -> tuple[tuple[str, int], ...]:
+    """The requirements no example links to, each with its own line."""
+    requirements = [(entry.id, entry.index + 1) for entry in entries if entry.kind == "R"]
     linked = {entry.link for entry in entries if entry.link is not None}
-    return tuple(requirement for requirement in requirements if requirement not in linked)
+    return tuple((rid, line) for rid, line in requirements if rid not in linked)
 
 
-def _no_default(entries: Sequence[_Entry], lines: Sequence[str]) -> tuple[str, ...]:
-    """The open decisions whose block names no default, in definition order."""
-    out: list[str] = []
+def _no_default(entries: Sequence[_Entry], lines: Sequence[str]) -> tuple[tuple[str, int], ...]:
+    """The open decisions whose block names no default, each with its own line."""
+    out: list[tuple[str, int]] = []
     for index, entry in enumerate(entries):
         if entry.kind != "D" or not entry.open:
             continue
         if not _has_default(lines, entries, index):
-            out.append(entry.id)
+            out.append((entry.id, entry.index + 1))
     return tuple(out)
 
 
