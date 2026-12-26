@@ -1,0 +1,129 @@
+"""The suite's guard on dev-org's two real folders (DEL-R38, BOX-R7, issue #4830).
+
+The audit hook in ``conftest.py`` refuses a write the test process makes in
+the operator's folders, but a subprocess a test starts slips past it. This
+guard catches what is left: it notes every file under the real config and
+state folders before a test, compares after it, and fails the test that
+created, changed or removed one, naming the test and the path.
+
+It is a pytest plugin of its own, so ``conftest.py`` loads it and a test can
+load it alone in a run of its own, in a parallel worker (``-n``).
+
+Two kinds of folder inside the watched ones are not walked: the suite's own
+working copy and temporary folder (a delivery's checkout and scratch lie in
+the state folder), and any git checkout, which holds code, never a setting
+or a record.
+"""
+
+from __future__ import annotations
+
+import os
+import tempfile
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+
+from dev_org.state import forms
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+#: What a file looked like: its size and its last change, in nanoseconds.
+Stamp = tuple[int, int]
+
+
+def live_folders() -> tuple[str, ...]:
+    """dev-org's real config and state folders, as the home and the settings name them."""
+    named = {
+        Path("~/.config/dev-org").expanduser(),
+        Path("~/.local/state/dev-org").expanduser(),
+        forms.config_dir(),
+        forms.state_dir(),
+    }
+    return tuple(sorted({os.path.realpath(path) for path in named}))
+
+
+def watched(folders: tuple[str, ...], suite_dir: str) -> tuple[str, ...]:
+    """The folders to watch: none when the suite's own working copy lies inside one.
+
+    A delivery's working copy lies in the real state folder only when pytest
+    runs straight in a shell beside the live loop, which writes both folders
+    all the time; ``dev-org check`` and CI give the suite a home of its own.
+    The audit hook in ``conftest.py`` still refuses the test process's writes.
+    """
+    inside = any(suite_dir == folder or suite_dir.startswith(folder + os.sep) for folder in folders)
+    return () if inside else folders
+
+
+#: The subtrees left out: the suite's own working copy and temporary folder.
+_SUITE_DIR = os.path.realpath(Path.cwd())
+_LEFT_OUT = frozenset({_SUITE_DIR, os.path.realpath(tempfile.gettempdir())})
+
+#: The folders watched, fixed at import, before any test points the settings
+#: at a folder of its own.
+FOLDERS = watched(live_folders(), _SUITE_DIR)
+
+
+#: How many folder levels are walked. Settings and records lie in the top
+#: levels; below, a folder's own stamp still shows a file created or removed
+#: in it, and a walk of every kept working copy took nine seconds a test.
+DEPTH = 3
+
+
+def _stamp(entry: os.DirEntry[str]) -> Stamp | None:
+    """An entry's size and last change, or None when it went away meanwhile."""
+    try:
+        stat = entry.stat(follow_symlinks=False)
+    except OSError:
+        return None
+    return (stat.st_size, stat.st_mtime_ns)
+
+
+def _walk(folder: str, taken: dict[str, Stamp], depth: int) -> None:
+    """Add every entry under ``folder`` to ``taken``, skipping the subtrees left out."""
+    try:
+        entries = list(os.scandir(folder))
+    except OSError:
+        return
+    if any(entry.name == ".git" for entry in entries):
+        return
+    for entry in entries:
+        is_folder = entry.is_dir(follow_symlinks=False)
+        if is_folder and entry.path in _LEFT_OUT:
+            continue
+        stamp = _stamp(entry)
+        if stamp is not None:
+            taken[entry.path] = stamp
+        if is_folder and depth > 1:
+            _walk(entry.path, taken, depth - 1)
+
+
+def snapshot(folders: tuple[str, ...] = FOLDERS) -> dict[str, Stamp]:
+    """Every file and folder under the folders, down to ``DEPTH``, with its stamp."""
+    taken: dict[str, Stamp] = {}
+    for folder in folders:
+        _walk(folder, taken, DEPTH)
+    return taken
+
+
+def changes(before: dict[str, Stamp], after: dict[str, Stamp]) -> list[str]:
+    """What changed between two snapshots, one line per path, in a fixed order."""
+    lines = [f"created {path}" for path in after if path not in before]
+    lines += [f"removed {path}" for path in before if path not in after]
+    lines += [f"changed {path}" for path in before if path in after and before[path] != after[path]]
+    return sorted(lines, key=lambda line: line.split(" ", 1)[1])
+
+
+@pytest.fixture(autouse=True)
+def dev_orgs_own_folders_are_left_alone(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Fail the test that created, changed or removed a file in dev-org's real folders."""
+    before = snapshot()
+    yield
+    found = changes(before, snapshot())
+    if found:
+        pytest.fail(
+            f"{request.node.nodeid} touched dev-org's real folders (DEL-R38, BOX-R7): "
+            + "; ".join(found)
+            + "; give the test folders of its own through dev_org.state.forms"
+        )
