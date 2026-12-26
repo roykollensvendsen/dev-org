@@ -15,6 +15,7 @@ it.
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -62,6 +63,16 @@ def _at(record: dict[str, object]) -> datetime:
 def _first_idle() -> datetime:
     """When the excerpt first shows the pick skipping a held rework: the lanes first stood idle."""
     return min(_at(r) for r in _records() if r["event_type"] == "loop.skipped")
+
+
+def _sent_back() -> dict[str, datetime]:
+    """When the excerpt sent back each held issue's pull request."""
+    records = _records()
+    return {
+        str(_payload(r)["external_id"]): _at(r)
+        for r in records
+        if r["event_type"] == "loop.retry_after_review"
+    }
 
 
 def _first_skip(key: str) -> datetime:
@@ -118,7 +129,7 @@ class _Replay:
     delivered: list[str] = field(default_factory=list)
     events: _Events = field(default_factory=list)
 
-    def run(self, minutes: int = 40) -> _Replay:
+    def run(self, minutes: int = 40, look: timedelta = timedelta(minutes=1)) -> _Replay:
         sent = [
             (_at(r), str(_payload(r)["external_id"]), str(_payload(r)["pr"]))
             for r in _records()
@@ -132,8 +143,8 @@ class _Replay:
         loop.review_retry = retry  # type: ignore[assignment]
         self.relief = ReworkRelief(clock=self.clock)
         loop.rework_relief = self.relief
-        for minute in range(minutes):
-            self.clock.now = start + timedelta(minutes=minute)
+        for n in range(int(timedelta(minutes=minutes) / look)):
+            self.clock.now = start + n * look
             for at, key, pr in sent:
                 if at <= self.clock.now:
                     retry.withheld[key] = f"PR #{pr}'s review was already sent back; it awaits a push"
@@ -184,6 +195,24 @@ def test_the_one_flow_idle_groups_both_reworks_under_the_split_within_15_minutes
         assert at - _first_skip(key) <= LIMIT
         assert key in spell["waiting"]  # type: ignore[operator]
         assert pr in spell["prs"]  # type: ignore[operator]
+
+
+def test_with_looks_86_seconds_apart_the_reliefs_still_come_within_15_minutes() -> None:
+    """At December's longest gap between looks, each act comes within 15 minutes of the look that saw it."""
+    look = timedelta(seconds=86)
+    replay = _Replay().run(look=look)
+    sent = _sent_back()
+    start = min(sent.values())
+
+    def seen(key: str) -> datetime:
+        """The first look at or after the issue's send-back."""
+        return start + math.ceil((sent[key] - start) / look) * look
+
+    [(named, _)] = replay.of("flow.idle")
+    assert named - start <= LIMIT
+    released = {str(p["issue"]): at for at, p in replay.of("flow.relieved") if p.get("issue") in HELD}
+    assert sorted(released) == sorted(HELD)
+    assert all(at - seen(key) <= LIMIT for key, at in released.items())
 
 
 def test_the_release_records_the_rule_that_lets_each_rework_go() -> None:
