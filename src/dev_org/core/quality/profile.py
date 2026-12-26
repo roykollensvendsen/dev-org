@@ -28,6 +28,17 @@ _CLEAN_MEMBERS = {
     "git_run": "support",
     # Fits a printed line to the screen; imports nothing from dev-org (issue #4203).
     "text_fit": "support",
+    # Small helpers the core, the agents or the entries read; each imports at
+    # most the store, so they sit at the bottom by name, not by default (issue #4882).
+    "access_levels": "support",
+    "graph": "support",
+    "hub_init": "support",
+    "hub_repo": "support",
+    "identity": "support",
+    "issued_tokens": "support",
+    "knowledge": "support",
+    "profile": "support",
+    "redaction": "support",
     "policy": "policy",
     "agents": "agents",
     "gateway": "gateway",
@@ -52,6 +63,9 @@ _CLEAN_MEMBERS = {
     # Starts, stops and watches the loop.
     "loop_control": "service",
     "reconcilers": "service",
+    # The use cases the REST and MCP entries drive, cut out of the service (issue #4775);
+    # left out, it fell to the bottom layer and its four imports counted as upward.
+    "entry_service": "service",
     # Top-level modules placed by their job (issue #2219); left unnamed, each
     # fell to the bottom layer and its wiring imports counted as upward.
     # Builds a delivery's next attempt time from the flow and its limits.
