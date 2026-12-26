@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import board_wiring, service
+from dev_org import board_wiring, loop_events, service
 from dev_org.backlog.fill import StoredIssue, close_missing, fill
 from dev_org.commands import durable_store, work
 from dev_org.core import loop_handover
@@ -23,7 +23,6 @@ from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery_door import MainWatchStep
 from dev_org.core.limits import parse_limits
 from dev_org.gateway.board_read import reads
-from dev_org.loop_wiring import merge_pass
 from dev_org.state import InMemoryStore
 
 if TYPE_CHECKING:
@@ -99,7 +98,7 @@ def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Rig:
     monkeypatch.setattr(board_wiring, "fetch_open_issues", partial(reads.fetch_open_issues, run=built.github))
     monkeypatch.setattr(durable_store, "open_store", lambda **_kwargs: built.store)
     monkeypatch.setattr(
-        merge_pass, "loop_event_sink", lambda: lambda kind, payload: built.events.append((kind, payload))
+        loop_events, "loop_event_sink", lambda: lambda kind, payload: built.events.append((kind, payload))
     )
     monkeypatch.setattr(service, "BoardLoop", _loop_from_the_command)
     monkeypatch.setattr(MainWatchStep, "look", lambda _self: False)
