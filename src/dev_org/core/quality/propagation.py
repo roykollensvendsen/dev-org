@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org.graph import Digraph
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
@@ -21,24 +23,14 @@ COST = "propagation_cost"
 
 def reach(adjacency: Mapping[str, Iterable[str]], modules: Iterable[str]) -> dict[str, int]:
     """Each module's count of the other modules it depends on, directly or not."""
-    return {m: len(_depends_on(adjacency, m)) for m in modules}
+    wanted = list(modules)
+    counts = Digraph.of({**dict.fromkeys(wanted, ()), **adjacency}).reach_counts()
+    return {m: counts[m] for m in wanted}
 
 
 def measured(reaches: Mapping[str, int], blind: set[str]) -> dict[str, int | None]:
     """The reach a module row shows: None for a module whose imports were not read."""
     return {m: None if m in blind else r for m, r in reaches.items()}
-
-
-def _depends_on(adjacency: Mapping[str, Iterable[str]], start: str) -> set[str]:
-    seen: set[str] = set()
-    stack = [start]
-    while stack:
-        for nxt in adjacency.get(stack.pop(), ()):
-            if nxt not in seen:
-                seen.add(nxt)
-                stack.append(nxt)
-    seen.discard(start)
-    return seen
 
 
 def cost(reaches: Iterable[int], total: int) -> float | None:

@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any
 from dev_org.core.adapter_contracts.language import Unit
 from dev_org.core.quality.measure import grade, module_of
 from dev_org.core.quality.profile import CLEAN, Profile
+from dev_org.graph import Digraph
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -58,24 +59,13 @@ class JobInputs:
     sentences: dict[str, str] = field(default_factory=dict)
 
 
-class _Union:
-    def __init__(self, names: Iterable[str]) -> None:
-        self.parent = {n: n for n in names}
-
-    def find(self, x: str) -> str:
-        while self.parent[x] != x:
-            self.parent[x] = self.parent[self.parent[x]]
-            x = self.parent[x]
-        return x
-
-    def join(self, a: str, b: str) -> None:
-        self.parent[self.find(a)] = self.find(b)
-
-    def groups(self) -> list[list[str]]:
-        out: dict[str, list[str]] = defaultdict(list)
-        for n in self.parent:
-            out[self.find(n)].append(n)
-        return sorted((sorted(g) for g in out.values()), key=lambda g: (-len(g), g))
+def _groups(names: Iterable[str], links: Iterable[tuple[str, str]]) -> list[list[str]]:
+    """The names joined by ``links``, either way round: the largest group first, each sorted."""
+    arrows: dict[str, list[str]] = {n: [] for n in names}
+    for a, b in links:
+        arrows[a].append(b)
+    groups = Digraph.of(arrows).connected_groups()
+    return sorted((sorted(g) for g in groups), key=lambda g: (-len(g), g))
 
 
 def mixed_words(sentence: str) -> list[str]:
@@ -91,13 +81,13 @@ def import_groups(facts: list[FileFacts]) -> list[list[str]]:
     """The module's files grouped by the imports between them; a package's own ``__init__`` is left out."""
     inner = [f for f in facts if not f.path.endswith("__init__.py")] or facts
     by_name = {_dotted(f.path): f.path for f in inner}
-    union = _Union(by_name.values())
+    links: list[tuple[str, str]] = []
     for item in inner:
         for target in item.imports or ():
             hit = _imported_file(target, by_name)
             if hit and hit != item.path:
-                union.join(hit, item.path)
-    return union.groups()
+                links.append((hit, item.path))
+    return _groups(by_name.values(), links)
 
 
 def _imported_file(target: str, by_name: dict[str, str]) -> str | None:
@@ -118,25 +108,22 @@ def change_groups(files: set[str], commits: list[set[str]]) -> list[list[str]]:
             changed[a] += 1
             for b in mine[i + 1 :]:
                 pairs[(a, b)] += 1
-    union = _Union(changed)
-    for (a, b), n in pairs.items():
-        if n >= TOGETHER:
-            union.join(a, b)
-    return [g for g in union.groups() if sum(changed[f] for f in g) >= TOGETHER]
+    together = [pair for pair, n in pairs.items() if n >= TOGETHER]
+    return [g for g in _groups(changed, together) if sum(changed[f] for f in g) >= TOGETHER]
 
 
 def variable_groups(units: list[Unit]) -> list[list[str]]:
     """Functions and methods grouped by what they share; groups under 40 lines are left out."""
-    union = _Union(u.name for u in units)
     owner: dict[str, str] = {}
+    links: list[tuple[str, str]] = []
     for unit in units:
         for name in unit.shares:
             if name in owner:
-                union.join(owner[name], unit.name)
+                links.append((owner[name], unit.name))
             else:
                 owner[name] = unit.name
     size = {u.name: u.lines for u in units}
-    return [g for g in union.groups() if sum(size[n] for n in g) >= SMALL_GROUP]
+    return [g for g in _groups((u.name for u in units), links) if sum(size[n] for n in g) >= SMALL_GROUP]
 
 
 def _imported_names(item: FileFacts, by_name: dict[str, str]) -> dict[str, str | None]:
