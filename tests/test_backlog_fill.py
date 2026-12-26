@@ -94,6 +94,29 @@ def test_the_fill_defaults_to_the_lowest_priority_without_a_prio_label() -> None
     assert task_for(StoredIssue(number=1, title="a")).priority == DEFAULT_PRIORITY
 
 
+def test_two_priority_labels_give_the_lowest_priority_in_any_order() -> None:
+    """Labels come in no order, so two priorities must not make the stored one change by chance."""
+    one = task_for(StoredIssue(number=1, title="a", labels=("prio:1", "prio:2")))
+    other = task_for(StoredIssue(number=1, title="a", labels=("prio:2", "prio:1")))
+    assert one == other
+    assert one.priority == DEFAULT_PRIORITY
+
+
+def test_repeated_looks_add_nothing_and_a_changed_text_adds_one_change() -> None:
+    """Through the loop's whole board step: same issue, no change; new text, one change by GitHub's filler."""
+    store = InMemoryStore()
+    keep = work.board_step(store, lambda _kind, _payload: None)  # type: ignore[arg-type]
+    keep([_issue()])
+    keep([_issue()])
+    assert len(store.all_backlog_tasks()) == 1
+    assert len(store.backlog_changes()) == 1
+    keep([_issue(body="A new text.")])
+    assert len(store.all_backlog_tasks()) == 1
+    [_, change] = store.backlog_changes()
+    assert change.changed == {"text": "A new text."}
+    assert change.changed_by == AUTHOR
+
+
 def test_loop_backlog_fill_saves_the_open_issues_of_a_look() -> None:
     """The loop's fill step keeps each open issue of a look as a whole task."""
     store: BacklogStore = InMemoryStore()

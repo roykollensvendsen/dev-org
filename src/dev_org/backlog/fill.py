@@ -91,12 +91,13 @@ def fill(
 
 
 def _priority_of(labels: Iterable[str]) -> Priority:
-    """The issue's priority from its one ``prio:N`` label, or the default."""
-    for label in labels:
-        level = _PRIORITY.get(label)
-        if level is not None:
-            return level
-    return DEFAULT_PRIORITY
+    """The issue's priority from its one ``prio:N`` label, or the default.
+
+    Two priority labels give the default, as in the comparison with the
+    tracker: labels come in no order, so picking one could differ each run.
+    """
+    levels = [_PRIORITY[label] for label in labels if label in _PRIORITY]
+    return levels[0] if len(levels) == 1 else DEFAULT_PRIORITY
 
 
 __all__ = ["AUTHOR", "DEFAULT_PRIORITY", "TRACKER", "StoredIssue", "fill", "task_for"]
