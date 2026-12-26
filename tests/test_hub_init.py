@@ -144,12 +144,23 @@ def test_delivery_output_names_the_repository_setting_only(
     assert lines[1].startswith(STATE_DIR_ENV + "=")
 
 
-def test_plain_init_stays_not_built(capsys: pytest.CaptureFixture[str]) -> None:
-    """AC1: plain ``dev-org init`` (no ``--hub``) stays not built (CLI-R32)."""
+def test_plain_init_now_maps_the_repository_not_built(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """AC1: plain ``dev-org init`` (no ``--hub``) maps the repository it runs in.
+
+    Before the repository-readiness slice it answered that it was not built
+    (CLI-R32); now it looks over the folder it runs in and names what is
+    missing, exiting 1 when anything is, and never writes to the folder.
+    """
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    monkeypatch.chdir(repo)
     code = cli.main(["init"])
-    assert code == 5
-    err = capsys.readouterr().err
-    assert '"init" is not built yet' in err
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "missing" in out
+    assert list(repo.iterdir()) == []  # nothing was written into the repository
 
 
 def _settings_from(lines: list[str]) -> dict[str, str]:

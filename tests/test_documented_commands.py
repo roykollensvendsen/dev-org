@@ -404,6 +404,20 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911,
             f"`doctor` must end with the generation lines:\n{got}"
         )
         return
+    # Plain `dev-org init` maps the repository it runs in: the four file items
+    # are fixed by the repo, but the check commands live in the operator's
+    # settings, so the report and the exit code vary with those. The shape is
+    # the contract: one line per named piece, each found or missing.
+    if command == "dev-org init":
+        names = ("licence", "specification", "CI workflow", "issue form", "check commands")
+        for name in names:
+            row = next((line for line in got_lines if line.startswith(name + ": ")), "")
+            verdict = row.split(":", 1)[1].strip().split(" — ", 1)[0] if row else ""
+            assert verdict in {"found", "missing"}, (
+                f"`init` must name {name} as found or missing:\n{got}"
+            )
+            assert r.returncode in (0, 1), f"`init` must exit 0 or 1, not {r.returncode}:\n{got}"
+        return
     # A `work --dry-run` names the next issue from the live board, so its
     # output depends on the board at that moment (and on whether the board is
     # reachable at all): the exact number/title is not deterministic. The test
