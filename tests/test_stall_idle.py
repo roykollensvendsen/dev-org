@@ -139,3 +139,34 @@ def test_the_board_loop_records_flow_idle_from_its_own_pick_passes() -> None:
     first = idle[0]["groups"][0]  # type: ignore[index]
     assert first["item"] == "#3325"
     assert first["count"] == 7
+
+
+def _first_idle_minute(looks: list[float]) -> float | None:
+    """The minute of the look that records ``flow.idle``, for looks at the given minutes."""
+    watch, events = _watch()
+    for minute in looks:
+        _skip_all(watch, {"1": "depends on #7"})
+        if watch.pass_ended(minute * 60.0, free_lanes=1, ready={"1"}):
+            return minute
+    assert events == []
+    return None
+
+
+def test_looks_one_minute_apart_record_nothing_before_minute_15() -> None:
+    """Acceptance 3 of issue #4725: with a look each minute, ``flow.idle`` comes at minute 15, not before."""
+    assert _first_idle_minute([float(m) for m in range(30)]) == 15.0
+
+
+def test_one_long_gap_never_makes_the_watch_act_more_than_two_minutes_early() -> None:
+    """Acceptance 3 of issue #4725: a long gap acts early only inside the last two minutes."""
+    assert _first_idle_minute([0.0, 1.0, 2.0, 13.0, 14.0, 15.0]) == 13.0
+    assert _first_idle_minute([0.0, 12.5, 15.0]) == 15.0
+    assert _first_idle_minute([0.0, 1.0, 11.0, 12.0, 13.0, 14.0, 15.0]) == 15.0
+
+
+def test_the_last_look_inside_the_limit_acts_when_the_next_would_be_late() -> None:
+    """Looks 86 seconds apart, the longest gap of December, record ``flow.idle`` before the limit."""
+    looks = [n * 86 / 60 for n in range(20)]
+    first = _first_idle_minute(looks)
+    assert first is not None
+    assert 13.0 <= first <= 15.0
