@@ -27,6 +27,7 @@ uses = [
     "dev_org.state.forms",
     "dev_org.state.models",
     "dev_org.state.operation_journal",
+    "dev_org.state.outside_inbox",
     "dev_org.state.store",
     "dev_org.state.trace_file",
 ]
