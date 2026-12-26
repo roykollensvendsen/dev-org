@@ -18,11 +18,11 @@ The core asks the gateway only for named operations (``release_partial_pr``,
 from __future__ import annotations
 
 import contextlib
+import hashlib
 from typing import TYPE_CHECKING
 
 from dev_org.core.branches import is_delivery_branch, issue_number_from_branch
 from dev_org.core.labels import STOPPED_LABEL
-from dev_org.core.set_aside import SET_ASIDE_EVENT, aside_comment
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -37,6 +37,15 @@ RESTART_MARKER = "<!-- dev-org:conflict-restart -->"
 RESTART_EVENT = "merge.conflict_restarted"
 #: The diagnosis a set-aside for a lasting conflict names.
 LASTING_CONFLICT = "lasting-conflict"
+#: The event and marker of ``dev_org.core.set_aside`` (issue #4496), written here so
+#: the merge module needs no new dependency; a test holds the two equal.
+SET_ASIDE_EVENT = "backlog.set_aside"
+
+
+def aside_marker(body: str) -> str:
+    """The set-aside marker the groomer reads, with the digest of the issue body."""
+    digest = hashlib.sha256(body.strip().encode("utf-8")).hexdigest()[:16]
+    return f"<!-- dev-org:set-aside body={digest} waits= -->"
 
 
 def restart_or_set_aside(gateway: object, pr: PullRequest, record: Record) -> str | None:
@@ -65,8 +74,12 @@ def _set_aside(gateway: object, pr: PullRequest, issue: str, tag: str, record: R
     add = getattr(gateway, "add_issue_label", None)
     if callable(add):
         add(f"GH-{issue}", STOPPED_LABEL)
-    kept = f"The earlier work is kept as `{tag}`."
-    _comment(gateway, f"GH-{issue}", aside_comment(LASTING_CONFLICT, _body(gateway, issue), "", kept))
+    note = (
+        f"PR #{pr.number} conflicted with main again after a fresh start, so this issue is set aside "
+        f"with `{STOPPED_LABEL}` for the daily report. The earlier work is kept as `{tag}`. "
+        f"It comes back when its text changes, or when somebody removes `{STOPPED_LABEL}`."
+    )
+    _comment(gateway, f"GH-{issue}", f"{note}\n\n{aside_marker(_body(gateway, issue))}")
     payload: dict[str, object] = {"pr": pr.number, "issue": issue, "tag": tag, "cause": LASTING_CONFLICT}
     record(
         SET_ASIDE_EVENT,
