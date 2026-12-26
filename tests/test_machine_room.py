@@ -73,7 +73,8 @@ def test_the_module_list_shows_the_front_door_s_use_of_the_runtime() -> None:
     assert loop_control.uses is not None
     assert Use("dev_org.runtime") in loop_control.uses
     page = (COMMANDS.parents[2] / "docs" / "design" / "module-map.md").read_text(encoding="utf-8")
-    assert "\n".join(graph_lines(modules)) in page
+    # Only loop control's own lines: main redraws the whole list, never a delivery (issue #4315).
+    assert "\n".join(graph_lines([loop_control])[1:]) in page
 
 
 def test_no_command_imports_the_runtime() -> None:
