@@ -304,6 +304,11 @@ def stats_cache_dir(root: Path | str | None = None) -> Path:
     return _root(root) / "stats-cache"
 
 
+def project_starts_dir(root: Path | str | None = None) -> Path:
+    """The folder that keeps each paused project start's answers (issue #4379)."""
+    return _root(root) / "project-starts"
+
+
 def scenario_history_path(root: Path | str | None = None) -> Path:
     """The file that keeps one line per finished scenario run, to compare runs (issue #3315)."""
     return _root(root) / "scenario-history.jsonl"
