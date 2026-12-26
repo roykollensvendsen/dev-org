@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import argparse
 
-from dev_org import board_wiring, cli, engine_facts, settings
+from dev_org import board_wiring, cli, delivery_wiring, engine_facts, settings
 from dev_org.attempts import dispatch
 from dev_org.core.board import BoardIssue, eligible, select
 from dev_org.gateway.service import OperationJournal
@@ -132,13 +132,13 @@ def _stub_delivery(monkeypatch, tmp_path) -> dict:
 
     monkeypatch.setattr(board_wiring, "GitHubAdapter", _Gateway)
     monkeypatch.setattr(engine_facts, "opencode_adapter", lambda: _Adapter)
-    monkeypatch.setattr(cli, "DeliveryRunner", _Runner)
+    monkeypatch.setattr(delivery_wiring, "DeliveryRunner", _Runner)
     monkeypatch.setattr(
         cli,
         "record_session_start",
         lambda start, durable=None: _record_start(captured, start),  # noqa: ARG005 - the durable sink is the entry's concern, not the stub's
     )
-    monkeypatch.setattr(cli, "apply_tmux_view", lambda **_: None)
+    monkeypatch.setattr(delivery_wiring, "apply_tmux_view", lambda **_: None)
     # A fresh durable lease per test, so a prior run's claim does not refuse
     # this one (the durable claim persists across tests in a shared database).
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(OperationJournal))
