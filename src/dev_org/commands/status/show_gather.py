@@ -15,13 +15,13 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org import cli_shell, cli_view, gh_auth
-from dev_org.commands import durable_store
+from dev_org.commands import durable_store, engine_label
 from dev_org.commands.ready_check import _read_one_issue
 from dev_org.commands.status.gather import _ended_today, _issue_number, _needs_you_kind
 from dev_org.core import show_door
@@ -93,6 +93,8 @@ class Facts:
     you_asks: str | None = None
     you_since: datetime | None = None
     you_commands: tuple[str, ...] = field(default_factory=tuple)
+    #: Why the issue's engine label cannot be followed, so the loop never starts it (issue #4473).
+    engine_hold: str | None = None
 
 
 @dataclass(frozen=True)
@@ -480,6 +482,19 @@ def _state_of(issue: BoardIssue, facts: Facts, page: Page) -> str:
     return _state_of_gate(issue)
 
 
+def _with_engine_hold(issue: BoardIssue, facts: Facts, state: str) -> tuple[Facts, str]:
+    """The facts and state once the issue's engine label is read, by the loop's own rule.
+
+    An issue already under way is past the label, so it is left as it is.
+    """
+    if state not in ("ready", "waiting", "failed"):
+        return facts, state
+    hold = engine_label.hold_rule()(issue)
+    if hold is None:
+        return facts, state
+    return replace(facts, engine_hold=hold), "waiting" if state == "ready" else state
+
+
 # --------------------------------------------------------------------------
 # The whole page's facts
 # --------------------------------------------------------------------------
@@ -525,7 +540,7 @@ def gather(number: str, *, narrow: bool) -> Shown:
     )
     store = _store()
     facts = _facts(store, number)
-    state = _state_of(issue, facts, page)
+    facts, state = _with_engine_hold(issue, facts, _state_of(issue, facts, page))
     return Shown(
         issue=issue,
         facts=facts,
