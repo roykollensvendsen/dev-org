@@ -39,3 +39,18 @@ def test_today_says_what_the_guards_cannot_see() -> None:
     assert "No leak is known." in today
     assert "cannot see a write made by a child process" in today
     assert "slips past the hook in a subprocess" in (live_state_writes.__doc__ or "")
+
+
+def test_today_names_the_folder_snapshot_and_drops_nothing_sees() -> None:
+    """The folder snapshot of issue #4830 is named, and the old 'nothing sees' is gone (issue #4855)."""
+    today = _del_r38_today()
+    assert "folder snapshot before and after each test" in today
+    assert "(#4830, #4838)" in today
+    assert "nothing yet sees" not in today
+
+
+def test_today_names_the_child_process_gap_in_plain_words() -> None:
+    """A child that is not Python is caught only by the snapshot, which names no test (issue #4855)."""
+    today = _del_r38_today()
+    assert "`git` or a shell script, is caught only by the snapshot" in today
+    assert "The snapshot does not name the test that made the write" in today
