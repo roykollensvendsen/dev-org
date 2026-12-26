@@ -18,7 +18,7 @@ from typing import Any, ClassVar
 
 import pytest
 
-from dev_org import cli, workspace_wiring
+from dev_org import attempt_records, cli, workspace_wiring
 from dev_org.commands import stop_issue, stop_issue_wiring
 from dev_org.core.board_states import BoardWriteError
 from dev_org.gateway.board_dir import BoardDirError
@@ -137,7 +137,7 @@ def test_a_stop_ends_an_attempt_stored_before_the_file_had_its_own_module(
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("DEVORG_LOG_DIR", str(tmp_path / "log"))
     monkeypatch.delenv(stop_issue_wiring.BOARD_DIR_ENV, raising=False)
-    stored = stop_issue.state_dir() / "attempts.json"
+    stored = attempt_records.state_dir() / "attempts.json"
     stored.parent.mkdir(parents=True)
     # Written out as text, the way the attempts package left it, so no code of today shapes it.
     before = """{
