@@ -66,7 +66,6 @@ from dev_org.identity import PrincipalContext
 from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
 from dev_org.loop_control import start_loop, stop_loop
 from dev_org.loop_wiring import merge_pass as _merge_pass
-from dev_org.loop_wiring.tmux import apply_tmux_view, record_session_start
 from dev_org.profile import (
     ProfileError,
     hub_credentialed,
@@ -82,6 +81,7 @@ from dev_org.state import trace_file as _trace_file
 from dev_org.state.models import Event
 from dev_org.state.pg.pg_store import PostgresStore
 from dev_org.state.store import InMemoryStore
+from dev_org.tmux_view import apply_tmux_view, record_session_start
 
 # The follow view reads the hub's events read-only; the joining part picks the store.
 _follow_watch.EVENT_LOG = functools.partial(PostgresStore, read_only=True)

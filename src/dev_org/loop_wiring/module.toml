@@ -1,6 +1,7 @@
 # Loop wiring (slice S11, issue #1963, docs/design/module-map.md): builds the
 # board loop with its sinks, merge pass, escalation and tmux tick. This slice
-# holds the escalation glue and the tmux tick with its window commands (issue #2035),
+# holds the escalation glue and the tmux tick (issue #2035; what a window shows is in
+# dev_org.tmux_view, issue #4488),
 # and the merge pass, blockage check, split proposals and start-up clean-up
 # (issue #2095), and the facts the stall watch reads (issue #2677, which needs the
 # label names from dev_org.core.labels), with the running attempts it is handed from
@@ -75,6 +76,7 @@ uses = [
     "dev_org.settings",
     "dev_org.sinks",
     "dev_org.state.store",
+    "dev_org.tmux_view",
     "dev_org.workspace_wiring",
 ]
 

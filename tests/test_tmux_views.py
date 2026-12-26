@@ -19,12 +19,12 @@ from datetime import UTC, datetime
 import pytest
 from tests.test_tmux import _USED, READ_AT, _committed, _picked, _started, _story13, _win_rec
 
+from dev_org import tmux_view
 from dev_org.core.log import LogRecord
 from dev_org.core.views import overview, windows
 from dev_org.core.views.windows import REDRAW_INTERVAL_S, ViewLoop, delivery_ended
 from dev_org.follow import trace as follow_trace
 from dev_org.follow import watch as follow_watch
-from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.state.models import Event
 
 
@@ -220,7 +220,7 @@ def test_the_overview_pane_runs_status_as_one_process() -> None:
     that starts a fresh process (and re-reads the whole trace) every round; it
     asks ``dev-org status --watch`` to do its own in-place redraws (t-GH-769).
     """
-    command = loop_tmux._overview_view_command()  # noqa: SLF001 - direct helper test
+    command = tmux_view.overview_view_command()
     assert command == "dev-org status --watch"
     assert "while true" not in command
 
@@ -233,7 +233,7 @@ def test_the_delivery_pane_runs_one_process_that_can_end() -> None:
     (the delivery's ``cleanup.done`` is in the stream) the pane is gone with it
     — never restarted around a ``while true`` (t-GH-769).
     """
-    command = loop_tmux._tmux_view_command({"task_id": "t-GH-13"})  # noqa: SLF001 - direct helper test
+    command = tmux_view.tmux_view_command({"task_id": "t-GH-13"})
     assert "exec dev-org follow --watch" in command
     assert "while true" not in command
     assert "sleep 1" not in command

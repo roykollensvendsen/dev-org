@@ -98,6 +98,8 @@ _CLEAN_MEMBERS = {
     "look_wiring": "service",
     # Hands the commands the engine session history reader (issue #4035).
     "session_history_wiring": "service",
+    # Draws a delivery's tmux windows for the service and the loop's tick (issue #4488).
+    "tmux_view": "service",
     "commands": "commands",
     "cli": "commands",
     "cli_shell": "commands",

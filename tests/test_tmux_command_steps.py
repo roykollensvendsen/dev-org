@@ -13,11 +13,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org import cli, cli_view, service, settings
+from dev_org import cli, cli_view, service, settings, tmux_view
 from dev_org.agents.quality_python import complexity
 from dev_org.commands import tmux
 from dev_org.core.work_view import WorkView
-from dev_org.loop_wiring import tmux as loop_tmux
 
 _NONE = "dev-org tmux: no deliveries in flight right now.\n"
 
@@ -45,7 +44,7 @@ def trace(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathlib.Pa
     monkeypatch.setattr(_Sessions, "cleaned", [], raising=False)
     monkeypatch.setattr(service, "TmuxSessions", _Sessions)
     monkeypatch.setattr(tmux, "tmux_available", lambda: True)
-    monkeypatch.setattr(loop_tmux, "_reconcile_tmux", lambda _rows: pytest.fail("tmux was updated"))
+    monkeypatch.setattr(tmux_view, "reconcile_tmux", lambda _rows: pytest.fail("tmux was updated"))
     monkeypatch.setattr(cli_view, "colour_allowed", lambda: False)
     monkeypatch.setattr(cli_view, "ascii_marks", lambda: True)
     monkeypatch.setattr(cli_view, "view_width", lambda: 40)
@@ -101,7 +100,7 @@ def test_apply_prints_and_answers_as_before(
         updated.extend(row["task_id"] for row in rows)
         return ["devorg-t-3"], ["no room for a window"]
 
-    monkeypatch.setattr(loop_tmux, "_reconcile_tmux", reconcile)
+    monkeypatch.setattr(tmux_view, "reconcile_tmux", reconcile)
     _record(trace, "t-3", "Fix the door", age=0)
     created = "dev-org tmux: created/updated 1 session(s): devorg-t-3\n"
     assert _run(capsys, "--apply") == (0, created, "dev-org tmux: no room for a window\n")
