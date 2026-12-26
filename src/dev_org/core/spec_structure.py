@@ -6,14 +6,15 @@ start-project skill asks a model to look for these holes, and a model skips
 lines where a program does not. This module names the holes as a pure
 function: it takes the specification's text, in the form the skill writes
 (``R1``, ``E1 (R1)``, ``L1``, ``D1 (open)``), and returns each number defined
-twice, each requirement without an example, and each open decision without a
-default. It reads nothing itself, so a look changes nothing on the board.
+twice, each requirement without an example, each open decision without a
+default, and each example whose requirement does not exist. It reads nothing
+itself, so a look changes nothing on the board.
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -23,11 +24,20 @@ if TYPE_CHECKING:
 #: An example links its requirement as ``E1 (R1)``; an open decision marks ``(open)``.
 _DEF = re.compile(
     r"^\**\s*(?P<kind>[RELD])(?P<number>\d+)"
-    r"(?:\s*\((?P<link>R\d+)\))?"
+    r"(?:\s*\(R(?P<link>\d+)\))?"
     r"(?:\s*\((?P<open>open)\))?\s*\.\s*(?P<rest>.*)$"
 )
 #: The word that gives an open decision its default answer.
 _DEFAULT = re.compile(r"Default\s*:")
+
+
+@dataclass(frozen=True)
+class BrokenLink:
+    """An example that points to a requirement the specification never defines."""
+
+    id: str
+    requirement: str
+    line: int
 
 
 @dataclass(frozen=True)
@@ -38,16 +48,18 @@ class Holes:
     ``no_example`` the requirements no example links to, and ``no_default``
     the open decisions whose block names no default answer. Each entry is an
     ``(id, line)`` pair, ``line`` the one-based line the hole is written on.
+    ``broken_links`` names the examples whose requirement does not exist.
     """
 
     duplicated: tuple[tuple[str, int], ...] = ()
     no_example: tuple[tuple[str, int], ...] = ()
     no_default: tuple[tuple[str, int], ...] = ()
+    broken_links: tuple[BrokenLink, ...] = ()
 
     @property
     def count(self) -> int:
         """How many holes there are in total."""
-        return len(self.duplicated) + len(self.no_example) + len(self.no_default)
+        return sum(map(len, (self.duplicated, self.no_example, self.no_default, self.broken_links)))
 
 
 @dataclass(frozen=True)
@@ -73,6 +85,7 @@ def find(text: str) -> Holes:
         _duplicated(entries),
         _no_example(entries),
         _no_default(entries, lines),
+        _broken_links(entries),
     )
 
 
@@ -88,6 +101,10 @@ def lines(holes: Holes) -> list[str]:
     out.extend(f"line {line}: {id_} defined twice" for id_, line in holes.duplicated)
     out.extend(f"line {line}: {id_} has no example" for id_, line in holes.no_example)
     out.extend(f"line {line}: {id_} (open) has no default" for id_, line in holes.no_default)
+    out.extend(
+        f"line {link.line}: {link.id} points to {link.requirement}, which does not exist"
+        for link in holes.broken_links
+    )
     return out
 
 
@@ -97,6 +114,7 @@ def document(holes: Holes) -> dict[str, object]:
         "duplicated": [_hole(item) for item in holes.duplicated],
         "requirements_without_example": [_hole(item) for item in holes.no_example],
         "open_decisions_without_default": [_hole(item) for item in holes.no_default],
+        "examples_with_missing_requirement": [asdict(link) for link in holes.broken_links],
         "count": holes.count,
     }
 
@@ -113,7 +131,8 @@ def _entry(line: str, index: int) -> _Entry | None:
         return None
     kind = match.group("kind")
     number = int(match.group("number"))
-    link = match.group("link")
+    target = match.group("link")
+    link = f"R{int(target)}" if target else None
     return _Entry(f"{kind}{number}", kind, link, match.group("open") is not None, index)
 
 
@@ -137,6 +156,16 @@ def _no_example(entries: Sequence[_Entry]) -> tuple[tuple[str, int], ...]:
     return tuple((rid, line) for rid, line in requirements if rid not in linked)
 
 
+def _broken_links(entries: Sequence[_Entry]) -> tuple[BrokenLink, ...]:
+    """The links to a requirement no line defines, each with its own line."""
+    defined = {entry.id for entry in entries}
+    return tuple(
+        BrokenLink(entry.id, entry.link, entry.index + 1)
+        for entry in entries
+        if entry.link is not None and entry.link not in defined
+    )
+
+
 def _no_default(entries: Sequence[_Entry], lines: Sequence[str]) -> tuple[tuple[str, int], ...]:
     """The open decisions whose block names no default, each with its own line."""
     out: list[tuple[str, int]] = []
@@ -156,4 +185,4 @@ def _has_default(lines: Sequence[str], entries: Sequence[_Entry], index: int) ->
     return _DEFAULT.search(block) is not None
 
 
-__all__ = ["Holes", "document", "find", "lines"]
+__all__ = ["BrokenLink", "Holes", "document", "find", "lines"]
