@@ -63,6 +63,17 @@ class InboxFile:
         return {"schema": SCHEMA, "entries": [asdict(entry) for entry in self.entries()]}
 
 
+def keep_outside(inbox: InboxFile, issues: list[InboxEntry], trusted: frozenset[str]) -> list[int]:
+    """Store each issue whose author is not trusted; return the numbers the loop may pick."""
+    pickable: list[int] = []
+    for issue in issues:
+        if issue.author in trusted:
+            pickable.append(issue.issue)
+        else:
+            inbox.add(issue)
+    return pickable
+
+
 def _entry(raw: dict[str, object]) -> InboxEntry:
     return InboxEntry(
         issue=int(str(raw.get("issue", 0))),
@@ -74,4 +85,4 @@ def _entry(raw: dict[str, object]) -> InboxEntry:
     )
 
 
-__all__ = ["SCHEMA", "InboxEntry", "InboxFile"]
+__all__ = ["SCHEMA", "InboxEntry", "InboxFile", "keep_outside"]

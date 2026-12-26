@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.state.outside_inbox import SCHEMA, InboxEntry, InboxFile
+from dev_org.state.outside_inbox import SCHEMA, InboxEntry, InboxFile, keep_outside
 
 if TYPE_CHECKING:
     import pathlib
@@ -41,3 +41,11 @@ def test_the_document_names_its_schema(tmp_path: pathlib.Path) -> None:
     document = inbox.document()
     assert document["schema"] == SCHEMA
     assert document["entries"] == [{**_entry(9).__dict__}]
+
+
+def test_the_pick_never_names_an_outside_issue(tmp_path: pathlib.Path) -> None:
+    inbox = InboxFile(tmp_path / "inbox.json")
+    own = InboxEntry(8, "Fix", "", "owner", "u", "t")
+    pickable = keep_outside(inbox, [_entry(7), own], frozenset({"owner", "dev-org"}))
+    assert pickable == [8]
+    assert [entry.issue for entry in inbox.entries()] == [7]
