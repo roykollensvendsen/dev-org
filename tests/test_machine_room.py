@@ -67,13 +67,17 @@ def test_the_command_asks_the_front_door(command: str) -> None:
 
 
 def test_the_module_list_shows_the_front_door_s_use_of_the_runtime() -> None:
-    """Loop control declares the runtime, and the design note prints the declared list."""
+    """Loop control declares the runtime, and the printed module list shows it.
+
+    The drawn page is not compared: main redraws it, never a delivery (issue #4315).
+    """
     modules = read_modules(COMMANDS.parent)
     loop_control = next(module for module in modules if module.name == "dev_org.loop_control")
     assert loop_control.uses is not None
     assert Use("dev_org.runtime") in loop_control.uses
-    page = (COMMANDS.parents[2] / "docs" / "design" / "module-map.md").read_text(encoding="utf-8")
-    assert "\n".join(graph_lines(modules)) in page
+    lines = graph_lines(modules)
+    own_lines = lines[lines.index("dev_org.loop_control") + 1 :]
+    assert "  -> dev_org.runtime [module]" in own_lines[: len(loop_control.uses)]
 
 
 def test_no_command_imports_the_runtime() -> None:
