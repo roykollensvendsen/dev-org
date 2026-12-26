@@ -26,6 +26,7 @@ from tests.loop_lanes import then, wait_for_lanes
 
 from dev_org import board_wiring, checkout_staleness, cli, hub_facts, loop_control, service
 from dev_org.commands import ready_check as ready_check_module
+from dev_org.commands import workspace_round
 from dev_org.core.board import (
     BoardIssue,
     dependency_states,
@@ -539,6 +540,13 @@ def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
         return 0
 
     monkeypatch.setattr(board_wiring, "fetch_open_issues", fake_fetch)
+    # The command's label probe and delivered-reader reach the real board, so
+    # a test replaces them with stand-ins (issue #4809).
+    monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
+    monkeypatch.setattr(board_wiring, "delivered_reader", lambda _repo: lambda _numbers: frozenset())
+    # The merge timer's workspace sweep asks GitHub which issues are still
+    # open; the test's own board names them (issue #4809).
+    monkeypatch.setattr(workspace_round, "open_issues", lambda _repo: {"1", "2"})
     monkeypatch.setattr(cli, "_run_delivery", fake_deliver)
     # The refuse-at-start guard must not probe the operator's live checkout in
     # a test (DEL-R38): an up-to-date checkout runs normally (t-GH-441).
@@ -572,6 +580,10 @@ def test_work_without_loop_flag_delivers_exactly_once(monkeypatch) -> None:
     """dev-org work without --loop keeps the historical one-pass behaviour."""
     issued = [issue("1", labels=("type:delivery",), body="## Expected files\n- src/x.py\n")]
     monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda *_a, **_k: list(issued))
+    # The command's label probe and delivered-reader reach the real board, so
+    # a test replaces them with stand-ins (issue #4809).
+    monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
+    monkeypatch.setattr(board_wiring, "delivered_reader", lambda _repo: lambda _numbers: frozenset())
     calls: list[str] = []
 
     def fake_deliver(*args: object, **kwargs: object) -> int:
@@ -2158,6 +2170,13 @@ def test_work_with_loop_flag_refuses_a_behind_checkout(monkeypatch, capsys) -> N
         lambda: CheckoutStatus(head="abc1234", needed="def5678", behind=True),
     )
     monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda *_a, **_k: [])
+    # The command's label probe and delivered-reader reach the real board, so
+    # a test replaces them with stand-ins (issue #4809).
+    monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
+    monkeypatch.setattr(board_wiring, "delivered_reader", lambda _repo: lambda _numbers: frozenset())
+    # The merge timer's workspace sweep asks GitHub which issues are still
+    # open; this checkout shows none open (issue #4809).
+    monkeypatch.setattr(workspace_round, "open_issues", lambda _repo: set())
 
     args = argparse.Namespace(
         repo="owner/repo",
@@ -2525,6 +2544,13 @@ def test_work_loop_says_so_when_the_marker_stopped_it(monkeypatch, capsys) -> No
         board_wiring, "fetch_open_issues", lambda *_a, **_k: [issue("1", labels=("type:delivery",))]
     )
     monkeypatch.setattr(checkout_staleness, "checkout_staleness", lambda: None)
+    # The command's label probe and delivered-reader reach the real board, so
+    # a test replaces them with stand-ins (issue #4809).
+    monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
+    monkeypatch.setattr(board_wiring, "delivered_reader", lambda _repo: lambda _numbers: frozenset())
+    # The merge timer's workspace sweep asks GitHub which issues are still
+    # open; the test's own board names them (issue #4809).
+    monkeypatch.setattr(workspace_round, "open_issues", lambda _repo: {"1"})
 
     def deliver_while_a_stop_is_asked(*_args: object, **_kwargs: object) -> int:
         # A marker that is there at start-up is repaired as stale; this one
