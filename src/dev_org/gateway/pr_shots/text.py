@@ -22,6 +22,8 @@ class Comparison:
 
     changed: tuple[str, ...]
     unchanged: tuple[str, ...]
+    #: The changed screens the approved demo also draws, shown beside its picture (issue #3395).
+    demos: tuple[str, ...] = ()
 
 
 def raw_url(repo: str, path: str) -> str:
@@ -37,15 +39,25 @@ def comment_body(repo: str, folder: str, head: str, comparison: Comparison) -> s
     if not comparison.changed:
         names = ", ".join(comparison.unchanged)
         return f"No screen of the view changed at {head[:12]}: {names} look the same before and after.\n"
+    sides = ("before", "after", "demo") if comparison.demos else ("before", "after")
+    titles = " | ".join(side.capitalize() for side in sides)
     lines = [f"### Pictures of the view at {head[:12]}", ""]
-    lines += ["| Screen | Before | After |", "| --- | --- | --- |"]
+    lines += [f"| Screen | {titles} |", "| --- " * (len(sides) + 1) + "|"]
     for name in comparison.changed:
-        before = f"![{name} before]({raw_url(repo, f'{folder}/before/{name}.svg')})"
-        after = f"![{name} after]({raw_url(repo, f'{folder}/after/{name}.svg')})"
-        lines.append(f"| {name} | {before} | {after} |")
+        cells = [_cell(repo, folder, name, side, comparison) for side in sides]
+        lines.append(f"| {name} | {' | '.join(cells)} |")
+    if comparison.demos:
+        lines += ["", "Demo: the approved demo's picture of the same view, from `docs/design/tui-demo/`."]
     if comparison.unchanged:
         lines += ["", "Unchanged: " + ", ".join(comparison.unchanged) + "."]
     return "\n".join(lines) + "\n"
+
+
+def _cell(repo: str, folder: str, name: str, side: str, comparison: Comparison) -> str:
+    """One picture of the comment's table; empty in the demo column for a screen the demo lacks."""
+    if side == "demo" and name not in comparison.demos:
+        return ""
+    return f"![{name} {side}]({raw_url(repo, f'{folder}/{side}/{name}.svg')})"
 
 
 def missing_body(head: str, reason: str) -> str:

@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
+from dev_org.gateway.pr_shots import demos
 from dev_org.gateway.pr_shots.text import BRANCH, Comparison, comment_body, missing_body
 
 #: A pull request that changes a file under this folder gets pictures.
@@ -100,22 +101,16 @@ def post(host: ShotsHost, delivery: Delivery, trace: Trace, runner: Runner) -> b
     pr, head = delivery.pr, delivery.head
     try:
         with tempfile.TemporaryDirectory(prefix="pr-shots-") as tmp:
-            before = take(delivery.main_checkout, Path(tmp) / "before", runner)
-            after = take(delivery.head_checkout, Path(tmp) / "after", runner)
+            before, _ = demos.split(take(delivery.main_checkout, Path(tmp) / "before", runner))
+            after, demo = demos.split(take(delivery.head_checkout, Path(tmp) / "after", runner))
         if not after:
             msg = "the head drew no pictures"
             raise RuntimeError(msg)
-        comparison = compare(before, after)
+        comparison = demos.beside(compare(before, after), demo)
         folder = folder_for(pr, head)
-        for name in comparison.changed:
-            for side, pictures in (("before", before), ("after", after)):
-                if name in pictures:
-                    host.put_file(
-                        branch=BRANCH,
-                        path=f"{folder}/{side}/{name}.svg",
-                        content=pictures[name],
-                        message=f"Pictures of {name} {side} PR #{pr} at {head[:12]}",
-                    )
+        for side, pictures in (("before", before), ("after", after), ("demo", demo)):
+            shown = {name: pictures[name] for name in comparison.changed if name in pictures}
+            _push(host, delivery, f"{folder}/{side}", shown)
         host.add_issue_comment(pr, comment_body(host.repo, folder, head, comparison))
     except FAILURES as exc:
         reason = f"{type(exc).__name__}: {exc}"
@@ -127,6 +122,18 @@ def post(host: ShotsHost, delivery: Delivery, trace: Trace, runner: Runner) -> b
         return False
     trace({"event": "pr_shots_posted", "pr": pr, "head": head, "changed": list(comparison.changed)})
     return True
+
+
+def _push(host: ShotsHost, delivery: Delivery, folder: str, pictures: Mapping[str, bytes]) -> None:
+    """Put each picture in ``folder`` on the pictures branch."""
+    side = folder.rsplit("/", 1)[-1]
+    for name, content in pictures.items():
+        host.put_file(
+            branch=BRANCH,
+            path=f"{folder}/{name}.svg",
+            content=content,
+            message=f"Pictures of {name} {side} PR #{delivery.pr} at {delivery.head[:12]}",
+        )
 
 
 #: The paths a pull request changes, read from the forge.
