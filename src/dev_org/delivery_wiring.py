@@ -5,6 +5,10 @@ the service reach the whole delivery runner (issue #4846). They have one job:
 clean up and check the disk before the loop starts, refuse a delivery outside
 the mandate or with a refusal the operator can act on, and give the run the
 clone address and the checks' last measured time.
+
+The module is also the seams the engine run reads at call time (issue #4869):
+it hands itself to ``run_delivery``, and each name the run reads is taken from
+the module that defines it, never from the service.
 """
 
 from __future__ import annotations
@@ -35,7 +39,18 @@ from dev_org.core.delivery.git_auth import PUSH_FAILED
 from dev_org.core.delivery.workspace import attempt_tmp_path, sweep_attempt_tmp, with_attempt_tmp
 from dev_org.hub_store import open_hub_store
 from dev_org.profile import mandate_refusal
+from dev_org.settings import load_limits as _load_limits
+from dev_org.settings import scratch_dir as _scratch_dir
+from dev_org.sinks import loop_journal as _loop_journal
+from dev_org.state import PostgresOperationJournal, forms
+from dev_org.tmux_view import apply_tmux_view, record_session_start
 
+if TYPE_CHECKING:
+    import argparse
+    import pathlib
+    from collections.abc import Callable
+
+#: The names only the engine run reads, through this module as its seams.
 __all__ = [
     "PUSH_FAILED",
     "DeliveryRunner",
@@ -48,16 +63,6 @@ __all__ = [
     "make_policy",
     "record_session_start",
 ]
-from dev_org.settings import load_limits as _load_limits
-from dev_org.settings import scratch_dir as _scratch_dir
-from dev_org.sinks import loop_journal as _loop_journal
-from dev_org.state import PostgresOperationJournal, forms
-from dev_org.tmux_view import apply_tmux_view, record_session_start
-
-if TYPE_CHECKING:
-    import argparse
-    import pathlib
-    from collections.abc import Callable
 
 #: How much of the trace's end is read for the checks' last measured time: the
 #: trace grows to many megabytes, and the newest record is near its end.
@@ -170,7 +175,6 @@ def within_deliver_mandate[**P](run: Callable[P, int]) -> Callable[P, int]:
     return gated
 
 
-
 #: The local check a delivery runs before it opens its pull request; it
 #: installs every optional extra, as continuous integration does.
 DELIVERY_VERIFY_COMMAND = "uv run --all-extras dev-org check"
@@ -192,7 +196,15 @@ def _issue_held_here(external_id: str) -> bool:
 
 
 def _durable_operation_journal() -> object:
-    """The durable operations journal for deliveries, or the in-memory twin (issues #168, #211)."""
+    """The durable operations journal for deliveries, or the in-memory twin.
+
+    Ownership and idempotency at the delivery entry are decided by a durable
+    lease in the operations journal (issue #168). When PostgreSQL is
+    unreachable the in-memory journal stands in: the delivery still runs, but
+    its lease does not survive the process. Direct store reach is hub-only
+    (issue #211): without believable hub credentials the journal is the
+    in-memory twin, and a node's delivery never opens the operator's database.
+    """
     store = open_hub_store()
     if store is None:
         return _board_wiring.memory_journal()
@@ -205,3 +217,8 @@ _run_delivery = within_deliver_mandate(
     with_attempt_tmp(functools.partial(_run.run_delivery, sys.modules[__name__]))
 )
 _run_delivery_followed = functools.partial(_run.run_delivery_followed, sys.modules[__name__])
+
+
+def deliver_issue(args: argparse.Namespace, **kwargs: object) -> int:
+    """The delivery run the loop's one look is handed, read here at call time (issue #4869)."""
+    return _run_delivery(args, **kwargs)
