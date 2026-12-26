@@ -18,6 +18,8 @@ the pure export shaper, so the whole path runs without a live API.
 from __future__ import annotations
 
 import importlib
+import itertools
+import pathlib
 import tempfile
 
 from dev_org.core.adapter_contracts import board as core_board
@@ -25,6 +27,10 @@ from dev_org.gateway.github import GitHubAdapter, export_work_v1
 from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
 from dev_org.gateway.migration import BoardMigration
 from dev_org.gateway.redmine import RedmineAdapter
+
+#: One folder for every scratch board of this file, removed when the run ends (issue #4644).
+_BOARDS = tempfile.TemporaryDirectory(prefix="dev-org-a72-")
+_NUMBERS = itertools.count()
 
 
 def test_every_board_adapter_fulfils_the_core_board_contract(tmp_path):
@@ -73,7 +79,7 @@ def make_local(
     *, with_issue: bool = True, issue_id: str = "t-102", title: str = "Port issues between boards"
 ) -> LocalBoardAdapter:
     """A local adapter on a scratch board, optionally holding one issue."""
-    board = LocalBoard(tempfile.mkdtemp(prefix="dev-org-a72-"))
+    board = LocalBoard(str(pathlib.Path(_BOARDS.name) / f"board-{next(_NUMBERS)}"))
     if with_issue:
         board.save_issue(
             issue_id,
