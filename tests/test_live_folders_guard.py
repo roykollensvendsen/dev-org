@@ -13,9 +13,13 @@ import subprocess
 import sys
 import textwrap
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import _live_folders_guard as guard
 from _nested_run import plain_env
+
+if TYPE_CHECKING:
+    import pytest
 
 TESTS_DIR = Path(__file__).resolve().parent
 
@@ -131,3 +135,12 @@ def test_a_leaking_test_in_a_parallel_worker_fails_by_name_and_path(tmp_path: Pa
     assert all("test_leaves_them_alone" not in line for line in lines)
     assert "test_leaks.py::test_writes_settings touched" in result.stdout
     assert "test_leaks.py::test_removes_a_record touched" in result.stdout
+
+
+def test_every_test_of_the_suite_runs_under_the_guard(request: pytest.FixtureRequest) -> None:
+    """The guard is on for every test of the real suite, and no test can turn it off."""
+    assert guard.dev_orgs_own_folders_are_left_alone.__name__ in request.fixturenames
+    name = guard.dev_orgs_own_folders_are_left_alone.__name__
+    own = {"_live_folders_guard.py", Path(__file__).name}
+    others = [path for path in TESTS_DIR.rglob("*.py") if path.name not in own]
+    assert [str(path) for path in others if name in path.read_text()] == []
