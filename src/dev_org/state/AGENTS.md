@@ -45,8 +45,7 @@ them, and its folders' paths. Every module may build on it, so a change here can
 3. `PostgresStore` saves the model as JSON and commits at once; inside `atomic()` all land or none.
 4. Reads such as `get_task` rebuild the model from that JSON: a new field needs a default.
 
-Opening a `PostgresStore` creates missing tables, unless `read_only`. A later table change is a
-`MIGRATIONS` entry that only `migrate` applies; a new table goes in `STORE_TABLES` too.
+Opening creates missing tables unless `read_only`; only `migrate` applies `MIGRATIONS`; list new tables in `STORE_TABLES`.
 
 ## What it may use
 
