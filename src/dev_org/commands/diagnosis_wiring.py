@@ -19,8 +19,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
+from dev_org import settings
 from dev_org.core import attempt_claim
-from dev_org.core.failure_diagnosis import FailureDiagnosis
+from dev_org.core.failure_diagnosis import DAILY_LIMIT, FailureDiagnosis, parse_daily_limit
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -105,18 +106,29 @@ def delivery_holder(board: Callable[[], DeliveryBoard], claims: Path) -> Callabl
     return holder
 
 
+def daily_limit(path: Path | None = None) -> int:
+    """The settings' ``[flow] diagnoses_per_day`` (issue #4828); a file or value it cannot read keeps 30."""
+    try:
+        return parse_daily_limit((path or settings.PROJECT_SETTINGS_FILE).read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return DAILY_LIMIT
+
+
 def diagnosis_for(
     on_event: Sink,
     engine: DiagnosisEngine,
     readiness: Callable[[str], Sequence[str]] | None = None,
     delivering: Callable[[str], str] | None = None,
+    limit: int | None = None,
 ) -> FailureDiagnosis:
     """The policy with the engine the caller chose, journaling to the loop's sink.
 
     ``readiness`` gives the reasons an issue the session filed is not ready (issue #2133).
     ``delivering`` names a delivery already under way on an issue, so the diagnosis opens no PR (issue #4237).
+    ``limit`` is the sessions a day; without one the settings' ``[flow] diagnoses_per_day`` decides.
     """
-    return FailureDiagnosis(engine, on_event, readiness=readiness, delivering=delivering)
+    per_day = daily_limit() if limit is None else limit
+    return FailureDiagnosis(engine, on_event, per_day, readiness=readiness, delivering=delivering)
 
 
 def diagnosing_sink(

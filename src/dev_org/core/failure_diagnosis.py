@@ -22,6 +22,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import re
+import tomllib
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.branches import is_own_branch
@@ -48,8 +49,8 @@ DEFERRED = "diagnosis.deferred"
 #: The branch a diagnosis pushes its fix to, so the merge pass takes it (issue #2084).
 BRANCH = "devorg/diagnosis-<issue>-<short cause>"
 
-#: Diagnosis sessions allowed per day unless the caller sets another number.
-DAILY_LIMIT = 10
+#: Diagnosis sessions allowed per day unless ``[flow] diagnoses_per_day`` sets another (issue #4828).
+DAILY_LIMIT = 30
 
 #: Records before the failure that the session sees as its trace.
 CONTEXT = 20
@@ -195,6 +196,19 @@ def read_result(text: str) -> tuple[str, str, str]:
     if result not in {"pr", "issue", "comment"}:
         result = "none"
     return result, str(data.get("ref", "")), str(data.get("cause", ""))
+
+
+def parse_daily_limit(text: str) -> int:
+    """Read ``diagnoses_per_day`` from the settings' ``[flow]`` table; absent keeps 30 (issue #4828).
+
+    A value that is not a whole number of at least zero raises ``ValueError``.
+    """
+    flow = tomllib.loads(text).get("flow")
+    value = flow.get("diagnoses_per_day", DAILY_LIMIT) if isinstance(flow, dict) else DAILY_LIMIT
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        message = f"[flow] diagnoses_per_day must be a whole number of at least 0, not {value!r}"
+        raise ValueError(message)
+    return value
 
 
 def _day(record: Mapping[str, object]) -> str:

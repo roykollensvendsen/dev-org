@@ -163,3 +163,19 @@ def test_the_claude_code_session_returns_its_final_text(monkeypatch: pytest.Monk
         lambda *_a, **_k: subprocess.CompletedProcess([], 0, stdout=_ANSWER, stderr=""),
     )
     assert diagnosis_engine.run_session("p", None, 1) == _ANSWER
+
+
+def test_the_loop_takes_the_daily_diagnoses_from_the_flow_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings_file = tmp_path / "settings.toml"
+    settings_file.write_text("[flow]\ndiagnoses_per_day = 45\n", encoding="utf-8")
+    monkeypatch.setattr("dev_org.settings.PROJECT_SETTINGS_FILE", settings_file)
+    assert diagnosis_wiring.diagnosis_for(lambda _n, _p: None, _Engine()).daily_limit == 45
+
+
+def test_thirty_diagnoses_a_day_without_a_setting(tmp_path: Path) -> None:
+    assert diagnosis_wiring.daily_limit(tmp_path / "missing.toml") == 30
+    bad = tmp_path / "bad.toml"
+    bad.write_text("[flow]\ndiagnoses_per_day = 'many'\n", encoding="utf-8")
+    assert diagnosis_wiring.daily_limit(bad) == 30
