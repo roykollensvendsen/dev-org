@@ -168,7 +168,8 @@ class CiHandback:
     #: The heads already rerun once, as ``(pr, head)``; the caller shares one set between steps.
     rerun_heads: set[tuple[str, str]] = field(default_factory=set)
     #: Brings a PR red only from main up to date once main no longer fails its tests (issue #3346).
-    refresh: Callable[[RedRun], None] | None = None
+    #: A refresh answering False queued the PR behind older ones; it keeps waiting (issue #4493).
+    refresh: Callable[[RedRun], object] | None = None
     #: Holds an issue whose attempts fail the same test the same way twice in a row (issue #3526).
     repeats: RepeatedRed | None = None
     #: What people wrote on the PR and its issue since the last attempt, as brief text (issue #3699).
@@ -251,10 +252,13 @@ class CiHandback:
         if self.refresh is None:
             return False
         try:
-            self.refresh(red)
+            started = self.refresh(red)
         except (RuntimeError, OSError) as error:
             self._trace(REFRESH_FAILED_EVENT, red, reason=f"could not bring the PR up to date: {error}")
             return False
+        if started is False:  # queued behind older PRs (issue #4493): asked again next pass
+            self._on_main.add(key)
+            return True
         self._handled.add(key)
         self._trace(MAIN_FIXED_EVENT, red, reason="main no longer fails these tests; PR brought up to date")
         return True

@@ -21,6 +21,7 @@ from dev_org.core.ci_handback import (
 )
 from dev_org.core.ci_rerun_skip import local_failures_on
 from dev_org.core.ci_unreachable import UnreachableReruns
+from dev_org.core.main_green_queue import MainGreenQueue
 from dev_org.core.quality.deliveries import read_trace
 from dev_org.core.red_pr_sweep import noting
 from dev_org.core.repeated_red import RepeatedRed
@@ -76,8 +77,9 @@ def review_retry(board: Board, on_event: Sink, refresh: Callable[[RedRun], None]
         # The merge step may already have asked for this head's one rerun (issue #3078).
         rerun_heads=RERUN_HEADS,
         main_failures=main_failures_from(main_logs_on(board)),
-        # A PR red only from main is brought up to date once main is fixed (issue #3346).
-        refresh=refresh,
+        # A PR red only from main is brought up to date once main is fixed (issue #3346),
+        # oldest first and two at a time (issue #4493).
+        refresh=MainGreenQueue(refresh).wait,
         emit=noting(on_event),
         released=same_failure.MEMORY.record,
         # A run that never reached GitHub is rerun up to three times, then asked about (issue #1677).
