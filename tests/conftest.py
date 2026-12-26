@@ -336,6 +336,8 @@ def _refuse_operator_writes(event: str, args: tuple[object, ...]) -> None:
 
 
 sys.addaudithook(_refuse_operator_writes)
+# A nested suite loaded the child guard at start; its own hook above takes over.
+getattr(sys.modules.get("sitecustomize"), "stand_down", lambda: None)()
 
 #: Where the guard in a Python child logs the writes it refused, one file per
 #: process, read into the session report (issue #4866).

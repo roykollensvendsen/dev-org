@@ -132,8 +132,10 @@ def test_a_worker_that_writes_the_live_log_fails_by_name(tmp_path: Path) -> None
     assert done.returncode != 0, report
     test = "test_log.py::test_writes_the_live_log"
     assert _lines_naming(report, test), report
-    assert f"{test} appended to the operator's live log (LOG-R9): {store}" in report, report
-    assert store.read_text(encoding="utf-8") == "leak\n"
+    # The test's own Python child carries the write guard, so the append is
+    # refused at the write and never reaches the live log (issue #4866).
+    assert f"{test} may not change the operator's dev-org folders from a child process" in report, report
+    assert not store.exists() or "leak" not in store.read_text(encoding="utf-8")
 
 
 def test_two_workers_that_keep_to_their_own_folders_pass(tmp_path: Path) -> None:

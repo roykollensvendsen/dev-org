@@ -88,6 +88,19 @@ def _refuse(event: str, path: str) -> None:
     raise PermissionError(message)
 
 
+#: Whether this process still needs the guard; a test process has its own.
+_ACTIVE = [True]
+
+
+def stand_down() -> None:
+    """Leave the refusing to the suite's own hook, in a process that runs the suite.
+
+    A nested pytest loads this file too; refusing first would hide the write
+    from the suite's hook, which records it and fails the test by name.
+    """
+    _ACTIVE[0] = False
+
+
 def install() -> None:
     """Add the audit hook when the suite named the folders to guard."""
     folders = _split(FOLDERS_ENV)
@@ -96,6 +109,8 @@ def install() -> None:
     allowed = _split(ALLOWED_ENV)
 
     def hook(event: str, args: tuple[object, ...]) -> None:
+        if not _ACTIVE[0]:
+            return
         for target in _targets(event, args):
             path = _resolved(target)
             if path is not None and guarded(path, folders, allowed):
