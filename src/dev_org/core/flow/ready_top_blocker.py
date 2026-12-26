@@ -3,7 +3,7 @@
 On 24 December seven ready issues waited on issue #3325, which nobody had
 labelled ``ready`` (issue #3606). ``flow.idle`` names the item most waiting
 issues wait on as ``top_blocker``. This rule lifts that item when it is an
-open issue on the board, not yet ready, free of ``needs:human``, with no
+open issue on the board, not yet ready, free of ``needs:human`` and ``stopped``, with no
 open dependency, and parses as a slice: a title of at most 60 characters,
 at most 3 criteria, and a ``## Depends on`` list. Then the watch labels it
 ``ready`` once and records ``flow.relieved`` with :data:`RULE`. When the rule
@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from dev_org.core.decision_hold import owner_decision
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL, STOPPED_LABEL
 from dev_org.core.slice_parser import CRITERIA_MAX, TITLE_MAX, parse_body
 
 if TYPE_CHECKING:
@@ -33,6 +33,9 @@ EVENTS = ("flow.idle", "flow.idle_ended", "flow.relieved")
 
 #: How a person takes the relief back, quoted in its evidence.
 UNDO_HINT = f"remove the `{READY_LABEL}` label the flow watch added"
+
+#: The labels that hold an issue: the owner's, and the groomer's for work that gave up (issue #4496).
+HELD_LABELS = (NEEDS_HUMAN_LABEL, STOPPED_LABEL)
 
 
 def _key(item: str) -> str:
@@ -70,8 +73,9 @@ def _state_reason(issue: BoardIssue) -> str | None:
     """Why the issue's labels or dependencies keep the rule off it, or None."""
     if READY_LABEL in issue.labels:
         return "the blocker is already ready"
-    if NEEDS_HUMAN_LABEL in issue.labels:
-        return f"the blocker carries {NEEDS_HUMAN_LABEL}"
+    held = next((label for label in HELD_LABELS if label in issue.labels), None)
+    if held:
+        return f"the blocker carries {held}"
     open_deps = sorted(number for number, state in issue.dependencies.items() if state == "open")
     if open_deps:
         return "the blocker has an open dependency: " + ", ".join(f"#{_key(n)}" for n in open_deps)
