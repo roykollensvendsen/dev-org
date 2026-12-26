@@ -344,7 +344,7 @@ def remove_folder_bounded(path: Path | str, state_root: Path | str | None = None
     root = _root(state_root).resolve()
     target = Path(path).resolve()
     if target == root or root not in target.parents:
-        warnings.warn(f"refusing to remove {target}: outside dev-org's state folder")
+        warnings.warn(f"refusing to remove {target}: outside dev-org's state folder", stacklevel=2)
         return False
     shutil.rmtree(target, ignore_errors=True)
     return True
