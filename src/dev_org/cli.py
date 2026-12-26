@@ -451,11 +451,12 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
             "action",
             {
                 "nargs": "?",
-                "choices": ("show", "diff", "edit"),
+                "choices": ("show", "diff", "edit", "import"),
                 "default": "show",
                 "help": "show: print one entry from the newest backlog backup; "
                 "diff: name each open issue whose stored task differs; "
-                "edit: change a task on the board and in the store",
+                "edit: change a task on the board and in the store; "
+                "import: read an export file into an empty store",
             },
         ),
         ("number", {"nargs": "?", "help": "the number of the issue or pull request to show or edit"}),
