@@ -50,9 +50,9 @@ set them side by side in the owner's words and ask which holds; never choose.
 ## Stopping and carrying on
 
 Stop for the day after about ten questions, or when the answers get short.
-Before you stop, save the notes, say which topics are left and what the next
-question will be. Never call it complete because it *feels* so: look at the
-boxes. To carry on, begin at step 0 and read the notes, never the old chat.
+Keep each answer with `dev_org.state.project_start.record_answer`; never call
+it complete because it *feels* so: look at the boxes. To carry on, begin at
+step 0 and ask `next_question`, which never repeats an answered question.
 
 ## 2. Show a draft early
 
