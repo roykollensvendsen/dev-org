@@ -125,6 +125,24 @@ def test_a_workflow_change_of_only_comments_is_not_held() -> None:
     assert board.calls == []
 
 
+@pytest.mark.parametrize(
+    ("board", "label"),
+    [
+        (_Board(MIGRATIONS, BEFORE, ADDING), "review:supervisor"),
+        (_Board(MIGRATIONS, BEFORE, DROPPING), "needs:human"),
+        (_Board(WORKFLOW, STEPS, STEPS.replace("# run the tests", "# run every test")), None),
+    ],
+    ids=["adding migration", "dropping migration", "comment-only workflow"],
+)
+def test_the_three_cases_get_their_reviewer(board: _Board, label: str | None) -> None:
+    """Each of the three cases ends with its own label, or none, through the loop's own snapshot."""
+    (snapshot,) = loop_merge_snapshots(board)  # type: ignore[arg-type]
+    if snapshot["risk"] == "high":
+        ask_for_review({}, board, pull_request_from_mapping(snapshot), "risk class high", lambda *_: None)
+    labels = [name for kind, name in board.calls if kind == "label"]
+    assert labels == ([label] if label else [])
+
+
 def test_a_workflow_change_of_a_step_is_still_held() -> None:
     """A changed line that runs is held for the owner, as before."""
     board = _Board(WORKFLOW, STEPS, STEPS.replace("ubuntu-latest", "ubuntu-24.04"))
