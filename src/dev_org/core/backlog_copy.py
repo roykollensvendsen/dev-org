@@ -34,7 +34,7 @@ DIFFERS = "backlog.differs"
 
 Emit = Callable[[str, dict[str, object]], None]
 
-__all__ = ["DIFFERS", "CopyRecorder"]
+__all__ = ["DIFFERS", "CopyRecorder", "comparing"]
 
 
 @dataclass(frozen=True)
@@ -77,3 +77,15 @@ class CopyRecorder:
                     "fields": list(one.fields),
                 },
             )
+
+
+def comparing(
+    keep: Callable[[Iterable[BoardIssue]], None], record: CopyRecorder
+) -> Callable[[list[BoardIssue]], None]:
+    """The look's board-keeping step, followed by the comparison that reports each difference."""
+
+    def step(issues: list[BoardIssue]) -> None:
+        keep(issues)
+        record(issues)
+
+    return step
