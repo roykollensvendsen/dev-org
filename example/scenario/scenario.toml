@@ -254,6 +254,30 @@ A slice without its Acceptance criteria section; nobody could tell when it is do
 """
 
 [[case]]
+key = "missing-depends"
+title = "Add a function that finds the largest common divisor"
+labels = ["type:delivery", "prio:2", "ready"]
+outcome = "refused"
+reason = "no Depends on list"
+body = """
+Short name: gcd
+
+## Why
+
+A slice without its Depends on list; the rig must refuse it by name, not file it blindly.
+
+## Acceptance criteria
+
+- [ ] 1. `gcd(12, 8)` returns 4.
+- [ ] 2. A test in `tests/test_gcd.py` shows it.
+
+## Expected files
+
+- gcd.py
+- tests/test_gcd.py
+"""
+
+[[case]]
 key = "long-title"
 title = "Add a greeting that names the user and the time of day in it."
 labels = ["type:delivery", "prio:2", "ready"]
