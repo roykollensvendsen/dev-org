@@ -61,10 +61,7 @@ def missing(readinesses: list[Readiness]) -> list[Readiness]:
 
 def _has_licence(repo: pathlib.Path) -> bool:
     """Whether the repository root holds a licence file by a common name."""
-    return any(
-        entry.is_file() and entry.name.lower().startswith(_LICENCE_NAMES)
-        for entry in _entries(repo)
-    )
+    return any(entry.is_file() and entry.name.lower().startswith(_LICENCE_NAMES) for entry in _entries(repo))
 
 
 def _has_specification(repo: pathlib.Path) -> bool:
@@ -72,9 +69,7 @@ def _has_specification(repo: pathlib.Path) -> bool:
     spec_folder = repo / "spec"
     if spec_folder.is_dir():
         return any(spec_folder.rglob("*.md"))
-    return any(
-        entry.is_file() and _looks_like_a_spec(entry.name) for entry in _entries(repo)
-    )
+    return any(entry.is_file() and _looks_like_a_spec(entry.name) for entry in _entries(repo))
 
 
 def _looks_like_a_spec(name: str) -> bool:
@@ -108,19 +103,14 @@ def _entries(repo: pathlib.Path) -> list[pathlib.Path]:
 
 
 _LICENCE_NEXT = "Add a licence file at the repository root, for example LICENSE."
-_SPECIFICATION_NEXT = (
-    "Write the project's outcome and limits, for example in spec/README.md."
-)
-_CI_NEXT = (
-    "Add a CI workflow under .github/workflows that runs the checks on every push."
-)
+_SPECIFICATION_NEXT = "Write the project's outcome and limits, for example in spec/README.md."
+_CI_NEXT = "Add a CI workflow under .github/workflows that runs the checks on every push."
 _ISSUE_FORM_NEXT = (
     "Add an issue form, for example .github/ISSUE_TEMPLATE/slice.md, so new work "
     "is filed in the shape dev-org can pick."
 )
 _CHECK_COMMANDS_NEXT = (
-    "Set the project's check commands in the dev-org settings so a delivery can "
-    "verify its own work."
+    "Set the project's check commands in the dev-org settings so a delivery can verify its own work."
 )
 
 

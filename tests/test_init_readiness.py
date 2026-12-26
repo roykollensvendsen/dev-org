@@ -44,10 +44,7 @@ def _settings_file() -> pathlib.Path:
 def _write_check_commands() -> None:
     """Name the project's check commands in this test's own settings file."""
     _settings_file().write_text(
-        "[project]\n"
-        'repository = "example/shop"\n'
-        '[checks."example/shop"]\n'
-        'commands = ["uv run pytest"]\n',
+        '[project]\nrepository = "example/shop"\n[checks."example/shop"]\ncommands = ["uv run pytest"]\n',
         encoding="utf-8",
     )
 
