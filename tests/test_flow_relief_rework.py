@@ -120,19 +120,37 @@ def test_a_rework_skipped_past_the_limit_for_a_split_gets_one_release_rework_act
     assert action["evidence"] == {"skip_reason": SKIP_REASON, "split_kept": True}
 
 
-def test_a_rework_skipped_just_short_of_the_limit_is_not_released_yet() -> None:
-    """A second before the limit the split still holds; at the limit the one release follows."""
+def _release_after(gaps: list[timedelta]) -> timedelta | None:
+    """How long after the first look the rework is released, with looks the given gaps apart."""
     start = datetime.fromisoformat("2026-12-23T12:23:27+00:00")
     clock = _Clock(start)
-    loop, delivered, events = _loop(_issue("3303"), clock)
+    loop, _, events = _loop(_issue("3303"), clock)
     loop.run_once()
-    clock.now = start + IDLE_AFTER - timedelta(seconds=1)
-    loop.run_once()
-    assert (_actions(events), delivered) == ([], [])
+    for gap in gaps:
+        clock.now += gap
+        loop.run_once()
+        if _actions(events):
+            return clock.now - start
+    return None
 
-    clock.now = start + IDLE_AFTER
-    loop.run_once()
-    assert [a["pr"] for a in _actions(events)] == [3345]
+
+def test_a_rework_skipped_just_short_of_the_limit_is_not_released_yet() -> None:
+    """With looks a minute apart the split holds until minute 15, and the one release follows then."""
+    assert _release_after([timedelta(minutes=1)] * 20) == IDLE_AFTER
+
+
+def test_the_rework_is_released_at_the_last_look_inside_the_limit() -> None:
+    """Looks 86 seconds apart: the release comes at 14:20, since the next look would come at 15:46."""
+    assert _release_after([timedelta(seconds=86)] * 20) == timedelta(seconds=860)
+
+
+def test_one_long_gap_never_releases_more_than_two_minutes_early() -> None:
+    """One long first gap, then a look a minute: never released before 13 minutes have passed."""
+    released = {
+        minutes: _release_after([timedelta(minutes=minutes), *[timedelta(minutes=1)] * 5])
+        for minutes in (12, 13, 14)
+    }
+    assert released == {12: IDLE_AFTER, 13: timedelta(minutes=13), 14: timedelta(minutes=14)}
 
 
 def test_the_next_pick_takes_the_rework_before_the_split_and_keeps_the_split() -> None:
