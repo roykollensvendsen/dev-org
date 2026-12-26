@@ -293,9 +293,10 @@ class LookService:
             "exists": True,
             "count": count,
             "items": items,
+            "stalls": list(snapshot.get("stalls") or []),
             "unreachable": _lost_list(snapshot),
         }
-        return ("nothing", None, data) if count == 0 else ("ok", None, data)
+        return ("nothing", None, data) if count == 0 and not data["stalls"] else ("ok", None, data)
 
     def _whats_new(
         self, snapshot: dict[str, Any], now: datetime, _args: dict[str, Any]
