@@ -36,8 +36,7 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `sandbox_quarantine.py`: checks the commit a sandbox returns before the workspace takes it.
 - `diagnosis_engine.py`: runs one Claude Code session that looks into a failure, in its own worktree.
 - `reading_session.py`: runs one Claude Code session that may only read the code, and counts its tokens.
-- `groom/`: the backlog groomer, in one folder. `proposer.py` writes an engine's proposal for an unready issue; `rules.py` reads the rules it gets; `refill.py` files new slices an engine drafts, topped up with the core's hotspot cleanups.
-- `refill_requirements.py`: quotes in the refill's brief each requirement an open epic names, and lists a named number the specification lacks as unknown.
+- `groom/`: the backlog groomer, in one folder. `proposer.py` writes an engine's proposal for an unready issue; `rules.py` reads the rules it gets; `refill.py` files new slices an engine drafts, topped up with the core's hotspot cleanups; `refill_requirements.py` quotes in its brief each requirement an open epic names.
 - `groom_proposer.py`, `groom_rules.py`, `refill_source.py`: the old addresses of the `groom/` files; they only re-export them.
 - `quality_python/`: the same facts about a Python package, in one folder. `__init__.py` reads each file with ast into the language contract's facts: its lines, functions, classes and imports; `jobs.py` each module's job units and job sentence.
 - `move/`: the movers of `dev-org move`, one per language. `python.py` moves a Python function or class with rope; `python_typing.py` keeps its type-only imports type-only.
