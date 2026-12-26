@@ -15,7 +15,7 @@ from pathlib import Path
 from dev_org.agents.groom_rules import grooming_section, with_rules
 from dev_org.commands.issue_check import issue_check
 from dev_org.core.backlog_refill import Candidate, DraftMend
-from dev_org.core.slice_parser import parse_body
+from dev_org.core.slice_parser import parse_body, parse_issue
 from dev_org.core.wiring_place import EXISTING_COMMAND_WIRING, WIRING_WORDS, misplaced_wiring
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,6 +68,16 @@ def test_issue_check_accepts_the_same_file_under_loop_wiring(tmp_path, capsys):
 def test_the_fault_comes_from_the_body_grammar():
     faults = parse_body(_body("`src/dev_org/commands/session_wiring.py`")).faults
     assert [fault.code for fault in faults] == ["misplaced_wiring"]
+
+
+def test_a_labelled_issue_on_the_board_is_refused_only_for_commands_wiring():
+    labels = ("type:feature", "prio:p2", "ready")
+    refused = parse_issue(_body(_COMMANDS_FILE), title="Pick adapters in one place", labels=labels)
+    accepted = parse_issue(
+        _body("src/dev_org/loop_wiring/session_wiring.py"), title="Pick adapters in one place", labels=labels
+    )
+    assert {fault.code: fault.words for fault in refused.faults}.get("misplaced_wiring") == WIRING_WORDS
+    assert "misplaced_wiring" not in {fault.code for fault in accepted.faults}
 
 
 def test_an_existing_command_wiring_file_may_still_be_changed():
