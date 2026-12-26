@@ -252,6 +252,33 @@ def test_the_replayed_passes_merge_the_green_pr_and_read_the_red_one_as_red() ->
     assert red.evidence["reason"] == "required check(s) failed: tests"
 
 
+class _TurnsGreen(_Pass):
+    """One PR, PR #3332, whose failed required check passes between two passes."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.status = MergeStatus(state="clean", failed_checks=("tests",))
+
+    def one_pass(self) -> MergeDecision:
+        return self._arm_every([(PullRequest(number="3332"), GREEN)], (None, set(), False), "abc123")
+
+    def _merge_status(self, pr: PullRequest) -> MergeStatus:
+        del pr
+        return self.status
+
+
+def test_a_pr_whose_checks_turn_green_is_armed_on_the_next_pass() -> None:
+    """Issue #3365: once its checks pass, a ready PR is armed on the very next pass, not later."""
+    arming = _TurnsGreen()
+    red = arming.one_pass()
+    assert arming.armed == []
+    assert "#3332 (required check(s) failed: tests)" in red.reason
+    arming.status = MergeStatus(state="clean")
+    green = arming.one_pass()
+    assert arming.armed == ["3332"]
+    assert green.armed_prs == ("3332",)
+
+
 #: The pass of 24 Dec 20.19 UTC: the PRs it armed, in order, and the one it named (issue #3901).
 ARMED_AT_2019 = ["3899", "3898", "3897", "3896", "3894"]
 NAMED_AT = datetime(2026, 12, 24, 20, 19, 14, 424878, tzinfo=UTC)
