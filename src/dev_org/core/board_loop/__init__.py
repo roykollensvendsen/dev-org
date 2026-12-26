@@ -25,6 +25,7 @@ from dev_org.core.board_loop.loop import (
     failure_failed_test,
     failure_reason,
 )
+from dev_org.core.board_loop.stuck_rows import stuck_from
 from dev_org.core.checkout_status import CheckoutStatus
 
 __all__ = [
@@ -45,4 +46,5 @@ __all__ = [
     "failure_engine",
     "failure_failed_test",
     "failure_reason",
+    "stuck_from",
 ]
