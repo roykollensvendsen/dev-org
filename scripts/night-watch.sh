@@ -931,9 +931,9 @@ gh_self_heal() {
     return 1
 }
 
-#: The store's daily backup and its missed-day event live in their own file
-#: (t-GH-276, issue #4451); without it the step says so on every call.
+#: The daily backup (issue #4451) and the hourly look at main's test times (issue #4425).
 . "$SCRIPT_DIR/night-watch-backup.sh" 2>/dev/null || run_daily_backup() { log "store backup not run: night-watch-backup.sh is missing"; }
+. "$SCRIPT_DIR/night-watch-durations.sh" 2>/dev/null || refresh_test_times() { log "test times not looked at: night-watch-durations.sh is missing"; }
 
 #: Keep ``gh`` reachable before any board read or merge: probe within a bound, and
 #: on a hang self-heal once (write oauth_token from git-credentials), then retry.
@@ -1510,8 +1510,8 @@ while true; do
     # Keep the log bounded: a long night writes a lot, and the trim must keep
     # the same file so the loop's open fd keeps hitting the named log (t-GH-791).
     trim_log
-    # The store's daily backup: once a day, guarded by its date marker so a
-    # restarted watch does not rerun it the same day (t-GH-276).
+    # Each keeps its own marker, so a restarted watch reruns neither early.
     run_daily_backup
+    refresh_test_times
     sleep "$INTERVAL"
 done

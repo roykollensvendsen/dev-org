@@ -117,7 +117,9 @@ serially or in parallel, and commit the file it writes:
 uv run pytest --store-durations --durations-path .test_durations
 ```
 
-You need not remember to look: `tests/test_durations_cover_the_suite.py` fails
+You need not remember to look. Once a fifth of the test files have no recorded
+time, the night watch opens a pull request with the times main's newest green
+run measured; it looks once an hour. `tests/test_durations_cover_the_suite.py` fails
 when more than a quarter of the test files have no recorded time, and names
 this command. A delivery that adds a few test files stays well inside that.
 

@@ -155,16 +155,21 @@ The times come from a green run on main; nothing was measured again for this cha
 
 ## The details, for whoever maintains this
 
-The `durations` job of `.github/workflows/checks.yml` wrote `.test_durations` with \
-`scripts/ci_durations.py` (issue #3335). \
-It rebuilds this branch from the newest main each time, so do not add commits to it. \
-The pull request is opened with the dev-org app's token, \
-so it does not need the repository setting that lets Actions create pull requests.
+`scripts/ci_durations.py` wrote `.test_durations` (issue #3335). \
+Either the `durations` job of `.github/workflows/checks.yml` or the night watch's \
+`scripts/durations_upkeep.py` (issue #4425) ran it. \
+Both rebuild this branch from the newest main each time, so do not add commits to it.
 
 - Made by: github-actions, no model, session ci-run-{run}
 
-No issue: the test times are refreshed by a fixed job after a green run on main.
+No issue: the test times are refreshed by routine upkeep after a green run on main.
 """
+
+
+def write_texts(texts: Path, before: float, after: float, run: str) -> None:
+    """Write the refresh's ``commit.txt`` and ``body.md`` into the folder ``texts``."""
+    (texts / "commit.txt").write_text(commit_message(before, after, run), encoding="utf-8")
+    (texts / "body.md").write_text(pull_request_body(before, after, run), encoding="utf-8")
 
 
 def main(argv: list[str]) -> int:
@@ -177,9 +182,7 @@ def main(argv: list[str]) -> int:
         f"{before:.1%} before, {after:.1%} after; refresh needed: {needed}"
     )
     sys.stdout.write(line + "\n")
-    texts, run = Path(argv[2]), os.environ.get("GITHUB_RUN_ID", "local")
-    (texts / "commit.txt").write_text(commit_message(before, after, run), encoding="utf-8")
-    (texts / "body.md").write_text(pull_request_body(before, after, run), encoding="utf-8")
+    write_texts(Path(argv[2]), before, after, os.environ.get("GITHUB_RUN_ID", "local"))
     _append("GITHUB_OUTPUT", f"needed={'true' if needed else 'false'}")
     _append("GITHUB_STEP_SUMMARY", line)
     return 0
