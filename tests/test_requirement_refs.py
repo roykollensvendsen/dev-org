@@ -39,7 +39,34 @@ Outcome: the winner is paid.
 def test_an_issue_body_names_the_ids_of_its_requirement_section() -> None:
     body = "## Why\n\nGAME-R7 is mentioned.\n\n## Requirement\n\n- GAME-R1\n- GAME-R2\n\n## Out of scope\n"
     assert requirement_refs.named_requirements(body) == ["GAME-R1", "GAME-R2"]
-    assert "Requirement" in requirement_refs.refusal("## Why\n\nno ids\n", SPEC)
+    assert "Requirement" in str(requirement_refs.refusal("## Why\n\nno ids\n", SPEC))
+
+
+class _Board:
+    """A board double that keeps the body of every issue filed on it."""
+
+    def __init__(self) -> None:
+        self.bodies: list[str] = []
+
+    def fetch_changes(self) -> list[dict[str, object]]:
+        return []
+
+    def create_issue(self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None) -> str:
+        assert (title, labels, milestone) == (title, ("type:epic",), None)
+        self.bodies.append(body)
+        return str(len(self.bodies))
+
+
+def test_every_filed_issue_carries_a_requirement_section_and_one_without_is_refused() -> None:
+    epics = [
+        {"title": "Players can sign up", "body": "Outcome: an account.\n\n## Requirement\n\n- GAME-R1"},
+        {"title": "Scores are kept", "body": "Outcome: a score."},
+    ]
+    board = _Board()
+    outcome = epics_file.file_epics(epics, board, yes=True, spec_text=SPEC)
+    assert [requirement_refs.named_requirements(body) for body in board.bodies] == [["GAME-R1"]]
+    assert outcome["skipped"][0]["title"] == "Scores are kept"
+    assert requirement_refs.REQUIREMENT_HEADING in str(outcome["skipped"][0]["reason"])
 
 
 def test_an_id_missing_from_the_specification_is_refused_by_name() -> None:
