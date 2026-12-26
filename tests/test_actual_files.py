@@ -6,7 +6,7 @@ import logging
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org.core import actual_files
+from dev_org.core import actual_files, board_files
 from dev_org.core.board import READY_LABEL, BoardIssue, select
 from dev_org.core.board_files import expected_files, lane_files, overlap_partners
 
@@ -50,7 +50,7 @@ class _Board:
 def test_the_changed_files_are_written_and_expected_files_stay_as_written() -> None:
     board = _Board(BODY)
     assert actual_files.record(board, "544", ["src/b.py", "src/a.py"])
-    assert actual_files.actual_files(board.body) == {"src/a.py", "src/b.py"}
+    assert board_files.actual_files(board.body) == {"src/a.py", "src/b.py"}
     assert "## Expected files\n\n- src/a.py\n" in board.body
     assert board.body.startswith(BODY.rstrip("\n"))
 
@@ -59,8 +59,8 @@ def test_an_older_actual_files_section_is_replaced_not_repeated() -> None:
     board = _Board(BODY)
     actual_files.record(board, "544", ["src/old.py"])
     actual_files.record(board, "544", ["src/new.py"])
-    assert board.body.count(actual_files.ACTUAL_FILES_HEADING) == 1
-    assert actual_files.actual_files(board.body) == {"src/new.py"}
+    assert board.body.count(board_files.ACTUAL_FILES_HEADING) == 1
+    assert board_files.actual_files(board.body) == {"src/new.py"}
 
 
 def test_a_section_in_the_middle_is_replaced_in_place() -> None:

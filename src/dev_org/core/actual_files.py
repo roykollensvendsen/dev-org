@@ -7,7 +7,8 @@ overlap check between lanes can read it instead of the guess (issue #544,
 post-mortem #540).
 
 The section is dev-org's own: an older one is replaced, and every other part
-of the body, ``## Expected files`` included, stays as written.
+of the body, ``## Expected files`` included, stays as written. Reading the
+section is a file rule, so it lives in ``dev_org.core.board_files``.
 """
 
 from __future__ import annotations
@@ -15,13 +16,11 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from dev_org.core.board_files import ACTUAL_FILES_HEADING, actual_files_span
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 
 if TYPE_CHECKING:
     import collections.abc
-
-#: The heading of the section dev-org owns on a delivered issue.
-ACTUAL_FILES_HEADING = "## Actual files"
 
 _LOG = logging.getLogger(__name__)
 
@@ -39,32 +38,6 @@ class IssueBodyGateway(Protocol):
         ...
 
 
-def _is_heading(line: str) -> bool:
-    return line.lstrip().startswith("#")
-
-
-def _section_span(lines: list[str]) -> tuple[int, int] | None:
-    """Where the ``## Actual files`` section starts and ends, or None."""
-    for start, line in enumerate(lines):
-        if line.strip().casefold() == ACTUAL_FILES_HEADING.casefold():
-            end = start + 1
-            while end < len(lines) and not _is_heading(lines[end]):
-                end += 1
-            return start, end
-    return None
-
-
-def actual_files(body: str) -> frozenset[str]:
-    """The paths an issue's ``## Actual files`` section names, or empty."""
-    lines = str(body or "").splitlines()
-    span = _section_span(lines)
-    if span is None:
-        return frozenset()
-    bullets = (line.strip() for line in lines[span[0] + 1 : span[1]])
-    names = (line.lstrip("-* ").strip().strip("`") for line in bullets if line.startswith(("-", "*")))
-    return frozenset(name for name in names if name)
-
-
 def with_actual_files(body: str, files: collections.abc.Iterable[str]) -> str:
     """The body with its ``## Actual files`` section set to ``files``.
 
@@ -73,7 +46,7 @@ def with_actual_files(body: str, files: collections.abc.Iterable[str]) -> str:
     """
     section = [ACTUAL_FILES_HEADING, "", *(f"- {name}" for name in sorted(set(files))), ""]
     lines = str(body or "").splitlines()
-    span = _section_span(lines)
+    span = actual_files_span(lines)
     if span is None:
         kept = lines
         while kept and not kept[-1].strip():

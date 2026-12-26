@@ -3,8 +3,10 @@
 An issue names the files its delivery may touch under ``## Expected files``;
 two open deliveries must not touch the same file at once (issue #335). This
 module holds those rules in one place, apart from the board's selection
-(issue #2143). ``dev_org.core.board`` re-exports every name, so its callers
-do not change.
+(issue #2143); callers import the rules from here, not through the board
+(issue #4863). It also reads the ``## Actual files`` section that
+``dev_org.core.actual_files`` writes, so the rules depend on nothing less
+stable than themselves.
 
 The rules read an issue through ``FileHolder``, the four fields they need,
 so this module does not import the board's issue type and the two modules
@@ -15,7 +17,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.actual_files import actual_files
 from dev_org.core.slice_parser import parse_issue
 
 if TYPE_CHECKING:
@@ -26,6 +27,32 @@ if TYPE_CHECKING:
 #: scoped, mirroring the "affects"/expected-file declarations the parallel
 #: and review work depends on.
 EXPECTED_FILES_MARKER = "Expected files"
+
+#: The heading of the section dev-org writes on a delivered issue: the files
+#: its branch really changed (issue #544). Written by dev_org.core.actual_files.
+ACTUAL_FILES_HEADING = "## Actual files"
+
+
+def actual_files_span(lines: list[str]) -> tuple[int, int] | None:
+    """Where the ``## Actual files`` section starts and ends, or None."""
+    for start, line in enumerate(lines):
+        if line.strip().casefold() == ACTUAL_FILES_HEADING.casefold():
+            end = start + 1
+            while end < len(lines) and not lines[end].lstrip().startswith("#"):
+                end += 1
+            return start, end
+    return None
+
+
+def actual_files(body: str) -> frozenset[str]:
+    """The paths an issue's ``## Actual files`` section names, or empty."""
+    lines = str(body or "").splitlines()
+    span = actual_files_span(lines)
+    if span is None:
+        return frozenset()
+    bullets = (line.strip() for line in lines[span[0] + 1 : span[1]])
+    names = (line.lstrip("-* ").strip().strip("`") for line in bullets if line.startswith(("-", "*")))
+    return frozenset(name for name in names if name)
 
 
 class FileHolder(Protocol):
