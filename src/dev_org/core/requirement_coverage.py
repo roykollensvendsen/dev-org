@@ -65,9 +65,7 @@ def lines(result: Iterable[RequirementCoverage]) -> list[str]:
     A covered requirement names the epics that cover it; an uncovered one says
     so plainly, and the last line reports how many are uncovered.
     """
-    out = [
-        f"{entry.requirement}: {', '.join(entry.epics) or 'no epic names it'}" for entry in result
-    ]
+    out = [f"{entry.requirement}: {', '.join(entry.epics) or 'no epic names it'}" for entry in result]
     out.append(f"{uncovered_count(result)} of {len(out)} requirements belong to no epic")
     return out
 

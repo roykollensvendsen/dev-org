@@ -11,10 +11,13 @@ command, and the checks cover both the covered and the uncovered lists.
 from __future__ import annotations
 
 import json
-import pathlib
+from typing import TYPE_CHECKING
 
 from dev_org import cli
 from dev_org.core import requirement_coverage as check
+
+if TYPE_CHECKING:
+    import pathlib
 
 #: A small specification in the form the start-project skill writes.
 SPEC = """# The tool shed
@@ -138,5 +141,5 @@ def test_the_command_reads_a_specification_folder(tmp_path: pathlib.Path, capsys
     assert capsys.readouterr().out.splitlines()[0] == f"R1: {epic}"
 
 
-def test_the_command_without_a_specification_is_typed_wrongly(capsys: object) -> None:
+def test_the_command_without_a_specification_is_typed_wrongly() -> None:
     assert cli.main(["coverage"]) == 2
