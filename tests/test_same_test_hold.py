@@ -9,6 +9,7 @@ from dev_org.core.board import BoardIssue
 from dev_org.core.flow import hold_failing_split, same_test_hold
 from dev_org.core.flow.same_test_hold import (
     BODY_START,
+    OLD_RULE,
     RULE,
     Attempt,
     HoldSameTest,
@@ -143,6 +144,17 @@ def test_the_flow_watch_swaps_an_old_needs_human_hold_for_stopped(tmp_path: Path
     step()
     assert board.labels["77"] == {STOPPED_LABEL}
     assert MOVED_EVENT in events
+
+
+def test_the_flow_watch_moves_a_hold_written_under_the_old_rule_name(tmp_path: Path) -> None:
+    trace = tmp_path / "follow.jsonl"
+    relieved = {"event_type": "flow.relieved", "payload": {"rule": OLD_RULE, "item": "77"}}
+    trace.write_text(json.dumps(relieved) + "\n", encoding="utf-8")
+    board = _Board()
+    held = BoardIssue(external_id="GH-77", title="t", body="", labels=frozenset({NEEDS_HUMAN_LABEL}))
+    step = same_test_watches(lambda: None, trace, lambda: [held], lambda: board, lambda _k, _p: None)
+    step()
+    assert board.labels["77"] == {STOPPED_LABEL}
 
 
 def test_no_flow_watch_hold_for_a_failing_test_writes_needs_human() -> None:
