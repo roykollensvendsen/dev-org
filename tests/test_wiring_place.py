@@ -80,6 +80,11 @@ def test_a_labelled_issue_on_the_board_is_refused_only_for_commands_wiring():
     assert accepted.is_slice
 
 
+def test_a_wiring_file_in_a_folder_below_the_commands_is_refused_too():
+    assert misplaced_wiring("src/dev_org/commands/session/refill_wiring.py")
+    assert misplaced_wiring("src/dev_org/commands/session_wiring/__init__.py")
+
+
 def test_an_existing_command_wiring_file_may_still_be_changed():
     assert not misplaced_wiring("src/dev_org/commands/refill_wiring.py")
     assert not misplaced_wiring("src/dev_org/commands/issue_check.py")
