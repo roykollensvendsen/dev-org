@@ -26,6 +26,8 @@ from dev_org.tui.world import RED, World
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from textual.pilot import Pilot
+
 START = datetime(2026, 12, 19, 0, 0, tzinfo=UTC)
 #: The most processor time one key may take (TUI-17).
 KEY_LIMIT = 0.1
@@ -190,3 +192,45 @@ def test_the_live_view_fills_now_from_the_trace_file(tmp_path: Path) -> None:
     trace.write_text(json.dumps(record) + "\n", encoding="utf-8")
     world = command.with_flows(World(), FlowReader(trace), START + timedelta(minutes=5))
     assert [(r.issue, r.step, r.since) for r in world.flows] == [(1824, "work", "00.00")]
+
+
+def test_an_open_flow_shows_the_third_try_the_loop_writes_to_the_trace(tmp_path: Path) -> None:
+    """The whole way: the loop writes a line, the view's own refresh reads it, the open flow shows it."""
+    trace = tmp_path / "follow.jsonl"
+    records = []
+    for k in range(2):
+        records.append(_rec("loop.picked", 1824, 40 * k, title="Now follows each started issue"))
+        records.append(_rec("delivery.ended", 1824, 40 * k + 30, reason="draft left: out of time"))
+    trace.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    reader = FlowReader(trace)
+    now = START + timedelta(minutes=90)
+    app = DevOrgTop(World(), refresh=lambda: command.with_flows(World(), reader, now))
+
+    async def shown(pilot: Pilot[None], words: str) -> str:
+        """The open flow's text once it says ``words``, or as it stands after ten seconds."""
+        for _ in range(100):
+            text = str(app.screen.query_one("#flow_s", Static).render())
+            if words in text:
+                break
+            await pilot.pause(0.1)
+        return text
+
+    async def run() -> tuple[str, bool, str, bool]:
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause(0.3)
+            app.push_screen(ProjectScreen("dev-org"))
+            await pilot.pause(0.3)
+            await pilot.press("enter")
+            await pilot.pause()
+            assert isinstance(app.screen, now_flow.FlowScreen)
+            before, calm = await shown(pilot, "waits for a lane"), app.world.flows[0].bad
+            with trace.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(_rec("loop.picked", 1824, 85)) + "\n")
+            return before, calm, await shown(pilot, "now: working"), app.world.flows[0].bad
+
+    before, was_red, after, is_red = asyncio.run(run())
+    assert "out of time \u00d72" in before
+    assert "now: waits for a lane" in before
+    assert "now: working" in after
+    assert "\u00d73" in after
+    assert (was_red, is_red) == (False, True)
