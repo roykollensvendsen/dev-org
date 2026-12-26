@@ -29,10 +29,53 @@ from dev_org.gateway.dependency_reads import closed_dependency_states as read_cl
 from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     # Each read takes ``run``, the caller's way to run ``gh`` with a token
     # (the token helper's ``run_gh`` in the service), so the gateway never
     # imports the token helper that itself imports the gateway (issue #1659).
     from dev_org.core.adapter_contracts.gateway import GhRunner
+
+
+#: The most open issues one read returns; a read this long may lack some.
+READ_LIMIT = 500
+
+
+class CompleteRead(list[BoardIssue]):
+    """The open issues of one live read known to hold every one of them (issue #4615).
+
+    Only such a read shows that a missing issue has closed. A read from the
+    kept copy, or one that may have been cut short, is a plain list.
+    """
+
+
+class OpenNumbers:
+    """The open issue numbers of the look's own board read, when that read was complete (issue #4615).
+
+    The loop's later steps may hold issues back from the look, as a red main
+    does, so an issue missing there has not closed. This notes the numbers
+    before any step does so.
+    """
+
+    def __init__(self) -> None:
+        """Start with no numbers, which closes nothing, until a complete read is noted."""
+        self._numbers: frozenset[int] = frozenset()
+
+    def noting(self, fetch: Callable[[], list[BoardIssue]]) -> Callable[[], list[BoardIssue]]:
+        """The same board read, with the numbers of each complete read noted."""
+
+        def _fetch() -> list[BoardIssue]:
+            self._numbers = frozenset()
+            issues = fetch()
+            if isinstance(issues, CompleteRead):
+                self._numbers = frozenset(int(issue.external_id) for issue in issues)
+            return issues
+
+        return _fetch
+
+    def __call__(self) -> frozenset[int]:
+        """The numbers of the latest read; empty when it was not complete."""
+        return self._numbers
 
 
 def gh() -> str:
@@ -100,7 +143,8 @@ def fetch_open_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
     read fails, a fresh kept copy is read instead and the loop picks from
     it, journaling ``board.read_from_copy`` with the copy's age; a copy
     older than the named limit, or no copy at all, raises as it does today,
-    so the loop waits rather than choosing stale work.
+    so the loop waits rather than choosing stale work. Only a live read that
+    surely holds every open issue is a ``CompleteRead`` (issue #4615).
     """
     if repo.startswith("local:"):
         return fetch_local_issues(repo.removeprefix("local:"))
@@ -120,11 +164,11 @@ def fetch_open_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
 def _fetch_github_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
     """One live read of the open issues from the authenticated GitHub board."""
     gh_path = gh()
-    # --limit 500: gh defaults to the 30 newest open issues, so with more
+    # READ_LIMIT: gh defaults to the 30 newest open issues, so with more
     # than 30 open issues the oldest (the highest-priority, created first)
     # are invisible to the loop (HANDOVER §0.3, issue #254). The call runs as
     # the app, so a hub with no gh login reads the board too (issue #1335).
-    command = [gh_path, "issue", "list", "-R", repo, "--state", "open", "--limit", "500"]
+    command = [gh_path, "issue", "list", "-R", repo, "--state", "open", "--limit", str(READ_LIMIT)]
     probe = run([*command, "--json", "number,title,labels,body,author"], repo=repo)
     if probe.returncode != 0:
         message = f"dev-org work: cannot read the board: {probe.stderr.strip()[-200:]}"
@@ -138,7 +182,13 @@ def _fetch_github_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
     board = [_board_issue(issue, held, ready, open_numbers, closed) for issue in issues]
     owner = repo.split("/", maxsplit=1)[0]
     board = [_with_inbox(issue, raw, owner=owner) for issue, raw in zip(board, issues, strict=True)]
-    return [replace(issue, expert_lines=expert_lines(gh_path, repo, issue.body, run=run)) for issue in board]
+    read = [replace(issue, expert_lines=expert_lines(gh_path, repo, issue.body, run=run)) for issue in board]
+    return _marked(read)
+
+
+def _marked(read: list[BoardIssue]) -> list[BoardIssue]:
+    """A live read, marked as complete unless it is empty or may have been cut short."""
+    return CompleteRead(read) if 0 < len(read) < READ_LIMIT else read
 
 
 def _board_issue(
