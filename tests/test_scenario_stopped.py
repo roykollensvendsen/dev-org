@@ -38,9 +38,7 @@ outcome = "stopped"
 
 STOPPED_NOTE = render_attempts_failed_comment(
     1,
-    AttemptsFailedFacts(
-        attempts_failed=3, attempts_max=3, last_failure="The last one changed nothing."
-    ),
+    AttemptsFailedFacts(attempts_failed=3, attempts_max=3, last_failure="The last one changed nothing."),
 )
 
 
