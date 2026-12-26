@@ -36,3 +36,12 @@ def test_the_ssh_code_is_one_folder_and_no_file_imports_an_old_address() -> None
     assert {"dev_org.agents.ssh.NodeLanes", "dev_org.agents.ssh.node.ssh_nodes"} <= wiring
     files = [path for top in ("src", "tests") for path in (ROOT / top).rglob("*.py")]
     assert [str(path) for path in files if _imported(path) & OLD_ADDRESSES] == []
+
+
+def test_the_two_ssh_test_files_reach_the_ssh_code_only_through_the_new_folder() -> None:
+    """AC2: the node and wiring tests import the ssh code from the folder, and nothing else of it."""
+    for name in ("test_ssh_node.py", "test_node_work_wiring.py"):
+        imported = _imported(ROOT / "tests" / name)
+        ssh_imports = {item for item in imported if item.startswith("dev_org.agents.ssh")}
+        assert "dev_org.agents.ssh" in ssh_imports, name
+        assert not ssh_imports & OLD_ADDRESSES, name
