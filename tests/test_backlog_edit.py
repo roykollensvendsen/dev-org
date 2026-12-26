@@ -9,12 +9,19 @@ that changes nothing writes nothing.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 import pytest
 
+from dev_org import board_wiring, cli
 from dev_org.backlog.edit import Edit, EditRefusedError, Stamp, edit_task
 from dev_org.backlog.fill import StoredIssue, fill
+from dev_org.commands import backlog, durable_store
+from dev_org.core.board import BoardIssue
 from dev_org.state import InMemoryStore
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 DAY = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
 NUMBER = 4667
@@ -96,3 +103,60 @@ def test_edit_that_changes_nothing_writes_no_row_and_makes_no_board_call() -> No
 
     assert board.calls == []
     assert store.backlog_changes() == before
+
+
+# -- the command: dev-org backlog edit N, through the real parser ------------
+
+
+@pytest.fixture
+def wired(monkeypatch: pytest.MonkeyPatch) -> tuple[InMemoryStore, FakeBoard, list[BoardIssue]]:
+    """The command's store, board and open issues, swapped for doubles."""
+    store, board = _store(), FakeBoard()
+    issues = [BoardIssue(external_id=str(NUMBER), title="Edit a task"), _outsider()]
+    monkeypatch.setattr(durable_store, "open_store", lambda **_: store)
+    monkeypatch.setattr(board_wiring, "show_board", lambda _repo: board)
+    monkeypatch.setattr(backlog, "_open_issues", lambda: issues)
+    return store, board, issues
+
+
+def _outsider() -> BoardIssue:
+    return BoardIssue(external_id="9000", title="A stranger's idea", in_inbox=True)
+
+
+def test_command_edits_the_task_and_names_the_author(
+    wired: tuple[InMemoryStore, FakeBoard, list[BoardIssue]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    store, board, _ = wired
+    argv = ["backlog", "edit", str(NUMBER), "--priority", "P0", "--add-label", "lane:cli", "--by", "agent-7"]
+
+    assert cli.main(argv) == 0
+
+    assert board.calls == [(str(NUMBER), {"labels": ["lane:cli", "prio:1", "type:delivery"]})]
+    last = store.backlog_changes()[-1]
+    assert (last.changed_by, set(last.changed)) == ("agent-7", {"labels", "priority"})
+    assert "edited by agent-7" in capsys.readouterr().out
+
+
+def test_command_refuses_an_inbox_issue_with_the_reason(
+    wired: tuple[InMemoryStore, FakeBoard, list[BoardIssue]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    store, board, _ = wired
+    before = store.backlog_changes()
+
+    assert cli.main(["backlog", "edit", "9000", "--title", "Mine now"]) == 1
+
+    assert "inbox" in capsys.readouterr().err
+    assert board.calls == []
+    assert store.backlog_changes() == before
+
+
+def test_command_reads_the_new_text_from_a_file(
+    wired: tuple[InMemoryStore, FakeBoard, list[BoardIssue]], tmp_path: Path
+) -> None:
+    _, board, _ = wired
+    body = tmp_path / "body.md"
+    body.write_text("Fresh text.", encoding="utf-8")
+
+    assert cli.main(["backlog", "edit", str(NUMBER), "--body-file", str(body)]) == 0
+
+    assert board.calls == [(str(NUMBER), {"body": "Fresh text."})]
