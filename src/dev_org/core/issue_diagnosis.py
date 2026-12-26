@@ -37,7 +37,7 @@ from dev_org.core.flow.response import (
     reopened_lesson,
 )
 from dev_org.core.flow.step_failures import STEP_FAILS
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL
+from dev_org.core.labels import NEEDS_SPLIT_LABEL, STOPPED_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -251,7 +251,7 @@ class IssueDiagnosis:
         if held is None:
             return
         self._board.add_issue_comment(str(issue), hold_comment(held, lessons.get(finding_key(held), "")))
-        self._board.add_issue_label(str(issue), NEEDS_HUMAN_LABEL)
+        self._board.add_issue_label(str(issue), STOPPED_LABEL)
 
 
 def hold_comment(finding: Finding, lesson: str) -> str:
@@ -261,7 +261,8 @@ def hold_comment(finding: Finding, lesson: str) -> str:
     return (
         f'The dev-org step "{finding.evidence.get("step")}" failed the same way {STREAK} times in a row:\n\n'
         f"> {reason}\n\n"
-        f"The issue gets `{NEEDS_HUMAN_LABEL}` and is not picked again until {waits} is closed.\n"
+        f"The issue gets `{STOPPED_LABEL}` with the diagnosis `step-fails`, "
+        f"and is not picked again until {waits} is closed.\n"
     )
 
 

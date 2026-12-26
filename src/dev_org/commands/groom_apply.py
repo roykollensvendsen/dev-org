@@ -12,7 +12,6 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.groom_door import (
-    HUMAN_LABEL,
     KEPT_WHOLE_COMMENT,
     NEEDS_SPLIT_LABEL,
     READY_LABEL,
@@ -24,6 +23,7 @@ from dev_org.core.groom_door import (
     carry_out_split,
     groomed_issue,
 )
+from dev_org.core.labels import STOPPED_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -86,12 +86,12 @@ def apply_standing_section(board: GroomBoard, need: GroomNeed, issues: Sequence[
 
 
 def holder(board: Callable[[], HoldBoard]) -> Callable[[GroomNeed, str], None]:
-    """The ``hold`` callable: ``needs:human`` and the comment that says why (issue #3534)."""
+    """The ``hold`` callable: ``stopped`` and the comment that says why (issues #3534, #4496)."""
 
     def hold(need: GroomNeed, comment: str) -> None:
         opened = board()
         opened.add_issue_comment(need.issue.external_id, comment)
-        opened.add_issue_label(need.issue.external_id, HUMAN_LABEL)
+        opened.add_issue_label(need.issue.external_id, STOPPED_LABEL)
 
     return hold
 

@@ -6,7 +6,7 @@ the issue stays first and the lane never reaches the issues behind it: from
 21 December the lane tried one issue 72 times while four others waited.
 
 :class:`FailedProposals` counts the failures per issue. At the second it
-calls the caller's ``hold`` callable, which puts ``needs:human`` on the issue
+calls the caller's ``hold`` callable, which puts ``stopped`` on the issue
 with a comment quoting the last error, and writes ``backlog.groom_held``. A
 held issue is passed over from then on, even before the board is read again,
 so the next idle pass takes the next issue in priority order. Writing the
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 #: How many failed proposals for one issue the lane tries before a person takes it.
 MAX_FAILURES = 2
 
-#: Writes the hold on the board: ``needs:human`` and the comment, for one issue.
+#: Writes the hold on the board: ``stopped`` and the comment, for one issue (issue #4496).
 Hold = Callable[["GroomNeed", str], None]
 
 
@@ -41,7 +41,8 @@ def hold_comment(need: GroomNeed, error: str) -> str:
         "and each attempt failed. It now leaves the issue to a person and moves on "
         "to the next waiting issue. The last error was:\n\n"
         f"{quoted}\n\n"
-        "Remove `needs:human` to let the idle lane try again."
+        "The groomer takes it back with the diagnosis `proposal-fails`. "
+        "Remove `stopped` to let the idle lane try again."
     )
 
 
