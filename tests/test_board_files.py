@@ -47,9 +47,8 @@ def test_only_a_peer_holding_a_claim_is_an_overlap_partner() -> None:
     assert board_files.overlap_partners(mine, [mine, waiting, holding]) == ["3"]
 
 
-def test_the_board_still_offers_the_moved_names() -> None:
-    """Callers that import from the board get the same functions."""
-    for name in ("expected_files", "has_expected_files", "lane_files", "declared_files"):
-        assert getattr(board, name) is getattr(board_files, name)
-    assert board.files_overlap is board_files.files_overlap
-    assert board.overlap_partners is board_files.overlap_partners
+def test_the_board_no_longer_offers_the_rules_it_does_not_use() -> None:
+    """Callers take the file rules from their own module (issue #4863)."""
+    assert not hasattr(board, "expected_files")
+    assert not hasattr(board, "EXPECTED_FILES_MARKER")
+    assert board.lane_files is board_files.lane_files
