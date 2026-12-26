@@ -24,6 +24,7 @@ engine and makes no provider call (t-GH-384).
 from __future__ import annotations
 
 import os
+import pwd
 import sys
 import tempfile
 from pathlib import Path
@@ -373,6 +374,41 @@ def the_operators_github_is_left_alone(request: pytest.FixtureRequest) -> Iterat
         pytest.fail(f"{request.node.nodeid} tried to reach the real GitHub: {'; '.join(refused)}")
 
 
+#: The operator's own home folder, from the account rather than ``HOME``, so a
+#: suite started with a borrowed ``HOME`` still knows which one to keep away from.
+OPERATOR_HOME = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+
+
+def _is_operators(value: str | None) -> bool:
+    """Whether an inherited folder setting is missing or lies in the operator's home."""
+    if not value:
+        return True
+    resolved = os.path.realpath(value)
+    return resolved == OPERATOR_HOME or resolved.startswith(OPERATOR_HOME + os.sep)
+
+
+def give_children_a_throwaway_home(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
+    """Point ``HOME`` and ``XDG_CONFIG_HOME`` at the test's own folder (issue #4916).
+
+    A Python child carries the write guard, but ``git`` or a shell script does
+    not: it writes wherever its home says. Only an inherited operator path is
+    replaced, so a home the suite was given on purpose stays. The shared cache
+    stays the operator's, so ``uv`` in a child does not fetch everything again.
+    """
+    home = root / "home"
+    home.mkdir(exist_ok=True)
+    (home / ".gitconfig").write_text(
+        "[user]\n\tname = dev-org test\n\temail = test@dev-org.invalid\n[init]\n\tdefaultBranch = main\n",
+        encoding="utf-8",
+    )
+    if _is_operators(os.environ.get("HOME")):
+        monkeypatch.setenv("HOME", str(home))
+    if _is_operators(os.environ.get("XDG_CONFIG_HOME")):
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(root / "config"))
+    if not os.environ.get("XDG_CACHE_HOME"):
+        monkeypatch.setenv("XDG_CACHE_HOME", str(Path(OPERATOR_HOME) / ".cache"))
+
+
 @pytest.fixture(autouse=True)
 def the_operators_loop_is_left_alone(
     monkeypatch: pytest.MonkeyPatch,
@@ -397,6 +433,7 @@ def the_operators_loop_is_left_alone(
     config = root / "config" / "dev-org"
     config.mkdir(parents=True)
     monkeypatch.setenv("XDG_STATE_HOME", str(state))
+    give_children_a_throwaway_home(monkeypatch, root)
     # A delivery runs its checks with DEVORG_STATE_DIR naming the attempt's
     # sandbox, and that setting wins over XDG_STATE_HOME. Left alone, every
     # test of a delivery's check shared one state folder and 34 of them
