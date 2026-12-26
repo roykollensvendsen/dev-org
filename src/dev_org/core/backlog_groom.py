@@ -421,7 +421,7 @@ def _keep_whole(
 def _failed(
     need: GroomNeed, named: dict[str, object], error: str, emit: Emit, failures: FailedProposals | None
 ) -> None:
-    """Journal a failed proposal, and count it towards handing the issue to a person."""
+    """Journal a failed proposal, and count it towards marking the issue ``stopped``."""
     emit("backlog.groom_failed", {**named, "kind": need.kind, "error": error})
     if failures is not None:
         failures.failed(need, error, emit)
@@ -443,7 +443,7 @@ def _forget(need: GroomNeed, failures: FailedProposals | None) -> None:
 def _open_needs(
     issues: Sequence[BoardIssue], failures: FailedProposals | None, served: frozenset[str]
 ) -> list[GroomNeed]:
-    """The groom needs in order, without the issues served or handed to a person."""
+    """The groom needs in order, without the issues already served or held."""
     needs = [need for need in groom_needs(issues) if need.issue.external_id not in served]
     return needs if failures is None else [need for need in needs if not failures.is_held(need)]
 
