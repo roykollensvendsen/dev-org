@@ -25,7 +25,7 @@ uses = [
 ]
 provides = [
     { contract = "engine", version = 1, form = "protocol", names = ["dev_org.core.adapter_contracts.engine"], file = "contracts/engine.md" },
-    { contract = "refill-engine", version = 1, minor = 1, form = "python", names = ["dev_org.agents.groom_proposer", "dev_org.agents.groom.refill"], file = "contracts/refill-engine.md" },
+    { contract = "refill-engine", version = 1, minor = 1, form = "python", names = ["dev_org.agents.groom.proposer", "dev_org.agents.groom.refill"], file = "contracts/refill-engine.md" },
     { contract = "remote-engine", version = 1, form = "python", names = ["dev_org.agents.remote_engine"], file = "contracts/remote-engine.md" },
     { contract = "session-steer", version = 1, form = "python", names = ["dev_org.agents.session_steer"], file = "contracts/session-steer.md" },
     { contract = "sandbox-engine", version = 2, form = "python", names = ["dev_org.agents.sandbox.engine", "dev_org.agents.sandbox.room", "dev_org.agents.sandbox.trajrl_adapter"], file = "contracts/sandbox-engine.md" },
