@@ -12,6 +12,8 @@ import json
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING
 
+from dev_org.state import forms
+
 if TYPE_CHECKING:
     import pathlib
 
@@ -34,9 +36,9 @@ class InboxEntry:
 class InboxFile:
     """The waiting entries, keyed by issue number, kept in one JSON file."""
 
-    def __init__(self, path: pathlib.Path) -> None:
-        """Keep the entries in ``path``; the file appears on the first write."""
-        self._path = path
+    def __init__(self, path: pathlib.Path | None = None) -> None:
+        """Keep the entries in ``path``, by default dev-org's own; the file appears on the first write."""
+        self._path = path if path is not None else forms.outside_inbox_path()
 
     def _read(self) -> dict[str, dict[str, object]]:
         if not self._path.exists():

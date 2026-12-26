@@ -10,7 +10,6 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING, Any
 
-from dev_org.state import forms
 from dev_org.state.outside_inbox import InboxEntry, InboxFile
 
 if TYPE_CHECKING:
@@ -24,7 +23,7 @@ def keep_inbox(repo: str, board: Sequence[BoardIssue], raw: Sequence[dict[str, A
     waiting = [_entry(repo, issue, one) for issue, one in zip(board, raw, strict=True) if issue.in_inbox]
     if not waiting:
         return
-    inbox = InboxFile(forms.outside_inbox_path())
+    inbox = InboxFile()
     try:
         for entry in waiting:
             inbox.add(entry)
