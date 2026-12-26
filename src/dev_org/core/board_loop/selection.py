@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core import maintainers
+from dev_org.core import maintainers, stuck_work
 from dev_org.core.board import AttemptText, BoardIssue, declared_files, held_reason, slice_reasons
 from dev_org.core.board_loop.open_pr_limit import (
     StuckPr,
@@ -213,10 +213,27 @@ class IssueSelection:
             on_skip=report_skip,
             peers=peers,
         )
+        chosen = self._give_way(chosen, candidates, age, peers)
         if chosen is None and open_prs >= self.open_pr_limit:
             chosen = self._mend_stuck(issues, held, age, peers)
         self._report_waiting_reasons(issues, chosen=chosen, held=held)
         return candidates, chosen
+
+    def _give_way(
+        self,
+        chosen: BoardIssue | None,
+        candidates: list[BoardIssue],
+        age: dict[str, int],
+        peers: list[BoardIssue],
+    ) -> BoardIssue | None:
+        """A pick that failed twice waits behind ready work of its priority (issue #4785)."""
+
+        def choose(pool: list[BoardIssue]) -> BoardIssue | None:
+            return self.select_fn(
+                pool, running_files=self._running_files, age=age, on_skip=lambda _i, _r: None, peers=peers
+            )
+
+        return stuck_work.give_way(chosen, candidates, self._failed_attempts, choose)
 
     def _peers(self, issues: list[BoardIssue], held: Mapping[str, str]) -> list[BoardIssue]:
         """The open board the selection judges holders against: not started, not held by a session."""

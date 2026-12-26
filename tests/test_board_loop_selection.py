@@ -93,6 +93,18 @@ def test_a_look_picks_the_ready_issue_past_a_held_one_and_a_waiting_one() -> Non
     assert picked[0]["previous_ended"] == "new"
 
 
+def test_an_issue_failed_twice_gives_way_to_ready_work_of_its_priority() -> None:
+    delivered: list[str] = []
+    board = [_slice("5", path="src/a.py"), _slice("6", path="src/b.py")]
+    loop = BoardLoop(fetch=lambda: board, deliver=lambda chosen: delivered.append(chosen.external_id))
+    vars(loop)["_failed_attempts"]["5"] = 2  # two failed attempts of issue 5 earlier this run
+
+    chosen = loop.run_once()
+
+    assert chosen is not None
+    assert chosen.external_id == "6"
+
+
 def test_a_down_engine_outranks_broken_checks_in_the_skip_reason(monkeypatch: pytest.MonkeyPatch) -> None:
     events: list[tuple[str, dict[str, object]]] = []
     delivered: list[str] = []
