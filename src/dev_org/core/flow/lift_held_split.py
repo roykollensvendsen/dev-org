@@ -1,10 +1,10 @@
 """Lift a split hold once its issue is rewritten or relabelled (issues #3688 and #3726, epic #3611).
 
 ``hold_failing_split.py`` holds an issue whose split keeps failing with
-``needs:human`` and records ``flow.relieved`` with rule
+``stopped`` (``needs:human`` before issue #4496) and records ``flow.relieved`` with rule
 ``split-keeps-failing`` (``split_held`` in older traces) and digests of the
 body and labels. The usual fix is a rewritten body or a changed label, after
-which the hold only waits for somebody to remove ``needs:human``. Each pass,
+which the hold only waits for somebody to remove ``stopped``. Each pass,
 this watch compares every such issue's body and labels with the digests; once
 either differs it calls the caller's ``lift`` and records ``flow.relieved``
 with rule ``split_hold_lifted``. That record also starts the issue's count of
