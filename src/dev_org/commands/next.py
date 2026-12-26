@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from dev_org import board_wiring, cli_shell, cli_view, hub_repo, loop_control
 from dev_org.commands import durable_store
 from dev_org.core import board as board_core
-from dev_org.core import loop_handover
+from dev_org.core import board_files, loop_handover
 
 if TYPE_CHECKING:
     import argparse
@@ -110,12 +110,12 @@ def _ready_candidates(issues: list[BoardIssue], running: dict[str, BoardIssue]) 
     ready, waits on no open dependency, lists its files, has no open PR or
     branch, and its files do not overlap a delivery in flight (DEL-R33).
     """
-    occupied = [board_core.lane_files(issue) for issue in running.values()]
+    occupied = [board_files.lane_files(issue) for issue in running.values()]
     candidates = []
     for issue in issues:
         if board_core.eligible(issue) is not None:
             continue
-        mine = board_core.expected_files(issue.body)
+        mine = board_files.expected_files(issue.body)
         if any(mine & used for used in occupied if used):
             continue
         candidates.append(issue)
@@ -160,9 +160,9 @@ def _waits_on_runner(issue: BoardIssue, running: dict[str, BoardIssue]) -> str |
     operator. The lowest-numbered overlapping delivery is named, so the
     answer is the same on every run.
     """
-    mine = board_core.expected_files(issue.body)
+    mine = board_files.expected_files(issue.body)
     for number in sorted(running, key=int):
-        if mine & board_core.lane_files(running[number]):
+        if mine & board_files.lane_files(running[number]):
             return number
     return None
 
@@ -182,7 +182,7 @@ def _waiting_reason(issue: BoardIssue, running: dict[str, BoardIssue]) -> str | 
     runner = _waits_on_runner(issue, running)
     if runner is not None:
         return f"#{number}, shares files with #{runner}"
-    if board_core.READY_LABEL not in issue.labels or not board_core.has_expected_files(issue.body):
+    if board_core.READY_LABEL not in issue.labels or not board_files.has_expected_files(issue.body):
         return f"#{number}"
     held = board_core.eligible(issue)
     return None if held is None else f"#{number}, {held}"
@@ -268,7 +268,7 @@ def _choose(
     """The issue the loop would start, when it is one of the ready candidates."""
     chosen = board_core.select(
         issues,
-        running_files=[board_core.lane_files(issue) for issue in running.values()],
+        running_files=[board_files.lane_files(issue) for issue in running.values()],
     )
     if chosen is None or all(issue.external_id != chosen.external_id for issue in candidates):
         return None

@@ -14,7 +14,8 @@ from dev_org.agents.quality_rust import RustAdapter
 from dev_org.agents.refill_source import RefillSource, RefillStep
 from dev_org.commands.refill_wiring import hotspots_of
 from dev_org.core.backlog_refill import Candidate, triage_holds
-from dev_org.core.board import BoardIssue, expected_files
+from dev_org.core.board import BoardIssue
+from dev_org.core.board_files import expected_files
 from dev_org.core.quality import measure, profile
 from dev_org.core.slice_parser import CRITERIA_MAX, FILES_MAX, TITLE_MAX, parse_body
 

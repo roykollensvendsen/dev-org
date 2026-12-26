@@ -12,20 +12,22 @@ import dev_org.core.board as board_module
 from dev_org.core.board import (
     AttemptText,
     BoardIssue,
-    declared_files,
     edit_notice,
     effective_priority,
     eligible,
-    expected_files,
-    files_overlap,
-    has_expected_files,
     inherited_priorities,
-    overlap_partners,
     pick,
     priority_of,
     select,
     slice_reasons,
     wait_reasons,
+)
+from dev_org.core.board_files import (
+    declared_files,
+    expected_files,
+    files_overlap,
+    has_expected_files,
+    overlap_partners,
 )
 
 
