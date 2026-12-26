@@ -13,6 +13,7 @@ GitHub's REST and GraphQL APIs, `git` and `gh`. The core never imports it
 ## What is here
 
 - `client.py`: `GitHubClient`, how dev-org reaches GitHub and nothing more.
+- `backlog_copy.py`: reads every issue and pull request, open and closed, as backlog backup entries.
   The app's JWT and short-lived installation token, REST and GraphQL calls,
   and the `git` and `gh` commands. `rebase_taking_main` lives here too.
   The token stays in the gateway; it never reaches the agent process.
