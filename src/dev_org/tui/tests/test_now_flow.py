@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 import pytest
 from textual.widgets import DataTable, Static
 
-from dev_org.core.issue_flow import FlowBook, FlowReader
+from dev_org.core.flow.issue_flow import FlowBook, FlowReader
 from dev_org.tui import command, now_flow
 from dev_org.tui.screens import ProjectScreen
 from dev_org.tui.tests import shots as picture_folder

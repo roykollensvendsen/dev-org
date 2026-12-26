@@ -25,6 +25,7 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 - `lesson.py`: decides, from one idle spell's records, to file a lesson, comment, or do nothing.
 - `unexplained.py`: the rule that explains an idle spell, if any, and the spell's skip reasons.
 - `events.py`: the queue, lead time, check and conflict totals `dev-org flow` prints.
+- `issue_flow.py`: each started issue's way through queue, work, checks, merge and main, with its moves back and their reasons (issue #1824).
 - `hourly.py`: merges and attempt ends per hour or half hour, drawn as bars.
 - `pace.py`: issues started, merges, lead time, load, lanes per hour, implied work in progress.
 - `idle_relief.py`: lets a free lane rework a sent-back PR that only a split held.

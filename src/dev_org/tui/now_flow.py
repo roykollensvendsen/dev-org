@@ -4,7 +4,7 @@ Built to the demo the owner approved on 19 Dec: one row per started issue,
 five marks for its step, red after three tries, the title taking the spare
 width. Enter opens the issue's flow: how often it was at each step, and an
 arrow back from where something went wrong to where it went, with how often
-and why. The flows come from :mod:`dev_org.core.issue_flow`.
+and why. The flows come from :mod:`dev_org.core.flow.issue_flow`.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from textual.containers import Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Static
 
-from dev_org.core.issue_flow import MAIN, MANY_TRIES, STEPS, WORK, IssueFlow
+from dev_org.core.flow.issue_flow import MAIN, MANY_TRIES, STEPS, WORK, IssueFlow
 from dev_org.tui.world import AMBER, BLUE, CYAN, GREEN, RED
 
 if TYPE_CHECKING:
