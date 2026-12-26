@@ -199,6 +199,22 @@ class PostResult:
     body: str = ""
 
 
+@dataclass(frozen=True)
+class AttemptsFailedFacts:
+    """The facts of a ``stopped`` note after every attempt failed (BOARD-E14).
+
+    One object carries what the note says: the count of attempts, what the
+    last one did, a note for each attempt and the branch, so a new fact
+    stays local to the caller that builds it and the renderer that reads it.
+    """
+
+    attempts_failed: int
+    attempts_max: int
+    last_failure: str
+    attempt_notes: Sequence[str] = ()
+    branch: str | None = None
+
+
 @runtime_checkable
 class FaultLike(Protocol):
     """One parser fault as the ``not-a-slice`` note reads it (BOARD-R6)."""
@@ -372,24 +388,16 @@ def render_question_comment(
     return finish(lines, QUESTION)
 
 
-def render_attempts_failed_comment(  # noqa: PLR0913 - the occasion's own facts; keyword-only callers
-    issue: int,
-    *,
-    attempts_failed: int,
-    attempts_max: int,
-    last_failure: str,
-    attempt_notes: Sequence[str] = (),
-    branch: str | None = None,
-) -> str:
+def render_attempts_failed_comment(issue: int, facts: AttemptsFailedFacts) -> str:
     """The ``stopped`` comment of BOARD-E14: every attempt has failed."""
     first = (
-        f"{OPENINGS[STOPPED]} #{issue} failed {attempts_failed} of {attempts_max} attempts, "
-        f"so dev-org starts no more. {as_sentence(last_failure)}"
+        f"{OPENINGS[STOPPED]} #{issue} failed {facts.attempts_failed} of {facts.attempts_max} attempts, "
+        f"so dev-org starts no more. {as_sentence(facts.last_failure)}"
     )
     lines = wrap_paragraph(first)
-    notes = [as_sentence(note) for note in attempt_notes]
-    if branch:
-        notes.append(f"Its branch `{branch}` is pushed, so the work can be read.")
+    notes = [as_sentence(note) for note in facts.attempt_notes]
+    if facts.branch:
+        notes.append(f"Its branch `{facts.branch}` is pushed, so the work can be read.")
     if notes:
         lines.append("")
         lines.extend(wrap_paragraph(" ".join(notes)))
@@ -474,15 +482,11 @@ def post_question(  # noqa: PLR0913 - the occasion's own facts; keyword-only cal
     return post_comment(board, issue, body, kind=QUESTION)
 
 
-def post_attempts_failed(  # noqa: PLR0913 - the occasion's own facts; keyword-only callers
+def post_attempts_failed(
     board: CommentBoard,
     issue: int,
+    facts: AttemptsFailedFacts,
     *,
-    attempts_failed: int,
-    attempts_max: int,
-    last_failure: str,
-    attempt_notes: Sequence[str] = (),
-    branch: str | None = None,
     open_pr: bool = False,
 ) -> PostResult:
     """Write the stopped note when every attempt has failed, adding ``stopped``.
@@ -493,14 +497,7 @@ def post_attempts_failed(  # noqa: PLR0913 - the occasion's own facts; keyword-o
     if open_pr:
         msg = "a stopped note goes on the open pull request, not on the issue (BOARD-R23)"
         raise CommentFormatError(msg)
-    body = render_attempts_failed_comment(
-        issue,
-        attempts_failed=attempts_failed,
-        attempts_max=attempts_max,
-        last_failure=last_failure,
-        attempt_notes=attempt_notes,
-        branch=branch,
-    )
+    body = render_attempts_failed_comment(issue, facts)
     _validate_body(body, STOPPED)
     return _write(board, issue, body, kind=STOPPED, added=STOPPED_LABEL)
 
@@ -589,6 +586,7 @@ __all__ = [
     "SILENT_OCCASIONS",
     "SPLIT",
     "STOPPED",
+    "AttemptsFailedFacts",
     "CommentBoard",
     "CommentFormatError",
     "FaultInput",

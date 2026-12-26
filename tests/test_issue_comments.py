@@ -28,6 +28,7 @@ from dev_org.core.comments import (
     QUESTION,
     SPLIT,
     STOPPED,
+    AttemptsFailedFacts,
     CommentFormatError,
     comment_kind,
     comment_kind_for_occasion,
@@ -284,15 +285,17 @@ def test_attempts_failed_comment_matches_board_e14():
     result = post_attempts_failed(
         board,
         13,
-        attempts_failed=3,
-        attempts_max=3,
-        last_failure="The last one failed its local checks: `test_price_has_two_decimals` failed.",
-        attempt_notes=(
-            "Attempt 1 changed nothing.",
-            "In attempt 2 the engine process ended.",
-            "Attempt 3 committed its work, and its local checks failed on 2 Dec at 09:40 CET.",
+        AttemptsFailedFacts(
+            attempts_failed=3,
+            attempts_max=3,
+            last_failure="The last one failed its local checks: `test_price_has_two_decimals` failed.",
+            attempt_notes=(
+                "Attempt 1 changed nothing.",
+                "In attempt 2 the engine process ended.",
+                "Attempt 3 committed its work, and its local checks failed on 2 Dec at 09:40 CET.",
+            ),
+            branch="devorg/13-two-decimal-prices",
         ),
-        branch="devorg/13-two-decimal-prices",
     )
     assert result.posted
     assert board.comments[13] == [STOPPED_E14]
@@ -324,9 +327,11 @@ def test_a_stopped_note_is_refused_on_the_issue_while_a_pr_is_open():
         post_attempts_failed(
             board,
             13,
-            attempts_failed=3,
-            attempts_max=3,
-            last_failure="The last one failed its local checks.",
+            AttemptsFailedFacts(
+                attempts_failed=3,
+                attempts_max=3,
+                last_failure="The last one failed its local checks.",
+            ),
             open_pr=True,
         )
     assert board.writes == []
