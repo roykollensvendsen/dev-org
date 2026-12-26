@@ -108,10 +108,17 @@ def test_names_with_no_one_home_become_a_note_that_a_split_is_needed() -> None:
         assert section in body
 
 
-def test_a_name_already_in_the_module_it_names_is_not_moved() -> None:
+def test_board_loop_edge_with_no_cut_becomes_an_analysis_for_the_strongest_engine() -> None:
     edge = Edge(0.3, "attempts", "core.board_loop", ("BoardLoop",))
-    title, _body = draft(edge, Ranking(edges=[edge], files={"core.board": "b.py", "core.board_loop": "l.py"}))
-    assert title.startswith("Split ")
+    ranking = Ranking(edges=[edge], files={"core.board": "b.py", "core.board_loop": "l.py"})
+    title, body = draft(edge, ranking)
+    assert title.startswith("Find the cut ")
+    assert "`stopped`" in body
+    assert "needs:human" not in body
+    assert parse_body(body).faults == ()
+    assert "engine:claude-code" in coupling_drafts.labels_for(edge, ranking)
+    assert coupling_drafts.cut_of(SPLIT_EDGE, Ranking(edges=[SPLIT_EDGE], files=FILES)) == "package"
+    assert coupling_drafts.cut_of(LABEL_EDGE, Ranking(edges=[LABEL_EDGE], files=FILES)) == "leaf"
 
 
 def test_an_import_an_open_issue_names_is_passed_over() -> None:
