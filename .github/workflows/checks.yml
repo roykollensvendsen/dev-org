@@ -720,7 +720,7 @@ jobs:
   # test files, until the share without a time crosses the limit the suite
   # checks and main turns red (issue #3335). After a green run on main this job
   # joins the times every group already wrote into one refreshed file. Only
-  # when more than a tenth of the test files has no time does it open, or
+  # once a fifth of the test files has no time (issue #4425) does it open, or
   # update, one pull request, rebuilt each time from the newest main on a
   # fixed branch so it never conflicts with itself, and asks it to merge on
   # its own once its checks pass. The share before and after goes in the run
