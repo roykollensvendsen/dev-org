@@ -118,7 +118,12 @@ def main(argv: list[str] | None = None) -> int:
     if not requirement_ids:
         sys.stderr.write(f"error: no requirement defined under {args.spec_folder}\n")
         return 1
-    facts = coverage(requirement_ids, _epic_bodies(args.epic_bodies))
+    try:
+        bodies = _epic_bodies(args.epic_bodies)
+    except ValueError as error:
+        sys.stderr.write(f"error: {error}\n")
+        return 1
+    facts = coverage(requirement_ids, bodies)
     missing = unclaimed(facts)
     if args.json:
         sys.stdout.write(json.dumps(document(facts), ensure_ascii=False) + "\n")
