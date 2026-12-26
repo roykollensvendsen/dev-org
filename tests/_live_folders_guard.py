@@ -19,9 +19,11 @@ from __future__ import annotations
 
 import os
 import tempfile
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import _running_tests
 import live_state_writes
 import pytest
 
@@ -138,24 +140,40 @@ def changes(before: dict[str, Stamp], after: dict[str, Stamp]) -> list[str]:
     return sorted(lines, key=lambda line: line.split(" ", 1)[1])
 
 
-def report_changes(test: str, before: dict[str, Stamp], after: dict[str, Stamp]) -> list[str]:
-    """What changed, each change also added to the session report (DEL-R38)."""
+def report_changes(
+    test: str, before: dict[str, Stamp], after: dict[str, Stamp], candidates: tuple[str, ...] = ()
+) -> list[str]:
+    """What changed, each change also added to the session report (DEL-R38).
+
+    ``candidates`` are the tests running on any worker while it appeared (issue #4905).
+    """
     found = changes(before, after)
     for line in found:
         event, path = line.split(" ", 1)
-        live_state_writes.record_outside(event, path, test)
+        live_state_writes.record_outside(event, path, test, candidates)
     return found
+
+
+def message(test: str, found: list[str], candidates: tuple[str, ...]) -> str:
+    """The failure text: the changes, and with others running, the worker and every candidate."""
+    text = f"{test} touched dev-org's real folders (DEL-R38, BOX-R7): " + "; ".join(found)
+    if tuple(candidates) not in ((), (test,)):
+        running = ", ".join(candidates)
+        text += f"; seen by worker {_running_tests.WORKER}, tests running on any worker then: {running}"
+    return text + "; give the test folders of its own through dev_org.state.forms"
 
 
 @pytest.fixture(autouse=True)
 def dev_orgs_own_folders_are_left_alone(request: pytest.FixtureRequest) -> Iterator[None]:
     """Fail the test that created, changed or removed a file in dev-org's real folders."""
+    test = request.node.nodeid
+    began = time.time_ns()
+    _running_tests.mark("start", test, began)
     before = snapshot()
     yield
-    found = report_changes(request.node.nodeid, before, snapshot())
+    after = snapshot()
+    candidates = tuple(_running_tests.running_between(test, began, time.time_ns()))
+    _running_tests.mark("end", test, time.time_ns())
+    found = report_changes(test, before, after, candidates)
     if found:
-        pytest.fail(
-            f"{request.node.nodeid} touched dev-org's real folders (DEL-R38, BOX-R7): "
-            + "; ".join(found)
-            + "; give the test folders of its own through dev_org.state.forms"
-        )
+        pytest.fail(message(test, found, candidates))
