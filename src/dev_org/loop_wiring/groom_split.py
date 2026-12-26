@@ -1,7 +1,7 @@
 """The split steps the idle lane's groom proposer is handed (issue #2161).
 
 The core owns what a split proposal is and how it reads; the engine adapter
-in ``agents/groom_proposer.py`` only asks the engine and posts the comment.
+in ``agents/groom/proposer.py`` only asks the engine and posts the comment.
 This seam hands the proposer the core's steps (ADR-DEV-012):
 
 - an engine's parsed answer becomes a ``devorg:split`` comment through the
