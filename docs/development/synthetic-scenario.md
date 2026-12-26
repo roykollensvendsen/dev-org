@@ -68,6 +68,7 @@ while either is missing.
 | `missing-why` | no `## Why` | refused: does not say why |
 | `missing-criteria` | no `## Acceptance criteria` | refused: no acceptance criteria |
 | `missing-depends` | no `## Depends on` list | refused: no Depends on list |
+| `section-twice` | one section stands twice | refused: a section stands twice |
 | `long-title` | a 61-character title | merged (the long title is only a note) |
 | `ci-only-test` | a test that only runs in CI | merged |
 | `first-attempt-fails` | a first attempt that fails | merged after a retry |
