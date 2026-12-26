@@ -86,8 +86,27 @@ def record_end(folder: pathlib.Path, issue: str, *, failed: bool) -> int:
     return count
 
 
+def allow_attempts(folder: pathlib.Path, issue: str, allowed: int) -> None:
+    """Leave ``allowed`` attempts before the next stop, so the groomer's last round is one (issue #4496).
+
+    The stop comes when the count reaches a multiple of the limit, so the
+    count is set that many failures short of it.
+    """
+    count = max(FAILURE_LIMIT - allowed, 0)
+    path = _ledger_file(folder, issue)
+    try:
+        if count:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"{count}\n")
+        else:
+            path.unlink(missing_ok=True)
+    except OSError:
+        pass  # a ledger that cannot be written leaves the usual three attempts
+
+
 __all__ = [
     "UNCOUNTED_REASONS",
+    "allow_attempts",
     "attempt_number",
     "counts_as_failure",
     "failed_since_success",

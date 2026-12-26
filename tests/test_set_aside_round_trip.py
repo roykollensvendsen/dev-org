@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from dev_org.core import attempt_count
 from dev_org.core.board import BoardIssue
+from dev_org.core.delivery.stopped_note import last_allowed
+from dev_org.core.draft_end import FAILURE_LIMIT
 from dev_org.core.idle_groom_round import groom_after_empty_look
 from dev_org.core.set_aside import SET_ASIDE_EVENT, aside_of, came_back, waits_for
 from dev_org.loop_wiring.stopped_step import BoardStopped
@@ -26,6 +29,7 @@ class _Board:
         self.comments = comments
         self.labels: set[str] = {"stopped"}
         self.body = BODY
+        self.allowed: list[tuple[str, int]] = []
 
     def issue_comments(self, external_id: str) -> list[str]:
         del external_id
@@ -52,6 +56,8 @@ class _Step:
     def __init__(self, board: _Board) -> None:
         adapter = BoardStopped(lambda: board, Path(), "engine:claude")
         adapter.evidence = lambda _issue: ()  # type: ignore[method-assign,assignment]
+        # The ledger is the repository's own; the board double keeps what the groomer allows instead.
+        adapter.allow = lambda number, allowed: board.allowed.append((number, allowed))  # type: ignore[method-assign]
         self.read_stopped, self.write_stopped = adapter.read_stopped, adapter.write_stopped
 
     def __call__(self, need: object) -> bool:
@@ -84,6 +90,7 @@ def test_a_stopped_issue_gets_one_last_round_and_is_then_set_aside() -> None:
     assert "> boom" in board.body
     assert "fresh session" in board.comments[-1]
     assert "<!-- dev-org" not in board.body
+    assert board.allowed == [("GH-9", 1)]
     _stop_again(board)
     events = _pass(board)
     assert "stopped" in board.labels
@@ -117,6 +124,16 @@ def test_a_set_aside_issue_comes_back_when_the_issue_it_waits_for_closes() -> No
     events = _pass(board, others=())
     assert any(kind == "backlog.set_aside_returned" for kind, _ in events)
     assert "ready" in board.labels
+
+
+def test_the_last_round_stops_again_after_one_failed_attempt(tmp_path: Path) -> None:
+    """Three failures stopped the issue; the last round leaves one, so the fourth stops it again."""
+    attempt_count.record_end(tmp_path, "GH-9", failed=True)
+    attempt_count.record_end(tmp_path, "GH-9", failed=True)
+    assert last_allowed(attempt_count.record_end(tmp_path, "GH-9", failed=True))
+    attempt_count.allow_attempts(tmp_path, "GH-9", 1)
+    assert attempt_count.attempt_number(tmp_path, "GH-9") == FAILURE_LIMIT
+    assert last_allowed(attempt_count.record_end(tmp_path, "GH-9", failed=True))
 
 
 def test_the_markers_are_read_back_from_the_comments() -> None:
