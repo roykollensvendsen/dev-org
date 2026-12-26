@@ -19,7 +19,6 @@ from dev_org.commands import modules as module_map
 if TYPE_CHECKING:
     import pathlib
 
-PAGE = SRC.parent.parent / "docs" / "design" / "module-map.md"
 #: Each entry's folder, with the other entry's.
 ENTRIES = [("mcp", "rest"), ("rest", "mcp")]
 
@@ -63,11 +62,15 @@ def test_an_undeclared_import_is_refused(entry: str, other: str, tmp_path: pathl
     ]
 
 
-def test_the_design_note_shows_both_entries_as_printed(capsys: pytest.CaptureFixture[str]) -> None:
+def test_both_entries_use_the_entry_service(capsys: pytest.CaptureFixture[str]) -> None:
+    """The printed module list shows each entry using the entry service, never the wide service (issue #4775).
+
+    The design note's copy of this list is redrawn on main by the loop's upkeep,
+    never by a delivery (issue #4315), so it is not compared here.
+    """
     assert cli.main(["modules"]) == 0
     printed = capsys.readouterr().out
-    page = PAGE.read_text()
     for entry in ("mcp", "rest"):
         block = _printed_block(printed, f"dev_org.{entry}")
-        assert "  -> dev_org.service [module]" in block
-        assert _printed_block(page, f"dev_org.{entry}") == block
+        assert "  -> dev_org.entry_service [module]" in block
+        assert "  -> dev_org.service [module]" not in block
