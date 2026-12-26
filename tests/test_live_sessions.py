@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+import tomllib
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -79,6 +80,14 @@ def test_the_loop_reads_the_live_session_without_the_delivery_package() -> None:
     assert {name for name in reached if name.startswith("dev_org.core.delivery")} == set()
     delivery = Path(live_sessions.__file__).parent / "delivery"
     assert not (delivery / "live_session.py").exists()
+
+
+def test_loop_control_declares_the_live_sessions_module_and_not_the_runner() -> None:
+    """The module list loop control may import names the reader's home, never the delivery runner."""
+    manifest = Path(loop_start.__file__).parent / "module.toml"
+    uses = set(tomllib.loads(manifest.read_text(encoding="utf-8"))["module"]["uses"])
+    assert live_sessions.__name__ in uses
+    assert delivery_runner.__name__ not in uses
 
 
 def test_every_caller_takes_the_live_session_reader_from_its_new_place() -> None:
