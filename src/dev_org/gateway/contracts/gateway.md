@@ -54,5 +54,10 @@ is defined in `dev_org.core.adapter_contracts.conflict` (ADR-DEV-043, issue
 `dev_org.gateway.protocol` re-exports it for one release. The new address
 raised the minor version to 1.7; the name and what it promises are unchanged.
 
+`MergeAdapter.arm_auto_merge` raises `RebaseRefusedError`, defined in
+`dev_org.core.adapter_contracts.gateway`, when GitHub cannot rebase the branch
+commit by commit (issue #4727). It is a `RuntimeError`, so a caller that caught
+every refusal still catches it. Adding it raised the minor version to 1.10.
+
 A consumer names it as `dev_org.gateway:gateway@1`. A change that breaks a
 consumer raises the major version and is a manager's issue (MOD-R3).
