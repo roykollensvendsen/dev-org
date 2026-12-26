@@ -35,8 +35,8 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `sandbox/`: the sandbox engine, contract `sandbox-engine@2`. `engine.py` and `room.py` deliver from a rented sandbox and hold the programs run inside it; `trajrl_adapter.py` drives a sealed TrajRL machine through dev-org's pinned program.
 - `sandbox_quarantine.py`: checks the commit a sandbox returns before the workspace takes it.
 - `diagnosis_engine.py`: runs one Claude Code session that looks into a failure, in its own worktree.
-- `groom_proposer.py`, `groom_rules.py`: an engine's proposal for an unready issue; the rules it gets.
-- `refill_source.py`: new slices an engine drafts, topped up with the core's hotspot cleanups.
+- `groom/`: the idle lane's groom and refill in one folder. `proposer.py` asks an engine for a split or the missing sections of an unready issue; `rules.py` is the grooming rules it follows; `refill.py` drafts the next slices of the open epics, topped up with the core's hotspot cleanups.
+- `groom_proposer.py`, `groom_rules.py`, `refill_source.py`: the same names, re-exported from `groom/` so the old addresses keep working.
 - `quality_python/`: the same facts about a Python package, in one folder. `__init__.py` reads each file with ast into the language contract's facts: its lines, functions, classes and imports; `jobs.py` each module's job units and job sentence.
 - `move/`: the movers of `dev-org move`, one per language. `python.py` moves a Python function or class with rope; `python_typing.py` keeps its type-only imports type-only.
 - `quality_rust/`: the same facts about a Rust crate, in one folder. `__init__.py` reads its functions, types and `use` imports; `functions.py` each function's length, branches and arguments from its text; `imports.py` a file's crate imports as dotted module names; `coverage.py` its test coverage from the `cargo llvm-cov` report.
