@@ -12,7 +12,7 @@ import re
 import shlex
 from pathlib import Path
 
-from dev_org.service import DELIVERY_VERIFY_COMMAND
+from dev_org.delivery_wiring import DELIVERY_VERIFY_COMMAND
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "checks.yml"
