@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.comments import CommentBoard
-from dev_org.core.pull_request import merge_object, pull_request_object
+from dev_org.core.pull_request import PullRequestGitHub, PullRequestRecord, merge_object, pull_request_object
 from dev_org.core.split import SplitBoard
 
 if TYPE_CHECKING:
@@ -129,33 +129,28 @@ def _from_record(
     record = record or {}
     merged = str(record.get("state") or "") == "MERGED"
     return pull_request_object(
-        number=pr_number,
-        issue=issue,
-        read_at=datetime.now(UTC).isoformat(),
-        github="ok",
-        maker="dev-org",
-        author=None,
-        opened_at=None,
-        title=str(record.get("title") or ""),
-        branch=branch,
-        protected=None,
-        outcome="complete",
-        draft=bool(record.get("isDraft") or False),
-        labels=_labels(record),
-        last_line=None,
-        needs_you=None,
-        criteria=None,
-        local_checks=None,
-        checks=None,
-        merge=merge_object(
-            state="merged" if merged else "waits_for_checks",
-            at=None,
-            by=None,
-            method="rebase" if merged else None,
-            rule=None,
-            approved_by=None,
+        record=PullRequestRecord(
+            number=pr_number,
+            issue=issue,
+            read_at=datetime.now(UTC).isoformat(),
+            maker="dev-org",
+            title=str(record.get("title") or ""),
+            branch=branch,
+            outcome="complete",
         ),
-        commits=None,
+        github=PullRequestGitHub(
+            status="ok",
+            draft=bool(record.get("isDraft") or False),
+            labels=_labels(record),
+            merge=merge_object(
+                state="merged" if merged else "waits_for_checks",
+                at=None,
+                by=None,
+                method="rebase" if merged else None,
+                rule=None,
+                approved_by=None,
+            ),
+        ),
     )
 
 
