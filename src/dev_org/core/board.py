@@ -21,9 +21,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from dev_org.core.board_files import (
-    EXPECTED_FILES_MARKER,
     declared_files,
-    expected_files,
     files_overlap,
     has_expected_files,
     lane_files,
@@ -59,11 +57,11 @@ if TYPE_CHECKING:
 
 # READY_LABEL re-exported: the label that marks an issue as ready for the
 # loop to pick. The name stands in dev_org.core.labels; the alias stays
-# here because callers already import it from the selector. The file rules
-# (expected files, lane files, overlap) live in dev_org.core.board_files and
-# the hold rules (which pull requests hold which issues) live in
-# dev_org.core.board_holds; both are re-exported here for the same reason
-# (issue #2143, issue #4075).
+# here because callers already import it from the selector. The hold rules
+# (which pull requests hold which issues) live in dev_org.core.board_holds
+# and are re-exported here for the same reason (issue #4075). The file rules
+# live in dev_org.core.board_files; callers import them from there, and this
+# module imports only the ones its own selection uses (issue #4863).
 
 
 @dataclass(frozen=True)
@@ -695,28 +693,21 @@ def edit_notice(started: AttemptText, current: BoardIssue) -> dict[str, str] | N
 
 
 __all__ = [
-    "EXPECTED_FILES_MARKER",
     "NOT_FOUND",
     "READY_LABEL",
     "UNREADABLE",
     "AttemptText",
     "BoardIssue",
     "closed_by_body",
-    "declared_files",
     "dependency_states",
     "edit_notice",
     "effective_priority",
     "eligible",
-    "expected_files",
-    "files_overlap",
-    "has_expected_files",
     "held_reason",
     "inherited_priorities",
     "issues_held_by_open_prs",
     "issues_held_by_ready_prs",
-    "lane_files",
     "open_dependencies",
-    "overlap_partners",
     "pick",
     "pr_claims",
     "priority_of",

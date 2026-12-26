@@ -20,6 +20,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core import board as _board
+from dev_org.core import board_files as _board_files
 from dev_org.core import loop_handover as _loop_handover
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow import rate as _flow_rate
@@ -75,7 +76,7 @@ def open_dependencies(issue: BoardIssue) -> frozenset[str]:
 
 def expected_files(body: str) -> frozenset[str]:
     """The files an issue body names under its expected files."""
-    return _board.expected_files(body)
+    return _board_files.expected_files(body)
 
 
 def loop_lines() -> list[str]:

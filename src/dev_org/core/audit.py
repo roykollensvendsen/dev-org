@@ -55,7 +55,8 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.board import declared_files, eligible, open_dependencies, slice_reasons
+from dev_org.core.board import eligible, open_dependencies, slice_reasons
+from dev_org.core.board_files import declared_files
 from dev_org.core.labels import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPLIT_LABEL,

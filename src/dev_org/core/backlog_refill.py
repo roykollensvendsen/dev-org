@@ -20,7 +20,8 @@ from collections.abc import Callable, Iterable, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 
-from dev_org.core.board import BoardIssue, eligible, expected_files, lane_files, slice_reasons
+from dev_org.core.board import BoardIssue, eligible, slice_reasons
+from dev_org.core.board_files import expected_files, lane_files
 from dev_org.core.decision_hold import epic_body, hold_reason
 from dev_org.core.labels import TYPE_DELIVERY_LABEL
 from dev_org.core.refill_titles import title_repeat
