@@ -1,0 +1,8 @@
+{
+  "external_id": "1",
+  "title": "Scores are kept",
+  "state": "open",
+  "labels": ["type:epic"],
+  "body": "Outcome: each game's score is stored.",
+  "revision": "1"
+}
