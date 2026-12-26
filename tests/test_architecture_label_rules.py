@@ -1,0 +1,67 @@
+"""Label names and hold rules are taken from their own modules, never the selector.
+
+``dev_org.core.board`` once re-exported three label names of
+``dev_org.core.labels`` and the hold rules of ``dev_org.core.board_holds``,
+so modules reached all of the selector for one string (issue #4864). This
+test fails when a module under ``src/`` takes one of those names from
+``dev_org.core.board`` again, by ``from dev_org.core.board import ...`` or
+as an attribute of the module. It reuses the reader of the file-rule guard.
+"""
+
+from __future__ import annotations
+
+import ast
+
+from tests.test_architecture_file_rules import SRC, _board_aliases
+
+from dev_org.core import board
+
+LABEL_AND_HOLD_RULES = frozenset(
+    {
+        "READY_LABEL",
+        "NEEDS_SPLIT_LABEL",
+        "NEEDS_HUMAN_LABEL",
+        "closed_by_body",
+        "in_inbox",
+        "pr_claims",
+        "issues_held_by_open_prs",
+        "issues_held_by_ready_prs",
+    }
+)
+
+
+def _names_of(node: ast.AST, aliases: set[str]) -> set[str]:
+    """The names one node takes from ``dev_org.core.board``, if any."""
+    if isinstance(node, ast.ImportFrom) and node.module == "dev_org.core.board":
+        return {alias.name for alias in node.names}
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in aliases:
+        return {node.attr}
+    return set()
+
+
+def _taken_names(tree: ast.Module) -> set[str]:
+    """The label and hold names ``tree`` takes from ``dev_org.core.board``."""
+    aliases = _board_aliases(tree)
+    taken: set[str] = set()
+    for node in ast.walk(tree):
+        taken |= _names_of(node, aliases)
+    return taken & LABEL_AND_HOLD_RULES
+
+
+def test_no_module_takes_a_label_or_hold_rule_from_the_selector() -> None:
+    offenders: list[str] = []
+    for path in sorted(SRC.rglob("*.py")):
+        names = _taken_names(ast.parse(path.read_text(encoding="utf-8")))
+        offenders.extend(f"{path.relative_to(SRC)}: {name}" for name in sorted(names))
+    assert not offenders, "take these from dev_org.core.labels or board_holds:\n" + "\n".join(offenders)
+
+
+def test_the_board_no_longer_offers_the_names_it_passed_on() -> None:
+    assert LABEL_AND_HOLD_RULES.isdisjoint(board.__all__)
+
+
+def test_the_label_check_sees_both_ways_of_taking_a_name() -> None:
+    source = (
+        "from dev_org.core.board import READY_LABEL\nfrom dev_org.core import board as b\nb.pr_claims([])\n"
+    )
+    assert _taken_names(ast.parse(source)) == {"READY_LABEL", "pr_claims"}
