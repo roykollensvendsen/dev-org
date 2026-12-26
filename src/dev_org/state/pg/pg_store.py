@@ -609,8 +609,13 @@ class PostgresStore:
         return pg_graph.load_graph(self.conn)
 
     def save_backlog_task(self, task: BacklogTask, *, by: str, at: datetime) -> BacklogChange | None:
-        """Save a task and add a row for what changed (issue #4286)."""
-        return pg_backlog.save_task(self.conn, task, by=by, at=at, commit=self._tx_depth == 0)
+        """Save a task and add a row for what changed (issue #4286).
+
+        A failed save is rolled back, so the loop's shared connection still
+        works for the next record (issue #4439).
+        """
+        with self.atomic():
+            return pg_backlog.save_task(self.conn, task, by=by, at=at, commit=False)
 
     def get_backlog_task(self, task_id: str) -> BacklogTask | None:
         """The task as it stands now, or None."""
