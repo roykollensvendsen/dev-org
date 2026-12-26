@@ -23,7 +23,6 @@ if TYPE_CHECKING:
         ActiveVersion,
     )
     from dev_org.core.board import (
-        READY_LABEL,
         BoardIssue,
         eligible,
         open_dependencies,
@@ -126,7 +125,7 @@ _HOME = {
     "ActivationRefusedError": "dev_org.core.activation",
     "ActivationService": "dev_org.core.activation",
     "ActiveVersion": "dev_org.core.activation",
-    "READY_LABEL": "dev_org.core.board",
+    "READY_LABEL": "dev_org.core.labels",
     "BoardIssue": "dev_org.core.board",
     "eligible": "dev_org.core.board",
     "has_expected_files": "dev_org.core.board_files",

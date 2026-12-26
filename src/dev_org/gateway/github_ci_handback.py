@@ -12,9 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.board import READY_LABEL
 from dev_org.core.branches import is_delivery_branch
-from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
+from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL, READY_LABEL
 from dev_org.core.red_runs import RedRun, give_up_comment, partial_release_comment, red_run, relief_comment
 from dev_org.core.rework_comments import Comment, comments_brief
 

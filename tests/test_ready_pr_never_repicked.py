@@ -21,7 +21,8 @@ from tests.test_delivery import (
     FakeGit,
 )
 
-from dev_org.core.board import BoardIssue, pick, pr_claims
+from dev_org.core.board import BoardIssue, pick
+from dev_org.core.board_holds import pr_claims
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.ci_handback import CiHandback
 from dev_org.core.flow.diagnosis import diagnose
