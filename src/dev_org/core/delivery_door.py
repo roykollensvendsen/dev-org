@@ -20,7 +20,7 @@ from dev_org.core.backlog_copy import CopyRecorder, comparing
 from dev_org.core.board import pick
 from dev_org.core.delivery import DeliveryError, default_workspace
 from dev_org.core.delivery.generators import GENERATORS
-from dev_org.core.delivery.pytest_sweep import sweep_old_pytest_runs, sweep_old_trace_copies
+from dev_org.core.delivery.pytest_sweep import PytestSweep, sweep_old_pytest_runs, sweep_old_trace_copies
 from dev_org.core.delivery.scratch import scratch_warning
 from dev_org.core.delivery.workspace import TMP_SWEPT_EVENT, SweepPorts, WorkspaceSweep, issue_of
 from dev_org.core.dependency_graph import GraphKeeper
@@ -50,6 +50,7 @@ __all__ = [
     "MainWatchStep",
     "MergeTimer",
     "Places",
+    "PytestSweep",
     "SweepPorts",
     "WorkspaceSweep",
     "comparing",

@@ -27,6 +27,7 @@ from dev_org import gh_auth
 from dev_org.commands import file_slots
 from dev_org.core.delivery_door import (
     TMP_SWEPT_EVENT,
+    PytestSweep,
     SweepPorts,
     WorkspaceSweep,
     issue_of,
@@ -165,11 +166,22 @@ def sweep_shared_tmp(emit: Callable[[str, dict[str, object]], None], root: pathl
     The loop's start-up sweep ran once, while a loop runs for days; each round now
     clears what parallel deliveries left behind. Return how many folders went.
     """
-    removed, freed = sweep_old_pytest_runs(root)
-    if removed:
+    swept = sweep_old_pytest_runs(root)
+    if swept.removed or swept.failed:
         tmp_root = str(root) if root is not None else tempfile.gettempdir()
-        emit(TMP_SWEPT_EVENT, {"removed": removed, "freed_bytes": freed, "tmp_root": tmp_root})
-    return removed
+        emit(TMP_SWEPT_EVENT, {**_swept_payload(swept), "tmp_root": tmp_root})
+    return swept.removed
+
+
+def _swept_payload(swept: PytestSweep) -> dict[str, object]:
+    """The counts of one sweep, and each folder that stayed with its reason (issue #4888)."""
+    failed = [{"path": path, "reason": reason} for path, reason in swept.failed]
+    return {
+        "removed": swept.removed,
+        "garbage": swept.garbage,
+        "freed_bytes": swept.freed_bytes,
+        "failed": failed,
+    }
 
 
 __all__ = ["WorkspaceRound", "held_recently", "open_issues", "sweep_shared_tmp", "sweeping"]

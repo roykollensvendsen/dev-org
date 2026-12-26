@@ -11,19 +11,20 @@ import tempfile
 import time
 from typing import TYPE_CHECKING
 
+import pytest
+
 from dev_org import delivery_wiring
 from dev_org.commands import work, workspace_round
 from dev_org.core.delivery.pytest_sweep import (
     PYTEST_RUN_MAX_AGE_S,
     TRACE_COPY_MAX_AGE_S,
+    PytestSweep,
     sweep_old_pytest_runs,
     sweep_old_trace_copies,
 )
 
 if TYPE_CHECKING:
     import pathlib
-
-    import pytest
 
 
 def _run(root: pathlib.Path, name: str, age_s: float) -> pathlib.Path:
@@ -45,9 +46,9 @@ def test_scratch_sweep_removes_old_pytest_runs(tmp_path: pathlib.Path) -> None:
     other.mkdir()
     os.utime(other, (0, 0))
 
-    count, freed = sweep_old_pytest_runs(tmp_path)
+    swept = sweep_old_pytest_runs(tmp_path)
 
-    assert (count, freed) == (1, 1000)
+    assert (swept.removed, swept.freed_bytes) == (1, 1000)
     assert not old.exists()
     assert fresh.is_dir()
     assert current.is_symlink()
@@ -62,9 +63,13 @@ def test_the_loop_start_runs_the_sweep(monkeypatch: pytest.MonkeyPatch) -> None:
         called.append(True)
         return (0, 0)
 
+    def sweep_runs() -> PytestSweep:
+        called.append(True)
+        return PytestSweep()
+
     monkeypatch.setattr(delivery_wiring, "loop_startup_cleanup", lambda: None)
     monkeypatch.setattr(delivery_wiring, "loop_disk_pause_reason", lambda: None)
-    monkeypatch.setattr(work, "sweep_old_pytest_runs", sweep)
+    monkeypatch.setattr(work, "sweep_old_pytest_runs", sweep_runs)
     monkeypatch.setattr(work, "sweep_old_trace_copies", sweep)
     assert work.disk_has_room()
     assert called == [True, True]
@@ -104,7 +109,7 @@ def test_a_test_run_older_than_three_hours_goes(tmp_path: pathlib.Path) -> None:
     assert PYTEST_RUN_MAX_AGE_S == 3 * 60 * 60
     old = _run(tmp_path, "pytest-1", 4 * 3600)
     recent = _run(tmp_path, "pytest-2", 2 * 3600)
-    count, _ = sweep_old_pytest_runs(tmp_path)
+    count = sweep_old_pytest_runs(tmp_path).removed
     assert (count, old.exists(), recent.is_dir()) == (1, False, True)
 
 
@@ -120,5 +125,41 @@ def test_each_upkeep_round_clears_old_test_runs_from_the_shared_tmp(
     step = workspace_round.sweeping(lambda: "merged", "o/r", lambda kind, data: events.append((kind, data)))
     assert step() == "merged"
     assert (old.exists(), recent.is_dir()) == (False, True)
-    assert events[0] == ("tmp.swept", {"removed": 1, "freed_bytes": 1000, "tmp_root": str(tmp_path)})
+    swept = {"removed": 1, "garbage": 0, "freed_bytes": 1000, "failed": [], "tmp_root": str(tmp_path)}
+    assert events[0] == ("tmp.swept", swept)
     assert [kind for kind, _ in events[1:]] == ["tmp.slots"]  # issue #4644: /tmp's used file slots
+
+
+def test_an_old_garbage_folder_goes_and_a_fresh_one_stays(tmp_path: pathlib.Path) -> None:
+    """Issue #4888 AC1/AC3: a garbage folder past the run age goes and is counted; a fresh one stays."""
+    old = _run(tmp_path, "garbage-40ae98a6", PYTEST_RUN_MAX_AGE_S + 3600)
+    fresh = _run(tmp_path, "garbage-1234abcd", 60)
+    run = _run(tmp_path, "pytest-3", PYTEST_RUN_MAX_AGE_S + 3600)
+
+    swept = sweep_old_pytest_runs(tmp_path)
+
+    assert (swept.removed, swept.garbage, swept.freed_bytes, swept.failed) == (2, 1, 2000, ())
+    assert (old.exists(), run.exists(), fresh.is_dir()) == (False, False, True)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root removes a folder whatever its mode")
+def test_a_folder_the_sweep_cannot_remove_is_named_in_the_event(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #4888 AC2: a garbage folder that will not go is named in ``tmp.swept`` with its reason."""
+    stuck = _run(tmp_path, "garbage-stuck", PYTEST_RUN_MAX_AGE_S + 3600)
+    inner = stuck / "test_x0"
+    inner.chmod(0o500)
+    monkeypatch.setattr(workspace_round, "WorkspaceRound", lambda *_a: lambda: 0)
+    events: list[tuple[str, dict[str, object]]] = []
+    try:
+        removed = workspace_round.sweep_shared_tmp(lambda kind, data: events.append((kind, data)), tmp_path)
+    finally:
+        inner.chmod(0o700)
+    assert removed == 0
+    kind, data = events[0]
+    assert (kind, data["removed"], stuck.is_dir()) == ("tmp.swept", 0, True)
+    failed = data["failed"]
+    assert isinstance(failed, list)
+    assert [f["path"] for f in failed] == [str(stuck)]
+    assert "Permission denied" in failed[0]["reason"]

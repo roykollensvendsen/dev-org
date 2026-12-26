@@ -45,6 +45,7 @@ def test_the_door_offers_the_names_the_commands_use() -> None:
     assert delivery_door.GENERATORS is generators.GENERATORS
     assert delivery_door.sweep_old_pytest_runs is pytest_sweep.sweep_old_pytest_runs
     assert delivery_door.sweep_old_trace_copies is pytest_sweep.sweep_old_trace_copies
+    assert delivery_door.PytestSweep is pytest_sweep.PytestSweep
     assert delivery_door.WorkspaceSweep is workspace.WorkspaceSweep
     assert delivery_door.SweepPorts is workspace.SweepPorts
     assert delivery_door.issue_of is workspace.issue_of
@@ -67,6 +68,7 @@ def test_the_door_offers_nothing_beyond_its_list() -> None:
             "MainWatchStep",
             "MergeTimer",
             "Places",
+            "PytestSweep",
             "SweepPorts",
             "TMP_SWEPT_EVENT",
             "WorkspaceSweep",
