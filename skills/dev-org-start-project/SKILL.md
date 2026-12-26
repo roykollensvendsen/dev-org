@@ -78,7 +78,7 @@ Write `spec/README.md`: outcome, users and words, requirements (`R1`), limits
 (`E1`): given, when, then. Every limit gets a number. No file names, no code.
 A number is never used again. Then look for holes, in this order:
 
-1. The numbers: an example for each, none twice, a default for each open one.
+1. The numbers: `dev-org spec-check --file spec/README.md` must find no hole.
 2. Give **only the text** to a new session: "You must build this and can ask
    nobody. What would two good builders do differently? What is needed and not
    said, such as how the first data gets in? Which parts need something later?"
@@ -115,6 +115,6 @@ File the epics and the first issues; the owner marks them ready.
 **When the owner changes their mind,** repeat it as a before and an after,
 change the specification first in a pull request, and find what names the
 changed number. Rewrite or close what has not begun; ask before you stop work
-under way. A dropped requirement keeps its number, with one line on why.
+under way. Keep a dropped number and why: `**R3 (dropped).** Nobody uses it.`
 **Never** build on the chat, call it ready because the owner sounds pleased,
 or put a name or anything told in confidence in a public repository.
