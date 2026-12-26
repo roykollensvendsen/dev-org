@@ -152,3 +152,34 @@ def test_every_test_of_the_suite_runs_under_the_guard(request: pytest.FixtureReq
     own = {"_live_folders_guard.py", Path(__file__).name}
     others = [path for path in TESTS_DIR.rglob("*.py") if path.name not in own]
     assert [str(path) for path in others if name in path.read_text()] == []
+
+
+def _child_writes(target: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    """Run a Python child that writes ``target``, with the suite's own guard settings."""
+    code = f"open({str(target)!r}, 'w').write('x = 1')"
+    return subprocess.run(
+        [sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=60, check=False
+    )
+
+
+def test_a_python_child_write_is_refused_inside_the_child(
+    tmp_path: Path, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A child the suite starts carries the guard, names the test and the path, and logs it."""
+    folder = tmp_path / "operator" / "config"
+    folder.mkdir(parents=True)
+    log = tmp_path / "child.log"
+    env = dict(os.environ, DEVORG_CHILD_GUARD_FOLDERS=str(folder), DEVORG_CHILD_GUARD_LOG=str(log))
+    refused = _child_writes(folder / "config.toml", env)
+    assert refused.returncode != 0
+    assert request.node.nodeid in refused.stderr
+    assert str(folder / "config.toml") in refused.stderr
+    assert not (folder / "config.toml").exists()
+    own = _child_writes(tmp_path / "own.toml", env)
+    assert own.returncode == 0, own.stderr
+    monkeypatch.setattr(guard.live_state_writes, "_RECORDS", [])
+    guard.live_state_writes.read_child_log(log)
+    report = guard.live_state_writes.render()
+    assert (
+        f"{folder / 'config.toml'}  (while {request.node.nodeid} ran)  [refused in a child process]" in report
+    )
