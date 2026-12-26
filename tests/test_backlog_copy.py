@@ -15,7 +15,8 @@ from typing import Any
 
 import pytest
 
-from dev_org.core.backlog_copy import DIFFERS, CopyRecorder
+from dev_org.commands import backlog
+from dev_org.core.backlog_copy import DIFFERS, CopyRecorder, comparing
 from dev_org.core.board import BoardIssue
 from dev_org.core.task_diff import DIFF_FAILED, DIFFED
 from dev_org.state.models import BacklogTask
@@ -114,6 +115,36 @@ def test_a_store_that_is_down_writes_an_event_and_never_stops_the_look() -> None
 
     events = _events(Down(), ISSUE)
     assert events == [(DIFF_FAILED, {"error": "the database is gone"})]
+
+
+def test_the_looks_board_step_keeps_the_board_then_reports_each_difference() -> None:
+    """The step each look runs saves first, then reads back and names the differing field."""
+    kept: list[list[BoardIssue]] = []
+    events: list[tuple[str, dict[str, object]]] = []
+    store = _store(_task(title="Show the sum"))
+    comparing(lambda issues: kept.append(list(issues)), _recorder(store, events))([ISSUE])
+    assert kept == [[ISSUE]]
+    assert [p["fields"] for n, p in events if n == DIFFERS] == [["title"]]
+
+
+def test_a_broken_stored_task_in_the_looks_step_writes_an_event_and_lets_the_look_go_on() -> None:
+    """A read-back that fails is an event, and the look's own step still ran."""
+
+    class Broken(InMemoryStore):
+        def all_backlog_tasks(self) -> list[BacklogTask]:
+            msg = "a stored task has no title"
+            raise ValueError(msg)
+
+    kept: list[list[BoardIssue]] = []
+    events: list[tuple[str, dict[str, object]]] = []
+    comparing(lambda issues: kept.append(list(issues)), _recorder(Broken(), events))([ISSUE])
+    assert kept == [[ISSUE]]
+    assert events == [(DIFF_FAILED, {"error": "a stored task has no title"})]
+
+
+def _recorder(store: InMemoryStore, events: list[tuple[str, dict[str, object]]]) -> CopyRecorder:
+    """The recorder the loop builds, with the tracker and store errors the command layer names."""
+    return CopyRecorder(store, lambda n, p: events.append((n, p)), backlog.TRACKER, backlog.UNREADABLE_STORE)
 
 
 def _changed(field: str) -> object:
