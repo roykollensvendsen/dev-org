@@ -21,7 +21,6 @@ import psycopg
 from dev_org import board_wiring as _board_wiring
 from dev_org import look_wiring as _look_wiring
 from dev_org import settings, stuck_pr_wiring
-from dev_org.core import attempt_claim
 from dev_org.core.board import (
     BoardIssue,
     eligible,
@@ -50,7 +49,6 @@ from dev_org.profile import (
     hub_credentialed,
     resolve_profile,
 )
-from dev_org.state import PostgresOperationJournal, forms
 from dev_org.state import trace_file as _trace_file
 from dev_org.state.pg.pg_store import PostgresStore
 from dev_org.state.store import InMemoryStore
@@ -59,11 +57,9 @@ from dev_org.state.store import InMemoryStore
 _follow_watch.EVENT_LOG = functools.partial(PostgresStore, read_only=True)
 
 if TYPE_CHECKING:
-    import argparse
     from collections.abc import Callable
     from collections.abc import Set as AbstractSet
 
-    from dev_org.board_wiring import OperationJournal as MemoryJournal
     from dev_org.core.board_loop.open_pr_limit import StuckPr
 
 
@@ -194,33 +190,6 @@ def _durable_store(*, read_only: bool = False) -> PostgresStore | None:
 def _follow_lookback(*, task: str | None, since: str | None, until: str | None) -> int:
     """Show one delivery's (or a time window's) distinct steps from the durable log (#199)."""
     return _follow_watch.follow_lookback(_durable_store(read_only=True), task=task, since=since, until=until)
-
-
-def _verb(args: argparse.Namespace) -> str:
-    """The dispatch verb (deliver or work) for a diagnostic message."""
-    return getattr(args, "command", "deliver") or "deliver"
-
-
-def _issue_held_here(external_id: str) -> bool:
-    """Whether a live attempt on this machine holds the issue's claim file (issue #4119)."""
-    return attempt_claim.live_holder(forms.claims_dir(), external_id) is not None
-
-
-def _durable_operation_journal() -> MemoryJournal | PostgresOperationJournal:
-    """The durable operations journal for deliveries, or the in-memory twin.
-
-    Ownership and idempotency at the delivery entry are decided by a durable
-    lease in the operations journal (issue #168). When PostgreSQL is
-    unreachable the in-memory journal stands in — the delivery still runs, but
-    its lease does not survive the process (honest: presented as the temporary
-    fallback, never as a durable one). Direct store reach is hub-only (issue
-    #211): without believable hub credentials the journal is the in-memory twin
-    — a node/session-running delivery never opens the operator's database.
-    """
-    store = open_hub_store()
-    if store is None:
-        return _board_wiring.memory_journal()
-    return PostgresOperationJournal(store=store)
 
 
 #: The attempt parts now live beside the look they use (issue #4107); the

@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 from dev_org import _version as _ver
 from dev_org import cli_shell
+from dev_org import delivery_wiring as _delivery_wiring
 from dev_org import service as _service
 from dev_org.commands import answer as _answer
 from dev_org.commands import api as _api
@@ -305,6 +306,11 @@ work = _work.work
 workload = _workload.workload
 
 
+#: The modules whose names ``dev_org.cli`` still offers: the service, and the
+#: delivery wiring that holds the engine run's seams (issue #4869).
+_OWNERS = (_service, _delivery_wiring)
+
+
 def _reexport_service() -> None:
     """Keep the historical ``dev_org.cli`` helper surface importable.
 
@@ -312,9 +318,10 @@ def _reexport_service() -> None:
     reach them as ``dev_org.cli.<name>``. Copy the service names that do not
     collide with this module's own parser/dispatch names.
     """
-    for name in dir(_service):
-        if not name.startswith("__"):
-            globals().setdefault(name, getattr(_service, name))
+    for owner in _OWNERS:
+        for name in dir(owner):
+            if not name.startswith("__"):
+                globals().setdefault(name, getattr(owner, name))
 
 
 _reexport_service()
@@ -658,19 +665,21 @@ class _CliCompatModule(types.ModuleType):
 
     The use cases moved to :mod:`dev_org.service` (issue t-GH-267), but
     callers and tests patch helpers on ``dev_org.cli``. A write or delete of a
-    name the service owns is mirrored there, so the command modules, which
+    name the service or the delivery wiring owns is mirrored there, so the command modules, which
     call the service, see the patched helper. The CLI module itself remains
     the composition root; nothing imports it.
     """
 
     def __setattr__(self, name: str, value: object) -> None:
-        if name in _service.__dict__:
-            setattr(_service, name, value)
+        for owner in _OWNERS:
+            if name in owner.__dict__:
+                setattr(owner, name, value)
         super().__setattr__(name, value)
 
     def __delattr__(self, name: str) -> None:
-        if name in _service.__dict__:
-            delattr(_service, name)
+        for owner in _OWNERS:
+            if name in owner.__dict__:
+                delattr(owner, name)
         super().__delattr__(name)
 
 
