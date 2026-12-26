@@ -20,6 +20,8 @@ the module's, not an engine's.
   ticks the checked boxes, and refuses when the body or its criteria changed.
 - `guidance.py`: the `not-a-slice` note of BOARD-R40 and the guidance it
   carries, naming the faults in BOARD-R6 order.
+- `inbox.py`: the answer an outside author gets when the owner accepts or
+  declines their issue, written once, closing a declined one.
 - `sentences.py`: the sentence helpers every kind is laid out with -- times,
   durations, wrapping and quotes. It imports nothing from the package.
 
