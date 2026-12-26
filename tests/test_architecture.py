@@ -73,10 +73,7 @@ def test_no_concrete_adapter_classes_live_in_the_core_module():
         for name, rest in ADAPTER_CLASS.findall(path.read_text()):
             if "Protocol" not in rest:
                 offenders.append(f"{path.name}:{name}")
-    assert not offenders, (
-        "concrete adapters live in gateway/ or agents/, not core/ (an adapter "
-        "talks to something outside the core): " + ", ".join(offenders)
-    )
+    assert not offenders, "concrete adapters live in gateway/ or agents/, not core/: " + ", ".join(offenders)
 
 
 def test_the_guard_recognizes_real_adapter_names():
@@ -102,10 +99,7 @@ def test_core_modules_do_not_touch_the_engine_s_own_store():
     offenders: list[str] = []
     for path in CORE.glob("*.py"):
         text = path.read_text()
-        markers = (
-            ("import sqlite3", "sqlite3 (engine store)"),
-            ("import urllib", "urllib (http client)"),
-        )
+        markers = (("import sqlite3", "sqlite3 (engine store)"), ("import urllib", "urllib (http client)"))
         for marker, name in markers:
             if marker in text:
                 offenders.append(f"{path.name}: {name}")
@@ -120,14 +114,19 @@ def _whole_store_names(path: pathlib.Path) -> list[str]:
         named = named or (node.id if isinstance(node, ast.Name) else None)
         named = named or (node.attr if isinstance(node, ast.Attribute) else None)
         if named == "Store" or (isinstance(node, ast.Constant) and node.value == "Store"):
-            found.append(f"{path.relative_to(CORE)}:{node.lineno}")
+            found.append(f"{path.relative_to(SRC)}:{node.lineno}")
     return found
 
 
 def test_core_takes_no_whole_store():
     """Each core module names only the per-record contracts it calls (issue #3164)."""
-    offenders = [where for path in sorted(CORE.rglob("*.py")) for where in _whole_store_names(path)]
-    assert offenders == [], "core/ names the whole Store contract: " + ", ".join(offenders)
+    assert [where for path in sorted(CORE.rglob("*.py")) for where in _whole_store_names(path)] == []
+
+
+def test_loop_wiring_takes_no_whole_store():
+    """Each loop wiring module names only the record contracts it calls (issue #4680)."""
+    wiring = sorted((SRC / "loop_wiring").rglob("*.py"))
+    assert [where for path in wiring for where in _whole_store_names(path)] == []
 
 
 def test_no_unlisted_module_takes_the_whole_store():
