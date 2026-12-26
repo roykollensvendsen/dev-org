@@ -10,6 +10,10 @@ either differs it calls the caller's ``lift`` and records ``flow.relieved``
 with rule ``split_hold_lifted``. That record also starts the issue's count of
 failed splits again, since every ``flow.relieved`` does.
 
+Once the groomer takes the stopped issue back (``backlog.stopped_groomed``),
+the hold is over: a later ``stopped`` is another stop, and never lifted here
+(issue #4496).
+
 A hold a person put on has no hold record, and a hold recorded without a
 digest cannot tell an edit, so both keep their label. The hold label itself is
 left out of the label digest. Removing the label is the caller's job
@@ -34,7 +38,8 @@ if TYPE_CHECKING:
 RULE = "split_hold_lifted"
 
 #: The trace kinds this watch reads.
-LIFT_EVENTS = ("flow.relieved",)
+_GROOMED = "backlog.stopped_groomed"
+LIFT_EVENTS = ("flow.relieved", _GROOMED)
 
 #: The rules a hold of a failing split was recorded under, the newest first.
 _HELD_RULES = frozenset({HELD_RULE, OLD_RULE})
@@ -69,6 +74,9 @@ def held_digests(records: Iterable[Mapping[str, object]]) -> dict[str, HeldDiges
     held: dict[str, HeldDigests] = {}
     for record in records:
         payload = _payload(record)
+        if record.get("event_type") == _GROOMED:
+            held.pop(_number(str(payload.get("external_id") or "")), None)
+            continue
         item = _number(str(payload.get("item") or ""))
         if payload.get("rule") in _HELD_RULES and item:
             held[item] = _digests(payload)
