@@ -69,6 +69,13 @@ def _board(repo: str) -> list[BoardIssue]:
     return status_door.open_issues(board_wiring.fetch_open_issues, repo)
 
 
+#: The narrow in-memory store the trace is loaded into, offering only the
+#: issues, attempts and events the health screen reads (epic #2917). A test
+#: replaces it with its own narrow double to prove the command never reaches
+#: for another kind of record.
+InMemoryStore = RecoveryStore
+
+
 def _trace_rows() -> list[dict[str, object]]:
     """The durable-log work rows.
 
@@ -79,7 +86,7 @@ def _trace_rows() -> list[dict[str, object]]:
     unreadable or absent trace yields no rows, never a fabricated answer.
     """
     trace = settings.CONFIG_DIR / "follow.jsonl"
-    return _work_rows(RecoveryStore(), trace, now=datetime.now(UTC))
+    return _work_rows(InMemoryStore(), trace, now=datetime.now(UTC))
 
 
 def _work_rows(records: HealthRecords, trace: Path, *, now: datetime) -> list[dict[str, object]]:
