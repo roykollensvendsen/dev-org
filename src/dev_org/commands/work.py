@@ -489,9 +489,10 @@ def _build_loop(
     backlog_keep = loop_merge_pass.loop_backlog_fill(graph_store, on_event)
 
     def _keep_board(issues: list[service.BoardIssue]) -> None:
+        # The fill goes first: it never raises, so a lost store is always on the trace.
+        backlog_keep(issues)
         if graph_keep is not None:
             graph_keep(issues)
-        backlog_keep(issues)
 
     loop = service.BoardLoop(
         keep_board=_keep_board,
