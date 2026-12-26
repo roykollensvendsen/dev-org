@@ -208,10 +208,8 @@ def hold_comment(run: SameTest) -> str:
     lines += [f"- {_where(a)}" for a in run.attempts]
     if run.message:
         lines += ["", f"It last failed with: `{run.message}`"]
-    lines += [
-        "",
-        f"The groomer takes it back with the diagnosis `same-test-fails`; remove `{HOLD_LABEL}` to retry now.",
-    ]
+    back = "The groomer takes it back with the diagnosis `same-test-fails`;"
+    lines += ["", f"{back} remove `{HOLD_LABEL}` to retry now."]
     return "\n".join(lines)
 
 
