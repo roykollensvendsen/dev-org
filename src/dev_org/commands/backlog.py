@@ -84,10 +84,10 @@ def _document(document: dict[str, object], since: datetime | None) -> dict[str, 
 
 
 def _agreed_line(since: datetime | None) -> str:
-    """One line for people: when the agreement began, or that none has begun."""
+    """One line for people: when the agreement began, or that there is none to count."""
     if since is None:
-        return "no comparison has found the stored tasks agreeing with the board"
-    return f"the stored tasks have agreed with the board since {since.isoformat()}"
+        return "there is no agreement to count: no recent look found the stored tasks and the board alike"
+    return f"every look has found the stored tasks and the board alike since {since.isoformat()}"
 
 
 def _open_issues() -> list[BoardIssue]:
