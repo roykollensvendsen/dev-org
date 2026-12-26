@@ -175,3 +175,34 @@ def test_no_flow_watch_hold_for_a_failing_test_writes_needs_human() -> None:
     assert watch.step() == ["77"]
     assert written
     assert all(NEEDS_HUMAN_LABEL not in text for text in written)
+
+
+def _red_runs() -> list[dict[str, object]]:
+    links: list[dict[str, object]] = [
+        {"event_type": "ci.handback", "payload": {"pr": str(n), "external_id": "GH-77"}} for n in (1, 2, 3)
+    ]
+    reds: list[dict[str, object]] = [
+        {
+            "event_type": "ci.failed_again",
+            "payload": {"pr": str(n), "head_sha": f"sha{n}", "tests": [TEST], "messages": {TEST: "boom"}},
+        }
+        for n in (1, 2, 3)
+    ]
+    return links + reds
+
+
+def test_one_hold_pass_puts_the_test_error_and_approaches_in_the_body_for_the_last_round() -> None:
+    held: dict[str, str] = {}
+    noted: dict[str, str] = {}
+    watch = HoldSameTest(
+        read=_red_runs, hold=held.__setitem__, emit=lambda _k, _p: None, note=noted.__setitem__
+    )
+    assert watch.step() == ["77"]
+    section = noted["77"]
+    assert TEST in section
+    assert "boom" in section
+    assert "PR #1" in section
+    assert "PR #3" in section
+    assert "another approach" in section
+    assert "strongest engine" in held["77"]
+    assert same_test_hold.HOLD_LABEL == STOPPED_LABEL
