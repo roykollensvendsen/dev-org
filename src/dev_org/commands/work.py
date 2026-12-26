@@ -47,6 +47,7 @@ from dev_org.commands import (
 )
 from dev_org.commands.already_on_main import already_on_main
 from dev_org.commands.groom_apply import holder, standing_applier, whole_keeper
+from dev_org.core.backlog_copy import CopyRecorder, comparing
 from dev_org.core.delivery_door import (
     DeliveryError,
     GraphKeeper,
@@ -494,10 +495,11 @@ def _blockage_check(
 def board_keeper(
     store: PostgresStore | None, on_event: Sink
 ) -> Callable[[list[service.BoardIssue]], None] | None:
-    """What each look does with the board: keep its graph, then count the stored tasks that differ."""
+    """What each look does with the board: keep its graph, then report each stored task that differs."""
     if store is None:
         return None
-    return backlog.comparing(GraphKeeper(store, on_event), store, on_event)
+    record = CopyRecorder(store, on_event, backlog.TRACKER, backlog.UNREADABLE_STORE)
+    return comparing(GraphKeeper(store, on_event), record)
 
 
 def board_step(store: PostgresStore | None, on_event: Sink) -> Callable[[list[service.BoardIssue]], None]:
