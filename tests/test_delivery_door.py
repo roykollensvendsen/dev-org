@@ -55,6 +55,7 @@ def test_the_door_offers_nothing_beyond_its_list() -> None:
     """The door's list is exactly the names the commands need, and nothing else."""
     assert sorted(delivery_door.__all__) == sorted(
         [
+            "DEFAULT_OPEN_PR_LIMIT",
             "DeliveryError",
             "GENERATORS",
             "GraphKeeper",
@@ -71,6 +72,7 @@ def test_the_door_offers_nothing_beyond_its_list() -> None:
             "issue_of",
             "lanes_line",
             "loop_handover",
+            "parse_open_pr_limit",
             "pick",
             "ready_on_ci_round",
             "restart_handoff",

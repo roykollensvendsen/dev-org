@@ -8,7 +8,7 @@ the scratch warning the doctor shows. It adds no behaviour of its own.
 
 The work command runs the delivery loop, so it also takes the loop's own
 parts here (issue #3939): the issue pick, the board graph keeper, the lane
-limits and their line, the main watch step, the merge timer, and the
+limits and their line, the open pull request limit, the main watch step, the merge timer, and the
 handover, restart and CI-round rules.
 """
 
@@ -22,11 +22,19 @@ from dev_org.core.delivery.pytest_sweep import sweep_old_pytest_runs, sweep_old_
 from dev_org.core.delivery.scratch import scratch_warning
 from dev_org.core.delivery.workspace import TMP_SWEPT_EVENT, SweepPorts, WorkspaceSweep, issue_of
 from dev_org.core.dependency_graph import GraphKeeper
-from dev_org.core.limits import Limits, LimitsError, Places, lanes_line
+from dev_org.core.limits import (
+    DEFAULT_OPEN_PR_LIMIT,
+    Limits,
+    LimitsError,
+    Places,
+    lanes_line,
+    parse_open_pr_limit,
+)
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
 from dev_org.core.merge_timer import MergeTimer
 
 __all__ = [
+    "DEFAULT_OPEN_PR_LIMIT",
     "GENERATORS",
     "TMP_SWEPT_EVENT",
     "DeliveryError",
@@ -43,6 +51,7 @@ __all__ = [
     "issue_of",
     "lanes_line",
     "loop_handover",
+    "parse_open_pr_limit",
     "pick",
     "ready_on_ci_round",
     "restart_handoff",
