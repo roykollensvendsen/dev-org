@@ -21,4 +21,4 @@ reads them without GitHub (epic #4283).
 
 ## How to run its tests
 
-`uv run python -m pytest tests/test_backlog_lookup.py tests/test_backlog_fill.py tests/test_backlog_close.py`
+`uv run python -m pytest tests/test_backlog_lookup.py tests/test_backlog_fill.py tests/test_backlog_close.py tests/test_backlog_close_criteria.py`
