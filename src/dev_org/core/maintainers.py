@@ -131,17 +131,6 @@ def unowned(paths: Iterable[str], tables: Iterable[Maintainers]) -> list[str]:
     return [path for path in paths if not any(table.covers(path) for table in ordered)]
 
 
-def project_maintainers(repo: str, tables: Iterable[Maintainers]) -> set[str]:
-    """The logins that count as maintainers of a project: its owner and every module owner.
-
-    ``repo`` is the project's ``owner/name``; its owner is a maintainer, and
-    so is every login a module table names as its owner. The inbox uses this
-    to tell an issue a stranger opened from one a maintainer opened.
-    """
-    owner = repo.split("/", 1)[0]
-    return {owner, *(table.owner for table in tables if table.owner)}
-
-
 def expert_skills(expert_file: Path) -> list[str]:
     """The skills a domain expert loads: the names in its ``## Skills`` bullets."""
     try:
@@ -254,7 +243,6 @@ __all__ = [
     "normalise",
     "pick",
     "problems",
-    "project_maintainers",
     "read_all",
     "read_table",
     "unowned",
