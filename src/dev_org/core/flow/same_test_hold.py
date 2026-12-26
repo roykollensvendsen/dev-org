@@ -204,10 +204,11 @@ def hold_comment(run: SameTest) -> str:
     """The one comment that tells a person which test failed and in which attempts."""
     count = len(run.attempts)
     lead = f"The test `{run.test}` failed in each of the last {count} attempts at this issue,"
-    lines = [lead, "so the flow watch holds it and the lane moves on:", ""]
+    lines = [lead, "so the flow watch holds it and the lane moves on. The earlier approaches:", ""]
     lines += [f"- {_where(a)}" for a in run.attempts]
     if run.message:
         lines += ["", f"It last failed with: `{run.message}`"]
+    lines += ["", "The last round runs on the strongest engine and must take another approach."]
     back = "The groomer takes it back with the diagnosis `same-test-fails`;"
     lines += ["", f"{back} remove `{HOLD_LABEL}` to retry now."]
     return "\n".join(lines)
