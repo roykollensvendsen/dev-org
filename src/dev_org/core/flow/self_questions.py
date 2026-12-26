@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.flow import losses as flow_losses
 from dev_org.core.flow.losses_daily import RECORDED
-from dev_org.core.flow.stale_quality import moment
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
 from dev_org.core.slice_parser import FILES_MAX, TITLE_MAX, parse_body, parse_issue
 
@@ -235,18 +234,15 @@ def largest_uncovered(found: Sequence[Loss], issues: Sequence[BoardIssue]) -> Lo
     return next((loss for loss in found if not any(covers(issue, loss) for issue in issues)), None)
 
 
-def _is_example(record: Record, loss: Loss) -> bool:
-    event = str(record.get("event_type") or "")
-    if not flow_losses.is_stop(event) or flow_losses.kind_of(event) != loss.kind:
-        return False
-    return flow_losses.shape(flow_losses.message(record)) == loss.cause
+def _is_example(stop: flow_losses.Stop, loss: Loss) -> bool:
+    return stop.kind == loss.kind and flow_losses.shape(stop.message) == loss.cause
 
 
 def example_records(records: Sequence[Record], loss: Loss, now: datetime) -> list[Record]:
     """The newest trace records behind the cause, at most ``losses.EXAMPLES`` of them."""
     since = now - flow_losses.WINDOW
-    recent = [r for r in records if (at := moment(r.get("occurred_at"))) is not None and at >= since]
-    return [r for r in recent if _is_example(r, loss)][-flow_losses.EXAMPLES :]
+    recent = (stop for stop in flow_losses.read_stops(records, now) if stop.at >= since)
+    return [stop.record for stop in recent if _is_example(stop, loss)][-flow_losses.EXAMPLES :]
 
 
 def earlier_sessions(records: Sequence[Record], loss: Loss) -> list[str]:

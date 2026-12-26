@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.commands import losses as losses_command
-from dev_org.core.flow import losses, losses_daily
+from dev_org.core import ready_on_ci
+from dev_org.core.flow import losses, losses_daily, self_questions
 from dev_org.loop_wiring import flow_watch
 
 if TYPE_CHECKING:
@@ -147,3 +148,75 @@ def test_the_loop_watch_reads_the_boards_open_issues_and_survives_a_failed_read(
 
 def test_an_unreadable_trace_reads_as_empty(tmp_path: Path) -> None:
     assert losses_daily.read_records(tmp_path / "missing.jsonl") == []
+
+
+#: The deliveries issue #4618 quotes, which all ended with "opened a draft pull request".
+REPLAYED = {"3806", "4595", "4584", "1824", "4585"}
+AFTER_REPLAY = datetime(2026, 12, 26, 12, tzinfo=UTC)
+
+
+def _draft(pr: str, why: str, hour: int) -> dict[str, object]:
+    payload = {"issue": f"GH-{pr}0", "pr": pr, "pr_opened": True, "draft": True, "draft_reason": why}
+    payload["reason"] = "opened a draft pull request"
+    at = f"2026-12-25T{hour:02}:00:00+00:00"
+    return {"event_type": "delivery.ended", "occurred_at": at, "payload": payload}
+
+
+def _red(pr: str, hour: int) -> dict[str, object]:
+    payload = {"pr": pr, "failing": ["checks (3.14)", "checks (3.14, 1)", "secrets"]}
+    at = f"2026-12-25T{hour:02}:00:00+00:00"
+    return {"event_type": "delivery.ci_red", "occurred_at": at, "payload": payload}
+
+
+def _counted(records: list[dict[str, object]]) -> list[tuple[str, str, str]]:
+    return [(stop.kind, stop.message, stop.subject) for stop in losses.read_stops(records, NOW)]
+
+
+def test_a_waiting_draft_stops_only_when_ci_fails_it_and_other_drafts_keep_their_own_reason() -> None:
+    drafts = [_draft("1", "waiting on CI", 1), _draft("2", "waiting on CI", 1)]
+    drafts += [_draft("3", "checks failed", 1), _draft("4", "partial", 1)]
+    left = [("draft_left", "checks failed", "30"), ("draft_left", "partial", "40")]
+    assert _counted(drafts) == left
+    red = ("draft_failed_on_ci", "CI failed: checks, secrets", "20")
+    assert _counted([*drafts, _red("2", 2)]) == [*left, red]
+
+
+def test_ci_failing_a_draft_already_counted_adds_no_second_stop() -> None:
+    assert len(_counted([_draft("1", "waiting on CI", 1), _red("1", 2), _red("1", 3)])) == 1
+    assert len(_counted([_draft("1", "checks failed", 1), _red("1", 2)])) == 1
+    assert len(_counted([_draft("1", "waiting on CI", 1), _draft("1", "failed", 2), _red("1", 3)])) == 1
+
+
+def test_a_draft_ci_failed_stands_still_from_the_red_until_its_issue_is_picked_again() -> None:
+    picked: dict[str, object] = {"event_type": "loop.picked", "payload": {"external_id": "10"}}
+    picked["occurred_at"] = "2026-12-25T05:00:00+00:00"
+    records = [_draft("1", "waiting on CI", 1), _red("1", 3), picked]
+    assert [stop.still_h for stop in losses.read_stops(records, NOW)] == [2.0]
+
+
+def test_the_trace_reader_keeps_ci_s_red_for_the_daily_sum(tmp_path: Path) -> None:
+    trace = tmp_path / "trace.jsonl"
+    records = [_draft("1", "waiting on CI", 1), _red("1", 2)]
+    trace.write_text("".join(f"{json.dumps(record)}\n" for record in records), encoding="utf-8")
+    summed = losses.losses(losses_daily.read_records(trace), NOW)
+    assert [cause.kind for cause in summed.causes] == ["draft_failed_on_ci"]
+
+
+def test_the_replayed_draft_endings_are_no_failed_attempts() -> None:
+    replayed = [s for s in losses.read_stops(_records(), AFTER_REPLAY) if s.subject in REPLAYED]
+    assert {(s.subject, s.kind, s.message) for s in replayed} == {
+        ("4595", "draft_left", "partial"),
+        ("4584", "draft_left", "failed"),
+    }
+    causes = losses.losses(_records(), AFTER_REPLAY).causes
+    assert not any("draft pull request" in cause.shape for cause in causes)
+
+
+def test_the_daily_session_is_shown_the_records_behind_a_draft_reason() -> None:
+    loss = self_questions.Loss("draft_left", "partial", ("partial",), {})
+    found = self_questions.example_records(_records(), loss, AFTER_REPLAY)
+    assert [record.get("external_id") for record in found] == ["GH-4595"]
+
+
+def test_the_sum_knows_a_waiting_draft_by_the_reason_the_delivery_writes() -> None:
+    assert losses.WAITING_ON_CI == ready_on_ci.WAITING_ON_CI

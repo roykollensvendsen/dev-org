@@ -3,11 +3,13 @@
 From 11 to 25 December dev-org gave issues to the owner 46 times because it
 read "this needs no split" as a failed split; each stop looked small and no
 watch saw the sum. :func:`losses` reads the trace's stops and sorts each into
-a kind (a failed attempt, a failed split, a hold, a conflict, checks that
-failed again, a pull request closed unmerged, a lane that stood idle) and,
-within the kind, by its message with numbers and names taken out. A stop of
-no known kind is counted as ``unknown``, never left out. The function is
-pure: the caller reads the trace and hands in the board's open issues.
+a kind (a failed attempt, a draft left unready, a waiting draft that CI
+failed, a failed split, a hold, a conflict, checks that failed again, a pull
+request closed unmerged, a lane that stood idle) and, within the kind, by its
+message with numbers and names taken out. A stop of no known kind is counted
+as ``unknown``, never left out. A draft that waits on CI is no stop unless CI
+then fails it (issue #4618). The function is pure: the caller reads the trace
+and hands in the board's open issues.
 """
 
 from __future__ import annotations
@@ -34,6 +36,7 @@ EXAMPLES = 5
 #: Each kind of stop, by the trace events that record it.
 KINDS: dict[str, tuple[str, ...]] = {
     "attempt_failed": ("loop.failed", "delivery.ended"),
+    "draft_failed_on_ci": ("delivery.ci_red",),
     "split_failed": ("split.proposal_refused", "loop.split_proposal_failed", "backlog.groom_failed"),
     "hold": ("backlog.groom_held", "flow.same_test_held", "loop.lane_held", "ci.same_failure_twice_held"),
     "conflict": (
@@ -46,6 +49,12 @@ KINDS: dict[str, tuple[str, ...]] = {
     "closed_unmerged": ("merge.superseded_closed", "merge.dead_draft_closed", "delivery.draft_closed"),
     "lane_idle": ("flow.idle_ended",),
 }
+
+#: The kind of a ``delivery.ended`` that did open its pull request, but left it as a draft.
+DRAFT_LEFT = "draft_left"
+
+#: The ``draft_reason`` of a draft left to CI on purpose, as ``core/ready_on_ci.py`` writes it.
+WAITING_ON_CI = "waiting on CI"
 
 #: The kind of a stop no table entry names.
 UNKNOWN = "unknown"
@@ -60,6 +69,9 @@ RESUMED = ("loop.picked", "pr.merged")
 
 #: The event that says which engine took an issue.
 ENGINE_CHOSEN = "loop.engine_chosen"
+
+#: The event that says CI failed a draft it was judging.
+CI_RED = "delivery.ci_red"
 
 _MESSAGE_KEYS = ("reasons", "error", "reason", "draft_reason", "blocker", "check", "kind", "messages")
 
@@ -78,9 +90,11 @@ def is_stop(event: str) -> bool:
     return event in _BY_EVENT or event.endswith(_STOP_ENDINGS)
 
 
-def kind_of(event: str) -> str:
-    """The kind of stop an event records, or :data:`UNKNOWN`."""
-    return _BY_EVENT.get(event, UNKNOWN)
+def kind_of(record: Record) -> str:
+    """The kind of stop a record holds, or :data:`UNKNOWN`."""
+    if _left_draft(record):
+        return DRAFT_LEFT
+    return _BY_EVENT.get(str(record.get("event_type") or ""), UNKNOWN)
 
 
 def shape(message: str) -> str:
@@ -104,9 +118,20 @@ def _text(value: object) -> str:
     return "" if value is None else str(value)
 
 
+def _failed_checks(failing: object) -> str:
+    """CI's failing checks by name, one job's many variants (``checks (3.14, 2)``) named once."""
+    names = failing if isinstance(failing, list) else []
+    jobs = dict.fromkeys(str(name).partition(" (")[0] for name in names)
+    return f"CI failed: {', '.join(jobs) or 'no check named'}"
+
+
 def message(record: Record) -> str:
-    """The stop's own words: the first message field its payload carries."""
+    """The stop's own words: a draft's own reason, CI's failing checks, or the first message field."""
     payload = _payload(record)
+    if _left_draft(record) and payload.get("draft_reason"):
+        return str(payload["draft_reason"])  # ``reason`` says the same of every draft (issue #4618)
+    if record.get("event_type") == CI_RED:
+        return _failed_checks(payload.get("failing"))
     found = (_text(payload.get(key)) for key in _MESSAGE_KEYS)
     return next((text for text in found if text), str(record.get("event_type") or ""))
 
@@ -119,17 +144,25 @@ def _subject(record: Record) -> str:
     return str(raw).removeprefix("GH-").removeprefix("#")
 
 
-def _failed_attempt(record: Record) -> bool:
-    """Whether a ``delivery.ended`` is a stop: no pull request, or one left as a draft."""
+def _left_draft(record: Record) -> bool:
+    """Whether the record is a delivery that opened its pull request and left it as a draft."""
     payload = _payload(record)
-    return not payload.get("pr_opened") or bool(payload.get("draft"))
+    ended = record.get("event_type") == "delivery.ended"
+    return ended and bool(payload.get("pr_opened")) and bool(payload.get("draft"))
+
+
+def _waits_on_ci(record: Record) -> bool:
+    """Whether the record is a delivery whose draft CI has still to judge."""
+    return _left_draft(record) and _payload(record).get("draft_reason") == WAITING_ON_CI
 
 
 def _counts(record: Record) -> bool:
+    """Whether a record is a stop by itself; CI's red is one only for a draft that waited on it."""
     event = str(record.get("event_type") or "")
     if event == "delivery.ended":
-        return _failed_attempt(record)
-    return is_stop(event)
+        opened = bool(_payload(record).get("pr_opened"))
+        return not opened or (_left_draft(record) and not _waits_on_ci(record))
+    return event != CI_RED and is_stop(event)
 
 
 @dataclass(frozen=True)
@@ -144,6 +177,7 @@ class Stop:
     still_h: float
     engine: str
     model: str
+    record: Record
 
 
 @dataclass
@@ -214,12 +248,13 @@ class Losses:
 
 @dataclass
 class _Reader:
-    """Walks the trace in time order, remembering engines and the stops still waiting to resume."""
+    """Walks the trace in time order, remembering engines, drafts on CI and stops still waiting to resume."""
 
     now: datetime
     open_issues: Collection[str] | None
     engines: dict[str, tuple[str, str]] = field(default_factory=dict)
     waiting: dict[str, list[int]] = field(default_factory=dict)
+    on_ci: dict[str, str] = field(default_factory=dict)
     raw: list[tuple[Record, datetime, str]] = field(default_factory=list)
     resumed: dict[int, datetime] = field(default_factory=dict)
 
@@ -232,12 +267,27 @@ class _Reader:
             for index in self.waiting.pop(subject, []):
                 self.resumed[index] = at
 
+    def _failed_on_ci(self, record: Record, subject: str) -> str | None:
+        """The issue whose waiting draft this record says CI failed, or None.
+
+        A delivery's end decides afresh whether its pull request waits, and one
+        red ends the wait. A draft that did not wait was counted when it was left.
+        """
+        event, pr = record.get("event_type"), str(_payload(record).get("pr") or "")
+        if event == "delivery.ended":
+            self.on_ci.pop(pr, None)
+            if _waits_on_ci(record):
+                self.on_ci[pr] = subject
+        return self.on_ci.pop(pr, None) if event == CI_RED else None
+
     def take(self, record: Record, at: datetime) -> None:
         event = str(record.get("event_type") or "")
         subject = _subject(record)
         if subject:
             self._note(event, record, subject, at)
-        if _counts(record):
+        failed = self._failed_on_ci(record, subject)
+        subject = failed or subject
+        if failed is not None or _counts(record):
             self.raw.append((record, at, subject))
             if subject:
                 self.waiting.setdefault(subject, []).append(len(self.raw) - 1)
@@ -255,10 +305,10 @@ class _Reader:
     def stops(self) -> list[Stop]:
         found: list[Stop] = []
         for index, (record, at, subject) in enumerate(self.raw):
-            event = str(record.get("event_type") or "")
+            event, kind = str(record.get("event_type") or ""), kind_of(record)
             engine, model = self.engines.get(subject, ("", ""))
             still = self._still(index, record, at, subject)
-            found.append(Stop(at, event, kind_of(event), message(record), subject, still, engine, model))
+            found.append(Stop(at, event, kind, message(record), subject, still, engine, model, record))
         return found
 
 
@@ -302,6 +352,7 @@ def losses(
 
 
 __all__ = [
+    "DRAFT_LEFT",
     "EXAMPLES",
     "KINDS",
     "UNKNOWN",
