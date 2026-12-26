@@ -733,8 +733,7 @@ UNWIRED_CORE: dict[str, str] = {
         ["dev_org.core.backlog_graph", "dev_org.core.backlog_graph.graph"],
         "the loop reads the stored backlog graph in a later step of epic #4283 (issue #4295)",
     ),
-    "dev_org.core.backlog_graph.differences": "no watch runs the report yet: epic #4283 (issue #4524)",
-}
+    }
 
 
 def _module_files(src: pathlib.Path) -> dict[str, pathlib.Path]:
