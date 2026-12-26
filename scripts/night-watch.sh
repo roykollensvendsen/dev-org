@@ -932,7 +932,7 @@ gh_self_heal() {
 }
 
 #: The daily backup (issue #4451) and the hourly look at main's test times (issue #4425).
-. "$SCRIPT_DIR/night-watch-backup.sh" 2>/dev/null || run_daily_backup() { log "store backup not run: night-watch-backup.sh is missing"; }
+. "$SCRIPT_DIR/night-watch-backup.sh" 2>/dev/null || { run_daily_backup() { log "store backup not run: night-watch-backup.sh is missing"; }; run_weekly_backup_check() { :; }; }
 . "$SCRIPT_DIR/night-watch-durations.sh" 2>/dev/null || refresh_test_times() { log "test times not looked at: night-watch-durations.sh is missing"; }
 
 #: Keep ``gh`` reachable before any board read or merge: probe within a bound, and
@@ -1510,8 +1510,8 @@ while true; do
     # Keep the log bounded: a long night writes a lot, and the trim must keep
     # the same file so the loop's open fd keeps hitting the named log (t-GH-791).
     trim_log
-    # Each keeps its own marker, so a restarted watch reruns neither early.
-    run_daily_backup
+    # Each keeps its own marker, so a restarted watch reruns none early.
+    run_daily_backup; run_weekly_backup_check
     refresh_test_times
     sleep "$INTERVAL"
 done

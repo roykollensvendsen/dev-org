@@ -148,3 +148,69 @@ def test_a_clock_without_a_date_is_said_on_the_log_and_trace(tmp_path: pathlib.P
     assert result["runs"] == "0"
     assert "the date command gave no date" in result["log"]
     assert json.loads(result["trace"])["event_type"] == "store.backup_missed"
+
+
+#: The pinned clock of the weekly check, in seconds (issue #4284).
+NOW_S = 1_800_000_000
+#: One week, the check's default interval.
+WEEK_S = 604_800
+
+
+def _drive_weekly(tmp_path: pathlib.Path, marker: str | None, check_exit: int = 0) -> dict[str, str]:
+    """Run ``run_weekly_backup_check`` once with a fake check and a pinned clock."""
+    last = tmp_path / "backup-check-last-run"
+    counter = tmp_path / "check-runs.count"
+    log = tmp_path / "watch.log"
+    counter.write_text("0", encoding="utf-8")
+    if marker is not None:
+        last.write_text(marker, encoding="utf-8")
+    harness = tmp_path / "weekly.sh"
+    harness.write_text(
+        "#!/usr/bin/env bash\n"
+        "set -u\n"
+        f'LOG="{log}"\nDEV_ORG_HOME="."\n'
+        'log() { printf "%s\\n" "$*" >>"$LOG"; }\n'
+        f'BACKUP_CHECK_LAST_RUN="{last}"\n'
+        f'BACKUP_CHECK_CLOCK_CMD="echo {NOW_S}"\n'
+        f"BACKUP_CHECK_CMD='n=$(cat {counter}); echo $((n + 1)) > {counter}; exit {check_exit}'\n"
+        f'. "{ROOT}/scripts/night-watch-backup.sh"\n'
+        "run_weekly_backup_check\n",
+        encoding="utf-8",
+    )
+    harness.chmod(0o700)
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path)}
+    done = subprocess.run([str(harness)], capture_output=True, text=True, check=False, env=env)
+    assert done.returncode == 0, done.stderr
+    return {
+        "runs": counter.read_text(encoding="utf-8").strip(),
+        "marker": last.read_text(encoding="utf-8").strip() if last.exists() else "",
+        "log": log.read_text(encoding="utf-8") if log.exists() else "",
+    }
+
+
+def test_the_weekly_check_runs_when_none_has_run(tmp_path: pathlib.Path) -> None:
+    """No marker yet: the restore check runs once and the moment is kept."""
+    result = _drive_weekly(tmp_path, None)
+    assert result["runs"] == "1"
+    assert result["marker"] == str(NOW_S)
+    assert "store backup checked" in result["log"]
+
+
+def test_the_weekly_check_waits_out_the_week(tmp_path: pathlib.Path) -> None:
+    """A check a day ago is not run again; one over a week ago is."""
+    assert _drive_weekly(tmp_path, str(NOW_S - 86_400))["runs"] == "0"
+    assert _drive_weekly(tmp_path, str(NOW_S - WEEK_S - 1))["runs"] == "1"
+
+
+def test_a_failed_weekly_check_is_logged_and_tried_next_week(tmp_path: pathlib.Path) -> None:
+    """A failing check is said on the watch's log and still marks the week."""
+    result = _drive_weekly(tmp_path, None, check_exit=1)
+    assert "store backup check failed" in result["log"]
+    assert result["marker"] == str(NOW_S)
+
+
+def test_the_watch_round_runs_the_weekly_check() -> None:
+    """Every round of the watch calls the weekly check after the daily backup."""
+    body = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8").split('log "night watch up')[1]
+    assert "run_daily_backup; run_weekly_backup_check" in body
+    assert "backup --check" in (ROOT / "scripts" / "night-watch-backup.sh").read_text(encoding="utf-8")
