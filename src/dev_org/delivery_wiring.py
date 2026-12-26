@@ -37,12 +37,11 @@ from dev_org.core.delivery import (
 from dev_org.core.delivery.checks import last_check_time_from
 from dev_org.core.delivery.git_auth import PUSH_FAILED
 from dev_org.core.delivery.workspace import attempt_tmp_path, sweep_attempt_tmp, with_attempt_tmp
-from dev_org.hub_store import open_hub_store
 from dev_org.profile import mandate_refusal
 from dev_org.settings import load_limits as _load_limits
 from dev_org.settings import scratch_dir as _scratch_dir
 from dev_org.sinks import loop_journal as _loop_journal
-from dev_org.state import PostgresOperationJournal, forms
+from dev_org.state import forms
 from dev_org.tmux_view import apply_tmux_view, record_session_start
 
 if TYPE_CHECKING:
@@ -205,10 +204,7 @@ def _durable_operation_journal() -> object:
     (issue #211): without believable hub credentials the journal is the
     in-memory twin, and a node's delivery never opens the operator's database.
     """
-    store = open_hub_store()
-    if store is None:
-        return _board_wiring.memory_journal()
-    return PostgresOperationJournal(store=store)
+    return _board_wiring.durable_journal()
 
 
 # This module is the seams the engine run reads at call time (issues #2209,

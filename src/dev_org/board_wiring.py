@@ -25,6 +25,8 @@ from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.github_dir import GitHubDirAdapter
 from dev_org.gateway.local import LocalBoardAdapter
 from dev_org.gateway.service import GatewayService, OperationJournal
+from dev_org.hub_store import open_hub_store
+from dev_org.state import PostgresOperationJournal
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -119,6 +121,14 @@ delivery_gateway = GatewayService
 def memory_journal() -> OperationJournal:
     """The in-memory operations journal a delivery falls back to without a hub (issues #168, #3920)."""
     return OperationJournal()
+
+
+def durable_journal() -> object:
+    """The hub's durable operations journal, or the in-memory twin without a hub (issues #168, #211)."""
+    store = open_hub_store()
+    if store is None:
+        return memory_journal()
+    return PostgresOperationJournal(store=store)
 
 
 def entry_clock() -> Callable[[], datetime]:
