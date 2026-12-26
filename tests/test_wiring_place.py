@@ -9,14 +9,21 @@ say where the file belongs instead.
 from __future__ import annotations
 
 import argparse
+import json
 from dataclasses import replace
 from pathlib import Path
 
+import pytest
+
+from dev_org.agents.groom_proposer import GroomProposer
 from dev_org.agents.groom_rules import grooming_section, with_rules
 from dev_org.commands.issue_check import issue_check
+from dev_org.core.backlog_groom import GroomNeed, GroomRefusedError
 from dev_org.core.backlog_refill import Candidate, DraftMend
+from dev_org.core.board import BoardIssue
 from dev_org.core.slice_parser import parse_body, parse_issue
 from dev_org.core.wiring_place import EXISTING_COMMAND_WIRING, WIRING_WORDS, misplaced_wiring
+from dev_org.loop_wiring.groom_split import SPLIT_STEPS
 
 ROOT = Path(__file__).resolve().parents[1]
 _COMMANDS_FILE = "src/dev_org/commands/session_wiring.py"
@@ -126,3 +133,60 @@ def test_the_groomers_rules_carry_the_same_rule():
     section = grooming_section(ROOT / "skills/dev-org-backlog/SKILL.md")
     assert "src/dev_org/commands/" in section
     assert "src/dev_org/loop_wiring/" in section
+
+
+class _Board:
+    """A stand-in board that keeps the comments the groomer posts."""
+
+    def __init__(self) -> None:
+        self.posted: list[str] = []
+
+    def issue_comments(self, external_id: str) -> list[str]:
+        del external_id
+        return []
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        del external_id
+        self.posted.append(body)
+
+
+def _groom(answer: str, need: GroomNeed) -> list[str]:
+    """What the groomer posts when its engine gives this answer."""
+    board = _Board()
+    GroomProposer(board, lambda _prompt: answer, split=SPLIT_STEPS)(need)
+    return board.posted
+
+
+def _files_need() -> GroomNeed:
+    """An issue that only lacks its list of expected files."""
+    body = _body(_COMMANDS_FILE).replace(f"## Expected files\n\n- {_COMMANDS_FILE}\n\n", "")
+    return GroomNeed(BoardIssue("9", "Pick adapters in one place", body=body), "groom", ("Expected files",))
+
+
+def _split_need() -> GroomNeed:
+    """An issue with four criteria, which is one too many for one delivery."""
+    more = "- [ ] 2. A test shows it.\n- [ ] 3. Three.\n- [ ] 4. Four."
+    body = _body("src/dev_org/core/x.py").replace("- [ ] 2. A test shows it.", more)
+    return GroomNeed(BoardIssue("9", "Pick adapters in one place", body=body), "split")
+
+
+def _split_answer(path: str) -> str:
+    parts = [
+        {"part": 1, "criteria": [1, 2], "title": "First half", "expected_files": [path]},
+        {"part": 2, "criteria": [3, 4], "title": "Second half", "expected_files": ["src/dev_org/core/x.py"]},
+    ]
+    return json.dumps({"issue": 9, "reason": "Too large.", "parts": parts})
+
+
+def test_the_groomer_never_posts_a_file_list_with_commands_wiring():
+    with pytest.raises(GroomRefusedError, match="loop_wiring"):
+        _groom(f"## Expected files\n\n- {_COMMANDS_FILE}\n", _files_need())
+    posted = _groom("## Expected files\n\n- src/dev_org/loop_wiring/session_wiring.py\n", _files_need())
+    assert "src/dev_org/loop_wiring/session_wiring.py" in posted[0]
+
+
+def test_the_groomer_never_posts_a_split_with_commands_wiring():
+    with pytest.raises(GroomRefusedError, match=r"part 1: .*loop_wiring"):
+        _groom(_split_answer(_COMMANDS_FILE), _split_need())
+    posted = _groom(_split_answer("src/dev_org/loop_wiring/session_wiring.py"), _split_need())
+    assert "src/dev_org/loop_wiring/session_wiring.py" in posted[0]

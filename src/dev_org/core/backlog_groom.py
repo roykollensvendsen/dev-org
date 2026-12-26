@@ -38,7 +38,9 @@ from typing import TYPE_CHECKING, Literal
 from dev_org.core.board import BoardIssue, priority_of, read_slice, slice_reasons
 from dev_org.core.labels import READY_LABEL
 from dev_org.core.released_split import KeptPartial, open_if_whole
+from dev_org.core.slice_parser import parse_slice
 from dev_org.core.waiting_blockers import MADE_READY_EVIDENCE, ready_relief_record, waiters_of, waiting_on
+from dev_org.core.wiring_place import wiring_faults
 
 if TYPE_CHECKING:
     from dev_org.core.groom_hold import FailedProposals
@@ -175,7 +177,8 @@ def issue_text_faults(title: str, body: str) -> list[str]:
     """Why an issue's title and body, as proposed, would not be pickable.
 
     The title is at most 60 characters, the body has at most 3 criteria, all
-    written as ``- [ ] N.`` lines, and all four sections.
+    written as ``- [ ] N.`` lines, and all four sections. No expected file is
+    a new wiring file under the commands folder (issue #3766).
     """
     faults = title_faults(title)
     criteria = _CRITERION.findall(body)
@@ -185,6 +188,7 @@ def issue_text_faults(title: str, body: str) -> list[str]:
         faults.append(f"{unnumbered} criteria not written as `- [ ] N.` lines")
     headings = {match.strip() for match in re.findall(r"^##\s+(.+)$", body, re.MULTILINE)}
     faults += [f"no `## {name}` section" for name in REQUIRED_SECTIONS if name not in headings]
+    faults += wiring_faults(parse_slice(body).expected_files).values()
     return faults
 
 
