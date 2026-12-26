@@ -17,9 +17,9 @@ money, privacy or scope alone. The reasons are in `docs/design/project-start.md`
    the first topic that is not ticked. If not, make it, every box empty.
 2. Say what size you think this is: an evening, some weeks, or more. For an
    evening's work do steps 1, 2 and 6 only, and keep the text to half a page.
-3. Save every answer before you ask the next question. Mark it `said`,
-   `accepted` (they took your suggestion) or `assumed` (you did not ask). Keep
-   the phase, the ticked topics and the last question at the top of the notes.
+3. Save every answer, with its question and step, before the next question
+   (`dev_org.state.project_start`); mark it `said`, `accepted` or `assumed`.
+   Carry on at `next_question`, never at a question already answered.
 
 ## 1. Understand
 
