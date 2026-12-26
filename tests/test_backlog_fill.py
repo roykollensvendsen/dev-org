@@ -97,6 +97,21 @@ def test_loop_backlog_fill_saves_the_open_issues_of_a_look() -> None:
     assert events == []
 
 
+def test_a_look_stores_every_field_of_an_issue_and_a_second_look_adds_nothing() -> None:
+    """Through the loop's step, a look keeps the whole issue; the same look again keeps no change."""
+    store: BacklogStore = InMemoryStore()
+    keep = merge_pass.loop_backlog_fill(store, lambda _kind, _payload: None)
+    keep([_issue(external_id=f"GH-{NUMBER}")])
+    keep([_issue(external_id=f"GH-{NUMBER}")])
+    [task] = store.all_backlog_tasks()
+    assert (task.id, task.title, task.text) == ("t-GH-4439", "Fill the store", "The whole text.")
+    assert (task.priority, task.status) == ("P1", "open")
+    assert task.labels == ["prio:2", "type:delivery"]
+    assert sorted(task.dependencies) == ["t-GH-1", "t-GH-2"]
+    assert task.tracker_numbers == {"github": NUMBER}
+    assert len(store.backlog_changes()) == 1
+
+
 def test_an_unreachable_store_is_written_to_the_trace_and_never_stops_the_look() -> None:
     """A store that cannot be reached writes a fill_failed event and the look goes on."""
     events: list[tuple[str, dict[str, object]]] = []
