@@ -25,7 +25,7 @@ from dev_org.core.flow.ready_top_blocker import EVENTS as READY_EVENTS
 from dev_org.core.flow.ready_top_blocker import ReadyTopBlocker
 from dev_org.core.flow.same_test_hold import EVENTS as SAME_TEST_EVENTS
 from dev_org.core.flow.same_test_hold import HOLD_LABEL as SAME_TEST_LABEL
-from dev_org.core.flow.same_test_hold import HoldSameTest
+from dev_org.core.flow.same_test_hold import HoldSameTest, with_failure
 from dev_org.core.flow.same_test_rehold import EVENTS as MOVE_EVENTS
 from dev_org.core.flow.same_test_rehold import MoveSameTestHold
 from dev_org.core.flow.set_aside_report import EVENTS as SET_ASIDE_EVENTS
@@ -142,20 +142,46 @@ class SameTestBoard(Protocol):
         ...
 
 
+class BodyBoard(Protocol):
+    """The board surface writing an issue's body needs (issue #4810)."""
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Change the issue's fields, such as its body."""
+        ...
+
+
+def _body_note(
+    issues: Callable[[], Sequence[BoardIssue]], board: Callable[[], BodyBoard]
+) -> Callable[[str, str], None]:
+    """Write a hold's failure section into the issue body, in place of an earlier one."""
+
+    def note(external_id: str, section: str) -> None:
+        found = (i.body for i in issues() if i.external_id.removeprefix("GH-") == external_id)
+        board().update_issue(external_id, {"body": with_failure(next(found, ""), section)})
+
+    return note
+
+
 def same_test_hold_watch(
-    trace: Path, board: Callable[[], SameTestBoard], emit: Callable[[str, dict[str, object]], None]
+    trace: Path,
+    board: Callable[[], SameTestMoveBoard],
+    emit: Callable[[str, dict[str, object]], None],
+    issues: Callable[[], Sequence[BoardIssue]] | None = None,
 ) -> HoldSameTest:
-    """The flow watch's hold of an issue whose last three attempts failed one test (issue #3794)."""
+    """The flow watch's hold of an issue whose last three attempts failed one test (issues #3794, #4810)."""
 
     def hold(external_id: str, comment: str) -> None:
         opened = board()
         opened.add_issue_comment(external_id, comment)
         opened.add_issue_label(external_id, SAME_TEST_LABEL)
 
-    return HoldSameTest(read=lambda: read_flow_records(trace, SAME_TEST_EVENTS), hold=hold, emit=emit)
+    note = _body_note(issues, board) if issues is not None else None
+    return HoldSameTest(
+        read=lambda: read_flow_records(trace, SAME_TEST_EVENTS), hold=hold, emit=emit, note=note
+    )
 
 
-class SameTestMoveBoard(SameTestBoard, LiftBoard, Protocol):
+class SameTestMoveBoard(SameTestBoard, LiftBoard, BodyBoard, Protocol):
     """The board surface moving an old same-test hold needs: add one label, remove another (issue #4810)."""
 
 
@@ -189,7 +215,7 @@ def same_test_watches[Result](
     emit: Callable[[str, dict[str, object]], None],
 ) -> Callable[[], Result]:
     """``check`` followed by the same-test hold, and by the move of old holds when the board is read."""
-    check = watched(check, same_test_hold_watch(trace, board, emit))
+    check = watched(check, same_test_hold_watch(trace, board, emit, issues))
     if issues is None:
         return check
     return watched(check, same_test_move_watch(trace, issues, board, emit))
