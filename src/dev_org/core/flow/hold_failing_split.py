@@ -23,7 +23,7 @@ import hashlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.labels import NEEDS_HUMAN_LABEL
+from dev_org.core.labels import STOPPED_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -31,8 +31,8 @@ if TYPE_CHECKING:
 #: How many split proposals for one issue may fail in a row before it is held.
 FAILURES_IN_A_ROW = 3
 
-#: The label that holds an issue; removing it makes the issue groomable again.
-HOLD_LABEL = NEEDS_HUMAN_LABEL
+#: The label that sets the issue aside for the groomer, never for the owner (issue #4496).
+HOLD_LABEL = STOPPED_LABEL
 
 #: The rule ``flow.relieved`` names for this relief.
 RULE = "split-keeps-failing"
@@ -106,6 +106,7 @@ def hold_comment(run: FailingSplit) -> str:
         f"The split proposal for this issue failed {run.failures} times in a row while other "
         "issues waited for the idle lane, so the flow watch holds it and the lane moves on. "
         f"The last error was:\n\n{quoted}\n\n"
+        "The groomer takes it back with the diagnosis `split-keeps-failing`. "
         f"Remove `{HOLD_LABEL}` to let the idle lane try again."
     )
 

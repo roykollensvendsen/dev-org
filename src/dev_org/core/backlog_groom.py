@@ -36,7 +36,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
 
 from dev_org.core.board import BoardIssue, priority_of, read_slice, slice_reasons
-from dev_org.core.labels import READY_LABEL
+from dev_org.core.labels import READY_LABEL, STOPPED_LABEL
 from dev_org.core.released_split import KeptPartial, open_if_whole
 from dev_org.core.waiting_blockers import MADE_READY_EVIDENCE, ready_relief_record, waiters_of, waiting_on
 
@@ -213,6 +213,8 @@ def _held_back(issue: BoardIssue) -> str:
     """Why grooming leaves an issue to a person; empty when it may groom it."""
     if HUMAN_LABEL in issue.labels:
         return "it needs a person"
+    if STOPPED_LABEL in issue.labels:  # the stopped groom takes it, once (issue #4496)
+        return "it stopped"
     if DECISION_LABEL in issue.labels:
         return "it waits on a decision"
     if "type:epic" in issue.labels:

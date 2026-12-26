@@ -36,7 +36,7 @@ def failed(number: str, at: datetime, error: str = ERROR) -> dict[str, object]:
 
 def split_issue(number: str, *, prio: str = "prio:2", held: bool = False) -> BoardIssue:
     """A ready delivery issue that waits on a split."""
-    labels = {"ready", "type:delivery", "needs:split", prio} | ({"needs:human"} if held else set())
+    labels = {"ready", "type:delivery", "needs:split", prio} | ({"stopped"} if held else set())
     return BoardIssue(external_id=number, title=f"issue {number}", labels=frozenset(labels), body=BODY)
 
 
@@ -95,7 +95,7 @@ def test_a_split_failing_in_a_row_while_others_wait_is_held_with_its_evidence(
 
     assert watch.step() == ["863"]
 
-    assert "needs:human" in board.issues["863"].labels
+    assert "stopped" in board.issues["863"].labels
     [(item, comment)] = board.comments
     assert item == "863"
     assert f"failed {FAILURES_IN_A_ROW} times in a row" in comment
@@ -131,7 +131,7 @@ def test_no_hold_below_the_limit_nor_when_nothing_else_waits(tmp_path: Path) -> 
     assert below.step() == []
     assert alone.step() == []
     assert events == []
-    assert "needs:human" not in alone_board.issues["863"].labels
+    assert "stopped" not in alone_board.issues["863"].labels
 
 
 def test_a_split_that_went_through_or_was_held_starts_its_count_again() -> None:
@@ -150,7 +150,7 @@ def test_the_groomer_passes_over_a_held_issue_and_takes_it_again_once_released()
 
     assert [need.issue.external_id for need in groom_needs(board.issues.values())] == ["900"]
 
-    board.remove("863", "needs:human")
+    board.remove("863", "stopped")
 
     assert [need.issue.external_id for need in groom_needs(board.issues.values())] == ["863", "900"]
 

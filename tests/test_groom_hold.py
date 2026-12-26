@@ -72,7 +72,7 @@ def passes(count: int) -> tuple[Board, Proposer, Events]:
 
 def test_two_failed_proposals_hold_the_issue_with_the_last_error() -> None:
     board, _proposer, events = passes(2)
-    assert board.labels == [("863", "needs:human")]
+    assert board.labels == [("863", "stopped")]
     assert len(board.comments) == 1
     assert board.comments[0][0] == "863"
     assert f"> {ERROR}" in board.comments[0][1]
@@ -133,6 +133,6 @@ def test_two_refused_proposals_hold_the_issue_and_reach_the_next() -> None:
         groom_after_empty_look(
             issues, proposer, lambda kind, data: events.append((kind, data)), lane_free=True
         )
-    assert board.labels == [("863", "needs:human")]
+    assert board.labels == [("863", "stopped")]
     assert "the proposal has 1 parts" in board.comments[0][1]
     assert proposer.asked == ["863", "863", "3361"]
