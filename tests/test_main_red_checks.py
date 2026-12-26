@@ -87,6 +87,24 @@ def test_a_green_main_leaves_a_red_delivery_its_own() -> None:
     assert _a_check_failed(verification)
 
 
+class _UnreadBoard:
+    """A board adapter whose read of main's run fails."""
+
+    def main_failed_logs(self) -> list[str]:
+        message = "GitHub did not answer"
+        raise RuntimeError(message)
+
+
+def test_an_unread_main_leaves_a_red_delivery_its_own() -> None:
+    checks = _Checks([])
+    checks.gateway.board = _UnreadBoard()
+
+    verification = checks.mark(_red(MAINS))
+
+    assert red_runs.MAIN_RED not in verification
+    assert _a_check_failed(verification)
+
+
 def test_a_red_main_and_a_pull_request_failing_only_mains_test_keeps_the_pull_request() -> None:
     verification = _Checks([MAINS, OURS]).mark(_red(MAINS))
 
