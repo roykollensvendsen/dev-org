@@ -28,7 +28,7 @@ a module owns a folder with its code, tests, rules and this file.
 - `dev_org.follow.module_work`: which issues work on each module, for Hotspots.
 - `dev_org.state.forms`, only for the folder dev-org keeps its state in.
 - `dev_org.settings`, only `load_limits`, for the loop's `running_at_once` lanes.
-- `dev_org.core.flow.hourly`, only its pure counting (issue #1239), and `dev_org.core.issue_flow`, for Now (issue #1824).
+- `dev_org.core.flow.hourly`, only its pure counting (issue #1239), and `dev_org.core.flow.issue_flow`, for Now (issue #1824).
 
 Nothing else may be imported here: `tests/test_architecture.py` refuses an
 import [module.toml](module.toml) does not name. Only `dev_org/commands/top.py`

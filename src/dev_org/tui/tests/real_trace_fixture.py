@@ -13,7 +13,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core import issue_flow
+from dev_org.core.flow import issue_flow
 from dev_org.state import forms
 from dev_org.tui import model, now_flow, real_events
 
