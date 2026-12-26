@@ -4,12 +4,24 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from dev_org.agents import quality_python
+from dev_org.core import delivery as delivery_runner
 from dev_org.core import live_sessions
+from dev_org.core.quality import measure as quality
+from dev_org.core.quality import propagation
 from dev_org.loop_control import start as loop_start
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from dev_org.core.adapter_contracts.language import FileFacts
+
+ROOT = Path(__file__).parent.parent
 
 
 def _line(event_type: str, task_id: str, minute: int) -> str:
@@ -67,6 +79,45 @@ def test_the_loop_reads_the_live_session_without_the_delivery_package() -> None:
     assert {name for name in reached if name.startswith("dev_org.core.delivery")} == set()
     delivery = Path(live_sessions.__file__).parent / "delivery"
     assert not (delivery / "live_session.py").exists()
+
+
+def test_every_caller_takes_the_live_session_reader_from_its_new_place() -> None:
+    """The delivery package no longer offers the reader, and each import of it names the new file."""
+    reader = live_sessions.live_engine_session_from_trace.__name__
+    assert not hasattr(delivery_runner, reader)
+    callers = [*ROOT.glob("src/**/*.py"), *ROOT.glob("scripts/*.sh"), *ROOT.glob("scripts/*.py")]
+    pattern = re.compile(rf"^\s*from (\S+) import .*\b{reader}\b", re.MULTILINE)
+    named = {path.name: pattern.findall(path.read_text(encoding="utf-8")) for path in callers}
+    assert {name: places for name, places in named.items() if places} == {
+        "start.py": [live_sessions.__name__],
+        "night-watch.sh": [live_sessions.__name__],
+    }
+
+
+def _propagation_cost(edges: Iterable[tuple[str, str]], modules: set[str]) -> float:
+    """The system's propagation cost, in percent, for these imports between modules."""
+    adjacency: dict[str, set[str]] = {}
+    for importer, imported in edges:
+        adjacency.setdefault(importer, set()).add(imported)
+    cost = propagation.cost(propagation.reach(adjacency, modules).values(), len(modules))
+    assert cost is not None
+    return cost
+
+
+def test_importing_the_delivery_package_again_would_raise_the_propagation_cost() -> None:
+    """The old import costs about 0.1 points: the system fell from 8.55 to 8.42 percent without it."""
+    package = ROOT / "src" / "dev_org"
+    adapter = quality_python.PythonAdapter()
+    read: dict[str, list[FileFacts]] = {}
+    for path in adapter.files(package):
+        module = quality.module_of(path.relative_to(package))
+        read.setdefault(module, []).append(adapter.read(package, path))
+    edges = set(quality.import_edges(read))
+    old_import = ("loop_control", "core.delivery")
+    assert set(old_import) <= set(read)
+    assert old_import not in edges
+    saved = _propagation_cost(edges | {old_import}, set(read)) - _propagation_cost(edges, set(read))
+    assert saved >= 0.05
 
 
 def test_the_live_session_is_the_oldest_one_still_open(tmp_path: Path) -> None:
