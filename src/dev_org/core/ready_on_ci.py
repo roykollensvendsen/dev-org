@@ -55,6 +55,8 @@ KEPT_DRAFT = "kept_draft"
 REFUSED = "refused"
 #: The draft was closed, merged or turned ready by someone else: nothing is left to judge (issue #1367).
 GONE = "gone"
+#: A red-main mend CI passed but GitHub refused to turn ready: it keeps waiting (issue #4656).
+GREEN_DRAFT = "green_draft"
 
 #: The event a look writes when it forgets a draft that is no longer waiting.
 GONE_EVENT = "delivery.ci_wait_dropped"
@@ -113,6 +115,8 @@ class WaitingDraft:
     criteria: Mapping[str, str]
     closing_line: str
     local_failures: tuple[str, ...] = field(default=())
+    #: The tests that turned main red, when this draft mends a red main (issue #4656).
+    mends: tuple[str, ...] = field(default=())
 
 
 def waiting_reason(
@@ -271,11 +275,25 @@ def _judge(
         return _red(gateway, draft, failing, emit)
     if any(c in _PENDING for c in checks.values()):
         return WAITING
+    return _turn_ready(gateway, draft, emit, body=body)
+
+
+def _turn_ready(
+    gateway: object, draft: WaitingDraft, emit: Callable[[str, dict[str, object]], None], *, body: str
+) -> str:
+    """Turn a draft CI passed ready, naming what it mended; a refused mend tries again (issue #4656)."""
     why = promote(gateway, pr=draft.pr, body=ready_body(draft, body))
     if why:
         emit("delivery.ready_on_ci_refused", {"pr": draft.pr, "head": draft.head, "error": why})
-        return REFUSED
-    emit(READY_EVENT, {"pr": draft.pr, "head": draft.head, "local_failures": list(draft.local_failures)})
+        return GREEN_DRAFT if draft.mends else REFUSED
+    ready: dict[str, object] = {
+        "pr": draft.pr,
+        "head": draft.head,
+        "local_failures": list(draft.local_failures),
+    }
+    if draft.mends:
+        ready["mends"] = list(draft.mends)
+    emit(READY_EVENT, ready)
     return READY
 
 
