@@ -22,7 +22,7 @@ from dev_org import cli_view
 from dev_org.commands.status.gather import ATTEMPT_BUDGET, _needs_you_kind
 from dev_org.commands.status.render import _has_priority
 from dev_org.core import board as board_core
-from dev_org.core import board_files
+from dev_org.core import status_door
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -193,7 +193,7 @@ def _ready_line(issue: BoardIssue) -> str:
     blockers = board_core.open_dependencies(issue)
     gates = (
         ("marked ready", board_core.READY_LABEL in issue.labels, "it is not marked ready"),
-        ("lists its files", board_files.has_expected_files(issue.body), "it does not list its files"),
+        ("lists its files", bool(status_door.expected_files(issue.body)), "it does not list its files"),
         ("depends on nothing open", not blockers, ""),
     )
     held = [name for name, ok, _ in gates if ok]
