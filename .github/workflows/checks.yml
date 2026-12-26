@@ -269,9 +269,12 @@ jobs:
   # When the durations file is missing the script falls back to a single group
   # and logs it, so the suite never runs in zero groups. The job is gated like
   # the group jobs so a docs-only change does not pay for it.
+  # The job also collects the whole suite once, running no test, and hands the
+  # count on as `tests` beside the group count: the aggregate gate compares
+  # it with the tests the groups' reports name, so a dropped test turns it red.
   groups:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     needs: changes
     if: needs.changes.outputs.code == 'true' || github.event_name == 'push'
     env:
@@ -280,11 +283,23 @@ jobs:
     outputs:
       count: ${{ steps.plan.outputs.count }}
       matrix: ${{ steps.plan.outputs.matrix }}
+      tests: ${{ steps.plan.outputs.tests }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: How many groups the measured suite needs
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          version: "0.12.13"
+      - run: uv sync --locked --all-extras
+      - name: How many groups the measured suite needs, and how many tests
         id: plan
-        run: python scripts/ci_groups.py
+        env:
+          CI_COLLECTED_PATH: ${{ runner.temp }}/collected.txt
+        # The shell stops on a failed collection, so the gate never gets a
+        # count from a suite that could not even be imported.
+        run: |
+          uv run pytest --collect-only -q -p no:cacheprovider > "$CI_COLLECTED_PATH"
+          uv run python scripts/ci_groups.py
 
   # The full suite is split into a computed number of groups (one job per
   # group), and one aggregate job carries the `checks (3.14)` name branch
