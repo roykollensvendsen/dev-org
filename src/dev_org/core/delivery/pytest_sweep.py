@@ -10,6 +10,7 @@ test run lasts that long.
 
 from __future__ import annotations
 
+import dataclasses
 import pathlib
 import shutil
 import tempfile
@@ -37,16 +38,50 @@ def _older(path: pathlib.Path, cutoff: float) -> bool:
         return False
 
 
-def _remove(folders: list[pathlib.Path]) -> tuple[int, int]:
-    """Remove each folder; return how many went and the bytes they held."""
-    count = freed = 0
+@dataclasses.dataclass(frozen=True)
+class PytestSweep:
+    """What one sweep of the test runner's folders did (issue #4888).
+
+    ``removed`` counts every folder that went, run and garbage folders alike;
+    ``garbage`` is how many of them were ``garbage-*``. ``failed`` names each
+    folder that stayed, with the reason its removal gave.
+    """
+
+    removed: int = 0
+    garbage: int = 0
+    freed_bytes: int = 0
+    failed: tuple[tuple[str, str], ...] = ()
+
+
+def _remove_one(folder: pathlib.Path) -> str | None:
+    """Remove ``folder``; return None when it went, else the first error's reason."""
+    errors: list[str] = []
+    shutil.rmtree(folder, onexc=lambda _f, path, exc: errors.append(f"{path}: {exc}"))
+    if not folder.exists():
+        return None
+    return errors[0] if errors else "the folder is still there"
+
+
+def _sweep(folders: list[pathlib.Path]) -> PytestSweep:
+    """Remove each folder; count what went, its bytes, and each failure's reason."""
+    count = garbage = freed = 0
+    failed: list[tuple[str, str]] = []
     for folder in folders:
         size = forms.dir_size(folder)
-        shutil.rmtree(folder, ignore_errors=True)
-        if not folder.exists():
-            count += 1
-            freed += size
-    return count, freed
+        reason = _remove_one(folder)
+        if reason is not None:
+            failed.append((str(folder), reason))
+            continue
+        count += 1
+        garbage += folder.name.startswith("garbage-")
+        freed += size
+    return PytestSweep(count, garbage, freed, tuple(failed))
+
+
+def _remove(folders: list[pathlib.Path]) -> tuple[int, int]:
+    """Remove each folder; return how many went and the bytes they held."""
+    swept = _sweep(folders)
+    return swept.removed, swept.freed_bytes
 
 
 def _cutoff(max_age_s: float, now: float | None) -> float:
@@ -62,20 +97,23 @@ def sweep_old_pytest_runs(
     *,
     max_age_s: float = PYTEST_RUN_MAX_AGE_S,
     now: float | None = None,
-) -> tuple[int, int]:
-    """Remove ``pytest-of-*/pytest-N`` folders older than ``max_age_s``; return (count, bytes).
+) -> PytestSweep:
+    """Remove ``pytest-N`` and ``garbage-*`` folders older than ``max_age_s`` under ``pytest-of-*``.
 
     ``root`` is the temporary folder (the system's when None). A link, such as
-    the runner's ``pytest-current``, is never followed or removed.
+    the runner's ``pytest-current``, is never followed or removed. The runner
+    renames a run folder it cannot delete to ``garbage-<uuid>`` and never comes
+    back to it; on 26 Dec one held 101,000 files (issue #4888).
     """
     cutoff = _cutoff(max_age_s, now)
-    runs = [
-        run
+    old = [
+        folder
         for owner in _folders(_temp_root(root), "pytest-of-*")
-        for run in _folders(owner, "pytest-*")
-        if _older(run, cutoff)
+        for pattern in ("pytest-*", "garbage-*")
+        for folder in _folders(owner, pattern)
+        if _older(folder, cutoff)
     ]
-    return _remove(runs)
+    return _sweep(old)
 
 
 def _only_an_old_trace(folder: pathlib.Path, cutoff: float) -> bool:

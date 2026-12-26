@@ -124,9 +124,9 @@ def disk_has_room() -> bool:
     """
     delivery_wiring.loop_startup_cleanup()
     # Test runs older than three hours leave the temporary disk too (issues #1882, #3437).
-    runs, freed = sweep_old_pytest_runs()
+    swept = sweep_old_pytest_runs()
     copies, copied = sweep_old_trace_copies()
-    runs, freed = runs + copies, freed + copied
+    runs, freed = swept.removed + copies, swept.freed_bytes + copied
     if runs:
         sys.stdout.write(f"dev-org work: removed {runs} old test folders, {freed // 1024**2} MB\n")
     pause = delivery_wiring.loop_disk_pause_reason()
