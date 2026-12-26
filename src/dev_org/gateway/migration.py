@@ -23,11 +23,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, TypedDict, cast
 
+from dev_org.state.models import BacklogTask
+
 if TYPE_CHECKING:
     from pathlib import Path
 
     from dev_org.core.adapter_contracts.board import BoardAdapter
-    from dev_org.state.models import BacklogTask
     from dev_org.state.store import BacklogStore
 
 
@@ -140,7 +141,7 @@ def export_work_v2(store: BacklogStore) -> WorkExportV2:
     its own ID, title, text, priority, status, labels, dependencies, author and
     one number per tracker. It never reads the settings, so a key, token or
     password cannot leak into the file. Writing the file is separate; a later
-    slice reads it back (issue in epic #4283).
+    slice reads it back (issue #4328).
     """
     tasks = [_exported_task(task) for task in store.all_backlog_tasks()]
     return {
@@ -150,14 +151,18 @@ def export_work_v2(store: BacklogStore) -> WorkExportV2:
     }
 
 
-def write_work_v2(store: BacklogStore, path: Path) -> Path:
+def write_work_v2(store: BacklogStore, path: Path, *, at: datetime | None = None) -> Path:
     """Write every stored task to ``path`` as a dev-org.work.v2 file.
 
     The file is the export of :func:`export_work_v2`, as sorted, indented
-    JSON, so two exports of the same tasks differ only in their time.
+    JSON, so two exports of the same tasks differ only in their time;
+    ``at``, when given, is the export time written, so they need not.
     Returns the path written.
     """
-    text = json.dumps(export_work_v2(store), indent=2, sort_keys=True, ensure_ascii=True)
+    exported = export_work_v2(store)
+    if at is not None:
+        exported["exported_at"] = at.isoformat()
+    text = json.dumps(exported, indent=2, sort_keys=True, ensure_ascii=True)
     path.write_text(text + "\n", encoding="utf-8")
     return path
 
@@ -169,6 +174,52 @@ def read_work_v1(path: Path) -> WorkExport:
         msg = f"{path} is not a {WORK_V1} file"
         raise ValueError(msg)
     return cast("WorkExport", data)
+
+
+class ImportRefusedError(ValueError):
+    """A dev-org.work.v2 file or store an import refuses before writing anything."""
+
+
+def read_work_v2(path: Path) -> list[BacklogTask]:
+    """Read a dev-org.work.v2 file into whole tasks, refusing a file that cannot be imported.
+
+    A file in another format, or with a dependency on a task it does not
+    hold, is refused with :class:`ImportRefusedError` naming the format or
+    the task. Nothing is written, so a refused file leaves every store as it was.
+    """
+    data = json.loads(path.read_text(encoding="utf-8"))
+    schema = data.get("schema") if isinstance(data, dict) else None
+    if schema != WORK_V2:
+        msg = f"{path} is in the format {schema!r}, not {WORK_V2}"
+        raise ImportRefusedError(msg)
+    tasks = [BacklogTask.model_validate(row) for row in data.get("tasks", [])]
+    _check_dependencies(tasks)
+    return tasks
+
+
+def _check_dependencies(tasks: list[BacklogTask]) -> None:
+    """Refuse tasks whose dependencies name a task the same file does not hold."""
+    held = {task.id for task in tasks}
+    for task in tasks:
+        missing = sorted(set(task.dependencies) - held)
+        if missing:
+            msg = f"task {task.id} depends on {', '.join(missing)}, which the file does not hold"
+            raise ImportRefusedError(msg)
+
+
+def import_work_v2(store: BacklogStore, tasks: list[BacklogTask], *, by: str, at: datetime) -> int:
+    """Save every task into an empty store, through its narrow task contract.
+
+    A store that already holds tasks is refused with :class:`ImportRefusedError`
+    naming how many, and nothing is written. Returns the number of tasks saved.
+    """
+    held = len(store.all_backlog_tasks())
+    if held:
+        msg = f"the store already holds {held} tasks; an import needs an empty store"
+        raise ImportRefusedError(msg)
+    for task in tasks:
+        store.save_backlog_task(task, by=by, at=at)
+    return len(tasks)
 
 
 def _exported_task(task: BacklogTask) -> ExportedTask:
@@ -294,10 +345,13 @@ __all__ = [
     "BoardMigration",
     "ExportedIssue",
     "ExportedTask",
+    "ImportRefusedError",
     "MigrationReport",
     "WorkExport",
     "WorkExportV2",
     "export_work_v2",
+    "import_work_v2",
     "read_work_v1",
+    "read_work_v2",
     "write_work_v2",
 ]
