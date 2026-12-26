@@ -69,7 +69,8 @@ class ConflictReturnMixin:
     holding the head commit, and puts the issue back in ``Ready``. The
     sent-back source reads that mark, so the loop re-delivers the issue on
     its own branch. A pull request sent back twice that is still in conflict
-    gets ``needs:human`` instead of a third round.
+    gets no third round: the merge pass closes it under a tag and starts its
+    issue again from main (issue #4497), never asking the owner.
     """
 
     def conflict_hunks(self: _Writer, *, pr: str) -> list[str]:
@@ -91,7 +92,7 @@ class ConflictReturnMixin:
         if marks and marks[-1] == head:
             return True  # already sent back on this head; the engine has not answered yet
         if len(marks) >= SEND_BACK_LIMIT:
-            _give_up(self, pr, issue, len(marks))
+            _give_up(self, pr, len(marks))
             return False
         self.add_issue_comment(pr, conflict_note(head, hunks))
         self.add_issue_label(f"GH-{issue}", READY_LABEL)
@@ -113,11 +114,9 @@ def _returnable_issue(found: dict[str, object] | None) -> str:
     return _issue_of(str(found.get("branch") or ""))
 
 
-def _give_up(writer: _Writer, pr: str, issue: str, rounds: int) -> None:
-    """Stop sending PR ``pr`` back: say why, and put it and its issue in Needs you."""
+def _give_up(writer: _Writer, pr: str, rounds: int) -> None:
+    """Stop sending PR ``pr`` back and say why; the merge pass starts its issue again (issue #4497)."""
     writer.add_issue_comment(pr, _give_up_note(rounds))
-    writer.add_issue_label(pr, NEEDS_HUMAN_LABEL)
-    writer.add_issue_label(f"GH-{issue}", NEEDS_HUMAN_LABEL)
 
 
 def conflict_note(head: str, hunks: Sequence[object]) -> str:
@@ -134,8 +133,8 @@ def conflict_note(head: str, hunks: Sequence[object]) -> str:
 def _give_up_note(rounds: int) -> str:
     return (
         f"This pull request was sent back to its engine {rounds} times and still conflicts with main. "
-        "It now waits for a person instead of going round again: resolve the conflict, "
-        f"then take off `{NEEDS_HUMAN_LABEL}`."
+        "It goes round no more: dev-org keeps its work under a tag, closes it, "
+        "and starts its issue again from main."
     )
 
 

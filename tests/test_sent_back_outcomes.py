@@ -53,11 +53,11 @@ def test_a_pull_request_already_sent_back_on_this_head_is_left_alone() -> None:
     assert github.labels == []
 
 
-def test_a_pull_request_past_its_limit_waits_for_a_person() -> None:
+def test_a_pull_request_past_its_limit_is_left_for_the_restart_not_the_owner() -> None:
     github = _GitHub(earlier=[_mark(f"dead{n}") for n in range(SEND_BACK_LIMIT)])
     assert github.return_to_engine(pr="7", hunks=[]) is False
     assert len(github.comments) == 1
-    assert github.labels == [("7", NEEDS_HUMAN_LABEL), ("GH-42", NEEDS_HUMAN_LABEL)]
+    assert github.labels == []
 
 
 def test_a_pull_request_without_a_delivery_branch_is_refused() -> None:
