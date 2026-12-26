@@ -10,6 +10,7 @@ server raises the gateway's error with the status within the time bound.
 from __future__ import annotations
 
 import logging
+import socket
 import threading
 import time
 from http.server import ThreadingHTTPServer
@@ -125,3 +126,16 @@ def test_criterion_3_a_silent_or_erroring_server_raises_the_gateway_error(redmin
     fake.raw_answer = b"{}"
     with pytest.raises(RedmineError, match="without a list of issues"):
         RedmineHttpClient(url=url, key=PLANTED_KEY).list_issues()
+
+
+def test_criterion_3_an_address_where_nothing_listens_raises_at_once():
+    """Criterion 3: a server that is not there gives the gateway's error with no status, never a hang."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    started = time.monotonic()
+    with pytest.raises(RedmineError, match="did not answer") as caught:
+        RedmineHttpClient(url=f"http://127.0.0.1:{port}", key=PLANTED_KEY, timeout=0.5).list_issues()
+    assert time.monotonic() - started < 2.0
+    assert caught.value.status is None
+    assert PLANTED_KEY not in str(caught.value)
