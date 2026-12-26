@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core import attempt_count
 from dev_org.core.released_split import named_tests, saved_tag
 from dev_org.core.set_aside import aside_of, had_last_round, waits_for
 from dev_org.core.stopped_groom import TOO_BIG, StoppedChoice, StoppedIssue
@@ -144,6 +145,13 @@ class BoardStopped:
             board.remove_issue_label(number, label)
         if choice.action == "close":
             board.update_issue(number, {"state": "closed"})
+        if choice.attempts_allowed:
+            self.allow(number, choice.attempts_allowed)
+
+    def allow(self, number: str, allowed: int) -> None:
+        """Set the attempt ledger so the issue stops again after ``allowed`` failures (issue #4496)."""
+        folder = attempt_count.ledger_dir(lambda *args: run_git(self.root, args)[1])
+        attempt_count.allow_attempts(folder, f"GH-{number.rsplit('-', 1)[-1]}", allowed)
 
 
 __all__ = ["KINDS", "UNKNOWN", "BoardStopped", "StoppedBoard", "diagnosis", "kept_work", "last_report"]

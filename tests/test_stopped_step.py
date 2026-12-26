@@ -54,10 +54,15 @@ class _FakeMain(BoardStopped):
     def __init__(self, board: _Board, on_main: set[str]) -> None:
         super().__init__(lambda: board, Path())
         self.there = on_main
+        self.fake = board
 
     def evidence(self, issue: BoardIssue) -> tuple[str, ...]:
         del issue
         return tuple(f"`{test}` is on main" if test in self.there else "" for test in _TESTS)
+
+    def allow(self, number: str, allowed: int) -> None:
+        """The attempt ledger is the repository's own, so the fake writes it on the board's list."""
+        self.fake.written.append(("allow", f"{number}:{allowed}"))
 
 
 class _Step:
@@ -93,7 +98,7 @@ def test_a_recorded_stop_whose_work_is_on_main_is_closed_naming_the_kept_branch(
     assert "tests/test_a.py::test_one" in comment
 
 
-def test_a_recorded_stop_with_work_left_is_rewritten_for_three_more_attempts() -> None:
+def test_a_recorded_stop_with_work_left_is_rewritten_for_one_last_attempt() -> None:
     written = _groom(["Criterion 1 is done; `engine-stops-early`.", NOTE], {_TESTS[0]})
     bodies = [fields for kind, fields in written if kind == "update"]
     assert len(bodies) == 1
@@ -101,6 +106,7 @@ def test_a_recorded_stop_with_work_left_is_rewritten_for_three_more_attempts() -
     assert "Start from it" in str(bodies[0])
     assert ("add", "ready") in written
     assert ("remove", "stopped") in written
+    assert ("allow", "GH-2094:1") in written
 
 
 def test_a_recorded_stop_that_ran_out_of_time_is_handed_to_the_split() -> None:
