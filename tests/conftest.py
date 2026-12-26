@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING
 import _log_guard
 import _pg
 import _tree_guard
+import live_state_writes
 import pytest
 
 from dev_org import loop_control, service, settings
@@ -100,6 +101,10 @@ def pytest_sessionstart(session: pytest.Session) -> None:
     """
     if getattr(session.config, "option", None) is None:
         return
+    # Every process that runs tests starts a fresh report (DEL-R38). A worker
+    # carries ``workerinput``, but it runs tests and may observe a write, so it
+    # still resets its own recorder here; only the controller prints the report.
+    live_state_writes.begin_session()
     if hasattr(session.config, "workerinput"):
         return  # each worker reads the controller's seed; only the controller prints
     _TREE_AT_START[0] = _tree_guard.untracked(session.config.rootpath)
@@ -112,18 +117,39 @@ def pytest_sessionstart(session: pytest.Session) -> None:
 #: The untracked files under ``tests/`` and ``src/`` when the suite started.
 _TREE_AT_START: list[frozenset[str] | None] = [None]
 
+#: The suite's own temporary folder, captured at session start for the
+#: operator-folder-writes report (DEL-R38). Each process has its own, so a
+#: worker writes its report there and the controller writes its own.
+_SESSION_TMP: list[Path | None] = [None]
+
+
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    """Name the running test, so a write to the operator's folders is attributed to it."""
+    live_state_writes.set_current_test(item.nodeid)
+
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     """Fail the suite when it left a file in the source tree (t-GH-1122).
 
     Checked once, on the controller, after every worker has ended.
     """
-    if getattr(session.config, "option", None) is None or hasattr(session.config, "workerinput"):
+    if getattr(session.config, "option", None) is None:
         return
+    report = live_state_writes.render()
+    # A worker sets its basetemp through the session fixture and writes its own
+    # report there. The controller runs no tests and no session fixture, so it
+    # only prints; its own recorder is empty and the summary says none, which a
+    # clean suite (every operator-folder write is refused) makes the truth.
+    if _SESSION_TMP[0] is not None:
+        live_state_writes.report_file(_SESSION_TMP[0]).write_text(report + "\n", encoding="utf-8")
+    if hasattr(session.config, "workerinput"):
+        return  # each worker wrote its report; the controller prints the summary
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    if reporter is not None:
+        reporter.write_line("\n" + report)
     files = _tree_guard.left_behind(_TREE_AT_START[0], session.config.rootpath)
     if not files:
         return
-    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
     if reporter is not None:
         reporter.write_line(_tree_guard.complaint(files), red=True)
     if exitstatus == pytest.ExitCode.OK:
@@ -294,6 +320,7 @@ def _refuse_operator_writes(event: str, args: tuple[object, ...]) -> None:
     for target in targets:
         if in_operator_folder(target):
             OPERATOR_WRITES.append(f"{event} {os.fsdecode(target)}")  # type: ignore[arg-type]
+            live_state_writes.record(event, os.fsdecode(target))  # type: ignore[arg-type]
             message = f"a test may not change the operator's dev-org folders: {target}"
             raise PermissionError(message)
 
@@ -380,6 +407,20 @@ def the_operators_loop_is_left_alone(
             "this test changed the operator's dev-org folders, where the live loop reads its "
             "stop marker and writes its trace: " + "; ".join(reached)
         )
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _the_operator_writes_report_is_placed(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Iterator[None]:
+    """Give the operator-folder-writes report its own temporary folder (DEL-R38).
+
+    The report's file goes into the session's temporary folder, so it is not
+    dropped into the operator's own state and the tree guard never sees it.
+    The basetemp is captured here, where ``tmp_path_factory`` is ready, rather
+    than in ``pytest_sessionstart``.
+    """
+    _SESSION_TMP[0] = Path(tmp_path_factory.getbasetemp())
 
 
 @pytest.fixture(scope="session", autouse=True)

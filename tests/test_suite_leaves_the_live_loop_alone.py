@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import conftest
+import live_state_writes
 import pytest
 from _nested_run import plain_env
 
@@ -88,6 +89,7 @@ def test_a_write_into_an_operator_folder_is_refused_and_recorded(
     assert not marker.exists()
     assert conftest.OPERATOR_WRITES, "a swallowed write must still be recorded"
     conftest.OPERATOR_WRITES.clear()  # this test expected it; do not fail on teardown
+    live_state_writes.begin_session()  # this proof's writes are a stand-in, not a leak (DEL-R38)
 
 
 def test_a_path_in_the_suites_own_working_dir_is_never_an_operator_folder(
