@@ -16,6 +16,9 @@ two have agreed, from the comparison records the looks already wrote
 ``dev-org backlog edit <number>`` changes a task's title, text, priority or
 labels on the board and in the store in one step, keeping who did it
 (issue #4667).
+
+``dev-org backlog import --file <path>`` reads an export file into an empty
+store (issue #4744).
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dev_org import board_wiring, cli_errors, cli_shell, hub_repo, hub_store
+from dev_org.backlog import export as backlog_export
 from dev_org.backlog import lookup
 from dev_org.backlog.edit import Edit, EditRefusedError, Stamp, edit_task
 from dev_org.commands import durable_store
@@ -73,6 +77,8 @@ def backlog(args: argparse.Namespace) -> int:
         return _diff(as_json=bool(getattr(args, "json", False)))
     if action == "edit":
         return _edit(args)
+    if action == "import":
+        return _import(getattr(args, "file", None))
     return print_entry(args, command="backlog show", find=_find)
 
 
@@ -150,6 +156,38 @@ def _edit(args: argparse.Namespace) -> int:
         fields = ", ".join(sorted(change.changed))
         cli_shell.result(f"#{wanted.number} edited by {change.changed_by}: {fields}")
     return int(cli_shell.Exit.OK)
+
+
+def _import(file: str | None) -> int:
+    """Read the export file into the empty store, or say in three lines why nothing changed (issue #4744).
+
+    A file that cannot be read or has an unknown schema is refused before the
+    store is opened; a store that already holds tasks is refused by the import.
+    """
+    if not file:
+        raise cli_errors.usage("no export file was named", next_step="dev-org backlog import --file <path>")
+    path = Path(file)
+    try:
+        document = backlog_export.read_export(path)
+        backlog_export.check_document(document)
+    except backlog_export.UnreadableExportError as error:
+        raise _not_imported(path, str(error)) from None
+    store = durable_store.open_store()
+    if store is None:
+        raise cli_errors.log_unreadable()
+    try:
+        imported = backlog_export.import_backlog(document, store)
+    except backlog_export.NotEmptyError as error:
+        raise _not_imported(path, str(error), next_step="import into a fresh dev-org") from None
+    cli_shell.result(f"imported {len(imported)} tasks from {path}")
+    return int(cli_shell.Exit.OK)
+
+
+def _not_imported(path: Path, why: str, *, next_step: str | None = None) -> cli_shell.CliError:
+    """The exit-1 answer for an import that changed nothing."""
+    return cli_errors.wrong_state(
+        f"{path} was not imported; nothing was changed", why=why, next_step=next_step
+    )
 
 
 def _edit_from(args: argparse.Namespace) -> Edit:
