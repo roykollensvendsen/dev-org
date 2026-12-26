@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import service
+from dev_org import delivery_wiring
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.attempts import sandbox_job
 from dev_org.commands import sandbox as sandbox_cmd
@@ -60,7 +60,7 @@ def room(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _Room:
     fake = _Room()
     backend = sandbox_cmd.SandboxBackend(open=lambda: fake, rate_usd_per_hour=RATE, image="i", size="s")
     monkeypatch.setattr(sandbox_cmd, "PROVIDERS", {"fake": backend})
-    monkeypatch.setattr(service, "_durable_operation_journal", object)
+    monkeypatch.setattr(delivery_wiring, "_durable_operation_journal", object)
     monkeypatch.chdir(repo)
     monkeypatch.setenv(GO_SWITCH, "on")
     monkeypatch.setenv(CAP_SETTING, "5.00")

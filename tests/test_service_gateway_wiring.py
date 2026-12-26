@@ -13,7 +13,7 @@ import re
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, service, settings
+from dev_org import board_wiring, delivery_wiring, service, settings
 from dev_org.core.adapter_contracts import gateway as gateway_contract
 from dev_org.core.delivery import make_policy
 
@@ -66,9 +66,9 @@ def test_the_delivery_board_is_built_by_the_wiring(monkeypatch: pytest.MonkeyPat
     made: list[dict[str, object]] = []
     monkeypatch.setattr(board_wiring, "GitHubAdapter", lambda **keys: made.append(keys) or "board")
     monkeypatch.setattr(settings, "read_key", lambda _name: "42")
-    assert service.delivery_board("owner/repo") == "board"
+    assert delivery_wiring.delivery_board("owner/repo") == "board"
     assert made == [{"app_id": 42, "private_key_path": settings.PEM_FILE, "repo": "owner/repo"}]
-    assert service.delivery_gateway is board_wiring.GatewayService
+    assert delivery_wiring.delivery_gateway is board_wiring.GatewayService
 
 
 def test_the_service_re_exposes_only_the_wiring_s_own_seams() -> None:
@@ -78,9 +78,9 @@ def test_the_service_re_exposes_only_the_wiring_s_own_seams() -> None:
     the wiring's seam functions and class directly: a local re-declaration
     would silently rebuild an adapter and break the core's contract-only view.
     """
-    assert service.delivery_board is board_wiring.delivery_board
-    assert service.delivery_gateway is board_wiring.delivery_gateway
-    assert service.delivery_gateway is board_wiring.GatewayService
+    assert delivery_wiring.delivery_board is board_wiring.delivery_board
+    assert delivery_wiring.delivery_gateway is board_wiring.delivery_gateway
+    assert delivery_wiring.delivery_gateway is board_wiring.GatewayService
     assert not hasattr(service, "_dependency_reads")
 
 
@@ -140,7 +140,7 @@ def test_what_the_wiring_hands_the_service_fits_the_core_gateway_contract(
 ) -> None:
     """The real board the service passes on fits the core's pull request protocols, not only a test double."""
     monkeypatch.setattr(settings, "read_key", lambda _name: "42")
-    board = service.delivery_board("owner/repo")
+    board = delivery_wiring.delivery_board("owner/repo")
     for contract in (gateway_contract.GitPrAdapter, gateway_contract.MergeAdapter):
         assert isinstance(board, contract), f"the delivery board does not fit {contract.__name__}"
 
@@ -166,8 +166,8 @@ def test_the_delivery_gateway_acts_through_the_board_the_wiring_picked(
     wired = _WiredBoard()
     monkeypatch.setattr(board_wiring, "GitHubAdapter", lambda **_keys: wired)
     monkeypatch.setattr(settings, "read_key", lambda _name: "42")
-    board = service.delivery_board("owner/repo")
-    gateway = service.delivery_gateway(
+    board = delivery_wiring.delivery_board("owner/repo")
+    gateway = delivery_wiring.delivery_gateway(
         board=board, git=board, policy=make_policy(), journal=board_wiring.memory_journal()
     )
     assert gateway.read_issue("GH-3920") == {"id": "GH-3920"}
