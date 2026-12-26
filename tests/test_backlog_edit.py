@@ -150,6 +150,32 @@ def test_command_refuses_an_inbox_issue_with_the_reason(
     assert store.backlog_changes() == before
 
 
+def test_command_refuses_a_number_the_store_lacks_with_the_reason(
+    wired: tuple[InMemoryStore, FakeBoard, list[BoardIssue]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    store, board, _ = wired
+    before = store.backlog_changes()
+
+    assert cli.main(["backlog", "edit", "1", "--title", "Nobody's task"]) == 1
+
+    assert "holds no task" in capsys.readouterr().err
+    assert board.calls == []
+    assert store.backlog_changes() == before
+
+
+def test_command_edit_that_changes_nothing_writes_no_row_and_calls_no_board(
+    wired: tuple[InMemoryStore, FakeBoard, list[BoardIssue]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    store, board, _ = wired
+    before = store.backlog_changes()
+
+    assert cli.main(["backlog", "edit", str(NUMBER), "--title", "Edit a task", "--priority", "P1"]) == 0
+
+    assert "nothing was changed" in capsys.readouterr().out
+    assert board.calls == []
+    assert store.backlog_changes() == before
+
+
 def test_command_reads_the_new_text_from_a_file(
     wired: tuple[InMemoryStore, FakeBoard, list[BoardIssue]], tmp_path: Path
 ) -> None:
