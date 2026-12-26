@@ -34,13 +34,12 @@ Stamp = tuple[int, int]
 
 
 def live_folders() -> tuple[str, ...]:
-    """dev-org's real config and state folders, as the home and the settings name them."""
-    named = {
-        Path("~/.config/dev-org").expanduser(),
-        Path("~/.local/state/dev-org").expanduser(),
-        forms.config_dir(),
-        forms.state_dir(),
-    }
+    """dev-org's real config and state folders, as the settings name them.
+
+    The folders under the home are watched only when no setting moves them:
+    a run pointed at a sandbox leaves the home to the live loop beside it.
+    """
+    named = {forms.config_dir(), forms.state_dir()}
     return tuple(sorted({os.path.realpath(path) for path in named}))
 
 
