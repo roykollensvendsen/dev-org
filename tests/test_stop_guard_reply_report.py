@@ -68,6 +68,17 @@ def test_an_early_stop_with_the_report_only_in_its_reply_is_told_to_continue(tmp
     assert "`.devorg/report.json` does not" not in str(again.get("reason", ""))
 
 
+def test_a_reply_report_with_numbered_criteria_asks_for_the_file_first(tmp_path: Path) -> None:
+    guard = StopGuard.for_delivery(
+        mandate=MANDATE, budget="1320s", workspace=str(tmp_path), head=lambda _w: "sha1"
+    )
+    guard.deadline = time.monotonic() + 1320 - 188  # the issue #3858 attempt stopped at 188 seconds
+    first = _stop(guard, REPLY)
+    assert first["decision"] == "block"
+    assert "`.devorg/report.json` does not" in str(first["reason"])
+    assert "Acceptance criteria" not in str(first["reason"])  # the file is the one thing missing
+
+
 def test_a_reply_report_is_sent_on_a_bounded_number_of_times(tmp_path: Path) -> None:
     guard = _guard(tmp_path, used=188)
     decisions = [_stop(guard, REPLY).get("decision") for _ in range(5)]
