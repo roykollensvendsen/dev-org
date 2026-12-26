@@ -153,6 +153,7 @@ class PullRequest:
     held_by_rule: bool = False  # the pass itself holds it (CI change, view check), whatever its labels say
     risk: str = "low"
     risk_rule: str = ""  # the rule that set the risk class, in words
+    review_by: str = ""  # who reviews a high class: "supervisor", or empty for the owner (issue #4662)
     review_present: bool = False
     review_required: bool = False
     approvals: int = 0
@@ -615,6 +616,7 @@ def pull_request_from_mapping(data: Mapping[str, object]) -> PullRequest:
         held_by_rule=fields.flag(data, "needs_human"),
         risk=fields.text(data, "risk", "risk_class", default="low"),
         risk_rule=fields.text(data, "risk_rule"),
+        review_by=fields.text(data, "review_by"),
         review_present=fields.flag(data, "review_present", "review_exists", "review"),
         review_required=fields.flag(data, "review_required"),
         approvals=_as_int(data.get("approvals"), 0),

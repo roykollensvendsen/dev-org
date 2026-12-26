@@ -18,7 +18,7 @@ import logging
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.labels import NEEDS_HUMAN_LABEL
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, REVIEW_SUPERVISOR_LABEL
 from dev_org.core.risk import DEFAULT_RULES_VERSION, risk_section
 
 if TYPE_CHECKING:
@@ -98,6 +98,10 @@ def lift_if_reviewed(
     mark = asked.get(pr.number, "").partition(":")[2]
     if not mark or not reviewed(pr):
         return pr
+    if mark == LABELLED and pr.review_by == "supervisor":
+        _unlabel(gateway, pr)  # the supervisor's label never holds; a failed removal only leaves it shown
+        del asked[pr.number]
+        return pr
     if not pr.is_held:
         del asked[pr.number]  # nothing left to take off; a later label is the owner's own
         return pr
@@ -109,6 +113,11 @@ def lift_if_reviewed(
     return replace(pr, labels=labels, needs_human=False)
 
 
+def review_label(pr: PullRequest) -> str:
+    """The label that asks for ``pr``'s review: the supervisor's when the risk facts name it (issue #4662)."""
+    return REVIEW_SUPERVISOR_LABEL if pr.review_by == "supervisor" else NEEDS_HUMAN_LABEL
+
+
 def review_comment(pr: PullRequest, reason: str) -> str:
     """The comment that says which risk rule held ``pr`` and what lets it go."""
     risk = (
@@ -118,7 +127,7 @@ def review_comment(pr: PullRequest, reason: str) -> str:
         f"This pull request waits for a review: {reason}.\n\n"
         f"{risk}"
         "Approve it to let it merge: dev-org then takes "
-        f"`{NEEDS_HUMAN_LABEL}` off itself. Taking the label off by hand does not count as a review."
+        f"`{review_label(pr)}` off itself. Taking the label off by hand does not count as a review."
     )
 
 
@@ -128,7 +137,7 @@ def _label(gateway: object, pr: PullRequest, reason: str) -> bool:
     if not callable(add):
         return False
     try:
-        add(pr.number, NEEDS_HUMAN_LABEL)
+        add(pr.number, review_label(pr))
     except Exception as error:  # noqa: BLE001 - a refused label must not stop the pass
         _LOG.warning("PR #%s could not be labelled for review: %s", pr.number, error)
         return False
@@ -146,7 +155,7 @@ def _unlabel(gateway: object, pr: PullRequest) -> bool:
     if not callable(remove):
         return False
     try:
-        remove(pr.number, NEEDS_HUMAN_LABEL)
+        remove(pr.number, review_label(pr))
     except Exception as error:  # noqa: BLE001 - tried again on the next pass
         _LOG.warning("the review hold of PR #%s could not be taken off: %s", pr.number, error)
         return False
