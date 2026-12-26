@@ -905,8 +905,12 @@ means `local`. An absent `engine` or `model` line starts nothing: `dev-org docto
 delivery is refused with `not_set_up`. dev-org hands the model to the engine
 as the engine's own session setting, and never lets the engine fall back to
 a model of its own. Today: an OpenCode session gets the model of the
-settings, or of `--model` for one run (#151, #383). Claude Code cannot yet
-run a delivery (#284). See DEL-E2.
+settings, or of `--model` for one run (#151, #383), and the engine is handed
+the configured model and refuses an unknown one without falling back; a
+delivery that cannot name the model ends with that as its cause. Proof:
+`tests/test_delivery.py::test_an_unknown_model_ends_the_delivery_with_its_cause`
+and `tests/test_agent_adapter_contract.py::test_deliver_issue_sends_the_configured_model_to_new_session`.
+Claude Code cannot yet run a delivery (#284). See DEL-E2.
 
 **DEL-R52** `target` An engine session must use only the model provider's key
 that dev-org hands it. dev-org reads that key from `keys.env`, from the line
