@@ -139,11 +139,36 @@ def test_the_measure_refuses_a_type_only_whole_store_in_each_follow_file(tmp_pat
     assert [line.split(":")[0] for line in refused] == sorted(f"follow/{name}" for name in _NAMED_FILES)
 
 
-def test_the_follow_files_import_only_the_record_contracts_they_use() -> None:
-    """No follow file imports the whole store; each takes only issue, attempt or event contracts."""
-    for module in (trace, watch):
-        for names in _store_imports(module):
-            assert names <= set(_RECORD_CONTRACTS), names
+def _folder_store_imports(folder: pathlib.Path) -> dict[str, set[str]]:
+    """Each file of the folder with every name it imports from the record store module."""
+    found: dict[str, set[str]] = {}
+    for path in sorted(folder.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        names = {name for found_names in _imports_from_store(tree) for name in found_names}
+        if names:
+            found[path.relative_to(folder).as_posix()] = names
+    return found
+
+
+def _imports_from_store(tree: ast.Module) -> list[set[str]]:
+    """The names each import from the record store module in one parsed file carries."""
+    return [
+        {alias.name for alias in node.names}
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and (node.module or "").endswith("state.store")
+    ]
+
+
+def test_every_follow_file_imports_only_the_record_contracts() -> None:
+    """Every file under follow, a new one too, takes only issue, attempt or event contracts (issue #4778)."""
+    found = _folder_store_imports(FOLDER)
+    assert found == {"trace.py": set(_RECORD_CONTRACTS), "watch.py": {"EventStore"}}
+
+
+def test_a_new_follow_file_with_another_contract_is_found(tmp_path: pathlib.Path) -> None:
+    """A made-up follow file taking a contract follow never reads is caught by the folder walk."""
+    (tmp_path / "extra.py").write_text("from dev_org.state.store import SessionStore\n", encoding="utf-8")
+    assert _folder_store_imports(tmp_path) == {"extra.py": {"SessionStore"}}
 
 
 def test_the_needs_list_reads_no_store_contract_at_all() -> None:
