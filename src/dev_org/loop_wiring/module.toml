@@ -13,7 +13,8 @@
 # and a red main's fix-forward mend filed on the board (issue #4176),
 # and the groomer's reader and writer for stopped issues (issue #4109),
 # with the markers of a last round and a set-aside (issue #4496),
-# and each look's open issues saved as backlog tasks in the store (issue #4477);
+# and each look's open issues saved as backlog tasks in the store (issue #4477),
+# and the daily backlog backup taken from the merge pass (issue #4566);
 # the escalation rules stay in core/escalation.py.
 # tests/test_architecture.py refuses an import from this folder's code into any
 # dev_org module not listed, and dev_org.service is never one of them.
