@@ -71,7 +71,10 @@ class RedmineHttpClient:
         offset = 0
         while True:
             page = self._request("GET", f"/issues.json?status_id=*&limit={PAGE_SIZE}&offset={offset}")
-            batch = page.get("issues", [])
+            batch = page.get("issues")
+            if not isinstance(batch, list):
+                msg = f"Redmine at {self._url} answered without a list of issues"
+                raise RedmineError(msg, status=HTTPStatus.OK)
             issues.extend(_work_model(issue) for issue in batch)
             offset += len(batch)
             if not batch or offset >= int(page.get("total_count", 0)):
@@ -79,7 +82,7 @@ class RedmineHttpClient:
 
     def get_issue(self, external_id: str) -> dict[str, object]:
         """One issue in the common work model."""
-        return _work_model(self._request("GET", f"/issues/{external_id}.json")["issue"])
+        return _work_model(self._request("GET", f"/issues/{external_id}.json").get("issue"))
 
     def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
         """Write the title, body and state; Redmine has no labels, so they are left out."""
@@ -178,8 +181,11 @@ def _json_answer(body: bytes, where: str, status: int) -> dict[str, Any]:
     return answer
 
 
-def _work_model(issue: dict[str, Any]) -> dict[str, object]:
-    """One Redmine issue as the board's common work model."""
+def _work_model(issue: object) -> dict[str, object]:
+    """One Redmine issue as the board's common work model, or :class:`RedmineError` when it is not one."""
+    if not isinstance(issue, dict) or "id" not in issue:
+        msg = "Redmine answered with an issue that has no id"
+        raise RedmineError(msg, status=HTTPStatus.OK)
     return {
         "external_id": str(issue["id"]),
         "revision": str(issue.get("updated_on", "")),

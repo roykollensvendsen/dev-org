@@ -121,3 +121,7 @@ def test_criterion_3_a_silent_or_erroring_server_raises_the_gateway_error(redmin
         RedmineHttpClient(url=url, key=PLANTED_KEY, timeout=0.3).get_issue("1")
     assert time.monotonic() - started < 1.5
     assert silent.value.status is None
+    fake.delay = 0.0
+    fake.raw_answer = b"{}"
+    with pytest.raises(RedmineError, match="without a list of issues"):
+        RedmineHttpClient(url=url, key=PLANTED_KEY).list_issues()
