@@ -48,6 +48,17 @@ def _evidence(configured: str, attempts: Sequence[Mapping[str, object]]) -> str:
     return f"the last {configured} attempt {ended}" if ended else ""
 
 
+def _reason(configured: str, label: str, labels: set[str], attempts: Sequence[Mapping[str, object]]) -> str:
+    """What sends the issue to the capped engine; empty when nothing does.
+
+    A label for the configured engine keeps the issue there, whatever its
+    last attempt left unfinished (issue #4473).
+    """
+    if label in labels:
+        return f"the issue is labelled {label}"
+    return "" if f"engine:{configured}" in labels else _evidence(configured, attempts)
+
+
 def choose_engine(
     *,
     labels: Iterable[str],
@@ -68,7 +79,7 @@ def choose_engine(
     claude, label = capped.name, f"engine:{capped.name}"
     if configured == claude:
         return EngineChoice(claude, f"{claude} is the configured engine")
-    reason = f"the issue is labelled {label}" if label in set(labels) else _evidence(configured, attempts)
+    reason = _reason(configured, label, set(labels), attempts)
     if not reason:
         return EngineChoice(configured, f"{configured} is the configured engine and nothing asks for another")
     if claude_today >= claude_cap:

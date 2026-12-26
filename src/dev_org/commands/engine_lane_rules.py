@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from dev_org import engine_choice
+from dev_org.commands.engine_label import pinned_engine
 from dev_org.core import status_door
 
 if TYPE_CHECKING:
@@ -106,11 +107,14 @@ class LaneRules:
         return False
 
     def chosen(self, issue: BoardIssue, engine: str) -> None:
-        """Trace which rule let ``engine`` take ``issue``."""
+        """Trace which rule let ``engine`` take ``issue``: its label comes before the limits (issue #4473)."""
         limits = self.limits.get(engine)
-        why = (
-            f"within {engine}'s lane_rules {dict(limits)}" if limits else f"{engine} has no lane_rules limits"
-        )
+        if pinned_engine(issue) is not None:
+            why = f"the issue is labelled engine:{engine}, so no lane_rules limit is asked"
+        elif limits:
+            why = f"within {engine}'s lane_rules {dict(limits)}"
+        else:
+            why = f"{engine} has no lane_rules limits"
         self.on_event("loop.engine_rule", {"external_id": issue.external_id, "engine": engine, "why": why})
 
 

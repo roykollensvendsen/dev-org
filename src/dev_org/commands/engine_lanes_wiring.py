@@ -2,8 +2,9 @@
 
 The ``[lanes]`` table names a lane count per engine, for example four for
 ``claude-code`` and two for ``opencode``. An issue labelled
-``engine:claude-code`` waits for a Claude Code lane; any other issue takes a
-free lane of any engine, in the order the table names them. The
+``engine:<name>`` waits for a lane of that engine (issue #4473, the rule is in
+``engine_label``); any other issue takes a free lane of any engine, in the
+order the table names them. The
 ``[opencode]`` table's ``usd_per_day`` closes the OpenCode lanes once the
 day's spend reaches it, until the next Oslo day, and the trace says why.
 
@@ -21,7 +22,8 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import engine_facts, settings
-from dev_org.commands import rented_lanes
+from dev_org.commands import engine_label, rented_lanes
+from dev_org.commands.engine_label import pinned_engine
 from dev_org.commands.engine_lane_rules import LaneRules, LedgerReader
 from dev_org.core.board_loop.engine_lanes import EngineLanes
 
@@ -35,15 +37,8 @@ if TYPE_CHECKING:
 
 #: The engine a paid-by-token cap applies to.
 OPENCODE = "opencode"
-#: The label that pins an issue to Claude Code.
-CLAUDE_LABEL = "engine:claude-code"
 #: The hub's own lanes when the settings count no engine there: any engine, chosen as usual.
 HUB_LANE = "hub"
-
-
-def pinned_engine(issue: BoardIssue) -> str | None:
-    """``claude-code`` for an issue labelled so, else None: any engine may take it."""
-    return "claude-code" if CLAUDE_LABEL in issue.labels else None
 
 
 @dataclass
@@ -181,14 +176,17 @@ def lane_args(
 def with_rented(hub: EngineLanes, rented: RentedLanes) -> EngineLanes:
     """The hub's lanes with the rented ones after them, each under its own rule.
 
-    An issue pinned to an engine keeps to the hub: only the owner's own login
-    is pinned, and it never leaves the hub (ADR-DEV-024).
+    An issue pinned to an engine takes that engine's lanes wherever they are.
+    An engine on the owner's own login has none away from the hub (ADR-DEV-024).
     """
 
-    def may_start(name: str) -> bool:
+    def engine_of(name: str) -> str:
         lane = rented.lanes.get(name)
+        return name if lane is None else lane.engine
+
+    def may_start(name: str) -> bool:
         # OpenCode's daily cap counts wherever it runs.
-        return hub.may_start(name if lane is None else lane.engine) and rented.may_start(name)
+        return hub.may_start(engine_of(name)) and rented.may_start(name)
 
     def on_assign(issue: BoardIssue, name: str) -> None:
         rented.assign(str(issue.external_id), name)
@@ -196,9 +194,8 @@ def with_rented(hub: EngineLanes, rented: RentedLanes) -> EngineLanes:
             hub.on_assign(issue, name)
 
     def suits(issue: BoardIssue, name: str) -> bool:
-        lane = rented.lanes.get(name)
         # An engine's lane rules hold wherever it runs (issue #4472).
-        return hub.suits(issue, name if lane is None else lane.engine)
+        return hub.suits(issue, engine_of(name))
 
     return EngineLanes(
         counts={**hub.counts, **rented.counts()},
@@ -206,7 +203,24 @@ def with_rented(hub: EngineLanes, rented: RentedLanes) -> EngineLanes:
         may_start=may_start,
         on_assign=on_assign,
         suits=suits,
+        hold=hub.hold,
+        engine_of=engine_of,
     )
+
+
+def _on_hub_or_rented(rented: RentedLanes) -> Callable[[BoardIssue], str | None]:
+    """The engine a pinned issue waits for when the hub's lanes run any engine.
+
+    An engine without rented lanes runs in the hub's own, which the label
+    then chooses the engine for.
+    """
+    away = {lane.engine for lane in rented.lanes.values()}
+
+    def engine_for(issue: BoardIssue) -> str | None:
+        pinned = pinned_engine(issue)
+        return pinned if pinned is None or pinned in away else HUB_LANE
+
+    return engine_for
 
 
 @dataclass(frozen=True)
@@ -265,24 +279,30 @@ def from_settings(
     trace_path: pathlib.Path,
     *,
     at_once: int = 2,
+    args: argparse.Namespace | None = None,
 ) -> WiredLanes:
     """The lanes the project settings name; no lanes when they name no counts.
 
-    ``at_once`` is how many lanes the hub runs when only rented places are counted.
+    ``at_once`` is how many lanes the hub runs when only rented places are counted, and
+    ``args`` may name the configured engine, which those lanes run.
     """
     tables = {name: settings.settings_table(name) for name in ("lanes", OPENCODE, "lane_rules")}
     gate = spend_gate(tables[OPENCODE], trace_path, on_event)
     assignments = Assignments()
     rules = lane_rules(tables["lane_rules"], engine_facts.engine_attempts_ledger(), on_event)
     lanes = build_engine_lanes(tables, gate, assignments, rules)
+    hold = engine_label.hold_rule(args)
+    if lanes is not None:
+        lanes = replace(lanes, hold=hold)
     rented = rented_lanes.from_settings(on_event, lambda: engine_facts.read_events(trace_path))
     if rented is None:
         return WiredLanes(lanes, assignments)
     hub = lanes or EngineLanes(
         counts={HUB_LANE: at_once},
-        engine_for=lambda issue: HUB_LANE if pinned_engine(issue) else None,
+        engine_for=_on_hub_or_rented(rented),
         may_start=gate.may_start,
         on_assign=assignments.record,
+        hold=hold,
     )
     return WiredLanes(with_rented(hub, rented), assignments, rented)
 
