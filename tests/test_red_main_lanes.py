@@ -107,3 +107,32 @@ def test_the_waiting_pull_requests_are_counted_from_their_note() -> None:
         {"body": None},
     ]
     assert waiting_for_main(prs) == 1
+
+
+def test_the_lanes_fill_up_as_pull_requests_start_waiting_for_main() -> None:
+    # The waiting count is read again on every look, so the bound follows it.
+    counts = iter([1, 2])
+    events: list[tuple[str, dict[str, object]]] = []
+    step = MainWatchStep(
+        Gateway(),  # type: ignore[arg-type]
+        lambda name, payload: events.append((name, payload)),
+        now=lambda: T0 + dt.timedelta(minutes=30),
+        room=LaneRoom(2, lambda: next(counts)),
+    )
+    fetch = step.guard(lambda: list(BOARD))
+    assert fetch() == BOARD
+    assert fetch() == [Issue("900")]
+    bounds = [payload["bound"] for name, payload in events if name == "main.red"]
+    assert bounds == [None, LANES_FULL]
+
+
+def test_a_loop_without_lane_room_still_holds_all_new_work_on_a_red_main() -> None:
+    events: list[tuple[str, dict[str, object]]] = []
+    step = MainWatchStep(
+        Gateway(),  # type: ignore[arg-type]
+        lambda name, payload: events.append((name, payload)),
+        now=lambda: T0 + dt.timedelta(minutes=30),
+    )
+    assert step.guard(lambda: list(BOARD))() == [Issue("900")]
+    red = next(payload for name, payload in events if name == "main.red")
+    assert (red["held"], red["bound"]) == (True, UNKNOWN)
