@@ -23,6 +23,7 @@ from dev_org import (
     settings,
 )
 from dev_org.commands import (
+    backlog,
     diagnosis_wiring,
     dry_run,
     durable_store,
@@ -90,6 +91,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.delivery_door import Limits, MergeTimer, Places
     from dev_org.core.groom_door import GroomNeed
+    from dev_org.state.pg.pg_store import PostgresStore
 
     type Sink = Callable[[str, dict[str, object]], None]
     type Fetch = Callable[[], list[service.BoardIssue]]
@@ -471,6 +473,15 @@ def _blockage_check(
     )
 
 
+def board_keeper(
+    store: PostgresStore | None, on_event: Sink
+) -> Callable[[list[service.BoardIssue]], None] | None:
+    """What each look does with the board: keep its graph, then count the stored tasks that differ."""
+    if store is None:
+        return None
+    return backlog.comparing(GraphKeeper(store, on_event), store, on_event)
+
+
 def _build_loop(
     args: argparse.Namespace, fetch: Fetch, lanes: _Lanes, hub: upgrade.HubWatch, on_event: Sink
 ) -> tuple[service.BoardLoop, MergeTimer | None]:
@@ -485,7 +496,7 @@ def _build_loop(
     )
     fetch = hold.picking(fetch)
     loop = service.BoardLoop(
-        keep_board=GraphKeeper(graph_store, on_event) if graph_store is not None else None,
+        keep_board=board_keeper(graph_store, on_event),
         places=lanes.places,
         fetch=_guarded_fetch(args.repo, fetch, on_event) if getattr(args, "loop", False) else fetch,
         deliver=lanes.deliver,
