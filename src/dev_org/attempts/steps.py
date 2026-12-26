@@ -40,6 +40,10 @@ if TYPE_CHECKING:
 
     from dev_org.core.board import BoardIssue
 
+#: ``load_attempts`` is offered with the steps: the look's wiring hands it to
+#: loop control as the reader of the attempts these steps keep in flight.
+__all__ = ["SeamedLook", "Seams", "load_attempts", "start_once_seamed"]
+
 #: One attempt's engine time (the story's 30 minutes).
 _ATTEMPT_MINUTES = 30
 
