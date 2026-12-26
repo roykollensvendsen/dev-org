@@ -1,4 +1,4 @@
-"""Hand an issue to a person after its groom proposal failed twice (issue #3534).
+"""Mark an issue ``stopped`` after its groom proposal failed twice (issues #3534 and #4496).
 
 The idle lane spends itself on the highest-priority issue that waits on a
 split or a section. When the engine's proposal for that issue keeps failing,
@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from dev_org.core.backlog_groom import Emit, GroomNeed
 
-#: How many failed proposals for one issue the lane tries before a person takes it.
+#: How many failed proposals for one issue the lane tries before the issue stops.
 MAX_FAILURES = 2
 
 #: Writes the hold on the board: ``stopped`` and the comment, for one issue (issue #4496).
@@ -34,8 +34,8 @@ def hold_comment(need: GroomNeed, error: str) -> str:
     quoted = "\n".join(f"> {line}" for line in error.splitlines() or [""])
     return (
         f"An idle lane tried {MAX_FAILURES} times to write a {need.kind} proposal for this issue, "
-        "and each attempt failed. It marks the issue `stopped` for the groomer and moves on "
-        "to the next waiting issue. The last error was:\n\n"
+        f"and each attempt failed (`{need.kind}-keeps-failing`). It marks the issue `stopped` "
+        "for the groomer and moves on to the next waiting issue. The last error was:\n\n"
         f"{quoted}\n\n"
         "Remove `stopped` to let the idle lane try again."
     )
@@ -52,7 +52,7 @@ class FailedProposals:
     errors: dict[str, list[str]] = field(default_factory=dict)
 
     def is_held(self, need: GroomNeed) -> bool:
-        """Whether this issue was already handed to a person."""
+        """Whether this issue was already held."""
         return need.issue.external_id in self.held
 
     def failed(self, need: GroomNeed, error: str, emit: Emit) -> None:
