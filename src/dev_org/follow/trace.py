@@ -8,13 +8,13 @@ its records into the tasks, attempts and events the work view reads.
 from __future__ import annotations
 
 import dataclasses
-import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.state.models import Attempt, Event, Task
+from dev_org.state.models import Attempt, Task
 from dev_org.state.store import AttemptStore, EventStore, TaskStore
+from dev_org.state.trace_event import event_from_trace
 
 if TYPE_CHECKING:
     import pathlib
@@ -149,7 +149,7 @@ def _ingest_trace_record(record: dict[str, object], store: TraceRecords) -> int:
     if store.get_task(task_id) is None:
         store.save_task(_task_from_trace(record, task_id))
     attempt_id = _attempt_of_record(record, task_id, store)
-    event = _event_from_trace(record, task_id=task_id, attempt_id=attempt_id)
+    event = event_from_trace(record, task_id=task_id, attempt_id=attempt_id)
     store.append_event(event)
     if event.event_type in _DELIVERY_ENDS:
         _close_attempts(store, task_id, event.occurred_at)
@@ -206,38 +206,6 @@ def _close_attempts(store: AttemptStore, task_id: str, ended_at: datetime) -> No
     for attempt in store.attempts_for_task(task_id):
         if attempt.status == "running":
             store.save_attempt(attempt.model_copy(update={"status": "completed", "ended_at": ended_at}))
-
-
-def _event_from_trace(record: dict[str, object], *, task_id: str, attempt_id: str) -> Event:
-    """The Event model for one trace record (schema dev-org.event.v1).
-
-    The id is derived deterministically from the record's identity (event
-    type, task, attempt, source, occurrence time), so re-reading the same
-    trace yields the same id. That makes reconstruction idempotent (issue
-    #154): a reconstruct re-append of an event already in the durable log is
-    skipped by the stable primary key rather than created twice.
-    """
-    payload = record.get("payload")
-    occurred = record.get("occurred_at")
-    occurred_at = _parse_ts(occurred) if occurred else datetime.now(UTC)
-    identity = (
-        f"{record.get('event_type')}|{task_id}|{attempt_id}|{record.get('source')}|{occurred_at.isoformat()}"
-    )
-    stable = hashlib.sha1(identity.encode(), usedforsecurity=False).hexdigest()[:12]
-    return Event(
-        id=f"ev-{stable}",
-        event_type=str(record.get("event_type") or "task.progress"),
-        organization_id="o-1",
-        project_id="p-1",
-        task_id=task_id,
-        attempt_id=attempt_id,
-        source=str(record.get("source") or "acp"),
-        occurred_at=occurred_at,
-        # The trace replays what happened; "recorded" is the event's own time,
-        # not when this file was read, so staleness reflects real activity.
-        recorded_at=occurred_at,
-        payload=payload if isinstance(payload, dict) else {},
-    )
 
 
 def _parse_ts(value: object) -> datetime:

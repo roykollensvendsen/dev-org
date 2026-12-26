@@ -11,6 +11,7 @@ from dev_org.core.log_copy import CopyDivergedError, restore_from_copy
 from dev_org.follow import trace as follow_trace
 from dev_org.profile import require_hub_dsn
 from dev_org.sinks.records import log_store
+from dev_org.state.trace_event import event_from_trace
 
 if TYPE_CHECKING:
     import argparse
@@ -91,7 +92,7 @@ def _events_that_count(records: list[dict[str, object]]) -> list[Event]:
     its own attempt (issue #193), never mixed into the whole task.
     """
     return [
-        follow_trace._event_from_trace(
+        event_from_trace(
             record,
             task_id=str(record.get("task_id") or ""),
             attempt_id=str(record.get("attempt_id") or ""),

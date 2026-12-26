@@ -21,9 +21,9 @@ from dev_org.core.tmux import TmuxSessions
 from dev_org.core.views import overview, windows
 from dev_org.core.work_view import STALE_AFTER, WorkView
 from dev_org.follow import trace as follow_trace
-from dev_org.follow.trace import _event_from_trace
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.store import InMemoryStore
+from dev_org.state.trace_event import event_from_trace
 
 
 class FakeTmux:
@@ -265,7 +265,7 @@ def test_a_stale_trace_row_is_yellow_end_to_end() -> None:
     read. A row whose last activity is old is yellow, never green.
     """
     old = datetime.now(UTC) - (STALE_AFTER + timedelta(minutes=5))
-    event = _event_from_trace(
+    event = event_from_trace(
         {"event_type": "task.progress", "occurred_at": old.isoformat(), "payload": {"agent_reported": True}},
         task_id="t-1",
         attempt_id="a-1",
