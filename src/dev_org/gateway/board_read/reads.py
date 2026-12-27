@@ -27,6 +27,7 @@ from dev_org.gateway.board_read.kept_copy import (
 from dev_org.gateway.board_read.kept_copy import (
     keep as keep_copy,
 )
+from dev_org.gateway.board_read.trust_reads import with_trust as trust_facts
 from dev_org.gateway.dependency_reads import closed_dependency_states as read_closed_dependency_states
 from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
 
@@ -186,6 +187,7 @@ def _fetch_github_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
     owner = repo.split("/", maxsplit=1)[0]
     board = [_with_inbox(issue, raw, owner=owner) for issue, raw in zip(board, issues, strict=True)]
     keep_inbox(repo, board, issues)
+    board = trust_facts(gh_path, repo, board, run=run)
     read = _marked([replace(i, expert_lines=expert_lines(gh_path, repo, i.body, run=run)) for i in board])
     _keep_closed(gh_path, repo, read, prs, run=run)
     return read
