@@ -20,6 +20,8 @@ the delivery runner (`core/delivery/`) and the loop's clean-up call it.
   starts again from main, and holds an issue for an hour after such a restart.
 - `preserve.py`: stashes a stopped attempt's uncommitted work and applies it
   again in the next attempt of the same issue.
+- `git_limit.py`: the one time limit every git call here passes, and the
+  delivery error that names a git call which ran past it (DEL-R51).
 - `housekeeping.py`: lists and removes leftover worktrees, branches and engine
   processes when the loop starts; it stops only engines dev-org marked as its own.
 - `module.toml`: the module's name, the modules it may import, and this guide.
