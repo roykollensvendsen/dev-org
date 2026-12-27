@@ -166,6 +166,34 @@ def test_the_measured_time_before_and_after_the_split_is_recorded() -> None:
     assert float(after.group(1)) < float(before.group(1))
 
 
+def test_the_combine_is_told_how_many_groups_ran() -> None:
+    """The aggregate hands the planned group count to the combine script."""
+    assert "CI_GROUP_COUNT: ${{ needs.groups.outputs.count }}" in _job("checks-final")
+
+
+def test_a_missing_group_file_fails_the_combine_and_names_the_group(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Group 2 of three uploaded nothing: the combine fails and says which group."""
+    for group in ("coverage-1", "coverage-3"):
+        (tmp_path / group).mkdir()
+        (tmp_path / group / ".coverage").touch()
+    monkeypatch.setenv("CI_COVERAGE_ARTIFACTS_DIR", str(tmp_path))
+    monkeypatch.setenv("CI_GROUP_COUNT", "3")
+    assert _ci_coverage.main() == 1
+    out = capsys.readouterr().out
+    assert "::error::no coverage data file from group(s) 2;" in out
+
+
+def test_every_group_present_leaves_none_missing(tmp_path: Path) -> None:
+    """With every group's file downloaded, no group is named."""
+    for group in (1, 2):
+        (tmp_path / f"coverage-{group}").mkdir()
+        (tmp_path / f"coverage-{group}" / ".coverage").touch()
+    assert _ci_coverage.missing_groups(tmp_path, 2) == []
+    assert _ci_coverage.missing_groups(tmp_path, 3) == [3]
+
+
 def test_no_uploaded_file_fails_the_combine(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

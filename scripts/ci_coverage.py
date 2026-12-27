@@ -6,8 +6,9 @@ the code, so its coverage figure is partial and meaningless on its own. Each
 group uploads its ``.coverage`` as an artifact under its own name; the
 aggregate job downloads them all and runs this script to merge the parts and
 print the total, so the coverage figure again covers the whole suite. A run
-with no data file is a broken workflow, not a quiet pass: the script fails
-when no group uploaded anything.
+with a missing data file is a broken workflow, not a quiet pass: given the
+group count, the script fails and names every group that uploaded nothing,
+and without it the script fails when no group uploaded anything.
 
 There is deliberately no threshold here (a coverage "fail the build" number
 is out of scope for slice 4); the script reports the total and never judges
@@ -45,6 +46,8 @@ _ARTIFACTS_ENV = "CI_COVERAGE_ARTIFACTS_DIR"
 _FIGURES_ENV = "CI_COVERAGE_FIGURES"
 #: Fallback directory name, matching the workflow's download path.
 _DEFAULT_ARTIFACTS_DIR = "coverage-artifacts"
+#: The environment variable carrying how many groups ran, so a missing one is named (issue #5129).
+_GROUP_COUNT_ENV = "CI_GROUP_COUNT"
 _ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -57,6 +60,33 @@ def coverage_data_files(root: Path) -> list[Path]:
     keeps the order stable across runs.
     """
     return sorted(path for path in root.rglob(".coverage") if path.is_file())
+
+
+def missing_groups(root: Path, count: int) -> list[int]:
+    """The group numbers, 1 to ``count``, whose ``coverage-N/.coverage`` was not downloaded.
+
+    A group that uploaded nothing would leave its share of the code out of
+    the total without a word, so the combine names it and fails (issue #5129).
+    """
+    groups = range(1, count + 1)
+    return [group for group in groups if not (root / f"coverage-{group}" / ".coverage").is_file()]
+
+
+def group_count() -> int:
+    """The number of groups the planning job split the suite into, or 0 when the workflow names none."""
+    text = os.environ.get(_GROUP_COUNT_ENV, "").strip()
+    return int(text) if text.isdigit() else 0
+
+
+def report_missing(missing: list[int]) -> bool:
+    """Print an error naming each missing group; True when none is missing."""
+    if not missing:
+        return True
+    names = ", ".join(str(group) for group in missing)
+    sys.stdout.write(
+        f"::error::no coverage data file from group(s) {names}; the total would leave them out\n"
+    )
+    return False
 
 
 def combine_and_report(files: list[Path], data_file: Path, config: Path = _ROOT / "pyproject.toml") -> float:
@@ -135,6 +165,8 @@ def show_modules(checkout: Path, data_file: Path) -> None:
 def main() -> int:
     """Read the artifacts directory, combine what was downloaded, and report."""
     directory = Path(os.environ.get(_ARTIFACTS_ENV, _DEFAULT_ARTIFACTS_DIR).strip())
+    if not report_missing(missing_groups(directory, group_count())):
+        return 1
     data_files = coverage_data_files(directory)
     if not data_files:
         sys.stdout.write("::error::no group uploaded a coverage data file; there is nothing to combine\n")

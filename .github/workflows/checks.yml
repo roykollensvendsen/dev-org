@@ -410,8 +410,8 @@ jobs:
         # Artifact names are unique per matrix leg (each group uploads under
         # its own name), so the aggregate can download them all by pattern and
         # merge the parts into one whole-suite figure. No `if-no-files-found`
-        # error here: a group that ran no tests uploads nothing, and a missing
-        # data file is caught downstream, by the combine job failing on it.
+        # error here: a missing data file is caught downstream, where the
+        # combine knows the group count and fails naming the group.
         # Since v4.4 the upload skips a file whose name starts with a dot
         # unless told otherwise, and `.coverage` is one, so it is asked for.
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -730,6 +730,9 @@ jobs:
         env:
           CI_COVERAGE_ARTIFACTS_DIR: coverage-artifacts
           CI_COVERAGE_FIGURES: module-coverage.json
+          # The planned group count, so a group that uploaded no coverage
+          # file turns this step red by its number (issue #5129).
+          CI_GROUP_COUNT: ${{ needs.groups.outputs.count }}
         run: uv run python scripts/ci_coverage.py
       # Only main keeps its figures, so a pull request always compares with
       # main (issue #2722). The name must not match the `coverage-*` pattern
