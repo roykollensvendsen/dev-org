@@ -44,6 +44,9 @@ if TYPE_CHECKING:
 
 _LOG = logging.getLogger(__name__)
 
+#: A fixed PR whose reviewer, asked again, has not looked for a while (issue #4965).
+REREVIEW_OVERDUE = "rereview-overdue"
+
 #: How long each time rule may stay broken before it is a stall.
 LIMITS = {
     CONFLICT_LEFT: CONFLICT_LEFT_LIMIT,
@@ -56,6 +59,8 @@ LIMITS = {
     LANE_ON_CLOSED: timedelta(minutes=10),
     # the draft's own last commit already measured its 30 minutes (issue #1640)
     green_draft.GREEN_DRAFT_UNCHANGED: timedelta(0),
+    # the merge pass already asked the reviewer again; two hours on, the supervisor is told (issue #4965)
+    REREVIEW_OVERDUE: timedelta(hours=2),
 }
 
 #: How many passes in a row one issue may be skipped for the same reason.
@@ -81,6 +86,8 @@ class Broken:
     unread: bool = False
     #: The commit the rule judges, when a new one starts the wait afresh.
     head: str = ""
+    #: What else the stall holds up, such as the files and issues behind it.
+    detail: str = ""
 
 
 @dataclass(frozen=True)
@@ -187,7 +194,7 @@ def _waits_for_person(snapshot: Mapping[str, object]) -> bool:
     ahead of it was blamed (issue #3397). A PR dev-org did not open is never
     merged by the gate, so it waits for its author.
     """
-    asked = snapshot.get("review_awaited") or snapshot.get("review_asked")
+    asked = snapshot.get("review_awaited") or snapshot.get("review_asked") or snapshot.get("rereview_due")
     return bool(asked) or _persons_own(snapshot)
 
 
@@ -390,7 +397,7 @@ def _green_unarmed(snapshot: Mapping[str, object]) -> bool:
     """
     if _checks(snapshot) not in _GREEN or _conflicted(snapshot) or _is_draft(snapshot):
         return False
-    asked = snapshot.get("review_asked") or snapshot.get("review_told")
+    asked = snapshot.get("review_asked") or snapshot.get("review_told") or snapshot.get("rereview_due")
     waits = (_held(snapshot), snapshot.get("auto_merge_armed"), asked)
     return not any((*waits, _persons_own(snapshot)))
 
@@ -453,6 +460,31 @@ def _rule_closed_lanes(facts: PassFacts) -> list[Broken]:
     return [b for b in map(_closed_running, facts.lanes) if b is not None]
 
 
+def _rule_rereview_overdue(facts: PassFacts) -> list[Broken]:
+    """Fixed PRs whose reviewer was asked to look again, with the files they hold and issues they block.
+
+    PR #4679 held seven files for 17 hours after its fix (issue #4965). The
+    wait counts from the first pass that saw the reviewer asked on this head.
+    """
+    return [_rereview(snap) for snap in facts.snapshots if isinstance(snap.get("rereview_due"), dict)]
+
+
+def _rereview(snapshot: Mapping[str, object]) -> Broken:
+    """The stall of one fixed PR still waiting for its reviewer."""
+    due = snapshot.get("rereview_due")
+    reviewer = str(due.get("reviewer") or "") if isinstance(due, dict) else ""
+    files = ", ".join(str(path) for path in _listed(snapshot, "changed_paths")) or "none named"
+    issues = ", ".join(f"#{issue}" for issue in _listed(snapshot, "blocks")) or "none named"
+    text = f"waits for {reviewer} to look again; holds files: {files}; blocks issues: {issues}"
+    return Broken(REREVIEW_OVERDUE, _pr(snapshot), head=str(snapshot.get("head_sha") or ""), detail=text)
+
+
+def _listed(snapshot: Mapping[str, object], key: str) -> list[object]:
+    """The snapshot's list under ``key``; empty when it holds none."""
+    value = snapshot.get(key)
+    return list(value) if isinstance(value, list) else []
+
+
 def _rule_skipped_again(facts: PassFacts) -> list[Broken]:
     """Issues skipped for the same reason more than the limit allows."""
     return [Broken(SKIPPED_AGAIN, key, count) for key, count in facts.skips.items() if count > SKIP_LIMIT]
@@ -469,6 +501,7 @@ RULES: tuple[Callable[[PassFacts], list[Broken]], ...] = (
     _rule_pr_verdicts,
     _rule_closed_lanes,
     _rule_skipped_again,
+    _rule_rereview_overdue,
 )
 
 
@@ -533,6 +566,8 @@ def _stall_payload(item: Broken, age: timedelta, reason: str, now: datetime) -> 
         payload["error"] = item.error
     if item.attempt:
         payload.update(_attempt_facts(item, now))
+    if item.detail:
+        payload["detail"] = item.detail
     return payload
 
 
