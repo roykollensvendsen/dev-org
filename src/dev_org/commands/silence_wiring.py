@@ -9,12 +9,15 @@ issue's workspace: any such process means the delivery still lives.
 from __future__ import annotations
 
 import json
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.core import attempt_claim
 from dev_org.core.board_loop.silent_lanes import SilenceWatch
+from dev_org.core.branches import PARTIAL_PREFIX, keep_tag
+from dev_org.git_run import run_git
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -68,6 +71,31 @@ def has_live_process(workspaces: list[Path]) -> bool:
     return False
 
 
+def _git(workspace: Path, *args: str) -> str | None:
+    """One bounded git command in ``workspace``; its output, or None when it failed."""
+    try:
+        code, out = run_git(workspace, args)
+    except OSError, RuntimeError, subprocess.TimeoutExpired:
+        return None
+    return out.strip() if code == 0 else None
+
+
+def keep_partial(workspace: Path, number: str) -> str | None:
+    """Tag the workspace's work, uncommitted changes included, as ``partial/<n>/<utc>``.
+
+    The tag is pushed to origin when it can be; a failed push still leaves
+    the local tag. Returns the tag, or None when there was nothing to tag.
+    """
+    head = _git(workspace, "stash", "create") or _git(workspace, "rev-parse", "HEAD")
+    if not head:
+        return None
+    tag = keep_tag(PARTIAL_PREFIX, number)
+    if _git(workspace, "tag", tag, head) is None:
+        return None
+    _git(workspace, "push", "origin", f"refs/tags/{tag}")
+    return tag
+
+
 class TraceSilence:
     """Answers the core's three questions from the trace, the processes and the claims."""
 
@@ -94,7 +122,10 @@ class TraceSilence:
         return "unknown" if found is None else found[0]
 
     def end_stalled(self, issue: BoardIssue, _step: str) -> None:
-        """Release the issue's claim so a newer loop can start it again."""
+        """Keep the partial work under a ``partial/`` tag, then release the issue's claim."""
+        number = issue.external_id.removeprefix("GH-")
+        for workspace in self._workspaces(issue):
+            keep_partial(workspace, number)
         claim = attempt_claim.read(self.claims, gh_id(issue.external_id))
         if claim is not None:
             attempt_claim.release(claim)
@@ -109,4 +140,4 @@ def watch_from(trace: Path) -> SilenceWatch:
     return TraceSilence(trace=trace, work=forms.work_dir(), claims=forms.claims_dir()).watch()
 
 
-__all__ = ["TraceSilence", "gh_id", "has_live_process", "last_event", "watch_from"]
+__all__ = ["TraceSilence", "gh_id", "has_live_process", "keep_partial", "last_event", "watch_from"]
