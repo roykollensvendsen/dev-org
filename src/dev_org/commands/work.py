@@ -562,8 +562,7 @@ def _build_loop(
     """The loop with every step it is built with, and the timer that merges beside a running one."""
     # The store keeps the dependency graph; each look's board only proposes (issue #1249).
     graph_store = durable_store.open_store()
-    # A single look merges in its cycle, a running loop on its own timer (issue #1572); a stored
-    # stop holds merging and picking, also in a loop the watch restarted (issue #3543).
+    # A look merges in its cycle, a loop on its timer; a stored stop holds both (issues #1572, #3543).
     hold = loop_control.StoppedHold(on_event)
     after = quality_refresh.after_merge
     step = loop_merge_step.merge_step(args.repo, on_event, _groom_board, _pr_gateway, after)
