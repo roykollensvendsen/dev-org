@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents.refill_source import RefillSource
+from dev_org.agents.refill.refill_source import RefillSource
 from dev_org.commands import modules as module_map
 from dev_org.commands import refill_wiring
 from dev_org.core.board import BoardIssue
