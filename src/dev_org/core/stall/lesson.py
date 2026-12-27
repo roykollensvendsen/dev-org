@@ -46,6 +46,7 @@ _FILES: dict[str, tuple[str, ...]] = {
     "checks-unfinished": ("src/dev_org/core/ci_rerun.py", "tests/test_ci_rerun.py"),
     "conflict-left": ("src/dev_org/core/merge/conflict_resolve.py", "tests/test_merge_hands_conflicts_on.py"),
     "green-draft-unchanged": ("src/dev_org/core/green_draft.py", "tests/test_green_draft_moves_on.py"),
+    "rereview-overdue": ("src/dev_org/core/merge/review_ask.py", "tests/test_review_ask.py"),
 }
 
 #: How many trace records around the stall the excerpt keeps.
