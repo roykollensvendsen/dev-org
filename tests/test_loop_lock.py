@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 from datetime import UTC, datetime
 
-from dev_org import delivery_wiring, look_wiring, service
+from dev_org import delivery_wiring, look_wiring
 from dev_org.core import loop_lock
 from dev_org.core.loop_lock import LoopLock
 from dev_org.loop_control import start as loop_start
@@ -90,7 +90,7 @@ def test_the_refusal_names_the_generation_in_the_start_commands_exit_1(tmp_path,
     # a development checkout (version "unknown") belongs to generation 1 (GEN-R13)
     args = type("A", (), {"once": True, "dry_run": False, "repo": "x", "workspace": None})()
     run = delivery_wiring.deliver_issue
-    code = loop_start.start_once(args, service, look_wiring.ATTEMPT_PARTS, lambda: None, run)
+    code = loop_start.start_once(args, look_wiring.ATTEMPT_PARTS, lambda: None, run)
     assert code == 1
     out = capsys.readouterr().out
     assert "generation 2 still has a delivery running" in out

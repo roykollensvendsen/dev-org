@@ -19,12 +19,12 @@ if TYPE_CHECKING:
 
     from dev_org.loop_control.start import AttemptParts
 
-    Parts = tuple[types.ModuleType, AttemptParts, Callable[[], str | None], Callable[..., int]]
+    Parts = tuple[AttemptParts, Callable[[], str | None], Callable[..., int]]
 
 
 def test_a_look_drives_the_loop_with_the_parts_it_was_handed(monkeypatch: pytest.MonkeyPatch) -> None:
     """One look hands the fake parts to the loop's one look, and nothing real runs."""
-    parts = (types.ModuleType("fake_service"), object(), lambda: None, lambda *_args: 0)
+    parts = (object(), lambda: None, lambda *_args: 0)
     seen: list[tuple[object, ...]] = []
 
     def start_once(args: argparse.Namespace, *handed: object) -> int:

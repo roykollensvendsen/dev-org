@@ -52,7 +52,7 @@ deliveries. The loop itself is `dev-org work --loop`; nothing here launches it.
 
 Only what `uses` in `module.toml` lists: never the delivery runner (issue #4486),
 and the gateway through one contract. Never import `dev_org.attempts` or
-`dev_org.service`: the caller hands their parts in, as `AttemptParts` and `seams`.
+`dev_org.service`: the caller hands their parts in, as `AttemptParts`.
 
 ## Skills it loads
 
