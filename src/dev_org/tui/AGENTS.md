@@ -53,8 +53,8 @@ uv run ruff check src/dev_org/tui
 uv run mypy src/dev_org/tui
 ```
 
-The first line runs only the view's own tests; `tests/test_tui_suite_time.py`
-holds their summed time under a falling ceiling (issue #2446). On the rig
-(12 cores) they took 513 s with `-n 0` at commit 98b8a3ed and 169 s with
-`-n auto` at commit c4892bf6 (issue #2510); issue #2528 speeds up the slowest.
+The first line runs only the view's tests; `tests/test_tui_suite_time.py` holds their summed
+time under a falling ceiling (issue #2446). On the rig they took 513 s with `-n 0` at commit
+98b8a3ed and 169 s with `-n auto` at commit c4892bf6 (issue #2510). An untimed view test counts
+3.0 s: run `uv run python scripts/record_view_durations.py` and commit `.test_durations` (issue #5208).
 Set `UPDATE_SNAPSHOTS=1` to record the screens anew, then read the difference.
