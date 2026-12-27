@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -52,6 +54,8 @@ TWO_SLOWEST_WALKS = (
 )
 TWO_WALKS_SECONDS = 40.0
 NESTED_RUN = "tests/test_tui_owns_its_folder.py::test_the_views_own_tests_run_alone_in_under_a_minute"
+# The command a failure names: it measures the untimed view tests into the file.
+RECORD_COMMAND = "uv run python scripts/record_view_durations.py"
 
 
 def view_test_folders(module_file: Path = MODULE) -> list[str]:
@@ -71,8 +75,8 @@ def recorded_view_durations() -> dict[str, float]:
     return view_durations(json.loads(DURATIONS.read_text(encoding="utf-8")), view_test_folders())
 
 
-def counted_view_durations(durations: dict[str, float] | None = None) -> tuple[dict[str, float], int]:
-    """Every view test's time, a guess for those without one, and how many were guessed."""
+def counted_view_durations(durations: dict[str, float] | None = None) -> tuple[dict[str, float], list[str]]:
+    """Every view test's time, a guess for those without one, and the tests that were guessed."""
     known = recorded_view_durations() if durations is None else durations
     known = {name: seconds for name, seconds in known.items() if name != NESTED_RUN}
     ids = [test_id for test_id in view_test_ids(ROOT, view_test_folders()) if test_id != NESTED_RUN]
@@ -89,17 +93,30 @@ def guessed_note(guessed: int) -> str:
     return f"{guessed} of them had no recorded time and count {DEFAULT_SECONDS:.1f} s each"
 
 
+def untimed_lines(guessed: list[str]) -> list[str]:
+    """Name the tests that had no recorded time and the command that records it (issue #5208)."""
+    if not guessed:
+        return []
+    named = [f"  {name}" for name in sorted(guessed)]
+    return [
+        "untimed, each counted at the guess:",
+        *named,
+        f"record their times, leaving the rest alone: {RECORD_COMMAND}",
+    ]
+
+
 def over_limit_message(
-    durations: dict[str, float], limit: float = LIMIT_SECONDS, guessed: int = 0
+    durations: dict[str, float], limit: float = LIMIT_SECONDS, guessed: list[str] | None = None
 ) -> str | None:
     """Say why the tests are too slow, naming the slowest five and the guessed, or None when they are not."""
     total = sum(durations.values())
     if total <= limit:
         return None
+    untimed = guessed or []
     lines = [f"{seconds:6.1f} s  {name}" for name, seconds in slowest(durations)]
-    over = f"over {limit:.0f} s ({guessed_note(guessed)})"
+    over = f"over {limit:.0f} s ({guessed_note(len(untimed))})"
     head = f"the terminal view's own tests take {total:.1f} s, {over}; slowest five:"
-    return "\n".join([head, *lines])
+    return "\n".join([head, *lines, *untimed_lines(untimed)])
 
 
 def test_the_module_file_lists_the_views_own_tests() -> None:
@@ -132,7 +149,7 @@ def test_a_view_test_without_a_time_is_counted_at_the_default_and_named() -> Non
     first, *rest = view_test_ids(ROOT, view_test_folders())
     known = dict.fromkeys(rest, 1.0)
     durations, guessed = counted_view_durations(known)
-    assert guessed == 1
+    assert guessed == [first]
     assert durations[first] == DEFAULT_SECONDS
     message = over_limit_message(durations, 1.0, guessed)
     assert message is not None
@@ -141,7 +158,7 @@ def test_a_view_test_without_a_time_is_counted_at_the_default_and_named() -> Non
 
 def test_a_parametrized_test_counts_as_timed_by_any_of_its_cases() -> None:
     durations, guessed = counted_durations({"t.py::test_a[1]": 2.0}, ["t.py::test_a", "t.py::test_b"], 3.0)
-    assert guessed == 1
+    assert guessed == ["t.py::test_b"]
     assert sum(durations.values()) == 5.0
 
 
@@ -158,17 +175,49 @@ def test_filling_in_the_missing_times_cannot_turn_the_ceiling_red() -> None:
     the default, as an average test is. Filled in at that time, the sum falls.
     The tests the file times at or below the default stand in for tests it
     has not timed yet, so this keeps its meaning once every test has a time.
+    It fails only when filling in raises a sum or carries one under the ceiling
+    over it; a breach already there is the ceiling test's to report (issue #5208).
     """
     recorded = recorded_view_durations()
-    untimed = [name for name in counted_view_durations()[0] if name not in recorded]
+    counted, untimed = counted_view_durations()
     quick = {name for name, seconds in recorded.items() if seconds <= DEFAULT_SECONDS and "[" not in name}
     before, guessed = counted_view_durations({n: s for n, s in recorded.items() if n not in quick})
-    assert guessed == len(untimed) + len(quick - {NESTED_RUN})
-    refreshed = {**recorded, **dict.fromkeys(untimed, 113.7 / 99)}
-    after, still_guessed = counted_view_durations(refreshed)
-    assert still_guessed == 0
+    assert len(guessed) == len(untimed) + len(quick - {NESTED_RUN})
+    after, still_guessed = counted_view_durations({**recorded, **dict.fromkeys(untimed, 113.7 / 99)})
+    assert still_guessed == []
     assert sum(after.values()) <= sum(before.values())
-    assert over_limit_message(after, CEILING_SECONDS) is None
+    assert sum(after.values()) <= sum(counted.values())
+    assert not stays_under_turns_over(sum(counted.values()), sum(after.values()))
+
+
+def stays_under_turns_over(before: float, after: float, ceiling: float = CEILING_SECONDS) -> bool:
+    """Whether a refresh carried a sum at or under ``ceiling`` over it."""
+    return before <= ceiling < after
+
+
+def test_a_breach_already_there_is_not_blamed_on_filling_in_times() -> None:
+    assert not stays_under_turns_over(595.0, 589.5, ceiling=587.0)
+    assert stays_under_turns_over(586.0, 588.0, ceiling=587.0)
+
+
+def test_a_breach_with_untimed_tests_names_them_and_the_command_that_times_them() -> None:
+    """Issue #5208: PR #5205 brought in three untimed view tests and the failure named none of them."""
+    timed = {f"src/dev_org/tui/tests/test_x.py::test_{n}": 1.0 for n in range(3)}
+    new = [f"src/dev_org/tui/tests/test_new.py::test_{n}" for n in "abc"]
+    durations, guessed = counted_durations(timed, [*timed, *new], DEFAULT_SECONDS)
+    message = over_limit_message(durations, 10.0, guessed)
+    assert message is not None
+    lines = message.splitlines()
+    for name in new:
+        assert f"  {name}" in lines
+    assert lines[-1].endswith(RECORD_COMMAND)
+    assert (ROOT / RECORD_COMMAND.rsplit(maxsplit=1)[-1]).is_file()
+
+
+def test_a_breach_with_every_test_timed_names_no_command() -> None:
+    message = over_limit_message({"src/dev_org/tui/tests/test_x.py::test_a": 70.0})
+    assert message is not None
+    assert RECORD_COMMAND not in message
 
 
 def test_a_slow_suite_is_refused_with_its_slowest_five_named() -> None:
@@ -203,3 +252,33 @@ def test_the_two_slowest_key_walks_stay_under_forty_seconds() -> None:
 
 def test_a_quick_suite_passes() -> None:
     assert over_limit_message({"src/dev_org/tui/tests/test_x.py::test_a": 59.0}) is None
+
+
+def test_the_record_command_times_new_view_tests_and_leaves_the_rest_alone(tmp_path: Path) -> None:
+    """Issue #5208: as on PR #5205, new quick view tests are measured, and the ceiling then holds."""
+    folder = tmp_path / "src" / "dev_org" / "tui"
+    (folder / "tests").mkdir(parents=True)
+    (folder / "module.toml").write_text('[module]\ntests = ["src/dev_org/tui/tests"]\n', encoding="utf-8")
+    body = "def test_old():\n    pass\n\ndef test_new_a():\n    pass\n\ndef test_new_b():\n    pass\n"
+    (folder / "tests" / "test_quick.py").write_text(body, encoding="utf-8")
+    old = {"src/dev_org/tui/tests/test_quick.py::test_old": 0.5, "tests/test_other.py::test_kept": 9.0}
+    (tmp_path / ".test_durations").write_text(json.dumps(old), encoding="utf-8")
+    ids = [f"src/dev_org/tui/tests/test_quick.py::test_{n}" for n in ("old", "new_a", "new_b")]
+    before, guessed = _counted_in(old, ids)
+    assert over_limit_message(before, 3.0, guessed) is not None
+    script = ROOT / RECORD_COMMAND.rsplit(maxsplit=1)[-1]
+    done = subprocess.run(
+        [sys.executable, str(script), "--root", str(tmp_path)], capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    new = json.loads((tmp_path / ".test_durations").read_text(encoding="utf-8"))
+    assert {name: new[name] for name in old} == old
+    assert set(new) - set(old) == set(ids[1:])
+    after, still_guessed = _counted_in(new, ids)
+    assert still_guessed == []
+    assert over_limit_message(after, 3.0, still_guessed) is None
+
+
+def _counted_in(durations: dict[str, float], ids: list[str]) -> tuple[dict[str, float], list[str]]:
+    """The view part of ``durations`` counted over ``ids``, with the default for the untimed."""
+    return counted_durations(view_durations(durations, ["src/dev_org/tui/tests"]), ids, DEFAULT_SECONDS)
