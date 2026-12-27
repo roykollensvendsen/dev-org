@@ -150,6 +150,8 @@ _CLEAN_MEMBERS = {
         "checkout_status",
         "lifecycle",
         "slice_parser",
+        # The circle walk the board asks of a slice's waits (issue #4999).
+        "issue_circle",
         # The demo a view issue follows (issue #3245), and the marks it shares
         # with the slice grammar (issue #3370).
         "view_demo",

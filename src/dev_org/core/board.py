@@ -28,8 +28,8 @@ from dev_org.core.board_files import (
     overlap_partners,
 )
 from dev_org.core.board_holds import in_inbox
-from dev_org.core.dependency_graph import DependencyGraph
 from dev_org.core.expert_room import full_expert_reasons
+from dev_org.core.issue_circle import closing_circle, issue_edges
 from dev_org.core.labels import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPLIT_LABEL,
@@ -433,9 +433,9 @@ def read_slice(issue: BoardIssue, issues: collections.abc.Iterable[BoardIssue] =
     numbers = {_number(peer) for peer in peers}
     epic_numbers = {_number(peer) for peer in peers if "type:epic" in peer.labels}
     known = numbers | {_number(issue)} | {int(n) for n in issue.dependencies if n.isdigit()}
-    graph = DependencyGraph.from_issues(peers)
+    edges = issue_edges(peers)
     own = _number(issue)
-    in_circle = any(graph.closing_circle(own, number) for number in parse_slice(issue.body).depends_on)
+    in_circle = any(closing_circle(edges, own, number) for number in parse_slice(issue.body).depends_on)
     return parse_issue(
         issue.body,
         title=issue.title,
