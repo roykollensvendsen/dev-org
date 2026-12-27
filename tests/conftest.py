@@ -38,6 +38,7 @@ import _tree_guard
 import child_process_starts
 import live_state_writes
 import pytest
+from guards import child_commands
 
 from dev_org import delivery_wiring, loop_control, service, settings
 from dev_org.agents import diagnosis_engine
@@ -148,6 +149,7 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         return
     live_state_writes.read_child_log(CHILD_GUARD_LOG)
     child_process_starts.end_session()
+    child_commands.end_session()
     report = live_state_writes.render()
     # A worker sets its basetemp through the session fixture and writes its own
     # report there. The controller runs no tests and no session fixture, so it
@@ -360,6 +362,8 @@ os.environ.update(
     }
 )
 _tmux_guard.isolate()
+# Journal each git and sh a test runs, for the folder check (issue #5020).
+child_commands.install()
 sys.addaudithook(_tmux_guard.refuse_live_tmux)
 sys.addaudithook(_github_guard.refuse_real_github)
 # Note each non-Python child a test starts, for the folder snapshot (issue #4990).

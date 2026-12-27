@@ -27,6 +27,7 @@ import _running_tests
 import child_process_starts
 import live_state_writes
 import pytest
+from guards import child_commands
 
 from dev_org.state import forms
 
@@ -230,6 +231,7 @@ def judge(
     """
     taken = tuple(sorted({*child_process_starts.take(), *child_process_starts.take_child_starts()}))
     commands = child_process_starts.take_commands()
+    journalled = child_commands.since_clean(clean=before == after)
     if before == after:
         return [], ""
     found = report_changes(test, before, after, candidates, live_child_tests())
@@ -237,6 +239,8 @@ def judge(
     live_state_writes.name_starters(paths, taken)
     live_state_writes.name_commands(paths, commands)
     text = message(test, found, candidates)
+    if journalled:
+        text += "; commands journalled since the last clean check: " + ", ".join(journalled)
     if taken:
         text += "; tests that started a non-Python child since the last clean snapshot: " + ", ".join(taken)
     return found, text
