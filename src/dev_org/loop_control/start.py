@@ -20,11 +20,9 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org import board_wiring, loop_events, settings
 from dev_org.core import loop_lock as _loop_lock
+from dev_org.core.adapter_contracts.seam_names import BOARD_DIR_ENV, GITHUB_DIR_ENV, SCRIPT_ENV
 from dev_org.core.limits import LimitsError
 from dev_org.core.live_sessions import live_engine_session_from_trace
-from dev_org.gateway.board_dir import BOARD_DIR_ENV
-from dev_org.gateway.engine_script import SCRIPT_ENV
-from dev_org.gateway.github_dir import GITHUB_DIR_ENV
 from dev_org.loop_control import restart as _restart
 from dev_org.settings import load_limits as _load_limits
 from dev_org.state import forms, generations

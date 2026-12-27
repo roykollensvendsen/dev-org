@@ -25,6 +25,7 @@ import subprocess
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from dev_org.core.adapter_contracts import seam_names
 from dev_org.gateway.clock import Clock, parse_clock
 
 if TYPE_CHECKING:
@@ -32,7 +33,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
 #: The setting that names the scripted engine's file (GEN-R44).
-SCRIPT_ENV = "DEVORG_ENGINE_SCRIPT"
+SCRIPT_ENV = seam_names.SCRIPT_ENV
 
 #: The header line's schema name (GEN-E19).
 SCRIPT_SCHEMA = "dev-org.engine-script.v1"
