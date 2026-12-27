@@ -88,6 +88,15 @@ def failing_tests(verification: dict[str, object]) -> list[str]:
     return [item["name"] for item in found if item.get("kind") == "test"][:MOST_TESTS]
 
 
+def checks_failure(verification: dict[str, object]) -> dict[str, object]:
+    """The first failed local check and its failing tests, for the delivery's summary (issue #4791)."""
+    found = retry_failures.failures(verification)
+    checks = [item["name"] for item in found if item.get("kind") == "check"]
+    if not checks:
+        return {}
+    return {"failed_check": checks[0], "failing_tests": failing_tests(verification)}
+
+
 def unchecked_criteria(outcome: AttemptOutcome) -> list[dict[str, object]]:
     """Each criterion that is not ``Checked``, with its evidence line saying why."""
     return [{"criterion": item.n, "why": item.evidence} for item in outcome.evidence if not item.ticked]
