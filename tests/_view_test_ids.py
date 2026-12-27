@@ -44,14 +44,19 @@ def view_test_ids(root: Path, folders: list[str]) -> list[str]:
     return ids
 
 
-def counted_durations(
-    known: dict[str, float], ids: list[str], default: float
-) -> tuple[dict[str, float], int]:
-    """Each test's recorded times, ``default`` for a test with none, and how many took it.
+def untimed_ids(known: dict[str, float], ids: list[str]) -> list[str]:
+    """The ``ids`` that ``known`` has no time for.
 
     A parametrized test is recorded once per case, as ``id[case]``; any such
     entry counts as its time.
     """
     timed = {name.split("[", 1)[0] for name in known}
-    guessed = [test_id for test_id in ids if test_id not in timed]
-    return {**known, **dict.fromkeys(guessed, default)}, len(guessed)
+    return [test_id for test_id in ids if test_id not in timed]
+
+
+def counted_durations(
+    known: dict[str, float], ids: list[str], default: float
+) -> tuple[dict[str, float], list[str]]:
+    """Each test's recorded times, ``default`` for a test with none, and the ids that took it."""
+    guessed = untimed_ids(known, ids)
+    return {**known, **dict.fromkeys(guessed, default)}, guessed
