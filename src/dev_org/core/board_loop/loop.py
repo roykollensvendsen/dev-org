@@ -407,11 +407,11 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
                 payload["work"] = work
             self._emit("loop.delivered", payload)
             self._spend_releases(chosen, result)  # issue #4067
-            # A delivery that succeeded breaks any engine failure streak and
-            # any checks-broken streak: it answered, so a later failure starts
-            # over from one (t-GH-754; t-GH-846, DEL-R64).
+            # A delivery that succeeded breaks any engine failure streak: it
+            # answered, so a later failure starts over from one (t-GH-754). Its
+            # local checks add to or break the checks-broken streak (issue #4791).
             self._reset_engine_health()
-            self._reset_checks_streak()
+            self._account_delivered_checks(chosen, result)
         finally:
             # The delivery is no longer in flight now deliver() has returned,
             # so its declared files stop holding the interference gate.
