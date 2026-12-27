@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from dev_org import board_wiring, engine_facts, loop_events, service
+from dev_org import board_wiring, engine_facts, loop_events
 from dev_org.agents.groom_proposer import GroomProposer, split_comment
 from dev_org.commands import work
 from dev_org.core import loop_handover

@@ -13,7 +13,7 @@ import json
 import threading
 from typing import TYPE_CHECKING, Any
 
-from dev_org import board_wiring, engine_facts, loop_events, service
+from dev_org import board_wiring, engine_facts, loop_events
 from dev_org.agents import groom_proposer
 from dev_org.agents.refill_source import Drafted, RefillSource, RefillStep
 from dev_org.commands import refill_wiring, work

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import board_wiring, loop_events, service
+from dev_org import board_wiring, loop_events
 from dev_org.commands import durable_store, work
 from dev_org.core import loop_handover
 from dev_org.core.board_loop import BoardLoop

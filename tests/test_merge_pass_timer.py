@@ -7,7 +7,7 @@ import itertools
 import threading
 from typing import TYPE_CHECKING, Any
 
-from dev_org import board_wiring, loop_events, service
+from dev_org import board_wiring, loop_events
 from dev_org.commands import work
 from dev_org.core import loop_handover, ready_on_ci_round
 from dev_org.core.board_loop import BoardLoop
