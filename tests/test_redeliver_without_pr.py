@@ -15,7 +15,9 @@ BODY = (
 
 def _issue(*, has_open_pr: bool = False) -> BoardIssue:
     labels = frozenset({"ready", "type:delivery", "prio:1"})
-    return BoardIssue(external_id="5170", title="issue 5170", labels=labels, has_open_pr=has_open_pr, body=BODY)
+    return BoardIssue(
+        external_id="5170", title="issue 5170", labels=labels, has_open_pr=has_open_pr, body=BODY
+    )
 
 
 class _Run:
