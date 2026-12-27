@@ -14,9 +14,9 @@ them, and its folders' paths. Every module may build on it, so a change here can
 - `outside_inbox.py`: `InboxFile`, the issues from outside that wait for the owner, kept once each and untrusted.
 - `project_start.py`: the answers of a paused project start, so a new session asks only the next question.
 - `models.py`: the shape of each record, such as `Task`, `Attempt` and `Event`.
-- `store.py`: `InMemoryStore`, lost when the process ends, and what a store must offer. Take the smallest
-  contract that holds what you read: `TaskStore` (issues), `AttemptStore` (attempts), `ReservationStore`
-  (reservations), `EventStore`, `SessionStore`, `WaitConditionStore` (CI waits) or `KnowledgeStore`. `Store` is those seven.
+- `store.py`: `InMemoryStore`, lost when the process ends, and what a store must offer. Take the smallest contract
+  that holds what you read: `TaskStore` (issues), `AttemptStore` (attempts), `ReservationStore` (reservations),
+  `EventStore` (events), `SessionStore` (sessions), `WaitConditionStore` (CI waits) or `KnowledgeStore` (knowledge records). `Store` is those seven.
 - `pg/__init__.py`: the folder of the PostgreSQL store; it offers no names of its own.
 - `pg/pg_store.py`: `PostgresStore`, the lasting store, and its first tables.
 - `pg/pg_graph.py`: the table of which issue waits on which.
