@@ -126,7 +126,7 @@ def test_ready_check_and_the_loop_agree_on_a_ready_issue() -> None:
 def test_the_reason_words_for_a_started_or_held_issue() -> None:
     """Each state the loop keeps for an issue has its own words."""
     assert "running" in started_reason(running=True, attempts=None, reasons=[])
-    assert "already delivered" in started_reason(running=False, attempts=None, reasons=[], open_pr=True)
+    assert "already delivered" in started_reason(running=False, attempts=None, reasons=[])
     parked = started_reason(running=False, attempts=2, reasons=["timeout", "engine_closed"])
     assert parked == "parked for this run after 2 failed attempt(s) (timeout, engine_closed)"
     assert "no reason code" in started_reason(running=False, attempts=1, reasons=[])

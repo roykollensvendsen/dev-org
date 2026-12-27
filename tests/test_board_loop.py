@@ -2294,12 +2294,12 @@ def _blocking_deliver(releases: dict[str, threading.Event], observed: list[froze
     """
     active: list[str] = []
 
-    def deliver(chosen: BoardIssue) -> str:
+    def deliver(chosen: BoardIssue) -> object:
         active.append(chosen.external_id)
         observed.append(frozenset(active))
         releases[chosen.external_id].wait(timeout=10)
         active.remove(chosen.external_id)
-        return f"PR-{chosen.external_id}"
+        return {"pr": chosen.external_id}
 
     return deliver
 

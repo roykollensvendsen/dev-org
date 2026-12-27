@@ -20,7 +20,6 @@ from dev_org.core.board_loop.open_pr_limit import (
     stuck_mends,
 )
 from dev_org.core.board_loop.policy import RETRY_HOLD_LOOKS
-from dev_org.core.board_loop.without_pr import delivered_without_pr
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.limits import DEFAULT_OPEN_PR_LIMIT
 from dev_org.core.review_retry import ReviewRetry, skipped_payload
@@ -30,6 +29,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
     from dev_org.core.board_loop.engine_lanes import EngineLanes
+    from dev_org.core.board_loop.without_pr import DeliveredPrs
 
 
 class IssueSelection:
@@ -58,7 +58,7 @@ class IssueSelection:
     _round: int
     _first_seen: dict[str, int]
     _retry_at: dict[str, int]
-    _empty_deliveries: dict[str, int]
+    _delivered: DeliveredPrs
     _last_peers: list[BoardIssue]
     _running_files: list[frozenset[str]]
     _running_issues: list[int]
@@ -172,8 +172,8 @@ class IssueSelection:
         if not self._keep_board(issues):
             return None, None
         open_prs = open_pr_count(issues)  # counted before a send-back frees its issue's PR
-        issues = self._relieved(self._with_sent_back(issues))
-        self._release_without_pr(issues)
+        fetched, issues = issues, self._relieved(self._with_sent_back(issues))
+        self._release_without_pr(fetched)
         self._notice_edits(issues)
         age = self._count_round(issues)
         candidates = [issue for issue in issues if self._pickable(issue)]
@@ -394,35 +394,23 @@ class IssueSelection:
             running=running,
             attempts=attempts,
             reasons=self._failure_reasons.get(key, []),
-            open_pr=issue.has_open_pr,
-            empty=self._empty_deliveries.get(key, 0),
+            delivered=self._delivered.reason(key),
         )
 
-    def _release_without_pr(self, issues: list[BoardIssue]) -> None:
-        """Release a delivered issue the board shows with no open PR, or park it (issue #5186)."""
-        running = {issue.external_id for issue in issues if issue_number(issue) in self._running_issues}
-        decided = delivered_without_pr(
-            issues,
-            started=self._started,
-            running=running,
-            failed=self._failed_attempts,
-            empty=self._empty_deliveries,
-        )
-        for issue in decided.released:
+    def _release_without_pr(self, fetched: list[BoardIssue]) -> None:
+        """Release a delivered issue whose pull request is not open, or park it (issue #5186).
+
+        ``fetched`` is the board as read: a sent-back issue's copy hides its open pull request.
+        """
+        running = {issue.external_id for issue in fetched if issue_number(issue) in self._running_issues}
+        decided = self._delivered.look(fetched, started=self._started, running=running)
+        for issue, line in decided.released:
             self._started.discard(issue.external_id)
             self._retry_at[issue.external_id] = self._round + RETRY_HOLD_LOOKS
-            self._emit(
-                "loop.retry", {"external_id": issue.external_id, "line": "its delivery left no open PR"}
-            )
-        for issue in decided.parked:
-            self._emit(
-                "loop.parked",
-                {
-                    "external_id": issue.external_id,
-                    "title": issue.title,
-                    "reason": self._unpicked_reason(issue),
-                },
-            )
+            self._emit("loop.retry", {"external_id": issue.external_id, "line": line})
+        for issue, reason in decided.parked:
+            named = {"external_id": issue.external_id, "title": issue.title}
+            self._emit("loop.parked", {**named, "reason": reason})
 
     def _lane_wait(self, issue: BoardIssue) -> str | None:
         """Why no engine lane takes the issue at this look, or None when one would (issue #4473)."""
@@ -440,6 +428,7 @@ class IssueSelection:
         lane (AC4): the lone synchronous deliverer of :meth:`run_once` has no lane, so it is unlabelled.
         """
         self._started.add(chosen.external_id)
+        self._delivered.picked(chosen.external_id)
         files = declared_files(chosen)
         self._running_files.append(files)
         self._attempt_text[chosen.external_id] = AttemptText(
@@ -465,7 +454,8 @@ class IssueSelection:
         return number, files
 
     def _spend_releases(self, chosen: BoardIssue, result: object) -> None:
-        """Drop a release given while ``chosen`` ran, once it ended on a ready PR (issue #4067)."""
+        """Note the PR ``chosen`` ended on, and drop a release a ready one used up (issue #4067)."""
+        self._delivered.ended(chosen.external_id, result)
         if self.review_retry is not None:
             self.review_retry.spend(result, chosen.external_id, self._started)
 

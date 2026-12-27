@@ -19,7 +19,7 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 - `engine_lanes.py`: how many lanes each engine has, and whether one is free.
 - `lanes.py`: starts a delivery on a lane, frees it, and empties all at a stop.
 - `accounting.py`: what a failure leads to: a retry, a parked issue or a pause.
-- `without_pr.py`: frees a delivered issue that has no open pull request.
+- `without_pr.py`: frees or parks a delivered issue with no open pull request.
 - `policy.py`: the failure reasons and limits `accounting.py` decides by.
 - `stopping.py`: notices that somebody asked the loop to stop, and who.
 - `transit.py`: the caller's steps around a look, such as the merge pass.
