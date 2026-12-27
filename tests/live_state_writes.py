@@ -57,6 +57,7 @@ class Record:
     child: bool = False
     candidates: tuple[str, ...] = ()
     suspects: tuple[str, ...] = ()
+    command: str = ""
 
 
 #: What a change found by comparing the folders says when no child of a test was alive.
@@ -108,17 +109,31 @@ def record_outside(
     )
 
 
-def read_child_log(log: Path) -> None:
-    """Record every write the guard in a Python child refused and logged to ``log``.
+def child_records(log: Path, start: int = 0) -> list[Record]:
+    """The writes the guard in a Python child refused and logged to ``log``, from byte ``start`` on.
 
-    Each line holds the event, the path and the test, separated by tabs.
+    Each line holds the event, the path, the test and the child's command
+    line, separated by tabs.
     """
     if not log.exists():
-        return
-    for line in log.read_text(encoding="utf-8").splitlines():
-        event, path, test = [*line.split("\t"), "", "", ""][:3]
-        if path:
-            _RECORDS.append(Record(event, path, None if test == "outside any test" else test, child=True))
+        return []
+    with log.open("rb") as handle:
+        handle.seek(start)
+        lines = handle.read().decode("utf-8", errors="replace").splitlines()
+    return [record for record in map(_child_record, lines) if record is not None]
+
+
+def _child_record(line: str) -> Record | None:
+    """One line of a child's log as a record, or None when it names no path."""
+    event, path, test, command = [*line.split("\t", 3), "", "", "", ""][:4]
+    if not path:
+        return None
+    return Record(event, path, None if test == "outside any test" else test, child=True, command=command)
+
+
+def read_child_log(log: Path) -> None:
+    """Record every write the guard in a Python child refused and logged to ``log``."""
+    _RECORDS.extend(child_records(log))
 
 
 def records() -> list[Record]:
@@ -174,7 +189,7 @@ def _line(record: Record) -> str:
     if len(record.candidates) > 1:
         line += "  (tests running on any worker: " + ", ".join(record.candidates) + ")"
     if record.child:
-        return f"{line}  [{_CHILD_MARK}]"
+        return f"{line}  [{_CHILD_MARK}]" + (f"  (child: `{record.command}`)" if record.command else "")
     if not record.outside:
         return line
     return f"{line}  [{_OUTSIDE_MARK}]  ({_suspects(record.suspects)})"
