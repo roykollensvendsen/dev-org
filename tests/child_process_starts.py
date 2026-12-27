@@ -8,10 +8,15 @@ test started which program and when. When the snapshot finds a change no hook
 saw, it names every test that started such a child since the last clean
 snapshot. A Python child is left out: the start-up hook in
 ``child_guard/sitecustomize.py`` already guards it.
+
+It also notes the first three words of every command a test starts, Python
+or not, through ``subprocess`` or ``os``, so the report can list them under a
+change only the snapshot saw (issue #5005).
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import sys
@@ -67,15 +72,69 @@ def is_python(program: str) -> bool:
 
 
 def note(event: str, args: tuple[object, ...]) -> None:
-    """The audit hook: note a non-Python child a running test starts."""
-    if event != "subprocess.Popen":
+    """The audit hook: note each child a running test starts; never fail the start.
+
+    A fault in the noting is swallowed, so the record can never fail a test by
+    itself (issue #5005).
+    """
+    if event not in _ARGV_AT:
         return
     test = os.environ.get(CURRENT_TEST_ENV)
     if not test:
         return
+    # The record is a help to the reader, never a reason to fail a start.
+    with contextlib.suppress(Exception):
+        _record(test, event, args)
+
+
+def _record(test: str, event: str, args: tuple[object, ...]) -> None:
+    """Note the command a start runs, and, for a non-Python program, the start."""
+    _COMMANDS.append(Command(test, first_words(args[_ARGV_AT[event]])))
+    if event != "subprocess.Popen":
+        return
     program = program_of(args[0], args[1])
     if program and not is_python(program):
         _STARTS.append(Start(test, Path(program).name, time.time()))
+
+
+@dataclass(frozen=True)
+class Command:
+    """One command a test started: the test, and the command's first three words."""
+
+    test: str
+    words: str
+
+
+#: The audit events that start a child, and where each holds the command it runs.
+_ARGV_AT = {"subprocess.Popen": 1, "os.system": 0, "os.posix_spawn": 1, "os.spawn": 2}
+
+#: How many words of a command are kept.
+_WORDS = 3
+
+#: The commands noted since the last snapshot, in the order they were seen.
+_COMMANDS: list[Command] = []
+
+
+def first_words(argv: object) -> str:
+    """A command's first three words, its program named without its folder."""
+    if isinstance(argv, (str, bytes)):
+        argv = [argv]
+    parts = list(argv) if isinstance(argv, (list, tuple)) else []
+    words = " ".join(_name(part) for part in parts).split()[:_WORDS]
+    if words:
+        words[0] = Path(words[0]).name
+    return " ".join(words)
+
+
+def take_commands() -> tuple[str, ...]:
+    """Each test and command started since the last snapshot, once each, then forget them.
+
+    Each reads ``<test>: <first three words>``, in the order first seen; the
+    folder guard takes them after every test, so none outlives it.
+    """
+    found = tuple(dict.fromkeys(f"{command.test}: {command.words}" for command in _COMMANDS))
+    _COMMANDS.clear()
+    return found
 
 
 def starts() -> list[Start]:
