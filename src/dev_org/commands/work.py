@@ -25,6 +25,7 @@ from dev_org import (
     service,
     settings,
     stored_board_wiring,
+    stuck_pr_wiring,
 )
 from dev_org.commands import (
     backlog,
@@ -663,7 +664,7 @@ def wire_steps(loop: BoardLoop, repo: str) -> None:
     coupling = coupling_wiring.coupling_step(lambda: _groom_board(repo), lambda: loop.max_concurrent)
     loop.idle_groom.coupling = coupling  # type: ignore[attr-defined]
     loop.disk_low = low_disk_check()  # a full disk starts no delivery, writes disk.low (issue #1882)
-    loop.stuck_prs = service.stuck_pr_reader(repo)  # at the open pull request limit, mend one (issue #4808)
+    loop.stuck_prs = stuck_pr_wiring.stuck_reader(repo)  # at the open PR limit, mend one (issue #4808)
     # A look overdue writes every thread's stack to this file, beside the trace (issue #3274).
     loop.look_dump_path = forms.state_dir() / "loop-look-overdue.txt"
 

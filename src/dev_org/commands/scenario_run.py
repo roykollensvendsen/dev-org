@@ -33,17 +33,14 @@ from dev_org.loop_control import stop_loop
 from dev_org.state import forms
 
 if TYPE_CHECKING:
-    import types
     from collections.abc import Callable
 
     from dev_org.core.scenario_door import CaseRow, CaseWatch, RunComparison, ScenarioBoard, ScenarioLoop
     from dev_org.loop_control.start import AttemptParts
 
-    #: Hands over the parts one look of the loop reads: the service, the
-    #: attempt parts, the start-up pause and the delivery run.
-    OnceSeams = Callable[
-        [], tuple[types.ModuleType, AttemptParts, Callable[[], str | None], Callable[..., int]]
-    ]
+    #: Hands over the parts one look of the loop reads: the attempt parts,
+    #: the start-up pause and the delivery run.
+    OnceSeams = Callable[[], tuple[AttemptParts, Callable[[], str | None], Callable[..., int]]]
 
 _PREFIX = "dev-org scenario:"
 

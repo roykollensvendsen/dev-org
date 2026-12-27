@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org import delivery_work_wiring, workspace_wiring
+from dev_org import delivery_work_wiring, stuck_pr_wiring, workspace_wiring
 from dev_org.attempts.finish import advance_checking, finish_attempt
 from dev_org.attempts.steps import Seams, load_attempts, start_once_seamed
 from dev_org.core.board_loop import BoardLoop
@@ -69,4 +69,5 @@ ATTEMPT_PARTS = AttemptParts(
     engine_processes=workspace_wiring.engine_processes,
     measure_delivery=delivery_work_wiring.delivery_work_measure,
     make_loop=BoardLoop,
+    stuck_prs=stuck_pr_wiring.stuck_reader,
 )

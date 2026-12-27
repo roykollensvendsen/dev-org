@@ -49,12 +49,12 @@ def test_the_freed_commands_no_longer_import_the_service() -> None:
     assert still == []
 
 
-def test_the_service_loses_seven_importers_net() -> None:
-    """AC2: eight commands drop the service and only the one-look wiring adds it: seven fewer."""
+def test_the_service_loses_the_freed_commands_and_the_one_look_wiring() -> None:
+    """AC2: eight commands drop the service, and the one-look wiring no longer needs it (issue #5088)."""
     files = [*_FREED, "loop_once"]
     importing = [name for name in files if "dev_org.service" in _imported_names(_COMMANDS / f"{name}.py")]
-    assert importing == ["loop_once"]
-    assert len(_FREED) - len(importing) == 7
+    assert importing == []
+    assert len(_FREED) == 8
 
 
 def test_the_attempt_parts_live_in_the_look_wiring() -> None:
@@ -62,7 +62,7 @@ def test_the_attempt_parts_live_in_the_look_wiring() -> None:
     assert look_wiring.ATTEMPT_PARTS.look is look_wiring.seamed_look
     assert not hasattr(service, "ATTEMPT_PARTS")
     pause, run = delivery_wiring.loop_start_pause, delivery_wiring.deliver_issue
-    assert loop_once.once_seams() == (service, look_wiring.ATTEMPT_PARTS, pause, run)
+    assert loop_once.once_seams() == (look_wiring.ATTEMPT_PARTS, pause, run)
 
 
 def test_start_once_through_the_command_still_looks(
