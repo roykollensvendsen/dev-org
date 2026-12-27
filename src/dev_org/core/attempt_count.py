@@ -86,6 +86,17 @@ def record_end(folder: pathlib.Path, issue: str, *, failed: bool) -> int:
     return count
 
 
+def forgive_one(folder: pathlib.Path, issue: str) -> int:
+    """Take one counted failure off ``issue``, as for broken local checks (issue #4791).
+
+    Returns the failures left. Writing the count left is ``allow_attempts``
+    with one more attempt than the issue has now.
+    """
+    left = max(failed_since_success(folder, issue) - 1, 0)
+    allow_attempts(folder, issue, FAILURE_LIMIT - left)
+    return left
+
+
 def allow_attempts(folder: pathlib.Path, issue: str, allowed: int) -> None:
     """Leave ``allowed`` attempts before the next stop, so the groomer's last round is one (issue #4496).
 
@@ -112,6 +123,7 @@ __all__ = [
     "failed_since_success",
     "failures_after",
     "follow_line",
+    "forgive_one",
     "ledger_dir",
     "limit_reached",
     "record_end",

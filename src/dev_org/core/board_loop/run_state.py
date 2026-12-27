@@ -144,6 +144,9 @@ class RunState:
         #: row (DEL-R64), so the same issue retried after its own failure is
         #: not counted a second time.
         self._checks_last_issue: dict[str, str] = {}
+        #: The issues counted in the running checks streak, in order (issue #4791):
+        #: each gets its failed attempt back when the streak pauses the loop.
+        self._checks_streak_issues: list[str] = []
         #: The monotonic time after which a checks-broken pause lifts on its
         #: own (t-GH-846), or None while the loop is not paused on broken
         #: checks. Set to ``now + CHECKS_BROKEN_RECOVERY_S`` when two issues
