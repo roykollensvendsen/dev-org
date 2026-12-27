@@ -21,7 +21,7 @@ from __future__ import annotations
 from contextlib import suppress
 from typing import TYPE_CHECKING, NamedTuple
 
-from dev_org.core.adapter_contracts.engine import EngineError
+from dev_org.core.adapter_contracts.engine import DeliveryPartialError, EngineError
 from dev_org.core.junit_results import JUNIT_FAILED
 from dev_org.core.red_runs import waits_for_main
 
@@ -158,7 +158,8 @@ def hand_back_red_checks(
     failed = failed_gates(verification)
     if not failed or not worth_a_turn(room=budget):
         return verification
-    with suppress(EngineError):  # a failed turn is not a new stop: the checks decide
+    # A failed turn, or one ended at its seconds (issue #5121), is not a new stop: the checks decide.
+    with suppress(EngineError, DeliveryPartialError):
         engine_turn(handback_mandate(failed), budget.turn_s)
     for step in republish:
         step()

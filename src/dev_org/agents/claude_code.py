@@ -55,8 +55,9 @@ from dev_org.agents.delivery_tmp import delivery_tmp, with_delivery_tmp
 from dev_org.agents.python_env import scrub_python_env
 from dev_org.agents.report_place import ReportPlace, workspace_live
 from dev_org.agents.report_shape import REPORT_REMINDER, REPORT_SHAPE
-from dev_org.agents.stop_guard import StopGuard
+from dev_org.agents.stop_guard import StopGuard, budget_seconds
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
+from dev_org.agents.turn_limit import TurnLimit
 from dev_org.core.adapter_contracts.engine import Capabilities, EngineError, SessionUsage, attempt_mark
 from dev_org.state import forms
 
@@ -173,6 +174,7 @@ class ClaudeCodeAdapter:
         self.report_place = ReportPlace()  # set per delivery (issue #1210)
         self._model: str | None = None  # the model the last delivery ran on (issue #1445)
         self.closing_message = ""  # the last delivery's last message, for the PR body (issue #3760)
+        self.turn_limit = TurnLimit(None)  # set per delivery from its budget (issue #5121)
 
     # -- capability report ----------------------------------------------
 
@@ -366,13 +368,16 @@ class ClaudeCodeAdapter:
             mandate=mandate, budget=budget, workspace=workspace, head=self._delivery_head
         )
         prompt = self._delivery_prompt(task=task, mandate=mandate, budget=budget, workspace=workspace)
+        self.turn_limit = TurnLimit(budget_seconds(budget))  # the budget ends the turn (issue #5121)
         with delivery_tmp(workspace):  # its tests write here, never the shared /tmp (issue #3437)
             transcript = self._delivery_turns(attempt, prompt, workspace)
         cost_usd, self._model = _reported_cost_usd(transcript), reported_model(transcript)
         self.closing_message = next((m.result for m in reversed(transcript) if m.result), "")
         self._reject_credential_read(transcript)
         self._window().record(cost_usd)
-        return self._delivery_head(workspace)
+        head = self._delivery_head(workspace)
+        self.turn_limit.end_if_reached(head, task.id)
+        return head
 
     def _delivery_turns(self, attempt: Attempt, prompt: str, workspace: str) -> list[ResultMessage]:
         """Resume the attempt's used session, or start a new one; the transcript."""
@@ -381,11 +386,11 @@ class ClaudeCodeAdapter:
             with suppress(EngineError):
                 options = self._delivery_options(cwd=workspace, session_id=prior, resume=True)
                 transcript = self._delivery_run(options, prompt, workspace=workspace)
-        if transcript is None:
+        if transcript is None and not self.turn_limit.reached:
             attempt.engine_session_id = str(uuid.uuid4())
             options = self._delivery_options(cwd=workspace, session_id=attempt.engine_session_id)
             transcript = self._delivery_run(options, prompt, workspace=workspace)
-        return transcript
+        return transcript or []
 
     def session_usage(self) -> object:
         """What a delivery session reported it used (LOG-R24).
@@ -513,10 +518,12 @@ class ClaudeCodeAdapter:
         """Run one delivery turn through the factory's client; return its results.
 
         Results carry the transcript and the cost; a failure carries its error lines.
+        A turn that reaches its budget's seconds is ended there, keeping what it
+        reported so far (issue #5121).
         """
+        messages: list[ResultMessage] = []
 
-        async def _run() -> list[ResultMessage]:
-            messages: list[ResultMessage] = []
+        async def _run() -> None:
             async with self.client_factory(options) as client:
                 await client.query(prompt)
                 messages.extend(
@@ -539,9 +546,9 @@ class ClaudeCodeAdapter:
                             if isinstance(message, ResultMessage)
                         ]
                     )
-            return messages
 
-        return self.stderr_tail.run(lambda: asyncio.run(_run()))
+        self.stderr_tail.run(lambda: asyncio.run(self.turn_limit.bound(_run())))
+        return messages
 
     def _delivery_head(self, workspace: str) -> str:
         """The delivery's produced head commit in ``workspace``.
