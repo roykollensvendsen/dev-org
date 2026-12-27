@@ -10,6 +10,8 @@ import time
 import _process_guard
 import pytest
 
+from dev_org.core.adapter_contracts.engine import OWNER_ENV
+
 
 def _detached(*, marked: bool) -> int:
     """Start a sleeper whose parent exits, so it no longer descends from the test."""
@@ -79,6 +81,21 @@ def test_a_signal_to_the_tests_own_child_is_delivered() -> None:
     child = subprocess.Popen(["sleep", "30"])
     os.kill(child.pid, signal.SIGKILL)
     assert child.wait(timeout=5) == -signal.SIGKILL
+    assert _process_guard.take_refusals() == []
+
+
+def test_an_orphan_with_only_the_owner_mark_can_still_be_stopped() -> None:
+    """An engine's child keeps dev-org's owner mark even when its environment is built from scratch."""
+    out = subprocess.run(
+        ["/bin/sh", "-c", "setsid sleep 30 >/dev/null 2>&1 & echo $!"],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={OWNER_ENV: str(os.getpid()), "PATH": os.environ["PATH"]},
+    )
+    pid = int(out.stdout.strip())
+    time.sleep(0.05)
+    os.killpg(os.getpgid(pid), signal.SIGKILL)
     assert _process_guard.take_refusals() == []
 
 
