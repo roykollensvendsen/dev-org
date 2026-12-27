@@ -47,3 +47,16 @@ The owner approved this demo on 18 December 2026; it is frozen here as it stood 
 
     uv run docs/design/tui-demo/quality_demo.py
     uv run --with radon python docs/design/tui-demo/quality_measure.py out.json --cov cov.json --history 14
+
+### Decoupling in the Coupling trend (draft, issue #5213)
+
+`quality_draft.py` can draw decoupling in its Coupling trend view. Press `d` there to see propagation cost (ADR-DEV-045). This is the mean share of all modules a module reaches through its imports, in percent. The view draws it per day on main as a line, with a level line at each grade cut of the project's quality profile (A 3, B 5, C 8, D 12 for the default profile). Today's value and grade stand under the chart. `p` moves to the next project, each drawn from its own history and profile. Each project also names the lowest cost it can reach, 100 divided by its module count, so a small project is not read as badly coupled. Press `d` again for the older counts, which the real tab is held to today.
+
+The numbers are in the `propagation` list of `quality-draft.json`. dev-org's come from the last measurement of each day in its quality history. The Rust trial project has one real measurement (3 modules, 55.56 %), and its days before that are made up.
+
+- dev-org: [shots/quality/draft-decoupling-dev-org.svg](shots/quality/draft-decoupling-dev-org.svg)
+- Rust trial: [shots/quality/draft-decoupling-rust-trial.svg](shots/quality/draft-decoupling-rust-trial.svg)
+
+Draw the pictures anew with:
+
+    DEVORG_UPDATE_SHOTS=1 uv run pytest src/dev_org/tui/tests/test_quality_draft_decoupling.py
