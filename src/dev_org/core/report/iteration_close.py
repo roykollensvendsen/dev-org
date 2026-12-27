@@ -40,6 +40,7 @@ from dev_org.core.report import (
     delivery_totals,
     write_report,
 )
+from dev_org.core.report.engine_errors import EngineErrors
 from dev_org.core.report.text import pull_request_body
 
 if TYPE_CHECKING:
@@ -174,6 +175,7 @@ def build_report(sources: IterationSources) -> Report:
         deliveries=deliveries,
         stopped_most=totals.stopped_most,
         idle=totals.idle,
+        engine_errors=totals.engine_errors if complete else EngineErrors(),
         examples=sources.examples or Examples(),
         blind_test=blind,
         defects=sources.defects or Defects(),

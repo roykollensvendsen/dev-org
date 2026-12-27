@@ -8,11 +8,12 @@ numbers land in the report model of :mod:`dev_org.core.report.model`.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
+from dev_org.core.report.engine_errors import EngineErrors, engine_errors
 from dev_org.core.report.model import Count, Deliveries, IdleSpells, Relief, StoppedMost, _int
 
 if TYPE_CHECKING:
@@ -80,11 +81,12 @@ class _Spell:
 
 @dataclass(frozen=True)
 class DeliveryTotals:
-    """The deliveries block, the cause that stopped most attempts, and the idle spells."""
+    """The deliveries block, the main stop cause, the idle spells and the engine errors."""
 
     deliveries: Deliveries
     stopped_most: StoppedMost
     idle: IdleSpells = field(default_factory=IdleSpells)
+    engine_errors: EngineErrors = field(default_factory=lambda: EngineErrors(models=()))
 
 
 @dataclass
@@ -124,7 +126,8 @@ def delivery_totals(records: Iterable[LogRecord]) -> DeliveryTotals:
     Each event is counted by its own step in ``_COUNTERS``.
     """
     fold = _Fold()
-    for record in sorted(records, key=_order):
+    ordered = sorted(records, key=_order)
+    for record in ordered:
         when = _time(record.occurred_at)
         count = _COUNTERS.get(record.event_type)
         if count is not None:
@@ -132,7 +135,7 @@ def delivery_totals(records: Iterable[LogRecord]) -> DeliveryTotals:
             count(fold, _Seen(record=record, when=when, attempt=attempt))
         if when is not None:
             fold.last_time = when if fold.last_time is None else max(fold.last_time, when)
-    return _totals(fold)
+    return replace(_totals(fold), engine_errors=engine_errors(ordered))
 
 
 # -- one counting step per log event --------------------------------------

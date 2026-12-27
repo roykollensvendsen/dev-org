@@ -10,7 +10,11 @@ folder, apart from the report's own parts.
 ## The parts, one job each
 
 - `model.py` - the report's shape and its JSON form. Imports no sibling
-  but `defects.py`, so the folder has no import cycle.
+  but `defects.py`, `proposals.py` and `engine_errors.py`, so the folder
+  has no import cycle.
+- `engine_errors.py` - failed model calls and retries that ended in
+  success, counted per model from the log, with their lines and JSON form
+  (issue #5178). Imports no sibling.
 - `defects.py` - the specification defect record: one defect as GEN-R11
   names it and an iteration's `defects.json` (GEN-R10). Imports no sibling.
 - `proposals.py` - the round's proposals to change the specification and
