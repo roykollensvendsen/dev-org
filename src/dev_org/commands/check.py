@@ -122,6 +122,10 @@ def _gates() -> list[str]:
         # delivery machine they measured the load, not the change (#2294).
         # A delivery names the tests its change can affect (issue #2952), and
         # the gate then runs those alone; CI checks the pull request again.
+        # Each test file the branch changed must also pass alone, in its own
+        # process, so a file leaning on another's leftover state is caught
+        # before main (DEL-R66, GEN-R50, issue #5091).
+        gates.append("uv run python scripts/run_tests_alone.py")
         gates.append(
             "mkdir -p .devorg && uv run pytest -q "
             f"-n {_test_workers()} {split_args()} {speed_selection(os.environ)} --junitxml={_JUNIT_XML}"
