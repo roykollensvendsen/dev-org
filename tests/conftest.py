@@ -147,6 +147,7 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     if getattr(session.config, "option", None) is None:
         return
     live_state_writes.read_child_log(CHILD_GUARD_LOG)
+    child_process_starts.end_session()
     report = live_state_writes.render()
     # A worker sets its basetemp through the session fixture and writes its own
     # report there. The controller runs no tests and no session fixture, so it
@@ -350,6 +351,7 @@ os.environ.update(
         "DEVORG_CHILD_GUARD_FOLDERS": os.pathsep.join(OPERATOR_FOLDERS),
         "DEVORG_CHILD_GUARD_ALLOWED": os.pathsep.join((_SUITE_DIR, _SUITE_TMP)),
         "DEVORG_CHILD_GUARD_LOG": str(CHILD_GUARD_LOG),
+        "DEVORG_CHILD_GUARD_STARTS": str(child_process_starts.START_FILE),
         "PYTHONPATH": os.pathsep.join(
             part
             for part in (str(Path(__file__).parent / "child_guard"), os.environ.get("PYTHONPATH"))

@@ -7,14 +7,21 @@ child a test starts installs the same refusal here. The child stops at the
 write, prints the test and the path on stderr, and adds a line to the log the
 suite reads into its session report.
 
+A child also notes each non-Python program it starts in a file the suite
+names, so the folder guard can name a grandchild that changed a live folder
+and exited before the snapshot (issue #5023).
+
 The settings arrive in environment variables the suite sets; without them
 this file does nothing, so a child started outside the suite runs as usual.
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
+import re
 import sys
+from pathlib import Path
 
 #: The operator's folders, joined with ``os.pathsep``.
 FOLDERS_ENV = "DEVORG_CHILD_GUARD_FOLDERS"
@@ -125,4 +132,62 @@ def install() -> None:
     sys.addaudithook(hook)
 
 
+#: The file a child notes each program it starts in, one tab-separated line
+#: each: the test and the program (issue #5023).
+STARTS_ENV = "DEVORG_CHILD_GUARD_STARTS"
+
+#: A program name that is a Python interpreter, which carries this file itself.
+_PYTHON_NAME = re.compile(r"python[0-9.]*")
+
+#: The audit events that start a program, and where each holds the command.
+_START_AT = {"subprocess.Popen": 1, "os.system": 0, "os.posix_spawn": 1, "os.spawn": 2, "os.exec": 0}
+
+
+def started_program(event: str, args: tuple[object, ...]) -> str:
+    """The name of the program a start event runs, without its folder, or nothing."""
+    command = args[0] if event == "subprocess.Popen" and args[0] else args[_START_AT[event]]
+    if isinstance(command, (list, tuple)):
+        command = command[0] if command else ""
+    if not isinstance(command, (str, bytes, os.PathLike)):
+        return ""
+    text = os.fsdecode(command)
+    # Only ``os.system`` hands over a shell line; every other event a path.
+    words = text.split() if event == "os.system" else [text]
+    return Path(words[0]).name if words and words[0] else ""
+
+
+def _note_start(starts: str, event: str, args: tuple[object, ...]) -> None:
+    """Add the test and the program to the starts file, unless it is Python."""
+    program = started_program(event, args)
+    if not program or _PYTHON_NAME.fullmatch(program):
+        return
+    test = (os.environ.get(TEST_ENV) or "outside any test").replace("\t", " ")
+    handle = os.open(starts, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    try:
+        os.write(handle, f"{test}\t{program.replace(chr(9), ' ')}\n".encode())
+    finally:
+        os.close(handle)
+
+
+def install_start_notes() -> None:
+    """Note each program this child starts, when the suite named the starts file.
+
+    The suite's own audit hook lives in the test process and never sees what a
+    child starts in turn; this note lets the folder guard name it (issue #5023).
+    A fault in the noting never fails the start.
+    """
+    starts = os.environ.get(STARTS_ENV)
+    if not starts:
+        return
+
+    def hook(event: str, args: tuple[object, ...]) -> None:
+        if not _ACTIVE[0] or event not in _START_AT:
+            return
+        with contextlib.suppress(Exception):
+            _note_start(starts, event, args)
+
+    sys.addaudithook(hook)
+
+
 install()
+install_start_notes()

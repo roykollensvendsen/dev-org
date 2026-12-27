@@ -20,6 +20,7 @@ import contextlib
 import os
 import re
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -135,6 +136,41 @@ def take_commands() -> tuple[str, ...]:
     found = tuple(dict.fromkeys(f"{command.test}: {command.words}" for command in _COMMANDS))
     _COMMANDS.clear()
     return found
+
+
+#: The variable that names the start file to a Python child, read by its start-up hook.
+STARTS_ENV = "DEVORG_CHILD_GUARD_STARTS"
+
+#: Where the Python children of this process note the programs they start,
+#: in the session's temporary folder, one file per process (issue #5023).
+START_FILE = Path(tempfile.gettempdir()) / f"devorg-child-starts-{os.getpid()}.tsv"
+
+#: How far into each start file the folder guard has read.
+_READ_TO: dict[Path, int] = {}
+
+
+def take_child_starts(start_file: Path | None = None) -> tuple[str, ...]:
+    """Each test and program a Python child started since the last take, marked as such.
+
+    Each reads ``<test> (<program>, started by a child)``, sorted, once each.
+    """
+    path = start_file or START_FILE
+    try:
+        with path.open("rb") as handle:
+            handle.seek(_READ_TO.get(path, 0))
+            data = handle.read()
+    except OSError:
+        return ()
+    _READ_TO[path] = _READ_TO.get(path, 0) + len(data)
+    rows = (line.split("\t", 1) for line in data.decode(errors="replace").splitlines())
+    return tuple(sorted({f"{row[0]} ({row[1]}, started by a child)" for row in rows if len(row) == 2}))
+
+
+def end_session(start_file: Path | None = None) -> None:
+    """Remove the start file at the end of the session, and read from its start again."""
+    path = start_file or START_FILE
+    path.unlink(missing_ok=True)
+    _READ_TO.pop(path, None)
 
 
 def starts() -> list[Start]:
