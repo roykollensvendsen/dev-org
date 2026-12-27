@@ -26,7 +26,13 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 import jwt
 
-from dev_org.core.branches import is_folder_guide, merge_guide_edits, merge_json_maps
+from dev_org.core.branches import (
+    is_folder_guide,
+    is_module_file,
+    merge_guide_edits,
+    merge_json_maps,
+    merge_module_lists,
+)
 from dev_org.gateway.github.cut_short import cut_short_message, tries_for
 from dev_org.gateway.github.mend_side import keep_mend_sides
 
@@ -76,12 +82,13 @@ def rebase_taking_main(
     is a JSON map joined key by key with main's values winning (issue #3639).
     With ``mend``, a hand-written path that only mend commits changed on main
     keeps main's side of its hunks, named in ``mend.kept`` (issue #4243).
-    A folder guide (``**/AGENTS.md``, issue #4249) is the one other hand-written
-    file resolved here: when each side changed separate base lines its edits are
-    written together, and an overlapping base line aborts like any hand-written
-    conflict. A stop in any other path, or a merged file that is not a JSON
-    map, aborts the rebase and raises, so hand-written code is never resolved
-    here except a guide's non-overlapping edits (t-GH-868). Returns the
+    Two hand-written kinds of file are resolved here too. A folder guide
+    (``**/AGENTS.md``, issue #4249) gets both sides' edits when they changed
+    separate base lines, or only appended words to the same one (issue #5149).
+    A ``module.toml`` whose sides only added entries to its ``tests`` list gets
+    one list holding both (issue #5149). A stop in any other path, a merged
+    file that is not a JSON map, or any other clash in those two kinds aborts
+    the rebase and raises (t-GH-868). Returns the
     generated paths a step took from main.
     """
     since = f"{_git_in(folder, 'merge-base', 'HEAD', base).stdout.strip()}..{base}"
@@ -94,11 +101,13 @@ def rebase_taking_main(
         merged_paths = conflicted & merged
         gen_paths = conflicted & generated
         guides = {path for path in conflicted if is_folder_guide(path)}
-        hand = conflicted - allowed - guides
+        modules = {path for path in conflicted if is_module_file(path)}
+        hand = conflicted - allowed - guides - modules
         if not conflicted or not _kept_mend_side(folder, hand, since, mend):
             _abort_rebase(folder, conflicted, allowed)
         _merge_maps(folder, merged_paths)
         _merge_guides(folder, guides)
+        _merge_guides(folder, modules, merge_module_lists)
         taken |= gen_paths
         if _take_main_side(folder, gen_paths):
             return taken
@@ -143,8 +152,13 @@ def _merge_maps(folder: str, paths: set[str]) -> None:
         _git_in(folder, "add", "--", path)
 
 
-def _merge_guides(folder: str, paths: set[str]) -> None:
+def _merge_guides(
+    folder: str, paths: set[str], merge: Callable[[str, str, str], str | None] = merge_guide_edits
+) -> None:
     """Resolve each folder guide by writing both sides' edits; abort on an overlapping base line.
+
+    ``merge`` joins a file's main, branch and base sides; a ``module.toml``
+    passes the test-list join (issue #5149).
 
     A guide's two sides changed files listed next to each other, so git calls
     their neighbouring edits one conflict even though no base line changed on
@@ -156,7 +170,7 @@ def _merge_guides(folder: str, paths: set[str]) -> None:
         base_side = _git_in(folder, "show", f":1:{path}").stdout
         main_side = _git_in(folder, "show", f":2:{path}").stdout
         branch_side = _git_in(folder, "show", f":3:{path}").stdout
-        merged = merge_guide_edits(main_side, branch_side, base_side)
+        merged = merge(main_side, branch_side, base_side)
         if merged is None:
             _abort_rebase(folder, {path}, frozenset())
         (Path(folder) / path).write_text(merged, encoding="utf-8")
