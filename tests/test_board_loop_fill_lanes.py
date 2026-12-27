@@ -512,6 +512,14 @@ def _lane_runs(lane: str) -> bool:
     return any(thread.name == f"dev-org-lane-{lane}" for thread in threading.enumerate())
 
 
+def _wait_until_lane_ends(lane: str) -> None:
+    """Wait for the lane's thread to end, and fail after ten seconds instead of waiting for good."""
+    deadline = time.monotonic() + 10
+    while _lane_runs(lane):
+        assert time.monotonic() < deadline, f"lane {lane} still runs; did an earlier test leave it?"
+        time.sleep(0.001)
+
+
 UPKEEP_STEPS = ("blockage_check", "merge_pass", "propose_splits", "escalate")
 
 
@@ -644,8 +652,7 @@ def test_a_lane_freed_during_the_pause_ends_the_pause() -> None:
         slept.append(seconds)
         if len(slept) == 2:
             release.set()
-            while _lane_runs("a"):
-                time.sleep(0.001)
+            _wait_until_lane_ends("a")
 
     loop = BoardLoop(
         fetch=lambda: [issue("1", body="- a.py\n")],
@@ -690,8 +697,7 @@ def test_the_trace_records_how_long_a_lane_stood_free_before_it_was_filled() -> 
     def free(external_id: str, lane: str, at: float) -> None:
         now[0] = at
         gates[external_id].set()
-        while _lane_runs(lane):
-            time.sleep(0.001)
+        _wait_until_lane_ends(lane)
 
     def between_rounds(_seconds: float) -> None:
         free("2", "b", 10.0)

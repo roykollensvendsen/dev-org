@@ -16,6 +16,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
+from tests.loop_lanes import wait_for_lanes
 from tests.test_loop_restart_adopts import Recorded, issue
 
 from dev_org.commands.silence_wiring import TraceSilence, has_live_process
@@ -60,10 +61,11 @@ def test_a_draining_loop_whose_last_delivery_went_silent_exits_and_frees_the_cla
     ended: list[tuple[str, str]] = []
     claims = {"4967"}
     stop: list[str | None] = [None]
+    test_over = threading.Event()
 
     def deliver(_chosen: object) -> object:
         stop[0] = "dev-org interrupt"
-        threading.Event().wait()  # the delivery's thread never returns
+        test_over.wait()  # the delivery's thread never returns while the loop runs
         return None
 
     loop = BoardLoop(
@@ -79,8 +81,13 @@ def test_a_draining_loop_whose_last_delivery_went_silent_exits_and_frees_the_cla
         daemon=True,
     )
     runner.start()
-    runner.join(timeout=10)
-    assert not runner.is_alive()
+    try:
+        runner.join(timeout=10)
+        assert not runner.is_alive()
+    finally:
+        # A lane left blocked here hung a later test that waited for a lane of its name.
+        test_over.set()
+        wait_for_lanes()
     assert ended == [("4967", "checks")]
     assert claims == set()
     assert [p["last_step"] for kind, p in record.events if kind == STALLED_EVENT] == ["checks"]
