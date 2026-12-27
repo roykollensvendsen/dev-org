@@ -13,6 +13,8 @@ GitHub's REST and GraphQL APIs, `git` and `gh`. The core never imports it
 ## What is here
 
 - `client.py`: `GitHubClient`, how dev-org reaches GitHub and nothing more.
+- `cut_short.py`: whether an answer GitHub cut short may be read again
+  (a read, never a write), and the error text when it stays short.
 - `backlog_copy.py`: reads every issue and pull request, open and closed, as backlog backup entries.
   The app's JWT and short-lived installation token, REST and GraphQL calls,
   and the `git` and `gh` commands. `rebase_taking_main` lives here too.
