@@ -23,9 +23,11 @@ def test_text_module_imports_nothing_from_dev_org() -> None:
     assert _dev_org_imports(SRC / "core" / "ci_hold_text.py") == set()
 
 
-def test_ci_hold_uses_the_text_module() -> None:
-    assert ci_hold.waiting_text is ci_hold_text.waiting_text
-    assert ci_hold.WAITS_TEXT is ci_hold_text.WAITS_TEXT
+def test_ci_hold_offers_none_of_the_wording() -> None:
+    """The wording is reached through its own module only (issue #4939)."""
+    for name in ci_hold_text.__all__:
+        assert not hasattr(ci_hold, name)
+        assert name not in ci_hold.__all__
 
 
 def test_stall_watch_takes_the_text_module_not_the_hold() -> None:
