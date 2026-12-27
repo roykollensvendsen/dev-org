@@ -22,15 +22,17 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import engine_facts, settings
-from dev_org.commands import engine_label, rented_lanes
+from dev_org.commands import credit_wiring, engine_label, rented_lanes
 from dev_org.commands.engine_label import pinned_engine
 from dev_org.commands.engine_lane_rules import LaneRules, LedgerReader
 from dev_org.core.board_loop.engine_lanes import EngineLanes
+from dev_org.core.board_loop.out_of_credit import CreditWatch
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable, Mapping, Sized
 
+    from dev_org.commands.credit_wiring import EngineErrors
     from dev_org.commands.rented_lanes import RentedLanes
     from dev_org.core.board import BoardIssue
     from dev_org.core.limits import Places
@@ -230,6 +232,7 @@ class WiredLanes:
     lanes: EngineLanes | None
     assignments: Assignments
     rented: RentedLanes | None = None
+    credit: tuple[CreditWatch, EngineErrors] | None = None
 
     def width(self, otherwise: int) -> int:
         """The deliveries that run at once: every engine lane together, or ``otherwise``."""
@@ -252,6 +255,8 @@ class WiredLanes:
 
     def releasing[R](self, deliver: Callable[[BoardIssue], R]) -> Callable[[BoardIssue], R]:
         """``deliver`` giving back the issue's room, on the hub or a rented place, when it ends."""
+        if self.credit is not None:  # an empty provider account closes its engine (issue #5262)
+            deliver = credit_wiring.watching(deliver, *self.credit, self.engine_of)
         rented = self.rented
         if rented is None:
             return deliver
@@ -292,11 +297,13 @@ def from_settings(
     rules = lane_rules(tables["lane_rules"], engine_facts.engine_attempts_ledger(), on_event)
     lanes = build_engine_lanes(tables, gate, assignments, rules)
     hold = engine_label.hold_rule(args)
+    credit = (CreditWatch(on_event), credit_wiring.EngineErrors(trace_path))
+    credit[1].start_at_end()
     if lanes is not None:
-        lanes = replace(lanes, hold=hold)
+        lanes = with_credit(replace(lanes, hold=hold), credit[0])
     rented = rented_lanes.from_settings(on_event, lambda: engine_facts.read_events(trace_path))
     if rented is None:
-        return WiredLanes(lanes, assignments)
+        return WiredLanes(lanes, assignments, credit=credit if lanes is not None else None)
     hub = lanes or EngineLanes(
         counts={HUB_LANE: at_once},
         engine_for=_on_hub_or_rented(rented),
@@ -304,7 +311,24 @@ def from_settings(
         on_assign=assignments.record,
         hold=hold,
     )
-    return WiredLanes(with_rented(hub, rented), assignments, rented)
+    return WiredLanes(with_rented(with_credit(hub, credit[0]), rented), assignments, rented, credit)
+
+
+def with_credit(lanes: EngineLanes, watch: CreditWatch) -> EngineLanes:
+    """``lanes`` with an engine out of credit closed until its hourly probe (issue #5262)."""
+    gate, assigned = lanes.may_start, lanes.on_assign
+
+    def on_assign(issue: BoardIssue, engine: str) -> None:
+        watch.started(lanes.engine_of(engine))
+        if assigned is not None:
+            assigned(issue, engine)
+
+    return replace(
+        lanes,
+        may_start=lambda engine: watch.may_start(engine) and gate(engine),
+        on_assign=on_assign,
+        closed_why=watch.why_closed,
+    )
 
 
 __all__ = [
