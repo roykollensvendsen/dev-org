@@ -1,0 +1,107 @@
+"""The Quality tab shows what decoupling did for deliveries (issue #4190)."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from typing import TYPE_CHECKING, Any
+
+from rich.console import Console
+from textual.app import App, ComposeResult
+from textual.widgets import Static
+
+from dev_org.core.quality import deliveries as quality_deliveries
+from dev_org.core.quality import delivery_effect as core_effect
+from dev_org.follow import module_work
+from dev_org.tui.quality import effect
+from dev_org.tui.quality import screen as quality_tab
+from dev_org.tui.quality.screen import QualityTab
+from dev_org.tui.tests.test_top_key_speed import LIMIT
+
+if TYPE_CHECKING:
+    import pytest
+
+DASH = "\u2013"
+EFFECT = {
+    "last_7_days": {
+        "modules_per_merged_delivery": {"value": 2, "deliveries": 12},
+        "first_ci_red_share": {"value": 0.25, "deliveries": 8},
+        "attempts_per_merged_issue": {"value": 1.5, "deliveries": 12},
+    },
+    "7_days_before": {
+        "modules_per_merged_delivery": {"value": None, "deliveries": 0},
+        "first_ci_red_share": {"value": None, "deliveries": 0},
+        "attempts_per_merged_issue": {"value": None, "deliveries": 0},
+    },
+}
+DOC = {
+    "system": {"grade": "B", "grades": {"coupling": "B"}, "lines": 10},
+    "layers": [{"layer": "core", "grade": "B", "grades": {}, "lines": 10}],
+    "modules": [],
+    "source_root": "src/dev_org",
+}
+
+
+def _text(doc: dict[str, Any]) -> list[str]:
+    console = Console(width=120, record=True, color_system=None)
+    console.print(effect.table(doc))
+    return [line.rstrip() for line in console.export_text().splitlines()]
+
+
+def test_each_value_shows_with_the_deliveries_it_is_read_from() -> None:
+    lines = _text({"delivery_effect": EFFECT})
+    assert "this week" in lines[1]
+    assert "last week" in lines[1]
+    assert lines[2].split() == ["modules", "per", "merged", "delivery", "2", "from", "12", DASH, "from", "0"]
+    assert lines[3].split() == ["first", "CI", "run", "red", "25%", "from", "8", DASH, "from", "0"]
+    assert lines[4].split() == ["attempts", "per", "merged", "issue", "1.5", "from", "12", DASH, "from", "0"]
+
+
+def test_a_week_without_deliveries_shows_a_dash_never_zero() -> None:
+    lines = _text({"delivery_effect": core_effect.delivery_effect([], lambda _f: None, 1e9)})
+    for line in lines[2:5]:
+        assert line.split()[-6:] == [DASH, "from", "0", DASH, "from", "0"]
+    assert effect.table({}) is None
+
+
+def _host(monkeypatch: pytest.MonkeyPatch) -> App[None]:
+    async def kept() -> dict[str, Any]:
+        return dict(DOC)
+
+    monkeypatch.setattr(quality_tab, "read_quality", kept)
+    monkeypatch.setattr(quality_tab, "dev_orgs_own", lambda _doc: True)
+    monkeypatch.setattr(quality_tab, "read_history", list)
+    monkeypatch.setattr(quality_deliveries, "recent", dict)
+    monkeypatch.setattr(core_effect, "recent", lambda: EFFECT)
+    monkeypatch.setattr(module_work, "read", dict)
+
+    class Host(App[None]):
+        def compose(self) -> ComposeResult:
+            yield QualityTab()
+
+    return Host()
+
+
+def test_the_summary_shows_the_effect_and_opening_stays_quick(monkeypatch: pytest.MonkeyPatch) -> None:
+    host = _host(monkeypatch)
+
+    async def go() -> tuple[float, str, bool]:
+        async with host.run_test(size=(120, 40)) as pilot:
+            tab = host.query_one(QualityTab)
+            began = time.perf_counter()
+            tab.shown()
+            await pilot.pause()
+            took = time.perf_counter() - began
+            await host.workers.wait_for_complete()
+            await pilot.pause()
+            box = tab.query_one("#quality_effect", Static)
+            drawn = box.display and "\n".join(_text(tab.doc))
+            tab.action_view(1)
+            await pilot.pause()
+            return took, str(drawn), box.display
+
+    took, drawn, on_other_view = asyncio.run(go())
+    assert took < LIMIT
+    assert "first CI run red" in drawn
+    assert "25%" in drawn
+    assert not on_other_view
