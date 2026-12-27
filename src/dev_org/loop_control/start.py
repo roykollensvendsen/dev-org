@@ -18,7 +18,7 @@ import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org import board_wiring, delivery_work_wiring, loop_events, settings, workspace_wiring
+from dev_org import board_wiring, loop_events, settings
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core.limits import LimitsError
 from dev_org.core.live_sessions import live_engine_session_from_trace
@@ -50,6 +50,10 @@ class AttemptParts:
 
     load: Callable[[Path], dict[str, Any]]
     look: Callable[[argparse.Namespace, str, str, str], int]
+    #: The live engine processes dev-org owns, read by the restart and update checks.
+    engine_processes: Callable[[], list[Any]]
+    #: Builds the delivery-work measure of a repository for the board loop.
+    measure_delivery: Callable[[str], Any]
 
 
 # -- the GEN-R44 seams: one look with the board folder, the scripted engine,
@@ -139,7 +143,7 @@ def start_once(
         return _refuse_start(refusal)
     board_dir = os.environ.get(BOARD_DIR_ENV, "").strip()
     if not board_dir:
-        return _start_once_default(args, seams, start_pause, deliver_run)
+        return _start_once_default(args, seams, start_pause, deliver_run, attempts.measure_delivery)
     script = os.environ.get(SCRIPT_ENV, "").strip()
     github_dir = os.environ.get(GITHUB_DIR_ENV, "").strip()
     missing = [name for name, value in ((SCRIPT_ENV, script), (GITHUB_DIR_ENV, github_dir)) if not value]
@@ -157,6 +161,7 @@ def _start_once_default(
     service: types.ModuleType,
     start_pause: Callable[[], str | None],
     deliver_run: Callable[..., int],
+    measure: Callable[[str], Any],
 ) -> int:
     """One look with the real board and the real engine: the default (GEN-R44).
 
@@ -205,7 +210,7 @@ def _start_once_default(
         deliver=deliver,
         on_event=loop_events.loop_event_sink(),
         max_concurrent=concurrent,
-        measure_delivery=delivery_work_wiring.delivery_work_measure(args.repo),
+        measure_delivery=measure(args.repo),
     )
     loop.stuck_prs = service.stuck_pr_reader(args.repo)  # at the limit, mend one (issue #4808)
     chosen = loop.run_once()
@@ -216,7 +221,7 @@ def _start_once_default(
 
 
 # -- the loop's switches: start, stop, one look, and one issue's stop
-def live_session_count(load: Callable[[Path], dict[str, Any]]) -> int:
+def live_session_count(load: Callable[[Path], dict[str, Any]], processes: Callable[[], list[Any]]) -> int:
     """How many engine sessions dev-org itself runs right now.
 
     ``load`` is the caller's reader of the stored attempts.
@@ -230,7 +235,7 @@ def live_session_count(load: Callable[[Path], dict[str, Any]]) -> int:
     """
     count = 0
     with contextlib.suppress(Exception):  # an unreadable process table is no session
-        count += len(workspace_wiring.engine_processes())
+        count += len(processes())
     with contextlib.suppress(Exception):  # an unreadable trace is no live session
         session = live_engine_session_from_trace(settings.CONFIG_DIR / "follow.jsonl")
         if session is not None:
@@ -242,7 +247,7 @@ def live_session_count(load: Callable[[Path], dict[str, Any]]) -> int:
     return count
 
 
-def _live_drain_detail(load: Callable[[Path], dict[str, Any]]) -> str:
+def _live_drain_detail(load: Callable[[Path], dict[str, Any]], engine: Callable[[], list[Any]]) -> str:
     """What keeps dev-org from a clean drain, as a ``not yet`` line, or ``""``.
 
     The safe moment is: no dev-org-owned ``opencode acp``/``serve`` engine
@@ -267,7 +272,7 @@ def _live_drain_detail(load: Callable[[Path], dict[str, Any]]) -> str:
         if running is not None:
             return f"{running} still runs"
     with contextlib.suppress(Exception):  # an unreadable process table is no detail
-        processes = workspace_wiring.engine_processes()
+        processes = engine()
         if processes:
             word = "process" if len(processes) == 1 else "processes"
             return f"{len(processes)} engine {word} still live"
@@ -276,15 +281,19 @@ def _live_drain_detail(load: Callable[[Path], dict[str, Any]]) -> str:
 
 def update_engine(args: argparse.Namespace, attempts: AttemptParts) -> int:
     """``dev-org update``, with this module's count of live sessions handed in."""
-    return _restart.update_engine(args, live_count=lambda: live_session_count(attempts.load))
+
+    def live() -> int:
+        return live_session_count(attempts.load, attempts.engine_processes)
+
+    return _restart.update_engine(args, live_count=live)
 
 
 def restart(args: argparse.Namespace, attempts: AttemptParts) -> int:
     """``dev-org restart``, with this module's live checks handed in."""
     return _restart.restart(
         args,
-        live_count=lambda: live_session_count(attempts.load),
-        live_detail=lambda: _live_drain_detail(attempts.load),
+        live_count=lambda: live_session_count(attempts.load, attempts.engine_processes),
+        live_detail=lambda: _live_drain_detail(attempts.load, attempts.engine_processes),
     )
 
 
