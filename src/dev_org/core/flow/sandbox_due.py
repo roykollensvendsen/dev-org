@@ -79,10 +79,17 @@ def _leak_day(entry: Mapping[str, object]) -> LeakDay | None:
 
 
 def counted_days(document: Mapping[str, object] | None) -> list[LeakDay]:
-    """The days with snapshot-only changes in one ``dev-org.snapshot-leaks.v1`` document."""
+    """The days with snapshot-only changes in one ``dev-org.snapshot-leaks.v1`` document.
+
+    A day counted in several folders is one day holding all of their changes.
+    """
     days = document.get("days") if document else None
     found = [_leak_day(d) for d in days if isinstance(d, dict)] if isinstance(days, list) else []
-    return [d for d in found if d is not None]
+    merged: dict[str, LeakDay] = {}
+    for day in (d for d in found if d is not None):
+        earlier = merged.get(day.day)
+        merged[day.day] = day if earlier is None else LeakDay(day.day, earlier.changes + day.changes)
+    return list(merged.values())
 
 
 def recorded_days(records: Sequence[Mapping[str, object]]) -> dict[str, LeakDay]:
@@ -125,9 +132,7 @@ def _evidence(days: Sequence[LeakDay]) -> list[str]:
 
 def lesson_title(days: Sequence[LeakDay]) -> str:
     """The lesson's title, never over the board's title limit."""
-    return f"Lesson: snapshot-only changes came back on {len(days)} of the last {WINDOW_DAYS} days"[
-        :TITLE_MAX
-    ]
+    return f"Lesson: snapshot-only leaks on {len(days)} of the last {WINDOW_DAYS} days"[:TITLE_MAX]
 
 
 def lesson_body(days: Sequence[LeakDay]) -> str:
@@ -209,8 +214,11 @@ class SandboxDueWatch:
             if day.day not in kept:
                 kept[day.day] = day
                 self._emit(LEAKS, day.as_payload())
-        today = now.astimezone(UTC).date()
-        decision = decide(kept.values(), reported_days(records), open_lesson(self._issues()), today)
+        today, reported = now.astimezone(UTC).date(), reported_days(records)
+        # The board is read only once a lesson is due, so a quiet week costs no board read.
+        if decide(kept.values(), reported, None, today) is None:
+            return None
+        decision = decide(kept.values(), reported, open_lesson(self._issues()), today)
         if decision is not None:
             self._emit(SANDBOX_DUE, {**decision, "subject": "sandbox"})
         return decision

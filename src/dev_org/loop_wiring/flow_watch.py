@@ -26,6 +26,8 @@ from dev_org.core.flow.ready_top_blocker import ReadyTopBlocker
 from dev_org.core.flow.same_test_hold import EVENTS as SAME_TEST_EVENTS
 from dev_org.core.flow.same_test_hold import HOLD_LABEL as SAME_TEST_LABEL
 from dev_org.core.flow.same_test_hold import MOVE_EVENTS, HoldSameTest, MoveSameTestHold, with_failure
+from dev_org.core.flow.sandbox_due import EVENTS as SANDBOX_EVENTS
+from dev_org.core.flow.sandbox_due import SANDBOX_DUE, SandboxDueWatch
 from dev_org.core.flow.set_aside_report import EVENTS as SET_ASIDE_EVENTS
 from dev_org.core.flow.set_aside_report import GROWING as SET_ASIDE_GROWING
 from dev_org.core.flow.set_aside_report import DailySetAside
@@ -35,10 +37,11 @@ from dev_org.core.flow.silent_rule import SilentRuleWatch
 from dev_org.core.flow.stale_quality import StaleQualityWatch, moment
 from dev_org.core.flow.stopped_count import GROWING as STOPPED_GROWING
 from dev_org.core.flow.stopped_count import StoppedCountWatch
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL, TYPE_DELIVERY_LABEL
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import measure as quality_measure
 from dev_org.loop_wiring.flow_lesson import file_lesson
+from dev_org.loop_wiring.snapshot_leaks import leak_counts
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -335,6 +338,50 @@ def daily_set_aside_watch(
     )
 
 
+#: The labels the sandbox lesson carries: the normal queue, waiting for the owner's decision.
+SANDBOX_LABELS = ("prio:2", NEEDS_HUMAN_LABEL, TYPE_DELIVERY_LABEL)
+
+
+def sandbox_due_watch(
+    trace: Path,
+    issues: Callable[[], Sequence[BoardIssue]],
+    board: Callable[[], object],
+    emit: Callable[[str, dict[str, object]], None],
+    *,
+    work: Path,
+) -> SandboxDueWatch:
+    """The flow watch's sandbox lesson when snapshot-only changes keep coming back (DEL-R38, issue #5062).
+
+    ``work`` is the folder of the working copies whose test sessions left their reports.
+    """
+
+    def emit_and_file(kind: str, data: dict[str, object]) -> None:
+        emit(kind, data)
+        if kind == SANDBOX_DUE:
+            file_lesson(data, board, emit, rule=SANDBOX_DUE, labels=SANDBOX_LABELS)
+
+    return SandboxDueWatch(
+        counts=leak_counts(work),
+        read=lambda: read_flow_records(trace, SANDBOX_EVENTS),
+        issues=issues,
+        emit=emit_and_file,
+    )
+
+
+def daily_counts(
+    trace: Path,
+    issues: Callable[[], Sequence[BoardIssue]],
+    board: Callable[[], object],
+    emit: Callable[[str, dict[str, object]], None],
+    work: Path,
+) -> list[DailySetAside | SandboxDueWatch]:
+    """The daily count of work set aside and the sandbox lesson, in the order the loop runs them."""
+    return [
+        daily_set_aside_watch(trace, issues, board, emit),
+        sandbox_due_watch(trace, issues, board, emit, work=work),
+    ]
+
+
 def fix_effect_watch(
     trace: Path,
     board: Callable[[], object],
@@ -347,6 +394,7 @@ def fix_effect_watch(
 
 
 __all__ = [
+    "daily_counts",
     "daily_losses_watch",
     "daily_set_aside_watch",
     "fix_effect_watch",
@@ -355,6 +403,7 @@ __all__ = [
     "same_test_hold_watch",
     "same_test_move_watch",
     "same_test_watches",
+    "sandbox_due_watch",
     "silent_rule_watch",
     "split_lift_watch",
     "stale_quality_watch",

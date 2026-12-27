@@ -84,8 +84,8 @@ from dev_org.loop_wiring import stall_facts as loop_stall_facts
 from dev_org.loop_wiring import task_mirror as loop_task_mirror
 from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.loop_wiring.flow_watch import (
+    daily_counts,
     daily_losses_watch,
-    daily_set_aside_watch,
     fix_effect_watch,
     ready_blocker_watch,
     rework_relief,
@@ -486,10 +486,9 @@ def _blockage_check(
         )
         # The stopped issues are counted, with a lesson when they keep growing (issue #4109).
         check = flow_rate.watched(check, stopped_count_watch(fetch, lambda: _groom_board(repo), on_event))
-        # The work set aside is counted once a day, with a lesson when it keeps growing (issue #4498).
-        check = flow_rate.watched(
-            check, daily_set_aside_watch(trace, fetch, lambda: _groom_board(repo), on_event)
-        )
+        # Set-aside work and snapshot-only leaks are counted daily, each with a lesson (issues #4498, #5062).
+        for daily in daily_counts(trace, fetch, lambda: _groom_board(repo), on_event, forms.work_dir()):
+            check = flow_rate.watched(check, daily)
     # A quality history behind main's merges is named with its fix (issue #3748).
     check = flow_rate.watched(check, stale_quality_watch(trace, on_event))
     # An issue whose last three attempts failed one test goes to the groomer (issues #3794, #4810).

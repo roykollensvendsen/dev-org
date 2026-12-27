@@ -120,5 +120,13 @@ def test_days_kept_in_the_trace_count_after_their_reports_are_gone() -> None:
     assert "none found" in str(decision["body"])
 
 
+def test_a_day_counted_in_two_folders_is_one_day() -> None:
+    entries = _document("2026-12-26")["days"]
+    assert isinstance(entries, list)
+    days = sandbox_due.counted_days({"days": entries * 2})
+
+    assert [(d.day, len(d.changes)) for d in days] == [("2026-12-26", 2)]
+
+
 def test_a_missing_count_does_nothing() -> None:
     assert sandbox_due.counted_days(None) == []
