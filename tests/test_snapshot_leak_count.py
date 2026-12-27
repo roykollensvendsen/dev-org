@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import pathlib
 import sys
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
 import live_state_writes
@@ -49,6 +49,21 @@ def _week(tmp_path: Path) -> None:
     _save_report(tmp_path / "local" / "run-1", MONDAY, [])
     _save_report(tmp_path / "ci" / "run-2", MONDAY, [(GIT_CONFIG, "tests/test_a.py::test_one")])
     _save_report(tmp_path / "ci" / "run-3", TUESDAY, [(LOCK, "tests/test_c.py::test_three")])
+
+
+def test_the_lesson_option_prints_the_sandbox_decision(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    today = datetime.now(UTC).date()
+    for back in (0, 2, 4):
+        day = date.fromordinal(today.toordinal() - back)
+        _save_report(tmp_path / f"run-{back}", day, [(LOCK, f"tests/test_c.py::test_{back}")])
+
+    assert snapshot_leak_count.main([str(tmp_path), "--lesson"]) == 0
+
+    decision = json.loads(capsys.readouterr().out)
+    assert decision["action"] == "file"
+    assert "tests/test_c.py::test_4" in decision["body"]
 
 
 def test_the_count_adds_up_reports_by_day(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

@@ -15,6 +15,10 @@ come as one ``dev-org.snapshot-leaks.v1`` object.
 
     uv run python scripts/snapshot_leak_count.py <folder>
     uv run python scripts/snapshot_leak_count.py <folder> --json
+
+With ``--lesson`` it prints, as JSON, what the sandbox watch of
+``dev_org.core.flow.sandbox_due`` decides for these days (issue #5062): a
+new lesson, a comment on the open one named by ``--issues``, or ``null``.
 """
 
 from __future__ import annotations
@@ -27,6 +31,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from leak_count import parse_report
+
+from dev_org.core.flow import sandbox_due
 
 #: The session report's file name, as ``tests/live_state_writes.py`` writes it.
 REPORT_FILENAME = "operator-folder-writes.txt"
@@ -139,14 +145,30 @@ def as_json(counted: Count) -> str:
     return json.dumps({"schema": SCHEMA, "days": days, "unreadable": counted.unreadable}, indent=2)
 
 
+def lesson(counted: Count, issues: Path | None) -> str:
+    """The sandbox watch's decision for these days, as JSON; ``issues`` holds the open issues."""
+    days = json.loads(as_json(counted))["days"]
+    open_issues = json.loads(issues.read_text(encoding="utf-8")) if issues else []
+    today = datetime.now(UTC).date()
+    return json.dumps(sandbox_due.decide(days, open_issues, today), indent=2)
+
+
+def _output(counted: Count, args: argparse.Namespace) -> str:
+    """The text the chosen option asks for."""
+    if args.lesson:
+        return lesson(counted, args.issues)
+    return as_json(counted) if args.json else render(counted)
+
+
 def main(argv: list[str]) -> int:
     """Print the count of snapshot-only changes by day for the reports under a folder."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("folder", type=Path, help="the folder whose session reports to read")
     parser.add_argument("--json", action="store_true", help="print the counts as one JSON object")
+    parser.add_argument("--lesson", action="store_true", help="print the sandbox lesson decision")
+    parser.add_argument("--issues", type=Path, help="a JSON list of the open issues, for --lesson")
     args = parser.parse_args(argv)
-    counted = count(args.folder)
-    sys.stdout.write((as_json(counted) if args.json else render(counted)) + "\n")
+    sys.stdout.write(_output(count(args.folder), args) + "\n")
     return 0
 
 
