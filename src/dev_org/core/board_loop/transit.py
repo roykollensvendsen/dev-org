@@ -74,14 +74,16 @@ class TransitSteps:
         one ``devorg`` session in order; it is wired as a plain callable, so the
         core never names a tmux command or starts a server itself (ADR-DEV-012,
         TMUX-R1). A raising tick must never stop the loop: it is a view of the
-        work, and a deliverable runs the same without tmux (TMUX-R28).
+        work, and a deliverable runs the same without tmux (TMUX-R28). The
+        error is journaled as ``loop.tmux_tick_failed``; it used to pass in
+        silence, so a tick that never worked showed nowhere (issue #5155).
         """
         if self.tmux_tick is None:
             return
         try:
             self.tmux_tick()
-        except Exception:  # noqa: BLE001 - a tmux tick is best-effort, never a loop failure
-            return
+        except Exception as error:  # noqa: BLE001 - a tmux tick is best-effort, never a loop failure
+            self._emit("loop.tmux_tick_failed", {"error": str(error)})
 
     def _run_merge_pass(self) -> None:
         """Run the caller's merge pass, best-effort.
