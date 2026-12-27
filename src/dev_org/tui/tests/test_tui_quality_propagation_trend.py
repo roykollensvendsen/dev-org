@@ -91,6 +91,17 @@ def test_each_project_brings_its_own_cuts_and_one_without_a_profile_the_default(
     assert screen.read_cuts() == propagation.DEFAULT_CUTS
 
 
+def test_a_profile_that_cannot_be_read_draws_the_default_cuts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A broken profile leaves the chart its default grade lines rather than an empty tab (issue #5214)."""
+    (tmp_path / ".devorg").mkdir()
+    (tmp_path / "Cargo.toml").write_text('[package]\nname = "broken"\n')
+    (tmp_path / ".devorg" / "quality.toml").write_text("[quality.cuts\npropagation = [1,\n")
+    monkeypatch.chdir(tmp_path)
+    assert screen.read_cuts() == propagation.DEFAULT_CUTS
+
+
 class _Holder(App[None]):
     """The Quality tab alone, reading the kept document and history as the real tab does."""
 
