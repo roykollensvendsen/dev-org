@@ -14,7 +14,7 @@ from dev_org.core.quality import deliveries as quality_deliveries
 from dev_org.core.quality import measure as quality_measure
 from dev_org.core.quality import project_store
 from dev_org.follow import module_work
-from dev_org.tui.quality import coupling_trend
+from dev_org.tui.quality import coupling_trend, screen
 from dev_org.tui.quality import propagation_trend as propagation
 from dev_org.tui.quality.screen import READ_AFTER_S, QualityTab
 from dev_org.tui.tests import shots
@@ -74,6 +74,21 @@ def test_the_view_draws_propagation_cost_with_a_labelled_line_at_each_cut() -> N
     assert "Lowest a project of 431 modules can reach: 0.23 (100 / 431)." in text
     chart = propagation.chart(propagation.days(DEV_ORG), (3.0, 5.0, 8.0, 12.0), (120, 25)).plain
     assert all(letter in chart for letter in "ABCD")
+
+
+def test_each_project_brings_its_own_cuts_and_one_without_a_profile_the_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #5214: the grade lines come from the shown project's profile, never from another project's."""
+    own, plain = tmp_path / "own", tmp_path / "plain"
+    for root in (own, plain):
+        (root / ".devorg").mkdir(parents=True)
+        (root / "Cargo.toml").write_text(f'[package]\nname = "{root.name}"\n')
+    (own / ".devorg" / "quality.toml").write_text(TRIAL_PROFILE)
+    monkeypatch.chdir(own)
+    assert screen.read_cuts() == (35.0, 45.0, 55.0, 65.0)
+    monkeypatch.chdir(plain)
+    assert screen.read_cuts() == propagation.DEFAULT_CUTS
 
 
 class _Holder(App[None]):
