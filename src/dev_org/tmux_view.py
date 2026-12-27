@@ -18,8 +18,9 @@ import sys
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions
+from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions, live
 from dev_org.sinks import records as _sinks
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -59,6 +60,21 @@ def apply_tmux_view(
     for diagnostic in diagnostics:
         print(f"dev-org tmux: {diagnostic}", file=sys.stderr)  # noqa: T201
     return names
+
+
+def live_window_issues() -> list[int]:
+    """The issues that keep a ``devorg`` delivery window right now (issue #5119).
+
+    Only an issue with a live attempt keeps one: a live process holds its
+    claim, or the log shows its session open and still talking. A delivery
+    that ended any way at all loses its window on the next pass. An
+    unreadable log leaves the claims alone to decide.
+    """
+    try:
+        records = _sinks.log_store().read_all()
+    except OSError, ValueError, RuntimeError:
+        records = []
+    return live.live_issues(records, forms.claims_dir())
 
 
 def _ensure_tmux_frame(start: dict[str, object] | None) -> list[str]:

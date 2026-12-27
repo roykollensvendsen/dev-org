@@ -6,6 +6,7 @@
 [module]
 name = "dev_org.core.tmux"
 uses = [
+    "dev_org.core.attempt_claim",
     "dev_org.core.log",
     "dev_org.core.views",
 ]

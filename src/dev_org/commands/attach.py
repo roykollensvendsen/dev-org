@@ -25,7 +25,7 @@ import os
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell
+from dev_org import cli_shell, tmux_view
 from dev_org.core.tmux_door import DEVORG, TmuxSessions, tmux_available
 
 if TYPE_CHECKING:
@@ -88,8 +88,14 @@ def attach(args: argparse.Namespace) -> int:
 
 
 def _put_in_order(service_bound: TmuxSessions, issue: int | None) -> None:
-    """Lay the frame and the asked-for delivery window; report what could not be made."""
-    issues = [issue] if issue is not None else []
+    """Lay the frame and the asked-for delivery window; report what could not be made.
+
+    Every issue with a live attempt keeps its window too, so attaching never
+    closes the window of a delivery that is still running (issue #5119).
+    """
+    issues = tmux_view.live_window_issues()
+    if issue is not None and issue not in issues:
+        issues.append(issue)
     _windows, diagnostics = service_bound.reconcile(issues)
     for diagnostic in diagnostics:
         print(f"dev-org attach: {diagnostic}", file=sys.stderr)  # noqa: T201

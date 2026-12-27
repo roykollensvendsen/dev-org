@@ -3,6 +3,7 @@
 - ``names``: the session, server and mark names every part shares.
 - ``version``: whether the installed tmux is there and new enough.
 - ``frame``: the one ``devorg`` session with its fixed and delivery windows.
+- ``live``: which issues keep a delivery window, those with a live attempt.
 - ``sessions``: ``TmuxSessions``, which runs every tmux command dev-org makes.
 
 Callers import from ``dev_org.core.tmux``; this file re-exports the names
