@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from dev_org.backlog import backup_write, restore
+from dev_org.gateway.github.backlog_copy import backlog_entry
+from dev_org.loop_wiring.backlog_backup import take_daily_backup
 from dev_org.state import InMemoryStore
 from dev_org.state.models import BacklogTask
 
@@ -139,3 +141,33 @@ def test_backup_of_a_stored_backlog_restores_the_same_tasks(tmp_path: Path) -> N
     target: BacklogStore = InMemoryStore()
     assert restore.restore_file(path, target, at=DAY) == len(entries)
     assert _fields(target) == _fields(source)
+
+
+class _GitHubRows:
+    """The entry source the merge pass hands the daily backup, fed with GitHub issue rows."""
+
+    def __init__(self, rows: list[dict[str, Any]]) -> None:
+        self.rows = rows
+
+    def backlog_entries(self) -> list[dict[str, Any]]:
+        """Each row turned into an entry the way the GitHub reader turns it."""
+        return [backlog_entry(row) for row in self.rows]
+
+
+def test_the_daily_backup_the_loop_takes_restores_every_issue(tmp_path: Path) -> None:
+    """The backup the loop writes from GitHub's rows restores its issues, label names and all."""
+    rows = [
+        {"number": 3, "title": "three", "state": "open", "body": "why", "labels": [{"name": "prio:2"}]},
+        {"number": 4, "title": "four", "state": "closed", "body": None, "labels": []},
+        {"number": 5, "title": "a fix", "state": "closed", "pull_request": {"url": "x"}},
+    ]
+    path = take_daily_backup(_GitHubRows(rows), lambda *_: None, today=DAY.date, directory=tmp_path)
+    assert path is not None
+    store: BacklogStore = InMemoryStore()
+    assert restore.restore_file(path, store, at=DAY) == 2
+    three = store.get_backlog_task("t-GH-3")
+    assert three is not None
+    assert (three.title, three.text, three.status, three.labels) == ("three", "why", "open", ["prio:2"])
+    four = store.get_backlog_task("t-GH-4")
+    assert four is not None
+    assert (four.text, four.status, four.labels) == ("", "closed", [])
