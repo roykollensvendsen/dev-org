@@ -1,0 +1,132 @@
+"""Simple issues run Claude Code on a smaller model, and climb when it falls short (issue #5271).
+
+Every Claude Code delivery ran on the account's default model, because the
+adapter built its options without one. A ``model:haiku`` or ``model:sonnet``
+label now picks the model, the ``[claude_code] simple_model`` setting takes
+an issue the configured engine cannot, and an unfinished attempt on a small
+model sends the next attempt one model up.
+"""
+
+from __future__ import annotations
+
+import argparse
+from typing import TYPE_CHECKING, Any
+
+import pytest
+from tests.test_claude_code_delivery import (
+    FakeClaudeClient,
+    _attempt,
+    _commit_work,
+    _result,
+    _task,
+    workspace,
+)
+
+from dev_org import engine_choice
+from dev_org.agents import registry
+from dev_org.agents.engine_settings import claude_simple_model, record_engine_attempt
+from dev_org.attempts.run import asked_claude_model
+
+if TYPE_CHECKING:
+    import pathlib
+    from collections.abc import Iterator
+
+__all__ = ["workspace"]  # a fixture, imported for this file's tests
+
+CLAUDE = "claude-code"
+DAY = "2026-12-28"
+
+
+@pytest.fixture
+def double_engine() -> Iterator[str]:
+    """A configured engine that stands in for the inexpensive one, registered for the test."""
+    registry.register(registry.EngineSpec(name="double", build=lambda build: build))
+    yield "double"
+    registry.unregister("double")
+
+
+def _loop_choice(ledger: pathlib.Path, labels: list[str], **extra: Any) -> engine_choice.EngineChoice:
+    """The loop's choice for issue 7, read from ``ledger``, with Claude Code under its cap."""
+    extra.setdefault("configured", "opencode")
+    extra.setdefault("simple_model", "")
+    return engine_choice.loop_engine_choice(
+        issue="7", labels=labels, ledger=ledger, cap=10, today=DAY, **extra
+    )
+
+
+def _options_asked(model: str | None, where: pathlib.Path) -> Any:
+    """The SDK options a Claude Code delivery built from ``model``, through the registry's builder."""
+    seen: list[FakeClaudeClient] = []
+
+    def factory(options: object) -> FakeClaudeClient:
+        seen.append(FakeClaudeClient(options, results=[_result()], commit=lambda: _commit_work(where)))
+        return seen[-1]
+
+    spec = registry.lookup(CLAUDE)
+    assert spec is not None
+    adapter = spec.build(registry.EngineBuild(trace_path=where / "follow.jsonl", model=model))
+    adapter.client_factory = factory
+    adapter.deliver_issue(_task(), _attempt("t-GH-1"), "Fix it.", "1800s", str(where))
+    return seen[0].options
+
+
+def test_a_model_label_runs_the_claude_session_on_that_model(
+    tmp_path: pathlib.Path, workspace: pathlib.Path
+) -> None:
+    """``model:haiku`` reaches the session start and the SDK options; no label keeps the default."""
+    choice = _loop_choice(tmp_path / "ledger.jsonl", ["engine:claude-code", "model:haiku"])
+    assert (choice.engine, choice.model) == (CLAUDE, "haiku")
+    assert choice.why.endswith("on haiku")
+    lane_args = argparse.Namespace(engine=choice.engine, claude_model=choice.model)
+    assert asked_claude_model(lane_args) == "haiku"  # the model session.started names
+    assert _options_asked(asked_claude_model(lane_args), workspace).model == "haiku"
+    plain = _loop_choice(tmp_path / "ledger.jsonl", ["engine:claude-code"])
+    assert plain.model == ""
+    assert _options_asked(asked_claude_model(argparse.Namespace()), workspace).model is None
+
+
+def test_simple_model_takes_an_issue_the_configured_engine_cannot(
+    tmp_path: pathlib.Path, double_engine: str
+) -> None:
+    """With no lane free on the double engine, Claude Code takes the issue on the simple model."""
+    ledger = tmp_path / "ledger.jsonl"
+    choice = _loop_choice(
+        ledger, [], configured=double_engine, unavailable="has no lane free", simple_model="haiku"
+    )
+    assert (choice.engine, choice.model) == (CLAUDE, "haiku")
+    assert f"{double_engine} has no lane free" in choice.why
+    assert "simple model haiku" in choice.why
+    assert _loop_choice(ledger, [], configured=double_engine, simple_model="haiku").engine == double_engine
+    assert (
+        _loop_choice(ledger, [], configured=double_engine, unavailable="is out of credit").engine
+        == double_engine
+    )
+    assert claude_simple_model({"simple_model": " haiku "}) == "haiku"
+    assert claude_simple_model({}) == ""
+
+
+def test_the_simple_model_waits_for_claude_codes_daily_cap(double_engine: str) -> None:
+    """At Claude Code's cap the double engine keeps the issue, whatever the fallback says."""
+    capped = engine_choice.choose_with_fallback(
+        labels=[],
+        configured=double_engine,
+        attempts=[],
+        claude=(3, 3),
+        fallback=engine_choice.SimpleFallback("is out of credit", "haiku"),
+    )
+    assert capped.engine == double_engine
+    assert "at its cap" in capped.why
+
+
+def test_an_unfinished_small_model_attempt_climbs_one_model(tmp_path: pathlib.Path) -> None:
+    """Haiku unfinished runs Sonnet next, Sonnet unfinished the default model; a fault counts for nothing."""
+    ledger, labels = tmp_path / "ledger.jsonl", ["engine:claude-code", "model:haiku"]
+    record_engine_attempt(ledger, issue="7", engine=CLAUDE, outcome="fault", day=DAY, model="haiku")
+    assert _loop_choice(ledger, labels).model == "haiku"
+    lane = argparse.Namespace(claude_model="haiku")
+    record_engine_attempt(
+        ledger, issue="7", engine=CLAUDE, outcome="partial", **engine_choice.ledger_fields(lane, DAY)
+    )
+    assert _loop_choice(ledger, labels).model == "sonnet"
+    record_engine_attempt(ledger, issue="7", engine=CLAUDE, outcome="failed", day=DAY, model="sonnet")
+    assert _loop_choice(ledger, labels).model == ""

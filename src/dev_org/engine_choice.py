@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import settings
 from dev_org.agents import registry as engine_registry
+from dev_org.agents.engine_settings import claude_simple_model
 
 if TYPE_CHECKING:
     import pathlib
@@ -29,12 +30,59 @@ if TYPE_CHECKING:
 _UNFINISHED_ENDINGS: dict[str, str] = {"partial": "ran out of time", "failed": "left criteria unmet"}
 
 
+#: Claude Code's models from the smallest up; "" is the account's default model.
+#: An unfinished attempt on one rung sends the issue's next attempt one rung up (issue #5271).
+MODEL_LADDER: tuple[str, ...] = ("haiku", "sonnet", "")
+
+
 @dataclass(frozen=True)
 class EngineChoice:
-    """The engine the loop runs an issue's next attempt on, and why."""
+    """The engine for an issue's next attempt, why, and the model asked for ("" is its default)."""
 
     engine: str
     why: str
+    model: str = ""
+
+
+def _rung(model: str) -> int:
+    """A model's place on the ladder; one not on it counts as the default."""
+    return MODEL_LADDER.index(model) if model in MODEL_LADDER else len(MODEL_LADDER) - 1
+
+
+def claude_model(
+    labels: Iterable[str], attempts: Sequence[Mapping[str, object]], claude: str, start: str = ""
+) -> str:
+    """The model Claude Code's next attempt at an issue runs on (issue #5271).
+
+    A ``model:haiku`` or ``model:sonnet`` label, else ``start``, names the
+    lowest rung; every unfinished Claude Code attempt lifts the issue above
+    the model it ran on, so a too-small model never parks an issue.
+    """
+    named = [model for model in MODEL_LADDER if model and f"model:{model}" in set(labels)]
+    rung = _rung(named[0] if named else start)
+    for entry in attempts:
+        if entry.get("engine") == claude and str(entry.get("outcome")) in _UNFINISHED_ENDINGS:
+            rung = max(rung, min(_rung(str(entry.get("model") or "")) + 1, len(MODEL_LADDER) - 1))
+    return MODEL_LADDER[rung]
+
+
+def _with_model(
+    choice: EngineChoice, labels: Iterable[str], attempts: Sequence[Mapping[str, object]]
+) -> EngineChoice:
+    """The choice with the model its Claude Code attempt runs on; another engine's is unchanged."""
+    capped = engine_registry.capped_engine()
+    if capped is None or choice.engine != capped.name:
+        return choice
+    model = claude_model(labels, attempts, capped.name, start=choice.model)
+    return EngineChoice(choice.engine, choice.why + (f", on {model}" if model else ""), model)
+
+
+@dataclass(frozen=True)
+class SimpleFallback:
+    """Why the configured engine cannot take an issue now, and the model Claude Code then runs it on."""
+
+    unavailable: str = ""
+    model: str = ""
 
 
 def _evidence(configured: str, attempts: Sequence[Mapping[str, object]]) -> str:
@@ -74,27 +122,55 @@ def choose_engine(
     claude_today: int,
     claude_cap: int,
 ) -> EngineChoice:
-    """Choose the engine for an issue's next attempt, on evidence (t-GH-941).
+    """Choose the engine for an issue's next attempt, on evidence (t-GH-941), and Claude Code's model.
 
     ``attempts`` is this issue's ledger, oldest first; a shared fault is
     skipped, so it neither sends the issue on nor resets earlier evidence.
     ``claude_today`` counts today's Claude Code attempts across all issues.
     """
+    claude = (claude_today, claude_cap)
+    return choose_with_fallback(labels=labels, configured=configured, attempts=attempts, claude=claude)
+
+
+def choose_with_fallback(
+    *,
+    labels: Iterable[str],
+    configured: str,
+    attempts: Sequence[Mapping[str, object]],
+    claude: tuple[int, int],
+    fallback: SimpleFallback | None = None,
+) -> EngineChoice:
+    """As :func:`choose_engine`, with ``claude`` as today's count and cap, and a simple-model fallback.
+
+    ``fallback`` says why the configured engine cannot take the issue now (no
+    lane free, out of credit) and the model Claude Code then runs it on (issue #5271).
+    """
+    labels = set(labels)
+    choice = _engine_for(labels, configured, attempts, fallback or SimpleFallback())
+    capped, (today, cap) = engine_registry.capped_engine(), claude
+    if capped is not None and choice.engine == capped.name != configured and today >= cap:
+        why = f"{choice.why}, but {capped.name} is at its cap of {cap} attempts today, so {configured} runs"
+        return EngineChoice(configured, why)
+    return _with_model(choice, labels, attempts)
+
+
+def _engine_for(
+    labels: set[str], configured: str, attempts: Sequence[Mapping[str, object]], fallback: SimpleFallback
+) -> EngineChoice:
+    """The engine the issue's evidence asks for, before Claude Code's daily cap is applied."""
     capped = engine_registry.capped_engine()
     if capped is None:
         return EngineChoice(configured, f"{configured} is the configured engine and no other is declared")
     claude, label = capped.name, f"engine:{capped.name}"
     if configured == claude:
         return EngineChoice(claude, f"{claude} is the configured engine")
-    reason = _reason(configured, label, set(labels), attempts)
-    if not reason:
-        return EngineChoice(configured, f"{configured} is the configured engine and nothing asks for another")
-    if claude_today >= claude_cap:
-        return EngineChoice(
-            configured,
-            f"{reason}, but {claude} is at its cap of {claude_cap} attempts today, so {configured} runs",
-        )
-    return EngineChoice(claude, reason)
+    reason = _reason(configured, label, labels, attempts)
+    if reason:
+        return EngineChoice(claude, reason)
+    if fallback.unavailable and fallback.model:
+        why = f"{configured} {fallback.unavailable}, so {claude} runs it on the simple model {fallback.model}"
+        return EngineChoice(claude, why, fallback.model)
+    return EngineChoice(configured, f"{configured} is the configured engine and nothing asks for another")
 
 
 def _read_engine_attempts(path: pathlib.Path) -> list[dict[str, object]]:
@@ -126,6 +202,11 @@ def unfinished_engines(ledger: pathlib.Path) -> dict[str, frozenset[str]]:
     return {issue: frozenset(engines) for issue, engines in found.items()}
 
 
+def ledger_fields(lane_args: object, day: str) -> dict[str, str]:
+    """The day an attempt counts on, and the Claude Code model it asked for, as ledger fields (#5271)."""
+    return {"day": day, "model": str(getattr(lane_args, "claude_model", "") or "")}
+
+
 def attempt_ending(result: object) -> str:
     """The ledger's word for how a delivery ended, from what the runner returned.
 
@@ -147,8 +228,15 @@ def loop_engine_choice(  # noqa: PLR0913 - the issue's facts and the ledger's, k
     ledger: pathlib.Path,
     cap: int,
     today: str,
+    simple_model: str | None = None,
+    unavailable: str = "",
 ) -> EngineChoice:
-    """The engine for an issue's next loop attempt, read from the ledger."""
+    """The engine for an issue's next loop attempt, and Claude Code's model, read from the ledger.
+
+    ``simple_model`` left out is read from the settings' ``[claude_code]`` table (issue #5271).
+    """
+    if simple_model is None:
+        simple_model = claude_simple_model(settings.claude_code_settings())
     entries = _read_engine_attempts(ledger)
     labelled = labelled_own_engine(labels, entries, today, _own_caps(), configured=configured)
     if labelled is not None:
@@ -156,12 +244,12 @@ def loop_engine_choice(  # noqa: PLR0913 - the issue's facts and the ledger's, k
     capped = engine_registry.capped_engine()
     name = capped.name if capped is not None else None
     claude_today = sum(1 for e in entries if name and e.get("engine") == name and e.get("day") == today)
-    return choose_engine(
+    return choose_with_fallback(
         labels=labels,
         configured=configured,
         attempts=[e for e in entries if str(e.get("issue")) == issue],
-        claude_today=claude_today,
-        claude_cap=cap,
+        claude=(claude_today, cap),
+        fallback=SimpleFallback(unavailable, simple_model),
     )
 
 

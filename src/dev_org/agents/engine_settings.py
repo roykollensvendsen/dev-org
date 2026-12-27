@@ -47,9 +47,13 @@ def engine_attempts_ledger() -> pathlib.Path:
     return forms.state_dir() / "engine-attempts.jsonl"
 
 
-def record_engine_attempt(path: pathlib.Path, *, issue: str, engine: str, outcome: str, day: str) -> None:
-    """Append one attempt's engine and ending to the ledger; best effort."""
-    record = {"issue": issue, "engine": engine, "outcome": outcome, "day": day}
+def record_engine_attempt(path: pathlib.Path, *, issue: str, engine: str, outcome: str, **extra: str) -> None:
+    """Append one attempt's engine and ending to the ledger; best effort.
+
+    ``extra`` holds the ``day`` and any other non-empty field, such as the
+    ``model`` asked for, which the next attempt climbs above (issue #5271).
+    """
+    record = {"issue": issue, "engine": engine, "outcome": outcome} | {k: v for k, v in extra.items() if v}
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as handle:
@@ -62,6 +66,12 @@ def configured_engine(args: argparse.Namespace, project: Mapping[str, object]) -
     """The loop's configured engine: ``--engine``, the ``[project]`` table's ``engine``, or OpenCode."""
     named = getattr(args, "engine", None) or project.get("engine")
     return named.strip() if isinstance(named, str) and named.strip() else "opencode"
+
+
+def claude_simple_model(claude_code: Mapping[str, object]) -> str:
+    """The ``[claude_code]`` table's ``simple_model``, such as "haiku", or "" when unset (issue #5271)."""
+    value = claude_code.get("simple_model")
+    return value.strip() if isinstance(value, str) else ""
 
 
 def claude_code_attempts_per_day(claude_code: Mapping[str, object]) -> int:

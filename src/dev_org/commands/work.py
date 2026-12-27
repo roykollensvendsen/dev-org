@@ -191,7 +191,7 @@ def choose_lane_engine(
         "loop.engine_chosen",
         {"external_id": issue.external_id, "title": issue.title, "engine": choice.engine, "why": choice.why},
     )
-    return argparse.Namespace(**{**vars(args), "engine": choice.engine})
+    return argparse.Namespace(**{**vars(args), "engine": choice.engine, "claude_model": choice.model})
 
 
 def deliver_on_chosen_engine(
@@ -229,7 +229,7 @@ def deliver_on_chosen_engine(
         issue=str(issue.external_id),
         engine=str(lane_args.engine),
         outcome=engine_choice.attempt_ending(outcome),
-        day=day,
+        **engine_choice.ledger_fields(lane_args, day),
     )
     return outcome
 
