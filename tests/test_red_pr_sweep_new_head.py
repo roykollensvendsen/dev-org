@@ -11,11 +11,13 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.ci_handback import FAILED_AGAIN_EVENT, RERUN_EVENT
+from dev_org.core.ci_handback import FAILED_AGAIN_EVENT, RERUN_EVENT, _red_payload
 from dev_org.core.ready_on_ci_round import WaitingDrafts
 from dev_org.core.red_pr_sweep import RedPrSweep, noting
+from dev_org.core.red_runs import RedRun
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 
@@ -45,7 +47,19 @@ def _red(at: datetime) -> bool:
     return any(start <= at < end for start, end in _RED)
 
 
-def _replayed(register: WaitingDrafts) -> list[datetime]:
+def _hand_made(head: str) -> dict[str, object]:
+    """The few fields of a red-CI event the sweep reads."""
+    return {"pr": "4518", "head_sha": head}
+
+
+def _handed_back(head: str) -> dict[str, object]:
+    """The red-CI event as the hand-back step really writes it for PR #4518's failed run."""
+    return _red_payload(RedRun(pr="4518", check="checks (3.14)", run_id="1", head_sha=head))
+
+
+def _replayed(
+    register: WaitingDrafts, payload: Callable[[str], dict[str, object]] = _hand_made
+) -> list[datetime]:
     """Replay the trace from the first red moment to the stall; answer when the sweep drafted the PR."""
     now = {"at": _at("25T23:50:26")}
     drafted: list[datetime] = []
@@ -65,7 +79,7 @@ def _replayed(register: WaitingDrafts) -> list[datetime]:
     while now["at"] <= _STALLED:
         while events and events[0][0] <= now["at"]:
             _when, event, head = events.pop(0)
-            note(event, {"pr": "4518", "head_sha": head})
+            note(event, payload(head))
         sweep()
         now["at"] += _PASS
     return drafted
@@ -76,6 +90,13 @@ def test_the_replayed_pr_4518_is_drafted_again_on_its_new_head_before_the_stall(
     drafted = _replayed(WaitingDrafts(tmp_path / "w.json"))
     assert len(drafted) == 2
     assert drafted[0] < _at("26T00:51:00")
+    assert _at("26T01:10:43") <= drafted[1] < _STALLED
+
+
+def test_the_hand_back_events_of_pr_4518_relieve_red_ready_pr_before_the_stall(tmp_path: Path) -> None:
+    """AC1: the hand-back step's own events name the head, so the replayed new red head is drafted again."""
+    drafted = _replayed(WaitingDrafts(tmp_path / "w.json"), _handed_back)
+    assert len(drafted) == 2
     assert _at("26T01:10:43") <= drafted[1] < _STALLED
 
 
