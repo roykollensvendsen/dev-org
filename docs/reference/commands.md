@@ -22,6 +22,15 @@ when nothing is missing and `1` otherwise. The worked example is in
 the check-commands line, which lives in the operator's settings rather than in
 the repository.
 
+## `dev-org init --write`
+
+`dev-org init --write` fills what it can before it maps. A missing issue form
+is written to `.github/ISSUE_TEMPLATE/slice.md` and a missing CI workflow to
+`.github/workflows/checks.yml`, each from a template kept in dev-org, and the
+line for it names the path written. A piece already there is left byte for byte
+as it was and its line says `kept`. The map that follows is the plain one, so a
+second run writes nothing and prints `kept` for both before the same map.
+
 ## `dev-org init --hub DIR`
 
 `dev-org init --hub DIR` sets one project hub up in `DIR`: its own two dev-org
