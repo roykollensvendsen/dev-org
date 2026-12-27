@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING
 
-from dev_org.core.slice_parser import parse_slice
+from dev_org.core.issue_circle import issue_edges
 from dev_org.graph import Digraph
 
 if TYPE_CHECKING:
@@ -71,19 +71,7 @@ class DependencyGraph:
         A slice that says ``Part of epic #E`` adds the edge ``E -> slice``:
         the epic is done only when its parts are.
         """
-        edges: dict[int, list[int]] = {}
-        for issue in issues:
-            number = _issue_number(issue)
-            if number is None:
-                continue
-            form = parse_slice(issue.body)
-            targets = edges.setdefault(number, [])
-            targets.extend(n for n in form.depends_on if n not in targets)
-            if form.epic is not None:
-                parts = edges.setdefault(form.epic, [])
-                if number not in parts:
-                    parts.append(number)
-        return cls.from_edges(edges)
+        return cls.from_edges(issue_edges(issues))
 
     @cached_property
     def _graph(self) -> Digraph[int]:
