@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 import _live_folders_guard as guard
 import child_process_starts
+import git_runs
 import live_state_writes
 
 if TYPE_CHECKING:
@@ -33,8 +34,14 @@ def _shell_as(test: str, script: str, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _fresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, dict[str, guard.Stamp]]:
-    """A throwaway copy of the folders, no child of another worker, and no earlier start."""
+    """A throwaway copy of the folders, no child of another worker, and no earlier start.
+
+    The programs other tests' Python children note in this worker's start file
+    are left out too: one may land while this test runs (issue #5225).
+    """
     monkeypatch.setattr(guard, "live_child_tests", tuple)
+    monkeypatch.setattr(child_process_starts, "take_child_starts", tuple)
+    git_runs.take()
     child_process_starts.take()
     child_process_starts.take_commands()
     stand_in = tmp_path / "operator-state"
@@ -71,3 +78,20 @@ def test_two_shell_starters_both_stay_suspects(tmp_path: Path, monkeypatch: pyte
     assert "written by" not in line, line
     assert _OTHER_SHELL in line, line
     assert _SHELL in line, line
+
+
+def test_a_start_left_by_another_tests_child_is_no_second_suspect(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Python child of an earlier test in the same worker notes ``git`` mid-test (issue #5225).
+
+    The start lands in this worker's start file while this test runs, as one
+    from ``tests/test_quality_hotspots.py`` did on CI; it must not make the
+    shell's write ambiguous.
+    """
+    stand_in, before = _fresh(tmp_path, monkeypatch)
+    with child_process_starts.START_FILE.open("a", encoding="utf-8") as handle:
+        handle.write("tests/test_earlier.py::test_left_a_child\tgit\n")
+    _shell_as(_SHELL, f"echo leak > '{stand_in}/leaked'", monkeypatch)
+    line = _report_line(_SHELL, stand_in, before)
+    assert f"(written by {_SHELL} (child: sh))" in line, line
