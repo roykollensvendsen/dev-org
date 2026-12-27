@@ -12,6 +12,7 @@ are kept once in the archive of :mod:`dev_org.backlog.archive`, with
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from dev_org.backlog import archive
@@ -63,6 +64,23 @@ class ClosedPulls:
                 kept.append(record["number"])
         self._open = now
         return kept
+
+
+def kept_for_issue(issue: int, directory: Path | None = None) -> dict[str, Any] | None:
+    """The kept pull request that closes ``issue``, with ``kept_at``; None when none is kept (issue #5043).
+
+    ``kept_at`` is when the copy was written, in UTC. The newest copy wins.
+    """
+    folder = directory if directory is not None else archive.archive_dir()
+    found: list[tuple[float, dict[str, Any]]] = []
+    for path in folder.glob("*.json") if folder.is_dir() else ():
+        record = archive.find_kept(_number(path.stem) or -1, directory)
+        if record and record.get("kind") == "pull_request" and record.get("closes") == issue:
+            found.append((path.stat().st_mtime, record))
+    if not found:
+        return None
+    made, record = max(found, key=lambda pair: pair[0])
+    return {**record, "kept_at": datetime.fromtimestamp(made, UTC).isoformat()}
 
 
 def _labels(value: object) -> list[str]:
