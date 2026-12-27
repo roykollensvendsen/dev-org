@@ -32,7 +32,7 @@ from dev_org.core.flow.merge_findings import merge_findings
 from dev_org.core.flow.merge_stalls import stall_lines, stalls_in, stalls_open_at
 from dev_org.core.flow.model_calls import MODEL_CALLS_FAIL, Cause, FailedCall, failed_calls
 from dev_org.core.flow.step_failures import STEP_FAILS, repeated, same_cause, step_of
-from dev_org.core.ready_pr_guard import GONE_EVENTS, READY_RELEASES, handed_back, ready_pr_at
+from dev_org.core.ready_pr_guard import DRAFTED_EVENT, GONE_EVENTS, READY_RELEASES, handed_back, ready_pr_at
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -126,6 +126,16 @@ def _merges(records: Iterable[Mapping[str, object]]) -> dict[str, datetime]:
         if pr and at is not None and (pr not in merged or at < merged[pr]):
             merged[pr] = at
     return merged
+
+
+def _drafts(records: Iterable[Mapping[str, object]]) -> dict[str, list[datetime]]:
+    """Each moment the red-PR sweep turned a pull request back into a draft, per number."""
+    drafted: dict[str, list[datetime]] = defaultdict(list)
+    for record in _of(records, DRAFTED_EVENT):
+        pr, at = str(payload_of(record).get("pr") or "").removeprefix("#"), moment_of(record)
+        if pr and at is not None:
+            drafted[pr].append(at)
+    return drafted
 
 
 def _in(records: list[Mapping[str, object]], since: datetime, until: datetime) -> list[Mapping[str, object]]:
@@ -428,14 +438,14 @@ def _picked_while_ready(
     ends: dict[int, list[End]] = defaultdict(list)
     for end in filter(None, map(end_of, _of(records, "delivery.ended"))):
         ends[end.issue].append(end)
-    merged = _merges(records)
+    merged, drafted = _merges(records), _drafts(records)
     turns = _moments_by_issue([*_of(records, "loop.picked"), *_of(records, "delivery.ended")])
     sent_back = _moments_by_issue([r for r in records if r.get("event_type") in READY_RELEASES])
     hits: dict[int, list[str]] = defaultdict(list)
     for issue, moments in _moments_by_issue(picks).items():
         known = [(end.at, end.outcome, end.pr) for end in ends[issue]]
         for at in moments:
-            pr = ready_pr_at(known, at, merged)
+            pr = ready_pr_at(known, at, merged, drafted)
             if pr is not None and not handed_back(at, sent_back[issue], turns[issue]):
                 hits[issue].append(f"picked {at.isoformat()} with PR #{pr} ready")
     return hits
