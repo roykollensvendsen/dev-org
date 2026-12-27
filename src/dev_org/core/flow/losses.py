@@ -62,6 +62,10 @@ UNKNOWN = "unknown"
 #: An event of no known kind still counts as a stop when its name ends so.
 _STOP_ENDINGS = ("_failed", "_refused", "_held", "_gave_up", "_given_up")
 
+#: Events that end like a stop but only route work: an engine refused here leaves the
+#: issue waiting for another engine's lane, so no work is lost (issue #4947).
+ROUTING_NOTES = frozenset({"loop.engine_refused"})
+
 _BY_EVENT = {event: kind for kind, events in KINDS.items() for event in events}
 
 #: The events that say a stopped issue is moving again.
@@ -86,7 +90,12 @@ _NAMES = (
 
 
 def is_stop(event: str) -> bool:
-    """Whether a trace event is a stop: one of :data:`KINDS`, or a name that ends like a failure."""
+    """Whether a trace event is a stop: one of :data:`KINDS`, or a name that ends like a failure.
+
+    A routing note of :data:`ROUTING_NOTES` is never one, whatever its name ends with.
+    """
+    if event in ROUTING_NOTES:
+        return False
     return event in _BY_EVENT or event.endswith(_STOP_ENDINGS)
 
 
@@ -355,6 +364,7 @@ __all__ = [
     "DRAFT_LEFT",
     "EXAMPLES",
     "KINDS",
+    "ROUTING_NOTES",
     "UNKNOWN",
     "WINDOW",
     "Cause",
