@@ -269,6 +269,9 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
     writing), and the restart bound of :data:`RESTART_WAIT_S` still caps
     the wait either way. ``on_draining`` (t-GH-1098) replaces that wait: a restart names
     its in-flight issues so a fresh loop fills the free lanes; an empty list ends it.
+
+    ``forgive_attempt`` takes one counted failed attempt off an issue (issue #4791):
+    when broken local checks pause the loop, each issue in that streak gets its attempt back.
     """
 
     idle_groom: Propose | None = None  # the idle lane's groom step (issue #1224), set by the caller
@@ -307,6 +310,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         on_draining: Callable[[list[BoardIssue], list[str]], None] | None = None,
         held_lanes: Callable[[], Collection[str]] | None = None,
         engine_lanes: EngineLanes | None = None,
+        forgive_attempt: Callable[[str], None] | None = None,
     ) -> None:
         """Keep what the caller hands in, explained above, and start the run's memory."""
         self.fetch = fetch
@@ -329,6 +333,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         self.escalate = escalate
         self.writing_code, self.on_draining = writing_code, on_draining
         self.held_lanes, self.engine_lanes = held_lanes, engine_lanes
+        self.forgive_attempt = forgive_attempt
         self._clock = clock if clock is not None else time.monotonic
         self._remote_stop = stop_requested if stop_requested is not None else _never_stop
         self._start_run_state()
