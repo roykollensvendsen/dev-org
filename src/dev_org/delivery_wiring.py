@@ -178,6 +178,10 @@ def within_deliver_mandate[**P](run: Callable[P, int]) -> Callable[P, int]:
 #: installs every optional extra, as continuous integration does.
 DELIVERY_VERIFY_COMMAND = "uv run --all-extras dev-org check"
 
+#: dev-org's lint gate, which a late delivery still runs (issue #5147); one
+#: line per fault, so the draft's body names each rule and file.
+DELIVERY_LINT_COMMAND = "uv run ruff check --output-format concise --quiet . && uv run ruff format --check ."
+
 #: The board and gateway the run reads here (issue #3920); the board wiring builds both.
 delivery_board = _board_wiring.delivery_board
 delivery_gateway = _board_wiring.delivery_gateway
