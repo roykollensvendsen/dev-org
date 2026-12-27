@@ -50,11 +50,12 @@ def test_today_names_the_folder_snapshot_and_drops_nothing_sees() -> None:
     assert "nothing yet sees" not in today
 
 
-def test_today_names_the_child_process_gap_in_plain_words() -> None:
-    """A child that is not Python is caught only by the snapshot, which names no test (issue #4855)."""
+def test_today_says_the_snapshot_names_the_tests_then_running() -> None:
+    """A child that is not Python is caught by the snapshot, which names the tests then running (#4905)."""
     today = _del_r38_today()
     assert "`git` or a shell script, is caught only by the folder snapshot" in today
-    assert "The snapshot does not name the test that made the write" in today
+    assert "names the worker and every test then running on any worker" in today
+    assert "The snapshot does not name the test that made the write" not in today
 
 
 def test_today_says_a_python_child_is_refused_and_named_by_its_test() -> None:
@@ -74,11 +75,12 @@ def test_today_states_the_remaining_gap_as_the_child_that_is_not_python() -> Non
     assert "No slice yet closes this gap" in today
 
 
-def test_today_says_the_snapshot_fails_the_running_test_not_the_maker() -> None:
-    """The snapshot blames the test that was running, not the one that wrote (issue #4913)."""
+def test_today_says_a_gone_child_is_named_through_the_running_test() -> None:
+    """A child gone before the snapshot is named only through the running test (issues #4913, #4914)."""
     today = _del_r38_today()
     assert "A test's Python child process carries the same hook" in today
-    assert "it fails the test that was running when the change appeared" in today
+    assert "has exited before the snapshot is named only through the test that was running" in today
+    assert "names as suspects the tests whose child processes were alive" in today
 
 
 def test_folder_snapshot_failure_names_the_test_and_the_path() -> None:
