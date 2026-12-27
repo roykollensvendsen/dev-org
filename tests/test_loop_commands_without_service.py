@@ -58,9 +58,9 @@ def test_the_service_loses_seven_importers_net() -> None:
 
 
 def test_the_attempt_parts_live_in_the_look_wiring() -> None:
-    """AC1: the look wiring builds the attempt parts; the service only re-exports them."""
+    """AC1: the look wiring builds the attempt parts, and the service keeps no alias of them."""
     assert look_wiring.ATTEMPT_PARTS.look is look_wiring.seamed_look
-    assert service.ATTEMPT_PARTS is look_wiring.ATTEMPT_PARTS
+    assert not hasattr(service, "ATTEMPT_PARTS")
     pause, run = delivery_wiring.loop_start_pause, delivery_wiring.deliver_issue
     assert loop_once.once_seams() == (service, look_wiring.ATTEMPT_PARTS, pause, run)
 
