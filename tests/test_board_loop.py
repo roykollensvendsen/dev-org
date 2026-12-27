@@ -2745,12 +2745,12 @@ def _local_checks_fail(*, test: str) -> Callable[[BoardIssue], str]:
 
 
 def test_two_local_check_failures_with_the_same_test_pause_the_loop():
-    """AC1: the second same-test failure on a different issue pauses the loop.
+    """AC1: the last same-test failure on a different issue pauses the loop.
 
-    Two different issues in a row fail the local checks with the same failing
-    test; the loop writes ``loop.paused`` with the reason ``checks_broken``
-    and the test's name, and starts no third delivery — at most 2 happen, each
-    with its own issue, and the failing test is named on the event.
+    ``CHECKS_BROKEN_AFTER`` different issues in a row (three since issue
+    #4791) fail the local checks with the same failing test; the loop writes
+    ``loop.paused`` with the reason ``checks_broken`` and the test's name, and
+    starts no further delivery, and the failing test is named on the event.
     """
     now = {"t": 0.0}
     events = Recorded()
@@ -2777,7 +2777,7 @@ def test_two_local_check_failures_with_the_same_test_pause_the_loop():
     assert paused[0]["reason"] == "checks_broken"
     assert paused[0]["test"] == "test_price_has_two_decimals"
     assert paused[0]["resumes"] == 0.0 + CHECKS_BROKEN_RECOVERY_S
-    # Two different issues were attempted, never a third.
+    # Only as many different issues as the streak needs were attempted.
     picked = [p["external_id"] for kind, p in events.events if kind == "loop.picked"]
     assert len(picked) == CHECKS_BROKEN_AFTER
     assert len(set(picked)) == CHECKS_BROKEN_AFTER
@@ -2833,15 +2833,16 @@ def test_the_same_issue_twice_does_not_count_as_two_issues():
     )
 
     # The same issue fails twice with the same test: only one is counted, so
-    # the streak never reaches the two-*different*-issues threshold.
+    # the streak never reaches the different-issues threshold.
     loop._account_checks_broken(issue("1"), "test_same")  # noqa: SLF001 - the guard, proved directly
     loop._account_checks_broken(issue("1"), "test_same")  # noqa: SLF001 - the guard, proved directly
     assert loop._checks_streak["test_same"] == 1  # noqa: SLF001 - the streak, proved directly
     assert loop._checks_paused_until is None  # noqa: SLF001 - the paused state, proved directly
     assert not [p for kind, p in events.events if kind == "loop.paused"]
 
-    # A second, genuinely different issue with the same test trips the pause.
-    loop._account_checks_broken(issue("2"), "test_same")  # noqa: SLF001 - the guard, proved directly
+    # Two more, genuinely different issues with the same test trip the pause (issue #4791).
+    for number in ("2", "3"):
+        loop._account_checks_broken(issue(number), "test_same")  # noqa: SLF001 - the guard, proved directly
     assert loop._checks_streak["test_same"] == CHECKS_BROKEN_AFTER  # noqa: SLF001 - the streak, proved directly
     assert loop._checks_paused_until == CHECKS_BROKEN_RECOVERY_S  # noqa: SLF001 - the paused state, proved directly
     paused = [p for kind, p in events.events if kind == "loop.paused"]
