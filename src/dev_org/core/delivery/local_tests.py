@@ -31,12 +31,15 @@ if TYPE_CHECKING:
 #: The quality ratchet is another: it holds the whole system, so a new import
 #: that made a module less stable than those importing it turned PR #5038 red
 #: in CI only, though the ratchet takes some twenty seconds.
+#: The speed marker guard reads every test file, so no rule above chooses it for
+#: a new one: an unmarked timed test turned PR #5253 red in CI only.
 GUARDS = (
     "tests/test_architecture.py",
     "tests/test_manifest.py",
     "tests/test_english_only.py",
     "tests/test_durations_cover_the_suite.py",
     "tests/test_quality_ratchet.py",
+    "tests/test_speed_marked.py",
 )
 
 #: Changed files that can affect every test, so the whole suite runs.

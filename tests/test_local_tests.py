@@ -134,3 +134,10 @@ def test_a_new_import_runs_the_quality_ratchet_before_ci_does() -> None:
     root = Path(__file__).resolve().parents[1]
     changed = ["src/dev_org/attempts/finish.py", "src/dev_org/attempts/module.toml", "tests/test_seams.py"]
     assert "tests/test_quality_ratchet.py" in local_tests.local_tests(changed, root)
+
+
+def test_a_new_test_file_runs_the_guard_on_the_speed_marker() -> None:
+    """PR #5253 went red in CI only: its new timed test lacked the marker, and no local check looked."""
+    root = Path(__file__).resolve().parents[1]
+    changed = ["src/dev_org/tui/stats.py", "tests/test_stats_window_switch.py"]
+    assert "tests/test_speed_marked.py" in local_tests.local_tests(changed, root)
