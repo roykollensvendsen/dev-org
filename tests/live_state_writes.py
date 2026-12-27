@@ -64,7 +64,7 @@ class Record:
 _NO_SUSPECT = "no suspect found"
 
 #: How the report marks a change the folder guard found by comparing the folders.
-_OUTSIDE_MARK = "found by comparing the folder, made outside this process"
+_OUTSIDE_MARK = "caught by the folder snapshot: found by comparing the folder, made outside this process"
 
 #: How the report marks a write the guard in a Python child refused.
 _CHILD_MARK = "refused in a child process"
