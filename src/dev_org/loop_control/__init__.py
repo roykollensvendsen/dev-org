@@ -233,6 +233,14 @@ def start_loop(args: argparse.Namespace) -> int:
 START_ANYWAY = "dev-org start --force"
 
 
+def missing_on_the_hub() -> hub_checks.Check | None:
+    """What the hub lacks now, asked at each look of the loop (DEL-R49, issue #5247).
+
+    ``start`` asks ``first_missing_for_the_loop`` too, so the two never disagree.
+    """
+    return hub_checks.first_missing_for_the_loop(hub_facts.read())
+
+
 def _refused_start(state: str) -> bool:
     """Say on one line why ``start`` refuses, if it does; the run state is left as it was."""
     missing = hub_checks.first_missing_for_the_loop(hub_facts.read())

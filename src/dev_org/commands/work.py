@@ -51,7 +51,7 @@ from dev_org.commands import (
 )
 from dev_org.commands.already_on_main import already_on_main
 from dev_org.commands.groom_apply import holder, standing_applier, whole_keeper
-from dev_org.core.board_loop import BoardLoop, CheckoutStaleError
+from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, HubPause
 from dev_org.core.delivery_door import (
     DEFAULT_OPEN_PR_LIMIT,
     CopyRecorder,
@@ -665,6 +665,7 @@ def wire_steps(loop: BoardLoop, repo: str) -> None:
     coupling = coupling_wiring.coupling_step(lambda: _groom_board(repo), lambda: loop.max_concurrent)
     loop.idle_groom.coupling = coupling  # type: ignore[attr-defined]
     loop.disk_low = low_disk_check()  # a full disk starts no delivery, writes disk.low (issue #1882)
+    loop.hub_pause = HubPause(loop_control.missing_on_the_hub)  # a hub lacking git or its key (issue #5247)
     loop.stuck_prs = stuck_pr_wiring.stuck_reader(repo)  # at the open PR limit, mend one (issue #4808)
     loop.look_dump_path = forms.state_dir() / "loop-look-overdue.txt"  # an overdue look's stacks (#3274)
     loop.silence_watch = silence_wiring.watch_from(forms.config_dir() / "follow.jsonl")  # issue #5159
@@ -674,8 +675,7 @@ def wire_steps(loop: BoardLoop, repo: str) -> None:
         return _groom_board(repo)
 
     # A look that picks nothing refills the ready stock from the open epics (issue #1531).
-    # It drafts beside the loop, so a pick never waits for it (issue #2542).
-    # It reads the whole board before it files, so no draft repeats an open issue (issue #3001).
+    # It drafts beside the loop (issue #2542), and reads the whole board so none repeats (issue #3001).
     reads = (refill_wiring.module_map_text, refill_wiring.kept_hotspots, refill_wiring.specification_text)
     step = loop_refill.idle_refill_step(loop, board, lambda: board_wiring.fetch_open_issues(repo), reads)
     loop.select_fn = refill_wiring.refilling(loop.select_fn, refill_wiring.in_background(step))

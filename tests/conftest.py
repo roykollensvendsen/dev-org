@@ -224,6 +224,16 @@ def the_machine_looks_roomy(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def the_hub_looks_whole(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A loop a test starts never pauses on the test's empty config folder (issue #5247).
+
+    The folder has no key file, so every look of a ``work --loop`` test would
+    pause. A test of the pause hands in its own question.
+    """
+    monkeypatch.setattr(loop_control, "missing_on_the_hub", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def no_real_diagnosis_session(monkeypatch: pytest.MonkeyPatch) -> None:
     """A failure a test journals never starts a real Claude Code diagnosis (issue #2026)."""
     monkeypatch.setattr(diagnosis_engine.ClaudeCodeDiagnosis, "diagnose", lambda _self, _prompt: "")
