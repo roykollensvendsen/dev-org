@@ -19,6 +19,8 @@ from dev_org.core.board_loop.open_pr_limit import (
     open_pr_count,
     stuck_mends,
 )
+from dev_org.core.board_loop.policy import RETRY_HOLD_LOOKS
+from dev_org.core.board_loop.without_pr import delivered_without_pr
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.limits import DEFAULT_OPEN_PR_LIMIT
 from dev_org.core.review_retry import ReviewRetry, skipped_payload
@@ -56,6 +58,7 @@ class IssueSelection:
     _round: int
     _first_seen: dict[str, int]
     _retry_at: dict[str, int]
+    _empty_deliveries: dict[str, int]
     _last_peers: list[BoardIssue]
     _running_files: list[frozenset[str]]
     _running_issues: list[int]
@@ -170,6 +173,7 @@ class IssueSelection:
             return None, None
         open_prs = open_pr_count(issues)  # counted before a send-back frees its issue's PR
         issues = self._relieved(self._with_sent_back(issues))
+        self._release_without_pr(issues)
         self._notice_edits(issues)
         age = self._count_round(issues)
         candidates = [issue for issue in issues if self._pickable(issue)]
@@ -386,7 +390,39 @@ class IssueSelection:
             return held or self._lane_wait(issue) or "held before a retry"
         running = issue_number(issue) in self._running_issues
         attempts = self._failed_attempts.get(key)  # None: no attempt of it failed this run
-        return started_reason(running=running, attempts=attempts, reasons=self._failure_reasons.get(key, []))
+        return started_reason(
+            running=running,
+            attempts=attempts,
+            reasons=self._failure_reasons.get(key, []),
+            open_pr=issue.has_open_pr,
+            empty=self._empty_deliveries.get(key, 0),
+        )
+
+    def _release_without_pr(self, issues: list[BoardIssue]) -> None:
+        """Release a delivered issue the board shows with no open PR, or park it (issue #5186)."""
+        running = {issue.external_id for issue in issues if issue_number(issue) in self._running_issues}
+        decided = delivered_without_pr(
+            issues,
+            started=self._started,
+            running=running,
+            failed=self._failed_attempts,
+            empty=self._empty_deliveries,
+        )
+        for issue in decided.released:
+            self._started.discard(issue.external_id)
+            self._retry_at[issue.external_id] = self._round + RETRY_HOLD_LOOKS
+            self._emit(
+                "loop.retry", {"external_id": issue.external_id, "line": "its delivery left no open PR"}
+            )
+        for issue in decided.parked:
+            self._emit(
+                "loop.parked",
+                {
+                    "external_id": issue.external_id,
+                    "title": issue.title,
+                    "reason": self._unpicked_reason(issue),
+                },
+            )
 
     def _lane_wait(self, issue: BoardIssue) -> str | None:
         """Why no engine lane takes the issue at this look, or None when one would (issue #4473)."""
