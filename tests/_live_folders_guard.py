@@ -210,6 +210,7 @@ def dev_orgs_own_folders_are_left_alone(request: pytest.FixtureRequest) -> Itera
     _running_tests.mark("start", test, began)
     before = snapshot()
     yield
+    child_process_starts.finish(test)
     after = snapshot()
     candidates = tuple(_running_tests.running_between(test, began, time.time_ns()))
     _running_tests.mark("end", test, time.time_ns())
@@ -227,16 +228,50 @@ def judge(
     tests that started a non-Python child since the last clean snapshot (issue #4990),
     with the programs their Python children started in turn (issue #5023).
     The commands those tests started are listed under each change (issue #5005).
+    When a change's time fits one suspect child's lifetime, that test is named
+    as its writer (issue #5061).
     """
+    lives = child_process_starts.lifetimes()
     taken = tuple(sorted({*child_process_starts.take(), *child_process_starts.take_child_starts()}))
     commands = child_process_starts.take_commands()
     if before == after:
         return [], ""
-    found = report_changes(test, before, after, candidates, live_child_tests())
+    live = live_child_tests()
+    found = report_changes(test, before, after, candidates, live)
     paths = [line.split(" ", 1)[1] for line in found]
     live_state_writes.name_starters(paths, taken)
     live_state_writes.name_commands(paths, commands)
     text = message(test, found, candidates)
     if taken:
         text += "; tests that started a non-Python child since the last clean snapshot: " + ", ".join(taken)
-    return found, text
+    named = _name_writers(after, paths, lives, live)
+    return found, text + _writer_text(named, {test, *candidates, *live, *(life.test for life in lives)})
+
+
+def _name_writers(
+    after: dict[str, Stamp],
+    paths: list[str],
+    lives: list[child_process_starts.Lifetime],
+    live: tuple[str, ...],
+) -> list[tuple[str, str]]:
+    """The writer of each change, or why none was named, also added to the session report."""
+    known = {life.test for life in lives}
+    unknown = tuple(test for test in live if test not in known)
+    named = []
+    for path in paths:
+        changed_at = after[path][1] / 1e9 if path in after else None
+        writer, why = child_process_starts.writer(changed_at, lives, unknown)
+        live_state_writes.name_writer(path, writer, why)
+        named.append((writer, why))
+    return named
+
+
+def _writer_text(named: list[tuple[str, str]], everyone: set[str]) -> str:
+    """The failure text's last part: the one writer and the others, or why every suspect stays."""
+    writers = {writer for writer, _why in named}
+    if len(writers) == 1 and "" not in writers:
+        (writer,) = writers
+        others = ", ".join(sorted(everyone - writers)) or "none"
+        return f"; wrote: {writer}; also running: {others}"
+    reasons = "; ".join(sorted({why for _writer, why in named if why})) or "the changes fit different tests"
+    return f"; could not name one writer: {reasons}"
