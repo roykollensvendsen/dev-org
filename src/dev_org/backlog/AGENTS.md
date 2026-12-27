@@ -18,6 +18,7 @@ reads them without GitHub (epic #4283).
 - `closed_pulls.py`: keeps one record of each pull request that merged or closed, once it leaves the open list a merge pass reads.
 - `export.py`: writes every stored task, with its dependencies and state, to one versioned JSON file, and imports that file into an empty store.
 - `edit.py`: edits one stored task on the board and in the store in one step, keeping who made the change.
+- `differences.py`: lists every field where the stored backlog and one look's open issues differ, or "unknown" when the issues could not be read.
 
 ## Rules
 
@@ -27,4 +28,4 @@ reads them without GitHub (epic #4283).
 
 ## How to run its tests
 
-`uv run python -m pytest tests/test_backlog_lookup.py tests/test_backlog_backup_write.py tests/test_backlog_fill.py tests/test_backlog_close.py tests/test_backlog_close_criteria.py tests/test_backlog_export.py tests/test_backlog_archive.py tests/test_backlog_edit.py tests/test_backlog_closed_copy.py`
+`uv run python -m pytest tests/test_backlog_lookup.py tests/test_backlog_backup_write.py tests/test_backlog_fill.py tests/test_backlog_close.py tests/test_backlog_close_criteria.py tests/test_backlog_export.py tests/test_backlog_archive.py tests/test_backlog_edit.py tests/test_backlog_closed_copy.py tests/test_backlog_differences.py`
