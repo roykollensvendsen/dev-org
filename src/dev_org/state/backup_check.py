@@ -32,6 +32,7 @@ import psycopg
 from psycopg import conninfo, sql
 
 from dev_org.state.backup import STORE_TABLES, BackupError, BackupService
+from dev_org.state.pg.pg_store import PostgresStore
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -178,7 +179,25 @@ def _create_disposable_dsn(source_dsn: str) -> str:
         conninfo.make_conninfo(**_clean(params, dbname="postgres")), autocommit=True
     ) as conn:
         conn.execute(f'CREATE DATABASE "{name}"')
-    return conninfo.make_conninfo(**_clean(params, dbname=name))
+    fresh = conninfo.make_conninfo(**_clean(params, dbname=name))
+    try:
+        _set_up_store_schema(fresh)
+    except psycopg.Error:
+        _drop_disposable_dsn(fresh)
+        raise
+    return fresh
+
+
+def _set_up_store_schema(fresh_dsn: str) -> None:
+    """Give the disposable database the store's schema before the restore.
+
+    A dump holds the store's tables but not the trigger functions they call
+    (the append-only guard of the event log, issue #154, and the backlog's), so
+    a restore into an empty database fails on those triggers. Opening a store
+    there installs the functions; the restore then drops and recreates the tables.
+    """
+    with psycopg.connect(fresh_dsn) as conn:
+        PostgresStore(conn)
 
 
 def _drop_disposable_dsn(fresh_dsn: str) -> None:
