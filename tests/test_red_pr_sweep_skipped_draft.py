@@ -10,6 +10,10 @@ named the PR red and ready (``red-ready-pr``) at 14.32, after 31 minutes.
 PR #5080 went the same way that morning: the sweep wrote ``ci.red_drafted`` at
 08.58 while the checks of its new head 432c909 ran, GitHub shows no draft
 between 08.52 and 10.13, and the watch named it at 09.39.
+
+PR #4518, the issue's own trace, is replayed here too, through the real
+draft step: its new head reran from 00.58 until it failed at 01.10 on 26
+December, and the watch named it at 01.56.
 """
 
 from __future__ import annotations
@@ -75,6 +79,19 @@ PR_5080 = _Case(
     6624,
     _at("09:39:23"),
 )
+#: PR #4518 on 26 December: red since 23.50.26, its new head reran from 00.58.12 until it failed at 01.10.43.
+PR_4518 = _Case(
+    "4486",
+    "4518",
+    "68f0b517f7d13f5363ceee5104321883848af7dc",
+    (
+        datetime.fromisoformat("2026-12-26T00:58:12+00:00"),
+        datetime.fromisoformat("2026-12-26T01:10:43+00:00"),
+    ),
+    datetime.fromisoformat("2026-12-26T00:58:12+00:00"),
+    4066,
+    datetime.fromisoformat("2026-12-26T01:56:20+00:00"),
+)
 #: The merge step runs the sweep every two minutes.
 _PASS = timedelta(minutes=2)
 
@@ -133,7 +150,7 @@ def _replayed(case: _Case, tmp_path: Path) -> tuple[list[datetime], list[str]]:
     return github.drafted, emitted
 
 
-@pytest.mark.parametrize("case", [PR_5163, PR_5080], ids=["pr-5163", "pr-5080"])
+@pytest.mark.parametrize("case", [PR_4518, PR_5163, PR_5080], ids=["pr-4518", "pr-5163", "pr-5080"])
 def test_the_replayed_pr_is_drafted_on_github_before_red_ready_pr_names_it(
     case: _Case, tmp_path: Path
 ) -> None:
