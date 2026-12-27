@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import scenario_wiring
-from dev_org.commands import scenario_run
+from dev_org.commands import loop_once, scenario_run
 from dev_org.core.scenario_door import (
     ResetReport,
     Scenario,
@@ -54,7 +54,7 @@ def scenario(args: argparse.Namespace) -> int:
         _say(f"{_PREFIX} name the test project and the scenario: {action} --repo <owner/name> --file <file>")
         return 2
     if action == "run":
-        return scenario_run.run_command(args, repo, file, BOARD_FACTORY)
+        return scenario_run.run_command(args, repo, file, BOARD_FACTORY, loop_once.once_seams)
     return _reset(repo, file)
 
 

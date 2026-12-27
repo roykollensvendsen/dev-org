@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING
 
 from dev_org import scenario_wiring
 from dev_org.checkout_staleness import checkout_head
-from dev_org.commands import loop_once
 from dev_org.core.scenario_door import (
     ScenarioError,
     append_run,
@@ -34,9 +33,17 @@ from dev_org.loop_control import stop_loop
 from dev_org.state import forms
 
 if TYPE_CHECKING:
+    import types
     from collections.abc import Callable
 
     from dev_org.core.scenario_door import CaseRow, CaseWatch, RunComparison, ScenarioBoard, ScenarioLoop
+    from dev_org.loop_control.start import AttemptParts
+
+    #: Hands over the parts one look of the loop reads: the service, the
+    #: attempt parts, the start-up pause and the delivery run.
+    OnceSeams = Callable[
+        [], tuple[types.ModuleType, AttemptParts, Callable[[], str | None], Callable[..., int]]
+    ]
 
 _PREFIX = "dev-org scenario:"
 
@@ -47,13 +54,14 @@ DEFAULT_LIMIT_S = 1800.0
 class ScriptedLoop:
     """The loop with the ``scripted`` engine, one ``start --once`` look at a time."""
 
-    def __init__(self, pause: float = 5.0) -> None:
-        """Wait ``pause`` seconds between looks."""
+    def __init__(self, seams: OnceSeams, pause: float = 5.0) -> None:
+        """Take the loop's parts from ``seams`` at each look, and wait ``pause`` seconds between looks."""
+        self.seams = seams
         self.pause = pause
 
     def look(self) -> None:
         """One look at the board, then a pause."""
-        loop_start.start_once(argparse.Namespace(once=True, dry_run=False), *loop_once.once_seams())
+        loop_start.start_once(argparse.Namespace(once=True, dry_run=False), *self.seams())
         time.sleep(self.pause)
 
     def stop(self) -> None:
@@ -62,8 +70,9 @@ class ScriptedLoop:
 
 
 #: Builds the loop and the watch for a repository; the wiring builds the real
-#: watch, and tests put stand-ins here.
-LOOP_FACTORY: Callable[[], ScenarioLoop] = ScriptedLoop
+#: watch, and tests put stand-ins here. With no loop factory, the run drives
+#: the scripted loop with the parts its caller hands over (issue #5089).
+LOOP_FACTORY: Callable[[], ScenarioLoop] | None = None
 WATCH_FACTORY: Callable[[str], CaseWatch] = scenario_wiring.case_watch
 CLOCK: Callable[[], float] = time.monotonic
 #: The commit dev-org runs from, kept with each run in the history.
@@ -108,9 +117,11 @@ def _print_comparison(args: argparse.Namespace, compared: RunComparison) -> None
         sys.stdout.write("".join(f"  {line}\n" for line in comparison_text(compared)))
 
 
-def run_command(args: argparse.Namespace, repo: str, file: str, board: Callable[[str], ScenarioBoard]) -> int:
-    """Run the scenario on ``repo`` and print one row per case, as text or JSON."""
-    if not os.environ.get("DEVORG_ENGINE_SCRIPT") and LOOP_FACTORY is ScriptedLoop:
+def run_command(
+    args: argparse.Namespace, repo: str, file: str, board: Callable[[str], ScenarioBoard], seams: OnceSeams
+) -> int:
+    """Run the scenario on ``repo`` and print one row per case, as text or JSON; ``seams`` feeds the loop."""
+    if not os.environ.get("DEVORG_ENGINE_SCRIPT") and LOOP_FACTORY is None:
         sys.stdout.write(f"{_PREFIX} run needs the scripted engine: set DEVORG_ENGINE_SCRIPT\n")
         return 2
     try:
@@ -121,7 +132,8 @@ def run_command(args: argparse.Namespace, repo: str, file: str, board: Callable[
     limit = float(getattr(args, "limit", None) or DEFAULT_LIMIT_S)
     started = datetime.now(UTC).isoformat(timespec="seconds")
     try:
-        rows = run(board(repo), loaded, LOOP_FACTORY(), WATCH_FACTORY(repo), deadline(limit, CLOCK))
+        loop = LOOP_FACTORY() if LOOP_FACTORY else ScriptedLoop(seams)
+        rows = run(board(repo), loaded, loop, WATCH_FACTORY(repo), deadline(limit, CLOCK))
     except RuntimeError as error:
         sys.stdout.write(f"{_PREFIX} run of {repo} stopped: {error}\n")
         return 1
