@@ -340,8 +340,8 @@ class QualityTab(Vertical, can_focus=True):
         self.draw_head()
         self.draw()
         if own:
-            await self._load_effect(doc)
-            await self._load_work(doc)
+            # Side by side: the trace takes some 19 s to read, and Hotspots must not wait on it.
+            await asyncio.gather(self._load_effect(doc), self._load_work(doc))
 
     async def _load_effect(self, doc: dict[str, Any]) -> None:
         """What decoupling did for deliveries, read from the trace after the grades are drawn."""
