@@ -18,6 +18,7 @@ from dev_org import gh_auth, hub_repo
 from dev_org.core import workspace
 from dev_org.core.adapter_contracts.engine import OWNER_ENV
 from dev_org.core.board_states import BoardWriteError
+from dev_org.core.engine_processes import engine_processes as listed_engines
 from dev_org.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter, BoardDirError
 from dev_org.gateway.clock import Clock
 
@@ -83,4 +84,4 @@ def branch_has_pr(branch: str) -> bool:
 
 def engine_processes() -> list[tuple[str, str]]:
     """Every engine process this program started, read by the adapter's owner mark."""
-    return workspace.engine_processes(OWNER_ENV)
+    return listed_engines(OWNER_ENV)
