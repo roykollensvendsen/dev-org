@@ -21,7 +21,6 @@ from typing import TYPE_CHECKING, Any
 from dev_org import board_wiring, loop_events, settings
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core.adapter_contracts.seam_names import BOARD_DIR_ENV, GITHUB_DIR_ENV, SCRIPT_ENV
-from dev_org.core.board_loop import BoardLoop
 from dev_org.core.limits import LimitsError
 from dev_org.core.live_sessions import live_engine_session_from_trace
 from dev_org.loop_control import restart as _restart
@@ -53,6 +52,8 @@ class AttemptParts:
     engine_processes: Callable[[], list[Any]]
     #: Builds the delivery-work measure of a repository for the board loop.
     measure_delivery: Callable[[str], Any]
+    #: Builds the board loop one default look runs, so loop control never imports it (issue #5088).
+    make_loop: Callable[..., Any]
 
 
 # -- the GEN-R44 seams: one look with the board folder, the scripted engine,
@@ -142,7 +143,7 @@ def start_once(
         return _refuse_start(refusal)
     board_dir = os.environ.get(BOARD_DIR_ENV, "").strip()
     if not board_dir:
-        return _start_once_default(args, seams, start_pause, deliver_run, attempts.measure_delivery)
+        return _start_once_default(args, seams, start_pause, deliver_run, attempts)
     script = os.environ.get(SCRIPT_ENV, "").strip()
     github_dir = os.environ.get(GITHUB_DIR_ENV, "").strip()
     missing = [name for name, value in ((SCRIPT_ENV, script), (GITHUB_DIR_ENV, github_dir)) if not value]
@@ -160,14 +161,15 @@ def _start_once_default(
     service: types.ModuleType,
     start_pause: Callable[[], str | None],
     deliver_run: Callable[..., int],
-    measure: Callable[[str], Any],
+    attempts: AttemptParts,
 ) -> int:
     """One look with the real board and the real engine: the default (GEN-R44).
 
     The seams exist so a test can stand in for the outside world; with no
     seam set, the look is the same one pass ``work`` runs: fetch the open
     issues from the real board, choose, and deliver with the real engine.
-    The board read comes off the service; the caller hands in the run.
+    The board read comes off the service; the caller hands in the run, and
+    ``attempts`` builds the board loop and its delivery-work measure.
     """
     print("dev-org start: the loop looked once and stopped")  # noqa: T201
 
@@ -204,12 +206,12 @@ def _start_once_default(
         if getattr(args, "max_concurrent", None) is not None
         else start_limits.running_at_once
     )
-    loop = BoardLoop(
+    loop = attempts.make_loop(
         fetch=lambda: board_wiring.fetch_open_issues(args.repo),
         deliver=deliver,
         on_event=loop_events.loop_event_sink(),
         max_concurrent=concurrent,
-        measure_delivery=measure(args.repo),
+        measure_delivery=attempts.measure_delivery(args.repo),
     )
     loop.stuck_prs = service.stuck_pr_reader(args.repo)  # at the limit, mend one (issue #4808)
     chosen = loop.run_once()

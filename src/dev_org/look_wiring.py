@@ -68,4 +68,5 @@ ATTEMPT_PARTS = AttemptParts(
     look=seamed_look,
     engine_processes=workspace_wiring.engine_processes,
     measure_delivery=delivery_work_wiring.delivery_work_measure,
+    make_loop=BoardLoop,
 )

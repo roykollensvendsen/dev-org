@@ -566,9 +566,7 @@ def _build_loop(
     # A single look merges in its cycle; the running loop merges on its own timer (issue #1572).
     # A stored stop holds merging and picking, also in a loop the watch restarted (issue #3543).
     hold = loop_control.StoppedHold(on_event)
-    merge_step, merge_timer = merge_step_wiring.step_and_timer(
-        args, on_event, _groom_board, _pr_gateway, hold
-    )
+    merge_step, timer = merge_step_wiring.step_and_timer(args, on_event, _groom_board, _pr_gateway, hold)
     fetch = hold.picking(fetch)
     # The look's own read, noted before a red main holds issues back from it (issue #4615).
     open_numbers = board_wiring.OpenNumbers()
@@ -607,7 +605,7 @@ def _build_loop(
         on_draining=loop_drain.DrainHandOff(on_event, loop_control._consume_stop_marker),
         forgive_attempt=attempt_forgiver(Path.cwd()),  # broken checks spend no attempt (issue #4791)
     )
-    return loop, merge_timer
+    return loop, timer
 
 
 def _run_as_only_picker(run: Callable[[], int], on_event: Sink) -> int | None:
