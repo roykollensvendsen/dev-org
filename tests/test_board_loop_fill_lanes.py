@@ -516,7 +516,9 @@ def _wait_until_lane_ends(lane: str) -> None:
     """Wait for the lane's thread to end, and fail after ten seconds instead of waiting for good."""
     deadline = time.monotonic() + 10
     while _lane_runs(lane):
-        assert time.monotonic() < deadline, f"lane {lane} still runs; did an earlier test leave it?"
+        assert time.monotonic() < deadline, (
+            f"thread dev-org-lane-{lane} still runs; did an earlier test leave it?"
+        )
         time.sleep(0.001)
 
 
