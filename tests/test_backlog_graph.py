@@ -146,3 +146,13 @@ def test_criterion_three_a_circle_names_only_its_own_tasks_even_through_history(
     with pytest.raises(BacklogCircleError) as refused:
         BacklogGraph.of(tasks)
     assert refused.value.circle == ("t-1", "t-2", "t-1")
+
+
+def test_issue_5094_three_tasks_with_one_dependency_draw_the_same_graph() -> None:
+    """Issue #5094: the fixed three tasks give the same order and waits through the store as directly."""
+    tasks = (_task("t-3"), _task("t-2", "t-1"), _task("t-1"))
+    read = BacklogGraph.read(_store(*tasks))
+    direct = BacklogGraph.of(tasks)
+    assert read.order() == direct.order() == ("t-1", "t-2", "t-3")
+    assert [read.waits_for(t) for t in ("t-1", "t-2", "t-3")] == [(), ("t-1",), ()]
+    assert read.ready() == direct.ready() == ("t-1", "t-3")
