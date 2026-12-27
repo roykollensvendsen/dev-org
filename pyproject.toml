@@ -86,6 +86,8 @@ allowed-confusables = ["›"]
 # assert is the point of pytest.
 # The script that runs each changed test file alone starts git and pytest.
 "scripts/run_tests_alone.py" = ["S603", "S607"]
+# The read-only suite trial starts bwrap, strace and pytest (issue #5086).
+"scripts/readonly_suite_trial.py" = ["S603", "S607"]
 "tests/*" = ["S101", "ANN", "D1", "PLR2004", "INP001", "S603", "S607"]
 # The scenario modules under tests/backlog/ are test support code written by
 # the same rules as the tests they back, so they share the test ignores.
