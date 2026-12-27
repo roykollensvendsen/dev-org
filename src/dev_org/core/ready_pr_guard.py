@@ -47,6 +47,9 @@ GONE_EVENTS = frozenset(
         "delivery.draft_closed",
     }
 )
+#: The trace event after which a pull request is a draft again, so no longer ready, until
+#: a later delivery ends it ready: the red-PR sweep's drafting (issue #4391).
+DRAFTED_EVENT = "ci.red_drafted"
 #: Each ``(issue, pr, head)`` whose conflict was handed to the engine, kept for the
 #: process so a fresh loop run does not release it again (issue #1770).
 CONFLICTS_TRIED: set[tuple[str, str, str]] = set()
@@ -85,6 +88,7 @@ def ready_pr_at(
     ends: Iterable[tuple[datetime, str, str | None]],
     at: datetime,
     merged: Mapping[str, datetime] | None = None,
+    drafted: Mapping[str, Sequence[datetime]] | None = None,
 ) -> str | None:
     """The pull request still ready at ``at``, read from an issue's ``(moment, outcome, pr)`` ends.
 
@@ -102,6 +106,11 @@ def ready_pr_at(
     A pick whose own delivery ends "done-elsewhere" found the pull request merged
     (issue #4172): PR #4156 merged at 09.42 UTC on 25 December, issue #3786 was
     picked at 09.43, but the trace recorded the merge only at 09.44.
+
+    A pull request in ``drafted`` (number to each moment the red-PR sweep turned it
+    into a draft) after its ready end and before ``at`` is not ready either (issue #4391):
+    PR #4332 was drafted at 17.17 and 17.50 UTC on 25 December, and the loop rightly
+    picked issue #4315 at 17.31 and 18.00 to mend it.
     """
     ends = list(ends)
     if _next_end_outcome(ends, at) == "done-elsewhere":
@@ -110,8 +119,21 @@ def ready_pr_at(
     if not earlier or earlier[-1][1] != "ready":
         return None
     pr = earlier[-1][2] or "?"
-    gone = (merged or {}).get(pr)
-    return None if gone is not None and gone < at else pr
+    return None if _left_ready(pr, earlier[-1][0], at, merged or {}, drafted or {}) else pr
+
+
+def _left_ready(
+    pr: str,
+    ended: datetime,
+    at: datetime,
+    merged: Mapping[str, datetime],
+    drafted: Mapping[str, Sequence[datetime]],
+) -> bool:
+    """Whether ``pr`` closed before ``at``, or was drafted between its ready end and ``at``."""
+    gone = merged.get(pr)
+    if gone is not None and gone < at:
+        return True
+    return any(ended < moment < at for moment in drafted.get(pr, ()))
 
 
 def _next_end_outcome(ends: Sequence[tuple[datetime, str, str | None]], at: datetime) -> str | None:

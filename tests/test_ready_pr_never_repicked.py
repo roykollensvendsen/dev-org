@@ -488,6 +488,52 @@ def test_issue_4315_with_ready_pr_4332_and_no_hand_back_is_never_picked() -> Non
     assert picked == []
 
 
+#: Issue #4315's records on 25 December: each delivery ended with PR #4332 ready,
+#: and the red-PR sweep drafted it at 17.17 and 17.50 UTC, before the picks it led to.
+_ENDED_4332: dict[str, object] = {"step": "opened", "pr_opened": True, "pr": "4332", "draft": False}
+_EVENING_4315: list[tuple[str, str, Mapping[str, object]]] = [
+    ("16:53:04", "delivery.ended", _ENDED_4332),
+    ("17:17:09", "ci.red_drafted", {"pr": "4332", "red_s": 1841}),
+    ("17:31:14", "loop.picked", {"external_id": "4315"}),
+    ("17:43:35", "delivery.ended", _ENDED_4332),
+    ("17:50:52", "ci.red_drafted", {"pr": "4332", "red_s": 1809}),
+    ("18:00:33", "loop.picked", {"external_id": "4315"}),
+]
+
+
+def _repicks_of_4315(events: list[tuple[str, str, Mapping[str, object]]]) -> list[object]:
+    """The ``picks`` evidence of each ready-PR finding in issue #4391's window."""
+    until = datetime(2026, 12, 25, 18, 16, 3, tzinfo=UTC)
+    records = [
+        {"event_type": kind, "task_id": "t-GH-4315", "occurred_at": f"2026-12-25T{at}Z", "payload": p}
+        for at, kind, p in events
+    ]
+    found = diagnose(records, since=until - timedelta(hours=2), until=until).findings
+    return [f.evidence["picks"] for f in found if f.kind == "repicked-with-ready-pr"]
+
+
+def test_issue_4315s_picks_after_pr_4332_was_drafted_are_not_re_picks() -> None:
+    """Issue #4391: a pick after the sweep drafted PR #4332 mends it; without the drafts it is a re-pick."""
+    assert _repicks_of_4315(_EVENING_4315) == []
+    undrafted = [event for event in _EVENING_4315 if event[1] != "ci.red_drafted"]
+    assert _repicks_of_4315(undrafted) == [
+        [
+            "picked 2026-12-25T17:31:14+00:00 with PR #4332 ready",
+            "picked 2026-12-25T18:00:33+00:00 with PR #4332 ready",
+        ]
+    ]
+
+
+def test_a_draft_before_the_latest_ready_end_leaves_the_pr_ready() -> None:
+    """Issue #4391: PR #4332 drafted, then delivered ready again, is ready at the next pick."""
+    drafted_at = datetime(2026, 12, 25, 17, 17, tzinfo=UTC)
+    ended_at = datetime(2026, 12, 25, 17, 43, tzinfo=UTC)
+    pick_at = datetime(2026, 12, 25, 17, 45, tzinfo=UTC)
+    ends = [(ended_at, "ready", "4332")]
+    assert ready_pr_at(ends, pick_at, drafted={"4332": [drafted_at]}) == "4332"
+    assert ready_pr_at(ends, pick_at, drafted={"4332": [pick_at - timedelta(minutes=1)]}) is None
+
+
 def test_a_delivery_that_ends_ready_uses_up_a_release_given_while_it_ran() -> None:
     """The loop's own delivery of issue #3920 ends ready; a release from mid-run frees nothing after."""
     picked: list[str] = []
