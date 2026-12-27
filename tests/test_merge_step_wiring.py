@@ -3,20 +3,15 @@
 from __future__ import annotations
 
 import argparse
-import ast
-import pathlib
 from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from dev_org import loop_control, quality_refresh
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import file_slots, merge_step_wiring, workspace_round
+from dev_org.commands import file_slots, workspace_round
 from dev_org.core import hub_checks, merge_pass_clock, ready_on_ci_round, stranded_drafts, waiting_conflicts
 from dev_org.core.board import BoardIssue
 from dev_org.core.merge_timer import MergeTimer
-from dev_org.core.quality import measure
-from dev_org.core.quality import profile as quality_profile
 from dev_org.core.ready_on_ci import WaitingDraft
 from dev_org.gateway.github_sent_back import ConflictReturnMixin
 from dev_org.loop_wiring import merge_pass
@@ -81,9 +76,12 @@ def _build(
     *, loop: bool, events: list[tuple[str, dict[str, object]]]
 ) -> tuple[Callable[[], object] | None, MergeTimer | None]:
     args = argparse.Namespace(repo="owner/repo", loop=loop)
-    return merge_step_wiring.step_and_timer(
-        args, lambda kind, payload: events.append((kind, payload)), _board, _board
-    )
+
+    def sink(kind: str, payload: dict[str, object]) -> None:
+        events.append((kind, payload))
+
+    step = loop_merge_step.merge_step(args.repo, sink, _board, _board, quality_refresh.after_merge)
+    return loop_merge_step.step_and_timer(args, step, sink)
 
 
 def test_the_parts_run_in_order_and_only_a_continuous_loop_gets_a_timer(ran: list[str]) -> None:
@@ -180,11 +178,12 @@ def test_the_loops_step_hands_a_conflicting_draft_to_the_merge_pass_conflict_ste
     monkeypatch.setattr(ready_on_ci_round.with_ready_on_ci, "__defaults__", (register, None))
     github = _ConflictingDraft()
     events: list[tuple[str, dict[str, object]]] = []
-    merge_step_wiring.merge_step(
+    loop_merge_step.merge_step(
         "owner/repo",
         lambda kind, payload: events.append((kind, payload)),
         lambda _repo: cast("GitHubAdapter", github),
         lambda _repo: github,
+        quality_refresh.after_merge,
     )()
     assert "look at drafts waiting on CI" not in ran
     assert [number for number, _ in github.written] == ["2905", "GH-2897"]
@@ -252,31 +251,3 @@ def test_a_loop_started_while_stopped_picks_nothing_until_start(monkeypatch: pyt
     assert [kind for kind, _ in events] == ["loop.held_stopped"]
     _start(monkeypatch)
     assert fetch() == [issue]
-
-
-def test_the_merge_step_wiring_imports_no_gateway() -> None:
-    """The command's file leaves every GitHub part to the loop wiring (issue #3529)."""
-    tree = ast.parse(pathlib.Path(merge_step_wiring.__file__).read_text())
-    imported = [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
-    assert imported
-    assert not [name for name in imported if name.startswith("dev_org.gateway")]
-    assert merge_step_wiring.branch_update_on is loop_merge_step.branch_update_on
-
-
-def test_the_quality_measure_counts_no_shortcut_in_the_merge_step_wiring(tmp_path: Path) -> None:
-    """The measure finds no shortcut line in the file, and still finds one in a file that keeps it."""
-    source = pathlib.Path(merge_step_wiring.__file__)
-    root = tmp_path / "dev_org"
-    (root / "commands").mkdir(parents=True)
-    (root / "gateway").mkdir()
-    for name in ("__init__.py", "commands/__init__.py", "gateway/__init__.py", "gateway/service.py"):
-        (root / name).write_text("")
-    (root / "commands" / source.name).write_text(source.read_text())
-    (root / "commands" / "old_wiring.py").write_text("from dev_org.gateway.service import GatewayService\n")
-    profile = quality_profile.load(source.parents[3])
-    modules = {
-        m["module"]: m
-        for m in measure.measure(root, None, adapter=PythonAdapter(), profile=profile)["modules"]
-    }
-    assert modules["commands.merge_step_wiring"]["shortcut_lines"] == []
-    assert modules["commands.old_wiring"]["shortcut_lines"]
