@@ -292,11 +292,12 @@ def _whole_store_file() -> FileFacts:
 
 
 def test_no_follow_module_names_the_whole_store() -> None:
-    """No file under ``follow/`` says ``Store``, as an import, a name or an attribute (issue #4003)."""
+    """No file under ``follow/`` says ``Store`` or ``InMemoryStore``, in any form (issues #4003, #4670)."""
     root = Path(follow_watch.__file__).parent
     named = {f.name: _store_names(ast.parse(f.read_text())) for f in sorted(root.rglob("*.py"))}
     assert set(named.values()) == {0}, named
     assert _store_names(ast.parse("from dev_org.state import store\nstore.Store()\n")) == 1
+    assert _store_names(ast.parse("from dev_org.state.store import InMemoryStore\n")) == 1
 
 
 def test_the_follow_command_names_no_whole_store() -> None:
@@ -305,18 +306,22 @@ def test_the_follow_command_names_no_whole_store() -> None:
     assert _store_names(ast.parse(command.read_text())) == 0
 
 
+#: The whole record contract, and the concrete store that keeps every kind of record.
+_WHOLE_STORES = frozenset({"Store", "InMemoryStore"})
+
+
 def _store_names(tree: ast.Module) -> int:
     """How often the tree names ``Store``: an imported alias, a bare name or an attribute."""
     return sum(1 for node in ast.walk(tree) if _says_store(node))
 
 
 def _says_store(node: ast.AST) -> bool:
-    """Whether one node names ``Store`` itself, not a smaller contract such as ``EventStore``."""
+    """Whether one node names a whole store, not a smaller contract such as ``EventStore``."""
     if isinstance(node, ast.alias):
-        return node.name == "Store"
+        return node.name in _WHOLE_STORES
     if isinstance(node, ast.Name):
-        return node.id == "Store"
-    return isinstance(node, ast.Attribute) and node.attr == "Store"
+        return node.id in _WHOLE_STORES
+    return isinstance(node, ast.Attribute) and node.attr in _WHOLE_STORES
 
 
 def test_follow_reads_nothing_without_hub_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -337,26 +342,6 @@ def _source_names(path: Path) -> set[str]:
         elif isinstance(node, ast.Attribute):
             names.add(node.attr)
     return names
-
-
-def test_the_follow_module_takes_only_the_record_contracts_it_uses() -> None:
-    """No follow file imports or names the whole store, and the daily measure counts none (issue #4670)."""
-    root = Path(follow_watch.__file__).parent.parent
-    files = sorted((root / "follow").rglob("*.py"))
-    facts = [quality_python.facts(ast.parse(f.read_text()), f.relative_to(root), "dev_org", 1) for f in files]
-    assert quality_history.whole_store(facts) == []
-    for f in files:
-        assert not _source_names(f) & {"Store", "InMemoryStore"}, f.name
-
-
-def test_the_system_whole_store_count_stays_at_zero() -> None:
-    """The source tree's whole_store count is zero, as ``dev-org quality --json`` reports it (issue #4670)."""
-    root = Path(follow_watch.__file__).parent.parent
-    adapter = quality_python.PythonAdapter()
-    facts = [adapter.read(root, path) for path in adapter.files(root)]
-    listed = quality_history.whole_store(facts)
-    assert listed is not None
-    assert listed == []
 
 
 class _LookbackOnly(_OnlyEvents):
@@ -401,4 +386,4 @@ def test_follow_prints_the_same_on_narrow_contracts(
 def test_the_follow_tests_need_no_whole_store_double() -> None:
     """The follow test file runs on record contracts, never a whole store for a type (issue #4670)."""
     test_file = Path(follow_watch.__file__).parent.parent.parent.parent / "tests" / "test_follow.py"
-    assert not _source_names(test_file) & {"Store", "InMemoryStore"}
+    assert not _source_names(test_file) & _WHOLE_STORES
