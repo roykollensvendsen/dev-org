@@ -6,4 +6,6 @@ turns the open issues the loop read into whole stored tasks, filling the
 store from the tracker at each look (issue #4439). :mod:`dev_org.backlog.export`
 writes the whole stored backlog graph as one versioned document and imports
 it back into an empty store, so the backlog survives a lost tracker or machine.
+:mod:`dev_org.backlog.closed_copy` keeps a copy of each issue dev-org closes
+and looks it up by number without GitHub (issue #5003).
 """
