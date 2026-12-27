@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 
 import _running_tests
 import child_process_starts
+import git_runs
 import live_state_writes
 import pytest
 
@@ -232,6 +233,7 @@ def judge(
     as its writer (issue #5061).
     """
     lives = child_process_starts.lifetimes()
+    gits = git_runs.take()
     taken = tuple(sorted({*child_process_starts.take(), *child_process_starts.take_child_starts()}))
     commands = child_process_starts.take_commands()
     if before == after:
@@ -245,6 +247,7 @@ def judge(
     if taken:
         text += "; tests that started a non-Python child since the last clean snapshot: " + ", ".join(taken)
     named = _name_writers(after, paths, lives, live)
+    named = [git_writer(path, gits) or pair for path, pair in zip(paths, named, strict=True)]
     return found, text + _writer_text(named, {test, *candidates, *live, *(life.test for life in lives)})
 
 
@@ -264,6 +267,15 @@ def _name_writers(
         live_state_writes.name_writer(path, writer, why)
         named.append((writer, why))
     return named
+
+
+def git_writer(path: str, gits: list[git_runs.GitRun]) -> tuple[str, str] | None:
+    """Name the test whose wrapped ``git`` ran in or above ``path`` as its writer (issue #5090)."""
+    writer = git_runs.writer(path, gits)
+    if not writer:
+        return None
+    live_state_writes.name_writer(path, writer, "")
+    return writer, ""
 
 
 def _writer_text(named: list[tuple[str, str]], everyone: set[str]) -> str:

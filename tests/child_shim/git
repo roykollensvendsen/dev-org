@@ -1,0 +1,7 @@
+#!/bin/sh
+# Stands ahead of the real git on the suite's PATH (issue #5090): notes which
+# test started this run, its folder and HOME, then runs the real git unchanged.
+if [ -n "$DEVORG_GIT_SHIM_LOG" ]; then
+    printf '%s\t%s\t%s\t%s\n' "${PYTEST_CURRENT_TEST%% (*}" "$PWD" "$HOME" "$*" >>"$DEVORG_GIT_SHIM_LOG" 2>/dev/null
+fi
+exec "${DEVORG_REAL_GIT:-/usr/bin/git}" "$@"

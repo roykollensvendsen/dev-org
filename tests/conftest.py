@@ -36,6 +36,7 @@ import _pg
 import _tmux_guard
 import _tree_guard
 import child_process_starts
+import git_runs
 import live_state_writes
 import pytest
 
@@ -364,6 +365,8 @@ sys.addaudithook(_tmux_guard.refuse_live_tmux)
 sys.addaudithook(_github_guard.refuse_real_github)
 # Note each non-Python child a test starts, for the folder snapshot (issue #4990).
 sys.addaudithook(child_process_starts.note)
+# Every git run goes through a wrapper that names its test (issue #5090).
+git_runs.install(Path(_SUITE_TMP) / f"devorg-git-runs-{os.getpid()}.log")
 
 
 @pytest.fixture(autouse=True)
