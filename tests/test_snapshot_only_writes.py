@@ -31,7 +31,7 @@ def _the_proof_does_not_leak_into_the_suite_s_report() -> Iterator[None]:
 def _shell_writes(target: Path, test: str) -> None:
     """Run a shell child of ``test`` that writes ``target``, as ``git`` or a script would."""
     env = {**os.environ, guard.CHILD_TEST_ENV: test}
-    subprocess.run(["/bin/sh", "-c", 'printf stop > "$1"', "sh", str(target)], env=env, check=True)
+    subprocess.run(["sh", "-c", 'printf stop > "$1"', "sh", str(target)], env=env, check=True)
 
 
 def test_a_shell_child_write_is_counted_with_its_test_as_suspect(
