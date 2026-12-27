@@ -361,6 +361,24 @@ sys.addaudithook(_github_guard.refuse_real_github)
 
 
 @pytest.fixture(autouse=True)
+def python_children_leave_the_operators_folders_alone(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Fail a test whose Python child wrote the operator's folders, naming the child (issue #4894).
+
+    The child's guard refuses the write and logs it; this check fails the test
+    even when it ignored the child's failure.
+    """
+    start = CHILD_GUARD_LOG.stat().st_size if CHILD_GUARD_LOG.exists() else 0
+    yield
+    found = [
+        f"{record.event} {record.path} by child `{record.command}`"
+        for record in live_state_writes.child_records(CHILD_GUARD_LOG, start)
+        if record.test == request.node.nodeid
+    ]
+    if found:
+        pytest.fail(f"a Python child changed the operator's dev-org folders: {'; '.join(found)}")
+
+
+@pytest.fixture(autouse=True)
 def the_operators_github_is_left_alone(request: pytest.FixtureRequest) -> Iterator[None]:
     """Fail a test that started a real ``gh`` or a git push to GitHub (issue #4809).
 
