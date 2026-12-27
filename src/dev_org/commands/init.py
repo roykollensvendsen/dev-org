@@ -6,7 +6,9 @@ maps the repository it runs in (the start-up look of section 4): it names each
 piece a project needs as found or missing, says how to add a missing one, and
 exits 0 only when nothing is missing. The look writes nothing and changes
 nothing, so running it twice gives the same answer and leaves the ``--hub``
-form as it was.
+form as it was. ``dev-org init --write`` first writes a missing issue form and
+CI workflow from dev-org's templates, keeps every file already there, and then
+prints the same map.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ import pathlib
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, settings
-from dev_org.core import repository_readiness
+from dev_org.core import repository_fill, repository_readiness
 from dev_org.hub_init import hub_init
 
 if TYPE_CHECKING:
@@ -42,9 +44,20 @@ def init(args: argparse.Namespace) -> int:
             engine=getattr(args, "engine", "") or "opencode",
             model=getattr(args, "model", "") or "",
         )
-    report = repository_readiness.assess(pathlib.Path.cwd(), check_commands=_check_commands())
+    repo = pathlib.Path.cwd()
+    report = repository_readiness.assess(repo, check_commands=_check_commands())
+    if getattr(args, "write", False):
+        _print_filled(repository_fill.fill(repo, report))
+        report = repository_readiness.assess(repo, check_commands=_check_commands())
     _print_report(report)
     return 0 if not repository_readiness.missing(report) else 1
+
+
+def _print_filled(filled: list[repository_fill.Filled]) -> None:
+    """One line per fillable piece: the path written, or ``kept`` when it was there."""
+    for item in filled:
+        verdict = f"wrote {item.path}" if item.written else "kept"
+        cli_shell.result(f"{item.name}: {verdict}")
 
 
 def _check_commands() -> tuple[str, ...]:

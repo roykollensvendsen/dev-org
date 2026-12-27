@@ -4,8 +4,8 @@ The start-up mapping the specification promises (section 4) begins with the
 look this module performs: given a repository folder, name each of the pieces
 a project needs as found or missing. The look writes nothing and reads only
 the folder, so it is safe to run again and says what is there before any work
-starts. Adding the missing pieces is a later slice; here the answer is the
-report alone.
+starts. Adding the missing issue form and CI workflow is the job of
+``repository_fill``, which ``dev-org init --write`` runs after this look.
 
 The project's check commands are not stored in the repository — a second
 project such as a Rust one runs its own checks, and a delivery reads them from
