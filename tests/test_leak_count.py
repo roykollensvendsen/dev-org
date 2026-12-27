@@ -7,6 +7,7 @@ the script is tested against the format a real CI run keeps.
 
 from __future__ import annotations
 
+import json
 import pathlib
 import sys
 from typing import TYPE_CHECKING
@@ -57,6 +58,7 @@ def test_three_saved_runs_one_missing_print_counts_and_the_unread_run(
         f"  2 runs  {GIT_CONFIG}  (tests: tests/test_a.py::test_one, tests/test_b.py::test_two)",
         f"  1 runs  {LOCK}  (tests: tests/test_c.py::test_three)",
         "unread, no leak report: run-2",
+        "sandbox: due",
     ]
 
 
@@ -65,7 +67,55 @@ def test_a_clean_report_counts_as_read_with_no_leak(tmp_path: Path) -> None:
 
     printed = leak_count.render(leak_count.saved_runs(tmp_path, 5))
 
-    assert printed == "snapshot-only leaks: 0 in 1 of 1 runs read"
+    assert printed == "snapshot-only leaks: 0 in 1 of 1 runs read\nsandbox: not due"
+
+
+def test_a_measured_leak_ends_the_count_on_sandbox_due(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _save_report(tmp_path / "run-1", [])
+    _save_report(tmp_path / "run-2", [(LOCK, "tests/test_c.py::test_three")])
+
+    assert leak_count.main(["--saved", str(tmp_path)]) == 0
+
+    assert capsys.readouterr().out.splitlines()[-1] == "sandbox: due"
+
+
+def test_clean_runs_end_the_count_on_sandbox_not_due(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _save_report(tmp_path / "run-1", [])
+    _save_report(tmp_path / "run-2", [])
+
+    assert leak_count.main(["--saved", str(tmp_path)]) == 0
+
+    assert capsys.readouterr().out.splitlines()[-1] == "sandbox: not due"
+
+
+def test_an_unread_run_with_no_leak_ends_on_unknown_never_not_due(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _save_report(tmp_path / "run-1", [])
+    (tmp_path / "run-2").mkdir()
+    (tmp_path / "run-3").mkdir()
+
+    assert leak_count.main(["--saved", str(tmp_path)]) == 0
+
+    assert capsys.readouterr().out.splitlines()[-1] == "sandbox: unknown (2 runs unread)"
+
+
+def test_json_carries_the_verdict_in_its_sandbox_field(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _save_report(tmp_path / "clean" / "run-1", [])
+    _save_report(tmp_path / "leaked" / "run-1", [(LOCK, "tests/test_c.py::test_three")])
+    (tmp_path / "unread" / "run-1").mkdir(parents=True)
+    seen = {}
+    for case in ("clean", "leaked", "unread"):
+        leak_count.main(["--json", "--saved", str(tmp_path / case)])
+        seen[case] = json.loads(capsys.readouterr().out)["sandbox"]
+
+    assert seen == {"clean": "not_due", "leaked": "due", "unread": "unknown"}
 
 
 def test_only_the_last_runs_are_read(tmp_path: Path) -> None:
