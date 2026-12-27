@@ -39,6 +39,7 @@ STALL_WHY = {
     stall_memory.RED_READY_PR: "stalled: a required check failed",
     stall_memory.CHECKS_UNFINISHED: "stalled: a required check has not finished",
     stall_memory.CONFLICT_LEFT: "stalled: left in conflict with main",
+    stall_memory.REREVIEW_OVERDUE: "stalled: fixed after a change request, waiting for the reviewer again",
     GREEN_DRAFT_UNCHANGED: "stalled: a green draft nobody has moved on",
 }
 
