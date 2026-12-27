@@ -44,18 +44,26 @@ class Room(NamedTuple):
     ``delivery_s`` is the delivery's whole budget, ``elapsed_s`` the time spent
     since the engine started, and ``rerun_s`` the time the checks need to run
     again after the turn (the time they just took). ``narrowed_to`` names the
-    failing tests the re-run runs alone; empty for a full re-run.
+    failing tests the re-run runs alone; empty for a full re-run. ``late_s``
+    is the second, counted from the start, after which no general check
+    starts (issue #3265); None when there is no such cutoff.
     """
 
     delivery_s: int
     elapsed_s: float
     rerun_s: float = 0.0
     narrowed_to: tuple[str, ...] = ()
+    late_s: float | None = None
+
+    @property
+    def ends_s(self) -> float:
+        """The second by which the turn and its re-run must be done: the late cutoff, or the budget."""
+        return self.delivery_s if self.late_s is None else min(self.delivery_s, self.late_s)
 
     @property
     def turn_s(self) -> int:
-        """The seconds an engine turn may take and still leave the checks their re-run."""
-        return int(self.delivery_s - self.elapsed_s - self.rerun_s)
+        """The seconds an engine turn may take and still leave its re-run before the cutoff."""
+        return int(self.ends_s - self.elapsed_s - self.rerun_s)
 
 
 def failed_gates(verification: dict[str, object]) -> list[dict[str, object]]:
@@ -108,6 +116,7 @@ def decision(room: Room, *, given: bool) -> dict[str, object]:
         "elapsed_s": round(room.elapsed_s),
         "rerun_s": round(room.rerun_s),
         "turn_s": room.turn_s,
+        "late_s": None if room.late_s is None else round(room.late_s),
         "min_turn_s": HANDBACK_MIN_TURN_S,
         "rerun_tests": list(room.narrowed_to),
     }
