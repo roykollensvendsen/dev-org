@@ -65,7 +65,9 @@ def responding_sink(
         try:
             if not response:
                 response.append(_response(repo, trace))
-            response[0].on_event(kind, payload, datetime.now(UTC))
+            answer = response[0].on_event(kind, payload, datetime.now(UTC))
+            for event, facts in answer.lesson_events() if answer else []:
+                emit(event, facts)
         except (OSError, RuntimeError, ValueError, KeyError) as error:
             emit("flow.response_failed", {"error": str(error)[:300]})
 
