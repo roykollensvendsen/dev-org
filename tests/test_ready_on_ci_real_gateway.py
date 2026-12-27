@@ -48,8 +48,12 @@ class FakeGitHub:
             self.pull["draft"] = False
             return {"data": {"markPullRequestReadyForReview": {"pullRequest": {"isDraft": False}}}}
         if "/check-runs" in url:
-            run = {"name": "tests", "status": "completed", "conclusion": self.conclusion}
+            run = {"id": 11, "name": "tests", "status": "completed", "conclusion": self.conclusion}
             return {"check_runs": [run, {"name": "lint", "status": "completed", "conclusion": "success"}]}
+        if url.endswith("/branches/main/protection"):  # no rule: every failed check counts
+            return {}
+        if "/actions/jobs/11" in url:  # the red check's job, whose log names its failure (issue #5151)
+            return {"id": 11, "run_id": 5, "steps": []}
         if "/issues/7/labels/" in url and method == "DELETE":
             self.labels_removed.append(url.rsplit("/", 1)[-1])
             return []
@@ -114,11 +118,15 @@ def test_a_green_head_turns_the_draft_ready(monkeypatch: pytest.MonkeyPatch, tmp
 
 def test_a_red_head_keeps_the_draft(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     github = FakeGitHub(conclusion="failure")
-    outcomes = ready_on_ci_round.look_round(
-        _gateway(monkeypatch, github), lambda *_: None, _register(tmp_path)
-    )
+    gateway = _gateway(monkeypatch, github)
+    log = "FAILED tests/test_x.py::test_one - assert 1 == 2"
+    monkeypatch.setattr(gateway, "_raw", lambda _method, path: log if path.endswith("/jobs/11/logs") else "")
+    events: list[tuple[str, dict[str, object]]] = []
+    outcomes = ready_on_ci_round.look_round(gateway, lambda n, p: events.append((n, p)), _register(tmp_path))
     assert outcomes == {"7": ready_on_ci.KEPT_DRAFT}
     assert github.pull["draft"] is True
+    red = next(payload for name, payload in events if name == ready_on_ci_round.RED_EVENT)
+    assert red["reasons"] == {"tests": [log]}
 
 
 def test_a_closed_draft_leaves_the_register(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
