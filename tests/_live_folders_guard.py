@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import _running_tests
+import child_process_starts
 import live_state_writes
 import pytest
 
@@ -212,7 +213,25 @@ def dev_orgs_own_folders_are_left_alone(request: pytest.FixtureRequest) -> Itera
     after = snapshot()
     candidates = tuple(_running_tests.running_between(test, began, time.time_ns()))
     _running_tests.mark("end", test, time.time_ns())
-    suspects = live_child_tests() if before != after else ()
-    found = report_changes(test, before, after, candidates, suspects)
+    found, text = judge(test, before, after, candidates)
     if found:
-        pytest.fail(message(test, found, candidates))
+        pytest.fail(text)
+
+
+def judge(
+    test: str, before: dict[str, Stamp], after: dict[str, Stamp], candidates: tuple[str, ...]
+) -> tuple[list[str], str]:
+    """The changes between two snapshots, recorded with every suspect, and the failure text.
+
+    The suspects are the tests whose child is still alive (issue #4914) and the
+    tests that started a non-Python child since the last clean snapshot (issue #4990).
+    """
+    taken = child_process_starts.take()
+    if before == after:
+        return [], ""
+    found = report_changes(test, before, after, candidates, live_child_tests())
+    live_state_writes.name_starters([line.split(" ", 1)[1] for line in found], taken)
+    text = message(test, found, candidates)
+    if taken:
+        text += "; tests that started a non-Python child since the last clean snapshot: " + ", ".join(taken)
+    return found, text
