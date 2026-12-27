@@ -38,10 +38,10 @@ def _run(
     events: list[tuple[str, dict[str, object]]] = []
     board = [_issue()]
 
-    def deliver(chosen: BoardIssue) -> str:
+    def deliver(chosen: BoardIssue) -> object:
         delivered.append(chosen)
         board[0] = _issue(has_open_pr=True)
-        return "PR-1234"
+        return {"pr": "1234", "draft": draft}
 
     def source(_issue: BoardIssue) -> SentBack | None:
         review = changes_requested(draft=draft, reviews=reviews, last_push_at=PUSHED)
@@ -88,7 +88,7 @@ def test_a_ready_pull_request_with_no_such_review_still_waits() -> None:
     assert [issue.external_id for issue in delivered] == ["1230"]
     assert not [kind for kind, _ in events if kind == "loop.retry_after_review"]
     waits = [p["reason"] for kind, p in events if kind == "loop.skipped" and p["external_id"] == "1230"]
-    assert "already delivered in this run; it waits for its open pull request" in waits
+    assert "already delivered in this run; it waits for its open PR #1234" in waits
 
 
 def test_a_review_the_last_push_already_answered_asks_for_nothing() -> None:

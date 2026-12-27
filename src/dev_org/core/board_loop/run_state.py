@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.core.board_loop.bounded_step import BoundedStep
+from dev_org.core.board_loop.without_pr import DeliveredPrs
 from dev_org.core.decision_hold import read_statuses
 from dev_org.core.flow.owner_blocker import owner_blocker
 from dev_org.core.flow.ready_top_blocker import no_relief_reason
@@ -122,9 +123,9 @@ class RunState:
         #: (t-GH-752): while the current round is before it, the issue stays
         #: out of the candidates, so the retry waits a few looks.
         self._retry_at: dict[str, int] = {}
-        #: How many deliveries of each issue this run ended with no open pull
-        #: request (issue #5186): the first releases it for a retry, the second parks it.
-        self._empty_deliveries: dict[str, int] = {}
+        #: How each issue's last delivery this run ended, and the pull request
+        #: it waits for while that one is open (issue #5186).
+        self._delivered = DeliveredPrs()
         #: Deliveries that failed in a row on each engine (t-GH-754): the count
         #: that, at ``ENGINE_UNHEALTHY_AFTER``, stops new deliveries on that
         #: engine. One delivery that succeeds resets the count, so it stays a
