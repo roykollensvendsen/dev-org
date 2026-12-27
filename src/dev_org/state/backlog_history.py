@@ -26,6 +26,18 @@ def changed_fields(old: BacklogTask | None, new: BacklogTask) -> dict[str, Any]:
     return {name: value for name, value in after.items() if before.get(name) != value}
 
 
+def keeping_history(old: BacklogTask | None, new: BacklogTask) -> BacklogTask:
+    """``new``, with the tracker history ``old`` holds when ``new`` brings none (issue #4288).
+
+    The history import copies an issue's comments and dates once; the fill at
+    each look saves the open issue again without them. Both stores call this
+    before they save, so a look never erases a copied history.
+    """
+    if new.history is not None or old is None or old.history is None:
+        return new
+    return new.model_copy(update={"history": old.history})
+
+
 def change_for(old: BacklogTask | None, new: BacklogTask, *, by: str, at: datetime) -> BacklogChange | None:
     """The change row a save adds, or None when the save changes nothing."""
     changed = changed_fields(old, new)
@@ -49,4 +61,4 @@ def graph_at(changes: Iterable[BacklogChange], at: datetime) -> dict[str, tuple[
     return {task_id: tuple(task.dependencies) for task_id, task in tasks_at(changes, at).items()}
 
 
-__all__ = ["change_for", "changed_fields", "graph_at", "tasks_at"]
+__all__ = ["change_for", "changed_fields", "graph_at", "keeping_history", "tasks_at"]
