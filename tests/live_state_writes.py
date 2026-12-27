@@ -228,11 +228,24 @@ def _snapshot_only_lines() -> list[str]:
 def _who(record: Record) -> str:
     """The one test that wrote a snapshot-only change and the others, or every suspect and why."""
     everyone = _all_suspects(record)
+    single = _single_starter(record)
+    if single:
+        return single
     if record.writer:
         others = [name for name in everyone.split(", ") if name not in (record.writer, _NO_SUSPECT)]
         return f"wrote: {record.writer}; also running: {', '.join(others) or 'none'}"
     why = f"; not narrowed: {record.unnamed_why}" if record.unnamed_why else ""
     return f"suspects: {everyone}{why}"
+
+
+def _single_starter(record: Record) -> str:
+    """``written by <test> (child: <program>)`` when the writer is the only starter (issue #5050)."""
+    if len(record.starters) != 1 or not record.writer:
+        return ""
+    test, _, program = record.starters[0].partition(" (")
+    if test != record.writer:
+        return ""
+    return f"written by {test} (child: {program.removesuffix(')')})"
 
 
 def _starters(record: Record) -> str:
