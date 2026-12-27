@@ -60,6 +60,27 @@ def test_the_board_no_longer_offers_the_names_it_passed_on() -> None:
     assert LABEL_AND_HOLD_RULES.isdisjoint(board.__all__)
 
 
+def _imported_from_owners(tree: ast.Module) -> set[str]:
+    """The names ``tree`` imports from the label and hold modules."""
+    owners = {"dev_org.core.labels", "dev_org.core.board_holds"}
+    found: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.module in owners:
+            found |= {alias.asname or alias.name for alias in node.names}
+    return found
+
+
+def _used_names(tree: ast.Module) -> set[str]:
+    """Every bare name ``tree`` reads somewhere in its code."""
+    return {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+
+
+def test_the_board_imports_only_the_label_and_hold_names_it_uses() -> None:
+    tree = ast.parse((SRC / "dev_org" / "core" / "board.py").read_text(encoding="utf-8"))
+    unused = _imported_from_owners(tree) - _used_names(tree)
+    assert not unused, f"core/board.py passes these on without using them: {sorted(unused)}"
+
+
 def test_the_label_check_sees_both_ways_of_taking_a_name() -> None:
     source = (
         "from dev_org.core.board import READY_LABEL\nfrom dev_org.core import board as b\nb.pr_claims([])\n"
