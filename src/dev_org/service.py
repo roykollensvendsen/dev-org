@@ -19,7 +19,6 @@ from typing import TYPE_CHECKING
 import psycopg
 
 from dev_org import board_wiring as _board_wiring
-from dev_org import look_wiring as _look_wiring
 from dev_org import settings, stuck_pr_wiring
 from dev_org.core.board import (
     BoardIssue,
@@ -190,11 +189,6 @@ def _durable_store(*, read_only: bool = False) -> PostgresStore | None:
 def _follow_lookback(*, task: str | None, since: str | None, until: str | None) -> int:
     """Show one delivery's (or a time window's) distinct steps from the durable log (#199)."""
     return _follow_watch.follow_lookback(_durable_store(read_only=True), task=task, since=since, until=until)
-
-
-#: The attempt parts now live beside the look they use (issue #4107); the
-#: service keeps this name for its own callers.
-ATTEMPT_PARTS = _look_wiring.ATTEMPT_PARTS
 
 
 def stuck_pr_reader(repo: str) -> Callable[[], list[StuckPr]]:
