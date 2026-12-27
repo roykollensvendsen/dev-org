@@ -37,6 +37,35 @@ the configured engine instead. Each choice is traced as `loop.engine_chosen`,
 naming the engine and why it was chosen. The attempts and their endings are
 kept in `engine-attempts.jsonl` in the state folder.
 
+## Send an issue to Codex
+
+Codex runs on the operator's own ChatGPT plan login, the one
+`codex login status` reports; dev-org never sets or reads `OPENAI_API_KEY`
+(A50). To have Codex deliver an issue, put the label `engine:codex` on it.
+The loop then delivers it the same way as an issue for Claude Code: Codex
+commits its own work on the issue branch, and each commit names
+`Engine: codex`. When the `[lanes]` table counts lanes per engine, give
+Codex one too (`codex = 1`), or the label names an engine without lanes.
+
+- **The cap.** Codex has its own attempts per day, counted apart from
+  Claude Code's: `daily_attempts` in the `[codex]` table of
+  `~/.config/dev-org/config.toml`, 20 when not set. At the cap the loop runs
+  the configured engine instead, and `loop.engine_chosen` says so.
+  Change the cap there, for example:
+
+  ```toml
+  [codex]
+  daily_attempts = 10
+  ```
+
+- **The version.** The adapter is pinned to Codex CLI 0.180.0. A delivery
+  refuses to start, saying both versions, when `codex --version` reports any
+  other.
+- **The usage.** The Codex CLI reports no billable count, so a delivery's
+  usage shows as unknown, never as zero.
+- **Escalation.** Codex is not where the loop escalates: an unfinished
+  attempt still goes on to Claude Code.
+
 ## Send an issue to one engine with a label
 
 The label `engine:<name>` on an issue says which engine must do it. It works
