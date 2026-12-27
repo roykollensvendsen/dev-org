@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING
 import _github_guard
 import _log_guard
 import _pg
+import _process_guard
 import _tmux_guard
 import _tree_guard
 import child_process_starts
@@ -363,6 +364,8 @@ os.environ.update(
 _tmux_guard.isolate()
 sys.addaudithook(_tmux_guard.refuse_live_tmux)
 sys.addaudithook(_github_guard.refuse_real_github)
+_process_guard.mark_children()
+sys.addaudithook(_process_guard.refuse_foreign_signal)
 # Note each non-Python child a test starts, for the folder snapshot (issue #4990).
 sys.addaudithook(child_process_starts.note)
 # Every git run goes through a wrapper that names its test (issue #5090).
@@ -398,6 +401,20 @@ def the_operators_github_is_left_alone(request: pytest.FixtureRequest) -> Iterat
     refused = _github_guard.take_refusals(request.node.nodeid)
     if refused:
         pytest.fail(f"{request.node.nodeid} tried to reach the real GitHub: {'; '.join(refused)}")
+
+
+@pytest.fixture(autouse=True)
+def other_processes_are_not_signalled() -> Iterator[None]:
+    """Fail a test that signalled a process it did not start (issue #4967).
+
+    The audit hook refuses the signal; this check fails the test even when the
+    code under test caught the refusal.
+    """
+    _process_guard.take_refusals()
+    yield
+    refused = _process_guard.take_refusals()
+    if refused:
+        pytest.fail("; ".join(refused))
 
 
 #: The operator's own home folder, from the account rather than ``HOME``, so a

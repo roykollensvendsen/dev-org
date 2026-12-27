@@ -1,0 +1,70 @@
+"""The suite refuses a signal to a process the test did not start (issue #4967)."""
+
+from __future__ import annotations
+
+import os
+import signal
+import subprocess
+import time
+
+import _process_guard
+import pytest
+
+
+def _detached(*, marked: bool) -> int:
+    """Start a sleeper whose parent exits, so it no longer descends from the test."""
+    env = {k: v for k, v in os.environ.items() if marked or k != _process_guard.MARK}
+    out = subprocess.run(
+        ["sh", "-c", "sleep 30 >/dev/null 2>&1 & echo $!"],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=env,
+    )
+    return int(out.stdout.strip())
+
+
+def _stranger() -> int:
+    """A process like the operator's: not a descendant, and without the suite's mark."""
+    return _detached(marked=False)
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def test_a_signal_to_a_process_outside_the_test_is_refused() -> None:
+    pid = _stranger()
+    try:
+        time.sleep(0.05)
+        named = f"os.kill\\({pid}, {int(signal.SIGTERM)}\\)"
+        with pytest.raises(_process_guard.ForeignSignalError, match=named):
+            os.kill(pid, signal.SIGTERM)
+        refused = _process_guard.take_refusals()
+        assert len(refused) == 1
+        assert "test_a_signal_to_a_process_outside_the_test_is_refused" in refused[0]
+        assert _alive(pid)
+    finally:
+        subprocess.run(["kill", str(pid)], check=False)
+
+
+def test_a_signal_to_the_tests_own_child_is_delivered() -> None:
+    child = subprocess.Popen(["sleep", "30"], start_new_session=True)
+    os.killpg(child.pid, signal.SIGTERM)
+    assert child.wait(timeout=5) == -signal.SIGTERM
+
+    child = subprocess.Popen(["sleep", "30"])
+    os.kill(child.pid, signal.SIGKILL)
+    assert child.wait(timeout=5) == -signal.SIGKILL
+    assert _process_guard.take_refusals() == []
+
+
+def test_a_detached_process_the_suite_started_can_still_be_stopped() -> None:
+    pid = _detached(marked=True)
+    time.sleep(0.05)
+    os.kill(pid, signal.SIGKILL)
+    assert _process_guard.take_refusals() == []
