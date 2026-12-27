@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import argparse
 import json
 import sys
 from dataclasses import dataclass
-from datetime import datetime
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -26,6 +24,7 @@ from dev_org import (
     settings,
     stored_board_wiring,
 )
+from dev_org.attempts.dispatch import attempt_day, choose_lane_engine
 from dev_org.commands import (
     backlog,
     coupling_wiring,
@@ -104,6 +103,7 @@ from dev_org.sinks import loop_journal
 from dev_org.state import forms
 
 if TYPE_CHECKING:
+    import argparse
     from collections.abc import Callable
 
     from dev_org.core.delivery_door import Limits, MergeTimer, Places
@@ -159,38 +159,6 @@ def _open_pr_limit() -> int:
         return DEFAULT_OPEN_PR_LIMIT
 
 
-def _today() -> str:
-    """Today's date on this machine, the day a Claude Code attempt counts on."""
-    return datetime.now().astimezone().date().isoformat()
-
-
-def choose_lane_engine(
-    args: argparse.Namespace,
-    issue: service.BoardIssue,
-    *,
-    on_event: Callable[[str, dict[str, object]], None],
-    today: str | None = None,
-) -> argparse.Namespace:
-    """A copy of the arguments with this issue's engine, its choice traced.
-
-    The trace's ``loop.engine_chosen`` names the engine and why it was chosen,
-    including when the Claude Code cap sent the issue back to the configured one.
-    """
-    choice = engine_choice.loop_engine_choice(
-        issue=str(issue.external_id),
-        labels=issue.labels,
-        configured=engine_facts.configured_engine(args, settings.project_settings()),
-        ledger=engine_facts.engine_attempts_ledger(),
-        cap=engine_facts.claude_code_attempts_per_day(settings.claude_code_settings()),
-        today=today or _today(),
-    )
-    on_event(
-        "loop.engine_chosen",
-        {"external_id": issue.external_id, "title": issue.title, "engine": choice.engine, "why": choice.why},
-    )
-    return argparse.Namespace(**{**vars(args), "engine": choice.engine})
-
-
 def deliver_on_chosen_engine(
     args: argparse.Namespace,
     issue: service.BoardIssue,
@@ -211,7 +179,7 @@ def deliver_on_chosen_engine(
     def _capture(result: dict[str, object]) -> None:
         holder.append(result)
 
-    day = today or _today()
+    day = today or attempt_day()
     # Lanes run at once, each on its own copy of the arguments (issue #2545).
     lane_args = (
         choose_lane_engine(args, issue, on_event=on_event, today=day)

@@ -24,6 +24,7 @@ uses = [
     "dev_org.cli_errors",
     "dev_org.delivery_wiring",
     "dev_org.profile",
+    "dev_org.engine_choice",
     "dev_org.engine_facts",
     "dev_org.gh_auth",
     "dev_org.hub_facts",
