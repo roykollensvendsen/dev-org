@@ -280,7 +280,7 @@ def git_writer(path: str, gits: list[git_runs.GitRun]) -> tuple[str, str] | None
     writer = git_runs.writer(path, gits)
     if not writer:
         return None
-    live_state_writes.name_writer(path, writer, "")
+    live_state_writes.name_known_writer(path, writer)
     return writer, ""
 
 

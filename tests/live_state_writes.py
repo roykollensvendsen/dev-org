@@ -80,6 +80,7 @@ class Record:
     commands: tuple[str, ...] = ()
     writer: str = ""
     unnamed_why: str = ""
+    known_writer: bool = False
 
 
 #: What a change found by comparing the folders says when no child of a test was alive.
@@ -156,6 +157,13 @@ def name_writer(path: str, writer: str, why: str) -> None:
     for index, seen in enumerate(_RECORDS):
         if seen.outside and seen.path == path:
             _RECORDS[index] = replace(seen, writer=writer, unnamed_why=why)
+
+
+def name_known_writer(path: str, writer: str) -> None:
+    """Name the test whose logged ``git`` run held ``path`` as its known writer (issue #5167)."""
+    for index, seen in enumerate(_RECORDS):
+        if seen.outside and seen.path == path:
+            _RECORDS[index] = replace(seen, writer=writer, unnamed_why="", known_writer=True)
 
 
 def _add_to_snapshot_only(paths: list[str], **fields: tuple[str, ...]) -> None:
@@ -239,12 +247,19 @@ def snapshot_only() -> list[Record]:
 def _snapshot_only_lines() -> list[str]:
     """The count of snapshot-only changes, always present, then each with its suspects."""
     found = snapshot_only()
+    known = len([record for record in found if record.known_writer])
     lines = [f"snapshot only: {len(found)} changes"]
     for record in found:
         lines.append(f"  - {record.event}  {record.path}  ({_who(record)}){_starters(record)}")
         lines += [f"      started: {command}" for command in record.commands]
         lines += rerun_lines(record)
-    return lines
+    return [*lines, split_line(len(found), known)]
+
+
+def split_line(total: int, known: int) -> str:
+    """How many snapshot-only changes have a known writer and how many only suspects (issue #5167)."""
+    split = f"{known} with a known writer, {total - known} with suspects"
+    return f"{total} changes seen only by the snapshot: {split}"
 
 
 def rerun_lines(record: Record) -> list[str]:
@@ -277,6 +292,8 @@ def _wrapped(words: list[str]) -> list[str]:
 
 def _who(record: Record) -> str:
     """The one test that wrote a snapshot-only change and the others, or every suspect and why."""
+    if record.known_writer:
+        return f"writer: {record.writer}"
     everyone = _all_suspects(record)
     single = _single_starter(record)
     if single:
