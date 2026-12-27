@@ -44,12 +44,14 @@ after :data:`ENGINE_RECOVERY_S` passes. Choosing another engine instead
 (OD-BOARD-5) is deliberately out of scope.
 
 Broken local checks do the same across the whole queue (t-GH-846, DEL-R64):
-when two different issues in a row fail the local checks with the same failing
-test — the exception names the test in its ``failed_test`` attribute, read like
-``failure_reason`` reads the code — the loop writes ``loop.paused`` with the
-reason ``checks_broken`` and the test's name, and starts no third delivery,
-matching the pause DEL-R46 asks for when the engine fails. The two failures do
-not count against their issues (DEL-R14). The pause ends after
+when three different issues in a row fail the local checks the same way, the
+loop writes ``loop.paused`` with the reason ``checks_broken`` and starts no
+further delivery, matching the pause DEL-R46 asks for when the engine fails.
+The same way is the same check and the same failing tests, named in the
+delivery's summary (issue #4791), or the same test named in an exception's
+``failed_test`` attribute. Those failures do not count against their issues
+(DEL-R14): the caller's ``forgive_attempt`` gives each its attempt back.
+The pause ends after
 :data:`CHECKS_BROKEN_RECOVERY_S` passes or when the owner starts the loop
 again. Checking that the test passes on the main branch's GitHub checks is
 deliberately out of scope for this first version.
@@ -70,6 +72,7 @@ from dev_org.core.board_loop.policy import (
     PARK_AFTER_ATTEMPTS,
     RETRY_HOLD_LOOKS,
     TRANSIENT_FAILURE_REASONS,
+    checks_failure_of,
     failure_engine,
     failure_failed_test,
     failure_reason,
@@ -92,6 +95,8 @@ class FailureAccounting:
 
     already_on_main: AlreadyOnMain | None
     probe_engine: Callable[[str], bool] | None
+    #: The caller's step that takes one counted failed attempt off an issue (issue #4791).
+    forgive_attempt: Callable[[str], None] | None = None
     _clock: Callable[[], float]
     _started: set[str]
     _round: int
@@ -102,6 +107,7 @@ class FailureAccounting:
     _engine_resumes_at: dict[str, float]
     _checks_streak: dict[str, int]
     _checks_last_issue: dict[str, str]
+    _checks_streak_issues: list[str]
     _checks_paused_until: float | None
     _checks_blocking_test: str | None
 
@@ -197,51 +203,88 @@ class FailureAccounting:
         """
         checks_test = failure_failed_test(error)
         if reason == "local_checks_failed" and checks_test is not None:
-            for other in list(self._checks_streak):
-                if other != checks_test:
-                    self._checks_streak.pop(other, None)
-                    self._checks_last_issue.pop(other, None)
+            self._keep_only_streak(checks_test)
             self._account_checks_broken(chosen, checks_test)
         else:
             self._reset_checks_streak()
 
-    def _account_checks_broken(self, chosen: BoardIssue, failed_test: str) -> None:
-        """Count one local-check failure toward the checks-broken pause (t-GH-846).
+    def _account_delivered_checks(self, chosen: BoardIssue, result: object) -> None:
+        """Count a delivery whose local checks failed toward the pause, or break the streak.
 
-        A delivery that failed the local checks with the test ``failed_test``
-        adds to that test's streak, unless the same issue just reported it (a
-        single issue retried after its own failure is not a second *different*
-        issue, DEL-R64). At :data:`CHECKS_BROKEN_AFTER` the loop pauses: it
-        writes ``loop.paused`` with the reason ``checks_broken`` and the test's
-        name and sets :attr:`_checks_paused_until`, so no third delivery starts.
-        The two counted failures do not count against their issues (DEL-R14):
-        the issues are left in ``_started`` exactly as the reason's own rule
-        leaves them — never parked with an attempt count.
+        A delivery whose local checks fail still opens a draft and returns its
+        summary, which names the failed check and its tests (issue #4791). The
+        same check failing the same tests on different issues in a row pauses
+        the loop; a delivery whose checks passed breaks the streak.
+        """
+        failure = checks_failure_of(result)
+        if failure is None:
+            self._reset_checks_streak()
+            return
+        self._keep_only_streak(failure.name)
+        self._account_checks_broken(
+            chosen, failure.name, {"check": failure.check, "tests": list(failure.tests)}
+        )
+
+    def _keep_only_streak(self, key: str) -> None:
+        """Clear every streak but ``key``'s, so the pause needs one failure back to back."""
+        if key not in self._checks_streak:
+            self._reset_checks_streak()
+
+    def _account_checks_broken(
+        self, chosen: BoardIssue, failed_test: str, named: dict[str, object] | None = None
+    ) -> None:
+        """Count one local-check failure toward the checks-broken pause (t-GH-846, issue #4791).
+
+        A delivery that failed the local checks the way ``failed_test`` names
+        adds to that streak, unless the same issue just reported it (a single
+        issue retried after its own failure is not a second *different* issue,
+        DEL-R64). At :data:`CHECKS_BROKEN_AFTER` the loop pauses: it writes
+        ``loop.paused`` with the reason ``checks_broken``, the failure's name
+        and ``named`` (the check and its tests), and starts no further
+        delivery. The counted attempts do not count against their issues
+        (DEL-R14): :meth:`_forgive_streak` gives each issue its attempt back.
         """
         if self._checks_last_issue.get(failed_test) == chosen.external_id:
             # The same issue retried its own failure; not a second issue.
             self._checks_streak[failed_test] = 1
-            self._checks_last_issue[failed_test] = chosen.external_id
+            self._checks_streak_issues[:] = [chosen.external_id]
             return
         streak = self._checks_streak.get(failed_test, 0) + 1
         self._checks_streak[failed_test] = streak
         self._checks_last_issue[failed_test] = chosen.external_id
+        self._checks_streak_issues.append(chosen.external_id)
         if streak >= CHECKS_BROKEN_AFTER:
-            # Two different issues in a row failed the local checks with the
-            # same test; the loop writes ``LOOP PAUSED`` and starts no third
-            # delivery, exactly as DEL-R46 does for a failing engine. The
-            # pause lifts after CHECKS_BROKEN_RECOVERY_S or when the owner
-            # starts the loop again.
-            self._checks_blocking_test = failed_test
-            self._checks_paused_until = self._clock() + CHECKS_BROKEN_RECOVERY_S
-            self._emit(
-                "loop.paused",
-                {
-                    "reason": "checks_broken",
-                    "test": failed_test,
-                    "resumes": self._checks_paused_until,
-                },
-            )
+            self._pause_on_broken_checks(failed_test, named or {})
+
+    def _pause_on_broken_checks(self, failed_test: str, named: dict[str, object]) -> None:
+        """Write ``LOOP PAUSED`` for broken checks, as DEL-R46 does for a failing engine.
+
+        The pause lifts after CHECKS_BROKEN_RECOVERY_S or when the owner
+        starts the loop again.
+        """
+        self._checks_blocking_test = failed_test
+        self._checks_paused_until = self._clock() + CHECKS_BROKEN_RECOVERY_S
+        self._forgive_streak()
+        self._emit(
+            "loop.paused",
+            {
+                "reason": "checks_broken",
+                "test": failed_test,
+                **named,
+                "resumes": self._checks_paused_until,
+            },
+        )
+
+    def _forgive_streak(self) -> None:
+        """Give each issue in the streak back the attempt it spent on broken checks (DEL-R14).
+
+        ``forgive_attempt`` is the caller's step over the attempt ledger; it
+        never raises, because a ledger that cannot be written changes nothing.
+        """
+        if self.forgive_attempt is None:
+            return
+        for issue in self._checks_streak_issues:
+            self.forgive_attempt(issue)
 
     def _reset_checks_streak(self) -> None:
         """A delivery that did not fail the local checks breaks the checks streak.
@@ -254,6 +297,7 @@ class FailureAccounting:
         """
         self._checks_streak.clear()
         self._checks_last_issue.clear()
+        self._checks_streak_issues.clear()
 
     def _park(self, chosen: BoardIssue, count: int, lane: str | None) -> None:
         """Park one issue for this run: ``loop.parked`` names attempts and reasons.

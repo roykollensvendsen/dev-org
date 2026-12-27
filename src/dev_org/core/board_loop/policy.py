@@ -1,10 +1,13 @@
 """The board loop's failure policy: which failures retry, park or pause.
 
 The thresholds and the helpers that read a failure's reason, engine and
-failing test, shared by the loop and its failure accounting (issue #1886).
+failing test, shared by the loop and its failure accounting (issue #1886),
+and the failed local check a delivery's own summary names (issue #4791).
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass
 
 from dev_org.core.already_on_main import ON_MAIN
 from dev_org.core.delivery_error import ENVIRONMENT_FAULT
@@ -60,10 +63,11 @@ ENGINE_RECOVERY_S = 60 * 30
 #: then writes ``loop.paused`` with the reason ``checks_broken`` and the test's
 #: name and starts no further delivery — it would otherwise spend the whole
 #: queue against a broken local check, as on the 2026-12-14 night when the
-#: local checks failed the same way for 13 deliveries in a row.
-CHECKS_BROKEN_AFTER = 2
+#: local checks failed the same way for 13 deliveries in a row. Three, as
+#: issue #4791 asks, so two issues that share a flaky test do not pause it.
+CHECKS_BROKEN_AFTER = 3
 
-#: How long the loop stays paused after two deliveries failed the local checks
+#: How long the loop stays paused after three deliveries failed the local checks
 #: with the same failing test (t-GH-846, DEL-R64): 30 minutes, matching the
 #: engine's recovery wait (DEL-R46). A paused loop costs the queue nothing
 #: extra, so the wait lets a broken check get fixed before the loop spends
@@ -111,3 +115,33 @@ def failure_failed_test(error: Exception) -> str | None:
     """
     test = getattr(error, "failed_test", None)
     return test if isinstance(test, str) and test else None
+
+
+@dataclass(frozen=True)
+class ChecksFailure:
+    """The local check that failed and the tests it named, as DEL-R63 records them (issue #4791)."""
+
+    check: str
+    tests: tuple[str, ...]
+
+    @property
+    def name(self) -> str:
+        """One line naming the check and its tests, the key two failures are compared by."""
+        return f"{self.check}: {', '.join(self.tests)}" if self.tests else self.check
+
+
+def checks_failure_of(result: object) -> ChecksFailure | None:
+    """The failed local check a delivery's summary names, or None when its checks passed.
+
+    A delivery whose local checks failed still opens a draft and returns its
+    summary; ``failed_check`` and ``failing_tests`` say what failed there.
+    Like :func:`failure_failed_test`, the loop reads it off what the delivery
+    hands back, never from the delivery itself (ADR-DEV-012).
+    """
+    if not isinstance(result, dict):
+        return None
+    check, tests = result.get("failed_check"), result.get("failing_tests")
+    if not isinstance(check, str) or not check:
+        return None
+    named = tuple(sorted(str(test) for test in tests)) if isinstance(tests, list) else ()
+    return ChecksFailure(check, named)
