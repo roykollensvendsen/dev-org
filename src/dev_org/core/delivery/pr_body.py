@@ -625,6 +625,7 @@ def _checked_text(verification: dict[str, object], verified_head: str) -> str:
     if budget:
         lines.append(_bound_line(budget, _last_elapsed(items)))
     lines.extend(narrowed_lines(verification) + waits_for_main_lines(verification))
+    lines.extend(late_checks.unchecked_lines(verification, verified_head))  # issue #5121
     return "\n".join(lines)
 
 

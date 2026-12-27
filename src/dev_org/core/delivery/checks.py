@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org.core.cargo_results import forget_cargo_output, keep_cargo_output
-from dev_org.core.checks_handback import NARROWED, failing_tests
+from dev_org.core.checks_handback import HEAD_NOT_CHECKED, NARROWED, failing_tests
 from dev_org.core.ci_handback import failed_tests_in, stop_after_merge
 from dev_org.core.delivery import check_tests, late_checks, local_tests
 from dev_org.core.delivery.check_env import checks_environment
@@ -371,14 +371,16 @@ class ChecksMixin:
         finally:
             if tmpdir is not None:
                 shutil.rmtree(tmpdir, ignore_errors=True)
-        return self._with_main_red(
-            with_failed_cases(  # the JUnit file names what a count-only summary hides (issue #1175)
-                {"branch": branch, "results": results, "ran_any": bool(results)}
-                | {"budget_s": self.verify_budget_s, "tests": list(tests)}
-                | ({NARROWED: list(only_tests)} if only_tests else {}),
-                self._active_dir(),
-            )
+        verification = (
+            {"branch": branch, "results": results, "ran_any": bool(results)}
+            | {"budget_s": self.verify_budget_s, "tests": list(tests)}
+            | ({NARROWED: list(only_tests)} if only_tests else {})
         )
+        if late_checks.none_ran(results[: len(self.verify_commands)]):
+            # The JUnit file is an earlier run's, not this head's (issue #5121).
+            return verification | {HEAD_NOT_CHECKED: True}
+        # The JUnit file names what a count-only summary hides (issue #1175).
+        return self._with_main_red(with_failed_cases(verification, self._active_dir()))
 
     def _with_main_red(self, verification: dict[str, object]) -> dict[str, object]:
         """The checks' result, marked when every failing test fails on main too (issue #4491).

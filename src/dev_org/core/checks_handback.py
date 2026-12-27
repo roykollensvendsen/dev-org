@@ -36,6 +36,8 @@ TEST_FLOOR_S = 5
 OTHER_GATES_S = 60
 #: The verification key marking a re-run that covered only the tests that had failed.
 NARROWED = "narrowed_to"
+#: The verification key marking a run in which no general check ran, so the head was not checked locally.
+HEAD_NOT_CHECKED = "head_not_checked"
 
 
 class Room(NamedTuple):

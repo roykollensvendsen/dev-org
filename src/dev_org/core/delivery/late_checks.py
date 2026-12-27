@@ -5,12 +5,20 @@ general local check: the time left goes to opening its pull request, and CI
 runs what was left out. A check left out is written down as skipped, never
 as passed, so no reader of ``passed`` mistakes it for green. The issue's own
 try command is not a general check: it always runs.
+
+When every general check was skipped, the run says the head was not checked
+locally, and an earlier run's JUnit file is not read as its result (issue #5121).
 """
 
 from __future__ import annotations
 
 import time
+from typing import TYPE_CHECKING
 
+from dev_org.core.checks_handback import HEAD_NOT_CHECKED
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 #: The share of the delivery's budget after which no general local check starts.
 LATE_SHARE = 2 / 3
 
@@ -50,6 +58,22 @@ def skipped_line(item: dict[str, object], verified_head: str) -> str:
         f"- Local checks at {verified_head[:7]}: `{command}`: skipped, not run "
         "because the delivery was late; CI's run decides."
     )
+
+
+def none_ran(general: list[dict[str, object]]) -> bool:
+    """True when there were general checks and the late delivery skipped every one (issue #5121)."""
+    return bool(general) and all(is_skipped(item) for item in general)
+
+
+def unchecked_lines(verification: Mapping[str, object], verified_head: str) -> list[str]:
+    """The pull request's line for a head no general local check ran on, or nothing."""
+    if not verification.get(HEAD_NOT_CHECKED):
+        return []
+    line = (
+        f"- The pushed head {verified_head[:7]} was not checked locally: the delivery was late, "
+        "so no local check ran on it, and no earlier run's result stands for it; CI's run decides."
+    )
+    return [line]
 
 
 def time_left(budget_s: float, ends_at: float | None) -> float:
