@@ -207,9 +207,8 @@ def _snapshot_only_lines() -> list[str]:
     found = snapshot_only()
     lines = [f"snapshot only: {len(found)} changes"]
     for record in found:
-        lines.append(
-            f"  - {record.event}  {record.path}  (suspects: {_all_suspects(record)}){_starters(record)}"
-        )
+        who = _writer(record) or f"(suspects: {_all_suspects(record)}){_starters(record)}"
+        lines.append(f"  - {record.event}  {record.path}  {who}")
         lines += [f"      started: {command}" for command in record.commands]
     return lines
 
@@ -219,6 +218,19 @@ def _starters(record: Record) -> str:
     if not record.starters:
         return ""
     return "  (started a non-Python child: " + ", ".join(record.starters) + ")"
+
+
+def _writer(record: Record) -> str:
+    """``written by <test> (child: <program>)`` when one test alone started a non-Python child.
+
+    With two such tests or none, the change keeps its list of suspects (issue #5050).
+    """
+    starts = [starter.rsplit(" (", 1) for starter in record.starters]
+    tests = {start[0] for start in starts}
+    if len(tests) != 1 or any(len(start) != 2 for start in starts):
+        return ""
+    programs = ", ".join(start[1].removesuffix(")") for start in starts)
+    return f"written by {tests.pop()} (child: {programs})"
 
 
 def _all_suspects(record: Record) -> str:

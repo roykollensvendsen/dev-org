@@ -63,4 +63,4 @@ def test_a_shell_child_that_wrote_and_exited_is_named_as_the_suspect(
         live_state_writes.begin_session()
     assert found
     assert f"{test} (sh)" in text
-    assert f"started a non-Python child: {test} (sh)" in report
+    assert f"written by {test} (child: sh)" in report
