@@ -114,19 +114,38 @@ def chart(doc: dict[str, Any], width: int, height: int) -> Text:
     return drawn(title, labels, lines, (width, height)).copy()
 
 
+#: A labelled level line across a chart: its label, the value it stands at, and its colour.
+type Level = tuple[str, float, int | tuple[int, int, int]]
+
+
+def _draw_levels(levels: tuple[Level, ...], last: int) -> float:
+    """Each level line, labelled at the right edge (issue #5214); the highest level's value."""
+    for label, value, colour in levels:
+        plotext.hline(value, colour)
+        plotext.text(label, x=last, y=value, color=colour)
+    return max((value for _, value, _ in levels), default=1)
+
+
 @lru_cache(maxsize=8)
-def drawn(title: str, labels: tuple[str, ...], lines: tuple[Line, ...], size: tuple[int, int]) -> Text:
+def drawn(
+    title: str,
+    labels: tuple[str, ...],
+    lines: tuple[Line, ...],
+    size: tuple[int, int],
+    levels: tuple[Level, ...] = (),
+) -> Text:
     """The chart of these days' lines at this size, built once; a day without a value has no point.
 
     Building it took most of the key that opens the view, up to 0.09 s on a busy
     machine against TUI-17's 0.1 s; the chart only changes with the history or the size.
+    A level line, such as a grade cut, is drawn across the whole chart under the lines.
     """
     plotext.clear_figure()
     plotext.theme("clear")
     # The tab knows its size; plotext would cut it to the terminal it finds.
     plotext.limitsize(width=False, height=False)
     plotext.plotsize(*size)
-    top: float = 1
+    top: float = _draw_levels(levels, len(labels) - 1)
     for label, colour, values in lines:
         known = {x: y for x, y in enumerate(values) if y is not None}
         if known:
