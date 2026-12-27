@@ -122,6 +122,9 @@ class RunState:
         #: (t-GH-752): while the current round is before it, the issue stays
         #: out of the candidates, so the retry waits a few looks.
         self._retry_at: dict[str, int] = {}
+        #: How many deliveries of each issue this run ended with no open pull
+        #: request (issue #5186): the first releases it for a retry, the second parks it.
+        self._empty_deliveries: dict[str, int] = {}
         #: Deliveries that failed in a row on each engine (t-GH-754): the count
         #: that, at ``ENGINE_UNHEALTHY_AFTER``, stops new deliveries on that
         #: engine. One delivery that succeeds resets the count, so it stays a

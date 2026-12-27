@@ -19,6 +19,7 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 - `engine_lanes.py`: how many lanes each engine has, and whether one is free.
 - `lanes.py`: starts a delivery on a lane, frees it, and empties all at a stop.
 - `accounting.py`: what a failure leads to: a retry, a parked issue or a pause.
+- `without_pr.py`: frees a delivered issue that has no open pull request.
 - `policy.py`: the failure reasons and limits `accounting.py` decides by.
 - `stopping.py`: notices that somebody asked the loop to stop, and who.
 - `transit.py`: the caller's steps around a look, such as the merge pass.
@@ -37,8 +38,7 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
    each issue left waiting gets a `loop.skipped` event with its reason.
 4. `_cycle_pick` in `loop.py` asks whether the machine has room, then fills the
    free lanes. `_start_lane` in `lanes.py` runs each delivery on a thread.
-5. When a delivery fails, `_record_failure` in `accounting.py` decides. Its
-   thread then frees the lane and the files. This can be many looks later.
+5. A failed delivery goes to `_record_failure` in `accounting.py`, then frees its lane.
 6. `_run_upkeep` in `transit.py` runs the slow steps after the pick.
 
 ## Rules for a change
