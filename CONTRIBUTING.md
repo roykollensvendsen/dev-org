@@ -100,8 +100,10 @@ That is the guard proving a split never silently drops a test.
 Coverage stays a whole-suite figure despite the split. Each group collects
 coverage over only its own share of the code, uploads its data file as an
 artifact named for the group, and the aggregate job downloads them all,
-combines the parts, and prints the total again. There is no threshold on the
-figure; it is reported, not enforced.
+combines the parts, and prints the total again. The aggregate knows how many
+groups ran, so a group that uploaded no data file turns it red, and its
+error names the group. There is no threshold on the figure; it is reported,
+not enforced.
 
 The split made the gate faster, as measured on GitHub. Over the successful
 `checks` runs on pushes to main from 11 to 17 December 2026, from start to
