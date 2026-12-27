@@ -15,7 +15,7 @@ from dev_org.core.lifecycle import AttemptOutcome, criterion_evidence
 _LIMIT = 10
 _OPENING = (
     "\n\n## What failed last time\n\n"
-    "This attempt continues a draft whose checks failed. Fix these first, "
+    "This attempt continues earlier work whose checks failed. Fix these first, "
     "before any other work, and run them again to show they pass:\n\n"
 )
 _SKIP_OPENING = "\nThese criteria's tests exist; this machine skipped them, and CI decides them:\n\n"

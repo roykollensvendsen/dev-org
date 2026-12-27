@@ -26,7 +26,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core import attempt_count, draft_end, draft_retry, stranded_drafts
+from dev_org.core import attempt_count, draft_end, draft_retry, retry_failures, stranded_drafts
 from dev_org.core.branches import _issue_number, delivery_branch, is_delivery_branch, issue_slug
 from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.delivery import endings, on_main, stopped_note
@@ -490,6 +490,7 @@ class DeliveryRunner(AttemptClaimMixin, AttemptMixin):
         ids = (task.id, attempt.id, external_id)
         if self._started_fresh_after_conflict:
             draft_end.close_restarted(self.gateway, self._git, self._emit, branch=branch, ids=ids)
+            retry_failures.clear(self._git, branch)  # the old work is gone, so are its failures
         self._continued_pr = draft_retry.note_continued(
             self.gateway, self._git, self._emit, branch=branch, ids=ids
         )
