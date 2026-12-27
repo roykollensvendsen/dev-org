@@ -280,8 +280,33 @@ def test_each_rule_in_the_table_is_checked_once_per_pass(monkeypatch) -> None:
 
     broken = stall_watch.broken_rules(snaps, now=T0)
 
-    assert len(names) == len(set(names)) == 8
+    assert len(names) == len(set(names)) == 9
     assert calls == [*names, "extra"]
     assert broken[-1] == stall_watch.Broken("extra-rule", "2 PRs")
     assert stall_watch.Broken(stall_watch.GREEN_NOT_ARMED, "PR #1") in broken
     assert stall_watch.Broken(stall_watch.RED_NOT_HANDED_BACK, "PR #2") in broken
+
+
+def _fixed(**extra: object) -> dict[str, object]:
+    """PR #4679 fixed and green after a change request, its reviewer asked again (issue #4965)."""
+    due = {"reviewer": "supervisor", "hours": 1.0}
+    return {"number": 4679, "head_sha": "new", "checks": "SUCCESS", "rereview_due": due, **extra}
+
+
+def test_fixed_pr_waiting_for_its_reviewer_stalls_after_two_hours(tmp_path: Path) -> None:
+    """The stall names the reviewer, the files the PR holds and the issues it blocks."""
+    snap = _fixed(changed_paths=["src/dev_org/core/ci_hold.py"], blocks=[4938])
+    events = _replay([(0, [snap]), (119, [snap]), (121, [snap])], tmp_path / "s.json")
+    stalls = [p for e, p in events if e == "flow.stalled"]
+    assert [p["rule"] for p in stalls] == [stall_watch.REREVIEW_OVERDUE]
+    assert stalls[0]["subject"] == "PR #4679"
+    detail = str(stalls[0]["detail"])
+    assert "supervisor" in detail
+    assert "src/dev_org/core/ci_hold.py" in detail
+    assert "#4938" in detail
+
+
+def test_pr_without_a_fix_since_the_request_is_no_rereview_stall() -> None:
+    snap = {"number": 4679, "head_sha": "old", "checks": "SUCCESS", "labels": ["needs:human"]}
+    rules = {b.rule for b in stall_watch.broken_rules([snap], now=T0)}
+    assert stall_watch.REREVIEW_OVERDUE not in rules
