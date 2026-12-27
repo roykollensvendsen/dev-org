@@ -4,7 +4,9 @@ A delivery past two thirds of its budget (20 of 30 minutes) starts no further
 general local check: the time left goes to opening its pull request, and CI
 runs what was left out. A check left out is written down as skipped, never
 as passed, so no reader of ``passed`` mistakes it for green. The issue's own
-try command is not a general check: it always runs.
+try command is not a general check: it always runs. Nor is the project's lint
+gate, which takes seconds and saves a whole attempt: a late delivery still runs
+it on the head it pushes (issue #5147).
 
 When every general check was skipped, the run says the head was not checked
 locally, and an earlier run's JUnit file is not read as its result (issue #5121).
@@ -24,6 +26,9 @@ LATE_SHARE = 2 / 3
 
 #: The key that marks a check result as not run because the delivery was late.
 SKIPPED = "skipped"
+
+#: The mark on the lint gate a late delivery still ran on its head (issue #5147).
+LATE_LINT_MARK: dict[str, object] = {"late_lint": True}
 
 
 def late_at(started: float, budget_s: int) -> float:
@@ -49,6 +54,15 @@ def skipped_result(command: str) -> dict[str, object]:
 def is_skipped(item: object) -> bool:
     """True when a check result is one the late delivery did not run."""
     return isinstance(item, dict) and bool(item.get(SKIPPED))
+
+
+def first_run(items: list[dict[str, object]]) -> dict[str, object]:
+    """The first check that ran, whose output the body shows; the first check when none ran.
+
+    A late delivery skips its general checks but still runs its lint gate, and
+    the draft's body must show the lint lines, not a skipped check's note (issue #5147).
+    """
+    return next((item for item in items if not is_skipped(item)), items[0])
 
 
 def skipped_line(item: dict[str, object], verified_head: str) -> str:
