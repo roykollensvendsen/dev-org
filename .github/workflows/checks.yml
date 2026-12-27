@@ -430,6 +430,23 @@ jobs:
           name: junit-${{ matrix.group }}
           path: .devorg/junit.xml
           include-hidden-files: true
+      - name: Keep this group's report of writes to dev-org's folders
+        # Every pytest worker writes the session report into its own temporary
+        # folder, /tmp/pytest-of-<user>/pytest-<n>/popen-gw<k>/ on the runner,
+        # or pytest-<n>/ itself without workers. The two places are named
+        # exactly: `pytest-current` links to a numbered folder and would keep
+        # each report twice, and a test's own folder below holds made-up
+        # reports, fake leaks included, that must not be counted. Kept on every run, green or red, so the snapshot-only changes it
+        # counts can be added up across runs (DEL-R38, issue #5048):
+        # scripts/leak_tally.py reads a folder of them, scripts/leak_count.py
+        # fetches them by the `leak-report` prefix.
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: leak-report-${{ matrix.group }}
+          path: |
+            /tmp/pytest-of-*/pytest-[0-9]*/operator-folder-writes.txt
+            /tmp/pytest-of-*/pytest-[0-9]*/popen-gw*/operator-folder-writes.txt
 
   # The rules that guard every module run on every pull request and every push,
   # whichever files changed and whichever group the split hands them to. PR #1369
