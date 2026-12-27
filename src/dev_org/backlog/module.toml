@@ -26,6 +26,7 @@ tests = [
     "tests/test_backlog_archive.py",
     "tests/test_backlog_edit.py",
     "tests/test_backlog_closed_copy.py",
+    "tests/test_backlog_restore.py",
 ]
 
 # Who looks after the backlog module: read by dev-org who and the delivery brief.
