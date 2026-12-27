@@ -105,6 +105,14 @@ groups ran, so a group that uploaded no data file turns it red, and its
 error names the group. There is no threshold on the figure; it is reported,
 not enforced.
 
+Each group also keeps a count of the changes to dev-org's own folders that
+only the folder snapshot saw (DEL-R38). `scripts/folder_report.py` gathers the
+group's session reports into `folder-report.json`, and CI keeps that file for
+7 days under the name `folder-report-<group>`, on red runs too. A count above
+0 puts one warning in the run's summary, naming each path and its suspect
+tests; the group's verdict does not change. When no session report was found,
+the summary says `folder report: not written` rather than a count of 0.
+
 The split made the gate faster, as measured on GitHub. Over the successful
 `checks` runs on pushes to main from 11 to 17 December 2026, from start to
 finish of the whole workflow run: before the split (92 runs) the median was
