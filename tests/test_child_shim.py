@@ -5,15 +5,12 @@ from __future__ import annotations
 import os
 import subprocess
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import _live_folders_guard
 import git_runs
 import live_state_writes
+import pytest
 from conftest import OPERATOR_HOME
-
-if TYPE_CHECKING:
-    import pytest
 
 
 def _run(command: list[str], folder: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
@@ -58,6 +55,7 @@ def test_a_change_under_a_git_run_names_its_test_as_writer(
     assert _live_folders_guard.git_writer("/elsewhere/file", runs) is None
 
 
+@pytest.mark.real_home
 def test_git_with_the_operators_home_shows_by_name_and_a_temporary_one_does_not(tmp_path: Path) -> None:
     _run_git(tmp_path, OPERATOR_HOME, "--version")
     _run_git(tmp_path, str(tmp_path), "--version")
