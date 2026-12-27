@@ -16,6 +16,7 @@ files take the whole record store, ``Store`` (issue #4369, epic #2917).
 from __future__ import annotations
 
 import io
+import json
 import pathlib
 import shutil
 import subprocess
@@ -691,3 +692,70 @@ def test_no_function_in_the_system_is_over_complexity_twenty(head: dict[str, Any
     """None is left (issue #2784), and the ratchet above would let a brand-new module bring one in."""
     over = [module["module"] for module in head["modules"] if module["over_20"]]
     assert head["system"]["over_20"] == 0, f"modules with a function over complexity 20: {over}"
+
+
+# --- coverage (issue #5095) -------------------------------------------------
+
+#: Said once when either side has no coverage file, so a missing one is never read as 0 (BOX-R6).
+NOT_MEASURED = "coverage was not measured on both sides; the coverage measure is skipped"
+
+
+def check_coverage(base: pathlib.Path, head: pathlib.Path) -> str | None:
+    """Fail when a module's coverage fell by over one point; the note when a side has no ``coverage.json``."""
+    files = [tree / "coverage.json" for tree in (base, head)]
+    if not all(f.is_file() for f in files):
+        return NOT_MEASURED
+    old, new = (
+        quality.measure(tree / SCOPE, adapter=PythonAdapter(), coverage=_coverage_map(f, tree))
+        for tree, f in zip((base, head), files, strict=True)
+    )
+    found = quality.coverage_falls(old, new)
+    assert not found, "a module's coverage fell below main:\n" + "\n".join(found)
+    return None
+
+
+def _coverage_map(report: pathlib.Path, tree: pathlib.Path) -> dict[str, Any]:
+    """coverage.py's file map from ``report``, keyed by paths under ``tree``."""
+    files = json.loads(report.read_text())["files"]
+    return {str(tree / name): entry for name, entry in files.items()}
+
+
+def _seed(tree: pathlib.Path, covered: int | None) -> pathlib.Path:
+    """A one-module tree, with a coverage file of ``covered`` of 100 lines unless None."""
+    (tree / SCOPE / "core" / "a").mkdir(parents=True)
+    (tree / SCOPE / "core" / "a" / "x.py").write_text(SIMPLE)
+    if covered is not None:
+        summary = {"num_statements": 100, "covered_lines": covered, "num_branches": 0, "covered_branches": 0}
+        report = {"files": {f"{SCOPE}/core/a/x.py": {"summary": summary}}}
+        (tree / "coverage.json").write_text(json.dumps(report))
+    return tree
+
+
+def test_a_fall_in_module_coverage_is_refused_naming_the_old_and_new_value(tmp_path: pathlib.Path) -> None:
+    """Criterion 1: 82% on main and 79% here is refused; a fall of one point passes."""
+    base = _seed(tmp_path / "base", 82)
+    with pytest.raises(AssertionError, match=r"module core\.a: coverage fell from 82% to 79%"):
+        check_coverage(base, _seed(tmp_path / "head", 79))
+    assert check_coverage(base, _seed(tmp_path / "near", 81)) is None
+
+
+def test_a_side_without_a_coverage_file_skips_coverage_and_says_so(tmp_path: pathlib.Path) -> None:
+    """Criterion 2: a missing coverage file is unmeasured, never 0, on either side."""
+    measured = _seed(tmp_path / "measured", 82)
+    unmeasured = _seed(tmp_path / "unmeasured", None)
+    assert check_coverage(unmeasured, measured) == NOT_MEASURED
+    assert check_coverage(measured, unmeasured) == NOT_MEASURED
+
+
+def test_no_module_coverage_fell_below_the_main_it_started_from(tmp_path: pathlib.Path) -> None:
+    """The guard on this checkout, run when both it and its merge-base carry a coverage file."""
+    base = base_of(ROOT)
+    if base is None:
+        pytest.skip("no main to find the branch's base")
+    tree_at(ROOT, base, tmp_path)
+    shown = _git(ROOT, "show", f"{base}:coverage.json")
+    if shown.returncode == 0:
+        (tmp_path / "coverage.json").write_bytes(shown.stdout)
+    note = check_coverage(tmp_path, ROOT)
+    if note:
+        pytest.skip(note)
