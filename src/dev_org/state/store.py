@@ -32,6 +32,7 @@ if TYPE_CHECKING:
         ClientSession,
         Event,
         KnowledgeRecord,
+        PullRequestCopy,
         Reservation,
         Task,
     )
@@ -256,6 +257,27 @@ class BacklogStore(Protocol):
 
 
 @runtime_checkable
+class PullRequestStore(Protocol):
+    """Where the copies to read of the tracker's pull requests are kept (issue #4289).
+
+    A copy is replaced whole when the tracker's copy changed; no change rows
+    are kept, since the tracker owns the pull request.
+    """
+
+    def save_pull_request(self, copy: PullRequestCopy) -> bool:
+        """Save the copy; False when the store already held it as it is."""
+        ...
+
+    def get_pull_request(self, number: int) -> PullRequestCopy | None:
+        """The copy of the pull request with that number, or None."""
+        ...
+
+    def all_pull_requests(self) -> list[PullRequestCopy]:
+        """Every copied pull request, ordered by number."""
+        ...
+
+
+@runtime_checkable
 class JournalStore(Protocol):
     """Where the operations journal is kept (issue #291).
 
@@ -301,6 +323,23 @@ class InMemoryStore:
     operations: dict[str, dict[str, object]] = field(default_factory=dict)
     backlog_tasks: dict[str, BacklogTask] = field(default_factory=dict)
     backlog_change_rows: tuple[BacklogChange, ...] = ()
+    pull_requests: dict[int, PullRequestCopy] = field(default_factory=dict)
+
+    def save_pull_request(self, copy: PullRequestCopy) -> bool:
+        """Save the copy of a pull request; False when it was already held as it is (issue #4289)."""
+        if self.pull_requests.get(copy.number) == copy:
+            return False
+        self.pull_requests[copy.number] = copy.model_copy(deep=True)
+        return True
+
+    def get_pull_request(self, number: int) -> PullRequestCopy | None:
+        """The copy of that pull request (a copy), or None."""
+        found = self.pull_requests.get(number)
+        return found.model_copy(deep=True) if found is not None else None
+
+    def all_pull_requests(self) -> list[PullRequestCopy]:
+        """Every copied pull request, ordered by number (copies)."""
+        return [self.pull_requests[key].model_copy(deep=True) for key in sorted(self.pull_requests)]
 
     def save_backlog_task(self, task: BacklogTask, *, by: str, at: datetime) -> BacklogChange | None:
         """Save a task and add a row for what changed; the caller gets a copy (issue #4286)."""
