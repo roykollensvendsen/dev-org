@@ -25,7 +25,6 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.ci_hold_text import RELEASED_TEXT, WAITS_TEXT, waiting_text
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, label_names
 from dev_org.core.protected_paths import pattern_matches
 from dev_org.state import forms
@@ -195,10 +194,7 @@ def _call(gateway: object, name: str, *args: object, **kwargs: object) -> None:
 
 __all__ = [
     "CI_WORKFLOW_PATHS",
-    "RELEASED_TEXT",
-    "WAITS_TEXT",
     "HoldMemory",
     "changes_ci",
     "hold",
-    "waiting_text",
 ]
