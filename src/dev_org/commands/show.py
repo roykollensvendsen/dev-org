@@ -11,7 +11,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell
+from dev_org import board_wiring, cli_shell
+from dev_org.commands import show_kept_pull
 from dev_org.commands.status import show_gather, show_object, show_render
 from dev_org.commands.status.show_gather import REPO
 
@@ -32,6 +33,8 @@ def _json_show(args: argparse.Namespace) -> int:
         absent: dict[str, object] = {"schema": "dev-org.issue.v1", "issue": int(number), "exists": False}
         print(json.dumps(show_render.as_view(absent)))  # noqa: T201
         return 1
+    if board_wiring.show_pull_requests() is None:
+        obj["pull_request"], obj["pull_request_read"] = show_kept_pull.kept_member(int(number))
     print(json.dumps(show_render.as_view(obj)))  # noqa: T201
     return 0
 
