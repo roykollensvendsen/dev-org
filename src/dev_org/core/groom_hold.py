@@ -14,20 +14,60 @@ label and the comment is the caller's job (ADR-DEV-012).
 
 The caller may also hand in ``paused``: it names an issue another rule holds
 for a time, and the lane passes that one over for as long (issue #3955).
+
+The counts outlive a restarted loop: :meth:`FailedProposals.from_trace`
+rebuilds them from the journal, since the loop restarts on every code
+advance (issue #4941). A refused issue gives way: the lane takes every other
+waiting issue first, and when it comes back to it, the brief quotes the
+refusal so the engine is not asked the same way again.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
+from dev_org.core.flow.rate import read_flow_records
+
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping, Sequence
+    from pathlib import Path
+
     from dev_org.core.backlog_groom import Emit, GroomNeed
     from dev_org.core.board import BoardIssue
 
 #: How many failed proposals for one issue the lane tries before a person takes it.
 MAX_FAILURES = 2
+
+#: The journal kinds that count one failed or refused proposal, as :meth:`FailedProposals.failed` does.
+COUNTED = ("split.proposal_refused", "backlog.groom_refused", "backlog.groom_failed")
+#: The journal kinds after which an issue's count starts again: it went through, stayed whole, or was held.
+RESETS = ("split.kept_whole", "backlog.split_proposed", "backlog.groom_proposed", "backlog.groom_held")
+#: The kinds the rebuild reads from the journal (issue #4941).
+JOURNAL_EVENTS = (*COUNTED, *RESETS)
+
+#: The split the brief names for a refusal over too many files (skill dev-org-decouple, step 5).
+MOVE_THEN_REPOINT = (
+    "The refusal says the issue touches more files than one part may. Split it as move, then repoint: "
+    "one part moves the code with the old import still working, and a later part repoints the importers."
+)
+
+
+def retry_brief(error: str) -> str:
+    """The lines a retried brief adds: the last refusal quoted, and how to answer it (issue #4941)."""
+    quoted = "\n".join(f"> {line}" for line in error.splitlines() or [""])
+    lines = [
+        "An earlier proposal for this issue was refused. Its reason:",
+        "",
+        quoted,
+        "",
+        "Do not propose the same again: write a proposal that answers this reason.",
+    ]
+    if "files" in error and "more than" in error:
+        lines.append(MOVE_THEN_REPOINT)
+    return "\n".join(lines)
+
 
 #: Writes the hold on the board: ``stopped`` and the comment, for one issue (issue #4496).
 Hold = Callable[["GroomNeed", str], None]
@@ -50,6 +90,35 @@ def _never_paused(_issue: BoardIssue) -> bool:
     return False
 
 
+def _payload(record: Mapping[str, object]) -> Mapping[str, object]:
+    payload = record.get("payload")
+    return payload if isinstance(payload, dict) else record
+
+
+def _error_of(payload: Mapping[str, object]) -> str:
+    """The failure's words as the lane counted them: the error, or the reasons joined."""
+    reasons = payload.get("reasons")
+    if isinstance(reasons, list):
+        return "; ".join(str(reason) for reason in reasons)
+    return str(payload.get("error") or "")
+
+
+def _replay(proposals: FailedProposals, record: Mapping[str, object]) -> None:
+    """Count one journal record into the failures, or start its issue's count again."""
+    kind, payload = str(record.get("event_type") or ""), _payload(record)
+    external_id = str(payload.get("external_id") or "")
+    if not external_id:
+        return
+    if kind in COUNTED:
+        proposals.counts[external_id] = proposals.counts.get(external_id, 0) + 1
+        proposals.errors.setdefault(external_id, []).append(_error_of(payload))
+    elif kind == "backlog.groom_held":  # the hold reached the board; its errors stay as the retry's evidence
+        proposals.counts.pop(external_id, None)
+    elif kind in RESETS:
+        proposals.counts.pop(external_id, None)
+        proposals.errors.pop(external_id, None)
+
+
 @dataclass
 class FailedProposals:
     """Count failed proposals per issue, and hold an issue at the second."""
@@ -61,6 +130,40 @@ class FailedProposals:
     errors: dict[str, list[str]] = field(default_factory=dict)
     #: Whether another rule holds the issue for a time, asked anew each round (issue #3955).
     paused: Callable[[BoardIssue], bool] = _never_paused
+
+    @classmethod
+    def replayed(
+        cls,
+        records: Iterable[Mapping[str, object]],
+        hold: Hold,
+        paused: Callable[[BoardIssue], bool] = _never_paused,
+    ) -> FailedProposals:
+        """The failures the journal ``records`` hold, oldest first, so a restart does not reset them."""
+        proposals = cls(hold, paused=paused)
+        for record in records:
+            _replay(proposals, record)
+        return proposals
+
+    @classmethod
+    def from_trace(
+        cls, trace: Path, hold: Hold, paused: Callable[[BoardIssue], bool] = _never_paused
+    ) -> FailedProposals:
+        """The failures rebuilt from the loop's journal file when the loop starts (issue #4941)."""
+        return cls.replayed(read_flow_records(trace, JOURNAL_EVENTS), hold, paused)
+
+    def in_turn(self, needs: Sequence[GroomNeed]) -> list[GroomNeed]:
+        """The needs not held, a refused one after every other, briefed with its last refusal.
+
+        After one refusal the lane takes the next waiting issue before it
+        returns, and then never asks the same way again (issue #4941).
+        """
+        fresh = [
+            need for need in needs if not self.is_held(need) and not self.errors.get(need.issue.external_id)
+        ]
+        again = [need for need in needs if not self.is_held(need) and self.errors.get(need.issue.external_id)]
+        return fresh + [
+            replace(need, retry=retry_brief(self.errors[need.issue.external_id][-1])) for need in again
+        ]
 
     def is_held(self, need: GroomNeed) -> bool:
         """Whether this issue was already handed to a person, or is held for a time."""
