@@ -205,14 +205,30 @@ def ask_after_fix(
         due = _rereview(snap, gateway, now)
         if due is None:
             continue
-        snap[REREVIEW_DUE] = due
-        key = (str(snap.get("number")), str(snap.get("head_sha")))
-        if key not in asked and _request(gateway, key[0], str(due["reviewer"])):
-            asked.add(key)
-            text = f"PR #{key[0]} waits {due['hours']} h for {due['reviewer']} to look again"
-            if record is not None:
-                record("merge.rereview_due", {"pr": key[0], "head": key[1], **due, "text": text})
+        if _asked_once(snap, due, gateway, asked, record):
+            snap[REREVIEW_DUE] = due  # a reviewer nobody could ask stays a green PR nobody armed
     return out
+
+
+def _asked_once(
+    snap: Mapping[str, object],
+    due: Mapping[str, object],
+    gateway: object,
+    asked: set[tuple[str, str]],
+    record: Callable[[str, dict[str, object]], None] | None,
+) -> bool:
+    """Whether the reviewer of this head is asked, asking and journalling it the first time."""
+    key = (str(snap.get("number")), str(snap.get("head_sha")))
+    if key in asked:
+        return True
+    # the stale-review step may have asked this reviewer on this head already (issue #1333)
+    if not (snap.get("review_asked") or _request(gateway, key[0], str(due["reviewer"]))):
+        return False
+    asked.add(key)
+    text = f"PR #{key[0]} waits {due['hours']} h for {due['reviewer']} to look again"
+    if record is not None:
+        record("merge.rereview_due", {"pr": key[0], "head": key[1], **due, "text": text})
+    return True
 
 
 def _rereview(snap: Mapping[str, object], gateway: object, now: datetime) -> dict[str, object] | None:
@@ -220,13 +236,18 @@ def _rereview(snap: Mapping[str, object], gateway: object, now: datetime) -> dic
     number, head = str(snap.get("number") or ""), str(snap.get("head_sha") or "")
     if snap.get("draft") or not head or not _green(snap):
         return None
-    reviews = _reviews(gateway, number)
-    last = reviews[-1] if reviews else {}
-    if str(last.get("state") or "").upper() != "CHANGES_REQUESTED":
+    last = _fixed_request(_reviews(gateway, number), head)
+    if last is None:
         return None
-    if str(last.get("commit_id") or head) == head:
-        return None  # no commit landed after the request
     return {"reviewer": str(last.get("user") or ""), "hours": _hours_since(last.get("submitted_at"), now)}
+
+
+def _fixed_request(reviews: Sequence[Mapping[str, object]], head: str) -> Mapping[str, object] | None:
+    """The last review when it requested changes on an older commit than ``head``; else None."""
+    if not reviews or str(reviews[-1].get("state") or "").upper() != "CHANGES_REQUESTED":
+        return None
+    last = reviews[-1]
+    return None if str(last.get("commit_id") or head) == head else last  # no commit since: left alone
 
 
 def _green(snap: Mapping[str, object]) -> bool:
