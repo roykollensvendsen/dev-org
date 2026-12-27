@@ -47,6 +47,7 @@ from dev_org.core import tmux_ending, workspace
 from dev_org.core.log import LOG_DIR_ENV, operator_place
 from dev_org.core.merge import model as merge_model
 from dev_org.follow import watch as follow_watch
+from dev_org.gateway.board_read import reads as board_reads
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -221,6 +222,17 @@ def the_machine_looks_roomy(monkeypatch: pytest.MonkeyPatch) -> None:
     its lane and delivered nothing. A test of the hold sets its own reader.
     """
     monkeypatch.setattr(work_command, "machine_full_check", lambda _limits: lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def the_owner_set_every_ready(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A faked board read trusts its ready issues, as if the owner set ``ready`` (issue #5256).
+
+    The trust read asks GitHub one more question that older fakes do not
+    answer, which would hold every ready issue. tests/test_board_trust_reads.py
+    puts the real read back to prove it.
+    """
+    monkeypatch.setattr(board_reads, "trust_facts", lambda _gh, _repo, board, **_: board)
 
 
 @pytest.fixture(autouse=True)
