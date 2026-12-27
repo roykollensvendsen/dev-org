@@ -8,6 +8,7 @@
 name = "dev_org.sinks"
 uses = [
     "dev_org.core.log",
+    "dev_org.core.log_copy",
     "dev_org.hub_store",
     "dev_org.settings",
     "dev_org.state",
