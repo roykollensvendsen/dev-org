@@ -94,7 +94,10 @@ def test_a_turn_that_keeps_working_is_ended_and_its_rerun_runs(
     monkeypatch.setattr(checks_handback, "HANDBACK_MIN_TURN_S", 1)
     started = time.monotonic()
     late_at = late_checks.late_at(started, 6)
-    room = Room(6, 0.0, 2.0, late_s=late_at - started)
+    # The cutoff counted from the start, not ``late_at - started``: that subtraction
+    # loses a bit when the clock sits just below a power of two (125.7 s gives 3.99...),
+    # and the turn then rounds down to 1 s, as on main's run 52139250770 (issue #5216).
+    room = Room(6, 0.0, 2.0, late_s=6 * late_checks.LATE_SHARE)
     adapter = ClaudeCodeAdapter(client_factory=lambda options: _KeepsWorking(options, workspace))
     turns: list[int] = []
 
