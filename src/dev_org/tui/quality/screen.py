@@ -221,7 +221,7 @@ class QualityTab(Vertical, can_focus=True):
         Binding("right", "view(1)", "next view", priority=True, show=False),
         Binding("s", "sort(1)", "sort →"),
         Binding("S", "sort(-1)", "sort ←"),
-        Binding("d", "decoupling", "decoupling", show=False),
+        Binding("d", "decoupling", "decoupling"),
     ]
     #: The views built so far, left to right; the arrows move between them (TUI-13).
     BUILT = (
@@ -359,6 +359,7 @@ class QualityTab(Vertical, can_focus=True):
         self.keys = []
         self.draw_head()
         self.draw()
+        self.refresh_bindings()  # the footer offers 'd' only on the Coupling trend
 
     def action_sort(self, by: int) -> None:
         """'s' sorts Modules on the next column, 'S' on the previous; the cursor stays on its module."""
@@ -500,11 +501,16 @@ class QualityTab(Vertical, can_focus=True):
         self.keys[table.cursor_row] = layer  # the cursor stays on the layer it folded
         self.draw()
 
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """``d decoupling`` is offered only on the Coupling trend, the one view it changes (issue #5214)."""
+        if action == "decoupling":
+            return self.view == quality_coupling_trend.VIEW
+        return super().check_action(action, parameters)
+
     def action_decoupling(self) -> None:
-        """'d' on the Coupling trend switches between the older counts and propagation cost (issue #5214)."""
-        if self.view == quality_coupling_trend.VIEW:
-            self.decoupled = not self.decoupled
-            self.draw_chart()
+        """'d' switches the Coupling trend between the older counts and propagation cost (issue #5214)."""
+        self.decoupled = not self.decoupled
+        self.draw_chart()
 
     def action_explain(self) -> None:
         """'?' explains the columns, left to right, and where the system stands."""
