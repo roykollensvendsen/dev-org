@@ -34,10 +34,10 @@ this folder (slice M1, issue #1637).
 - `conflict_resolve.py`: handing a pull request the merge pass cannot update
   on to the conflict step, or back to its engine with the hunks.
 - `conflict_on_main.py`: closing a conflicted PR main already carries (issue #5074).
+- `conflict_duplicate.py`: closing a conflicted diagnosis PR whose issue a merged PR delivered (issue #5277).
 - `conflict_restart.py`: closing an own PR no step could take, issue restarted.
 - `likeness_overdue.py`: naming a long likeness wait in Needs you (issue #3798).
-- `superseded.py`: closing an open pull request another merged one already
-  delivered, its branch kept (issue #3261).
+- `superseded.py`: closing an open PR another merged one delivered, branch kept (issue #3261).
 - `auto_merged.py`: the `pr.merged` of a PR GitHub's auto-merge merged (issue #4380).
 - `front.py`: `MergeFront`, the merge commands' one door to GitHub (issue #3510).
 - `review_ask.py`: asking for a review a PR needs, lifting that hold, asking again after a fix (#2679, #4965).
