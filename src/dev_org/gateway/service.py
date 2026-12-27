@@ -334,17 +334,6 @@ class GatewayService:
         states = {issue: str(self.board.read_issue(issue).get("state") or "") for issue in issues}
         return {issue for issue, state in states.items() if state.casefold() == "closed"}
 
-    def close_dead_hold(self, *, pr: str, branch: str) -> None:
-        """Close a draft on a closed issue and delete its branch (issue #830).
-
-        A pull request is an issue to the board, so closing it is a state
-        change. No partial tag is written: the work already reached main.
-        """
-        self.board.update_issue(pr, {"state": "closed"})
-        deleter = getattr(self._merge_adapter(), "delete_remote_branch", None)
-        if callable(deleter):
-            deleter(branch)
-
     def close_pr(self, *, pr: str, comment: str) -> None:
         """Comment on PR ``pr`` and close it, keeping its branch (issue #3261)."""
         self.add_issue_comment(pr, comment)

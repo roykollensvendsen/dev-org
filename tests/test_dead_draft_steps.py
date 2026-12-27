@@ -39,12 +39,13 @@ class _Gateway:
             raise OSError(reason)
         return set(issues)
 
-    def close_dead_hold(self, *, pr: str, branch: str) -> None:
-        del branch
+    def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+        del branch, head_sha
         if pr == self.refuses:
             reason = "403"
             raise RuntimeError(reason)
         self.closed.append(pr)
+        return f"partial/{issue}/tag"
 
 
 def _drop(gateway: _Gateway) -> tuple[list[PullRequest], list[Record]]:
@@ -70,8 +71,9 @@ def test_a_failed_close_does_not_stop_the_next_draft() -> None:
         ),
         (
             "merge.dead_draft_closed",
-            {"pr": "587", "branch": "devorg/463-second", "issue": "463"},
-            "closed draft PR #587 and deleted devorg/463-second: its issue #463 is closed",
+            {"pr": "587", "branch": "devorg/463-second", "issue": "463", "tag": "partial/463/tag"},
+            "closed draft PR #587 and deleted devorg/463-second under tag partial/463/tag: "
+            "its issue #463 is closed",
         ),
     ]
 
