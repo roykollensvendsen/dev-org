@@ -28,6 +28,7 @@ from dev_org.core.merge.conflict_give_up import (
     last_returned,
     returns_on_head,
 )
+from dev_org.core.merge.conflict_on_main import close_if_on_main
 from dev_org.core.merge.conflict_release import release_if_blocking
 from dev_org.core.merge.conflict_resolve import (
     ENGINE_HAS_IT,
@@ -307,7 +308,14 @@ class ArmEvery:
         restarted = restart_or_set_aside(self.gateway, pr, self._record)
         if restarted:
             return restarted
-        return ask_owner(self.gateway, pr.number, self._record, branch=pr.branch) or step
+        return self._ask_owner_unless_on_main(pr) or step
+
+    def _ask_owner_unless_on_main(self, pr: PullRequest) -> str | None:
+        """Close ``pr`` when main already carries its change; else ask the owner (issue #5074)."""
+        on_main = close_if_on_main(self.gateway, pr, self._record)
+        if on_main.step:
+            return on_main.step
+        return ask_owner(self.gateway, pr.number, self._record, branch=pr.branch, checked=on_main.note)
 
     def _now(self) -> datetime:
         """The moment a return is counted at; a test replaces it with its own clock."""
