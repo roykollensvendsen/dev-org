@@ -11,12 +11,12 @@ asks for. A wide one covers several kinds of thing, so a change to one kind
 reaches every holder, and a reader must go through all of it to use a little.
 
 The worked example is epic #2917. `Store` in `src/dev_org/state/store.py` had
-26 operations over seven kinds of record, and 32 modules took all of it. Read
-the epic and its steps with `gh issue view <number>` when a rule is unclear.
+26 operations over seven kinds of record, and 32 modules took all of it.
+Read a step with `gh issue view <number>`, and change its body with
+`dev-org issue edit <issue> --body-file FILE`, never GitHub's own tool.
 
-Where a contract belongs is the
-[architecture skill](../dev-org-architecture/SKILL.md). A module that asks a
-higher layer for something is the
+Where a contract belongs is the [architecture skill](../dev-org-architecture/SKILL.md).
+A module that asks a higher layer for something is the
 [upward import skill](../dev-org-fix-upward-import/SKILL.md).
 
 ## 1. Find one worth narrowing
