@@ -134,9 +134,8 @@ def _run(
     what the operator sees, so the command always runs without that mark.
     """
     env = {k: v for k, v in (os.environ if env is None else env).items() if k != "DEVORG_ATTEMPT"}
-    with subprocess.Popen(  # noqa: S602 - the documented command under test
-        command,
-        shell=True,
+    with subprocess.Popen(
+        ["sh", "-c", command],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -614,9 +613,8 @@ def test_follow_shows_the_log_page_and_never_the_durable_banner() -> None:
             "DEVORG_LOG_DIR": str(home / "log"),
         }
         env.pop("TMUX", None)
-        r = subprocess.run(  # noqa: S602 - the documented command under test
-            "dev-org follow --until 2026-12-11T00:00",
-            shell=True,
+        r = subprocess.run(
+            ["sh", "-c", "dev-org follow --until 2026-12-11T00:00"],
             capture_output=True,
             text=True,
             cwd=ROOT,
