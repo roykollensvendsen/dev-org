@@ -50,6 +50,7 @@ class PartialTagNotConfirmedError(RuntimeError):
     """GitHub did not show a tag holding the head, so nothing was closed (GIT-R32)."""
 
     def __init__(self, *, pr: str, tag: str, found: str) -> None:
+        """Name the pull request left open, the tag, and what GitHub showed."""
         super().__init__(f"PR #{pr} left open: tag {tag} not confirmed at its head ({found})")
 
 

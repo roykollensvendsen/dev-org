@@ -26,7 +26,8 @@ class _FakeGitHub:
             raise RuntimeError(self.create_error)
         if method == "GET" and "/git/ref/tags/" in path:
             if self.tag_sha is None:
-                raise RuntimeError("HTTP 404: Not Found")
+                msg = "HTTP 404: Not Found"
+                raise RuntimeError(msg)
             return {"ref": f"refs/tags/{_TAG}", "object": {"sha": self.tag_sha}}
         if method == "GET":
             return {"head": {"sha": ""}}
@@ -38,7 +39,7 @@ class _FakeGitHub:
 
 def _adapter(monkeypatch: pytest.MonkeyPatch, fake: _FakeGitHub) -> GitHubAdapter:
     monkeypatch.setattr(GitHubAdapter, "_api", fake.api)
-    monkeypatch.setattr(GitHubAdapter, "_partial_tag_name", staticmethod(lambda *, issue: _TAG))
+    monkeypatch.setattr(GitHubAdapter, "_partial_tag_name", staticmethod(lambda **_named: _TAG))
     return GitHubAdapter(app_id=1, private_key_path="/nonexistent.pem", repo="owner/repo")
 
 
