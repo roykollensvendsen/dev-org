@@ -15,6 +15,7 @@ import subprocess
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core import attempt_count
+from dev_org.core.flow.same_test_hold import FAILS_KIND, MOVING_KIND
 from dev_org.core.released_split import named_tests, saved_tag
 from dev_org.core.set_aside import aside_of, had_last_round, waits_for
 from dev_org.core.stopped_groom import TOO_BIG, StoppedChoice, StoppedIssue
@@ -29,7 +30,9 @@ if TYPE_CHECKING:
 #: The diagnoses a stop's comments may name, newest first wins.
 KINDS = TOO_BIG | {
     "engine-stops-early",
-    "same-test-fails",
+    FAILS_KIND,
+    # A failing number that moved is a timing test, never a split (issue #5286).
+    MOVING_KIND,
     "step-fails",
     "evidence-refused",
     "proposal-fails",
