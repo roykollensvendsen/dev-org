@@ -96,6 +96,32 @@ def _record(test: str, event: str, args: tuple[object, ...]) -> None:
     program = program_of(args[0], args[1])
     if program and not is_python(program):
         _STARTS.append(Start(test, Path(program).name, time.time()))
+        if ran_with_real_home(args[3] if len(args) > 3 else None, args[1]):
+            _REAL_HOME.add(test)
+
+
+#: The operator's own home folder, set by ``conftest.py`` from the account (issue #5154).
+OPERATOR_HOME: list[str] = []
+
+#: The tests whose non-Python child ran with the operator's real home since the last snapshot.
+_REAL_HOME: set[str] = set()
+
+
+def ran_with_real_home(env: object, argv: object) -> bool:
+    """Whether a child's ``HOME`` is the operator's, or its command names a path in that home."""
+    if not OPERATOR_HOME:
+        return False
+    home = (env if isinstance(env, dict) else os.environ).get("HOME") or ""
+    if home and os.path.realpath(_name(home)) == OPERATOR_HOME[0]:
+        return True
+    return OPERATOR_HOME[0] + os.sep in _name(argv)
+
+
+def take_real_home() -> tuple[str, ...]:
+    """The tests whose child ran with the real home since the last snapshot, then forget them."""
+    found = tuple(sorted(_REAL_HOME))
+    _REAL_HOME.clear()
+    return found
 
 
 @dataclass(frozen=True)

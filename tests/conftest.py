@@ -403,6 +403,8 @@ def the_operators_github_is_left_alone(request: pytest.FixtureRequest) -> Iterat
 #: The operator's own home folder, from the account rather than ``HOME``, so a
 #: suite started with a borrowed ``HOME`` still knows which one to keep away from.
 OPERATOR_HOME = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+# The child-start record marks a child that ran with this home (issue #5154).
+child_process_starts.OPERATOR_HOME[:] = [OPERATOR_HOME]
 
 
 def give_children_a_throwaway_home(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:

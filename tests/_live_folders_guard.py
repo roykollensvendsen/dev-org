@@ -236,6 +236,7 @@ def judge(
     gits = git_runs.take()
     taken = tuple(sorted({*child_process_starts.take(), *child_process_starts.take_child_starts()}))
     commands = child_process_starts.take_commands()
+    homes = child_process_starts.take_real_home()
     if before == after:
         return [], ""
     live = live_child_tests()
@@ -243,6 +244,7 @@ def judge(
     paths = [line.split(" ", 1)[1] for line in found]
     live_state_writes.name_starters(paths, taken)
     live_state_writes.name_commands(paths, commands)
+    live_state_writes.name_real_home(paths, homes)
     text = message(test, found, candidates)
     if taken:
         text += "; tests that started a non-Python child since the last clean snapshot: " + ", ".join(taken)

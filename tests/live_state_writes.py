@@ -81,6 +81,7 @@ class Record:
     writer: str = ""
     unnamed_why: str = ""
     known_writer: bool = False
+    real_home: tuple[str, ...] = ()
 
 
 #: What a change found by comparing the folders says when no child of a test was alive.
@@ -150,6 +151,12 @@ def name_commands(paths: list[str], commands: tuple[str, ...]) -> None:
     """
     if commands:
         _add_to_snapshot_only(paths, commands=tuple(commands))
+
+
+def name_real_home(paths: list[str], tests: tuple[str, ...]) -> None:
+    """Mark the tests whose child ran with the operator's real home (issue #5154)."""
+    if tests:
+        _add_to_snapshot_only(paths, real_home=tuple(tests))
 
 
 def name_writer(path: str, writer: str, why: str) -> None:
@@ -301,8 +308,19 @@ def _who(record: Record) -> str:
     if record.writer:
         others = [name for name in everyone.split(", ") if name not in (record.writer, _NO_SUSPECT)]
         return f"wrote: {record.writer}; also running: {', '.join(others) or 'none'}"
+    if record.real_home:
+        return _real_home_who(record, everyone)
     why = f"; not narrowed: {record.unnamed_why}" if record.unnamed_why else ""
     return f"suspects: {everyone}{why}"
+
+
+def _real_home_who(record: Record, everyone: str) -> str:
+    """The suspects, those whose child ran with the real home first; one such is the writer."""
+    marked = [f"{test} (real home)" for test in sorted(record.real_home)]
+    rest = [name for name in everyone.split(", ") if name not in record.real_home and name != _NO_SUSPECT]
+    if len(marked) == 1:
+        return f"wrote: {marked[0]}; suspects: {', '.join(rest) or 'none'}"
+    return "suspects: " + ", ".join([*marked, *rest])
 
 
 def _single_starter(record: Record) -> str:
