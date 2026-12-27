@@ -31,11 +31,11 @@ from pathlib import Path
 import pytest
 
 from dev_org.core.board import BoardIssue
-from dev_org.core.flow.idle_lesson import IdleLesson
 from dev_org.core.flow.idle_relief import ReworkRelief
 from dev_org.core.flow.ready_top_blocker import no_relief_reason
 from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.stall.idle import IdleWatch
+from dev_org.core.flow.unexplained_idle import UnexplainedIdle
+from dev_org.core.idle_watch.idle import IdleWatch
 from dev_org.loop_wiring.flow_watch import ready_blocker_watch
 from dev_org.loop_wiring.groom_split import split_hold_watch
 
@@ -201,7 +201,7 @@ class Replay:
         self.hold = split_hold_watch(self.trace, self.board.listed, lambda: self.board, self.emit)
         self.ready = ready_blocker_watch(self.trace, self.board.listed, lambda: self.board, self.emit)
         # The core lesson step the loop runs beside the reliefs, filing only an unexplained spell.
-        self.lesson = IdleLesson(board=self.board)
+        self.lesson = UnexplainedIdle(board=self.board)
 
     def emit(self, kind: str, payload: dict[str, object]) -> None:
         """Record one event on the trace, then any relief of an idle spell it brings."""
