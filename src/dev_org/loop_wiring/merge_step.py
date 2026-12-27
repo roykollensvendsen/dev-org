@@ -36,7 +36,7 @@ from dev_org.gateway.github_ci_handback import (
     still_red_drafted_on,
 )
 from dev_org.loop_control import StoppedHold
-from dev_org.loop_wiring import backlog_backup
+from dev_org.loop_wiring import leak_watch
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring.timed_gateway import TimedGateway
 
@@ -83,7 +83,8 @@ def merge_step(
         repo,
         gateway_type=TimedGateway,
         delivery_running=delivery_running,
-        backup=backlog_backup.take_daily_backup,  # at most once a day (issue #4566)
+        # The backlog backup (issue #4566) and the leak watch (issue #5244), each at most once a day.
+        backup=leak_watch.daily_upkeep,
     )
     # Drafts waiting on CI turn ready on green before the merge step (issue #1264).
     # A red delivery PR is held for the CI hand-back on start and hourly (issue #1493).
