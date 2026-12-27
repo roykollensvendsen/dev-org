@@ -536,6 +536,7 @@ class NeedsFold:
         self.blockers: dict[tuple[str, str], str] = {}
         self.spell: dict[str, object] | None = None
         self.walked = 0
+        self._seen: tuple[int, object, object] | None = None
 
     def add(self, records: Iterable[Mapping[str, object]]) -> NeedsFold:
         """Fold more records into the open needs; returns itself for chaining."""
@@ -546,11 +547,32 @@ class NeedsFold:
             self.walked += 1
         return self
 
+    def catch_up(self, records: Sequence[Mapping[str, object]]) -> NeedsFold:
+        """Fold only the records not seen yet; start over when the list is not the one seen, grown.
+
+        The list counts as grown when its first and last-seen records are the
+        very objects seen before; any other list is folded again from the start.
+        """
+        start = _grown_from(self._seen, records)
+        if start == 0:
+            self.opened, self.blockers, self.spell = {}, {}, None
+        self.add(records[start:])
+        self._seen = (len(records), records[0], records[-1]) if records else None
+        return self
+
     def needs(
         self, read_at: datetime, closed: Iterable[str] = ()
     ) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
         """The open stalls and the owner's idle spell as of ``read_at``, as ``open_needs`` gives them."""
         return _needs_from(self.opened, self.spell, read_at, closed)
+
+
+def _grown_from(seen: tuple[int, object, object] | None, records: Sequence[object]) -> int:
+    """Where the unseen records start: past the seen ones when ``records`` grew from them, else 0."""
+    if seen is None or len(records) < seen[0]:
+        return 0
+    count, first, last = seen
+    return count if records[0] is first and records[count - 1] is last else 0
 
 
 def open_needs(
