@@ -72,8 +72,10 @@ def test_a_failed_close_does_not_stop_the_next_draft() -> None:
         (
             "merge.dead_draft_closed",
             {"pr": "587", "branch": "devorg/463-second", "issue": "463", "tag": "partial/463/tag"},
-            "closed draft PR #587 and deleted devorg/463-second under tag partial/463/tag: "
-            "its issue #463 is closed",
+            (
+                "closed draft PR #587 and deleted devorg/463-second under tag partial/463/tag: "
+                "its issue #463 is closed"
+            ),
         ),
     ]
 
