@@ -24,7 +24,7 @@ behaviour.
 | It reaches another machine over SSH. | `ssh_host.py` |
 | It stands in for a hosted service with local files. | `board_dir.py`, `github_dir.py`, `engine_script.py`, `local.py` |
 | It tells the time, which a setting may fix. | `clock.py` |
-| It keeps a board on Redmine. | `redmine.py` |
+| It keeps a board on Redmine. | `redmine.py`, `redmine_http.py` |
 | It moves issues from one board to another. | `migration.py` |
 | It records messages to agents outside dev-org. | `outside_agents/a2a.py` (moved by issue #4094) |
 | It names the package's public parts. | `__init__.py` |
