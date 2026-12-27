@@ -12,13 +12,20 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.branches import is_delivery_branch
-from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL, READY_LABEL
-from dev_org.core.red_runs import RedRun, give_up_comment, partial_release_comment, red_run, relief_comment
+from dev_org.core.branches import is_delivery_branch, is_own_branch
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL, PARTIAL_LABEL, READY_LABEL
+from dev_org.core.red_runs import (
+    OWNER_NOTE,
+    RedRun,
+    give_up_comment,
+    partial_release_comment,
+    red_run,
+    relief_comment,
+)
 from dev_org.core.rework_comments import Comment, comments_brief
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from dev_org.core.board import BoardIssue
 
@@ -182,6 +189,37 @@ def red_prs_on(gateway: Callable[[], CiReader]) -> Callable[[], list[tuple[str, 
         return found
 
     return red_prs
+
+
+def red_without_engine_on(gateway: Callable[[], CiReader]) -> Callable[[], list[str]]:
+    """Label each red PR on a dev-org branch that names no delivery for the owner; answer their numbers.
+
+    A flow diagnosis pushes its fix to ``devorg/diagnosis-<issue>-<cause>``, which
+    no engine owns. On 27 December PR #5017 sat red there for 23 minutes (issue #4418).
+    One already labelled ``needs:human`` waits for the owner and is left alone.
+    """
+
+    def to_owner() -> list[str]:
+        github = gateway()
+        handed: list[str] = []
+        for pr in github.list_open_prs():
+            if not _engine_less(pr) or _red(github, pr) is None:
+                continue
+            number = str(pr.get("number") or "")
+            github.add_issue_label(number, NEEDS_HUMAN_LABEL)
+            github.add_issue_comment(number, OWNER_NOTE)
+            handed.append(number)
+        return handed
+
+    return to_owner
+
+
+def _engine_less(pr: Mapping[str, object]) -> bool:
+    """Whether the PR is on dev-org's own branch that names no delivery, and the owner has not got it yet."""
+    branch = str(pr.get("branch") or "")
+    labels = pr.get("labels")
+    held = isinstance(labels, list) and NEEDS_HUMAN_LABEL in labels
+    return is_own_branch(branch) and not is_delivery_branch(branch) and not held
 
 
 def still_red_drafted_on(gateway: Callable[[], CiReader]) -> Callable[[str], None]:
