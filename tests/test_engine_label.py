@@ -183,7 +183,7 @@ def test_the_loop_dev_org_work_builds_holds_a_label_it_cannot_follow(rig, monkey
     """AC2: the selection the real command wires leaves the issue out, on a hub without lane counts."""
     args = cli.build_parser().parse_args(["work", "--repo", "local:test", "--workspace", str(rig.checkout)])
     seen: dict[str, object] = {}
-    monkeypatch.setattr(work.service, "BoardLoop", lambda **kwargs: seen.update(kwargs))
+    monkeypatch.setattr(work, "BoardLoop", lambda **kwargs: seen.update(kwargs))
     events: Events = []
 
     def on_event(kind: str, payload: dict[str, object]) -> None:

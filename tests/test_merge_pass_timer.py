@@ -136,7 +136,7 @@ def test_dev_org_work_loop_merges_on_the_timer_while_the_loop_is_busy(
     monkeypatch.setattr(
         loop_events, "loop_event_sink", lambda: lambda kind, payload: events.append((kind, payload))
     )
-    monkeypatch.setattr(service, "BoardLoop", loop_from_the_command)
+    monkeypatch.setattr(work, "BoardLoop", loop_from_the_command)
     monkeypatch.setattr(ready_on_ci_round, "with_ready_on_ci", merge_step)
     monkeypatch.setattr(work, "_ready_limits", lambda: parse_limits(""))
     monkeypatch.setattr(work, "_run_loop", busy_lanes)

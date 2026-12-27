@@ -97,7 +97,7 @@ def test_unreadable_settings_are_named_and_no_loop_is_built(
     """AC1: exit code 1 and the reason, with the board never read and no loop built."""
     _settings(monkeypatch, tmp_path, UNREADABLE)
     monkeypatch.setattr(board_wiring, "fetch_open_issues", _never_look)
-    monkeypatch.setattr(service, "BoardLoop", lambda **_: pytest.fail("the command built a loop"))
+    monkeypatch.setattr(work, "BoardLoop", lambda **_: pytest.fail("the command built a loop"))
 
     assert work.work(_args(interval=0, max_concurrent=1)) == 1
     assert str(tmp_path / "config.toml") in capsys.readouterr().out

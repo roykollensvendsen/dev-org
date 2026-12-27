@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 from dev_org import board_wiring, loop_events, settings
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core.adapter_contracts.seam_names import BOARD_DIR_ENV, GITHUB_DIR_ENV, SCRIPT_ENV
+from dev_org.core.board_loop import BoardLoop
 from dev_org.core.limits import LimitsError
 from dev_org.core.live_sessions import live_engine_session_from_trace
 from dev_org.loop_control import restart as _restart
@@ -166,7 +167,7 @@ def _start_once_default(
     The seams exist so a test can stand in for the outside world; with no
     seam set, the look is the same one pass ``work`` runs: fetch the open
     issues from the real board, choose, and deliver with the real engine.
-    The board read and the loop come off the service; the caller hands in the run.
+    The board read comes off the service; the caller hands in the run.
     """
     print("dev-org start: the loop looked once and stopped")  # noqa: T201
 
@@ -203,7 +204,7 @@ def _start_once_default(
         if getattr(args, "max_concurrent", None) is not None
         else start_limits.running_at_once
     )
-    loop = service.BoardLoop(
+    loop = BoardLoop(
         fetch=lambda: board_wiring.fetch_open_issues(args.repo),
         deliver=deliver,
         on_event=loop_events.loop_event_sink(),
