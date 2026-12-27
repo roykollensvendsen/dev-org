@@ -619,7 +619,7 @@ def _checked_text(verification: dict[str, object], verified_head: str) -> str:
     if not items:
         return "\n".join(["Local checks: not run.", *shown])
     lines = [_check_line(item, verified_head) for item in items]
-    lines.extend(_tail_block(items[0]))
+    lines.extend(_tail_block(late_checks.first_run(items)))  # a late lint's lines (issue #5147)
     lines.extend(shown)
     budget = verification.get("budget_s")
     if budget:

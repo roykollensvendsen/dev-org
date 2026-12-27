@@ -191,6 +191,9 @@ class ChecksMixin:
     #: The monotonic time the delivery's budget runs out; a late try command stops there (issue #3265).
     _ends_at: float | None = None
 
+    #: The project's lint gate, which a late delivery still runs: it takes seconds (issue #5147).
+    lint_commands: tuple[str, ...] = ()
+
     if TYPE_CHECKING:
         gateway: Any
         engine_budget_s: int
@@ -365,6 +368,8 @@ class ChecksMixin:
                     continue
                 results.append(self._run_one_check(command, env))
                 self._stop_when_done(external_id, results[-1])
+            linted = self._late_lint(results, env)
+            results.extend(linted)
             if try_it:
                 results.append(self._run_one_check(try_it, env, tried=True))
                 self._stop_when_done(external_id, results[-1])
@@ -378,9 +383,16 @@ class ChecksMixin:
         )
         if late_checks.none_ran(results[: len(self.verify_commands)]):
             # The JUnit file is an earlier run's, not this head's (issue #5121).
-            return verification | {HEAD_NOT_CHECKED: True}
+            return verification | ({} if linted else {HEAD_NOT_CHECKED: True})
         # The JUnit file names what a count-only summary hides (issue #1175).
         return self._with_main_red(with_failed_cases(verification, self._active_dir()))
+
+    def _late_lint(self, results: list[dict[str, object]], env: Mapping[str, str]) -> list[dict[str, object]]:
+        """The lint gate's results when the late delivery skipped a general check, else none (issue #5147)."""
+        if not any(late_checks.is_skipped(item) for item in results):
+            return []
+        mark = late_checks.LATE_LINT_MARK
+        return [self._run_one_check(command, env) | mark for command in self.lint_commands]
 
     def _with_main_red(self, verification: dict[str, object]) -> dict[str, object]:
         """The checks' result, marked when every failing test fails on main too (issue #4491).

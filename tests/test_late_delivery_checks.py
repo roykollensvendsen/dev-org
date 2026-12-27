@@ -205,3 +205,55 @@ def test_a_run_whose_checks_ran_reads_its_junit_file_and_says_nothing_of_an_unch
     assert JUNIT_FAILED in verification
     assert draft_body.ended_facts(verification, attempt_outcome(evidence=()))["head_checked_locally"] is True
     assert "not checked locally" not in _checked_text(verification, "401e1f8d2abc")
+
+
+_RUFF_FAULT = "tests/test_backlog_close.py:18:8: F401 [*] `dev_org.service` imported but unused"
+
+
+class _FailingLint(_Checks):
+    """The checks, with a lint gate that fails on one unused import, as on PR #5118."""
+
+    def __init__(self, folder: pathlib.Path) -> None:
+        super().__init__(folder, ("lint", "tests"))
+        self.lint_commands = ("lint-gate",)
+
+    def _record(
+        self, command: str, *, cwd: pathlib.Path, env: Mapping[str, str], timeout: float | None
+    ) -> subprocess.CompletedProcess[str]:
+        done = super()._record(command, cwd=cwd, env=env, timeout=timeout)
+        if command == "lint-gate":
+            return subprocess.CompletedProcess(command, 1, f"{_RUFF_FAULT}\n", "")
+        return done
+
+
+def test_a_late_delivery_still_runs_its_lint_gate_and_records_it_as_run(tmp_path: pathlib.Path) -> None:
+    checks = _FailingLint(tmp_path)
+
+    verification = checks.run(late=_past())
+
+    assert checks.ran == ["lint-gate", "try-it"]  # the slow general checks stay skipped
+    results = verification["results"]
+    assert isinstance(results, list)
+    lint = next(item for item in results if item["command"] == "lint-gate")
+    assert not late_checks.is_skipped(lint)
+    assert lint["passed"] is False
+    assert checks_handback.HEAD_NOT_CHECKED not in verification
+
+
+def test_a_late_failing_lint_opens_a_draft_naming_the_rule_and_file(tmp_path: pathlib.Path) -> None:
+    checks = _FailingLint(tmp_path)
+
+    verification = checks.run(late=_past())
+
+    assert _a_check_failed(verification)  # a failed check keeps the pull request a draft
+    text = _checked_text(verification, "acba5d7580a1")
+    assert "F401" in text
+    assert "tests/test_backlog_close.py:18" in text
+
+
+def test_an_early_delivery_does_not_run_the_lint_gate_twice(tmp_path: pathlib.Path) -> None:
+    checks = _FailingLint(tmp_path)
+
+    checks.run(late=time.monotonic() + 3600)
+
+    assert checks.ran == ["lint", "tests", "try-it"]
