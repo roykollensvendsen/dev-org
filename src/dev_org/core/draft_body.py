@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.core import ci_budget, ready_on_ci, ready_on_ci_round, retry_failures
+from dev_org.core.checks_handback import HEAD_NOT_CHECKED
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -106,11 +107,13 @@ def ended_facts(verification: dict[str, object], outcome: AttemptOutcome) -> dic
     """What ``delivery.ended`` adds for a draft: failing tests, where they were read, unchecked criteria.
 
     The source is ``output`` or ``junit``, and ``unknown`` when neither named a test (issue #1175).
+    A head no general local check ran on says so, never an earlier run's tests (issue #5121).
     """
     return {
         "failing_tests": failing_tests(verification),
         "failing_tests_source": retry_failures.test_source(verification),
         "unchecked_criteria": unchecked_criteria(outcome),
+        "head_checked_locally": not verification.get(HEAD_NOT_CHECKED),
     }
 
 

@@ -8,12 +8,14 @@ from typing import TYPE_CHECKING
 
 from tests.test_delivery import _make_runner
 
-from dev_org.core import checks_handback
+from dev_org.core import checks_handback, draft_body
 from dev_org.core.delivery import late_checks
 from dev_org.core.delivery.attempt import _a_check_failed
 from dev_org.core.delivery.checks import ChecksMixin
 from dev_org.core.delivery.pr_body import _checked_text, _checks_passed
 from dev_org.core.delivery.tried import FIRST_LINES
+from dev_org.core.junit_results import JUNIT_FAILED
+from dev_org.core.lifecycle import attempt_outcome
 
 if TYPE_CHECKING:
     import pathlib
@@ -150,6 +152,7 @@ def test_a_whole_late_delivery_opens_its_pr_with_the_check_skipped(
     assert not marker.exists()  # the general check never started
     body = next(iter(git.bodies.values()))
     assert "skipped, not run because the delivery was late; CI's run decides." in body
+    assert "was not checked locally" in body  # the pull request says so (issue #5121)
 
 
 def test_a_late_try_command_stops_when_the_delivery_time_is_up(tmp_path: pathlib.Path) -> None:
@@ -160,3 +163,45 @@ def test_a_late_try_command_stops_when_the_delivery_time_is_up(tmp_path: pathlib
     assert checks.ran == ["try-it"]
     assert checks.timeouts[0] is not None
     assert checks.timeouts[0] <= 5  # not the whole 60-second check budget
+
+
+_EARLIER_JUNIT = """<?xml version="1.0" encoding="utf-8"?>
+<testsuites><testsuite name="pytest" failures="1" tests="1">
+<testcase classname="tests.test_quality_ratchet" name="test_no_module_grows" time="0.1">
+<failure message="AssertionError: grew">trace</failure></testcase>
+</testsuite></testsuites>
+"""
+
+
+def test_a_rerun_that_did_not_run_says_the_head_was_not_checked_locally(tmp_path: pathlib.Path) -> None:
+    """PR #5118: the skipped re-run named the first run's failing tests from the old JUnit file."""
+    (tmp_path / ".devorg").mkdir()
+    (tmp_path / ".devorg" / "junit.xml").write_text(_EARLIER_JUNIT, encoding="utf-8")
+    checks = _Checks(tmp_path, ("lint", "tests"))
+
+    verification = checks.run(late=_past())
+
+    assert verification[checks_handback.HEAD_NOT_CHECKED] is True
+    assert JUNIT_FAILED not in verification  # the earlier run's file is not this head's result
+    outcome = attempt_outcome(evidence=(), checks_failed=_a_check_failed(verification))
+    facts = draft_body.ended_facts(verification, outcome)
+    assert facts["failing_tests"] == []
+    assert facts["head_checked_locally"] is False
+    text = _checked_text(verification, "401e1f8d2abc")
+    assert "The pushed head 401e1f8 was not checked locally" in text
+    assert "test_no_module_grows" not in text
+
+
+def test_a_run_whose_checks_ran_reads_its_junit_file_and_says_nothing_of_an_unchecked_head(
+    tmp_path: pathlib.Path,
+) -> None:
+    (tmp_path / ".devorg").mkdir()
+    (tmp_path / ".devorg" / "junit.xml").write_text(_EARLIER_JUNIT, encoding="utf-8")
+    checks = _Checks(tmp_path, ("lint", "tests"))
+
+    verification = checks.run(late=time.monotonic() + 3600)
+
+    assert checks_handback.HEAD_NOT_CHECKED not in verification
+    assert JUNIT_FAILED in verification
+    assert draft_body.ended_facts(verification, attempt_outcome(evidence=()))["head_checked_locally"] is True
+    assert "not checked locally" not in _checked_text(verification, "401e1f8d2abc")
