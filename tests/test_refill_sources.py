@@ -13,7 +13,7 @@ import importlib.util
 import json
 from pathlib import Path
 
-from dev_org.agents.refill_source import RefillSource, RefillStep
+from dev_org.agents.refill.refill_source import RefillSource, RefillStep
 from dev_org.core.backlog_refill import REFILL_EVENT, Candidate
 from dev_org.core.board import BoardIssue
 from dev_org.core.quality import shortcuts

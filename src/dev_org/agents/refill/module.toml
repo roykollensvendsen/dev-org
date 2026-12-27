@@ -1,0 +1,27 @@
+# The backlog refill and grooming engine (MOD-R1, issue #5169): an engine
+# proposes how to split or complete an unready issue, and drafts the next
+# slices of the open epics. It writes issue proposals and runs no delivery,
+# so it has its own folder apart from the engine adapters.
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed under uses.
+
+[module]
+name = "dev_org.agents.refill"
+uses = [
+    "dev_org.core.backlog_groom",
+    "dev_org.core.backlog_refill",
+    "dev_org.core.board",
+    "dev_org.core.labels",
+    "dev_org.core.refill_hotspots",
+    "dev_org.core.refill_spec",
+    "dev_org.core.released_split",
+    "dev_org.core.slice_parser",
+    "dev_org.core.spec_coverage",
+]
+provides = [
+    { contract = "refill-engine", version = 1, minor = 2, form = "python", names = ["dev_org.agents.refill.groom_proposer", "dev_org.agents.refill.refill_source"], file = "contracts/refill-engine.md" },
+]
+
+# Who looks after the refill engine: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"

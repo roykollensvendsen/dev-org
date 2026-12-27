@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 
-from dev_org.agents.refill_source import RefillSource, RefillStep, remaining_modules
+from dev_org.agents.refill.refill_source import RefillSource, RefillStep, remaining_modules
 from dev_org.commands.refill_wiring import hotspots_of, refilling
 from dev_org.core.backlog_refill import REFILL_EVENT, Candidate, free_ready
 from dev_org.core.board import BoardIssue, select

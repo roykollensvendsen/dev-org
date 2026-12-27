@@ -9,8 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents.groom import proposer
-from dev_org.agents.groom.refill import RefillSource, RefillStep
+from dev_org.agents.refill import groom_proposer as proposer
+from dev_org.agents.refill.refill_source import RefillSource, RefillStep
 from dev_org.core.backlog_refill import DraftMend
 from dev_org.core.board_holds import closed_by_body
 from dev_org.core.decision_hold import read_statuses
