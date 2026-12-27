@@ -2,7 +2,7 @@
 
 CI and a delivery's own check both choose their tests with this rule, so the
 two cannot disagree (issues #2951 and #2952). A module declares itself in a
-`module.toml`: its name, the modules it `uses`, and its `tests`. A changed
+`module.toml`: its name, the modules it `uses`, its `tests`, and the `guards` that hold those tests. A changed
 file belongs to the module whose folder it lies in, and a changed test also
 to every module that names it, wherever it lies (issue #3021). The rule
 gives up and asks for the whole suite when a changed code file belongs to no
@@ -42,6 +42,9 @@ class Module:
     folder: str
     uses: tuple[str, ...] = ()
     tests: tuple[str, ...] = ()
+    #: Tests elsewhere that hold the module's own tests, such as their time
+    #: ceiling (issue #5226); a change to the module runs them with its tests.
+    guards: tuple[str, ...] = ()
 
 
 def read_modules(root: Path) -> list[Module]:
@@ -52,7 +55,8 @@ def read_modules(root: Path) -> list[Module]:
         # A use may name a contract, as `dev_org.agents:engine@1`.
         uses = tuple(use.partition(":")[0] for use in declared.get("uses", []))
         folder = file.parent.relative_to(root).as_posix()
-        found.append(Module(declared["name"], folder, uses, tuple(declared.get("tests", []))))
+        tests = tuple(declared.get("tests", []))
+        found.append(Module(declared["name"], folder, uses, tests, tuple(declared.get("guards", []))))
     return found
 
 
@@ -115,7 +119,7 @@ def _narrow(paths: Sequence[str], modules: Sequence[Module]) -> list[Module] | N
 
 def _chosen(reached: Sequence[Module]) -> dict[str, str]:
     """The folders and the named tests of the modules a change reaches, as two of the job's outputs."""
-    tests = {test for module in reached for test in module.tests}
+    tests = {test for module in reached for test in (*module.tests, *module.guards)}
     return {
         "folders": " ".join(module.folder for module in reached),
         "tests": " ".join(sorted(tests)),

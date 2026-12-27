@@ -30,7 +30,11 @@ sys.modules["ci_changes"] = _ci_changes  # a dataclass looks its module up by na
 _spec.loader.exec_module(_ci_changes)
 
 VIEW_FILES = ["src/dev_org/tui/app.py", "src/dev_org/tui/tests/test_top_snapshots.py"]
-VIEW_TESTS = "src/dev_org/tui/tests tests/test_tui_owns_its_folder.py"
+# The view's own tests and, between them in sorted order, its guards (issue #5226).
+VIEW_TESTS = (
+    "src/dev_org/tui/tests tests/test_durations_cover_the_suite.py"
+    " tests/test_tui_owns_its_folder.py tests/test_tui_suite_time.py"
+)
 STATE_FILE = "src/dev_org/state/store.py"
 WHOLE_SUITE = {"code": "true", "docs": "false", "folders": "", "tests": ""}
 DECLARED = _ci_changes.read_modules()

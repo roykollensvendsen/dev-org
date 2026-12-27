@@ -26,7 +26,12 @@ from dev_org.core.delivery.checks import CHECK_MARGIN_S, CHECK_RESERVE_FALLBACK_
 from dev_org.runtime.check_box import BOX_FAILED, CheckBox
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-VIEW_TESTS = ["src/dev_org/tui/tests", "tests/test_tui_owns_its_folder.py"]
+VIEW_TESTS = [
+    "src/dev_org/tui/tests",
+    "tests/test_durations_cover_the_suite.py",
+    "tests/test_tui_owns_its_folder.py",
+    "tests/test_tui_suite_time.py",
+]
 
 #: What hostile engine-written code would try; it writes what it got to the working copy.
 _ATTACK = """
@@ -321,8 +326,10 @@ def _engine_start(
     """The budget a real attempt gives its engine for an issue expecting this file, and what it recorded."""
     tree = _delivered(tmp_path, "src/dev_org/tui/app.py")
     measured = {
-        "src/dev_org/tui/tests/test_a.py::test_a": 15,
-        "tests/test_tui_owns_its_folder.py::test_b": 5,
+        "src/dev_org/tui/tests/test_a.py::test_a": 10,
+        "tests/test_tui_owns_its_folder.py::test_b": 4,
+        "tests/test_durations_cover_the_suite.py::test_d": 3,
+        "tests/test_tui_suite_time.py::test_e": 3,
         "tests/test_other.py::test_c": 80,
     }
     (tree / ".test_durations").write_text(json.dumps(measured))

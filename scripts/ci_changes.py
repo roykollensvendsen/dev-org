@@ -11,9 +11,10 @@ script prints the job's outputs, one `name=value` line each:
   the workflow itself counts, so a CI change is always checked by the full CI.
 - `docs`: some file is neither code nor test.
 - `folders` and `tests`: on a pull request whose code all belongs to declared
-  modules, the folders and the named tests of those modules and of every module
-  that uses them, directly or through others. Both are empty when `code` is
-  true or no code changed.
+  modules, the folders, the named tests and the guards of those modules and of
+  every module that uses them, directly or through others. Both are empty when
+  `code` is true or no code changed. A planned module's guard left out of the
+  plan stops the script with the guard's name (issue #5226).
 
 The rule itself is `src/dev_org/core/module_tests.py`, which a delivery's own
 check uses too (issue #2952). This job installs nothing, so the file is loaded
@@ -57,10 +58,33 @@ def read_modules(root: Path = ROOT) -> list[Any]:
     return declared
 
 
+def missing_guards(plan: dict[str, str], modules: list[Any], root: Path = ROOT) -> list[str]:
+    """The guards of a planned module that the plan leaves out or that no longer exist (issue #5226).
+
+    A module's guards are tests elsewhere that hold its own tests, such as
+    their time ceiling; a pull request inside the module must run them.
+    """
+    folders = set(plan["folders"].split())
+    planned = set(plan["tests"].split())
+    guards = [
+        (module.name, guard) for module in modules if module.folder in folders for guard in module.guards
+    ]
+    return [
+        f"{name}: guard {guard} is missing from the plan"
+        for name, guard in guards
+        if guard not in planned or not (root / guard).exists()
+    ]
+
+
 def main(argv: list[str]) -> int:
     """Read changed paths from standard input and print the job's outputs."""
     event = argv[1] if len(argv) > 1 else ""
-    result = classify((line.strip() for line in sys.stdin), event, read_modules())
+    modules = read_modules()
+    result = classify((line.strip() for line in sys.stdin), event, modules)
+    missing = missing_guards(result, modules)
+    if missing:
+        sys.stderr.write("".join(f"::error::{line}\n" for line in missing))
+        return 1
     for name, value in result.items():
         sys.stdout.write(f"{name}={value}\n")
     return 0
