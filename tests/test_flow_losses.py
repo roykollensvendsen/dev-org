@@ -220,3 +220,29 @@ def test_the_daily_session_is_shown_the_records_behind_a_draft_reason() -> None:
 
 def test_the_sum_knows_a_waiting_draft_by_the_reason_the_delivery_writes() -> None:
     assert losses.WAITING_ON_CI == ready_on_ci.WAITING_ON_CI
+
+
+REFUSED_AT = "2026-12-25T00:22:55+00:00"
+
+
+def _refused(issue: str, engine: str, why: str) -> dict[str, object]:
+    payload = {"external_id": issue, "engine": engine, "why": why}
+    return {"event_type": "loop.engine_refused", "occurred_at": REFUSED_AT, "payload": payload}
+
+
+def test_an_issue_one_engine_refused_waits_for_another_lane_without_a_stop_or_lost_hours() -> None:
+    why = "claude-code's own attempt at this issue ended unfinished, and opencode has lanes"
+    records = [_refused("GH-4001", "claude-code", why)]
+    assert not losses.is_stop("loop.engine_refused")
+    assert losses.read_stops(records, NOW) == []
+    summed = losses.losses(records, NOW)
+    assert summed.total == 0
+    assert sum(cause.hours for cause in summed.causes) == 0.0
+
+
+def test_the_replayed_engine_refusals_end_as_no_unknown_stop() -> None:
+    whys = {"claude-code": "claude-code's own attempt ended unfinished", "opencode": "size over the limit"}
+    records = [_refused(f"GH-{n}", engine, why) for n in range(4000, 4005) for engine, why in whys.items()]
+    summed = losses.losses(_records() + records, NOW)
+    assert not any("loop.engine_refused" in cause.examples for cause in summed.causes)
+    assert summed.total == losses.losses(_records(), NOW).total
