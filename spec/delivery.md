@@ -823,9 +823,12 @@ The session report counts such changes, with each path and its suspects
 (issue #4922). A change only the folder snapshot saw is listed with the
 commands the suspect tests started: each test that started a child that is
 not Python since the last clean snapshot, with the program it ran (issue
-#4990). The gap that is left: the list names who could have written, never
-who did, so one change can point at several tests. No slice yet closes this
-gap; the mount sandbox above is the step if such a leak is measured.
+#4990). The snapshot names one writer when the change's time fits one suspect
+child (issue #5061), when a wrapped `git` ran in or above the changed path
+(issue #5090), or when exactly one live child carries a test's name (issue
+#5128). Otherwise the list is still only a suspect list: it names who could
+have written, so one change can point at several tests. No slice yet closes
+this gap; the mount sandbox above is the step if such a leak is measured.
 
 **DEL-R65** `target` The check that admits a change to the `main` branch runs
 the whole suite, never only the tests the change seems to touch. A pull

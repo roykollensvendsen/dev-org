@@ -91,7 +91,21 @@ def test_today_lists_the_commands_the_suspects_started() -> None:
     today = _del_r38_today()
     assert _COMMANDS_STATE in today.lower()
     assert "with the program it ran (issue #4990)" in today
-    assert "names who could have written, never who did" in today
+    assert "names who could have written" in today
+
+
+def test_today_names_how_a_writer_is_found() -> None:
+    """The snapshot names one writer by time, by `git` path or by test name (issue #5171)."""
+    today = _del_r38_today()
+    assert "The snapshot names one writer" in today
+    for issue in ("(issue #5061)", "(issue #5090)", "#5128)"):
+        assert issue in today, issue
+    assert "Otherwise the list is still only a suspect list" in today
+
+
+def test_today_drops_never_who_did() -> None:
+    """The old claim that the list never names the writer is gone (issue #5171)."""
+    assert "never who did" not in _del_r38_today()
 
 
 def test_status_gives_del_r38_the_same_state() -> None:
