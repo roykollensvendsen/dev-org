@@ -79,6 +79,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.already_on_main import AlreadyOnMain
     from dev_org.core.board_loop.engine_lanes import EngineLanes
+    from dev_org.core.board_loop.silent_lanes import SilenceWatch
     from dev_org.core.idle_groom_round import Propose
     from dev_org.core.log import LoopLog
     from dev_org.core.review_retry import ReviewRetry
@@ -281,6 +282,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
     disk_low: Callable[[], Mapping[str, object] | None] | None = None  # a full disk: no start (issue #1882)
     upkeep_poll_s: float = WATCH_POLL_S  # how often a running upkeep checks for a freed lane (issue #2542)
     look_dump_path: Path | None = None  # the state-folder file an overdue look's stacks go to (issue #3274)
+    silence_watch: SilenceWatch | None = None  # ends a silent delivery so a drain exits (issue #5159)
 
     def __init__(  # noqa: PLR0913 - fetch/deliver/select/on_event/stop/reconcile/log: distinct, caller-owned inputs
         self,

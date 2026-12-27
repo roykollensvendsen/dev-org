@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.board_files import declared_files, files_overlap
 from dev_org.core.board_loop.selection import issue_number
+from dev_org.core.board_loop.silent_lanes import join_watching
 from dev_org.core.limits import Places, lanes_for
 
 if TYPE_CHECKING:
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.board import BoardIssue
     from dev_org.core.board_loop.engine_lanes import EngineLanes
+    from dev_org.core.board_loop.silent_lanes import SilenceWatch
     from dev_org.core.log import LoopLog
 
 #: How long a graceful restart waits for a delivery that is still writing code
@@ -64,6 +66,7 @@ class LaneRunner:
     on_draining: Callable[[list[BoardIssue], list[str]], None] | None
     held_lanes: Callable[[], Collection[str]] | None
     engine_lanes: EngineLanes | None
+    silence_watch: SilenceWatch | None
     _look_lanes: EngineLanes | None
     _lane_engines: dict[str, str]
     _handing_off: bool
@@ -321,7 +324,15 @@ class LaneRunner:
             return None
 
     def _join_lanes(self) -> None:
-        """Wait for every in-flight lane to finish and drop it from the account."""
+        """Wait for every in-flight lane to finish and drop it from the account.
+
+        With a silence watch, a delivery silent past its limit is ended as
+        ``attempt.stalled`` and let go, so a draining loop exits (issue #5159).
+        """
+        watch = self.silence_watch
+        if watch is not None:
+            join_watching(self._threads, self._lane_issues, watch, emit=self._emit)
+            return
         for lane, thread in list(self._threads.items()):
             thread.join()
             self._threads.pop(lane, None)
