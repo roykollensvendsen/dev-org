@@ -3,16 +3,13 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, cast
+from pathlib import Path
 
 import pytest
 
-from dev_org.core.backlog_graph.graph import BacklogCircleError, BacklogGraph
+from dev_org.core.backlog_graph.graph import BacklogCircleError, BacklogGraph, TaskList
 from dev_org.state import InMemoryStore
 from dev_org.state.models import BacklogTask
-
-if TYPE_CHECKING:
-    from dev_org.state.store import BacklogStore
 
 DAY = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
 
@@ -23,7 +20,7 @@ def _task(task_id: str, *dependencies: str, status: str = "open") -> BacklogTask
     )
 
 
-def _store(*tasks: BacklogTask) -> BacklogStore:
+def _store(*tasks: BacklogTask) -> InMemoryStore:
     store = InMemoryStore()
     for task in tasks:
         store.save_backlog_task(task, by="owner", at=DAY)
@@ -91,8 +88,8 @@ def test_a_dependency_on_a_task_the_store_does_not_know_counts_as_open() -> None
 
 
 def test_criterion_one_reads_through_the_narrow_backlog_contract() -> None:
-    """Criterion 1: building the graph takes the narrow BacklogStore, never the whole Store."""
-    store: BacklogStore = _store(_task("t-2", "t-1"), _task("t-1"))
+    """Criterion 1: building the graph takes the one-method task list, never the whole Store."""
+    store: TaskList = _store(_task("t-2", "t-1"), _task("t-1"))
     graph = BacklogGraph.read(store)
     assert graph.order() == ("t-1", "t-2")
     assert graph.waits_for("t-2") == ("t-1",)
@@ -133,9 +130,10 @@ class _OnlyTheTaskList:
         return [_task("t-2", "t-1"), _task("t-1")]
 
 
-def test_criterion_one_needs_nothing_but_the_task_list_from_the_store() -> None:
-    """Criterion 1: reading asks the store for its tasks and nothing more."""
-    graph = BacklogGraph.read(cast("BacklogStore", _OnlyTheTaskList()))
+def test_the_backlog_graph_is_built_from_a_small_record_double() -> None:
+    """Issue #5230: a double offering only the task list builds the graph, with no store behind it."""
+    records: TaskList = _OnlyTheTaskList()
+    graph = BacklogGraph.read(records)
     assert graph.order() == ("t-1", "t-2")
     assert graph.waits_for("t-2") == ("t-1",)
 
@@ -156,3 +154,11 @@ def test_issue_5094_three_tasks_with_one_dependency_draw_the_same_graph() -> Non
     assert read.order() == direct.order() == ("t-1", "t-2", "t-3")
     assert [read.waits_for(t) for t in ("t-1", "t-2", "t-3")] == [(), ("t-1",), ()]
     assert read.ready() == direct.ready() == ("t-1", "t-3")
+
+
+def test_the_backlog_graph_imports_nothing_from_the_record_store() -> None:
+    """Issue #5230: no file of the backlog graph imports the record store, only its models."""
+    folder = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "core" / "backlog_graph"
+    sources = "".join(path.read_text(encoding="utf-8") for path in sorted(folder.glob("*.py")))
+    assert "dev_org.state.store" not in sources
+    assert "dev_org.state.models" in sources
