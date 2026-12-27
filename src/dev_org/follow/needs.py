@@ -20,7 +20,7 @@ from dev_org.core import stall_memory
 from dev_org.core.green_draft import GREEN_DRAFT_UNCHANGED
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.views.idle_need import idle_needs
-from dev_org.core.views.needs import open_needs, open_stalls
+from dev_org.core.views.needs import NeedsFold, open_stalls
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -89,8 +89,15 @@ def trace_stalls(records: list[dict[str, object]], now: datetime) -> list[dict[s
 def trace_needs(
     records: list[dict[str, object]], now: datetime
 ) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
-    """The open stalls and the idle spells that wait on the owner, from one pass (issue #3826)."""
-    return open_needs(records, now)
+    """The open stalls and the idle spells that wait on the owner, from one pass (issue #3826).
+
+    The fold is kept between refreshes, so a refresh walks only the records the
+    follow reader appended since the last one (issue #5215).
+    """
+    return _FOLD.catch_up(records).needs(now)
+
+
+_FOLD = NeedsFold()
 
 
 def spell_rows(
