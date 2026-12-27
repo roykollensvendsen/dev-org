@@ -187,6 +187,7 @@ def worktree_entries(listed: str) -> list[dict[str, object]]:
             current["branch"] = line[len("branch ") :].strip()
         elif line.startswith("locked"):
             current["locked"] = True
+            current["lock_reason"] = line[len("locked") :].strip()
         elif line.startswith("prunable"):
             current["prunable"] = True
     if current:
@@ -205,9 +206,8 @@ def refuse_held_copy(worktree: pathlib.Path, branch: str, listed: str) -> None:
     """
     for entry in worktree_entries(listed):
         if entry["path"] == worktree and entry["locked"]:
-            refuse_held_branch(
-                worktree, branch, why="a live delivery holds its working copy (git worktree lock)"
-            )
+            holder = entry.get("lock_reason") or "a live delivery"
+            refuse_held_branch(worktree, branch, why=f"{holder} holds its working copy (git worktree lock)")
 
 
 def clear_stale_branch_holder(checkout: Checkout, *, branch: str, target: pathlib.Path, listed: str) -> None:
