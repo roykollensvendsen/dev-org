@@ -123,3 +123,14 @@ def test_a_new_view_test_runs_the_guard_on_its_recorded_time() -> None:
     root = Path(__file__).resolve().parents[1]
     changed = ["src/dev_org/quality_reading.py", "src/dev_org/tui/tests/test_complexity_door.py"]
     assert "tests/test_durations_cover_the_suite.py" in local_tests.local_tests(changed, root)
+
+
+def test_a_new_import_runs_the_quality_ratchet_before_ci_does() -> None:
+    """PR #5038 went red in CI only: its new import broke four stable modules' dependencies.
+
+    The import made ``attempts`` less stable than four modules that import it,
+    and the whole-system ratchet that refuses such breaks was never chosen locally.
+    """
+    root = Path(__file__).resolve().parents[1]
+    changed = ["src/dev_org/attempts/finish.py", "src/dev_org/attempts/module.toml", "tests/test_seams.py"]
+    assert "tests/test_quality_ratchet.py" in local_tests.local_tests(changed, root)
