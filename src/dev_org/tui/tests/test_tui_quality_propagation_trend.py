@@ -76,6 +76,19 @@ def test_the_view_draws_propagation_cost_with_a_labelled_line_at_each_cut() -> N
     assert all(letter in chart for letter in "ABCD")
 
 
+def test_the_title_names_the_project_and_the_floor_is_a_labelled_line() -> None:
+    """Issue #5301: the title says whose numbers these are, and the floor is drawn, not only told."""
+    cuts = propagation.DEFAULT_CUTS
+    named = propagation.chart(propagation.days(DEV_ORG), cuts, (120, 25), "dev-org").plain
+    assert "dev-org: propagation cost per day on main, now 5.49 % = C" in named
+    assert "431 modules" in named
+    small = propagation.chart(propagation.days(TRIAL), cuts, (120, 25), "trial").plain
+    assert "8 modules" in small
+    assert propagation.levels(cuts, 8)[-1][:2] == ("8 modules", 12.5)
+    assert propagation.levels(cuts, None) == propagation.levels(cuts)
+    assert len(propagation.levels(cuts)) == len(cuts)
+
+
 def test_each_project_brings_its_own_cuts_and_one_without_a_profile_the_default(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -175,9 +188,11 @@ def test_d_draws_propagation_cost_and_a_second_project_its_own(
     before, after, shown = asyncio.run(_shown(trial, monkeypatch))
     assert "Propagation cost" not in before
     assert "files taking the whole store" in before
-    assert "Propagation cost per day on main, now 5.49 % = C" in after
+    assert "dev-org: propagation cost per day on main, now 5.49 % = C" in after
+    assert "431 modules" in after
     assert "Grade cuts from the clean profile: A ≤ 3, B ≤ 5, C ≤ 8, D ≤ 12" in after
-    assert "now 30.00 % = A" in shown
+    assert "trial: propagation cost per day on main, now 30.00 % = A" in shown
+    assert "8 modules─" in shown
     assert "A ≤ 35, B ≤ 45, C ≤ 55, D ≤ 65" in shown
     assert "Lowest a project of 8 modules can reach: 12.50 (100 / 8)." in shown
     assert "5.49" not in shown  # none of dev-org's days

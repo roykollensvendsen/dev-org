@@ -119,10 +119,17 @@ type Level = tuple[str, float, int | tuple[int, int, int]]
 
 
 def _draw_levels(levels: tuple[Level, ...], last: int) -> float:
-    """Each level line, labelled at the right edge (issue #5214); the highest level's value."""
+    """Each level line, labelled (issue #5214); the highest level's value.
+
+    A one-letter label, such as a grade, sits at the right edge; a longer one, such as
+    the size floor's module count (issue #5301), at the left edge, where it has room.
+    """
     for label, value, colour in levels:
         plotext.hline(value, colour)
-        plotext.text(label, x=last, y=value, color=colour)
+        if len(label) == 1:
+            plotext.text(label, x=last, y=value, color=colour)
+        else:
+            plotext.text(label, x=0, y=value, color=colour, alignment="left")
     return max((value for _, value, _ in levels), default=1)
 
 

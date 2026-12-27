@@ -172,6 +172,14 @@ def read_cuts() -> tuple[float, ...]:
     return tuple(cuts.get(quality_propagation.CUTS_KEY, quality_propagation.DEFAULT_CUTS))
 
 
+def project_name(doc: dict[str, Any]) -> str:
+    """Whose numbers the tab shows (issue #5301): a Rust project by its folder, else dev-org for its own."""
+    root = checkout()
+    if root is not None and is_crate_checkout(root):
+        return root.name
+    return "dev-org" if dev_orgs_own(doc) else ""
+
+
 class Explain(ModalScreen[None]):
     """What '?' opens over the tab: the columns left to right, the grades and the bottleneck."""
 
@@ -312,6 +320,7 @@ class QualityTab(Vertical, can_focus=True):
             doc["history"] = await asyncio.to_thread(read_history)
             doc["history_first"] = quality_hotspots.first_day(doc["history"])
             doc["propagation_cuts"] = await asyncio.to_thread(read_cuts)
+            doc["project"] = await asyncio.to_thread(project_name, doc)
         self.reading = False
         self.doc = doc
         self.draw_head()

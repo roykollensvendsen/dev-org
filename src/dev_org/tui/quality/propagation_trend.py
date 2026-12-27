@@ -27,6 +27,8 @@ GRADE_COLOURS = (2, 6, 3, 208, 1)
 GRADE_STYLES = ("green", "cyan", "yellow", "orange1", "red")
 #: The cost line's colour: bright white, as the draft draws it.
 COST_COLOUR = 15
+#: The size floor's colour: grey, as the draft draws it (issue #5301).
+FLOOR_COLOUR = 8
 #: The lines the small table and the text under it take.
 SIDE_LINES = 5
 #: What '?' says about the decoupling chart.
@@ -63,21 +65,32 @@ def cuts_of(doc: dict[str, Any]) -> tuple[float, ...]:
     return tuple(doc.get("propagation_cuts") or DEFAULT_CUTS)
 
 
-def levels(cuts: tuple[float, ...]) -> tuple[Level, ...]:
-    """One labelled level line per grade cut."""
-    return tuple((LETTERS[i], cut, GRADE_COLOURS[i]) for i, cut in enumerate(cuts))
+def levels(cuts: tuple[float, ...], modules: int | None = None) -> tuple[Level, ...]:
+    """One labelled level line per grade cut, and the size floor's line when the module count is known."""
+    grades = tuple((LETTERS[i], cut, GRADE_COLOURS[i]) for i, cut in enumerate(cuts))
+    floor: tuple[Level, ...] = ((f"{modules} modules", 100.0 / modules, FLOOR_COLOUR),) if modules else ()
+    return grades + floor
 
 
-def chart(points: list[dict[str, Any]], cuts: tuple[float, ...], size: tuple[int, int]) -> Text:
-    """Propagation cost per day as one line, over a labelled level line at each grade cut."""
+def title(project: str, now: float, cuts: tuple[float, ...]) -> str:
+    """The chart's title, naming whose numbers these are first, as the draft of issue #5213 does."""
+    named = f"{project}: propagation cost" if project else "Propagation cost"
+    return f"{named} per day on main, now {now:.2f} % = {grade_of(now, cuts)}"
+
+
+def chart(
+    points: list[dict[str, Any]], cuts: tuple[float, ...], size: tuple[int, int], project: str = ""
+) -> Text:
+    """Propagation cost per day as one line, over a labelled level line at each grade cut and the floor."""
     if not points:
         return Text(
             "No propagation cost measured yet: the chart starts on the first day with one.", style="dim"
         )
-    now = points[-1]["cost"]
-    title = f"Propagation cost per day on main, now {now:.2f} % = {grade_of(now, cuts)}"
+    now = points[-1]
     line = ("propagation cost, %", COST_COLOUR, tuple(p["cost"] for p in points))
-    return drawn(title, tuple(short(p["day"]) for p in points), (line,), size, levels(cuts)).copy()
+    marks = levels(cuts, now.get("modules"))
+    days_shown = tuple(short(p["day"]) for p in points)
+    return drawn(title(project, now["cost"], cuts), days_shown, (line,), size, marks).copy()
 
 
 def _grade(letter: str) -> Text:
@@ -133,4 +146,5 @@ def body(doc: dict[str, Any], width: int, room: int) -> Group:
     history = doc.get("history") or []
     points, cuts = days(history), cuts_of(doc)
     under = side(points, cuts, profile_name(history))
-    return Group(chart(points, cuts, (width, max(room - SIDE_LINES, 6))), under)
+    size = (width, max(room - SIDE_LINES, 6))
+    return Group(chart(points, cuts, size, str(doc.get("project") or "")), under)
