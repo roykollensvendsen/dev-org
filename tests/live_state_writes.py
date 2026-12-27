@@ -26,6 +26,7 @@ says none.
 
 from __future__ import annotations
 
+import shlex
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
@@ -44,6 +45,12 @@ TOTAL_LINE = "live-folder snapshot-only changes: "
 
 #: The heading that opens every report.
 _HEADING = "The operator's dev-org folders"
+
+#: The command that reruns each suspect alone to find the writer (issue #5053).
+RERUN_COMMAND = "uv run python scripts/rerun_suspects.py"
+
+#: The widest a rerun line may be, in columns.
+_WIDTH = 80
 
 #: The line a session with no writes ends on.
 _NONE_LINE = "No file was created or changed in them while the session ran."
@@ -222,7 +229,31 @@ def _snapshot_only_lines() -> list[str]:
     for record in found:
         lines.append(f"  - {record.event}  {record.path}  ({_who(record)}){_starters(record)}")
         lines += [f"      started: {command}" for command in record.commands]
+        lines += rerun_lines(record)
     return lines
+
+
+def rerun_lines(record: Record) -> list[str]:
+    """The command that reruns a change's suspects alone, wrapped to 80 columns (issue #5083).
+
+    A change with one named writer, or fewer than two suspects, needs no rerun.
+    """
+    names = [name for name in _all_suspects(record).split(", ") if name != _NO_SUSPECT]
+    if record.writer or len(names) < 2:
+        return []
+    return _wrapped([RERUN_COMMAND, *map(shlex.quote, [record.path, *names])])
+
+
+def _wrapped(words: list[str]) -> list[str]:
+    """``words`` as shell lines of at most 80 columns, each but the last ending in a backslash."""
+    lines, current = [], "  " + words[0]
+    for word in words[1:]:
+        if len(current) + len(word) + 3 > _WIDTH:
+            lines.append(current + " \\")
+            current = "      " + word
+        else:
+            current += " " + word
+    return [*lines, current]
 
 
 def _who(record: Record) -> str:
