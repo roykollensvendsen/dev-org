@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 
 #: The engine an issue may always be sent to on a hub that counts no lanes (issue #941).
 CLAUDE_CODE = "claude-code"
+#: Codex runs on the operator's own ChatGPT login, on the hub, under its own cap (issue #5077).
+CODEX = "codex"
 
 
 def rented_engines(lanes: Mapping[str, object]) -> frozenset[str]:
@@ -37,7 +39,7 @@ def rented_engines(lanes: Mapping[str, object]) -> frozenset[str]:
 
 def engines_with_lanes(lanes: Mapping[str, object], configured: str) -> frozenset[str]:
     """Every engine the ``[lanes]`` table gives a lane, on the hub or on a rented place."""
-    hub = engine_facts.lane_counts(lanes) or (configured, CLAUDE_CODE)
+    hub = engine_facts.lane_counts(lanes) or (configured, CLAUDE_CODE, CODEX)
     return rented_engines(lanes) | frozenset(hub)
 
 

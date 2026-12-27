@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     # loading both took over a second before ``dev-org top`` drew anything.
     from dev_org.agents.acp import OpenCodeApcAdapter
     from dev_org.agents.claude_code import ClaudeCodeAdapter
+    from dev_org.agents.codex_adapter import CodexAdapter
 
 
 @dataclass(frozen=True)
@@ -120,6 +121,12 @@ def _build_claude_code(build: EngineBuild) -> ClaudeCodeAdapter:
     )
 
 
+def _build_codex(build: EngineBuild) -> CodexAdapter:
+    del build  # Codex brings its own login and model, so it takes nothing from the build
+    loaded: type[CodexAdapter] = importlib.import_module("dev_org.agents.codex_adapter").CodexAdapter
+    return loaded()
+
+
 def _build_scripted(build: EngineBuild) -> ScriptedEngine:
     return ScriptedEngine(event_sink=build.event_sink)
 
@@ -135,6 +142,9 @@ register(
         trace_name="claude-code",
     )
 )
+# Codex runs on the operator's ChatGPT login (A50). It is not ``daily_cap``: the
+# loop escalates to Claude Code only; Codex's own cap is ``[codex] daily_attempts``.
+register(EngineSpec(name="codex", build=_build_codex, own_login=True, trace_name="codex"))
 
 __all__ = [
     "EngineBuild",

@@ -12,7 +12,7 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 
 - `__init__.py`: offers the adapters by name and loads each engine's library on first use.
 - `protocol.py`: the old address of the contracts the core defines in `core/adapter_contracts/`; it only re-exports them.
-- `registry.py`: where the engines a delivery can run on (OpenCode, scripted, Claude Code) register.
+- `registry.py`: where the engines a delivery can run on (OpenCode, scripted, Claude Code, Codex) register.
 - `engine_settings.py`: reads the chosen engine, its lanes and daily caps, and counts its attempts.
 - `claude_code.py`: the Claude Code adapter: its session, prompt and permissions.
 - `claude_code_window.py`: its spending window: sums the last five hours' cost and refuses a delivery once the budget is spent.
@@ -23,7 +23,7 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `credential_guard.py`: refuses its first credential read, and ends the delivery on a repeat.
 - `stop_guard.py`: sends it, or an `acp/` engine, on when it stops early with criteria unproven.
 - `report_place.py`, `report_prose.py`: keeps its report from recreating a gone workspace; finds report prose that would make a draft.
-- `codex_adapter.py`, `http_adapter.py`: Codex, and OpenCode over HTTP; neither is registered.
+- `codex_adapter.py`, `http_adapter.py`: Codex on the ChatGPT login, registered; OpenCode over HTTP, not registered.
 - `scripted_engine.py`: applies a prepared change without a model, to exercise the loop quickly.
 - `brief.py`, `test_scope.py`, `report_shape.py`: text for every brief: rules, tests to run, report.
 - `python_env.py`, `retry_count.py`: keeps the operator's Python out of a session; counts an `acp/` session's retried model calls.

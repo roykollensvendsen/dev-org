@@ -133,7 +133,7 @@ def test_the_label_for_the_configured_engine_keeps_the_issue_there() -> None:
 
 
 FAULTS = [
-    (("engine:codex",), "engine:codex names an engine without lanes"),
+    (("engine:gemini",), "engine:gemini names an engine without lanes"),
     (("engine:opencode", "engine:claude-code"), "more than one engine label"),
 ]
 
@@ -192,9 +192,9 @@ def test_the_loop_dev_org_work_builds_holds_a_label_it_cannot_follow(rig, monkey
     lanes = vars(work)["_wire_lanes"](args, parse_limits(""), 1, on_event)
     vars(work)["_build_loop"](args, list, lanes, work.upgrade.HubWatch(), on_event)
     skipped: list[str] = []
-    chosen = seen["select_fn"]([_issue("1", "engine:codex")], on_skip=lambda _i, why: skipped.append(why))
+    chosen = seen["select_fn"]([_issue("1", "engine:gemini")], on_skip=lambda _i, why: skipped.append(why))
     assert chosen is None
-    assert "engine:codex" in skipped[0]
+    assert "engine:gemini" in skipped[0]
 
 
 def test_the_label_wins_over_the_limits_but_not_over_the_daily_cap(settle, tmp_path, monkeypatch) -> None:
