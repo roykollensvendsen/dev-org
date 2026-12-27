@@ -321,6 +321,18 @@ def settings_table(name: str) -> dict[str, object]:
     return dict(section) if isinstance(section, dict) else {}
 
 
+#: Codex's attempts per day when ``[codex] daily_attempts`` names none (issue #5077).
+DEFAULT_CODEX_DAILY_ATTEMPTS = 20
+
+
+def codex_daily_attempts() -> int:
+    """The ``[codex]`` table's ``daily_attempts`` cap, or 20; a value below zero counts as zero."""
+    value = settings_table("codex").get("daily_attempts")
+    if isinstance(value, bool) or not isinstance(value, int):
+        return DEFAULT_CODEX_DAILY_ATTEMPTS
+    return max(value, 0)
+
+
 def project_check_commands(repo: str) -> tuple[str, ...]:
     """The check commands one repository names in ``[checks."owner/repo"]``, or empty (issue #3155).
 
