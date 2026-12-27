@@ -7,15 +7,19 @@ live child. These tests drive a drain whose last delivery went silent.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import threading
 import time
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
 from tests.test_loop_restart_adopts import Recorded, issue
 
+from dev_org.commands.silence_wiring import TraceSilence, has_live_process
+from dev_org.core import attempt_claim
 from dev_org.core.board_loop import BoardLoop, silent_lanes
 from dev_org.core.board_loop.silent_lanes import STALLED_EVENT, SilenceWatch, is_silent
 from dev_org.runtime import check_box
@@ -102,3 +106,33 @@ def test_a_check_out_of_time_ends_even_when_removing_its_box_hangs(
     with pytest.raises(subprocess.TimeoutExpired):
         box("true", cwd=tmp_path, env={"PATH": os.environ["PATH"]}, timeout=0.5)
     assert time.monotonic() - started < 10
+
+
+def test_the_live_watch_reads_the_trace_the_workspace_and_releases_the_claim(tmp_path: pathlib.Path) -> None:
+    """AC1 in the real flow: the loop's own watch reads silence from the trace and frees the claim."""
+    trace = tmp_path / "follow.jsonl"
+    old = (datetime.now(UTC) - timedelta(minutes=20)).isoformat()
+    record = {"event_type": "session.usage", "external_id": "GH-4967", "occurred_at": old}
+    trace.write_text(json.dumps(record) + "\n")
+    claims = tmp_path / "claims"
+    attempt_claim.take(claims, external_id="GH-4967", attempt_id="a1")
+    workspace = tmp_path / "work" / "devorg" / "4967-a-test"
+    workspace.mkdir(parents=True)
+    watch = TraceSilence(trace=trace, work=tmp_path / "work", claims=claims).watch()
+    chosen = issue("4967")
+    assert is_silent(watch, chosen)
+    assert watch.last_step(chosen) == "session.usage"
+    watch.end_stalled(chosen, "session.usage")
+    assert attempt_claim.read(claims, "GH-4967") is None
+
+
+def test_a_process_working_in_the_workspace_keeps_the_delivery_alive(tmp_path: pathlib.Path) -> None:
+    """A live child in the issue's workspace means the delivery is not silent."""
+    workspace = tmp_path / "work" / "devorg" / "4967-a-test"
+    workspace.mkdir(parents=True)
+    with subprocess.Popen(["sleep", "30"], cwd=workspace) as child:
+        try:
+            assert has_live_process([workspace])
+        finally:
+            child.kill()
+    assert not has_live_process([tmp_path / "work" / "devorg" / "1-none"])
