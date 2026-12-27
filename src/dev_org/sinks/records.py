@@ -13,9 +13,10 @@ import re
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org import hub_log, settings
+from dev_org import settings
 from dev_org.core.log import FileLogStore, LogError, LogRecord
 from dev_org.hub_store import open_hub_store
+from dev_org.sinks.log_place import chosen_store
 from dev_org.sinks.record_builders import RECORD_BUILDERS, FollowedEvent
 from dev_org.state import AttemptStore, EventStore, TaskStore, trace_file
 from dev_org.state.models import Attempt, Task
@@ -41,7 +42,7 @@ def log_store(place: str | pathlib.Path | None = None) -> FileLogStore:
     else the operator default; a ``[log] copy`` setting copies it (t-GH-913).
     A test writer is refused at the operator's place by the store itself.
     """
-    return hub_log.log_store(place)
+    return chosen_store(place)
 
 
 def _issue_from_task(task_id: str) -> int | None:

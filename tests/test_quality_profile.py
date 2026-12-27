@@ -227,7 +227,6 @@ PLACED_BY_JOB = frozenset(
         "attempt_time",
         "checkout_staleness",
         "hub_facts",
-        "hub_log",
         "sinks",
         "steer",
         "gh_auth",
