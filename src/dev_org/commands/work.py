@@ -603,8 +603,8 @@ def _build_loop(
         held_issues=lambda: restart_handoff.held(ended=loop_drain.trace_ended),
         held_lanes=lambda: restart_handoff.held_lanes(ended=loop_drain.trace_ended),
         on_draining=loop_drain.DrainHandOff(on_event, loop_control._consume_stop_marker),
+        forgive_attempt=attempt_forgiver(Path.cwd()),  # broken checks spend no attempt (issue #4791)
     )
-    loop.forgive_attempt = attempt_forgiver(Path.cwd())  # broken checks spend no attempt (issue #4791)
     return loop, merge_timer
 
 

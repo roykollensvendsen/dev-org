@@ -45,6 +45,7 @@ ARGUMENTS = {
     "on_draining": None,
     "held_lanes": None,
     "engine_lanes": None,
+    "forgive_attempt": None,  # broken local checks spend no attempt (issue #4791)
 }
 
 

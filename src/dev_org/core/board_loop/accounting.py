@@ -96,7 +96,7 @@ class FailureAccounting:
     already_on_main: AlreadyOnMain | None
     probe_engine: Callable[[str], bool] | None
     #: The caller's step that takes one counted failed attempt off an issue (issue #4791).
-    forgive_attempt: Callable[[str], None] | None = None
+    forgive_attempt: Callable[[str], None] | None
     _clock: Callable[[], float]
     _started: set[str]
     _round: int
