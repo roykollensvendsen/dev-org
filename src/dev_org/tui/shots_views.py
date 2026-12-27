@@ -34,6 +34,9 @@ PROJECT = "shop"
 #: The first part of each view's name in the gate, ``quality-<view>@<width>``.
 PREFIX = "quality-"
 
+#: The picture of the Coupling trend switched to propagation cost by ``d`` (issue #5214).
+DECOUPLING = "Decoupling"
+
 _NOT_A_LETTER = re.compile(r"[^a-z0-9]+")
 
 
@@ -65,7 +68,30 @@ async def _draw(doc: dict[str, Any]) -> dict[str, str]:
         for view in QualityTab.BUILT:
             pictures[key(view)] = await _shoot(app, pilot)
             await pilot.press("right")
+        if doc.get("propagation"):
+            pictures[key(DECOUPLING)] = await _decoupled(app, pilot, doc["propagation"][0])
     return pictures
+
+
+def decoupling_doc(project: dict[str, Any]) -> dict[str, Any]:
+    """What the tab reads for a project, from the draft's own days and cuts for it."""
+    history = [
+        {
+            "measured_at": day["day"],
+            "profile": {"name": project["profile"]},
+            "system": {"propagation_cost": day["cost"], "modules": project["modules"]},
+        }
+        for day in project["history"]
+    ]
+    return {"history": history, "propagation_cuts": tuple(project["cuts"])}
+
+
+async def _decoupled(app: DevOrgTop, pilot: Pilot[Any], project: dict[str, Any]) -> str:
+    """The Coupling trend after ``d``, one step left of the first view, on the draft's numbers."""
+    tab = app.screen.query_one(QualityTab)
+    tab.doc = {**tab.doc, **decoupling_doc(project)}
+    await pilot.press("left", "d")
+    return await _shoot(app, pilot)
 
 
 async def _shoot(app: DevOrgTop, pilot: Pilot[Any]) -> str:
@@ -88,4 +114,5 @@ def take_pictures(doc_path: Path = DRAFT_DOC) -> dict[str, str]:
     Every view is drawn, so a change to any view's code changes that view's picture.
     """
     by_key = take(doc_path)
-    return {picture(view): by_key[key(view)] for view in QualityTab.BUILT}
+    views = (*QualityTab.BUILT, DECOUPLING)
+    return {picture(view): by_key[key(view)] for view in views if key(view) in by_key}
