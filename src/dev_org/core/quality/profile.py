@@ -85,8 +85,6 @@ _CLEAN_MEMBERS = {
     "gh_auth": "service",
     # Reads a hub's facts from its settings for the core's hub checks.
     "hub_facts": "service",
-    # Picks the log store a hub writes from its settings: plain or copied.
-    "hub_log": "service",
     # Opens the hub's durable record store for every caller (issue #4219).
     "hub_store": "service",
     # Rebuilds the quality history from main's past commits, for the quality command.
