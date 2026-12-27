@@ -9,6 +9,7 @@ The token stays in the gateway; it is never sent to the agent process.
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -36,6 +37,10 @@ JSON = dict[str, Any]
 
 #: The most rows GitHub gives in one page of a list.
 PAGE_ROWS = 100
+READ_TRIES = 3  # a truncated answer is read again this many times in all (issue #4935)
+# A connection GitHub drops before the whole answer arrived: on 27 December a
+# 636 kB list came back 61 kB short, and the merge pass failed on it.
+_CUT_SHORT = (http.client.IncompleteRead, ConnectionResetError)
 
 #: How many rebase steps a conflict repair walks before it gives up.
 _REBASE_STEP_LIMIT = 500
@@ -193,6 +198,16 @@ def _without_credentials(text: str) -> str:
     return _URL_CREDENTIALS.sub("***@", text)
 
 
+def _only_reads(req: urllib.request.Request) -> bool:
+    """Whether sending ``req`` again changes nothing: a GET, or a GraphQL query."""
+    if req.get_method() == "GET":
+        return True
+    if not req.full_url.endswith("/graphql") or not isinstance(req.data, bytes):
+        return False
+    query = str(json.loads(req.data).get("query", ""))
+    return not query.lstrip().startswith("mutation")
+
+
 class GitHubClient:
     """The credentials and the raw calls of the dev-org-app installation."""
 
@@ -319,7 +334,23 @@ class GitHubClient:
         return rows
 
     def _call_raw(self, req: urllib.request.Request) -> Any:
-        """Perform the HTTP call and return the decoded JSON of any shape."""
+        """Perform the HTTP call and return the decoded JSON of any shape.
+
+        An answer cut short is read again when the call only reads; past
+        ``READ_TRIES``, or for a write, it is a ``RuntimeError`` like any
+        other failed call, so the callers that guard a call catch it too.
+        """
+        cut: BaseException | None = None
+        for _ in range(READ_TRIES if _only_reads(req) else 1):
+            try:
+                return self._call_once(req)
+            except _CUT_SHORT as exc:
+                cut = exc
+        msg = f"github api {req.get_method()} {req.full_url} cut short: {cut!r}"
+        raise RuntimeError(msg) from cut
+
+    def _call_once(self, req: urllib.request.Request) -> Any:
+        """One HTTP call; a GitHub error status becomes a ``RuntimeError``."""
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310 - host is fixed to api.github.com
                 return json.loads(resp.read().decode())
