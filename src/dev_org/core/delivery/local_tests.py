@@ -28,11 +28,15 @@ if TYPE_CHECKING:
 #: The fast tests CI runs on every pull request whatever it changed. The
 #: durations guard is one: a new terminal view test without a recorded time
 #: turned PR #3747 red in CI only, since no rule above chose it (issue #3634).
+#: The quality ratchet is another: it holds the whole system, so a new import
+#: that made a module less stable than those importing it turned PR #5038 red
+#: in CI only, though the ratchet takes some twenty seconds.
 GUARDS = (
     "tests/test_architecture.py",
     "tests/test_manifest.py",
     "tests/test_english_only.py",
     "tests/test_durations_cover_the_suite.py",
+    "tests/test_quality_ratchet.py",
 )
 
 #: Changed files that can affect every test, so the whole suite runs.
