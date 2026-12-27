@@ -26,7 +26,7 @@ from dev_org.core.board import (
     pick,
     slice_reasons,
 )
-from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, stuck_from
+from dev_org.core.board_loop import stuck_from
 from dev_org.core.board_states import BoardKeeper, IssueFacts
 from dev_org.core.board_states import stamp as board_stamp
 from dev_org.core.checkout_status import CheckoutStatus
@@ -200,8 +200,6 @@ __all__ = [
     "DEVORG_TMUX_SERVER",
     "BoardIssue",
     "BoardKeeper",
-    "BoardLoop",
-    "CheckoutStaleError",
     "CheckoutStatus",
     "DeliveryError",
     "DeliveryRefusedError",
