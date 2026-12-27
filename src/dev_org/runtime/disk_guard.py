@@ -80,9 +80,13 @@ def low_disk(
 
 
 def disk_guard(
-    work_folder: Path, temp_folder: Path | None = None, database: Path | None = None
+    work_folder: Path,
+    temp_folder: Path | None = None,
+    database: Path | None = None,
+    *,
+    minimum: int = MIN_FREE_BYTES,
 ) -> Callable[[], dict[str, object] | None]:
     """A hook for the loop: the ``disk.low`` payload when the work, temporary or database disk is full."""
     temp = temp_folder if temp_folder is not None else Path(tempfile.gettempdir())
     folders = list(dict.fromkeys([work_folder, temp, *([database] if database is not None else [])]))
-    return lambda: low_disk(folders)
+    return lambda: low_disk(folders, minimum=minimum)

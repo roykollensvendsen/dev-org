@@ -69,6 +69,7 @@ _LIMIT_KEYS: tuple[str, ...] = (
     "cores_per_delivery",
     "free_memory_floor",
     "load_per_core",
+    "free_disk_floor",
 )
 
 #: Which keys are durations (a whole number above zero plus ``s``/``m``/``h``)
@@ -81,7 +82,7 @@ _COUNT_KEYS: frozenset[str] = frozenset(
 )
 #: Sizes: the room one delivery needs, a whole number above zero plus ``M`` or ``G`` (issue #1102).
 SIZE_KEYS: frozenset[str] = frozenset(
-    {"memory_per_delivery", "disk_per_delivery", "temp_per_delivery", "free_memory_floor"}
+    {"memory_per_delivery", "disk_per_delivery", "temp_per_delivery", "free_memory_floor", "free_disk_floor"}
 )
 
 #: The DEL-R11 default for each absent line, in the settings' own words. A
@@ -109,6 +110,8 @@ DEFAULT_LITERALS: dict[str, str] = {
     # lanes on a busy but healthy machine, and 9 lanes stood 36% busy (issue #4169).
     "free_memory_floor": "3G",
     "load_per_core": "2",
+    # Below this much free room on the working-copy disk no attempt starts (issue #5092).
+    "free_disk_floor": "2G",
 }
 
 #: Seconds in one minute and one hour, for ``parse_duration``.
@@ -185,6 +188,7 @@ class Limits:
     cores_per_delivery: int = 1
     free_memory_floor: int = 3 * 1024**3
     load_per_core: int = 2
+    free_disk_floor: int = 2 * 1024**3
 
 
 def parse_duration(text: str, *, key: str, file: str | None = None, line: int | None = None) -> int:
@@ -328,6 +332,7 @@ def parse_limits(text: str, *, file: str | None = None) -> Limits:
         cores_per_delivery=resolve("cores_per_delivery", values["cores_per_delivery"]),
         free_memory_floor=resolve("free_memory_floor", values["free_memory_floor"]),
         load_per_core=resolve("load_per_core", values["load_per_core"]),
+        free_disk_floor=resolve("free_disk_floor", values["free_disk_floor"]),
     )
 
 

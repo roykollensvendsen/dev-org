@@ -39,7 +39,7 @@ def test_low_disk_check_measures_the_work_folder(monkeypatch: pytest.MonkeyPatch
     """The low-disk check looks under the work folder the front door fills in."""
     seen: list[list[Path]] = []
     monkeypatch.setattr(forms, "work_dir", lambda: tmp_path)
-    monkeypatch.setattr(disk_guard, "low_disk", seen.append)
+    monkeypatch.setattr(disk_guard, "low_disk", lambda folders, **_floor: seen.append(folders))
     assert machine_room.low_disk_check()() is None
     assert seen
     assert seen[0][0] == tmp_path

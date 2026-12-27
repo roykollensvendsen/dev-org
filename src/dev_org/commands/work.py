@@ -338,8 +338,9 @@ def work(args: argparse.Namespace) -> int:
     hub = upgrade.HubWatch.for_loop(args, lanes.in_flight.count, on_event)
     loop, merge_timer = _build_loop(args, fetch, lanes, hub, on_event)
     wire_steps(loop, args.repo)
-    # A machine short of memory or busy holds the lane and writes loop.lane_held (issue #4114).
+    # Short memory or a high load holds the lane (issue #4114); the disk floor is a limit (issue #5092).
     loop.machine_full = machine_full_check(loop_limits)
+    loop.disk_low = low_disk_check(loop_limits.free_disk_floor)
     repeat_wiring.guard_loop(loop, repeats)
     if not getattr(args, "loop", False):
         return _run_single_look(loop, fetch)
@@ -662,8 +663,7 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     # Too few ready issues for the lanes drafts one for the costliest import (issue #4205).
     coupling = coupling_wiring.coupling_step(lambda: _groom_board(repo), lambda: loop.max_concurrent)
     loop.idle_groom.coupling = coupling  # type: ignore[attr-defined]
-    # A full home or temporary disk starts no delivery and writes disk.low (issue #1882).
-    loop.disk_low = low_disk_check()
+    loop.disk_low = low_disk_check()  # a full disk starts no delivery, writes disk.low (issue #1882)
     loop.stuck_prs = service.stuck_pr_reader(repo)  # at the open pull request limit, mend one (issue #4808)
     # A look overdue writes every thread's stack to this file, beside the trace (issue #3274).
     loop.look_dump_path = forms.state_dir() / "loop-look-overdue.txt"
