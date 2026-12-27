@@ -96,8 +96,8 @@ def test_one_look_journals_without_the_services_merge_pass(
         def run_once(self) -> None:
             self.on_event("loop.no_eligible", {"open": []})
 
+    monkeypatch.setattr(start, "BoardLoop", Loop)
     seams: Any = types.SimpleNamespace(
-        BoardLoop=Loop,
         stuck_pr_reader=lambda _repo: list,
     )
     look = vars(start)["_start_once_default"]

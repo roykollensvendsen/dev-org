@@ -49,6 +49,7 @@ from dev_org.commands import (
 )
 from dev_org.commands.already_on_main import already_on_main
 from dev_org.commands.groom_apply import holder, standing_applier, whole_keeper
+from dev_org.core.board_loop import BoardLoop, CheckoutStaleError
 from dev_org.core.delivery_door import (
     DEFAULT_OPEN_PR_LIMIT,
     CopyRecorder,
@@ -558,7 +559,7 @@ def board_step(
 
 def _build_loop(
     args: argparse.Namespace, fetch: Fetch, lanes: _Lanes, hub: upgrade.HubWatch, on_event: Sink
-) -> tuple[service.BoardLoop, MergeTimer | None]:
+) -> tuple[BoardLoop, MergeTimer | None]:
     """The loop with every step it is built with, and the timer that merges beside a running one."""
     # The store keeps the dependency graph; each look's board only proposes (issue #1249).
     graph_store = durable_store.open_store()
@@ -572,7 +573,7 @@ def _build_loop(
     # The look's own read, noted before a red main holds issues back from it (issue #4615).
     open_numbers = board_wiring.OpenNumbers()
     look = open_numbers.noting(fetch)
-    loop = service.BoardLoop(
+    loop = BoardLoop(
         keep_board=board_step(graph_store, on_event, open_numbers, board_wiring.delivered_reader(args.repo)),
         places=lanes.places,
         fetch=_guarded_fetch(args.repo, look, on_event, lanes.at_once)
@@ -623,7 +624,7 @@ def _run_as_only_picker(run: Callable[[], int], on_event: Sink) -> int | None:
         on_event(loop_handover.DRAINED_EVENT, loop_handover.drained())
 
 
-def _run_single_look(loop: service.BoardLoop, fetch: Fetch) -> int:
+def _run_single_look(loop: BoardLoop, fetch: Fetch) -> int:
     """Look once and deliver at most one issue; with none clear, say why for each open one."""
     if loop.run_once() is not None:
         return 0
@@ -656,7 +657,7 @@ def _dry_run(repo: str) -> int:
     return code
 
 
-def wire_steps(loop: service.BoardLoop, repo: str) -> None:
+def wire_steps(loop: BoardLoop, repo: str) -> None:
     """Set the loop's optional steps; each one the core only knows by contract (ADR-DEV-012)."""
     # An idle lane prepares the backlog (issue #1224): the caller supplies the proposer (issue #1243).
     loop.idle_groom = idle_groom_step(repo)
@@ -741,7 +742,7 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
     return propose
 
 
-def _run_loop_merging(args: argparse.Namespace, loop: service.BoardLoop, timer: MergeTimer | None) -> int:
+def _run_loop_merging(args: argparse.Namespace, loop: BoardLoop, timer: MergeTimer | None) -> int:
     """Run the loop with its merge timer beside it, stopped when the loop ends (issue #1572)."""
     if timer is None:
         return _run_loop(args, loop)
@@ -752,7 +753,7 @@ def _run_loop_merging(args: argparse.Namespace, loop: service.BoardLoop, timer: 
         timer.stop()
 
 
-def _run_loop(args: argparse.Namespace, loop: service.BoardLoop) -> int:
+def _run_loop(args: argparse.Namespace, loop: BoardLoop) -> int:
     """Run the periodic loop to its stop or its budget, and report the end.
 
     A periodic run: the BoardLoop itself paces the re-fetch, so dev-org runs
@@ -774,7 +775,7 @@ def _run_loop(args: argparse.Namespace, loop: service.BoardLoop) -> int:
     print(f"dev-org work: loop starting on {checkout_staleness._pin_startup_line()}; {lanes}")  # noqa: T201
     try:
         delivered = reasons.run(lambda: loop.run(max_cycles=args.max_cycles, interval_s=args.interval))
-    except service.CheckoutStaleError as error:
+    except CheckoutStaleError as error:
         # A checkout behind origin/main never starts a session (t-GH-441).
         loop_control._consume_stop_marker()
         print(f"dev-org work: {error}")  # noqa: T201
