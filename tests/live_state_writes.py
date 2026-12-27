@@ -39,6 +39,9 @@ REPORT_FILENAME = "operator-folder-writes.txt"
 #: What opens the line naming the day the session ran.
 DATE_LINE = "session date: "
 
+#: What opens the report's closing line, the count a program reads from a CI log (issue #5044).
+TOTAL_LINE = "live-folder snapshot-only changes: "
+
 #: The heading that opens every report.
 _HEADING = "The operator's dev-org folders"
 
@@ -195,9 +198,10 @@ def render(day: date | None = None) -> str:
     lines = [_HEADING, f"{DATE_LINE}{when.isoformat()}", *_snapshot_only_lines()]
     if not _RECORDS:
         lines.append(_NONE_LINE)
-        return "\n".join(lines)
-    lines.append("These files were created or changed while the session ran:")
-    lines += [_line(record) for record in _RECORDS]
+    else:
+        lines.append("These files were created or changed while the session ran:")
+        lines += [_line(record) for record in _RECORDS]
+    lines.append(f"{TOTAL_LINE}{len(snapshot_only())}")
     return "\n".join(lines)
 
 

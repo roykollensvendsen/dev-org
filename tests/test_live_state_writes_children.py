@@ -72,4 +72,4 @@ def test_a_clean_session_still_reports_none(tmp_path: Path) -> None:
     report = live_state_writes.render()
 
     assert found == []
-    assert report.endswith("No file was created or changed in them while the session ran.")
+    assert "No file was created or changed in them while the session ran." in report.splitlines()
