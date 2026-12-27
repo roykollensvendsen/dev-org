@@ -327,13 +327,15 @@ def _line(record: Record) -> str:
         return f"{line}  [{_CHILD_MARK}]" + (f"  (child: `{record.command}`)" if record.command else "")
     if not record.outside:
         return line
-    return f"{line}  [{_OUTSIDE_MARK}]  ({_suspects(record.suspects)})"
+    return f"{line}  [{_OUTSIDE_MARK}]  ({_suspects(record.suspects, record.writer)})"
 
 
-def _suspects(suspects: tuple[str, ...]) -> str:
-    """The suspects of a change found by comparing the folders, or that none was found."""
+def _suspects(suspects: tuple[str, ...], writer: str = "") -> str:
+    """The suspects of a change found by comparing the folders, its one live writer, or none found."""
     if not suspects:
         return _NO_SUSPECT
+    if suspects == (writer,):
+        return f"writer, the only live child carried its name: {writer}"
     return "suspect, a child of it was alive: " + ", ".join(suspects)
 
 

@@ -257,13 +257,19 @@ def _name_writers(
     lives: list[child_process_starts.Lifetime],
     live: tuple[str, ...],
 ) -> list[tuple[str, str]]:
-    """The writer of each change, or why none was named, also added to the session report."""
+    """The writer of each change, or why none was named, also added to the session report.
+
+    When the lifetimes name nobody and exactly one live child carries a test's
+    name, that test is the writer (issue #5128).
+    """
     known = {life.test for life in lives}
     unknown = tuple(test for test in live if test not in known)
     named = []
     for path in paths:
         changed_at = after[path][1] / 1e9 if path in after else None
         writer, why = child_process_starts.writer(changed_at, lives, unknown)
+        if not writer and len(live) == 1:
+            writer, why = live[0], ""
         live_state_writes.name_writer(path, writer, why)
         named.append((writer, why))
     return named
