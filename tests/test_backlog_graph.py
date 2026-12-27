@@ -7,7 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.backlog_graph.graph import BacklogCircleError, BacklogGraph, TaskList
+from dev_org.core.quality import history as quality_history
 from dev_org.state import InMemoryStore
 from dev_org.state.models import BacklogTask
 
@@ -162,3 +164,16 @@ def test_the_backlog_graph_imports_nothing_from_the_record_store() -> None:
     sources = "".join(path.read_text(encoding="utf-8") for path in sorted(folder.glob("*.py")))
     assert "dev_org.state.store" not in sources
     assert "dev_org.state.models" in sources
+
+
+def test_the_quality_measure_lists_no_backlog_graph_file_as_taking_the_whole_store(tmp_path: Path) -> None:
+    """Issue #5230: the ``whole_store`` measure of ``dev-org quality --json`` finds no backlog graph file."""
+    root = Path(__file__).resolve().parents[1] / "src" / "dev_org"
+    adapter = PythonAdapter()
+    files = sorted((root / "core" / "backlog_graph").glob("*.py"))
+    assert quality_history.whole_store([adapter.read(root, path) for path in files]) == []
+    wide = tmp_path / "dev_org" / "core" / "backlog_graph"
+    wide.mkdir(parents=True)
+    (wide / "wide.py").write_text("from dev_org.state import Store\n", encoding="utf-8")
+    found = quality_history.whole_store([adapter.read(tmp_path / "dev_org", wide / "wide.py")])
+    assert found == ["core/backlog_graph/wide.py"]
