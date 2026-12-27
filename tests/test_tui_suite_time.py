@@ -35,12 +35,18 @@ LIMIT_SECONDS = 60.0
 # the real times of ordinary tests lowers the sum.
 DEFAULT_SECONDS = 3.0
 # 23 December, commit 2c22fd09: 611.9 s recorded for 240 view tests plus 61
-# guessed at 3.0 s, 794.9 s, rounded up. No CI run records per-test times yet
-# (issue #3335); set it from the first one that does. Lower it when the view's
-# tests get faster; never raise it.
-CEILING_SECONDS = 800.0
+# guessed at 3.0 s, 794.9 s, rounded up. 27 December (issue #2713): 586.0 s once
+# the big-trace key walks were timed again, rounded up. No CI run records
+# per-test times yet (issue #3335); set it from the first one that does. Lower
+# it when the view's tests get faster; never raise it.
+CEILING_SECONDS = 587.0
 # This test runs the other view tests again in a process of its own, so its time
 # is theirs counted twice; the sum leaves it out.
+TWO_SLOWEST_WALKS = (
+    "src/dev_org/tui/tests/test_top_key_timing.py::test_each_tab_on_a_project_screen_answers_within_a_fifth_of_a_second",
+    "src/dev_org/tui/tests/test_tui_quality_modules.py::test_switching_to_the_modules_view_and_moving_its_rows_stays_inside_a_tenth_of_a_second",
+)
+TWO_WALKS_SECONDS = 40.0
 NESTED_RUN = "tests/test_tui_owns_its_folder.py::test_the_views_own_tests_run_alone_in_under_a_minute"
 
 
@@ -182,6 +188,13 @@ def test_the_views_guide_records_both_measured_times_with_their_commits() -> Non
     guide = " ".join((ROOT / "src" / "dev_org" / "tui" / "AGENTS.md").read_text(encoding="utf-8").split())
     for mode in ("-n 0", "-n auto"):
         assert re.search(rf"\d+ s with `{mode}` at commit [0-9a-f]{{7,}}", guide), mode
+
+
+def test_the_two_slowest_key_walks_stay_under_forty_seconds() -> None:
+    """Issue #2713: the Tab walk and the Modules walk took 141 s together; now at most 40 s."""
+    recorded = recorded_view_durations()
+    walks = {name: recorded[name] for name in TWO_SLOWEST_WALKS}
+    assert sum(walks.values()) <= TWO_WALKS_SECONDS, walks
 
 
 def test_a_quick_suite_passes() -> None:
