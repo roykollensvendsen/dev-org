@@ -150,6 +150,7 @@ def refuse_real_github(event: str, hook_args: tuple[object, ...]) -> None:
     _REFUSED.append((_CURRENT[0], line))
     message = (
         f"the test {_CURRENT[0] or '(outside a test)'} ran `{line}`, which would reach the "
-        "operator's GitHub; patch the gateway or put a fake gh under tmp_path"
+        "operator's GitHub; patch the gateway, or use a fake gh script in tmp_path "
+        "put first on the test's PATH instead"
     )
     raise PermissionError(message)
