@@ -31,7 +31,7 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.agents.groom.rules import SKILL_PATH, with_rules
+from dev_org.agents.refill.rules import SKILL_PATH, with_rules
 from dev_org.core.backlog_groom import GROOM_MARKER, check_issue_text, split_limit_faults
 from dev_org.core.released_split import saved_tag
 

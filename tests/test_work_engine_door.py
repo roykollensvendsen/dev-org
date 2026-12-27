@@ -7,7 +7,8 @@ from pathlib import Path
 
 import dev_org
 from dev_org import engine_facts
-from dev_org.agents import diagnosis_engine, engine_settings, groom_proposer, reading_session
+from dev_org.agents import diagnosis_engine, engine_settings, reading_session
+from dev_org.agents.refill import groom_proposer
 
 WORK = Path(dev_org.__file__).parent / "commands" / "work.py"
 NOTE = Path(__file__).resolve().parents[1] / "docs" / "design" / "shortcut-imports.md"

@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from dev_org import board_wiring, engine_facts, loop_events
-from dev_org.agents.groom_proposer import GroomProposer, split_comment
+from dev_org.agents.refill.groom_proposer import GroomProposer, split_comment
 from dev_org.commands import work
 from dev_org.core import loop_handover
 from dev_org.core.backlog_groom import GROOM_MARKER, GroomNeed
