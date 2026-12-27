@@ -187,4 +187,53 @@ def take() -> tuple[str, ...]:
     """
     found = tuple(sorted({f"{start.test} ({start.program})" for start in _STARTS}))
     _STARTS.clear()
+    _ENDED.clear()
     return found
+
+
+#: When each test that started a child ended, as the folder guard saw it (issue #5061).
+_ENDED: dict[str, float] = {}
+
+#: How far a file's last change may lie outside a child's lifetime and still fit it:
+#: the kernel stamps a file from a coarse clock, a few milliseconds behind the real one.
+SLACK = 0.05
+
+
+@dataclass(frozen=True)
+class Lifetime:
+    """When one non-Python child could have written: from its start to its test's end."""
+
+    test: str
+    start: float
+    end: float
+
+
+def finish(test: str, at: float | None = None) -> None:
+    """Note that ``test`` ended, which closes the lifetime of every child it started."""
+    _ENDED[test] = time.time() if at is None else at
+
+
+def lifetimes(now: float | None = None) -> list[Lifetime]:
+    """The lifetime of each start since the last clean snapshot; an unended test's runs to now."""
+    until = time.time() if now is None else now
+    return [Lifetime(start.test, start.at, _ENDED.get(start.test, until)) for start in _STARTS]
+
+
+def writer(changed_at: float | None, lives: list[Lifetime], unknown: tuple[str, ...]) -> tuple[str, str]:
+    """The one test whose child was alive when a file changed, or why none could be named.
+
+    ``unknown`` are tests with a child alive whose start is not known here, so
+    their lifetime fits every time. The first item is the test, or empty; the
+    second is the reason it is empty.
+    """
+    if changed_at is None:
+        return "", "a removed file has no time of change"
+    if not lives:
+        return "", "no suspect child has a known lifetime"
+    fits = {life.test for life in lives if life.start - SLACK <= changed_at <= life.end + SLACK}
+    fits.update(unknown)
+    if len(fits) == 1:
+        return fits.pop(), ""
+    if not fits:
+        return "", "its time of change fits no suspect child's lifetime"
+    return "", "its time of change fits several suspect children: " + ", ".join(sorted(fits))

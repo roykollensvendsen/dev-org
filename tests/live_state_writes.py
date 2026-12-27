@@ -64,6 +64,8 @@ class Record:
     command: str = ""
     starters: tuple[str, ...] = ()
     commands: tuple[str, ...] = ()
+    writer: str = ""
+    unnamed_why: str = ""
 
 
 #: What a change found by comparing the folders says when no child of a test was alive.
@@ -133,6 +135,13 @@ def name_commands(paths: list[str], commands: tuple[str, ...]) -> None:
     """
     if commands:
         _add_to_snapshot_only(paths, commands=tuple(commands))
+
+
+def name_writer(path: str, writer: str, why: str) -> None:
+    """Name the one test whose child wrote ``path``, or why it could not be named (issue #5061)."""
+    for index, seen in enumerate(_RECORDS):
+        if seen.outside and seen.path == path:
+            _RECORDS[index] = replace(seen, writer=writer, unnamed_why=why)
 
 
 def _add_to_snapshot_only(paths: list[str], **fields: tuple[str, ...]) -> None:
@@ -207,11 +216,19 @@ def _snapshot_only_lines() -> list[str]:
     found = snapshot_only()
     lines = [f"snapshot only: {len(found)} changes"]
     for record in found:
-        lines.append(
-            f"  - {record.event}  {record.path}  (suspects: {_all_suspects(record)}){_starters(record)}"
-        )
+        lines.append(f"  - {record.event}  {record.path}  ({_who(record)}){_starters(record)}")
         lines += [f"      started: {command}" for command in record.commands]
     return lines
+
+
+def _who(record: Record) -> str:
+    """The one test that wrote a snapshot-only change and the others, or every suspect and why."""
+    everyone = _all_suspects(record)
+    if record.writer:
+        others = [name for name in everyone.split(", ") if name not in (record.writer, _NO_SUSPECT)]
+        return f"wrote: {record.writer}; also running: {', '.join(others) or 'none'}"
+    why = f"; not narrowed: {record.unnamed_why}" if record.unnamed_why else ""
+    return f"suspects: {everyone}{why}"
 
 
 def _starters(record: Record) -> str:
