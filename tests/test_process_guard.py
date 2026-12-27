@@ -11,6 +11,7 @@ import _process_guard
 import pytest
 
 from dev_org.core.adapter_contracts.engine import OWNER_ENV
+from dev_org.core.processes import CHECK_ENV
 
 
 def _detached(*, marked: bool) -> int:
@@ -101,6 +102,22 @@ def test_an_orphan_with_only_the_owner_mark_can_still_be_stopped() -> None:
 
 def test_a_detached_process_the_suite_started_can_still_be_stopped() -> None:
     pid = _detached(marked=True)
+    time.sleep(0.05)
+    os.kill(pid, signal.SIGKILL)
+    assert _process_guard.take_refusals() == []
+
+
+def test_a_check_given_its_mark_as_an_argument_can_still_be_stopped() -> None:
+    """A container box passes the check mark as ``--env KEY=value``, not in the runtime's environment."""
+    mark = f"{CHECK_ENV}=guard-test-{os.getpid()}"
+    out = subprocess.run(
+        ["env", mark, "sh", "-c", "setsid sleep 30 >/dev/null 2>&1 & echo $!"],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={k: v for k, v in os.environ.items() if k not in (_process_guard.MARK, CHECK_ENV)},
+    )
+    pid = int(out.stdout.strip())
     time.sleep(0.05)
     os.kill(pid, signal.SIGKILL)
     assert _process_guard.take_refusals() == []

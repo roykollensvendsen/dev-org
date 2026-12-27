@@ -65,6 +65,9 @@ def _own_marks() -> set[bytes]:
 def _carries_mark(pid: int) -> bool:
     try:
         environ = (_PROC / str(pid) / "environ").read_bytes()
+    except ProcessLookupError:
+        # The process is exiting and its memory is gone; a signal harms nothing.
+        return True
     except OSError:
         return False
     return not _own_marks().isdisjoint(environ.split(b"\0"))
@@ -113,22 +116,31 @@ def foreign_target(event: str, pid: int, sig: int) -> bool:
     return not _is_own(pid)
 
 
-def _note_given_marks(env: object) -> None:
-    """Remember the attempt marks in the environment of a process this test starts."""
-    if not isinstance(env, dict):
-        return
-    for key in (ATTEMPT_ENV, CHECK_ENV):
-        value = env.get(key) or env.get(key.encode())
-        text = value.decode() if isinstance(value, bytes) else str(value or "")
+def _given_pairs(args: object, env: object) -> list[str]:
+    """The ``KEY=value`` entries a process is started with, in its environment or its arguments.
+
+    A container box passes the mark as ``--env KEY=value`` arguments, not in
+    the environment of the runtime it starts.
+    """
+    pairs = [f"{key}={value}" for key, value in env.items()] if isinstance(env, dict) else []
+    if isinstance(args, (list, tuple)):
+        pairs += [str(arg) for arg in args]
+    return [pair.decode() if isinstance(pair, bytes) else pair for pair in pairs]
+
+
+def _note_given_marks(args: object, env: object) -> None:
+    """Remember the attempt marks a process this test starts is given."""
+    for pair in _given_pairs(args, env):
+        key, _, value = pair.partition("=")
         # A mark the suite itself inherited is shared with the operator's processes.
-        if text and text != os.environ.get(key):
-            _GIVEN.add(f"{key}={text}".encode())
+        if key in (ATTEMPT_ENV, CHECK_ENV) and value and value != os.environ.get(key):
+            _GIVEN.add(pair.encode())
 
 
 def refuse_foreign_signal(event: str, hook_args: tuple[object, ...]) -> None:
     """Audit hook: raise before a signal reaches a process outside the test."""
     if event == "subprocess.Popen":
-        _note_given_marks(hook_args[3])
+        _note_given_marks(hook_args[1], hook_args[3])
         return
     if event not in ("os.kill", "os.killpg"):
         return
