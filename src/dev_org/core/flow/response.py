@@ -262,6 +262,15 @@ class Response:
     investigated: bool
     reopened: dict[str, str] = field(default_factory=dict)
 
+    def lesson_events(self) -> list[tuple[str, dict[str, object]]]:
+        """One ``flow.lesson_*`` journal event per lesson touched, with its key and issue number."""
+        acted = {"filed": self.filed, "commented": self.commented, "reopened": self.reopened}
+        return [
+            (f"flow.lesson_{action}", {"key": key, "issue": f"issue #{number}"})
+            for action, lessons in acted.items()
+            for key, number in lessons.items()
+        ]
+
 
 def finding_key(finding: Finding) -> LessonKey:
     """The problem a finding is about: its kind and its cause."""
