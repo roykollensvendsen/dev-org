@@ -136,14 +136,43 @@ class WaitingDrafts:
     def _red_file(self) -> Path:
         return self._file().with_name(self._file().stem + "-red.json")
 
-    def keep_red(self, pr: str, failing: list[str]) -> None:
-        """Remember the CI checks that failed on ``pr``, for the retry's prompt (issue #1322)."""
+    def keep_red(self, pr: str, failing: list[str], reasons: Mapping[str, list[str]] | None = None) -> None:
+        """Remember the CI checks that failed on ``pr``, with their failure lines (issues #1322, #5151)."""
         with self._lock:
             red = self._read_red()
             red[str(pr)] = [str(name) for name in failing]
             path = self._red_file()
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(red, indent=1), encoding="utf-8")
+            kept = self._read_reasons()
+            kept[str(pr)] = {
+                str(name): [str(line) for line in lines] for name, lines in (reasons or {}).items()
+            }
+            self._reasons_file().write_text(json.dumps(kept, indent=1), encoding="utf-8")
+
+    def _reasons_file(self) -> Path:
+        return self._file().with_name(self._file().stem + "-red-reasons.json")
+
+    def _read_reasons(self) -> dict[str, dict[str, list[str]]]:
+        try:
+            raw = json.loads(self._reasons_file().read_text(encoding="utf-8"))
+        except OSError, ValueError:
+            return {}
+        return (
+            {str(pr): checks for pr, checks in raw.items() if isinstance(checks, dict)}
+            if isinstance(raw, dict)
+            else {}
+        )
+
+    def red_reasons(self, pr: str) -> dict[str, list[str]]:
+        """Each CI check that failed on ``pr`` with the lines of its log naming the failure (issue #5151)."""
+        with self._lock:
+            checks = self._read_reasons().get(str(pr), {})
+        return {
+            str(name): [str(line) for line in lines]
+            for name, lines in checks.items()
+            if isinstance(lines, list)
+        }
 
     def _read_red(self) -> dict[str, list[str]]:
         try:
@@ -420,7 +449,12 @@ def look_round(
         if name == RED_EVENT:  # the retry is told which CI checks failed (issue #1322)
             pr = str(payload.get("pr"))
             failing = payload.get("failing")
-            register.keep_red(pr, [str(n) for n in failing] if isinstance(failing, list) else [])
+            reasons = payload.get("reasons")
+            register.keep_red(
+                pr,
+                [str(n) for n in failing] if isinstance(failing, list) else [],
+                reasons if isinstance(reasons, dict) else None,
+            )
             red = by_pr.get(pr)  # the red run goes back to the engine (issue #1485)
             for issue in closed_by_body(red.closing_line if red else ""):
                 register.hold_for_handback(issue, pr)
