@@ -26,7 +26,7 @@ says none.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -58,6 +58,7 @@ class Record:
     candidates: tuple[str, ...] = ()
     suspects: tuple[str, ...] = ()
     command: str = ""
+    starters: tuple[str, ...] = ()
 
 
 #: What a change found by comparing the folders says when no child of a test was alive.
@@ -107,6 +108,20 @@ def record_outside(
     _RECORDS.append(
         Record(event, path, test, outside=True, candidates=tuple(candidates), suspects=tuple(suspects))
     )
+
+
+def name_starters(paths: list[str], starters: tuple[str, ...]) -> None:
+    """Add the tests that started a non-Python child to the snapshot-only changes at ``paths``.
+
+    Each starter reads ``<test> (<program>)``; the child may have exited before
+    the snapshot, so it is named by its start, not by being alive (issue #4990).
+    """
+    if not starters:
+        return
+    wanted = set(paths)
+    for index, seen in enumerate(_RECORDS):
+        if seen.outside and seen.path in wanted and not seen.starters:
+            _RECORDS[index] = replace(seen, starters=tuple(starters))
 
 
 def child_records(log: Path, start: int = 0) -> list[Record]:
@@ -166,8 +181,18 @@ def _snapshot_only_lines() -> list[str]:
     """The count of snapshot-only changes, always present, then each with its suspects."""
     found = snapshot_only()
     lines = [f"snapshot only: {len(found)} changes"]
-    lines += [f"  - {record.event}  {record.path}  (suspects: {_all_suspects(record)})" for record in found]
+    lines += [
+        f"  - {record.event}  {record.path}  (suspects: {_all_suspects(record)}){_starters(record)}"
+        for record in found
+    ]
     return lines
+
+
+def _starters(record: Record) -> str:
+    """The tests that started a non-Python child before a change, or nothing."""
+    if not record.starters:
+        return ""
+    return "  (started a non-Python child: " + ", ".join(record.starters) + ")"
 
 
 def _all_suspects(record: Record) -> str:
