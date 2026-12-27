@@ -148,9 +148,9 @@ class DevorgFrame:
 
         ``TMUX-R22``/``TMUX-R23`` — while the loop runs and a tmux server is
         up, the caller calls this at least every 5 seconds: it lays the frame
-        (``status``/``loop``), opens a window for every issue that carries one
-        (from its ``delivery.started``) and closes the window of every issue
-        that no longer does (a merged, cleaned-up delivery, ``cleanup.done``),
+        (``status``/``loop``), opens a window for every issue in the list
+        (those with a live attempt, ``dev_org.core.tmux.live``) and closes
+        every other delivery window dev-org marked, however its delivery ended,
         so the session comes back at once as a new one when the whole ``devorg``
         session is closed. The caller decides the issue list from the log, so
         this method never guesses. It never starts a tmux server by itself:
@@ -173,12 +173,28 @@ class DevorgFrame:
             diagnostics.extend(issue_diagnostics)
             if window_id is not None:
                 windows.append(window_id)
-        # Close windows of issues no longer to be shown, one owned window at a
-        # time; the ``devorg`` session and the server are never touched.
-        for _, _, role, win_issue in self._windows():
-            if role is None and win_issue is not None and win_issue not in wanted:
-                diagnostics.extend(self.close_delivery_window(win_issue))
+        diagnostics.extend(self._close_unwanted(set(wanted)))
         return windows, diagnostics
+
+    def delivery_window_count(self) -> int:
+        """How many delivery windows (``@devorg_issue`` set, no role) the ``devorg`` session holds."""
+        return sum(1 for _, _, role, issue in self._windows() if role is None and issue is not None)
+
+    def _close_unwanted(self, wanted: set[int]) -> list[str]:
+        """Close every delivery window whose issue is not in ``wanted``; return diagnostics.
+
+        The windows are read once and closed by id, so a session with
+        thousands of leftovers is cleared in one pass (issue #5119). A role
+        window, the ``devorg`` session and the server are never touched.
+        """
+        diagnostics: list[str] = []
+        for window_id, _, role, issue in self._windows():
+            if role is not None or issue is None or issue in wanted:
+                continue
+            code, out = self.run(["tmux", "kill-window", "-t", window_target(window_id)])
+            if code != 0:
+                diagnostics.append(f"{DEVORG}: cannot close window for issue {issue}: {out.strip()}")
+        return diagnostics
 
     def _ensure_devorg_session(self) -> list[str]:
         """Create the ``devorg`` session when absent and pin its numbering."""

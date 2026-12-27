@@ -12,7 +12,6 @@ import sys
 
 from dev_org import tmux_view
 from dev_org.core.tmux import TmuxSessions
-from dev_org.sinks.records import log_store
 
 
 def _tmux_server_up() -> bool:
@@ -39,10 +38,9 @@ def _tmux_server_up() -> bool:
 def _tmux_tick() -> None:
     """Put the one ``devorg`` session in order while the loop runs (TMUX-R23).
 
-    Reads the follow trace, decides which issues should have a delivery window
-    (from their first ``delivery.started`` up to their ``cleanup.done``), and
+    Asks which issues have a live attempt and so keep a delivery window, and
     reconciles the one ``devorg`` session — opening what is missing and
-    closing windows whose deliveries were cleaned up. It never starts a tmux
+    closing every window whose delivery has ended. It never starts a tmux
     server itself (TMUX-R1, TMUX-R23): when none is up it leaves the session
     alone, and a tmux refusal is a diagnostic, never an error.
 
@@ -73,24 +71,9 @@ def _tmux_tick() -> None:
 def _tmux_tick_issues() -> list[int]:
     """The issues that should carry a ``devorg`` delivery window right now.
 
-    Each issue keeps a window from its first ``delivery.started`` until its
-    ``cleanup.done`` (TMUX-R3, TMUX-R22), whatever else happened to it; a
-    window the operator closed comes back only because the issue is still in
-    this list (its state changed), never without a reason.
+    Only an issue with a live attempt keeps one (issue #5119): a live claim or
+    a session still running. A delivery that ended any other way than
+    ``cleanup.done`` (a closed partial pull request, a refusal, a restart)
+    used to keep its window for good.
     """
-    store = log_store()
-    try:
-        records = store.read_all()
-    except OSError, ValueError, RuntimeError:
-        return []
-    started: set[int] = set()
-    cleaned: set[int] = set()
-    for record in records:
-        issue = record.issue
-        if issue is None:
-            continue
-        if record.event_type == "delivery.started":
-            started.add(issue)
-        elif record.event_type == "cleanup.done":
-            cleaned.add(issue)
-    return sorted(issue for issue in started if issue not in cleaned)
+    return tmux_view.live_window_issues()
