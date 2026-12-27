@@ -17,6 +17,8 @@ refused issue waits for a lane of another engine. A pinned issue never asks
 ``suits``. ``hold`` names why an issue may start on no lane at all, for
 example a label nobody can follow, and ``engine_of`` says which engine a lane
 runs when lanes of one engine have several names (issue #4473).
+``closed_why`` names why the caller closed an engine, such as an empty
+provider account, so a waiting issue's reason says so (issue #5262).
 
 The gate's answer depends on the engine and the moment, never on the issue,
 and it can be slow to reach. :meth:`EngineLanes.for_look` gives one look a
@@ -56,6 +58,10 @@ def _own_name(lane: str) -> str:
     return lane
 
 
+def _open(_engine: str) -> str | None:
+    return None
+
+
 @dataclass(frozen=True)
 class EngineLanes:
     """The lane count per engine name, and the caller's choice of engine per issue."""
@@ -67,6 +73,7 @@ class EngineLanes:
     suits: Callable[[BoardIssue, str], bool] = _suits_any
     hold: Callable[[BoardIssue], str | None] = _no_hold
     engine_of: Callable[[str], str] = _own_name
+    closed_why: Callable[[str], str | None] = _open
 
     def total(self) -> int:
         """Every engine's lanes together: the most deliveries that run at once."""
@@ -101,7 +108,14 @@ class EngineLanes:
         if held is not None or self.has_lane(issue, running):
             return held
         pinned = self.engine_for(issue)
-        return "it waits for a free engine lane" if pinned is None else f"it waits for a free {pinned} lane"
+        if pinned is None:
+            return self._closed_reason(self._lanes_allowed(issue)) or "it waits for a free engine lane"
+        return self._closed_reason([pinned]) or f"it waits for a free {pinned} lane"
+
+    def _closed_reason(self, lanes: list[str]) -> str | None:
+        """Why the engines of ``lanes`` are closed, such as an empty account (issue #5262), or None."""
+        reasons = [why for why in map(self.closed_why, dict.fromkeys(map(self.engine_of, lanes))) if why]
+        return f"it waits: {'; '.join(reasons)}" if reasons else None
 
     def for_look(self) -> EngineLanes:
         """A copy for one look that asks each engine's gate at most once (issue #4053).
