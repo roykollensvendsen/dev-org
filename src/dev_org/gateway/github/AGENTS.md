@@ -16,7 +16,7 @@ GitHub's REST and GraphQL APIs, `git` and `gh`. The core never imports it
 - `cut_short.py`: whether an answer GitHub cut short may be read again
   (a read, never a write), and the error text when it stays short.
 - `backlog_copy.py`: reads every issue and pull request, open and closed, as backlog backup entries.
-- `issue_history.py`: reads every issue a page at a time, the comments on one, and the calls left
+- `issue_history.py`: reads every issue and pull request a page at a time, the comments on one, the reviews of a pull request, and the calls left
   before GitHub's limit, for the history import of `dev_org.core.backlog_import`.
   The app's JWT and short-lived installation token, REST and GraphQL calls,
   and the `git` and `gh` commands. `rebase_taking_main` lives here too.
