@@ -29322,5 +29322,35 @@
    "sdp_clear": 0,
    "score": 6
   }
+ ],
+ "propagation": [
+  {
+   "project": "dev-org",
+   "source": "~/.local/state/dev-org/quality-history.jsonl, the last measurement of each day on main",
+   "made_up": false,
+   "profile": "clean",
+   "cuts": [3.0, 5.0, 8.0, 12.0],
+   "modules": 431,
+   "history": [
+    {"day": "2026-12-25", "commit": "52cd5428", "cost": 8.74},
+    {"day": "2026-12-26", "commit": "98be25ad", "cost": 6.53},
+    {"day": "2026-12-27", "commit": "b99ba088", "cost": 5.49}
+   ]
+  },
+  {
+   "project": "Rust trial",
+   "source": "one real measurement at 27a10b5f on 25.12; the days before it are made up",
+   "made_up": true,
+   "profile": "clean",
+   "cuts": [3.0, 5.0, 8.0, 12.0],
+   "modules": 3,
+   "history": [
+    {"day": "2026-12-21", "commit": "made-up", "cost": 66.67},
+    {"day": "2026-12-22", "commit": "made-up", "cost": 66.67},
+    {"day": "2026-12-23", "commit": "made-up", "cost": 55.56},
+    {"day": "2026-12-24", "commit": "made-up", "cost": 55.56},
+    {"day": "2026-12-25", "commit": "27a10b5f", "cost": 55.56}
+   ]
+  }
  ]
 }
