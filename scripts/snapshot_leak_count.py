@@ -13,8 +13,15 @@ A report that cannot be read is named on its own line and counted as
 unreadable, never as a run with no change. With ``--json`` the same counts
 come as one ``dev-org.snapshot-leaks.v1`` object.
 
+The output ends with the verdict DEL-R38 asks for: ``sandbox not due`` when no
+snapshot-only change was counted, ``sandbox due: <n> changes on <days> days``
+otherwise. A change a replay traced to one named test whose fix has merged is
+listed in the ``--fixed`` file and left out, so a fixed leak stops counting.
+When a report cannot be read the verdict is unknown, never ``not due``.
+
     uv run python scripts/snapshot_leak_count.py <folder>
     uv run python scripts/snapshot_leak_count.py <folder> --json
+    uv run python scripts/snapshot_leak_count.py <folder> --fixed fixed.json
 """
 
 from __future__ import annotations
@@ -95,8 +102,26 @@ def _day(text: str, path: Path) -> str:
     return datetime.fromtimestamp(path.stat().st_mtime, UTC).date().isoformat()
 
 
-def count(folder: Path) -> Count:
-    """Add up every report under ``folder`` by day, and name the unreadable ones."""
+def read_fixed(path: Path | None) -> set[tuple[str, str]]:
+    """The (path, test) pairs of leaks a replay traced to one test whose fix has merged.
+
+    The file is a JSON list of ``{"path": ..., "test": ...}`` objects.
+    """
+    if path is None:
+        return set()
+    entries = json.loads(path.read_text(encoding="utf-8"))
+    return {(entry["path"], entry["test"]) for entry in entries}
+
+
+def _is_fixed(change: tuple[str, list[str]], fixed: set[tuple[str, str]]) -> bool:
+    """Whether the change was traced to exactly one test and that test's fix is listed."""
+    path, tests = change
+    return len(tests) == 1 and (path, tests[0]) in fixed
+
+
+def count(folder: Path, fixed: set[tuple[str, str]] | None = None) -> Count:
+    """Add up every report under ``folder`` by day, leaving fixed leaks out, and name the unreadable ones."""
+    fixed = fixed or set()
     result = Count()
     for path in sorted(folder.rglob(REPORT_FILENAME)):
         report = read_report(path)
@@ -105,8 +130,19 @@ def count(folder: Path) -> Count:
             continue
         day = result.days.setdefault(report.day, Day())
         day.runs += 1
-        day.changes += report.changes
+        day.changes += [change for change in report.changes if not _is_fixed(change, fixed)]
     return result
+
+
+def verdict(counted: Count) -> str | None:
+    """Whether the mount sandbox is due, or None when a report could not be read."""
+    if counted.unreadable:
+        return None
+    leaky = [day for day in counted.days.values() if day.changes]
+    if not leaky:
+        return "sandbox not due"
+    changes = sum(len(day.changes) for day in leaky)
+    return f"sandbox due: {changes} changes on {len(leaky)} days"
 
 
 def render(counted: Count) -> str:
@@ -117,6 +153,7 @@ def render(counted: Count) -> str:
         lines += [f"  {path}  (suspects: {_suspects(tests)})" for path, tests in day.changes]
     lines += [f"unreadable: {path}" for path in counted.unreadable]
     lines.append(f"unreadable reports: {len(counted.unreadable)}")
+    lines.append(verdict(counted) or "sandbox verdict unknown: a report could not be read")
     return "\n".join(lines)
 
 
@@ -136,7 +173,8 @@ def as_json(counted: Count) -> str:
         }
         for name, day in sorted(counted.days.items())
     ]
-    return json.dumps({"schema": SCHEMA, "days": days, "unreadable": counted.unreadable}, indent=2)
+    document = {"schema": SCHEMA, "days": days, "unreadable": counted.unreadable, "verdict": verdict(counted)}
+    return json.dumps(document, indent=2)
 
 
 def main(argv: list[str]) -> int:
@@ -144,8 +182,9 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("folder", type=Path, help="the folder whose session reports to read")
     parser.add_argument("--json", action="store_true", help="print the counts as one JSON object")
+    parser.add_argument("--fixed", type=Path, help="a JSON list of fixed leaks, each a path and its one test")
     args = parser.parse_args(argv)
-    counted = count(args.folder)
+    counted = count(args.folder, read_fixed(args.fixed))
     sys.stdout.write((as_json(counted) if args.json else render(counted)) + "\n")
     return 0
 
