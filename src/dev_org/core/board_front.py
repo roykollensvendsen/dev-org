@@ -97,18 +97,23 @@ def create_issue(board: object, title: str, body: str) -> BodyEdit:
     Every fault is listed and nothing is opened; otherwise the new issue is
     read back with its number.
     """
-    faults = tuple(fault.words for fault in parse_body(body).faults)
-    if not title.strip():
-        faults = ("the title is empty", *faults)
-    if len(title) > TITLE_LIMIT:
-        faults = (f"the title is {len(title)} characters, over the limit of {TITLE_LIMIT}", *faults)
     create = getattr(board, "create_issue", None)
+    faults = (*_title_faults(title), *(fault.words for fault in parse_body(body).faults))
     if not callable(create):
-        faults = (*faults, "this board cannot open issues")
+        return BodyEdit(faults=(*faults, "this board cannot open issues"))
     if faults:
         return BodyEdit(faults=faults)
     number = str(create(title=title, body=body, labels=(), milestone=None)).lstrip("#")
     return BodyEdit(issue={"number": number, "title": title, "body": body, "state": "open"})
+
+
+def _title_faults(title: str) -> tuple[str, ...]:
+    """What is wrong with a new issue's title: empty, or over the limit."""
+    if not title.strip():
+        return ("the title is empty",)
+    if len(title) > TITLE_LIMIT:
+        return (f"the title is {len(title)} characters, over the limit of {TITLE_LIMIT}",)
+    return ()
 
 
 def split_board(board: object) -> SplitBoard | None:

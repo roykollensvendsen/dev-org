@@ -23,8 +23,8 @@ def _run(tmp_path: pathlib.Path, title: str, body: str) -> int:
     shutil.copytree(ROOT / "example" / "show-board", tmp_path / "board", dirs_exist_ok=True)
     body_file = tmp_path / "body.md"
     body_file.write_text(body, encoding="utf-8")
-    argv = ["issue", "create", "--title", title, "--body-file", str(body_file), "--repo", f"local:{tmp_path}/board"]
-    return cli.main(argv)
+    repo = f"local:{tmp_path}/board"
+    return cli.main(["issue", "create", "--title", title, "--body-file", str(body_file), "--repo", repo])
 
 
 def _files(tmp_path: pathlib.Path) -> set[str]:
@@ -58,7 +58,7 @@ def test_a_broken_body_or_long_title_opens_nothing_and_lists_every_fault(
 
 
 def test_the_command_reaches_the_board_through_the_wiring_and_core_door() -> None:
-    text = (ROOT / "src" / "dev_org" / "commands" / "issue_create.py").read_text(encoding="utf-8")
+    text = (ROOT / "src" / "dev_org" / "commands" / "issue_edit.py").read_text(encoding="utf-8")
 
     assert "board_wiring.show_board" in text
     assert "board_front.create_issue" in text
