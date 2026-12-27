@@ -16,16 +16,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, cli_shell, cli_view
+from dev_org import board_wiring, cli_shell, cli_view, hub_repo
 from dev_org.core import board_front
 
 if TYPE_CHECKING:
     import argparse
 
     from dev_org.core.adapter_contracts.board import BoardAdapter
-
-#: The GitHub repository the command edits by default, the same one deliveries use.
-_REPO_DEFAULT = "roykollensvendsen/dev-org"
 
 
 def issue(args: argparse.Namespace) -> int:
@@ -44,7 +41,7 @@ def issue(args: argparse.Namespace) -> int:
         )
     number = str(cli_shell.issue_arg(getattr(args, "number", None), command="issue edit"))
     body = _body(getattr(args, "body_file", None))
-    board = _board(str(getattr(args, "repo", None) or _REPO_DEFAULT), number)
+    board = _board(str(getattr(args, "repo", None) or hub_repo.hub_repository()), number)
     outcome = board_front.edit_body(board, number, body)
     if outcome.faults:
         return _refused(number, outcome.faults)
