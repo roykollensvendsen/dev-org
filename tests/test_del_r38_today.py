@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import _live_folders_guard
 import live_state_writes
 
 _SPEC = Path(__file__).resolve().parents[1] / "spec" / "delivery.md"
@@ -78,3 +79,12 @@ def test_today_says_the_snapshot_fails_the_running_test_not_the_maker() -> None:
     today = _del_r38_today()
     assert "A test's Python child process carries the same hook" in today
     assert "it fails the test that was running when the change appeared" in today
+
+
+def test_folder_snapshot_failure_names_the_test_and_the_path() -> None:
+    """The folder snapshot's failure names the test and the path it changed (issue #4964)."""
+    test = "tests/test_x.py::test_writes"
+    path = "/home/op/.local/state/dev-org/leak.txt"
+    text = _live_folders_guard.message(test, [f"created {path}"], ())
+    assert test in text
+    assert path in text
