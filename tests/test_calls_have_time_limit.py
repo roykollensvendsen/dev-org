@@ -47,12 +47,8 @@ KNOWN: dict[str, int] = {
     "src/dev_org/commands/sandbox.py::_working_tree": 1,
     "src/dev_org/core/runner.py::_git": 1,
     "src/dev_org/core/task_set.py::_git": 1,
-    "src/dev_org/gateway/board_read/expert_reads.py::expert_lines": 1,
-    "src/dev_org/gateway/dependency_reads.py::issue_state": 1,
-    "src/dev_org/gateway/dependency_reads.py::pull_request_state": 1,
     "src/dev_org/gateway/pr_shots/__init__.py::__call__": 2,
     "src/dev_org/providers/jobs.py::resolve_commit": 1,
-    "src/dev_org/workspace_wiring.py::open_pr_heads": 1,
 }
 
 

@@ -7,7 +7,8 @@ then as a pull request (issue #2610). A merged pull request counts as
 ``completed``, an open one as ``open``, and one closed without merging as
 ``not_planned``. A number GitHub says is no pull request either is
 ``not_found``. A read that fails leaves the number out, so the caller marks
-it ``unreadable`` and the issue waits (issue #831, issue #1472).
+it ``unreadable`` and the issue waits (issue #831, issue #1472). A read that
+runs past ``READ_TIMEOUT`` seconds fails the same way (issue #5135).
 
 The caller hands in the ``gh`` runner, so the gateway never imports the
 app's credentials and the two modules form no cycle (issue #1679).
@@ -16,6 +17,7 @@ app's credentials and the two modules form no cycle (issue #1679).
 from __future__ import annotations
 
 import json
+import subprocess
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -25,6 +27,9 @@ if TYPE_CHECKING:
 
 #: A pull request's state as GitHub reports it, and the board state it means.
 PULL_REQUEST_STATES = {"MERGED": "completed", "OPEN": "open", "CLOSED": "not_planned"}
+
+#: How long, in seconds, one issue or pull request read may take (DEL-R51).
+READ_TIMEOUT = 30
 
 #: The words GitHub uses when a number is no pull request.
 _NOT_A_PULL_REQUEST = "Could not resolve to a PullRequest"
@@ -68,12 +73,21 @@ def issue_state(gh: str, repo: str, number: str, *, run: GhRunner) -> str | None
     tells the two apart. A pull request closed without merging would
     otherwise read as a completed issue.
     """
-    probe = run([gh, "issue", "view", number, "-R", repo, "--json", "state,stateReason,url"], repo=repo)
+    fields = "state,stateReason,url"
+    try:
+        probe = run(
+            [gh, "issue", "view", number, "-R", repo, "--json", fields], repo=repo, timeout=READ_TIMEOUT
+        )
+    except subprocess.TimeoutExpired:
+        return ""
     if probe.returncode != 0:
         return None if _NOT_AN_ISSUE in str(probe.stderr or "").lower() else ""
     answer = _json_object(probe.stdout)
-    if answer is None:
-        return ""
+    return "" if answer is None else _issue_answer_state(answer)
+
+
+def _issue_answer_state(answer: dict[str, Any]) -> str | None:
+    """The board state ``gh issue view`` printed, "" when unclear, or None for a pull request."""
     if "/issues/" not in str(answer.get("url") or ""):
         return None
     state = str(answer.get("state") or "").upper()
@@ -84,7 +98,12 @@ def issue_state(gh: str, repo: str, number: str, *, run: GhRunner) -> str | None
 
 def pull_request_state(gh: str, repo: str, number: str, *, run: GhRunner) -> str:
     """The board state of one pull request, ``not_found``, or "" when unreadable."""
-    probe = run([gh, "pr", "view", number, "-R", repo, "--json", "state"], repo=repo)
+    try:
+        probe = run(
+            [gh, "pr", "view", number, "-R", repo, "--json", "state"], repo=repo, timeout=READ_TIMEOUT
+        )
+    except subprocess.TimeoutExpired:
+        return ""
     if probe.returncode != 0:
         return "not_found" if _NOT_A_PULL_REQUEST in str(probe.stderr or "") else ""
     answer = _json_object(probe.stdout)
