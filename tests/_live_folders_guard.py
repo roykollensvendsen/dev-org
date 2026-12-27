@@ -224,10 +224,11 @@ def judge(
     """The changes between two snapshots, recorded with every suspect, and the failure text.
 
     The suspects are the tests whose child is still alive (issue #4914) and the
-    tests that started a non-Python child since the last clean snapshot (issue #4990).
+    tests that started a non-Python child since the last clean snapshot (issue #4990),
+    with the programs their Python children started in turn (issue #5023).
     The commands those tests started are listed under each change (issue #5005).
     """
-    taken = child_process_starts.take()
+    taken = tuple(sorted({*child_process_starts.take(), *child_process_starts.take_child_starts()}))
     commands = child_process_starts.take_commands()
     if before == after:
         return [], ""
