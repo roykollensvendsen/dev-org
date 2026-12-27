@@ -99,7 +99,7 @@ from dev_org.loop_wiring.flow_watch import (
 from dev_org.loop_wiring.groom_split import SPLIT_STEPS, TimedHolds, split_hold_watch
 from dev_org.loop_wiring.kept_partial import GitKeptPartial
 from dev_org.loop_wiring.self_questions import self_questions_watch
-from dev_org.loop_wiring.stopped_step import BoardStopped
+from dev_org.loop_wiring.stopped_step import BoardStopped, attempt_forgiver
 from dev_org.sinks import loop_journal
 from dev_org.state import forms
 
@@ -604,6 +604,7 @@ def _build_loop(
         held_lanes=lambda: restart_handoff.held_lanes(ended=loop_drain.trace_ended),
         on_draining=loop_drain.DrainHandOff(on_event, loop_control._consume_stop_marker),
     )
+    loop.forgive_attempt = attempt_forgiver(Path.cwd())  # broken checks spend no attempt (issue #4791)
     return loop, merge_timer
 
 
