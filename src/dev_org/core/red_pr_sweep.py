@@ -371,9 +371,14 @@ class RedPrSweep:
 
 
 def noting(
-    emit: Callable[[str, dict[str, object]], None], register: WaitingDrafts = WAITING
+    emit: Callable[[str, dict[str, object]], None],
+    register: WaitingDrafts = WAITING,
+    clock: Callable[[], float] = time.time,
 ) -> Callable[[str, dict[str, object]], None]:
-    """The red-CI step's trace, also noting where each red pull request stands for the merge pass."""
+    """The red-CI step's trace, also noting where each red pull request stands for the merge pass.
+
+    A rerun also keeps its head and the wall-clock moment it was asked (issue #4418).
+    """
 
     def _emit(event: str, payload: dict[str, object]) -> None:
         pr = str(payload.get("pr") or "")
@@ -382,6 +387,8 @@ def noting(
             # the head rerun is kept too, so its failed-again note covers that head alone (issue #3975)
             register.note_red(pr, notes[event])
             register.note_red(_head_key(pr), str(payload.get("head_sha") or ""))
+        if pr and event == RERUN_EVENT:  # the head a rerun was really asked on, and when (issue #4418)
+            register.note_red(_rerun_key(pr), f"{payload.get('head_sha') or '-'} {clock()}")
         emit(event, payload)
 
     return _emit
@@ -434,6 +441,30 @@ def handed_back(pr: str, head: str, register: WaitingDrafts = WAITING) -> bool:
     kept = register.red_note(_head_key(pr))
     noted = register.red_note(pr) in {HANDED_BACK, FAILED_AGAIN}
     return noted and bool(head) and kept in {head, ""}
+
+
+def rerun_running(pr: str, head: str, now: float, register: WaitingDrafts = WAITING) -> bool:
+    """Whether ``pr``'s red ``head`` waits for the rerun asked on it, inside a run's length (issue #4418).
+
+    On 25 December PR #4408's rerun was asked at 19:37 UTC. While it ran,
+    the summary check still read failed, and the watch called the PR red and
+    not handed back at 19:50. A note saying a rerun waits, with no rerun asked
+    on this head, is not enough; nor is a rerun asked longer ago than a run lasts.
+    """
+    kept = register.red_note(_rerun_key(pr)).split()
+    if register.red_note(pr) != WAITING_RERUN or not head or kept[:1] != [head]:
+        return False
+    waited = now - _float_or((kept[1:] or [""])[0], float("-inf"))
+    return 0 <= waited < RERUN_RUNS_S
+
+
+#: How long an asked rerun counts as still running, about one CI run (issue #4418).
+RERUN_RUNS_S = 20 * 60
+
+
+def _rerun_key(pr: str) -> str:
+    """The note that keeps the head a pull request's rerun was asked on (issue #4418)."""
+    return f"{pr}@rerun"
 
 
 def waits_for_operator(snapshot: Mapping[str, object]) -> bool:
@@ -501,6 +532,7 @@ __all__ = [
     "left_reason",
     "noting",
     "partial_release_comment",
+    "rerun_running",
     "waits_for_author",
     "waits_for_operator",
 ]
