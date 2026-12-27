@@ -21,14 +21,39 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.adapter_contracts.engine import Capabilities
+from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, SESSION_GOAL_RULE, decided_first, for_folder
+from dev_org.agents.report_shape import REPORT_SHAPE
+from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
+from dev_org.core.adapter_contracts.engine import Capabilities, EngineError
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
     from dev_org.state.models import Attempt, Checkpoint, Task
 
 #: The pinned engine/adapter version pair (section 4.1: registered together).
-CODEX_VERSION = "0.172.0"
+CODEX_VERSION = "0.180.0"
+
+#: The commit-and-report convention added to a delivery's mandate, as Claude Code's.
+_DELIVERY_DIRECTIVE = (
+    f"\n\n{SESSION_GOAL_RULE} Commit each step yourself with `git commit`, following this "
+    "repository's commit convention (AGENTS.md, scripts/readable.py), one commit per logical "
+    "change, staging only that step's files. Leave the tree clean when you are done. "
+    f"{AFFECTED_TESTS_RULE} {MECHANICAL_FAULTS_RULE} "
+    "This delivery runs unattended: write everything in English. When the work is complete, "
+    f"write the delivery's report to `.devorg/report.json` in the workspace: {REPORT_SHAPE}. "
+    "Do not commit that file; it stays untracked for the delivery to read and remove."
+)
+
+#: How long one delivery turn may run before it is stopped, in seconds.
+DELIVERY_TIMEOUT = 3600
+
+
+def _run_cli(argv: list[str], *, prompt: str = "", cwd: str | None = None, timeout: int = 600) -> str:
+    """Run one command without a shell; its stdout, raising on a non-zero exit."""
+    result = subprocess.run(  # noqa: S603
+        argv, input=prompt, capture_output=True, text=True, check=True, timeout=timeout, cwd=cwd
+    )
+    return result.stdout
 
 
 class CodexAdapter:
@@ -71,18 +96,18 @@ class CodexAdapter:
 
     # -- CLI plumbing ---------------------------------------------------
 
-    def _exec(self, *args: str, prompt: str, timeout: int = 600) -> list[dict[str, object]]:
+    def _exec(
+        self, *args: str, prompt: str, timeout: int = 600, cwd: str | None = None
+    ) -> list[dict[str, object]]:
         """Run one headless prompt; return the JSONL events as parsed dicts.
 
         The environment is inherited unchanged, so the engine authenticates
         with the user's own ChatGPT login (A50); no key is added or read.
         """
         argv = [self.command, "exec", *args, "--skip-git-repo-check", "--json"]
-        result = subprocess.run(  # noqa: S603
-            argv, input=prompt, capture_output=True, text=True, check=True, timeout=timeout
-        )
+        stdout = _run_cli(argv, prompt=prompt, cwd=cwd, timeout=timeout)
         events: list[dict[str, object]] = []
-        for line in result.stdout.splitlines():
+        for line in stdout.splitlines():
             if not line.strip():
                 continue
             try:
@@ -102,6 +127,50 @@ class CodexAdapter:
                 if isinstance(thread_id, str):
                     return thread_id
         return None
+
+    # -- delivery path (the same one Claude Code takes) -------------------
+
+    engine_name = "codex"
+
+    def refuse_other_version(self) -> None:
+        """Refuse to start when the installed CLI is not the pinned version."""
+        try:
+            installed = _run_cli([self.command, "--version"], timeout=30).strip()
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
+            msg = f"codex could not report its version ({exc}); dev-org is pinned to {self.version}"
+            raise EngineError(msg) from exc
+        if installed.split()[-1:] != [self.version]:
+            msg = (
+                f"codex is {installed or 'of no known version'}, but dev-org is pinned to "
+                f"{self.version}; install that version or move the pin in codex_adapter.py"
+            )
+            raise EngineError(msg)
+
+    def session_usage(self) -> None:
+        """Codex reports no billable count, so its usage is unknown, never zero."""
+        return
+
+    def deliver_issue(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> str:
+        """Run one delivery to completion in ``workspace``; return the commit sha.
+
+        Codex commits its own work, as Claude Code does. A used thread is
+        resumed, never restarted; a new one is bound to the attempt.
+        """
+        self.refuse_other_version()
+        prompt = (
+            f"Start task {task.id}: {task.title}\n"
+            f"Mandate: {decided_first(mandate)}\nBudget: {budget}\nWorkspace: {workspace}"
+            f"{for_folder(_DELIVERY_DIRECTIVE, workspace)}"
+        )
+        prior = attempt.engine_session_id
+        args = ("resume", prior) if prior else ()
+        try:
+            events = self._exec(*args, "--full-auto", prompt=prompt, timeout=DELIVERY_TIMEOUT, cwd=workspace)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
+            msg = f"codex exec failed: {exc}"
+            raise EngineError(msg) from exc
+        attempt.engine_session_id = self._thread_id(events) or prior
+        return _run_cli(["git", "rev-parse", "HEAD"], cwd=workspace, timeout=30).strip()
 
     # -- AgentAdapter contract -------------------------------------------
 
