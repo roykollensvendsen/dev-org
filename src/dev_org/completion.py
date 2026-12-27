@@ -65,6 +65,7 @@ COMMAND_HELP: dict[str, str] = {
     "api": "serve the local API socket a session outside the hub reads and sends through",
     "inbox": "a session reads its own durable message inbox",
     "interrupt": "ask a running work --loop to stop gracefully at its next boundary",
+    "issue": "edit an issue's body through dev-org, once the slice grammar passes it",
     "issue-check": "check an issue body against the slice grammar, or sweep every open issue",
     "issue-size": "which issue traits made deliveries end unfinished in the last 14 days",
     "iteration": "print one iteration's report from the board and the log",
@@ -416,6 +417,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--repo",), "the GitHub repository whose milestone to read", default=_REPO_DEFAULT),
     ),
     "issue-size": (_REPO, Option(("--json",), "print the measure as JSON", action="store_true")),
+    "issue": (_REPO, Option(("--body-file",), "edit: a file holding the issue's new body", dest="body_file")),
     "issue-check": (
         _REPO,
         Option(

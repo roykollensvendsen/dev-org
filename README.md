@@ -292,6 +292,22 @@ $ dev-org issue-check --file example/issue-body.md
 dev-org issue-check: issue-body.md follows the grammar
 ```
 
+`dev-org issue edit <n> --body-file FILE` is how an agent changes an issue's
+text: through dev-org, never GitHub's own tool, so dev-org's copy cannot write
+over the edit later (issue #5136). The same grammar judges the new text first.
+A text that breaks it is refused with its faults and exit code 1, and nothing
+is written; otherwise the board takes it and the issue is shown as it now
+stands:
+
+```console
+$ dev-org issue edit 10 --body-file example/broken-issue-body.md --repo local:example/show-board
+#10 was not edited: the new body breaks the grammar; nothing was written
+  does not say why
+  no acceptance criteria
+  no list of files
+  no Depends on list
+```
+
 `dev-org issue-size` measures which traits of an issue made its deliveries
 end unfinished (issue #4441). It reads the trace and the pull requests of the
 last 14 days and prints, for each trait, the unfinished share, the median

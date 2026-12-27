@@ -47,6 +47,7 @@ from dev_org.commands import inbox as _inbox
 from dev_org.commands import init as _init
 from dev_org.commands import interrupt as _interrupt
 from dev_org.commands import issue_check as _issue_check
+from dev_org.commands import issue_edit as _issue_edit
 from dev_org.commands import iteration_wiring as _iteration_wiring
 from dev_org.commands import knowledge as _knowledge
 from dev_org.commands import lessons as _lessons
@@ -127,6 +128,7 @@ COMMANDS: tuple[str, ...] = (
     "api",
     "inbox",
     "interrupt",
+    "issue",
     "issue-check",
     "issue-size",
     "iteration",
@@ -204,6 +206,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "api": _api.api,
     "inbox": _inbox.inbox,
     "interrupt": _interrupt.interrupt,
+    "issue": _issue_edit.issue,
     "issue-check": _issue_check.issue_check,
     "issue-size": _issue_check.issue_size,
     "iteration": _iteration_wiring.iteration,
@@ -514,6 +517,10 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
     "deliver": ("issue", {"nargs": "?", "default": argparse.SUPPRESS, "help": "the issue number to deliver"}),
     "api": ("action", {"nargs": "?", "help": "serve: listen on the local API socket (hub only)"}),
     "ready-check": ("issue", {"nargs": "?", "help": "the issue number whose readiness to report"}),
+    "issue": [
+        ("action", {"nargs": "?", "choices": ("edit",), "help": "edit: replace the issue's body"}),
+        ("number", {"nargs": "?", "help": "the issue number whose body to replace"}),
+    ],
     "issue-check": ("issue", {"nargs": "?", "help": "the issue number whose grammar to check"}),
     "show": ("issue", {"nargs": "?", "help": "the issue number to show or read"}),
     "transcript": ("issue", {"nargs": "?", "help": "the issue number to show or read"}),
