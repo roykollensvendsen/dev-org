@@ -52,6 +52,25 @@ def test_a_signal_to_a_process_outside_the_test_is_refused() -> None:
         subprocess.run(["kill", str(pid)], check=False)
 
 
+def test_a_signal_to_a_process_group_outside_the_test_is_refused() -> None:
+    out = subprocess.run(
+        ["sh", "-c", "setsid sleep 30 >/dev/null 2>&1 & echo $!"],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={k: v for k, v in os.environ.items() if k != _process_guard.MARK},
+    )
+    pid = int(out.stdout.strip())
+    try:
+        time.sleep(0.05)
+        with pytest.raises(_process_guard.ForeignSignalError, match=r"os\.killpg"):
+            os.killpg(os.getpgid(pid), signal.SIGTERM)
+        assert len(_process_guard.take_refusals()) == 1
+        assert _alive(pid)
+    finally:
+        subprocess.run(["kill", str(pid)], check=False)
+
+
 def test_a_signal_to_the_tests_own_child_is_delivered() -> None:
     child = subprocess.Popen(["sleep", "30"], start_new_session=True)
     os.killpg(child.pid, signal.SIGTERM)
