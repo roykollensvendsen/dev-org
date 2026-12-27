@@ -27,6 +27,7 @@ says none.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -34,6 +35,9 @@ if TYPE_CHECKING:
 
 #: The report's file name inside the session's temporary folder.
 REPORT_FILENAME = "operator-folder-writes.txt"
+
+#: What opens the line naming the day the session ran.
+DATE_LINE = "session date: "
 
 #: The heading that opens every report.
 _HEADING = "The operator's dev-org folders"
@@ -172,9 +176,14 @@ def records() -> list[Record]:
     return list(_RECORDS)
 
 
-def render() -> str:
-    """The report text, naming every write and its test, or saying none were."""
-    lines = [_HEADING, *_snapshot_only_lines()]
+def render(day: date | None = None) -> str:
+    """The report text, naming every write and its test, or saying none were.
+
+    The second line names the day the session ran, in UTC, so a count across
+    many saved reports can add them up by day (issue #5024).
+    """
+    when = day or datetime.now(UTC).date()
+    lines = [_HEADING, f"{DATE_LINE}{when.isoformat()}", *_snapshot_only_lines()]
     if not _RECORDS:
         lines.append(_NONE_LINE)
         return "\n".join(lines)
