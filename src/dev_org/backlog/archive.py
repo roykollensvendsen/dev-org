@@ -31,7 +31,7 @@ OPEN_FILENAME = "open-numbers.json"
 #: The fields every kept record carries.
 FIELDS = ("number", "kind", "title", "body", "labels", "state", "closed_at")
 #: Fields a record carries only when the closer gave them (issue #5003).
-OPTIONAL_FIELDS = ("close_reason",)
+OPTIONAL_FIELDS = ("close_reason", "head_commit", "closes")
 
 
 def archive_dir() -> Path:

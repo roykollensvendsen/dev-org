@@ -15,6 +15,7 @@ reads them without GitHub (epic #4283).
 - `fill.py`: turns the open issues the loop read into whole stored tasks, filling the store from the tracker at each look, and closes the tasks whose issue has closed.
 - `archive.py`: keeps each closed issue and pull request once, as its own record, and notes which numbers the last complete board read saw open.
 - `closed_copy.py`: stores a copy of each issue dev-org closes, with its close reason, and looks it up by number without GitHub.
+- `closed_pulls.py`: keeps one record of each pull request that merged or closed, once it leaves the open list a merge pass reads.
 - `export.py`: writes every stored task, with its dependencies and state, to one versioned JSON file, and imports that file into an empty store.
 - `edit.py`: edits one stored task on the board and in the store in one step, keeping who made the change.
 
