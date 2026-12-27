@@ -68,6 +68,7 @@ def throwaway_env(root: Path) -> dict[str, str]:
         HOME=str(home),
         XDG_CONFIG_HOME=str(config),
         XDG_STATE_HOME=str(root / "state"),
+        DEV_ORG_SUSPECT_RERUN="1",
     )
     env[forms.CONFIG_DIR_ENV] = str(config / "dev-org")
     return env
