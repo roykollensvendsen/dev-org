@@ -53,8 +53,9 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 #: The guard that fails a test which touched dev-org's real folders, even by
-#: a subprocess the audit hook below cannot see (issue #4830).
-pytest_plugins = ["_live_folders_guard", "pytester"]
+#: a subprocess the audit hook below cannot see (issue #4830), and the guard
+#: that fails a test which left a delivery lane running (issue #5159).
+pytest_plugins = ["_live_folders_guard", "_lane_guard", "pytester"]
 
 #: The helpers that change the machine for real. The loop's start-up clean-up
 #: is their only caller, and a test reaches them by running the ``work``
