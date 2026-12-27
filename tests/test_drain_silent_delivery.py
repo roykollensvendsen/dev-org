@@ -52,7 +52,7 @@ def test_a_delivery_is_silent_only_when_quiet_past_the_limit_without_a_live_chil
 
 
 def test_a_draining_loop_whose_last_delivery_went_silent_exits_and_frees_the_claim(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> None:
     """AC1/AC2: the stalled delivery is ended with its last step, its claim freed, and the loop exits."""
     monkeypatch.setattr(silent_lanes, "SILENCE_POLL_S", 0.01)
@@ -60,10 +60,12 @@ def test_a_draining_loop_whose_last_delivery_went_silent_exits_and_frees_the_cla
     ended: list[tuple[str, str]] = []
     claims = {"4967"}
     stop: list[str | None] = [None]
+    test_over = threading.Event()
+    request.addfinalizer(test_over.set)  # the lane ends with the test, or later loop tests wait for it
 
     def deliver(_chosen: object) -> object:
         stop[0] = "dev-org interrupt"
-        threading.Event().wait()  # the delivery's thread never returns
+        test_over.wait()  # the delivery's thread never returns while the loop runs
         return None
 
     loop = BoardLoop(
