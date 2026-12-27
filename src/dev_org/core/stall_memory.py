@@ -46,6 +46,8 @@ CHECKS_UNFINISHED = "checks-unfinished"
 #: A ready PR stays in conflict with main (issue #2763): the rule for a green
 #: PR behind a blocker names only the one waiting, never the conflict itself.
 CONFLICT_LEFT = "conflict-left"
+#: A fixed PR whose reviewer, asked again, has not looked for a while (issue #4965).
+REREVIEW_OVERDUE = "rereview-overdue"
 #: How long a PR may stay in conflict before it is a stall. The merge pass sends
 #: it back to its engine up to three times, half an hour apart, then closes it;
 #: an hour named PR #3255 while that was still under way (issue #3271).

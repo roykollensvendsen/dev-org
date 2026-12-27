@@ -35,6 +35,7 @@ from dev_org.core.stall_memory import (
     RED_NOT_HANDED_BACK,
     RED_READY_PR,
     RED_READY_PR_LIMIT,
+    REREVIEW_OVERDUE,
     SKIPPED_AGAIN,
 )
 
@@ -43,9 +44,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _LOG = logging.getLogger(__name__)
-
-#: A fixed PR whose reviewer, asked again, has not looked for a while (issue #4965).
-REREVIEW_OVERDUE = "rereview-overdue"
 
 #: How long each time rule may stay broken before it is a stall.
 LIMITS = {
