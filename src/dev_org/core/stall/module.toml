@@ -3,7 +3,7 @@
 # lesson issue for a stall that stayed broken. The reading of merge-side
 # stalls from a trace moved to dev_org.core.flow (issue #4259). watch.py takes the unchanged green draft rule from
 # dev_org.core.green_draft, and the likeness hold and waiting text from
-# dev_org.core.merge_pass and dev_org.core.ci_hold; lesson.py takes its folder from
+# dev_org.core.merge_pass and dev_org.core.ci_hold_text (issue #4938); lesson.py takes its folder from
 # dev_org.state.forms (issue #2141). watch.py keeps its memory and rule names in
 # dev_org.core.stall_memory, which needs nothing else (issue #4259). lesson.py takes the names of the labels it
 # files a lesson with from dev_org.core.labels (issue #2657). watch.py asks
@@ -20,7 +20,7 @@
 name = "dev_org.core.stall"
 uses = [
     "dev_org.core.branches",
-    "dev_org.core.ci_hold",
+    "dev_org.core.ci_hold_text",
     "dev_org.core.flow.lesson_returns",
     "dev_org.core.green_draft",
     "dev_org.core.labels",
