@@ -11,11 +11,12 @@ import subprocess
 from typing import TYPE_CHECKING
 
 from dev_org import board_wiring, gh_auth, settings
-from dev_org.commands import merge_step_wiring, work
+from dev_org.commands import work
 from dev_org.core import loop_handover
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop.open_pr_limit import MEND_HEADING
 from dev_org.core.limits import DEFAULT_OPEN_PR_LIMIT
+from dev_org.loop_wiring import merge_step as loop_merge_step
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -65,7 +66,7 @@ def test_the_work_loop_at_the_limit_takes_the_red_prs_issue_as_a_mend(
     monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", file)
     monkeypatch.setattr(work, "disk_has_room", lambda: True)
     monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
-    monkeypatch.setattr(merge_step_wiring, "step_and_timer", lambda *_: (None, None))
+    monkeypatch.setattr(loop_merge_step, "step_and_timer", lambda *_: (None, None))
     monkeypatch.setattr(loop_handover, "claim", lambda: None)
     monkeypatch.setattr(gh_auth, "run_gh", _github_prs)
     delivered: list[BoardIssue] = []
