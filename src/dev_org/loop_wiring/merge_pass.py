@@ -25,7 +25,7 @@ from dev_org.core import ci_hold, merge_pass_clock, processes, spec_label, stale
 from dev_org.core import split as _split
 from dev_org.core.labels import label_names
 from dev_org.core.merge import MergeFront, MergeStateStore, make_merge_policy
-from dev_org.core.merge.review_ask import mark_awaited
+from dev_org.core.merge.review_ask import ask_after_fix, mark_awaited
 from dev_org.core.pr_risk import risk_facts
 from dev_org.core.protected_paths import protected_classes_for
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
@@ -80,6 +80,7 @@ def loop_merge_pass(
     attempt whose issue has closed is ended first (issue #2760).
     """
     attempts = stall_facts.RunningAttempts(settings.CONFIG_DIR / "follow.jsonl")
+    asked_after_fix: set[tuple[str, str]] = set()  # each fixed head asks its reviewer once (issue #4965)
     door = loop_merge_front(gateway_type)
 
     def _pass() -> str:
@@ -99,6 +100,7 @@ def loop_merge_pass(
         # GitHub's list holds neither checks nor conflicts, so the watch's facts are read here (issue #2677).
         snapshots = stall_facts.with_stall_facts(snapshots, adapter)
         snapshots = mark_awaited(snapshots, reviews_asked(service))
+        snapshots = ask_after_fix(snapshots, adapter, asked_after_fix, record, datetime.now(UTC))
         lanes = stall_facts.running_lanes(attempts, adapter)
         end_closed_attempts(lanes, sink)
         lanes = with_working(lanes, processes.attempt_processes)
