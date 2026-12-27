@@ -103,18 +103,52 @@ ADAPTER_LAYERS = (
 )
 
 
+#: The package the doctor's files sit in, which a relative import starts from.
+DOCTOR_PACKAGE = ("dev_org", "commands", "doctor")
+
+
+def _from_names(node: ast.ImportFrom) -> list[str]:
+    """The full names a ``from ... import`` reaches: the module, and each name taken from it."""
+    base = ".".join(DOCTOR_PACKAGE[: len(DOCTOR_PACKAGE) - node.level + 1]) if node.level else ""
+    module = ".".join(part for part in (base, node.module or "") if part)
+    return [module, *(f"{module}.{alias.name}" for alias in node.names)]
+
+
+def _imported_from(source: str) -> list[str]:
+    """Every name a doctor file's source imports, with relative and package imports made full."""
+    nodes = list(ast.walk(ast.parse(source)))
+    names = [alias.name for node in nodes if isinstance(node, ast.Import) for alias in node.names]
+    return names + [name for node in nodes if isinstance(node, ast.ImportFrom) for name in _from_names(node)]
+
+
 def _imported(path: pathlib.Path) -> list[str]:
     """Every module a file imports from, by its full name."""
-    nodes = list(ast.walk(ast.parse(path.read_text(encoding="utf-8"))))
-    names = [alias.name for node in nodes if isinstance(node, ast.Import) for alias in node.names]
-    return names + [node.module for node in nodes if isinstance(node, ast.ImportFrom) and node.module]
+    return _imported_from(path.read_text(encoding="utf-8"))
+
+
+def _reaches_an_adapter(names: list[str]) -> list[str]:
+    return [name for name in names if name.startswith(ADAPTER_LAYERS)]
 
 
 def test_no_file_of_the_doctor_imports_an_adapter_layer() -> None:
     """The doctor reaches machine facts through the core's door, never an adapter (issue #3520)."""
     for path in _doctor_files():
-        reached = [name for name in _imported(path) if name.startswith(ADAPTER_LAYERS)]
-        assert reached == [], path.name
+        assert _reaches_an_adapter(_imported(path)) == [], path.name
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "from dev_org.gateway import github",
+        "from dev_org import providers",
+        "from ...agents import acp",
+        "def late():\n    import dev_org.runtime.tmux",
+    ],
+)
+def test_the_adapter_guard_sees_every_form_of_import(line: str) -> None:
+    """A package, relative or late import into an adapter is caught, not only a plain one (issue #5131)."""
+    assert _reaches_an_adapter(_imported_from(line)) != []
+    assert _reaches_an_adapter(_imported_from("from ..core import machine_door")) == []
 
 
 def test_doctor_has_no_shortcut() -> None:
