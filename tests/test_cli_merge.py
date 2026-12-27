@@ -17,10 +17,9 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from test_cli_merge_paths import FakeAdapter, _pr
 
-from dev_org import service
+from dev_org import quality_refresh, service
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import merge as merge_command
-from dev_org.commands import merge_step_wiring
 from dev_org.core import merge as core_merge
 from dev_org.core import merge_pass
 from dev_org.core.merge import MergeFront
@@ -53,7 +52,7 @@ def _imported(module: ModuleType) -> list[str]:
 
 def test_no_merge_command_imports_the_gateway_layer() -> None:
     """Criterion 1: neither merge command reaches a GitHub adapter directly."""
-    for module in (merge_command, merge_step_wiring):
+    for module in (merge_command, quality_refresh):
         names = _imported(module)
         assert not [name for name in names if name.startswith("dev_org.gateway")], module.__name__
 
@@ -87,7 +86,7 @@ def head() -> dict[str, Any]:
 
 def test_the_quality_measure_counts_no_shortcut_in_either_merge_command(head: dict[str, Any]) -> None:
     """Criterion 2: the merge commands hold no shortcut past the core."""
-    for module_name in ("commands.merge", "commands.merge_step_wiring"):
+    for module_name in ("commands.merge", "quality_refresh"):
         record = next(m for m in head["modules"] if m["module"] == module_name)
         assert record["shortcuts"] == 0, module_name
         assert record["shortcut_lines"] == [], module_name
