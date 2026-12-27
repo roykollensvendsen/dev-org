@@ -23,6 +23,7 @@ from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
+from dev_org.core.report.engine_errors import engine_error_lines
 from dev_org.core.report.model import NARROW
 
 if TYPE_CHECKING:
@@ -75,11 +76,13 @@ def render(report: Report) -> str:
         lines.extend(_stopped_most(report))
         lines.append("")
         lines.extend(_idle(report))
+        lines.extend(_engine_errors(report))
         lines.extend(_specification(report))
         lines.extend(_defects(report))
         lines.extend(_proposals(report))
     else:
         lines.extend(_incomplete(report))
+        lines.extend(["", *engine_error_lines(report.engine_errors)])
     needs = render_needs_you(report.needs_you)
     if needs:
         lines.append("")
@@ -382,6 +385,17 @@ def _idle(report: Report) -> list[str]:
     )
     lines.append("")
     return lines
+
+
+def _engine_errors(report: Report) -> list[str]:
+    """The engine-error lines of a complete report (issue #5178).
+
+    A complete report read the log, so its counts are known. Only a document
+    written before the counts existed has none, and it prints no line.
+    """
+    if report.engine_errors.models is None:
+        return []
+    return [*engine_error_lines(report.engine_errors), ""]
 
 
 def _specification(report: Report) -> list[str]:

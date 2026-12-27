@@ -18,8 +18,8 @@ and ``needs_you``. A count is an object such as ``{"value": 64, "was": 46}``:
 This module owns the shape and its JSON form, and nothing else of the
 report folder: :mod:`dev_org.core.report.totals` folds the log into the
 delivery numbers, :mod:`dev_org.core.report.text` prints the page, and the
-package itself reads and writes the files. It imports nothing from its
-siblings, so the folder has no import cycle.
+package itself reads and writes the files. It imports only siblings that
+import none of their own, so the folder has no import cycle.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ from dataclasses import dataclass, field, fields, is_dataclass, replace
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Final
 
+from dev_org.core.report.engine_errors import EngineErrors, engine_errors_in, engine_errors_out
 from dev_org.core.report.proposals import Proposal
 
 if TYPE_CHECKING:
@@ -250,6 +251,7 @@ class Report:
     proposals: Proposals = field(default_factory=Proposals)
     needs_you: tuple[Need, ...] = ()
     idle: IdleSpells = field(default_factory=IdleSpells)
+    engine_errors: EngineErrors = field(default_factory=EngineErrors)
     complete: bool = True
     incomplete_cause: str | None = None
     incomplete_since: datetime | None = None
@@ -295,6 +297,7 @@ class Report:
             "defects": _defects_out(self.defects),
             "proposals": _proposals_out(self.proposals),
             "needs_you": [_need_out(need) for need in self.needs_you],
+            "engine_errors": engine_errors_out(self.engine_errors),
             "complete": self.complete,
             "incomplete": {
                 "cause": self.incomplete_cause,
@@ -336,6 +339,7 @@ class Report:
             proposals=_proposals_in(data.get("proposals")),
             needs_you=_needs_in(data.get("needs_you")),
             idle=_idle_in(data.get("idle")),
+            engine_errors=engine_errors_in(data.get("engine_errors")),
             complete=data.get("complete") is not False,
             incomplete_cause=_str(incomplete.get("cause")),
             incomplete_since=_datetime_in(incomplete.get("since")),

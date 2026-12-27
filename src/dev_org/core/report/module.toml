@@ -7,6 +7,7 @@
 name = "dev_org.core.report"
 uses = [
     "dev_org.core.log",
+    "dev_org.core.model_failures",
 ]
 # What the report offers others; written down under contracts/.
 provides = [
