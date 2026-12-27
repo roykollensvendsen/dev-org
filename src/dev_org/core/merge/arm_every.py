@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 from dev_org.core.adapter_contracts.conflict import ConflictHandOff
 from dev_org.core.adapter_contracts.gateway import ClosedRefusedError, DraftRefusedError, RebaseRefusedError
 from dev_org.core.branches import issue_number_from_branch
+from dev_org.core.merge.conflict_duplicate import close_if_delivered
 from dev_org.core.merge.conflict_give_up import (
     RETURN_LIMIT,
     count_return,
@@ -311,7 +312,10 @@ class ArmEvery:
         return self._ask_owner_unless_on_main(pr) or step
 
     def _ask_owner_unless_on_main(self, pr: PullRequest) -> str | None:
-        """Close ``pr`` when main already carries its change; else ask the owner (issue #5074)."""
+        """Close ``pr`` as a duplicate or when main carries its change; else ask the owner (#5074, #5277)."""
+        duplicate = close_if_delivered(self.gateway, pr, self._record)
+        if duplicate:
+            return duplicate
         on_main = close_if_on_main(self.gateway, pr, self._record)
         if on_main.step:
             return on_main.step

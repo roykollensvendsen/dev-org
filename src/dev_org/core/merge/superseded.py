@@ -68,7 +68,7 @@ def _closed_issues(gateway: object, issues: Iterable[str | None]) -> set[str]:
 def _close(ops: tuple[object, Callable[..., object]], pr: PullRequest, issue: str, record: Record) -> bool:
     """Close ``pr`` with a comment naming what replaced it; whether it closed."""
     gateway, closer = ops
-    merged = _merged_pr(gateway, issue, pr.number)
+    merged = merged_pr_of(gateway, issue, pr.number)
     by = f"PR #{merged}, which merged" if merged else "a pull request that merged"
     message = (
         f"PR #{pr.number} closed: issue #{issue} is closed and was delivered by {by}; branch {pr.branch} kept"
@@ -86,7 +86,7 @@ def _close(ops: tuple[object, Callable[..., object]], pr: PullRequest, issue: st
     return True
 
 
-def _merged_pr(gateway: object, issue: str, own: str) -> str | None:
+def merged_pr_of(gateway: object, issue: str, own: str) -> str | None:
     """The merged PR that delivered ``issue``, other than ``own``, or None when none can be named."""
     finder = getattr(gateway, "merged_pr_for_issue", None)
     if not callable(finder):
