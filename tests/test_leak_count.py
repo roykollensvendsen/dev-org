@@ -153,3 +153,106 @@ def test_a_change_with_started_commands_keeps_the_next_change_and_clean_suspects
         (GIT_CONFIG, ["tests/test_a.py::test_one"]),
         (LOCK, ["tests/test_c.py::test_three"]),
     ]
+
+
+def _report_text(paths: list[str]) -> str:
+    """A session report with these snapshot-only changes, the session's own records left alone."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(live_state_writes, "_RECORDS", [])
+        for path in paths:
+            live_state_writes.record_outside("created", path, "tests/test_a.py::test_one")
+        return live_state_writes.render()
+
+
+def _log_text(paths: list[str]) -> str:
+    """One run's log, the report among other lines, as a CI log holds it."""
+    return f"checks\tRun tests\t== 3 passed ==\n{_report_text(paths)}\ndone\n"
+
+
+class _Done:
+    """What the fake ``gh`` returns: an exit code and the printed text."""
+
+    def __init__(self, returncode: int, stdout: str = "") -> None:
+        self.returncode = returncode
+        self.stdout = stdout
+        self.stderr = ""
+
+
+def _fake_gh(logs: dict[str, str], reports: dict[str, list[str]]) -> object:
+    """A ``gh`` that lists three runs, downloads the reports given, and prints the logs given."""
+
+    def gh(command: list[str], **_kwargs: object) -> _Done:
+        verb, run_id = command[2], command[3]
+        if verb == "list":
+            return _Done(0, json.dumps([{"databaseId": name} for name in ("1", "2", "3")]))
+        if verb == "download" and run_id in reports:
+            _save_report(
+                pathlib.Path(command[-1]), [(path, "tests/test_a.py::test_one") for path in reports[run_id]]
+            )
+            return _Done(0)
+        return _Done(0, logs[run_id]) if verb == "view" and run_id in logs else _Done(1)
+
+    return gh
+
+
+def test_the_session_report_ends_with_the_line_the_log_is_read_by() -> None:
+    assert _report_text([]).splitlines()[-1] == "live-folder snapshot-only changes: 0"
+    assert _report_text([GIT_CONFIG, LOCK]).splitlines()[-1] == "live-folder snapshot-only changes: 2"
+    assert leak_count.TOTAL_LINE == live_state_writes.TOTAL_LINE
+
+
+def test_ci_runs_fall_back_to_the_log_line_and_name_the_unreadable_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = _fake_gh(
+        logs={"2": _log_text([GIT_CONFIG]), "3": "cut off before the tests\n"}, reports={"1": [LOCK]}
+    )
+    monkeypatch.setattr(leak_count, "run_gh", fake)
+
+    runs = leak_count.ci_runs(3)
+
+    assert [(run.name, run.source) for run in runs] == [("1", "artifact"), ("2", "log"), ("3", "none")]
+    assert leak_count.render(runs).splitlines() == [
+        "snapshot-only leaks: 2 in 2 of 3 runs read",
+        f"  1 runs  {LOCK}  (tests: tests/test_a.py::test_one)",
+        "counted from the log line, no leak report: 2 (1)",
+        "unread, no leak report: 3",
+        "sandbox: due",
+    ]
+
+
+def test_a_run_with_neither_source_is_unread_never_zero(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _fake_gh(logs={"1": _log_text([]), "2": "no count here\n", "3": _log_text([])}, reports={})
+    monkeypatch.setattr(leak_count, "run_gh", fake)
+
+    printed = json.loads(leak_count.as_json(leak_count.ci_runs(3)))
+
+    assert (printed["leaks"], printed["read"], printed["unread"]) == (0, 2, ["2"])
+    assert printed["sources"] == {"1": "log", "2": "none", "3": "log"}
+    assert printed["sandbox"] == "unknown"
+
+
+def test_saved_logs_count_runs_without_a_report_and_never_start_gh(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def no_gh(*_args: object, **_kwargs: object) -> None:
+        message = "the count started gh"
+        raise AssertionError(message)
+
+    monkeypatch.setattr(leak_count, "run_gh", no_gh)
+    for name, text in (
+        ("run-1", _log_text([])),
+        ("run-2", "the log was cut off\n"),
+        ("run-3", _log_text([LOCK])),
+    ):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "checks.log").write_text(text, encoding="utf-8")
+
+    assert leak_count.main(["--runs", "3", "--saved", str(tmp_path)]) == 0
+
+    assert capsys.readouterr().out.splitlines() == [
+        "snapshot-only leaks: 1 in 2 of 3 runs read",
+        "counted from the log line, no leak report: run-1 (0), run-3 (1)",
+        "unread, no leak report: run-2",
+        "sandbox: due",
+    ]
