@@ -63,24 +63,67 @@ def empty_note(doc: dict[str, object]) -> str:
     return "No stats document could be read." if not doc else "This chart comes in a later slice."
 
 
-async def read_stats(window: str) -> dict[str, object]:
-    """The stats document ``dev-org stats --json --window`` prints; empty when it cannot be read.
-
-    The command runs as its own process, so reading the trace never holds
-    the view's interpreter and a key stays quick while it reads.
-    """
-    argv = [sys.executable, "-m", "dev_org.cli", "stats", "--json", "--window", window]
+def _doc(line: bytes) -> dict[str, object]:
     try:
-        proc = await asyncio.create_subprocess_exec(
-            *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
-        )
-        out, _ = await asyncio.wait_for(proc.communicate(), timeout=READ_TIMEOUT_S)
-        doc = json.loads(out)
-    except TimeoutError:
-        return {TIMED_OUT: READ_TIMEOUT_S}
-    except OSError, ValueError:
+        doc = json.loads(line)
+    except ValueError:
         return {}
     return doc if isinstance(doc, dict) else {}
+
+
+class OneRead:
+    """Every window's stats document from one ``dev-org stats --json --window all`` (issue #5218).
+
+    The command runs as its own process, so reading the trace never holds
+    the view's interpreter. It reads the trace once and prints one document
+    per line, 24 h first; each window's call waits only for its own line.
+    """
+
+    def __init__(self) -> None:
+        """No process yet: the first call starts it."""
+        self._docs: dict[str, asyncio.Future[dict[str, object]]] = {}
+
+    async def __call__(self, window: str) -> dict[str, object]:
+        """The document of ``window``, empty when it cannot be read."""
+        if not self._docs:
+            loop = asyncio.get_running_loop()
+            self._docs = {w: loop.create_future() for w in WINDOWS}
+            self._task = asyncio.ensure_future(self._run())
+        got = self._docs.get(window)
+        return await asyncio.shield(got) if got else {}
+
+    async def _run(self) -> None:
+        argv = [sys.executable, "-m", "dev_org.cli", "stats", "--json", "--window", "all"]
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
+            )
+            await self._lines(proc)
+        except TimeoutError:
+            self._settle({TIMED_OUT: READ_TIMEOUT_S})
+            proc.kill()
+        except OSError:
+            pass
+        self._settle({})
+
+    async def _lines(self, proc: asyncio.subprocess.Process) -> None:
+        """Hand each window its line as it comes; each line has its own time limit."""
+        for window in WINDOWS:
+            line = await asyncio.wait_for(proc.stdout.readline(), timeout=READ_TIMEOUT_S)  # type: ignore[union-attr]
+            if not line:
+                return
+            self._docs[window].set_result(_doc(line))
+
+    def _settle(self, doc: dict[str, object]) -> None:
+        """Give every window still waiting ``doc``."""
+        for future in self._docs.values():
+            if not future.done():
+                future.set_result(doc)
+
+
+async def read_stats(window: str) -> dict[str, object]:
+    """The stats document of one window, from a read of its own; empty when it cannot be read."""
+    return await OneRead()(window)
 
 
 def _when(text: object) -> datetime | None:
@@ -177,7 +220,7 @@ class StatsTab(Vertical, can_focus=True):
     ) -> None:
         """Keep the reader that fetches the stats document of a window."""
         super().__init__(**kw)  # type: ignore[arg-type]
-        self.reader = reader or read_stats
+        self.reader = reader or OneRead()
         self.chart = 0
         self.curve = False
         self.window = 0
@@ -201,15 +244,14 @@ class StatsTab(Vertical, can_focus=True):
         self.query_one("#plot", PlotextPlot).display = False
 
     def shown(self) -> None:
-        """The tab came into view: read its window once, in the background."""
-        self.load(WINDOWS[self.window])
+        """The tab came into view: read every window once, in the background."""
+        for window in WINDOWS:
+            self.load(window)
+        self.draw()
 
     def load(self, window: str) -> None:
-        """Draw a window already read, or read it in the background."""
-        if window in self.docs:
-            self.draw()
-            return
-        if window in self.reading:
+        """Read a window in the background, unless it is read or being read."""
+        if window in self.docs or window in self.reading:
             return
         self.reading.add(window)
         # Starting a process costs a few hundredths of a second, so it starts
@@ -245,9 +287,9 @@ class StatsTab(Vertical, can_focus=True):
         self.draw()
 
     def action_window(self) -> None:
-        """Step through 24 h, 48 h and 7 days (``w``)."""
+        """Step through 24 h, 48 h and 7 days (``w``): drawn from the one read, never a new one."""
         self.window = (self.window + 1) % len(WINDOWS)
-        self.load(WINDOWS[self.window])
+        self.draw()
 
     def draw(self) -> None:
         """Draw the picked chart from the document of the picked window."""

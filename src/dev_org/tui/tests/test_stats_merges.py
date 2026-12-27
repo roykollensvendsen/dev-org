@@ -85,7 +85,7 @@ def test_stats_tab_keys_pick_charts_and_change_tabs_not_focus() -> None:
             stats = view.screen.query_one(StatsTab)
             assert view.focused is stats
             await pilot.pause(stats_tab.READ_AFTER_S + 0.2)
-            assert asked == ["24h"]
+            assert asked == list(stats_tab.WINDOWS)
             await pilot.press("3")
             assert stats.chart == 2
             await pilot.press("up")
@@ -96,7 +96,8 @@ def test_stats_tab_keys_pick_charts_and_change_tabs_not_focus() -> None:
             assert stats.curve
             await pilot.press("w")
             await pilot.pause(stats_tab.READ_AFTER_S + 0.2)
-            assert asked == ["24h", "48h"]
+            assert asked == list(stats_tab.WINDOWS)
+            assert stats.window == 1
             await pilot.press("tab")
             assert tabs.active == "quality"
             await pilot.press("shift+tab")
