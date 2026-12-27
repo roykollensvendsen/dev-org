@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING
 import live_state_writes
 import pytest
 
+from dev_org.core.flow.sandbox_due import counted_days
+
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
 
 import snapshot_leak_count
@@ -153,3 +155,17 @@ def test_the_script_reads_the_names_the_report_writes() -> None:
     assert snapshot_leak_count.REPORT_FILENAME == live_state_writes.REPORT_FILENAME
     assert snapshot_leak_count.DATE_LINE == live_state_writes.DATE_LINE
     assert live_state_writes.render(MONDAY).splitlines()[1] == "session date: 2026-12-21"
+
+
+def test_the_json_count_is_what_the_sandbox_lesson_reads(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _week(tmp_path)
+    assert snapshot_leak_count.main([str(tmp_path), "--json"]) == 0
+
+    days = counted_days(json.loads(capsys.readouterr().out))
+
+    assert [(d.day, d.changes) for d in days] == [
+        ("2026-12-21", ((GIT_CONFIG, ("tests/test_a.py::test_one",)),)),
+        ("2026-12-22", ((LOCK, ("tests/test_c.py::test_three",)),)),
+    ]
