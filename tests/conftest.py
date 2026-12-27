@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING
 import _github_guard
 import _log_guard
 import _pg
+import _process_guard
 import _tmux_guard
 import _tree_guard
 import live_state_writes
@@ -359,6 +360,7 @@ os.environ.update(
 _tmux_guard.isolate()
 sys.addaudithook(_tmux_guard.refuse_live_tmux)
 sys.addaudithook(_github_guard.refuse_real_github)
+_process_guard.install()
 
 
 @pytest.fixture(autouse=True)
