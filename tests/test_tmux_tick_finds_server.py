@@ -24,17 +24,23 @@ if TYPE_CHECKING:
 server_up = loop_tmux._tmux_server_up  # noqa: SLF001
 
 
-def _listen(path: Path) -> socket.socket:
+def _listen(path: Path, monkeypatch: pytest.MonkeyPatch) -> socket.socket:
+    """Listen on a socket at ``path``, bound by its short name from inside its folder.
+
+    A socket's full path may hold only about 108 bytes, and the checks run in
+    deep temporary folders, so the socket is bound relative to its own folder.
+    """
     path.parent.mkdir(parents=True)
+    monkeypatch.chdir(path.parent)
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    server.bind(str(path))
+    server.bind(path.name)
     return server
 
 
 def test_the_tick_sees_the_devorg_server_socket(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A socket at ``<TMUX_TMPDIR>/tmux-<uid>/devorg-tmux`` counts as the server being up."""
     monkeypatch.setenv("TMUX_TMPDIR", str(tmp_path))
-    server = _listen(tmp_path / f"tmux-{os.getuid()}" / "devorg-tmux")
+    server = _listen(tmp_path / f"tmux-{os.getuid()}" / "devorg-tmux", monkeypatch)
     try:
         assert server_up() is True
     finally:
@@ -44,7 +50,7 @@ def test_the_tick_sees_the_devorg_server_socket(tmp_path: Path, monkeypatch: pyt
 def test_the_operators_default_server_does_not_count(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Only dev-org's own server counts; the operator's ``default`` server is not dev-org's."""
     monkeypatch.setenv("TMUX_TMPDIR", str(tmp_path))
-    server = _listen(tmp_path / f"tmux-{os.getuid()}" / "default")
+    server = _listen(tmp_path / f"tmux-{os.getuid()}" / "default", monkeypatch)
     try:
         assert server_up() is False
     finally:
