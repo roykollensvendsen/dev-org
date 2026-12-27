@@ -17,6 +17,7 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 - `open_pr_limit.py`: at the open pull request limit, a lane only mends one.
 - `stuck_rows.py`: which open pull requests stand still, from GitHub's rows.
 - `engine_lanes.py`: how many lanes each engine has, and whether one is free.
+- `out_of_credit.py`: keeps an engine with an empty account closed until a probe.
 - `lanes.py`: starts a delivery on a lane, frees it, and empties all at a stop.
 - `accounting.py`: what a failure leads to: a retry, a parked issue or a pause.
 - `without_pr.py`: frees or parks a delivered issue with no open pull request.
@@ -25,7 +26,7 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 - `transit.py`: the caller's steps around a look, such as the merge pass.
 - `upkeep_watch.py`: looks at the board again while those slow steps run.
 - `look_overdue.py`: writes every thread's stack when the loop stops looking.
-- `bounded_step.py`: runs one slow step with a time bound, never two at once.
+- `bounded_step.py`: one slow step with a time bound, never two at once.
 - `silent_lanes.py`: ends a delivery gone silent, so a draining loop can exit.
 
 ## The steps of one look at the board
@@ -44,8 +45,7 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 
 ## Rules for a change
 
-- Never start an issue twice: `_started` and the live sessions guard this.
-- Never let a failed delivery or caller's step stop the loop: write an event.
+- Never start an issue twice (`_started` guards it) or let a failure stop the loop.
 - `run_once` delivers without a lane: change it together with `_start_lane`.
 - A failure reason goes in `policy.py`, a remembered value in `run_state.py`; `loop.py` is long.
 - Give a new file its own line, with its job, under What is here: a test checks it.
