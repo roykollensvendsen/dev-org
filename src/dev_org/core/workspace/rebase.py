@@ -22,6 +22,7 @@ from dev_org.core.conflict_end import end_on_conflict
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.ready_pr_guard import resolve_held_conflict
 from dev_org.core.rebase_handback import resolve_by_engine
+from dev_org.core.workspace.git_limit import GIT_TIMEOUT, timed_out
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -260,6 +261,21 @@ def reset_branch_onto_main(runner: RebaseHost) -> None:
     runner.git("reset", "--hard", base)
 
 
+def git_in(runner: RebaseHost, where: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run one git command in ``where`` within ``GIT_TIMEOUT``; a delivery error past it."""
+    try:
+        return subprocess.run(  # noqa: S603 - git with our own arguments
+            [runner.git_bin(), *args],
+            cwd=where,
+            capture_output=True,
+            text=True,
+            timeout=GIT_TIMEOUT,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise timed_out(error) from error
+
+
 def try_rebase_onto_main(
     runner: RebaseHost, turn: Callable[[str, tuple[str, ...]], None] | None = None
 ) -> str:
@@ -275,24 +291,10 @@ def try_rebase_onto_main(
     fr.git_fetch(git, runner.emit, "origin", lock=runner.workspace)
     where = runner.active_dir()
     # merge-base --is-ancestor exits 0 when up to date and 1 when behind main.
-    ancestor = subprocess.run(  # noqa: S603 - git with our own arguments
-        [runner.git_bin(), "merge-base", "--is-ancestor", "origin/main", "HEAD"],
-        cwd=where,
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
+    ancestor = git_in(runner, where, "merge-base", "--is-ancestor", "origin/main", "HEAD")
     if ancestor.returncode == 0:
         return ""  # already up to date; nothing to rebase
-    done = subprocess.run(  # noqa: S603 - git with our own arguments
-        [runner.git_bin(), "rebase", "origin/main"],
-        cwd=where,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
+    done = git_in(runner, where, "rebase", "origin/main")
     if done.returncode != 0 and turn is not None:  # the engine's one turn (issue #1075)
         detail = resolve_by_engine(git, cwd=where, base="origin/main", turn=turn)
         runner.last_rebase_happened = not detail

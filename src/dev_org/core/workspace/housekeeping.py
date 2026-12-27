@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core import keep
 from dev_org.core.branches import is_delivery_branch
+from dev_org.core.workspace.git_limit import GIT_TIMEOUT
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -65,9 +66,9 @@ def delivery_branches(repo: str) -> list[str]:
             capture_output=True,
             text=True,
             check=False,
-            timeout=30,
+            timeout=GIT_TIMEOUT,
         )
-    except OSError:
+    except OSError, subprocess.TimeoutExpired:
         return []
     return [line.strip() for line in probe.stdout.splitlines() if is_delivery_branch(line.strip())]
 
@@ -94,9 +95,9 @@ def discard_branch(repo: str, branch: str) -> None:
             [git, "-C", repo, "branch", "-D", branch],
             capture_output=True,
             check=False,
-            timeout=30,
+            timeout=GIT_TIMEOUT,
         )
-    except OSError:
+    except OSError, subprocess.TimeoutExpired:
         return
 
 
@@ -111,9 +112,9 @@ def worktree_list(repo: str) -> list[tuple[str, str]]:
             capture_output=True,
             text=True,
             check=False,
-            timeout=30,
+            timeout=GIT_TIMEOUT,
         )
-    except OSError:
+    except OSError, subprocess.TimeoutExpired:
         return []
     out: list[tuple[str, str]] = []
     path, branch = "", ""
@@ -182,10 +183,10 @@ def remove_worktree(repo: str, path: str) -> None:
                 [git, "-C", repo, "worktree", "prune"],
                 capture_output=True,
                 check=False,
-                timeout=30,
+                timeout=GIT_TIMEOUT,
             )
             keep.purge_expired(state)
-        except OSError:
+        except OSError, subprocess.TimeoutExpired:
             return
 
 
