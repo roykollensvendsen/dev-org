@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org.attempt_records import duration_s
 from dev_org.attempts.steps import _git_in
+from dev_org.backlog import closed_copy
 from dev_org.core.delivery_error import DeliveryError
 
 if TYPE_CHECKING:
@@ -222,6 +223,11 @@ def _merge_and_close(
         at=now,
         claimed=("used",),
         text=f"done in {duration}s, 1 attempt; the board shows done",
+    )
+    closed_copy.keep_closed_issue(
+        {"title": state.get("title"), **board.read_issue(number), "number": issue},
+        reason="completed",
+        closed_at=now.isoformat(),
     )
     board.write_card(issue, "Done", f"✓ done: PR #{pr} merged at {now:%H:%M}")
     removed, left_alone = _clean_up(number, state, look, github=github)

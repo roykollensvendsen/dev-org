@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     import pathlib
 
 from dev_org import cli, service
+from dev_org.backlog import closed_copy
 from dev_org.commands import show as show_module
 from dev_org.core import hub_checks
 from dev_org.core.log import FileLogStore
@@ -482,6 +483,10 @@ def test_the_story_engine_script_gives_the_story_log_for_11(seam: types.SimpleNa
     assert closed["payload"]["board_state"] == "done"
     assert closed["payload"]["attempts"] == 1
     assert closed["payload"]["commits"] == 2
+    # Closing the issue kept a copy of it in dev-org's own backlog (issue #5003).
+    copy = closed_copy.look_up(11)
+    assert isinstance(copy, dict)
+    assert (copy["number"], copy["state"], copy["close_reason"]) == (11, "closed", "completed")
     cleaned = one_record(records, "cleanup.done")
     kinds_removed = {entry["kind"] for entry in cleaned["payload"]["removed"]}
     assert kinds_removed == {"local_branch", "remote_branch"}
