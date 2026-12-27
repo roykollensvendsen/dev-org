@@ -42,7 +42,7 @@ def test_the_loop_split_step_asks_to_split_issue_1786_after_two_late_runs(tmp_pa
     assert durations == [3065, 1426]
     base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
     # The first run went past its whole time, so the second got twice the time.
-    assert attempt_time.for_issue(base, trace, "GH-1786") == 2 * 1320
+    assert attempt_time.for_issue(base, trace, "GH-1786", read=read_trace) == 2 * 1320
     assert limits.time_verdict(base, durations[:1], judged_s=1320) == "more"
     # Either order of the two late runs reaches a split, not a third long attempt.
     for order in itertools.permutations(durations):
@@ -62,7 +62,7 @@ def test_the_loop_gives_issue_1946_more_time_after_it_ran_1381_s(tmp_path: pathl
     assert durations == [1381]
     assert limits.keeps_running_to_time(durations, flow_diagnosis.DEFAULT_BUDGET_S)
     for base in (limits.parse_limits('[limits]\nattempt_time = "22m"\n'), limits.parse_limits("")):
-        assert attempt_time.for_issue(base, trace, "GH-1946") == 2 * base.attempt_time_s
+        assert attempt_time.for_issue(base, trace, "GH-1946", read=read_trace) == 2 * base.attempt_time_s
         assert limits.time_verdict(base, durations, judged_s=flow_diagnosis.DEFAULT_BUDGET_S) == "more"
         assert evidence_split.time_split_issues(base, ["1946"], trace) == ()
     lines += _attempt_events(1946, second, "2026-12-20T08:00:00+00:00", "2026-12-20T08:25:00+00:00", pr=False)
@@ -80,7 +80,7 @@ def test_the_loop_gives_issue_1698_more_time_after_it_ran_1864_s(tmp_path: pathl
     assert durations == [1864]
     assert limits.keeps_running_to_time(durations, flow_diagnosis.DEFAULT_BUDGET_S)
     for base in (limits.parse_limits('[limits]\nattempt_time = "22m"\n'), limits.parse_limits("")):
-        assert attempt_time.for_issue(base, trace, "GH-1698") == 2 * base.attempt_time_s
+        assert attempt_time.for_issue(base, trace, "GH-1698", read=read_trace) == 2 * base.attempt_time_s
         assert limits.time_verdict(base, durations, judged_s=flow_diagnosis.DEFAULT_BUDGET_S) == "more"
         assert evidence_split.time_split_issues(base, ["1698"], trace) == ()
     lines += _attempt_events(1698, second, "2026-12-20T09:00:00+00:00", "2026-12-20T09:24:00+00:00", pr=False)
@@ -99,7 +99,7 @@ def test_the_loop_gives_issue_1699_more_time_after_two_late_runs(tmp_path: pathl
     bases = (limits.parse_limits('[limits]\nattempt_time = "22m"\n'), limits.parse_limits(""))
     # One run at 94 percent of its time is chance: the next attempt keeps the set time.
     for base in bases:
-        assert attempt_time.for_issue(base, trace, "GH-1699") == base.attempt_time_s
+        assert attempt_time.for_issue(base, trace, "GH-1699", read=read_trace) == base.attempt_time_s
     lines += _attempt_events(1699, second, "2026-12-20T10:00:00+00:00", "2026-12-20T10:20:30+00:00", pr=False)
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     durations = flow_diagnosis.issue_durations(read_trace(trace), 1699)
@@ -107,7 +107,7 @@ def test_the_loop_gives_issue_1699_more_time_after_two_late_runs(tmp_path: pathl
     # The second late run in a row is the pattern: the loop notices it and doubles the time.
     assert limits.keeps_running_to_time(durations, budget)
     for base in bases:
-        assert attempt_time.for_issue(base, trace, "GH-1699") == 2 * base.attempt_time_s
+        assert attempt_time.for_issue(base, trace, "GH-1699", read=read_trace) == 2 * base.attempt_time_s
         assert limits.time_verdict(base, durations, judged_s=budget) == "more"
         assert evidence_split.time_split_issues(base, ["1699"], trace) == ()
     # A third late run, with twice the time, asks the split step for a split.
@@ -172,7 +172,7 @@ def test_the_loop_gives_issue_2181_more_time_after_it_ran_1635_s(tmp_path: pathl
     # The second run went past its whole time: the loop notices and doubles the next attempt's time.
     assert limits.keeps_running_to_time(durations, budget)
     for base in bases:
-        assert attempt_time.for_issue(base, trace, "GH-2181") == 2 * base.attempt_time_s
+        assert attempt_time.for_issue(base, trace, "GH-2181", read=read_trace) == 2 * base.attempt_time_s
         assert limits.time_verdict(base, durations, judged_s=budget) == "more"
         assert evidence_split.time_split_issues(base, ["2181"], trace) == ()
     # A third late run, with twice the time, asks the split step for a split.

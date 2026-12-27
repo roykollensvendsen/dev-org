@@ -53,7 +53,7 @@ def _next_time(tmp_path: pathlib.Path, issue: int, durations: list[int]) -> int:
     trace = tmp_path / f"follow-{issue}-{len(durations)}.jsonl"
     _write_runs(trace, issue, durations)
     assert flow_diagnosis.issue_durations(read_trace(trace), issue) == durations
-    return attempt_time.for_issue(BASE, trace, f"GH-{issue}")
+    return attempt_time.for_issue(BASE, trace, f"GH-{issue}", read=read_trace)
 
 
 def test_the_six_issues_that_ran_out_of_time_get_more_time(tmp_path: pathlib.Path) -> None:

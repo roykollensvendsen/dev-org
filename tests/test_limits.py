@@ -340,9 +340,9 @@ def test_the_delivery_start_gives_an_issue_that_keeps_running_out_more_time(tmp_
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
     assert flow_diagnosis.issue_durations(read_trace(trace), 1512) == [1226, 1206, 1592]
-    assert attempt_time.for_issue(base, trace, "GH-1512") == 2 * 1320
-    assert attempt_time.for_issue(base, trace, "GH-77") == 1320
-    assert attempt_time.for_issue(base, tmp_path / "absent.jsonl", "GH-1512") == 1320
+    assert attempt_time.for_issue(base, trace, "GH-1512", read=read_trace) == 2 * 1320
+    assert attempt_time.for_issue(base, trace, "GH-77", read=read_trace) == 1320
+    assert attempt_time.for_issue(base, tmp_path / "absent.jsonl", "GH-1512", read=read_trace) == 1320
 
 
 def test_the_loop_notices_one_attempt_that_ran_past_its_whole_time() -> None:
@@ -362,7 +362,7 @@ def test_the_delivery_start_gives_an_issue_that_ran_past_its_time_more_time(tmp_
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
     assert flow_diagnosis.issue_durations(read_trace(trace), 1542) == [1475]
-    assert attempt_time.for_issue(base, trace, "GH-1542") == 2 * 1320
+    assert attempt_time.for_issue(base, trace, "GH-1542", read=read_trace) == 2 * 1320
 
 
 # -- issue #1583: late by the diagnosis, unseen against a 30-minute time ------
@@ -399,7 +399,7 @@ def test_the_delivery_start_gives_issue_1512_more_time_under_a_30_minute_time(tm
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     base = limits.parse_limits('[limits]\nattempt_time = "30m"\n')
     assert flow_diagnosis.issue_durations(read_trace(trace), 1512) == [1589, 1420]
-    assert attempt_time.for_issue(base, trace, "GH-1512") == 2 * 1800
+    assert attempt_time.for_issue(base, trace, "GH-1512", read=read_trace) == 2 * 1800
 
 
 # -- issue #1619: issue #1595 ran 1504 s against the diagnosis's 1320 s -------
@@ -412,11 +412,11 @@ def test_the_loop_answers_issue_1595_running_to_its_time_and_lets_go_after(tmp_p
     first = _attempt_events(1595, "a-1", "2026-12-18T13:40:16+00:00", "2026-12-18T14:05:20+00:00", pr=True)
     trace.write_text("\n".join(first) + "\n", encoding="utf-8")
     assert flow_diagnosis.issue_durations(read_trace(trace), 1595) == [1504]
-    assert attempt_time.for_issue(base, trace, "GH-1595") == 2 * 1800
+    assert attempt_time.for_issue(base, trace, "GH-1595", read=read_trace) == 2 * 1800
     second = _attempt_events(1595, "a-2", "2026-12-18T14:07:50+00:00", "2026-12-18T14:18:07+00:00", pr=True)
     trace.write_text("\n".join([*first, *second]) + "\n", encoding="utf-8")
     assert flow_diagnosis.issue_durations(read_trace(trace), 1595) == [1504, 617]
-    assert attempt_time.for_issue(base, trace, "GH-1595") == 1800
+    assert attempt_time.for_issue(base, trace, "GH-1595", read=read_trace) == 1800
 
 
 # -- issue #1644: issue #1586 ran 1378 s against the diagnosis's 1320 s -------
@@ -436,11 +436,11 @@ def test_the_loop_gives_issue_1586_more_time_after_it_ran_past_1320_s(tmp_path: 
         lines += _attempt_events(1586, attempt, start, end, pr=True)
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert flow_diagnosis.issue_durations(read_trace(trace), 1586) == [996, 1127]
-    assert attempt_time.for_issue(base, trace, "GH-1586") == 1800
+    assert attempt_time.for_issue(base, trace, "GH-1586", read=read_trace) == 1800
     lines += _attempt_events(1586, *runs[2], pr=True)
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert flow_diagnosis.issue_durations(read_trace(trace), 1586) == [996, 1127, 1378]
-    assert attempt_time.for_issue(base, trace, "GH-1586") == 2 * 1800
+    assert attempt_time.for_issue(base, trace, "GH-1586", read=read_trace) == 2 * 1800
 
 
 # -- issue #1723: issue #1668 ran to its time three times, more time no help --
@@ -458,14 +458,14 @@ def test_the_loop_notices_issue_1668_keeps_running_to_its_time(tmp_path: pathlib
     lines = _attempt_events(1668, *runs[0], pr=True)
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert flow_diagnosis.issue_durations(read_trace(trace), 1668) == [1359]
-    assert attempt_time.for_issue(base, trace, "GH-1668") == 2 * 1320
+    assert attempt_time.for_issue(base, trace, "GH-1668", read=read_trace) == 2 * 1320
     assert not limits.needs_split([1359], 1320)
     for run in runs[1:]:
         lines += _attempt_events(1668, *run, pr=True)
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     durations = flow_diagnosis.issue_durations(read_trace(trace), 1668)
     assert durations == [1359, 1337, 2216]
-    assert attempt_time.for_issue(base, trace, "GH-1668") == 2 * 1320
+    assert attempt_time.for_issue(base, trace, "GH-1668", read=read_trace) == 2 * 1320
     assert limits.needs_split(durations, 1320)
 
 
@@ -481,12 +481,12 @@ def test_the_loop_notices_issue_1738_keeps_running_to_its_time(tmp_path: pathlib
     lines = _attempt_events(1738, *first, pr=False)
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert flow_diagnosis.issue_durations(read_trace(trace), 1738) == [1237]
-    assert attempt_time.for_issue(base, trace, "GH-1738") == 1320
+    assert attempt_time.for_issue(base, trace, "GH-1738", read=read_trace) == 1320
     lines += _attempt_events(1738, *second, pr=False)
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     durations = flow_diagnosis.issue_durations(read_trace(trace), 1738)
     assert durations == [1237, 1216]
-    assert attempt_time.for_issue(base, trace, "GH-1738") == 2 * 1320
+    assert attempt_time.for_issue(base, trace, "GH-1738", read=read_trace) == 2 * 1320
     assert not limits.needs_split(durations, 1320)
     assert limits.needs_split([*durations, 2600], 1320)
 
@@ -594,9 +594,9 @@ def test_the_delivery_start_gives_each_late_issue_of_lesson_1781_more_time(tmp_p
     base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
     for number, seconds in ((1738, 1602), (1764, 1835), (1766, 1463)):
         assert flow_diagnosis.issue_durations(read_trace(trace), number) == [seconds]
-        assert attempt_time.for_issue(base, trace, f"GH-{number}") == 2 * 1320
+        assert attempt_time.for_issue(base, trace, f"GH-{number}", read=read_trace) == 2 * 1320
     # One near miss (1188 s, 90 percent) is chance; a second one in a row doubles the time.
-    assert attempt_time.for_issue(base, trace, "GH-1586") == 1320
+    assert attempt_time.for_issue(base, trace, "GH-1586", read=read_trace) == 1320
     assert limits.time_verdict(base, [1188, 1188], judged_s=1320) == "more"
 
 
@@ -642,12 +642,12 @@ def test_the_delivery_start_gives_issue_1790_more_time_after_two_late_runs(tmp_p
     assert flow_diagnosis.issue_durations(read_trace(trace), 1790) == [1238, 1274]
     base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
     # One late attempt alone was chance, so the second attempt kept the set time.
-    assert attempt_time.for_issue(base, trace, "GH-1790") == 2 * 1320
+    assert attempt_time.for_issue(base, trace, "GH-1790", read=read_trace) == 2 * 1320
     assert limits.time_verdict(base, [1238], judged_s=1320) == "set"
     assert limits.time_verdict(base, [1238, 1274], judged_s=1320) == "more"
     # Under the default 30-minute time the diagnosis's 1320 s is what judges lateness.
     default = limits.parse_limits("")
-    assert attempt_time.for_issue(default, trace, "GH-1790") == 2 * 1800
+    assert attempt_time.for_issue(default, trace, "GH-1790", read=read_trace) == 2 * 1800
     # The loop's split step lets issue #1790 have its more time before asking for a split.
     assert evidence_split.time_split_issues(base, ["1790"], trace) == ()
 
@@ -669,10 +669,10 @@ def test_the_loop_gives_the_late_issues_of_lesson_1840_the_time_they_need(tmp_pa
     base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
     for number, seconds in ((1779, 1861), (1822, 1662), (1824, 1518)):
         assert flow_diagnosis.issue_durations(read_trace(trace), number) == [seconds]
-        assert attempt_time.for_issue(base, trace, f"GH-{number}") == 2 * 1320
+        assert attempt_time.for_issue(base, trace, f"GH-{number}", read=read_trace) == 2 * 1320
     # Issue #1830 used 1207 s, over 90 percent: one near miss is chance, a second one doubles the time.
     assert flow_diagnosis.issue_durations(read_trace(trace), 1830) == [1207]
-    assert attempt_time.for_issue(base, trace, "GH-1830") == 1320
+    assert attempt_time.for_issue(base, trace, "GH-1830", read=read_trace) == 1320
     assert limits.time_verdict(base, [1207, 1207], judged_s=1320) == "more"
     # None of them has had more time yet, so the loop's split step asks for no split.
     assert evidence_split.time_split_issues(base, ["1779", "1822", "1824", "1830"], trace) == ()
@@ -717,13 +717,13 @@ def test_the_loop_gives_issue_1797_more_time_after_two_late_runs(tmp_path: pathl
     base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
     # One late attempt alone is chance: the second attempt kept the set time.
     assert flow_diagnosis.issue_durations(read_trace(trace), 1797) == [1193]
-    assert attempt_time.for_issue(base, trace, "GH-1797") == 1320
+    assert attempt_time.for_issue(base, trace, "GH-1797", read=read_trace) == 1320
     lines += _attempt_events(1797, second, "2026-12-19T08:00:00+00:00", "2026-12-19T08:20:20+00:00", pr=False)
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     durations = flow_diagnosis.issue_durations(read_trace(trace), 1797)
     assert durations == [1193, 1220]
     # The second late run in a row is the pattern: the delivery start doubles the time.
-    assert attempt_time.for_issue(base, trace, "GH-1797") == 2 * 1320
+    assert attempt_time.for_issue(base, trace, "GH-1797", read=read_trace) == 2 * 1320
     assert limits.time_verdict(base, durations, judged_s=1320) == "more"
     # It has not had the more time yet, so the split step waits; a third late run asks for a split.
     assert evidence_split.time_split_issues(base, ["1797"], trace) == ()
@@ -742,7 +742,7 @@ def test_the_loop_gives_issue_1822_more_time_then_a_split_by_default(tmp_path: p
     assert flow_diagnosis.issue_durations(read_trace(trace), 1822) == [1662]
     # Under the default 30-minute time the diagnosis's 1320 s still judges lateness.
     default = limits.parse_limits("")
-    assert attempt_time.for_issue(default, trace, "GH-1822") == 2 * 1800
+    assert attempt_time.for_issue(default, trace, "GH-1822", read=read_trace) == 2 * 1800
     assert evidence_split.time_split_issues(default, ["1822"], trace) == ()
     # Should the attempt with twice the time run past 1320 s again, the split step asks for a split.
     lines += _attempt_events(1822, second, "2026-12-19T16:00:00+00:00", "2026-12-19T16:40:00+00:00", pr=False)
@@ -789,7 +789,7 @@ def test_the_loop_gives_issue_1935_more_time_after_it_ran_2297_s(tmp_path: pathl
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert flow_diagnosis.issue_durations(read_trace(trace), 1935) == [2297]
     for base in (limits.parse_limits('[limits]\nattempt_time = "22m"\n'), limits.parse_limits("")):
-        assert attempt_time.for_issue(base, trace, "GH-1935") == 2 * base.attempt_time_s
+        assert attempt_time.for_issue(base, trace, "GH-1935", read=read_trace) == 2 * base.attempt_time_s
         assert evidence_split.time_split_issues(base, ["1935"], trace) == ()
     lines += _attempt_events(1935, second, "2026-12-20T08:00:00+00:00", "2026-12-20T08:40:00+00:00", pr=False)
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")

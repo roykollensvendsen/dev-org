@@ -41,7 +41,7 @@ def test_the_loop_notices_issue_3165_ran_past_its_time_and_gives_more(tmp_path: 
     trace = _trace(tmp_path, _FIRST)
     assert flow_diagnosis.issue_durations(read_trace(trace), 3165) == [1818]
     for base in _SET_TIMES:
-        assert attempt_time.for_issue(base, trace, "GH-3165") == 2 * base.attempt_time_s
+        assert attempt_time.for_issue(base, trace, "GH-3165", read=read_trace) == 2 * base.attempt_time_s
         assert limits.time_verdict(base, [1818], judged_s=1320) == "more"
         assert evidence_split.time_split_issues(base, ["3165"], trace) == ()
 

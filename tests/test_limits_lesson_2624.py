@@ -39,10 +39,10 @@ def test_issue_2542_gets_more_time_once_it_keeps_running_to_its_time(tmp_path: p
     default = limits.parse_limits("")
     once = _trace(tmp_path, _FIRST)
     assert flow_diagnosis.issue_durations(read_trace(once), 2542) == [1307]
-    assert attempt_time.for_issue(default, once, "GH-2542") == default.attempt_time_s
+    assert attempt_time.for_issue(default, once, "GH-2542", read=read_trace) == default.attempt_time_s
     twice = _trace(tmp_path, _FIRST, _SECOND)
     assert flow_diagnosis.issue_durations(read_trace(twice), 2542) == [1307, 1422]
-    assert attempt_time.for_issue(default, twice, "GH-2542") == 2 * default.attempt_time_s
+    assert attempt_time.for_issue(default, twice, "GH-2542", read=read_trace) == 2 * default.attempt_time_s
     assert evidence_split.time_split_issues(default, ["2542"], twice) == ()
 
 

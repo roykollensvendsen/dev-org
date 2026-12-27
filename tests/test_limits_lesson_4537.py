@@ -50,7 +50,7 @@ def test_issue_3878_gets_twice_the_time_after_it_ran_2020_s(tmp_path: pathlib.Pa
     assert durations == [LATE_S]
     assert limits.keeps_running_to_time(durations, flow_diagnosis.DEFAULT_BUDGET_S)
     for base in SET_TIMES:
-        assert attempt_time.for_issue(base, trace, f"GH-{ISSUE}") == 2 * base.attempt_time_s
+        assert attempt_time.for_issue(base, trace, f"GH-{ISSUE}", read=read_trace) == 2 * base.attempt_time_s
         assert evidence_split.time_split_issues(base, [str(ISSUE)], trace) == ()
 
 

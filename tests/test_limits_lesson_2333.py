@@ -45,9 +45,9 @@ def test_issue_2281_gets_more_time_after_its_attempt_ran_out(tmp_path: pathlib.P
     trace = _trace(tmp_path, _FIRST)
     assert flow_diagnosis.issue_durations(read_trace(trace), 2281) == [1391]
     set_22m = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
-    assert attempt_time.for_issue(set_22m, trace, "GH-2281") == 2 * 1320
+    assert attempt_time.for_issue(set_22m, trace, "GH-2281", read=read_trace) == 2 * 1320
     default = limits.parse_limits("")
-    assert attempt_time.for_issue(default, trace, "GH-2281") == 2 * default.attempt_time_s
+    assert attempt_time.for_issue(default, trace, "GH-2281", read=read_trace) == 2 * default.attempt_time_s
     assert evidence_split.time_split_issues(default, ["2281"], trace) == ()
 
 
