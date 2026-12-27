@@ -156,7 +156,7 @@ def prompt(found: list[dict[str, str]]) -> str:
         "## What failed last time",
         "",
         (
-            "This attempt continues a draft whose checks failed. Fix these first, "
+            "This attempt continues earlier work whose checks failed. Fix these first, "
             "before any other work, and run them again to show they pass:"
         ),
         "",
@@ -170,10 +170,14 @@ def prompt(found: list[dict[str, str]]) -> str:
 
 
 def note(git: Callable[..., str], branch: str, continued_pr: str | None) -> str:
-    """The retry paragraph for ``branch``, or nothing when no kept draft is continued."""
-    if not continued_pr:
-        return ""
-    return prompt(load(git, branch) + ci_failures(continued_pr))
+    """The retry paragraph for ``branch``: what its last attempt kept, and its open draft's red CI.
+
+    A red draft the loop closed still leaves its branch, and the next attempt
+    continues that work, so it is told what failed even with no open draft
+    (PR #5288, issue #5214: the retry changed nothing and went red again).
+    """
+    ci = ci_failures(continued_pr) if continued_pr else []
+    return prompt(load(git, branch) + ci)
 
 
 def ci_failures(pr: str) -> list[dict[str, str]]:
