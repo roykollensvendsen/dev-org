@@ -25,6 +25,7 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 - `upkeep_watch.py`: looks at the board again while those slow steps run.
 - `look_overdue.py`: writes every thread's stack when the loop stops looking.
 - `bounded_step.py`: runs one slow step with a time bound, never two at once.
+- `silent_lanes.py`: ends a delivery gone silent, so a draining loop can exit.
 
 ## The steps of one look at the board
 
@@ -47,7 +48,6 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 - Never let a failed delivery or caller's step stop the loop: write an event.
 - `run_once` delivers without a lane: change it together with `_start_lane`.
 - A failure reason goes in `policy.py`, a remembered value in `run_state.py`; `loop.py` is long.
-- Explain a new argument in the text of the `BoardLoop` class.
 - Give a new file its own line, with its job, under What is here: a test checks it.
 
 ## What it may use
