@@ -25,7 +25,7 @@ CHECK = "uv run pytest"
 TESTS = ["tests/test_b.py::test_two", "tests/test_a.py::test_one"]
 
 
-def _issue(number: str) -> BoardIssue:
+def _issue(number: str, *, has_open_pr: bool = False) -> BoardIssue:
     body = (
         "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n\n"
         "## Expected files\n\n- src/x.py\n\n## Depends on\n\n- nothing\n"
@@ -34,7 +34,7 @@ def _issue(number: str) -> BoardIssue:
         external_id=number,
         title=f"issue {number}",
         labels=frozenset({"ready", "type:delivery", "prio:2"}),
-        has_open_pr=False,
+        has_open_pr=has_open_pr,
         has_branch=False,
         body=body,
     )
@@ -46,9 +46,21 @@ def _red_draft(chosen: BoardIssue, tests: list[str]) -> dict[str, object]:
 
 
 def _loop(deliver: Callable[[BoardIssue], object], events: list[tuple[str, dict[str, object]]]) -> BoardLoop:
+    # The board shows each delivered issue's red draft as its open pull request,
+    # as GitHub does. A board that never showed it would let the loop count the
+    # draft as closed after a few looks and deliver the issue again, so the
+    # number of deliveries would hang on how many looks a slow runner fits into
+    # a cycle (14 instead of 8 in CI on 27 December, issue #5186).
+    delivered: set[str] = set()
+
+    def deliver_and_show(chosen: BoardIssue) -> object:
+        result = deliver(chosen)
+        delivered.add(chosen.external_id)
+        return result
+
     return BoardLoop(
-        fetch=lambda: [_issue(str(n)) for n in range(1, 9)],
-        deliver=deliver,
+        fetch=lambda: [_issue(str(n), has_open_pr=str(n) in delivered) for n in range(1, 9)],
+        deliver=deliver_and_show,
         on_event=lambda kind, payload: events.append((kind, payload)),
         clock=lambda: 0.0,
     )
