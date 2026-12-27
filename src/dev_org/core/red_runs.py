@@ -20,6 +20,12 @@ if TYPE_CHECKING:
 #: How many turns one pull request gets for its red runs.
 MAX_TURNS = 2
 
+#: The comment on a red pull request no engine owns, handed to the owner (issue #4418).
+OWNER_NOTE = (
+    "CI is red on this pull request, and its branch names no delivery, so no engine can take it back. "
+    "It waits for you now: fix it, or close it."
+)
+
 
 @dataclass(frozen=True)
 class RedRun:

@@ -65,6 +65,8 @@ FROM_MAIN_EVENT = "ci.red_from_main"
 PARTIAL_RELEASED_EVENT = "ci.red_partial_released"
 #: The event the sweep writes for a pull request it drafted, red past the limit (issue #3676).
 DRAFTED_EVENT = "ci.red_drafted"
+#: The event the sweep writes for a red pull request no engine owns, handed to the owner (issue #4418).
+TO_OWNER_EVENT = "ci.red_to_owner"
 
 #: How long a pull request may stay red before the sweep drafts it, the flow diagnosis's own
 #: limit in ``core.flow.merge_stalls``; kept here because the stall package imports this module.
@@ -121,6 +123,8 @@ class RedPrSweep:
     #: Closes a PR handed back with no new commit, given ``(issue, pr, head, waited_s)`` (issue #3625).
     relieve: Callable[[str, str, str, float], bool] | None = None
     relieve_after_s: float = RELIEVE_AFTER_S
+    #: Hands each red PR that no engine owns to the owner, answering their numbers (issue #4418).
+    to_owner: Callable[[], Iterable[str]] | None = None
     _last: float | None = field(default=None, init=False)
     #: When the sweep first saw each pull request red, and the head each one was drafted on.
     _red_since: dict[str, float] = field(default_factory=dict, init=False)
@@ -159,6 +163,7 @@ class RedPrSweep:
         relieved = self._relieve_stuck(red, now)
         self._draft_overdue([str(pr) for _issue, pr in red if str(pr) not in relieved], now)
         self._release_partials()
+        self._hand_to_owner()
         return held_now
 
     def _due(self, now: float, stalled: frozenset[str]) -> bool:
@@ -389,6 +394,23 @@ class RedPrSweep:
         for issue, pr in released:
             self.emit(PARTIAL_RELEASED_EVENT, {"issue": str(issue), "pr": str(pr)})
 
+    def _hand_to_owner(self) -> None:
+        """Hand each red PR on a dev-org branch that names no delivery to the owner (issue #4418).
+
+        On 27 December PR #5017, a flow diagnosis's fix, was red from 04.45 UTC.
+        Its branch names no issue, so no engine could take it back, and the watch
+        called it red and not handed back after 23 minutes.
+        """
+        if self.to_owner is None:
+            return
+        try:
+            handed = list(self.to_owner())
+        except (RuntimeError, OSError) as error:
+            self.emit(SWEEP_FAILED_EVENT, {"reason": str(error)})
+            return
+        for pr in handed:
+            self.emit(TO_OWNER_EVENT, {"pr": str(pr)})
+
 
 def noting(
     emit: Callable[[str, dict[str, object]], None],
@@ -546,6 +568,7 @@ __all__ = [
     "PARTIAL_RELEASED_EVENT",
     "RELIEVED_EVENT",
     "SWEPT_EVENT",
+    "TO_OWNER_EVENT",
     "WAITING_RERUN",
     "RedPrSweep",
     "handed_back",

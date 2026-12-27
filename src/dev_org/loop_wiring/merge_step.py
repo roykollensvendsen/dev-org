@@ -30,6 +30,7 @@ from dev_org.gateway.github_ci_handback import (
     red_partials_released_on,
     red_prs_on,
     red_run_source,
+    red_without_engine_on,
     relieved_on,
     rerun_on,
     still_red_drafted_on,
@@ -138,6 +139,8 @@ def loop_red_sweep(board: Callable[[], GitHubAdapter], on_event: Sink) -> RedPrS
         draft=still_red_drafted_on(board),
         # A PR handed back with no new commit for 2 hours is closed, its branch kept (issue #3625).
         relieve=relieved_on(board),
+        # A red PR no engine owns, such as a diagnosis's fix, goes to the owner (issue #4418).
+        to_owner=red_without_engine_on(board),
     )
 
 
