@@ -63,24 +63,34 @@ def pull_copy(
         comments = source.history_comments(number)
     before_call()
     reviews = source.pull_reviews(number)
-    author = str(row.get("author") or "")
-    body = str(row.get("body") or "")
     return PullRequestCopy(
         number=number,
-        title=str(row.get("title") or ""),
-        text=body,
-        author=author,
-        created_at=str(row.get("created_at") or ""),
-        updated_at=str(row.get("updated_at") or ""),
+        **_fields(row, ("title", "author", "created_at", "updated_at")),
+        text=_field(row, "body"),
         closed_at=row.get("closed_at") or None,
         merged_at=row.get("merged_at") or None,
         result=_result(row),
-        closes=sorted(int(found) for found in closed_by_body(body)),
-        text_untrusted=untrusted(author),
+        closes=sorted(int(found) for found in closed_by_body(_field(row, "body"))),
+        text_untrusted=untrusted(_field(row, "author")),
         comment_count=_count(row),
-        comments=[_text(one, untrusted) for one in comments],
-        reviews=[_text(one, untrusted) for one in reviews],
+        comments=_texts(comments, untrusted),
+        reviews=_texts(reviews, untrusted),
     )
+
+
+def _field(row: Row, name: str) -> str:
+    """One field of the row as text, empty when the tracker gave none."""
+    return str(row.get(name) or "")
+
+
+def _fields(row: Row, names: tuple[str, ...]) -> dict[str, str]:
+    """Each named field of the row as text."""
+    return {name: _field(row, name) for name in names}
+
+
+def _texts(rows: list[Row], untrusted: Untrusted) -> list[IssueComment]:
+    """Each comment or review as kept text."""
+    return [_text(one, untrusted) for one in rows]
 
 
 def _count(row: Row) -> int:
