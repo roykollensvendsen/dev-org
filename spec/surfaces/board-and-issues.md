@@ -596,7 +596,7 @@ Waiting · 0
 Done · 0
 ```
 
-**BOARD-R39** `target` When GitHub cannot be read, the loop must pick nothing, never from a copy it remembers. Commands that need the board follow CLI-R18 and exit with code 3. When only a write fails, deliveries go on, and the write is tried again at every look. An issue is not picked while a label write for it is outstanding. Either way the stamp stops at the last good write, and `--json` shows a card that is behind as `"in_step": false`. Today: the dry run prints "board unreachable here" and exits with code 1. See BOARD-E12.
+**BOARD-R39** `target` When GitHub's open issues cannot be read, the loop may pick from a copy it can trust, as ADR-DEV-046 decided, and tries the copies in this order. First the kept copy of the last good read of the open issues, while it is at most 2 hours old. Then the stored tasks of dev-org's own backlog, while the newest stored change is at most 6 hours old and an open task remains. Each pick from a copy is written to the journal with the copy's age. When neither copy can be trusted, because it is missing, too old, empty or unreadable, the loop picks nothing and waits for GitHub. Commands that need the board follow CLI-R18 and exit with code 3. When only a write fails, deliveries go on, and the write is tried again at every look. An issue is not picked while a label write for it is outstanding. Either way the stamp stops at the last good write, and `--json` shows a card that is behind as `"in_step": false`. Today: the dry run prints "board unreachable here" and exits with code 1. See BOARD-E12.
 
 **Example BOARD-E12.** The stamp, and the cards that differ from BOARD-E1, in seven variants of the story. Status: target.
 <!-- not run: target example; today the project board is not kept -->
