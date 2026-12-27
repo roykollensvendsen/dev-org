@@ -46,6 +46,7 @@ from dev_org.commands import (
     repeat_wiring,
     retry_wiring,
     shared_failure_wiring,
+    silence_wiring,
     upgrade,
 )
 from dev_org.commands.already_on_main import already_on_main
@@ -665,11 +666,10 @@ def wire_steps(loop: BoardLoop, repo: str) -> None:
     loop.idle_groom.coupling = coupling  # type: ignore[attr-defined]
     loop.disk_low = low_disk_check()  # a full disk starts no delivery, writes disk.low (issue #1882)
     loop.stuck_prs = stuck_pr_wiring.stuck_reader(repo)  # at the open PR limit, mend one (issue #4808)
-    # A look overdue writes every thread's stack to this file, beside the trace (issue #3274).
-    loop.look_dump_path = forms.state_dir() / "loop-look-overdue.txt"
+    loop.look_dump_path = forms.state_dir() / "loop-look-overdue.txt"  # an overdue look's stacks (#3274)
+    loop.silence_watch = silence_wiring.watch_from(forms.config_dir() / "follow.jsonl")  # issue #5159
 
-    # A pull request sent back with a review, or with a red CI run, goes back to the engine
-    # (issues #1236, #1326, #1350).
+    # A PR sent back with a review or a red CI run goes back to the engine (issues #1236, #1326, #1350).
     def board() -> merge_gateway.GitHubBoard:
         return _groom_board(repo)
 
