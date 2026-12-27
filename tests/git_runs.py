@@ -3,7 +3,9 @@
 A wrapper in ``child_shim/`` stands ahead of the real ``git`` on ``PATH`` and
 logs one line per run: the test, the working folder, ``HOME`` and the
 arguments. A change the folder snapshot finds under a run's folder or home
-names that run's test as its writer.
+names that run's test as its writer. A shell run logged the same way, in
+the log ``DEVORG_SHELL_SHIM_LOG`` names, names its test just as a ``git``
+run does (issue #5193).
 """
 
 from __future__ import annotations
@@ -36,14 +38,23 @@ def install(log: Path) -> None:
     os.environ["PATH"] = os.pathsep.join((str(SHIM_DIR), os.environ.get("PATH", "")))
 
 
-_OFFSET = {"start": 0}
+#: The variables naming each run log: the ``git`` wrapper's, and a shell
+#: wrapper's, which logs its runs in the same four fields (issue #5193).
+LOG_VARIABLES = ("DEVORG_GIT_SHIM_LOG", "DEVORG_SHELL_SHIM_LOG")
+
+_OFFSET: dict[str, int] = {}
 
 
 def take() -> list[GitRun]:
-    """The runs logged since the last call, from the log :func:`install` set."""
-    log = Path(os.environ.get("DEVORG_GIT_SHIM_LOG", os.devnull))
-    runs = read(log, _OFFSET["start"]) if log.is_file() else []
-    _OFFSET["start"] = log.stat().st_size if log.is_file() else 0
+    """The ``git`` and shell runs logged since the last call, from every log a variable names."""
+    return [run for variable in LOG_VARIABLES for run in _take_from(variable)]
+
+
+def _take_from(variable: str) -> list[GitRun]:
+    """The runs logged since the last call in the log ``variable`` names."""
+    log = Path(os.environ.get(variable, os.devnull))
+    runs = read(log, _OFFSET.get(variable, 0)) if log.is_file() else []
+    _OFFSET[variable] = log.stat().st_size if log.is_file() else 0
     return runs
 
 
@@ -66,7 +77,7 @@ def _inside(path: str, folder: str) -> bool:
 
 
 def writer(path: str, runs: list[GitRun]) -> str:
-    """The one test whose ``git`` ran in or above ``path``, or ``""`` when none or several did."""
+    """The one test whose ``git`` or shell ran in or above ``path``, or ``""`` when none or several did."""
     tests = {run.test for run in runs if _inside(path, run.cwd) or _inside(path, run.home)}
     return tests.pop() if len(tests) == 1 else ""
 

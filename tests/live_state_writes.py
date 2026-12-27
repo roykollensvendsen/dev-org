@@ -160,7 +160,7 @@ def name_writer(path: str, writer: str, why: str) -> None:
 
 
 def name_known_writer(path: str, writer: str) -> None:
-    """Name the test whose logged ``git`` run held ``path`` as its known writer (issue #5167)."""
+    """Name the test whose logged ``git`` or shell run held ``path`` as its known writer (issue #5167)."""
     for index, seen in enumerate(_RECORDS):
         if seen.outside and seen.path == path:
             _RECORDS[index] = replace(seen, writer=writer, unnamed_why="", known_writer=True)

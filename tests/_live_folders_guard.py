@@ -276,7 +276,10 @@ def _name_writers(
 
 
 def git_writer(path: str, gits: list[git_runs.GitRun]) -> tuple[str, str] | None:
-    """Name the test whose wrapped ``git`` ran in or above ``path`` as its writer (issue #5090)."""
+    """Name the test whose wrapped ``git`` or shell ran in or above ``path`` as its writer.
+
+    A ``git`` run names it since issue #5090, a logged shell run since issue #5193.
+    """
     writer = git_runs.writer(path, gits)
     if not writer:
         return None
