@@ -1,73 +1,78 @@
 #!/usr/bin/env python3
-"""Refuse the gate when the groups' junit reports do not add up to the suite.
+"""Tell whether every collected test ran in exactly one CI group.
 
-A group job only runs its own share of the tests, so a test that some day runs
-in no group (or in two) would pass every group while the suite quietly loses
-it. The planning job collects the whole suite once and hands the count down;
-this script adds the test cases across every group's junit file and fails the
-aggregate gate when the sum does not equal that collected count. A mismatch
-means a test ran nowhere (or twice), so the change is refused with this
-script's message. Counting the cases the groups really wrote is the ground
-truth that complements the re-collection of ``ci_replay_check.py``, which only
-proves the split would be a partition if the run went as planned.
+The suite runs split over several groups. A group that drops tests still
+leaves each job green, so this script adds up the tests in the groups'
+JUnit files (passed, failed and skipped) and compares the sum with the
+number a collect-only run found. A test that appears in two files is named,
+since a duplicate could hide a test that never ran, and a missing or
+unreadable file fails the check instead of counting as zero.
 
-Usage: ``python scripts/ci_test_count.py JUNIT_DIR COLLECTED_COUNT`` from the
-repository root, where ``JUNIT_DIR`` holds each group's junit file and
-``COLLECTED_COUNT`` is the whole-suite count the planning job collected.
+Usage: python scripts/ci_test_count.py --collected <n> <junit.xml>...
 """
 
 from __future__ import annotations
 
+import argparse
 import sys
+from collections import Counter
 from pathlib import Path
-from xml.etree.ElementTree import Element, XMLPullParser
-
-#: The script's name plus its two arguments, the junit folder and the count.
-_ARGC = 3
+from xml.etree.ElementTree import Element, ParseError, XMLPullParser
 
 
-def sum_test_cases(junit_dir: Path) -> int:
-    """The number of test cases across every junit file under ``junit_dir``.
-
-    A junit file records every test that ran as a ``testcase`` element,
-    including one that was skipped, so the sum is the total the groups actually
-    executed. Missing files count as nothing; the caller fails on the shortfall.
-    """
-    total = 0
-    for junit in sorted(junit_dir.rglob("*.xml")):
-        parser: XMLPullParser[Element] = XMLPullParser(events=("end",))
-        parser.feed(junit.read_text(encoding="utf-8"))
-        parser.close()
-        for event in parser.read_events():
-            element = event[-1]
-            if isinstance(element, Element) and element.tag == "testcase":
-                total += 1
-    return total
+class JunitError(Exception):
+    """A JUnit file could not be read."""
 
 
-def main(argv: list[str]) -> int:
-    """Sum the groups' junit cases and fail the gate on a mismatch."""
-    if len(argv) != _ARGC:
-        sys.stderr.write("usage: python scripts/ci_test_count.py JUNIT_DIR COLLECTED_COUNT\n")
-        return 2
-    junit_dir = Path(argv[1])
+def test_ids(path: Path) -> list[str]:
+    """Return the id of every test case in one JUnit file."""
+    parser: XMLPullParser[Element] = XMLPullParser(events=("end",))
     try:
-        collected = int(argv[2])
-    except ValueError:
-        sys.stdout.write(f"::error::the collected count '{argv[2]}' is not a whole number\n")
-        return 2
-    files = sorted(junit_dir.rglob("*.xml"))
-    actual = sum_test_cases(junit_dir)
-    sys.stdout.write(f"{len(files)} junit files report {actual} tests; the suite collects {collected}\n")
-    if actual != collected:
-        sys.stdout.write(
-            "::error::the groups' junit files report "
-            f"{actual} tests but the whole suite collects {collected}; "
-            "a group dropped tests or a test ran twice\n"
-        )
+        parser.feed(path.read_text(encoding="utf-8"))
+        parser.close()
+    except (OSError, UnicodeDecodeError, ParseError) as exc:
+        message = f"cannot read JUnit file {path}: {exc}"
+        raise JunitError(message) from exc
+    cases = [e[-1] for e in parser.read_events() if isinstance(e[-1], Element)]
+    return [_case_id(c) for c in cases if c.tag == "testcase"]
+
+
+def _case_id(case: Element) -> str:
+    return f"{case.get('classname', '')}::{case.get('name', '')}"
+
+
+def problems(collected: int, paths: list[Path]) -> list[str]:
+    """Return every reason the groups do not match the collected count."""
+    counts: Counter[str] = Counter()
+    errors = []
+    for path in paths:
+        try:
+            counts.update(test_ids(path))
+        except JunitError as exc:
+            errors.append(str(exc))
+    if errors:
+        return errors
+    found = [f"test ran in more than one group: {tid}" for tid, n in counts.items() if n > 1]
+    ran = sum(counts.values())
+    if ran != collected:
+        found.append(f"groups ran {ran} of {collected} collected tests")
+    return found
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Check the groups' JUnit files against the collected count."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--collected", type=int, required=True)
+    parser.add_argument("junit", nargs="+", type=Path)
+    args = parser.parse_args(argv)
+    found = problems(args.collected, args.junit)
+    for line in found:
+        sys.stderr.write(f"{line}\n")
+    if found:
         return 1
+    sys.stdout.write(f"groups ran all {args.collected} collected tests\n")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(main())
