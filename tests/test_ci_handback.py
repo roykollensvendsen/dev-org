@@ -748,3 +748,38 @@ def test_trace_3556_a_hand_back_starts_pr_3345s_red_wait_afresh(tmp_path: Path) 
     assert [e for e, _p in events if e == "flow.stalled"] == []
     look(handed_at + stall_watch.RED_READY_PR_LIMIT)  # no lane took it for 30 minutes: now it is one
     assert [(e, p["subject"]) for e, p in events if e == "flow.stalled"] == [("flow.stalled", "PR #3345")]
+
+
+_STALL_TEST = "src/dev_org/tui/tests/test_needs_stalls.py::test_every_stall_rule_has_plain_words"
+_STALL_LOG = (
+    f"FAILED {_STALL_TEST} - AssertionError: add plain words to STALL_WHY in follow/needs.py"
+    " for: rereview-overdue" + " x" * 300
+)
+
+
+def _stall_red(run: str) -> RedRun:
+    return RedRun(pr="4984", check="tests", run_id=run, head_sha=HEAD, log=_STALL_LOG)
+
+
+def _stall_issue(run: str) -> BoardIssue:
+    return BoardIssue(external_id="GH-4965", title="", has_open_pr=True, body=run)
+
+
+def test_a_hand_back_quotes_the_failing_tests_message_cut_to_400_characters() -> None:
+    step = CiHandback(source=lambda issue: _stall_red(issue.body), give_up=lambda _red: None)
+    sent = step(_stall_issue("1"))
+    assert sent is not None
+    assert "add plain words to STALL_WHY in follow/needs.py for: rereview-overdue" in sent.review.body
+    quoted = next(line for line in sent.review.body.splitlines() if line.startswith(f"- `{_STALL_TEST}`"))
+    assert len(quoted) == len(f"- `{_STALL_TEST}`: ") + 400
+    assert "failed on the last hand-back too" not in sent.review.body
+
+
+def test_a_repeated_failure_names_the_file_and_keeps_the_branch() -> None:
+    step = CiHandback(source=lambda issue: _stall_red(issue.body), give_up=lambda _red: None)
+    step(_stall_issue("1"))
+    sent = step(_stall_issue("2"))
+    assert sent is not None
+    assert "failed on the last hand-back too" in sent.review.body
+    assert "Change these files first: `follow/needs.py`" in sent.review.body
+    assert "do not replace the branch" in sent.review.body

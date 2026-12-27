@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Mapping
 
 #: The event written when an issue is held for failing the same way twice.
 REPEAT_HELD_EVENT = "ci.same_failure_twice_held"
@@ -56,7 +56,41 @@ def failure_lines(tests: Iterable[str], log: str) -> str:
 
 
 def _line(test: str, message: str) -> str:
-    return f"- `{test}`: {message}" if message else f"- `{test}`"
+    return f"- `{test}`: {message[:MESSAGE_LIMIT]}" if message else f"- `{test}`"
+
+
+#: The most characters of one test's assertion message quoted in a hand-back (issue #5054).
+MESSAGE_LIMIT = 400
+
+#: A source path a message names, such as ``follow/needs.py`` or ``src/x/y.py``.
+_FILE = re.compile(r"[\w./-]*\w\.(?:py|toml|md|rs|ya?ml|json)\b")
+
+
+def named_files(messages: Iterable[str]) -> list[str]:
+    """The file paths the messages name, in order, each once."""
+    found: dict[str, None] = {}
+    for message in messages:
+        for match in _FILE.finditer(message):
+            found[match.group(0)] = None
+    return list(found)
+
+
+def repeat_note(repeated: Iterable[str], messages: Mapping[str, str]) -> str:
+    """Say which tests failed on the last hand-back too, and which files to change first (issue #5054).
+
+    PR #4984 was handed back four times with one failing test, and each delivery
+    replaced the branch instead of acting on the test's own message.
+    """
+    tests = list(repeated)
+    if not tests:
+        return ""
+    names = ", ".join(f"`{test}`" for test in tests)
+    files = named_files(messages.get(test, "") for test in tests)
+    where = f" Change these files first: {', '.join(f'`{path}`' for path in files)}." if files else ""
+    return (
+        f"These tests failed on the last hand-back too: {names}. The last approach did not fix them.{where}"
+        " Rework the existing branch with new commits; do not replace the branch."
+    )
 
 
 def held_comment(failure: Signature, pr: str) -> str:

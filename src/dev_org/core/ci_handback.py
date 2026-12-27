@@ -37,7 +37,7 @@ from dev_org.core.ci_unreachable import (
     unreachable,
 )
 from dev_org.core.red_runs import MAX_TURNS, RedRun, give_up_comment, known_red, red_run
-from dev_org.core.repeated_red import REPEAT_HELD_EVENT, RepeatedRed, failure_lines, signature
+from dev_org.core.repeated_red import REPEAT_HELD_EVENT, RepeatedRed, failure_lines, repeat_note, signature
 from dev_org.core.sent_back import Review, SentBack
 
 if TYPE_CHECKING:
@@ -183,6 +183,8 @@ class CiHandback:
     #: Each red run handed back, answered again on every later look (issue #3516).
     #: PR #3494 is ready, and a look that answered nothing dropped its release before a lane was free.
     _handed: dict[tuple[str, str, str, str], SentBack] = field(default_factory=dict)
+    #: Per issue, the tests its last hand-back named, so a repeat is said aloud (issue #5054).
+    _last_failed: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     def __call__(self, issue: BoardIssue) -> SentBack | None:
         """The hand-back for one issue's red run, or None when there is nothing to do."""
@@ -333,6 +335,13 @@ class CiHandback:
         self._trace(REPEAT_HELD_EVENT, red, issue=issue, reason="the same tests failed the same way twice")
         return True
 
+    def _repeat_note(self, red: RedRun, issue: str) -> str:
+        """Name the tests that failed on this issue's last hand-back too (issue #5054)."""
+        tests = failing_tests(red.log)
+        before = self._last_failed.get(issue, ())
+        self._last_failed[issue] = tests
+        return repeat_note([test for test in tests if test in before], failure_messages(red.log))
+
     def _trace(self, event: str, red: RedRun, **extra: object) -> None:
         if self.emit is not None:
             self.emit(event, {**_red_payload(red), **extra})
@@ -346,7 +355,8 @@ class CiHandback:
             turn = f"turn {done + 1} of {MAX_TURNS}"
             lead = f"PR #{red.pr} failed the check {red.check} in CI ({turn}). Its log ends:"
             written = self.comments(red, issue) if self.comments is not None else ""
-            sent = _sent(red, CI_EVENT, lead, written)
+            note = self._repeat_note(red, issue)
+            sent = _sent(red, CI_EVENT, lead, "\n\n".join(part for part in (note, written) if part))
             if unnamed(red.log):
                 self._trace(UNNAMED_EVENT, red, reason="the log has a FAILED line but no test was named")
             self._handed[(red.pr, red.head_sha, red.run_id, red.attempt)] = sent
