@@ -9,5 +9,6 @@ it back into an empty store, so the backlog survives a lost tracker or machine.
 :mod:`dev_org.backlog.closed_copy` keeps a copy of each issue dev-org closes
 and looks it up by number without GitHub (issue #5003).
 :mod:`dev_org.backlog.closed_pulls` keeps a copy of each pull request that
-merged or closed (issue #5029).
+merged or closed (issue #5029), and finds the one that closes an issue
+for ``dev-org show`` when GitHub cannot be read (issue #5043).
 """
