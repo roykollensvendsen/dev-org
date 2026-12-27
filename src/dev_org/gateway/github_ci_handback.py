@@ -222,19 +222,24 @@ def _engine_less(pr: Mapping[str, object]) -> bool:
     return is_own_branch(branch) and not is_delivery_branch(branch) and not held
 
 
-def still_red_drafted_on(gateway: Callable[[], CiReader]) -> Callable[[str], None]:
+def still_red_drafted_on(gateway: Callable[[], CiReader]) -> Callable[[str], bool]:
     """Draft a pull request only if it is still red on its head right now (issue #4273).
 
     On 25 Dec the sweep judged PR #4232 red on its old head, and drafted it at
     13.28 UTC, after its delivery had pushed a new head that turned green.
     Nothing took the green draft out of draft again.
+
+    It answers whether it drafted the PR, so a skipped draft is tried again
+    (issue #4574: PR #5163 was rerunning at 13.47 UTC on 27 December).
     """
 
-    def draft(pr: str) -> None:
+    def draft(pr: str) -> bool:
         github = gateway()
         live = [p for p in github.list_open_prs() if str(p.get("number") or "") == pr]
-        if live and _red(github, live[0]) is not None:
-            github.mark_pr_draft(pr)
+        if not live or _red(github, live[0]) is None:
+            return False
+        github.mark_pr_draft(pr)
+        return True
 
     return draft
 
