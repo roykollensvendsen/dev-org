@@ -95,18 +95,42 @@ def lift_if_reviewed(
     A pull request also held by another rule of the pass, or whose label the
     owner put on, comes back unchanged and stays held.
     """
-    mark = asked.get(pr.number, "").partition(":")[2]
+    mark = _mark_of(asked, gateway, pr)
     if not mark or not reviewed(pr):
         return pr
     if _supervisor_label_off(gateway, pr, mark) or not pr.is_held:
-        del asked[pr.number]  # nothing left to take off; a later label is the owner's own
+        asked.pop(pr.number, None)  # nothing left to take off; a later label is the owner's own
         return pr
     if mark != LABELLED or pr.held_by_rule or not _unlabel(gateway, pr):
         return pr
-    del asked[pr.number]
+    asked.pop(pr.number, None)
     record("merge.review_hold_lifted", {"pr": pr.number}, f"PR #{pr.number} has its review; hold taken off")
     labels = frozenset(label for label in pr.labels if label.strip().lower() != NEEDS_HUMAN_LABEL)
     return replace(pr, labels=labels, needs_human=False)
+
+
+#: The opening words of every comment :func:`review_comment` writes.
+_ASK_OPENING = "This pull request waits for a review:"
+
+
+def _mark_of(asked: Mapping[str, str], gateway: object, pr: PullRequest) -> str:
+    """What this step asked of ``pr``: from the merge state, else from its own comment."""
+    return asked.get(pr.number, "").partition(":")[2] or _mark_from_comment(gateway, pr)
+
+
+def _mark_from_comment(gateway: object, pr: PullRequest) -> str:
+    """``LABELLED`` when ``pr`` carries ``needs:human`` and this step's review comment (issue #4841).
+
+    The memory of what was asked is lost on a loop restart, or never written;
+    the comment on the pull request still says this step put the label on.
+    """
+    read = getattr(gateway, "issue_comments", None)
+    if not pr.needs_human or not callable(read):
+        return ""
+    comments: list[object] = []
+    with contextlib.suppress(Exception):  # an unread comment list is read again on the next pass
+        comments = list(read(pr.number))
+    return LABELLED if any(str(text).startswith(_ASK_OPENING) for text in comments) else ""
 
 
 def _supervisor_label_off(gateway: object, pr: PullRequest, mark: str) -> bool:
@@ -131,7 +155,7 @@ def review_comment(pr: PullRequest, reason: str) -> str:
         f"## Risk\n\n{risk_section(pr.risk, DEFAULT_RULES_VERSION, pr.risk_rule)}\n\n" if pr.risk_rule else ""
     )
     return (
-        f"This pull request waits for a review: {reason}.\n\n"
+        f"{_ASK_OPENING} {reason}.\n\n"
         f"{risk}"
         "Approve it to let it merge: dev-org then takes "
         f"`{review_label(pr)}` off itself. Taking the label off by hand does not count as a review."
