@@ -225,12 +225,16 @@ def judge(
 
     The suspects are the tests whose child is still alive (issue #4914) and the
     tests that started a non-Python child since the last clean snapshot (issue #4990).
+    The commands those tests started are listed under each change (issue #5005).
     """
     taken = child_process_starts.take()
+    commands = child_process_starts.take_commands()
     if before == after:
         return [], ""
     found = report_changes(test, before, after, candidates, live_child_tests())
-    live_state_writes.name_starters([line.split(" ", 1)[1] for line in found], taken)
+    paths = [line.split(" ", 1)[1] for line in found]
+    live_state_writes.name_starters(paths, taken)
+    live_state_writes.name_commands(paths, commands)
     text = message(test, found, candidates)
     if taken:
         text += "; tests that started a non-Python child since the last clean snapshot: " + ", ".join(taken)
