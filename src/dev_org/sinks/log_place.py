@@ -3,7 +3,6 @@
 A hub's settings may name a second folder in ``[log] copy`` (DEL-R60,
 ADR-DEV-030); every append is then copied there. This composition choice
 reads the setting and picks the store; the core knows only how to copy.
-Kept out of the service module, which may not grow (MOD-R5).
 """
 
 from __future__ import annotations
@@ -28,7 +27,7 @@ def copy_place() -> Path | None:
     return Path(value.strip()).expanduser() if isinstance(value, str) and value.strip() else None
 
 
-def log_store(place: str | Path | None = None) -> FileLogStore:
+def chosen_store(place: str | Path | None = None) -> FileLogStore:
     """The store at ``place``, copied to the ``[log] copy`` folder when one is named."""
     copy = copy_place()
     return FileLogStore(place) if copy is None else CopiedLogStore(place, copy)

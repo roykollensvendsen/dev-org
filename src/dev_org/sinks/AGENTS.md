@@ -18,6 +18,8 @@ An event lost here is work that no screen shows.
   event contracts (`EventRecordStore`).
 - `record_builders.py`: one small builder per event name, in the table
   `RECORD_BUILDERS`; each makes the log page's record of that event.
+- `log_place.py`: reads the `[log] copy` setting (`copy_place`) and picks the
+  plain log store or the copied one (`chosen_store`).
 - `loop_journal.py`: the records of a refused delivery, a delivery that ended
   before its pull request, and a shared checkout that was made again.
 

@@ -5,11 +5,12 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org import cli_errors, hub_log, service
+from dev_org import cli_errors, service
 from dev_org.commands import privilege
 from dev_org.core.log_copy import CopyDivergedError, restore_from_copy
 from dev_org.follow import trace as follow_trace
 from dev_org.profile import require_hub_dsn
+from dev_org.sinks.log_place import copy_place
 from dev_org.sinks.records import log_store
 from dev_org.state.trace_event import event_from_trace
 
@@ -109,7 +110,7 @@ def reconstruct_from_copy() -> int:
     the store the lines it lacks, so a second run adds nothing. When the
     store holds a record the copy lacks, nothing changes and it exits 1.
     """
-    copy = hub_log.copy_place()
+    copy = copy_place()
     if copy is None:
         sys.stdout.write("dev-org reconstruct: no [log] copy folder is named in the hub's settings\n")
         return 1
