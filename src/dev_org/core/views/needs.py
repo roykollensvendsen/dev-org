@@ -556,7 +556,7 @@ class NeedsFold:
         start = _grown_from(self._seen, records)
         if start == 0:
             self.opened, self.blockers, self.spell = {}, {}, None
-        self.add(records[start:])
+        self.add(records[start:] if start else records)
         self._seen = (len(records), records[0], records[-1]) if records else None
         return self
 
