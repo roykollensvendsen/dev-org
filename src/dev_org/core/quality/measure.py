@@ -544,6 +544,21 @@ def worsenings(
     return found
 
 
+def coverage_falls(base: dict[str, Any], head: dict[str, Any], slack: float = 1.0) -> list[str]:
+    """One line per module whose coverage fell by more than ``slack`` points from ``base`` to ``head``.
+
+    A module without a coverage value on either side is left out: a missing
+    coverage is unmeasured, never 0 (BOX-R6).
+    """
+    before = {m["module"]: m.get("coverage") for m in base["modules"]}
+    found = []
+    for mod in head["modules"]:
+        was, now = before.get(mod["module"]), mod.get("coverage")
+        if was is not None and now is not None and was - now > slack:
+            found.append(f"module {mod['module']}: coverage fell from {was:g}% to {now:g}%")
+    return found
+
+
 def _bars(base: dict[str, Any], head: dict[str, Any], moved: dict[str, str]) -> dict[str, dict[str, Any]]:
     """Each module's ratchet bar from ``base``, with the counts of modules gone into another added."""
     bars = {m["module"]: {n: m.get(n) for n in RATCHET_MEASURES} for m in base["modules"]}
