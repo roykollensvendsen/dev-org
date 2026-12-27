@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dev_org.core import red_pr_sweep
-from dev_org.core.ready_on_ci_round import WAITING
+from dev_org.core.ready_on_ci_round import WAITING, WaitingDrafts
 from dev_org.core.red_pr_sweep import WAITING_RERUN, noting
 from dev_org.core.stall import watch as stall_watch
 from dev_org.core.stall_memory import RED_NOT_HANDED_BACK
@@ -81,3 +81,12 @@ def test_without_the_running_rerun_the_stall_of_19_50_comes_back(monkeypatch: py
     """The replay can fail: ignore the running rerun and the recorded stall returns."""
     monkeypatch.setattr(red_pr_sweep, "rerun_running", lambda *_args, **_kw: False)
     assert _stalls() == [("red-not-handed-back", "PR #4408")]
+
+
+def test_a_restarted_loop_still_sees_the_rerun_asked_before_it_stopped(tmp_path: Path) -> None:
+    """The rerun's head and moment are kept on disk, so a fresh register on the same file reads them."""
+    asked = datetime.fromisoformat(_EVENTS[2]["occurred_at"]).timestamp()
+    path = tmp_path / "waiting.json"
+    loop_emit = noting(lambda *_: None, WaitingDrafts(path), clock=lambda: asked)
+    loop_emit(_EVENTS[2]["event_type"], _EVENTS[2]["payload"])
+    assert red_pr_sweep.rerun_running("4408", _HEAD, asked + 60, WaitingDrafts(path))
