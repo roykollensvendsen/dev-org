@@ -523,18 +523,34 @@ def _note_relief(
         blockers.pop(gone)
 
 
-def _read_trace(
-    records: Iterable[Mapping[str, object]],
-) -> tuple[dict[tuple[str, str], object], dict[str, object] | None]:
-    """The open stalls and the open idle spell, in one pass over the records (issue #3826)."""
-    opened: dict[tuple[str, str], object] = {}
-    blockers: dict[tuple[str, str], str] = {}
-    spell: dict[str, object] | None = None
-    for record in records:
-        _note_stall(opened, record)
-        _note_relief(opened, blockers, record)
-        spell = note_spell(spell, record)
-    return opened, spell
+class NeedsFold:
+    """The open stalls and idle spell, kept between reads and fed only new records (issue #5215).
+
+    A refresh of ``dev-org top`` gives it the lines added since the last one, so
+    its cost follows the new lines, not the whole trace; ``walked`` counts them.
+    """
+
+    def __init__(self) -> None:
+        """Start with no stall open and no idle spell."""
+        self.opened: dict[tuple[str, str], object] = {}
+        self.blockers: dict[tuple[str, str], str] = {}
+        self.spell: dict[str, object] | None = None
+        self.walked = 0
+
+    def add(self, records: Iterable[Mapping[str, object]]) -> NeedsFold:
+        """Fold more records into the open needs; returns itself for chaining."""
+        for record in records:
+            _note_stall(self.opened, record)
+            _note_relief(self.opened, self.blockers, record)
+            self.spell = note_spell(self.spell, record)
+            self.walked += 1
+        return self
+
+    def needs(
+        self, read_at: datetime, closed: Iterable[str] = ()
+    ) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+        """The open stalls and the owner's idle spell as of ``read_at``, as ``open_needs`` gives them."""
+        return _needs_from(self.opened, self.spell, read_at, closed)
 
 
 def open_needs(
@@ -547,7 +563,17 @@ def open_needs(
     lesson, is left to dev-org and gives nothing (issue #3826). Each spell holds
     ``blocker``, ``count`` (the issues waiting on it) and ``age_minutes``.
     """
-    opened, spell = _read_trace(records)
+    fold = NeedsFold().add(records)
+    return _needs_from(fold.opened, fold.spell, read_at, closed)
+
+
+def _needs_from(
+    opened: Mapping[tuple[str, str], object],
+    spell: Mapping[str, object] | None,
+    read_at: datetime,
+    closed: Iterable[str],
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """The open stalls not in ``closed``, and the idle spell when it waits on the owner."""
     gone = set(closed)
     stalls = [
         {"rule": rule, "subject": subject, "age_minutes": _age_minutes(when, read_at)}
