@@ -9,7 +9,7 @@ from dev_org.commands import work
 from dev_org.core.quality import shortcuts
 from dev_org.core.review_retry import ReviewRetry
 from dev_org.loop_wiring import handback
-from dev_org.service import BoardLoop
+from dev_org.core.board_loop import BoardLoop
 
 
 def _imports(path: str) -> list[str]:
