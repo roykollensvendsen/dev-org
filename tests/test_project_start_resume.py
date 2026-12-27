@@ -34,5 +34,11 @@ def test_a_resumed_start_asks_only_the_next_question() -> None:
     assert project_start.next_question("garden", questions) is None
 
 
+@pytest.mark.parametrize("name", ["../outside", "a/b", ".."])
+def test_a_start_name_cannot_leave_its_folder(name: str) -> None:
+    with pytest.raises(ValueError, match="one plain word"):
+        project_start.record_answer(name, "interview", "Who is it for?", "Me")
+
+
 def test_a_start_keeps_its_answers_under_the_state_folder() -> None:
     assert forms.project_start_dir() == forms.state_dir() / "project-start"

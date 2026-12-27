@@ -12,7 +12,11 @@ if TYPE_CHECKING:
 
 
 def _start_file(name: str) -> Path:
-    return forms.project_start_dir() / f"{name}.json"
+    path = forms.project_start_dir() / f"{name}.json"
+    if path.parent != forms.project_start_dir() or not name.strip("."):
+        msg = f"a project start's name must be one plain word, not {name!r}"
+        raise ValueError(msg)
+    return path
 
 
 def answers(name: str) -> list[dict[str, str]]:
