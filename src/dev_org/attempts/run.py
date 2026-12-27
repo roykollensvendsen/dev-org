@@ -165,8 +165,16 @@ def _choose_engine(run: _Run) -> None:
             f"node {run.node_id!r} is not supported for it"
         )
         raise _fail(seams, run.args, run.external_id, reason)
-    run.model = ""
+    run.model = asked_claude_model(run.args)
     run.claude_budget = _claude_code_budget()
+
+
+def asked_claude_model(args: argparse.Namespace) -> str:
+    """The Claude Code model the loop chose for the issue, "" for the account's default (issue #5271).
+
+    It runs the session and is the model ``session.started`` names.
+    """
+    return str(getattr(args, "claude_model", "") or "")
 
 
 def _choose_place(run: _Run) -> None:
