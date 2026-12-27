@@ -18,9 +18,10 @@ from dev_org.core.log import FileLogStore, LogError, LogRecord
 from dev_org.hub_store import open_hub_store
 from dev_org.sinks.log_place import chosen_store
 from dev_org.sinks.record_builders import RECORD_BUILDERS, FollowedEvent
-from dev_org.state import AttemptStore, EventStore, TaskStore, trace_file
 from dev_org.state.models import Attempt, Task
+from dev_org.state.store import AttemptStore, EventStore, TaskStore
 from dev_org.state.trace_event import event_from_trace
+from dev_org.state.trace_file import append_record
 
 if TYPE_CHECKING:
     import pathlib
@@ -139,7 +140,7 @@ def delivery_event_sink(
 
     def sink(record: dict[str, object]) -> None:
         try:
-            trace_file.append_record(trace, record)  # under the trace's lock (issue #2076)
+            append_record(trace, record)  # under the trace's lock (issue #2076)
         except OSError:
             return
         # The same event reaches the log store `dev-org log` reads, so the log

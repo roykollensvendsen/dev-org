@@ -12,13 +12,13 @@ from pathlib import Path
 
 from dev_org.core.log import FileLogStore
 from dev_org.core.log_copy import CopiedLogStore
-from dev_org.state import forms
+from dev_org.state.forms import config_dir
 
 
 def copy_place() -> Path | None:
     """The ``[log] copy`` folder of the settings, or None when none is named."""
     try:
-        with (forms.config_dir() / "config.toml").open("rb") as handle:
+        with (config_dir() / "config.toml").open("rb") as handle:
             data = tomllib.load(handle)
     except OSError, tomllib.TOMLDecodeError:
         return None
