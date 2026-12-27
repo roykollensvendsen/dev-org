@@ -18,7 +18,12 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from dev_org.core.adapter_contracts.board import BoardAdapter
-from dev_org.core.adapter_contracts.gateway import DraftRefusedError, GitPrAdapter, RebaseRefusedError
+from dev_org.core.adapter_contracts.gateway import (
+    ClosedRefusedError,
+    DraftRefusedError,
+    GitPrAdapter,
+    RebaseRefusedError,
+)
 from dev_org.gateway import GitHubAdapter
 from dev_org.gateway import github as gh_module
 
@@ -409,14 +414,14 @@ def test_a_pr_drafted_since_the_read_is_refused_by_name(monkeypatch):
 _BASE_MOVED = "GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)"
 
 
-def _base_moving(adapter, times: int) -> list[list[str]]:
+def _base_moving(adapter, times: int, refusal: str = _BASE_MOVED) -> list[list[str]]:
     """Make gh's arm fail ``times`` times because main moved, then succeed."""
     commands: list[list[str]] = []
 
     def runner(args, env):
         del env
         commands.append(list(args)[1:])
-        return (1, "", _BASE_MOVED) if len(commands) <= times else (0, "", "")
+        return (1, "", refusal) if len(commands) <= times else (0, "", "")
 
     adapter._gh_runner = runner  # noqa: SLF001 - the test seam the adapter exposes
     return commands
@@ -437,6 +442,32 @@ def test_arming_while_main_moves_asks_again(monkeypatch):
 
     arm = ["pr", "merge", "--auto", "--rebase", "3664", "--repo", adapter.repo]
     assert commands == [arm, arm]
+
+
+def test_a_head_branch_out_of_date_asks_again(monkeypatch):
+    """GitHub's "Head branch is out of date" is main moving too, so it is asked once more (issue #5014)."""
+    _wire_gh(monkeypatch)
+    adapter = make_adapter()
+    refusal = "GraphQL: Head branch is out of date. Review and try the merge again. (mergePullRequest)"
+    commands = _base_moving(adapter, times=1, refusal=refusal)
+
+    adapter.arm_auto_merge(pr="4997", actor="promotion-service", context={})
+
+    arm = ["pr", "merge", "--auto", "--rebase", "4997", "--repo", adapter.repo]
+    assert commands == [arm, arm]
+
+
+def test_a_pr_closed_since_the_read_is_refused_by_name(monkeypatch):
+    """GitHub's "Pull request is closed" is a named refusal, so the pass goes on (issue #5014)."""
+    _wire_gh(monkeypatch)
+    adapter = make_adapter()
+    refusal = "GraphQL: Pull request Pull request is closed (enablePullRequestAutoMerge)"
+    commands = _refusing_auto_merge(adapter, refusal)
+
+    with pytest.raises(ClosedRefusedError, match="is closed"):
+        adapter.arm_auto_merge(pr="4997", actor="promotion-service", context={})
+
+    assert len(commands) == 1
 
 
 def test_main_that_keeps_moving_is_raised_after_the_second_ask(monkeypatch):
