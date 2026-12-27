@@ -1,5 +1,8 @@
 """Copy every tracker issue, closed ones too, into dev-org's own store (issue #4288).
 
+Each pull request is copied too, to read without GitHub, by
+``dev_org.core.pull_request_import`` (issue #4289).
+
 Epic #4283 moves the backlog out of GitHub. Old issues say why things were
 done, and code and documents name them by number, so each one is copied once
 with its text, comments, labels, dates, authors and how it ended. An issue
@@ -16,13 +19,16 @@ left. Text by anyone but the owner or dev-org is marked untrusted.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org.backlog.fill import AUTHOR as FILLED_AUTHOR
 from dev_org.backlog.fill import TRACKER, priority_of
 from dev_org.core.backlog_graph.graph import HISTORY_STATUSES
 from dev_org.core.board_holds import DEVORG_LOGINS
+from dev_org.core.pull_request_import import copied as pull_copied
+from dev_org.core.pull_request_import import pull_copy
+from dev_org.core.pull_request_import import short as pull_short
 from dev_org.core.slice_parser import parse_issue
 from dev_org.state.models import BacklogTask, IssueComment, IssueHistory
 
@@ -30,7 +36,12 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from datetime import datetime
 
-    from dev_org.state.store import BacklogStore
+    from dev_org.state.models import PullRequestCopy
+    from dev_org.state.store import BacklogStore, PullRequestStore
+
+    class ImportStore(BacklogStore, PullRequestStore, Protocol):
+        """The store the import writes: backlog tasks and pull request copies."""
+
 
 #: Who the store records as having saved a copied issue.
 IMPORTED_BY = "dev-org backlog import"
@@ -68,6 +79,10 @@ class HistorySource(Protocol):
 
     def history_comments(self, number: int) -> list[Row]:
         """Every comment on one issue, oldest first."""
+        ...
+
+    def pull_reviews(self, number: int) -> list[Row]:
+        """Every review of one pull request, oldest first (issue #4289)."""
         ...
 
     def rate_left(self) -> tuple[int, float]:
@@ -118,7 +133,7 @@ class Pacer:
 
 @dataclass(frozen=True)
 class ImportReport:
-    """How a run ended: the issues and comments on both sides, and each one missing."""
+    """How a run ended: issues, pull requests and comments on both sides, and each one missing."""
 
     tracker_issues: int
     tracker_comments: int
@@ -128,13 +143,22 @@ class ImportReport:
     passed_by: int
     missing: tuple[int, ...]
     waited: float = 0.0
+    tracker_pulls: int = 0
+    stored_pulls: int = 0
+    pulls_saved: int = 0
 
     def lines(self) -> list[str]:
         """The report as lines for people, the missing numbers named."""
         lines = [
-            f"tracker: {self.tracker_issues} issues, {self.tracker_comments} comments",
-            f"store: {self.stored_issues} issues, {self.stored_comments} comments",
-            f"saved {self.saved}, already copied {self.passed_by}",
+            (
+                f"tracker: {self.tracker_issues} issues, {self.tracker_pulls} pull requests, "
+                f"{self.tracker_comments} comments on issues"
+            ),
+            (
+                f"store: {self.stored_issues} issues, {self.stored_pulls} pull requests, "
+                f"{self.stored_comments} comments on issues"
+            ),
+            f"saved {self.saved} issues, {self.pulls_saved} pull requests; already copied {self.passed_by}",
             f"waited {self.waited:.0f}s for GitHub's limit on calls",
         ]
         if self.missing:
@@ -146,15 +170,17 @@ class ImportReport:
 
 
 def import_history(
-    source: HistorySource, store: BacklogStore, *, trust: Trust, pacer: Pacer, at: datetime
+    source: HistorySource, store: ImportStore, *, trust: Trust, pacer: Pacer, at: datetime
 ) -> ImportReport:
-    """Copy every issue of ``source`` into ``store`` and report both sides.
+    """Copy every issue and pull request of ``source`` into ``store`` and report both sides.
 
-    A page that cannot be read raises, since the list of issues would be
-    short; a comment read that fails leaves that issue missing, and the run
+    A page that cannot be read raises, since the list would be short; a
+    comment or review read that fails leaves that one missing, and the run
     goes on. ``at`` is the time the store records for each save.
     """
-    issues = _listed(source, pacer)
+    rows = _listed(source, pacer)
+    issues = [row for row in rows if row.get("kind") == "issue"]
+    pulls = [row for row in rows if row.get("kind") == "pull_request"]
     stored = {task.id: task for task in store.all_backlog_tasks()}
     saved = passed_by = 0
     for row in issues:
@@ -165,18 +191,52 @@ def import_history(
         copy = _copy(source, pacer, row, task, trust)
         if copy is not None and store.save_backlog_task(copy, by=IMPORTED_BY, at=at) is not None:
             saved += 1
-    return _report(issues, store.all_backlog_tasks(), saved=saved, passed_by=passed_by, waited=pacer.waited)
+    pulls_saved = _copy_pulls(source, store, pulls, trust=trust, pacer=pacer)
+    report = _report(issues, store.all_backlog_tasks(), saved=saved, passed_by=passed_by, waited=pacer.waited)
+    return _with_pulls(report, pulls, store.all_pull_requests(), saved=pulls_saved)
+
+
+def _copy_pulls(
+    source: HistorySource, store: PullRequestStore, pulls: list[Row], *, trust: Trust, pacer: Pacer
+) -> int:
+    """Copy each pull request not yet copied as it stands; how many were saved."""
+    stored = {copy.number: copy for copy in store.all_pull_requests()}
+    saved = 0
+    for row in pulls:
+        if pull_copied(stored.get(int(row["number"])), row):
+            continue
+        try:
+            copy = pull_copy(source, pacer.before_call, row, trust.untrusted)
+        except READ_FAILURES:
+            continue
+        saved += int(store.save_pull_request(copy))
+    return saved
+
+
+def _with_pulls(
+    report: ImportReport, pulls: list[Row], copies: Iterable[PullRequestCopy], *, saved: int
+) -> ImportReport:
+    """The report with the pull requests on both sides, each one missing named too."""
+    by_number = {copy.number: copy for copy in copies}
+    missing = [int(row["number"]) for row in pulls if pull_short(by_number.get(int(row["number"])), row)]
+    return replace(
+        report,
+        tracker_pulls=len(pulls),
+        stored_pulls=len(by_number),
+        pulls_saved=saved,
+        missing=tuple(sorted((*report.missing, *missing))),
+    )
 
 
 def _listed(source: HistorySource, pacer: Pacer) -> list[Row]:
-    """Every issue the tracker lists, pull requests left out."""
+    """Every issue and pull request the tracker lists."""
     issues: list[Row] = []
     page, last = 0, False
     while not last:
         page += 1
         pacer.before_call()
         rows, last = source.issue_page(page)
-        issues += [row for row in rows if row.get("kind") == "issue"]
+        issues += rows
     return issues
 
 

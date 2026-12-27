@@ -2,9 +2,10 @@
 
 The import in ``dev_org.core.backlog_import`` copies every issue, closed ones
 too, into dev-org's store. This mixin gives it what its ``HistorySource``
-asks: one page of issues at a time, oldest first, the comments on one issue,
-and how many calls are left before GitHub's limit. Each row is turned into
-the plain shape that contract documents, so the core never sees GitHub's.
+asks: one page of issues and pull requests at a time, oldest first, the
+comments on one, the reviews of a pull request, and how many calls are
+left before GitHub's limit. Each row is turned into the plain shape that
+contract documents, so the core never sees GitHub's.
 """
 
 from __future__ import annotations
@@ -48,7 +49,25 @@ def history_row(row: JSON) -> JSON:
         "labels": _labels(row),
         "author": _login(row),
         "closed_at": row.get("closed_at"),
+        "merged_at": _merged_at(row),
         "comments": int(row.get("comments") or 0),
+    }
+
+
+def _merged_at(row: JSON) -> str | None:
+    """When a pull request was merged, or None for an issue or an unmerged pull request."""
+    pull = row.get("pull_request")
+    return (pull.get("merged_at") or None) if isinstance(pull, dict) else None
+
+
+def history_review(row: JSON) -> JSON:
+    """One GitHub pull request review in the import's shape (issue #4289)."""
+    return {
+        "id": row.get("id"),
+        "author": _login(row),
+        "created_at": str(row.get("submitted_at") or ""),
+        "state": str(row.get("state") or ""),
+        "body": str(row.get("body") or ""),
     }
 
 
@@ -82,6 +101,10 @@ class GitHubIssueHistoryMixin:
         return [
             history_comment(row) for row in self._api_pages(f"/repos/{self.repo}/issues/{number}/comments")
         ]
+
+    def pull_reviews(self, number: int) -> list[JSON]:
+        """Every review of one pull request, oldest first (issue #4289)."""
+        return [history_review(row) for row in self._api_pages(f"/repos/{self.repo}/pulls/{number}/reviews")]
 
     def rate_left(self) -> tuple[int, float]:
         """The REST calls left in this window, and when it refills; asking costs no call."""
