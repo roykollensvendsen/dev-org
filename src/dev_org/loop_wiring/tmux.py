@@ -53,6 +53,11 @@ def _tmux_tick() -> None:
     would keep in order comes into existence only via ``dev-org attach`` or
     ``dev-org tmux --apply``. Once the operator closes that session, the tick
     lays out nothing again.
+
+    The tick talks to dev-org's own server, the same one every delivery
+    window is opened on (issue #5155). Built without it, the tick kept the
+    ``devorg`` session on the operator's default server in order and never
+    saw the 1813 windows left open on dev-org's own.
     """
     if not _tmux_server_up():
         return
@@ -60,7 +65,8 @@ def _tmux_tick() -> None:
         window_commands={
             "status": tmux_view.overview_view_command(),
             "loop": tmux_view.log_window_command(),
-        }
+        },
+        server=DEVORG_TMUX_SERVER,
     )
     if not service_bound.operator_asked():
         return
