@@ -16,6 +16,7 @@ from __future__ import annotations
 import contextlib
 import logging
 from dataclasses import replace
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, REVIEW_SUPERVISOR_LABEL
@@ -36,6 +37,8 @@ TOLD = "told"
 LABELLED = "labelled"
 #: The owner took the label off without a review; it is not put back on this head.
 LET_GO = "let-go"
+
+_GREEN = {"SUCCESS", "PASSED", "GREEN", "CLEAN"}
 
 
 def ask_for_review(
@@ -177,6 +180,93 @@ def _label(gateway: object, pr: PullRequest, reason: str) -> bool:
         # A lost comment must not repeat the ask; the label and the trace still tell.
         with contextlib.suppress(Exception):
             comment(pr.number, review_comment(pr, reason))
+    return True
+
+
+#: The snapshot mark of a fixed PR whose reviewer is asked to look again (issue #4965).
+REREVIEW_DUE = "rereview_due"
+
+
+def ask_after_fix(
+    snapshots: Sequence[Mapping[str, object]],
+    gateway: object,
+    asked: set[tuple[str, str]],
+    record: Callable[[str, dict[str, object]], None] | None,
+    now: datetime,
+) -> list[dict[str, object]]:
+    """The snapshots, a fixed PR still marked ``CHANGES_REQUESTED`` carrying :data:`REREVIEW_DUE`.
+
+    On 26 Dec PR #4679 was fixed and green after a change request, yet nobody
+    was asked again for 17 hours (issue #4965). Such a PR is journalled as
+    ``merge.rereview_due`` and its reviewer asked on GitHub, once per head.
+    """
+    out = [dict(snap) for snap in snapshots]
+    for snap in out:
+        due = _rereview(snap, gateway, now)
+        if due is None:
+            continue
+        snap[REREVIEW_DUE] = due
+        key = (str(snap.get("number")), str(snap.get("head_sha")))
+        if key not in asked and _request(gateway, key[0], str(due["reviewer"])):
+            asked.add(key)
+            text = f"PR #{key[0]} waits {due['hours']} h for {due['reviewer']} to look again"
+            if record is not None:
+                record("merge.rereview_due", {"pr": key[0], "head": key[1], **due, "text": text})
+    return out
+
+
+def _rereview(snap: Mapping[str, object], gateway: object, now: datetime) -> dict[str, object] | None:
+    """Who must look again at a green PR whose last review requested changes on an older commit."""
+    number, head = str(snap.get("number") or ""), str(snap.get("head_sha") or "")
+    if snap.get("draft") or not head or not _green(snap):
+        return None
+    reviews = _reviews(gateway, number)
+    last = reviews[-1] if reviews else {}
+    if str(last.get("state") or "").upper() != "CHANGES_REQUESTED":
+        return None
+    if str(last.get("commit_id") or head) == head:
+        return None  # no commit landed after the request
+    return {"reviewer": str(last.get("user") or ""), "hours": _hours_since(last.get("submitted_at"), now)}
+
+
+def _green(snap: Mapping[str, object]) -> bool:
+    """Whether the snapshot's first named check verdict is green, as the stall watch reads it."""
+    keys = ("checks", "ci_state", "checks_state", "status")
+    verdict = next((snap[key] for key in keys if snap.get(key)), "")
+    return str(verdict).upper() in _GREEN
+
+
+def _reviews(gateway: object, number: str) -> list[Mapping[str, object]]:
+    """The PR's deciding reviews, oldest first; none when they cannot be read."""
+    read = getattr(gateway, "pr_reviews", None)
+    if not callable(read):
+        return []
+    try:
+        reviews = read(pr=number) or []
+    except RuntimeError, OSError, ValueError:  # an unreadable review asks nobody
+        return []
+    return [r for r in reviews if str(r.get("state") or "").upper() in {"APPROVED", "CHANGES_REQUESTED"}]
+
+
+def _hours_since(stamp: object, now: datetime) -> float:
+    """Whole tenths of hours from ``stamp`` to ``now``; zero when the stamp is unknown."""
+    try:
+        then = datetime.fromisoformat(str(stamp))
+    except ValueError:
+        return 0.0
+    return round((now - then).total_seconds() / 3600, 1)
+
+
+def _request(gateway: object, number: str, reviewer: str) -> bool:
+    """Ask ``reviewer`` for a new review on GitHub; whether the ask went through."""
+    request = getattr(gateway, "request_reviewers", None)
+    if not reviewer or not callable(request):
+        return False
+    try:
+        request(pr=number, reviewers=[reviewer])
+    except (RuntimeError, OSError, ValueError) as error:  # tried again on the next pass
+        _LOG.warning("PR #%s could not ask %s again: %s", number, reviewer, error)
+        return False
     return True
 
 

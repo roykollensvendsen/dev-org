@@ -40,7 +40,7 @@ this folder (slice M1, issue #1637).
   delivered, its branch kept (issue #3261).
 - `auto_merged.py`: the `pr.merged` of a PR GitHub's auto-merge merged (issue #4380).
 - `front.py`: `MergeFront`, the merge commands' one door to GitHub (issue #3510).
-- `review_ask.py`: asking the owner for a review a pull request needs, and lifting that hold (issue #2679).
+- `review_ask.py`: asking for a review a PR needs, lifting that hold, asking again after a fix (#2679, #4965).
 
 ## What it may use
 
