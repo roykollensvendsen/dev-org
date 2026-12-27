@@ -28,6 +28,7 @@ from dev_org.core.quality import deliveries as quality_deliveries
 from dev_org.core.quality import groom as quality_groom
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import measure as quality
+from dev_org.core.quality import profile as quality_profile
 from dev_org.core.quality import project_store
 from dev_org.follow import module_work
 from dev_org.tui import quality_head
@@ -39,6 +40,7 @@ from dev_org.tui.quality import hotspots as quality_hotspots
 from dev_org.tui.quality import jobs as quality_jobs
 from dev_org.tui.quality import layers as quality_layers
 from dev_org.tui.quality import modules as quality_modules
+from dev_org.tui.quality import propagation_trend as quality_propagation
 from dev_org.tui.quality import rows as quality_rows
 from dev_org.tui.quality import sublevels as quality_sublevels
 from dev_org.tui.quality import trend as quality_trend
@@ -83,7 +85,9 @@ EXPLAINED: dict[str, Callable[[dict[str, Any]], Group | str]] = {
     quality_hotspots.VIEW: lambda _doc: quality_hotspots.EXPLAIN,
     quality_coupling.VIEW: quality_coupling.explain,
     quality_trend.VIEW: lambda _doc: quality_trend.EXPLAIN,
-    quality_coupling_trend.VIEW: lambda _doc: quality_coupling_trend.EXPLAIN,
+    quality_coupling_trend.VIEW: lambda _doc: (
+        f"{quality_coupling_trend.EXPLAIN}\n{quality_propagation.EXPLAIN}"
+    ),
     quality_complexity.VIEW: quality_complexity.explain,
 }
 #: The views whose '?' dialog is titled with the view's own name, as the demo titles it.
@@ -158,6 +162,16 @@ def read_history() -> list[dict[str, Any]]:
         return []
 
 
+def read_cuts() -> tuple[float, ...]:
+    """The propagation grade cuts of the shown project's profile; the default ones when it has none."""
+    root = checkout()
+    try:
+        cuts = quality_profile.load(root).cuts if root else quality_profile.CLEAN.cuts
+    except OSError, ValueError:
+        cuts = quality_profile.CLEAN.cuts
+    return tuple(cuts.get(quality_propagation.CUTS_KEY, quality_propagation.DEFAULT_CUTS))
+
+
 class Explain(ModalScreen[None]):
     """What '?' opens over the tab: the columns left to right, the grades and the bottleneck."""
 
@@ -207,6 +221,7 @@ class QualityTab(Vertical, can_focus=True):
         Binding("right", "view(1)", "next view", priority=True, show=False),
         Binding("s", "sort(1)", "sort →"),
         Binding("S", "sort(-1)", "sort ←"),
+        Binding("d", "decoupling", "decoupling", show=False),
     ]
     #: The views built so far, left to right; the arrows move between them (TUI-13).
     BUILT = (
@@ -234,6 +249,7 @@ class QualityTab(Vertical, can_focus=True):
         self.reading = False
         self.why: str | Text = ""
         self.view = "Summary"
+        self.decoupled = False  # the Coupling trend draws propagation cost, not the older counts
         self.sort_on = quality_modules.SORT_ON
         self.cc_sort_on = quality_complexity.SORT_ON
         self.rested = 0  # the last grid row the cursor rested on, to tell its way
@@ -270,7 +286,8 @@ class QualityTab(Vertical, can_focus=True):
         else:
             under = Text.from_markup(quality_rows.bottleneck(self.doc)).cell_len
             room = height - quality_head.LINES - 1 - under // width
-            chart.update(quality_coupling_trend.body(self.doc, width, room))
+            draw = quality_propagation.body if self.decoupled else quality_coupling_trend.body
+            chart.update(draw(self.doc, width, room))
         return True
 
     def shown(self) -> None:
@@ -294,6 +311,7 @@ class QualityTab(Vertical, can_focus=True):
         if own or (bool(doc) and self.reader is read_quality and _crate_history()):
             doc["history"] = await asyncio.to_thread(read_history)
             doc["history_first"] = quality_hotspots.first_day(doc["history"])
+            doc["propagation_cuts"] = await asyncio.to_thread(read_cuts)
         self.reading = False
         self.doc = doc
         self.draw_head()
@@ -481,6 +499,12 @@ class QualityTab(Vertical, can_focus=True):
         table = self.query_one("#quality_t", DataTable)
         self.keys[table.cursor_row] = layer  # the cursor stays on the layer it folded
         self.draw()
+
+    def action_decoupling(self) -> None:
+        """'d' on the Coupling trend switches between the older counts and propagation cost (issue #5214)."""
+        if self.view == quality_coupling_trend.VIEW:
+            self.decoupled = not self.decoupled
+            self.draw_chart()
 
     def action_explain(self) -> None:
         """'?' explains the columns, left to right, and where the system stands."""
