@@ -62,7 +62,43 @@ def test_the_count_adds_up_reports_by_day(tmp_path: Path, capsys: pytest.Capture
         "2026-12-22  runs: 1  snapshot-only changes: 1",
         f"  {LOCK}  (suspects: tests/test_c.py::test_three)",
         "unreadable reports: 0",
+        "sandbox due: 2 changes on 2 days",
     ]
+
+
+def test_a_clean_window_says_the_sandbox_is_not_due(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _save_report(tmp_path / "run-1", MONDAY, [])
+
+    assert snapshot_leak_count.main([str(tmp_path)]) == 0
+
+    assert capsys.readouterr().out.splitlines()[-1] == "sandbox not due"
+
+
+def test_a_leak_whose_fix_merged_is_left_out(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _week(tmp_path)
+    fixed = tmp_path / "fixed.json"
+    fixed.write_text(json.dumps([{"path": LOCK, "test": "tests/test_c.py::test_three"}]), encoding="utf-8")
+
+    assert snapshot_leak_count.main([str(tmp_path), "--fixed", str(fixed)]) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert "2026-12-22  runs: 1  snapshot-only changes: 0" in lines
+    assert lines[-1] == "sandbox due: 1 changes on 1 days"
+
+
+def test_the_json_verdict_is_null_when_a_report_is_unreadable(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _save_report(tmp_path / "run-1", MONDAY, [])
+    broken = live_state_writes.report_file(tmp_path / "run-2")
+    broken.parent.mkdir()
+    broken.write_bytes(b"\xff\xfe not a report")
+
+    assert snapshot_leak_count.main([str(tmp_path), "--json"]) == 0
+
+    assert json.loads(capsys.readouterr().out)["verdict"] is None
 
 
 def test_an_unreadable_report_is_not_counted_as_clean(
@@ -83,6 +119,7 @@ def test_an_unreadable_report_is_not_counted_as_clean(
         f"unreadable: {broken}",
         f"unreadable: {cut}",
         "unreadable reports: 2",
+        "sandbox verdict unknown: a report could not be read",
     ]
 
 
@@ -108,6 +145,7 @@ def test_the_count_prints_one_json_object(tmp_path: Path, capsys: pytest.Capture
             },
         ],
         "unreadable": [],
+        "verdict": "sandbox due: 2 changes on 2 days",
     }
 
 
