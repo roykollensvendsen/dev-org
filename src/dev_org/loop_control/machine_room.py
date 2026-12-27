@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org.runtime.capacity import InFlight, machine_places, with_draining
-from dev_org.runtime.disk_guard import database_folder, disk_guard
+from dev_org.runtime.disk_guard import MIN_FREE_BYTES, database_folder, disk_guard
 from dev_org.runtime.machine_load import machine_guard
 from dev_org.state import forms
 
@@ -27,9 +27,13 @@ def places(limits: Limits | None = None, in_flight: Callable[[], int] = lambda: 
     return machine_places(forms.work_dir(), limits, in_flight)
 
 
-def low_disk_check() -> Callable[[], dict[str, object] | None]:
-    """A hook that gives the ``disk.low`` payload when the work, temporary or database disk runs low."""
-    return disk_guard(forms.work_dir(), database=database_folder())
+def low_disk_check(minimum: int = MIN_FREE_BYTES) -> Callable[[], dict[str, object] | None]:
+    """A hook that gives the ``disk.low`` payload when the work, temporary or database disk runs low.
+
+    ``minimum`` is the free room in bytes below which no attempt starts: the
+    ``free_disk_floor`` of the ``[limits]`` table (issue #5092).
+    """
+    return disk_guard(forms.work_dir(), database=database_folder(), minimum=minimum)
 
 
 def machine_full_check(limits: Limits) -> Callable[[], dict[str, object] | None]:
