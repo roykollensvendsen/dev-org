@@ -25,7 +25,8 @@ stops every delivery, as a missing model once did for hours.
   and raises `LimitsError` when it cannot be read or a line does not parse.
 - **The budget**: `claude_code_settings` gives `[claude_code]`, or `{}`;
   `claude_code_budget` gives `None`, no cap, unless the value is positive;
-  `claude_spend_ledger` names the spend log in the state folder.
+  `claude_spend_ledger` names the spend log in the state folder;
+  `codex_daily_attempts` gives `[codex] daily_attempts`, or 20.
 - **The pin**: `pinned_code` gives `None` when the pin file is missing or
   empty; `write_pinned_code` writes it atomically; `pin_decision` and
   `pin_trial_reason` are the night watch's pure rules; `journal_pin_event`

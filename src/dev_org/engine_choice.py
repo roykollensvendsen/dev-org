@@ -14,6 +14,7 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from dev_org import settings
 from dev_org.agents import registry as engine_registry
 
 if TYPE_CHECKING:
@@ -149,6 +150,9 @@ def loop_engine_choice(  # noqa: PLR0913 - the issue's facts and the ledger's, k
 ) -> EngineChoice:
     """The engine for an issue's next loop attempt, read from the ledger."""
     entries = _read_engine_attempts(ledger)
+    labelled = labelled_own_engine(labels, entries, today, _own_caps(), configured=configured)
+    if labelled is not None:
+        return labelled
     capped = engine_registry.capped_engine()
     name = capped.name if capped is not None else None
     claude_today = sum(1 for e in entries if name and e.get("engine") == name and e.get("day") == today)
@@ -159,3 +163,33 @@ def loop_engine_choice(  # noqa: PLR0913 - the issue's facts and the ledger's, k
         claude_today=claude_today,
         claude_cap=cap,
     )
+
+
+def _own_caps() -> dict[str, int]:
+    """Each label-routed own-login engine's attempts per day, read from its settings table."""
+    return {"codex": settings.codex_daily_attempts()}
+
+
+def labelled_own_engine(
+    labels: Iterable[str],
+    entries: Sequence[Mapping[str, object]],
+    today: str,
+    caps: Mapping[str, int],
+    *,
+    configured: str,
+) -> EngineChoice | None:
+    """The engine an ``engine:<name>`` label sends the issue to, under its own cap (issue #5077).
+
+    Only an engine in ``caps`` is routed here, so Claude Code's escalation and
+    its count stay where they were. At the cap the configured engine runs, and
+    ``None`` means no such label is on the issue.
+    """
+    named = [name for name in caps if f"engine:{name}" in set(labels) and engine_registry.lookup(name)]
+    if not named:
+        return None
+    name = named[0]
+    used = sum(1 for e in entries if e.get("engine") == name and e.get("day") == today)
+    if used >= caps[name]:
+        why = f"the issue is labelled engine:{name}, but {name} is at its cap of {caps[name]} attempts today"
+        return EngineChoice(configured, why)
+    return EngineChoice(name, f"the issue is labelled engine:{name} ({used} of {caps[name]} attempts today)")
