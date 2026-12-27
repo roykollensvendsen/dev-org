@@ -9,7 +9,9 @@ branch) and from ``origin/main`` (whether each test the criteria name is there).
 
 from __future__ import annotations
 
+import contextlib
 import re
+import subprocess
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core import attempt_count
@@ -154,4 +156,25 @@ class BoardStopped:
         attempt_count.allow_attempts(folder, f"GH-{number.rsplit('-', 1)[-1]}", allowed)
 
 
-__all__ = ["KINDS", "UNKNOWN", "BoardStopped", "StoppedBoard", "diagnosis", "kept_work", "last_report"]
+def attempt_forgiver(root: Path) -> Callable[[str], None]:
+    """The loop's step that gives an issue back an attempt spent on broken checks (issue #4791)."""
+
+    def forgive(issue: str) -> None:
+        # A git that cannot answer leaves the count as it is; it never stops the loop.
+        with contextlib.suppress(RuntimeError, OSError, subprocess.TimeoutExpired):
+            folder = attempt_count.ledger_dir(lambda *args: run_git(root, args)[1])
+            attempt_count.forgive_one(folder, f"GH-{issue.rsplit('-', 1)[-1]}")
+
+    return forgive
+
+
+__all__ = [
+    "KINDS",
+    "UNKNOWN",
+    "BoardStopped",
+    "StoppedBoard",
+    "attempt_forgiver",
+    "diagnosis",
+    "kept_work",
+    "last_report",
+]
