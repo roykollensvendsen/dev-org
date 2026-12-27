@@ -35,6 +35,7 @@ from dev_org.commands.doctor.checks import (
     _rows,
     _version,
 )
+from dev_org.commands.doctor.credit_note import credit_note
 from dev_org.commands.doctor.report import generation_report
 
 if TYPE_CHECKING:
@@ -68,6 +69,7 @@ def doctor(args: argparse.Namespace) -> int:
         _kept_note(),
         _leftover_process_note(),
         backup_note(),
+        credit_note(),  # an engine whose provider account is empty (issue #5262)
         _lessons.doctor_note(REPO, _checks._run),
     )
     lines = report.render(rows, [row for row in found if row is not None], now)
