@@ -14,7 +14,7 @@ nothing and knows nothing about tasks; the rules about tasks live here.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from dev_org.graph import CycleError, Digraph
 
@@ -22,9 +22,16 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
     from dev_org.state.models import BacklogTask
-    from dev_org.state.store import BacklogStore
 
-__all__ = ["HISTORY_STATUSES", "BacklogCircleError", "BacklogGraph"]
+__all__ = ["HISTORY_STATUSES", "BacklogCircleError", "BacklogGraph", "TaskList"]
+
+
+class TaskList(Protocol):
+    """The one thing the graph reads from where tasks are kept: every task (issue #5094)."""
+
+    def all_backlog_tasks(self) -> list[BacklogTask]:
+        """Every task in the backlog, ordered by ID."""
+        ...
 
 #: The statuses of a task that is done with: it stays in the graph as history.
 HISTORY_STATUSES = frozenset({"delivered", "closed"})
@@ -58,7 +65,7 @@ class BacklogGraph:
     ahead: Digraph[str]
 
     @classmethod
-    def read(cls, store: BacklogStore) -> BacklogGraph:
+    def read(cls, store: TaskList) -> BacklogGraph:
         """The graph of every task the store keeps."""
         return cls.of(store.all_backlog_tasks())
 

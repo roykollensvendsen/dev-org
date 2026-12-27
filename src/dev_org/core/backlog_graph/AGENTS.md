@@ -18,8 +18,8 @@ dependencies is refused with `BacklogCircleError`, which names its tasks.
 ## What is here
 
 - `__init__.py`: says what each file holds and re-exports nothing.
-- `graph.py`: `BacklogGraph`, built from the store's narrow `BacklogStore`
-  contract, never the whole `Store`, with the open tasks in order and what
+- `graph.py`: `BacklogGraph`, built from its own one-method `TaskList`
+  contract, which the store meets, never the whole `Store`, with the open tasks in order and what
   each waits for.
 - `module.toml`: the module's name and the modules its code may import.
 
