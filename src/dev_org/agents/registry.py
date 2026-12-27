@@ -118,6 +118,7 @@ def _build_claude_code(build: EngineBuild) -> ClaudeCodeAdapter:
         budget_per_window=build.budget_per_window,
         spend_ledger=build.spend_ledger,
         trace_path=build.trace_path,
+        model=build.model or None,  # the issue's model:<name>, or the default (issue #5271)
     )
 
 
