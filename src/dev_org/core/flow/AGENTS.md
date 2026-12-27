@@ -21,6 +21,7 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 - `unexplained_idle.py`: one lesson issue per idle spell no rule explains, or a comment on the open one (epic #3611).
 - `relief_effect.py`: a relief the next round finds left its blocker on top, and its one lesson (issue #4072).
 - `lesson.py`: decides, from one idle spell's records, to file a lesson, comment, or do nothing.
+- `sandbox_due.py`: one prio:2 lesson for the mount sandbox when snapshot-only changes come back on 3 of 7 days (issue #5062).
 - `unexplained.py`: the rule that explains an idle spell, if any, and the spell's skip reasons.
 - `events.py`: the queue, lead time, check and conflict totals `dev-org flow` prints.
 - `issue_flow.py`: each started issue's way through queue, work, checks, merge and main, with its moves back and their reasons (issue #1824).
