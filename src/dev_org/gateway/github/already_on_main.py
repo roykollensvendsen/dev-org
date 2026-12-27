@@ -20,6 +20,29 @@ if TYPE_CHECKING:
 _CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)", re.IGNORECASE)
 #: How many recent closed pull requests are read for a likely duplicate.
 RECENT_PRS = 30
+#: How many recent commits on main are read for one with a conflicted PR's subject.
+RECENT_COMMITS = 100
+#: The pull request number GitHub adds to a squashed commit's subject.
+_PR_SUFFIX = re.compile(r"\s*\(#\d+\)\s*$")
+
+
+def _subject(line: str) -> str:
+    """A subject line without its trailing ``(#N)``, folded, for comparing two subjects."""
+    return _PR_SUFFIX.sub("", line).strip().casefold()
+
+
+def _short_sha(commit: JSON) -> str:
+    """A commit's sha, short as a comment names it."""
+    return str(commit.get("sha") or "")[:12]
+
+
+def _same_subject(commits: list[JSON], subject: str) -> str:
+    """The short sha of the first commit whose subject is ``subject``, or empty."""
+    for commit in commits:
+        message = str((commit.get("commit") or {}).get("message") or "")
+        if subject and _subject(message.split("\n", 1)[0]) == subject:
+            return _short_sha(commit)
+    return ""
 
 
 class GitHubAlreadyOnMainMixin:
@@ -71,6 +94,38 @@ class GitHubAlreadyOnMainMixin:
         pulls = self._api_list("GET", f"/repos/{self.repo}/commits/{sha}/pulls?per_page=10")
         merged = [pull for pull in pulls if pull.get("merged_at")]
         return str(merged[0]["number"]) if merged else None
+
+    def change_on_main(self, *, pr: str, title: str) -> dict[str, str]:
+        """The commit on main carrying PR ``pr``'s change, and the check that found it (issue #5074).
+
+        A recent commit on main with the same subject is the first check; a
+        branch whose every touched file already reads the same on main is the
+        second, naming main's head. An empty answer means both found it missing.
+        """
+        commits = self._api_list("GET", f"/repos/{self.repo}/commits?sha=main&per_page={RECENT_COMMITS}")
+        same = _same_subject(commits, _subject(title))
+        if same:
+            return {"commit": same, "check": "a commit on main has the same subject"}
+        head = _short_sha(commits[0]) if commits else ""
+        if head and self._no_diff_against(pr, str(commits[0].get("sha"))):
+            return {"commit": head, "check": "its branch has no diff against main"}
+        return {}
+
+    def _no_diff_against(self, pr: str, main_sha: str) -> bool:
+        """Whether every file PR ``pr`` touches already reads the same at ``main_sha``."""
+        head = str((self._api("GET", f"/repos/{self.repo}/pulls/{pr}").get("head") or {}).get("sha") or "")
+        files = self._api_list("GET", f"/repos/{self.repo}/pulls/{pr}/files?per_page=100")
+        paths = [str(item.get("filename") or "") for item in files]
+        if not head or not main_sha or not paths:
+            return False
+        at_head, at_main = self._blobs(head), self._blobs(main_sha)
+        return all(at_head.get(path) == at_main.get(path) for path in paths)
+
+    def _blobs(self, sha: str) -> dict[str, str]:
+        """Each file's blob at commit ``sha``, by path."""
+        tree = self._api("GET", f"/repos/{self.repo}/git/trees/{sha}?recursive=1")
+        entries = tree.get("tree") or []
+        return {str(item.get("path")): str(item.get("sha")) for item in entries if isinstance(item, dict)}
 
     def merged_work(self) -> Iterator[tuple[int, int, frozenset[str]]]:
         """The recent merged pull requests as (closed issue, PR, files touched)."""
