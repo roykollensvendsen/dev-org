@@ -19,10 +19,12 @@ from dev_org.tui import stats_series
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Iterator
     from pathlib import Path
 
 WINDOWS = {"24h": 24, "48h": 48, "7d": 168}
+#: ``--window all --json`` prints every window's document, one per line, from one read.
+ALL = "all"
 # The Stats tab estimates merges per hour with a kernel of this half-life
 # (``dev_org.tui.stats.HALF_LIFE_H``). ``merges.at`` reaches five half-lives
 # back before the window, so the estimate starts at its real level (issue #1490).
@@ -175,21 +177,56 @@ def stats_document(
     return cli_view.view_document("stats", read_at=now, body=body)
 
 
+def _spans(moment: datetime, window: str) -> tuple[datetime, datetime]:
+    """Where a window's merges are counted from, and the earliest event its box compares with."""
+    since = window_start(moment, WINDOWS[window]) - LEAD_IN
+    # The span before the window is read too, for the box's comparison (issue #2146).
+    return since, since - timedelta(hours=max(24, WINDOWS[window]))
+
+
+def _at(event: dict[str, object]) -> datetime:
+    return _when(str(event.get("occurred_at", ""))) or datetime.min.replace(tzinfo=UTC)
+
+
+def _document(
+    window: str, moment: datetime, events: list[dict[str, object]], lanes: int
+) -> dict[str, object]:
+    """One window's document, cut from events already read for the widest window."""
+    since, earliest = _spans(moment, window)
+    mine = [e for e in events if _at(e) >= earliest]
+    merges = [_at(e) for e in mine if e.get("event_type") == "pr.merged" and _at(e) >= since]
+    prs, runs = read_github(earliest, moment)
+    recorded = stats_series.Recorded(mine, lanes, tuple(runs))
+    return stats_document(merges, prs, now=moment, window=window, recorded=recorded)
+
+
+def read_stats_documents(
+    windows: Iterable[str], *, now: datetime | None = None
+) -> Iterator[tuple[str, dict[str, object]]]:
+    """Each window's stats document in turn, from one read of the trace (issue #5218).
+
+    The trace is read once, back to the earliest event the widest window
+    needs; each window is then a slice of those events.
+    """
+    moment = now or datetime.now(UTC)
+    wanted = list(windows)
+    oldest = min(_spans(moment, w)[1] for w in wanted)
+    events = read_events(settings.CONFIG_DIR / "follow.jsonl", oldest)
+    lanes = configured_lanes()
+    for window in wanted:
+        yield window, _document(window, moment, events, lanes)
+
+
 def read_stats_document(window: str, *, now: datetime | None = None) -> dict[str, object]:
     """The stats document of one window, read from the trace and GitHub, as ``--json`` prints it."""
-    moment = now or datetime.now(UTC)
-    since = window_start(moment, WINDOWS[window]) - LEAD_IN
-    trace = settings.CONFIG_DIR / "follow.jsonl"
-    # The span before the window is read too, for the box's comparison (issue #2146).
-    earliest = since - timedelta(hours=max(24, WINDOWS[window]))
-    prs, runs = read_github(earliest, moment)
-    return stats_document(
-        read_merge_events(trace, since),
-        prs,
-        now=moment,
-        window=window,
-        recorded=stats_series.Recorded(read_events(trace, earliest), configured_lanes(), tuple(runs)),
-    )
+    return next(read_stats_documents((window,), now=now))[1]
+
+
+def _print_all(now: datetime) -> int:
+    """``--window all --json``: one document per line, 24h first, so a reader can draw it at once."""
+    for _window, doc in read_stats_documents(WINDOWS, now=now):
+        cli_shell.result(json.dumps({**doc, "repairs": stats_repairs.read(now, stats_github.read_kept)}))
+    return 0
 
 
 def stats(args: argparse.Namespace) -> int:
@@ -198,13 +235,15 @@ def stats(args: argparse.Namespace) -> int:
     ``--json`` prints the series as one ``dev-org.view.v1`` stats document.
     """
     window = getattr(args, "window", None) or "24h"
+    now = datetime.now(UTC)
+    if window == ALL and getattr(args, "json", False):
+        return _print_all(now)
     if window not in WINDOWS:
         raise cli_shell.usage(
             f'cannot read "{window}" as a window',
-            why="the windows are 24h, 48h and 7d",
+            why='the windows are 24h, 48h and 7d, and "all" with --json',
             next_step="dev-org stats --help",
         )
-    now = datetime.now(UTC)
     since = window_start(now, WINDOWS[window])
     doc = read_stats_document(window, now=now)
     if getattr(args, "json", False):
