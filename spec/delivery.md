@@ -816,10 +816,13 @@ marks the write in the session report (issue #4866, commit `487aa9087`). In a
 test that runs the suite inside itself, such a write is recorded by the inner
 test's name (issue #4866, commit `c78feb546`). The gap that remains is plain:
 a child that is not Python, such as `git` or a shell script, is caught only by
-the folder snapshot. The snapshot does not name the test that made the write:
-it fails the test that was running when the change appeared. No slice yet
-closes this gap; the mount sandbox above is the step if such a leak is
-measured.
+the folder snapshot. A change only the snapshot saw names the worker and every
+test then running on any worker (issue #4905). It also names as suspects the
+tests whose child processes were alive when the change appeared (issue #4914).
+The session report counts such changes, with each path and its suspects
+(issue #4922). A child that is not Python and has exited before the snapshot
+is named only through the test that was running. No slice yet closes this
+gap; the mount sandbox above is the step if such a leak is measured.
 
 **DEL-R65** `target` The check that admits a change to the `main` branch runs
 the whole suite, never only the tests the change seems to touch. A pull
