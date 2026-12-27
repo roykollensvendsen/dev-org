@@ -21,6 +21,7 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `credential_reads.py`: the rules for which paths and commands count as reading a secret file.
 - `delivery_tmp.py`: a delivery's own temporary folder in its work folder, removed when it ends.
 - `credential_guard.py`: refuses its first credential read, and ends the delivery on a repeat.
+- `turn_limit.py`: ends its turn when the seconds of the turn's budget are up.
 - `stop_guard.py`: sends it, or an `acp/` engine, on when it stops early with criteria unproven.
 - `report_place.py`, `report_prose.py`: keeps its report from recreating a gone workspace; finds report prose that would make a draft.
 - `codex_adapter.py`, `http_adapter.py`: Codex on the ChatGPT login, registered; OpenCode over HTTP, not registered.
