@@ -352,6 +352,11 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             ("--model",),
             "the model the hub's deliveries run with by default (stored in [project])",
         ),
+        Option(
+            ("--write",),
+            "write a missing issue form and CI workflow from dev-org's templates; keep existing files",
+            action="store_true",
+        ),
     ),
     "model": (
         Option(
