@@ -14,6 +14,14 @@ import os
 import secrets
 from pathlib import Path
 
+from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV, OWNER_ENV
+from dev_org.core.processes import CHECK_ENV
+
+#: The attempt marks a test handed to a process it started, as ``KEY=value``.
+#: A check run in a container box is a child of the container runtime, not of
+#: the test, but it still carries the mark the test gave it.
+_GIVEN: set[bytes] = set()
+
 _PROC = Path("/proc")
 
 #: The variable that marks a process this suite started, inherited by its children.
@@ -40,15 +48,26 @@ def mark_children() -> None:
     os.environ.setdefault(MARK, f"{os.getpid()}-{secrets.token_hex(8)}")
 
 
-def _carries_mark(pid: int) -> bool:
+def _own_marks() -> set[bytes]:
+    """The environment entries that prove this process started the one carrying them.
+
+    The suite's mark is lost when a caller builds a child's environment from
+    scratch, as the engine adapter does; that child still carries dev-org's
+    owner mark with this process's pid, and keeps it after it is orphaned.
+    """
+    marks = {f"{OWNER_ENV}={os.getpid()}".encode(), *_GIVEN}
     mark = os.environ.get(MARK)
-    if not mark:
-        return False
+    if mark:
+        marks.add(f"{MARK}={mark}".encode())
+    return marks
+
+
+def _carries_mark(pid: int) -> bool:
     try:
         environ = (_PROC / str(pid) / "environ").read_bytes()
     except OSError:
         return False
-    return f"{MARK}={mark}".encode() in environ.split(b"\0")
+    return not _own_marks().isdisjoint(environ.split(b"\0"))
 
 
 def _is_own(pid: int) -> bool:
@@ -94,8 +113,23 @@ def foreign_target(event: str, pid: int, sig: int) -> bool:
     return not _is_own(pid)
 
 
+def _note_given_marks(env: object) -> None:
+    """Remember the attempt marks in the environment of a process this test starts."""
+    if not isinstance(env, dict):
+        return
+    for key in (ATTEMPT_ENV, CHECK_ENV):
+        value = env.get(key) or env.get(key.encode())
+        text = value.decode() if isinstance(value, bytes) else str(value or "")
+        # A mark the suite itself inherited is shared with the operator's processes.
+        if text and text != os.environ.get(key):
+            _GIVEN.add(f"{key}={text}".encode())
+
+
 def refuse_foreign_signal(event: str, hook_args: tuple[object, ...]) -> None:
     """Audit hook: raise before a signal reaches a process outside the test."""
+    if event == "subprocess.Popen":
+        _note_given_marks(hook_args[3])
+        return
     if event not in ("os.kill", "os.killpg"):
         return
     pid, sig = int(hook_args[0]), int(hook_args[1])  # type: ignore[call-overload]
