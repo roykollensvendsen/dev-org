@@ -38,6 +38,7 @@ from dev_org.state.models import (
     ClientSession,
     Event,
     KnowledgeRecord,
+    PullRequestCopy,
     Reservation,
     Task,
 )
@@ -223,6 +224,7 @@ class PostgresStore:
                 cur.execute(statement)
             pg_graph.ensure_graph_table(cur)  # the backlog's dependency graph (issue #1249)
             pg_backlog.ensure_backlog_tables(cur)  # whole tasks and their changes (issue #4286, migration 3)
+            pg_backlog.ensure_pull_request_table(cur)  # pull request copies (issue #4289, migration 5)
             pg_migrations.ensure_version_table(cur)  # baseline only; later steps run on request (issue #291)
         self.conn.commit()
 
@@ -628,6 +630,19 @@ class PostgresStore:
     def backlog_changes(self) -> list[BacklogChange]:
         """Every kept change, in the order it was added."""
         return pg_backlog.all_changes(self.conn)
+
+    def save_pull_request(self, copy: PullRequestCopy) -> bool:
+        """Save the copy of a pull request; False when it was already held as it is (issue #4289)."""
+        with self.atomic():
+            return pg_backlog.save_pull_request(self.conn, copy, commit=False)
+
+    def get_pull_request(self, number: int) -> PullRequestCopy | None:
+        """The copy of that pull request, or None."""
+        return pg_backlog.get_pull_request(self.conn, number)
+
+    def all_pull_requests(self) -> list[PullRequestCopy]:
+        """Every copied pull request, ordered by number."""
+        return pg_backlog.all_pull_requests(self.conn)
 
 
 #: The model classes the JSONB rows are rebuilt as (section 10.1).

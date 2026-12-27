@@ -62,6 +62,11 @@ MIGRATIONS: tuple[Migration, ...] = (
         description="give each stored task its text and its GitHub number as a tracker",
         sql=TASK_TRACKERS_SQL,
     ),
+    Migration(
+        version=5,
+        description="keep a copy to read of every pull request",
+        sql=pg_backlog.PULLS_SQL,
+    ),
 )
 
 

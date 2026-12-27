@@ -308,3 +308,27 @@ class BacklogChange(BaseModel):
     changed_at: datetime
     changed_by: str = Field(min_length=1)
     changed: dict[str, Any]
+
+
+class PullRequestCopy(BaseModel):
+    """A copy to read of one tracker pull request, its code left to git (issue #4289).
+
+    ``result`` is ``open``, ``merged`` or ``closed``. ``closes`` holds the
+    issue numbers its text says it closes. Comments and reviews are both
+    kept as :class:`IssueComment`; a review's ``text`` starts with its verdict.
+    """
+
+    number: int
+    title: str
+    text: str = ""
+    author: str
+    created_at: str
+    updated_at: str = ""
+    closed_at: str | None = None
+    merged_at: str | None = None
+    result: Literal["open", "merged", "closed"] = "open"
+    closes: list[int] = Field(default_factory=list)
+    text_untrusted: bool = True
+    comment_count: int = 0
+    comments: list[IssueComment] = Field(default_factory=list)
+    reviews: list[IssueComment] = Field(default_factory=list)
