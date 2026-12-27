@@ -1,7 +1,9 @@
 """The front door the commands reach the board through (issues #3509 and #3539).
 
 The iteration, evidence-split and approve commands read milestones and
-take the split and comment surfaces through it too.
+take the split and comment surfaces through it too, and ``dev-org issue
+edit`` replaces an issue's body through it once the slice grammar passes
+the new body (issue #5136).
 
 A command may not import an adapter (epic #3322). This door takes the board
 and the pull-request reader the caller chose (ADR-DEV-012) and returns the
@@ -14,11 +16,13 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.comments import CommentBoard
 from dev_org.core.pull_request import PullRequestGitHub, PullRequestRecord, merge_object, pull_request_object
+from dev_org.core.slice_parser import parse_body
 from dev_org.core.split import SplitBoard
 
 if TYPE_CHECKING:
@@ -61,6 +65,27 @@ def milestone_issues(board: BoardAdapter, title: str) -> list[dict[str, object]]
         return list(read(title))
     rows = board.fetch_changes()
     return [{**row, "number": row.get("external_id")} for row in rows if row.get("milestone") == title]
+
+
+@dataclass(frozen=True)
+class BodyEdit:
+    """What replacing an issue's body came to: the grammar's faults, or the issue as it now stands."""
+
+    faults: tuple[str, ...] = ()
+    issue: dict[str, object] | None = None
+
+
+def edit_body(board: BoardAdapter, number: str, body: str) -> BodyEdit:
+    """Replace the issue's body through the board contract, unless the slice grammar faults it (BOARD-R4).
+
+    A body with faults is refused and nothing is written; otherwise the board
+    takes the new body and the issue is read back in its new state.
+    """
+    faults = tuple(fault.words for fault in parse_body(body).faults)
+    if faults:
+        return BodyEdit(faults=faults)
+    board.update_issue(number, {"body": body})
+    return BodyEdit(issue=board.read_issue(number))
 
 
 def split_board(board: object) -> SplitBoard | None:
