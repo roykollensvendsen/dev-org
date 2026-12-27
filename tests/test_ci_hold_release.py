@@ -112,3 +112,10 @@ def test_dev_org_needs_does_not_list_a_released_pull_request(tmp_path: Path) -> 
     assert "needs:human" not in github.labels
     pr = {**github.snapshot(), "title": "ci: run the checks"}
     assert needs.held_rows([pr], now=datetime.now(tz=UTC), project="owner/dev-org") == []
+
+
+def test_the_hold_offers_none_of_the_wording() -> None:
+    """The wording is reached through its own module only (issue #4939)."""
+    for name in ci_hold_text.__all__:
+        assert not hasattr(ci_hold, name)
+        assert name not in ci_hold.__all__
