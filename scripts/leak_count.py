@@ -47,6 +47,12 @@ _COUNT_LINE = "snapshot only:"
 #: What opens the suspects of one snapshot-only line.
 _SUSPECTS = "(suspects: "
 
+#: What opens the note, after the suspects, of the tests that started a non-Python child.
+_STARTERS = "  (started a non-Python child: "
+
+#: What opens a command a test started, listed under its snapshot-only change.
+_STARTED = "      started: "
+
 
 @dataclass(frozen=True)
 class Run:
@@ -75,6 +81,8 @@ def parse_report(text: str) -> list[tuple[str, list[str]]]:
             inside = True
         elif inside and line.startswith("  - ") and _SUSPECTS in line:
             leaks.append(_leak(line))
+        elif inside and line.startswith(_STARTED):
+            continue
         else:
             inside = False
     return leaks
@@ -84,7 +92,7 @@ def _leak(line: str) -> tuple[str, list[str]]:
     """The path and suspects of one line ``  - <event>  <path>  (suspects: a, b)``."""
     head, _, tail = line.partition(_SUSPECTS)
     path = head.strip()[2:].strip().split("  ", 1)[-1].strip()
-    named = tail.rstrip(")").strip()
+    named = tail.split(_STARTERS, 1)[0].rstrip(")").strip()
     tests = [] if named == "no suspect found" else [test.strip() for test in named.split(",")]
     return path, tests
 
