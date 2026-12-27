@@ -202,7 +202,7 @@ class WorkspaceSweep:
         """Move a workspace with a broken ``.git`` link into the kept folder, never deleting it."""
         freed = forms.dir_size(folder)
         try:
-            kept = keep.move_folder_aside(folder, self._state_root or forms.state_dir(), self._now())
+            aside = keep.set_aside(folder, self._state_root or forms.state_dir(), self._now())
         except OSError as error:
             self._failed(folder, issue, f"moving aside failed: {error}")
             return None
@@ -211,8 +211,9 @@ class WorkspaceSweep:
             {
                 "issue": issue,
                 "workspace": str(folder),
-                "to": str(kept),
+                "to": str(aside.kept),
                 "reason": _BROKEN_LINK,
+                **keep.left_out_fields(aside.left_out),
                 "freed_bytes": freed,
             },
         )

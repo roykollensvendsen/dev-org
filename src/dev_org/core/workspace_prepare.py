@@ -58,7 +58,7 @@ def clear_leftover(
     holder = attempt_claim.live_holder(claims_root, issue)
     if holder is not None and (owner is None or holder.attempt_id != owner.id):
         return None
-    kept = keep.move_folder_aside(folder, state_root)
+    aside = keep.set_aside(folder, state_root)
     emit(
         {
             "event": MOVED_EVENT,
@@ -66,10 +66,11 @@ def clear_leftover(
             "attempt_id": owner.id if owner else "",
             "issue": issue,
             "from": str(folder),
-            "to": str(kept),
+            "to": str(aside.kept),
+            **keep.left_out_fields(aside.left_out),
         }
     )
-    return kept
+    return aside.kept
 
 
 __all__ = ["MOVED_EVENT", "clear_leftover", "is_worktree"]
