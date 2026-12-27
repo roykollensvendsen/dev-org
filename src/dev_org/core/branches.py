@@ -104,12 +104,80 @@ def merge_guide_edits(main_text: str, branch_text: str, base_text: str) -> str |
     base = base_text.splitlines()
     main_removed, main_ops = _guide_ops(base, main_text.splitlines())
     branch_removed, branch_ops = _guide_ops(base, branch_text.splitlines())
-    if main_removed & branch_removed:
-        return None
+    shared = main_removed & branch_removed
+    if shared:
+        # Both sides only appending words to one line, as two new names on the
+        # test command, is joined: main's words first (issue #5149).
+        joined = _join_appended_lines(base, main_ops, branch_ops, shared)
+        if joined is None:
+            return None
+        main_ops, branch_ops = joined
+        main_removed -= shared
+        branch_removed -= shared
     if _inserts_inside(main_ops, branch_removed) or _inserts_inside(branch_ops, main_removed):
         return None
     merged = _apply_guide_ops(base, main_ops + branch_ops)
     return "\n".join(merged) + ("\n" if base_text.endswith("\n") else "")
+
+
+_Op = tuple[int, int, list[str]]
+
+
+def _join_appended_lines(
+    base: list[str], main_ops: list[_Op], branch_ops: list[_Op], shared: set[int]
+) -> tuple[list[_Op], list[_Op]] | None:
+    """Both sides' ops with each shared base line joined into one op on main's side.
+
+    ``None`` unless every shared line is one base line that each side rewrote
+    to a single line, only by appending words to its end.
+    """
+    main_by_line = {op[0]: op for op in main_ops if op[1] == op[0] + 1 and len(op[2]) == 1}
+    branch_by_line = {op[0]: op for op in branch_ops if op[1] == op[0] + 1 and len(op[2]) == 1}
+    if not shared <= main_by_line.keys() & branch_by_line.keys():
+        return None
+    joined: dict[int, _Op] = {}
+    for line in sorted(shared):
+        text = join_appended_words(base[line], main_by_line[line][2][0], branch_by_line[line][2][0])
+        if text is None:
+            return None
+        joined[line] = (line, line + 1, [text])
+    return _without_lines(main_ops, shared) + list(joined.values()), _without_lines(branch_ops, shared)
+
+
+def _without_lines(ops: list[_Op], lines: set[int]) -> list[_Op]:
+    """``ops`` without the one-line rewrites of ``lines``."""
+    return [op for op in ops if op[0] not in lines or op[1] != op[0] + 1]
+
+
+def join_appended_words(base_line: str, main_line: str, branch_line: str) -> str | None:
+    """``base_line`` with main's appended words, then the branch's; ``None`` for any other change.
+
+    Each side must keep the whole base line and add whitespace-led words after
+    its last word, before any closing marks such as a backtick, the way a
+    delivery adds a test to a guide's test command.
+    """
+    end = len(base_line.rstrip(_CLOSING_MARKS))
+    main_added = _appended_words(base_line, main_line, end)
+    branch_added = _appended_words(base_line, branch_line, end)
+    if main_added is None or branch_added is None:
+        return None
+    if main_added == branch_added:
+        return main_line
+    return base_line[:end] + main_added + branch_added + base_line[end:]
+
+
+#: The marks that may close a line after its last word, like a code span's backtick.
+_CLOSING_MARKS = "`'\".)]"
+
+
+def _appended_words(base_line: str, line: str, end: int) -> str | None:
+    """What ``line`` inserts at ``end`` of ``base_line``, when it only adds whitespace-led words."""
+    tail = base_line[end:]
+    added = line[end : len(line) - len(tail)]
+    unchanged = line.startswith(base_line[:end]) and line.endswith(tail) and len(line) > len(base_line)
+    if not unchanged or not added[:1].isspace():
+        return None
+    return added
 
 
 def _guide_ops(base: list[str], side: list[str]) -> tuple[set[int], list[tuple[int, int, list[str]]]]:
@@ -138,6 +206,55 @@ def _inserts_inside(ops: list[tuple[int, int, list[str]]], removed: set[int]) ->
     """
     inserts = [anchor for anchor, end, _lines in ops if anchor == end]
     return any({anchor - 1, anchor} <= removed for anchor in inserts)
+
+
+#: A folder's module file, whose ``tests = [...]`` list two deliveries both
+#: append to (issue #5149).
+MODULE_FILE_NAME = "module.toml"
+
+#: The ``tests = [...]`` list of a module file, one entry per line.
+_TESTS_LIST = re.compile(r"^tests = \[\n(?P<body>(?:[ \t]+\"[^\"\n]*\",?\n)*)\]$", re.MULTILINE)
+_TESTS_MARK = "tests = <the joined tests list>"
+
+
+def is_module_file(path: str) -> bool:
+    """Whether ``path`` is a folder's ``module.toml``, whose test list the conflict step joins."""
+    return path == MODULE_FILE_NAME or path.endswith("/" + MODULE_FILE_NAME)
+
+
+def merge_module_lists(main_text: str, branch_text: str, base_text: str) -> str | None:
+    """Join two sides of a ``module.toml`` that each only added entries to its ``tests`` list.
+
+    The list holds main's entries, then the branch's new ones, none twice. The
+    rest of the file is merged by the guide's line rule; ``None`` when a side
+    removed a base entry, a list is missing, or the rest clashed, so the rebase
+    aborts (issue #5149).
+    """
+    lists = [_tests_list(text) for text in (base_text, main_text, branch_text)]
+    if None in lists:
+        return None
+    base_list, main_list, branch_list = (found or [] for found in lists)
+    if not set(base_list) <= set(main_list) or not set(base_list) <= set(branch_list):
+        return None
+    rest = merge_guide_edits(_mark_list(main_text), _mark_list(branch_text), _mark_list(base_text))
+    if rest is None or rest.count(_TESTS_MARK) != 1:
+        return None
+    joined = dict.fromkeys(main_list + branch_list)
+    lines = "".join(f'    "{entry}",\n' for entry in joined)
+    return rest.replace(_TESTS_MARK, f"tests = [\n{lines}]")
+
+
+def _tests_list(text: str) -> list[str] | None:
+    """The entries of ``text``'s ``tests`` list in order, or ``None`` when it has none."""
+    found = _TESTS_LIST.search(text)
+    if found is None:
+        return None
+    return re.findall(r"\"([^\"\n]*)\"", found.group("body"))
+
+
+def _mark_list(text: str) -> str:
+    """``text`` with its ``tests`` list replaced by one marker line."""
+    return _TESTS_LIST.sub(_TESTS_MARK, text, count=1)
 
 
 def _apply_guide_ops(base: list[str], ops: list[tuple[int, int, list[str]]]) -> list[str]:
@@ -331,10 +448,13 @@ __all__ = [
     "delivery_branch",
     "is_delivery_branch",
     "is_folder_guide",
+    "is_module_file",
     "is_own_branch",
     "issue_number_from_branch",
     "issue_slug",
+    "join_appended_words",
     "keep_tag",
     "merge_guide_edits",
     "merge_json_maps",
+    "merge_module_lists",
 ]

@@ -54,7 +54,11 @@ def _write(repo: pathlib.Path, name: str, text: str) -> None:
 
 
 def _diverged(
-    tmp_path: pathlib.Path, *, main_text: str = MAIN_GUIDE, branch_text: str = BRANCH_GUIDE
+    tmp_path: pathlib.Path,
+    *,
+    main_text: str = MAIN_GUIDE,
+    branch_text: str = BRANCH_GUIDE,
+    base_text: str = BASE_GUIDE,
 ) -> pathlib.Path:
     """A repository whose ``work`` branch and ``main`` each changed a guide's own lines."""
     repo = tmp_path / "repo"
@@ -63,7 +67,7 @@ def _diverged(
     _git(repo, "config", "user.email", "t@example.org")
     _git(repo, "config", "user.name", "t")
     (repo / "src" / "dev_org" / "agents").mkdir(parents=True)
-    _write(repo, GUIDE, BASE_GUIDE)
+    _write(repo, GUIDE, base_text)
     _write(repo, "code.py", "x = 1\n")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-m", "base")
@@ -152,3 +156,34 @@ def test_a_clash_in_a_python_file_beside_a_guide_is_still_refused(tmp_path: path
         rebase_taking_main(str(repo), frozenset(), base="main")
     assert _git(repo, "rev-parse", "HEAD") == before
     assert _git(repo, "status", "--porcelain") == ""
+
+
+# -- both sides appended words to one line (issue #5149) ---------------------
+
+COMMAND = "`uv run python -m pytest tests/test_a.py`"
+COMMAND_GUIDE = f"# The agents guide\n\n## How to run its tests\n\n{COMMAND}\n\n- other.py\n"
+
+
+def test_merge_joins_words_both_sides_appended_to_the_test_command() -> None:
+    main = COMMAND_GUIDE.replace("test_a.py`", "test_a.py tests/test_restore.py`")
+    branch = COMMAND_GUIDE.replace("test_a.py`", "test_a.py tests/test_differences.py`")
+    merged = merge_guide_edits(main, branch, COMMAND_GUIDE)
+    assert merged == COMMAND_GUIDE.replace(
+        "test_a.py`", "test_a.py tests/test_restore.py tests/test_differences.py`"
+    )
+
+
+def test_merge_still_refuses_a_line_one_side_changed_otherwise() -> None:
+    main = COMMAND_GUIDE.replace("test_a.py`", "test_a.py tests/test_restore.py`")
+    branch = COMMAND_GUIDE.replace("uv run python -m pytest", "pytest")
+    assert merge_guide_edits(main, branch, COMMAND_GUIDE) is None
+
+
+def test_the_rebase_joins_two_new_tests_on_one_guide_command(tmp_path: pathlib.Path) -> None:
+    main = BASE_GUIDE + COMMAND.replace("test_a.py", "test_a.py tests/test_restore.py") + "\n"
+    branch = BASE_GUIDE + COMMAND.replace("test_a.py", "test_a.py tests/test_differences.py") + "\n"
+    repo = _diverged(tmp_path, main_text=main, branch_text=branch, base_text=BASE_GUIDE + COMMAND + "\n")
+    rebase_taking_main(str(repo), frozenset(), base="main")
+    last = (repo / GUIDE).read_text(encoding="utf-8").splitlines()[-1]
+    assert last == "`uv run python -m pytest tests/test_a.py tests/test_restore.py tests/test_differences.py`"
+    assert _git(repo, "merge-base", "HEAD", "main").strip() == _git(repo, "rev-parse", "main").strip()
