@@ -6,10 +6,10 @@ import ast
 import pathlib
 
 from dev_org.commands import work
+from dev_org.core.board_loop import BoardLoop
 from dev_org.core.quality import shortcuts
 from dev_org.core.review_retry import ReviewRetry
 from dev_org.loop_wiring import handback
-from dev_org.core.board_loop import BoardLoop
 
 
 def _imports(path: str) -> list[str]:
@@ -38,10 +38,21 @@ def _core_imports(path: str) -> list[str]:
     return [name for name in targets + plain if name.startswith("dev_org.core.")]
 
 
+#: The core modules the work command may read without a door. The board loop
+#: is less stable than any door that only hands it on, so a door would break
+#: the stable-dependencies rule; the work command builds the loop (issue #5088).
+_NO_DOOR = {"board_loop"}
+
+
+def _is_door(part: str) -> bool:
+    """Whether the work command may import from the core module named ``part``."""
+    return part.endswith("_door") or part in _NO_DOOR
+
+
 def test_the_work_command_imports_only_doors() -> None:
     """Every core name the work command takes comes through a door (issue #3939)."""
     imports = _core_imports(str(work.__file__))
-    shortcuts_left = [name for name in imports if not name.split(".")[2].endswith("_door")]
+    shortcuts_left = [name for name in imports if not _is_door(name.split(".")[2])]
     assert imports
     assert not shortcuts_left, "take these through a core door: " + ", ".join(shortcuts_left)
 
