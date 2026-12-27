@@ -36,6 +36,10 @@ BOX_FAILED = 125
 #: itself, for the case where the hub died and no longer ends it.
 _ORPHAN_GRACE_S = 60
 
+#: How long removing a box may take. An unbounded removal that hung after a
+#: timed-out check left a delivery silent for good (issue #5159).
+REMOVE_BOUND_S = 60
+
 #: Variables a check may see. A list of what is let in, because a secret with
 #: an unknown name would slip through a list of what is kept out.
 _ENV_NAMES = frozenset(
@@ -206,11 +210,15 @@ class CheckBox:
         """End the box if it still runs; a box already gone is fine."""
         if shutil.which(self.command) is None:
             return
-        subprocess.run(  # noqa: S603 - podman, with a name made here
-            [self.command, "rm", "--force", "--ignore", "--time", "0", name],
-            capture_output=True,
-            check=False,
-        )
+        try:
+            subprocess.run(  # noqa: S603 - podman, with a name made here
+                [self.command, "rm", "--force", "--ignore", "--time", "0", name],
+                capture_output=True,
+                check=False,
+                timeout=REMOVE_BOUND_S,
+            )
+        except subprocess.TimeoutExpired:
+            return  # Podman's own --timeout ends the box; the delivery goes on
 
     def _args(
         self, name: str, *, root: Path, cwd: Path, env: Mapping[str, str], timeout: float | None
