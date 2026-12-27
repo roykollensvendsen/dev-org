@@ -19,14 +19,13 @@ from typing import TYPE_CHECKING
 import psycopg
 
 from dev_org import board_wiring as _board_wiring
-from dev_org import settings, stuck_pr_wiring
+from dev_org import settings
 from dev_org.core.board import (
     BoardIssue,
     eligible,
     pick,
     slice_reasons,
 )
-from dev_org.core.board_loop import stuck_from
 from dev_org.core.board_states import BoardKeeper, IssueFacts
 from dev_org.core.board_states import stamp as board_stamp
 from dev_org.core.checkout_status import CheckoutStatus
@@ -58,8 +57,6 @@ _follow_watch.EVENT_LOG = functools.partial(PostgresStore, read_only=True)
 if TYPE_CHECKING:
     from collections.abc import Callable
     from collections.abc import Set as AbstractSet
-
-    from dev_org.core.board_loop.open_pr_limit import StuckPr
 
 
 #: The loop's board reads, under the names they had here before they moved to
@@ -191,11 +188,6 @@ def _follow_lookback(*, task: str | None, since: str | None, until: str | None) 
     return _follow_watch.follow_lookback(_durable_store(read_only=True), task=task, since=since, until=until)
 
 
-def stuck_pr_reader(repo: str) -> Callable[[], list[StuckPr]]:
-    """The running loop's reader of stuck pull requests on ``repo`` (issue #4808)."""
-    return stuck_pr_wiring.reader(repo, stuck_from)
-
-
 __all__ = [
     "DEVORG_TMUX_SERVER",
     "BoardIssue",
@@ -226,5 +218,4 @@ __all__ = [
     "read_trace_records",
     "start_loop",
     "stop_loop",
-    "stuck_pr_reader",
 ]

@@ -2,13 +2,10 @@
 
 ``dev-org start --once`` looks once at the board, ``dev-org update`` and
 ``dev-org restart`` wait for a clean drain, and the drain lines say what is
-still live. These moved here from the service, which keeps the delivery run
-and the board reads. The caller hands the service in as ``seams`` and the
-default look reads them off it at call time, as the attempts' engine run
-does, so this module never imports the service and a test that replaces a
-seam on the service still reaches it. The attempt parts (reading the stored
-attempts and running one seamed look) come in the same way, as
-:class:`AttemptParts`, so loop control never imports the attempts (issue #2493).
+still live. These moved here from the service. The caller hands in
+the attempt parts (reading the stored attempts, running one seamed look,
+building the board loop) as :class:`AttemptParts`, so loop control never
+imports the attempts or the service (issues #2493, #5088).
 """
 
 from __future__ import annotations
@@ -29,7 +26,6 @@ from dev_org.state import forms, generations
 
 if TYPE_CHECKING:
     import argparse
-    import types
     from collections.abc import Callable
     from pathlib import Path
 
@@ -54,6 +50,8 @@ class AttemptParts:
     measure_delivery: Callable[[str], Any]
     #: Builds the board loop one default look runs, so loop control never imports it (issue #5088).
     make_loop: Callable[..., Any]
+    #: Builds the reader of a repository's stuck pull requests for that loop (issue #4808).
+    stuck_prs: Callable[[str], Callable[[], list[Any]]]
 
 
 # -- the GEN-R44 seams: one look with the board folder, the scripted engine,
@@ -107,16 +105,14 @@ def _attempts_running_line(load: Callable[[Path], dict[str, Any]]) -> Callable[[
 
 def start_once(
     args: argparse.Namespace,
-    seams: types.ModuleType,
     attempts: AttemptParts,
     start_pause: Callable[[], str | None],
     deliver_run: Callable[..., int],
 ) -> int:
     """``dev-org start --once``: one look at the board, then stop (CLI-R39).
 
-    ``seams`` is the service the default look reads its board read and loop
-    off at call time; ``attempts`` reads the stored attempts and runs the
-    seamed look; ``start_pause`` cleans up dead attempts' scratch and says
+    ``attempts`` reads the stored attempts, runs the seamed look, and builds
+    the default look's board loop; ``start_pause`` cleans up dead attempts' scratch and says
     why the loop must pause instead of starting, or None; ``deliver_run`` is
     the delivery run the caller hands in (issue #4869).
 
@@ -143,7 +139,7 @@ def start_once(
         return _refuse_start(refusal)
     board_dir = os.environ.get(BOARD_DIR_ENV, "").strip()
     if not board_dir:
-        return _start_once_default(args, seams, start_pause, deliver_run, attempts)
+        return _start_once_default(args, start_pause, deliver_run, attempts)
     script = os.environ.get(SCRIPT_ENV, "").strip()
     github_dir = os.environ.get(GITHUB_DIR_ENV, "").strip()
     missing = [name for name, value in ((SCRIPT_ENV, script), (GITHUB_DIR_ENV, github_dir)) if not value]
@@ -158,7 +154,6 @@ def start_once(
 
 def _start_once_default(
     args: argparse.Namespace,
-    service: types.ModuleType,
     start_pause: Callable[[], str | None],
     deliver_run: Callable[..., int],
     attempts: AttemptParts,
@@ -168,8 +163,8 @@ def _start_once_default(
     The seams exist so a test can stand in for the outside world; with no
     seam set, the look is the same one pass ``work`` runs: fetch the open
     issues from the real board, choose, and deliver with the real engine.
-    The board read comes off the service; the caller hands in the run, and
-    ``attempts`` builds the board loop and its delivery-work measure.
+    The caller hands in the run, and ``attempts`` builds the board loop, its
+    delivery-work measure and its reader of stuck pull requests.
     """
     print("dev-org start: the loop looked once and stopped")  # noqa: T201
 
@@ -213,7 +208,7 @@ def _start_once_default(
         max_concurrent=concurrent,
         measure_delivery=attempts.measure_delivery(args.repo),
     )
-    loop.stuck_prs = service.stuck_pr_reader(args.repo)  # at the limit, mend one (issue #4808)
+    loop.stuck_prs = attempts.stuck_prs(args.repo)  # at the limit, mend one (issue #4808)
     chosen = loop.run_once()
     if chosen is None:
         print("dev-org start: no clear eligible issue to deliver right now.")  # noqa: T201

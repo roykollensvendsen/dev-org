@@ -13,9 +13,12 @@ import subprocess
 from typing import TYPE_CHECKING
 
 from dev_org import gh_auth
+from dev_org.core.board_loop import stuck_from
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from dev_org.core.board_loop.open_pr_limit import StuckPr
 
 Rows = list[dict[str, object]]
 _FIELDS = "number,isDraft,body,createdAt,mergeable,statusCheckRollup"
@@ -41,3 +44,8 @@ def reader[T](
             return []
 
     return _stuck
+
+
+def stuck_reader(repo: str) -> Callable[[], list[StuckPr]]:
+    """The running loop's reader of stuck pull requests on ``repo``, by the core's rule (issue #5088)."""
+    return reader(repo, stuck_from)
