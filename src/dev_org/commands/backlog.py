@@ -1,8 +1,10 @@
 """The ``backlog`` command: look up an old entry, or compare the stored tasks with the board.
 
-``dev-org backlog show <number>`` prints one entry from the newest backlog
-backup in the state folder, saying whether it is an issue or a pull request
-and which day's backup it came from. It reads the disk only and makes no call
+``dev-org backlog show <number>`` prints an issue or a pull request from
+dev-org's own store when the history import copied it (issue #4289), and
+otherwise one entry from the newest backlog backup in the state folder,
+saying whether it is an issue or a pull request and which day's backup it
+came from. It reads the disk only and makes no call
 to GitHub, so it answers while GitHub is down. ``--json`` prints the entry as
 one document, in the shape the backup stores it (issue #4372).
 
@@ -33,7 +35,7 @@ from dev_org import board_wiring, cli_errors, cli_shell, hub_repo, hub_store
 from dev_org.backlog import export as backlog_export
 from dev_org.backlog import lookup
 from dev_org.backlog.edit import Edit, EditRefusedError, Stamp, edit_task
-from dev_org.commands import durable_store
+from dev_org.commands import backlog_stored, durable_store
 from dev_org.core.task_diff import task_diff
 from dev_org.core.task_diff_days import agreed_since_from_trace
 
@@ -79,7 +81,19 @@ def backlog(args: argparse.Namespace) -> int:
         return _edit(args)
     if action == "import":
         return _import(getattr(args, "file", None))
+    if not getattr(args, "json", False) and _show_stored(args):
+        return int(cli_shell.Exit.OK)
     return print_entry(args, command="backlog show", find=_find)
+
+
+def _show_stored(args: argparse.Namespace) -> bool:
+    """Print the typed number from dev-org's store; False when the store lacks it (issue #4289)."""
+    lines = backlog_stored.stored_lines(
+        cli_shell.issue_arg(getattr(args, "number", None), command="backlog show")
+    )
+    for line in lines or []:
+        cli_shell.result(line)
+    return lines is not None
 
 
 def _diff(*, as_json: bool) -> int:
@@ -266,7 +280,7 @@ def _missing(missing: lookup.NotInBackupError) -> cli_shell.CliError:
     else:
         why = f"the newest backlog backup is from {missing.taken}"
     return cli_shell.no_such_issue(
-        f"#{missing.number} is not in the backlog backup",
+        f"#{missing.number} is not in the backlog backup or dev-org's store",
         why=why,
         next_step=f"dev-org show {missing.number} reads it from GitHub",
     )
