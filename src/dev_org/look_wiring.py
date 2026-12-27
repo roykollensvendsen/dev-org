@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 from dev_org import delivery_work_wiring, workspace_wiring
 from dev_org.attempts.finish import advance_checking, finish_attempt
 from dev_org.attempts.steps import Seams, load_attempts, start_once_seamed
+from dev_org.backlog import closed_copy
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery_identity import delivery_identity
 from dev_org.gateway.board_dir import BoardDirAdapter, BoardDirError
@@ -42,6 +43,8 @@ def look_seams(clock: Clock, board_dir: str, github_dir: str, script: str) -> Se
 
     def check(number: str, state: dict[str, Any], look: SeamedLook) -> None:
         advance_checking(number, state, look, board=board, github=github)
+        if state.get("phase") == "done" and state.get("pr"):
+            _keep_closed_copy(number, state, look, board)
 
     return Seams(
         board=board,
@@ -52,6 +55,19 @@ def look_seams(clock: Clock, board_dir: str, github_dir: str, script: str) -> Se
         identity=delivery_identity(),
         finish=finish,
         check=check,
+    )
+
+
+def _keep_closed_copy(number: str, state: dict[str, Any], look: SeamedLook, board: BoardDirAdapter) -> None:
+    """The merge closed the issue: keep its copy in dev-org's own backlog (issue #5003).
+
+    The attempts never import the backlog; this caller adds the copy after the
+    step that wrote ``issue.closed``, so a later lookup needs no GitHub.
+    """
+    closed_copy.keep_closed_issue(
+        {"title": state.get("title"), **board.read_issue(number), "number": int(number)},
+        reason="completed",
+        closed_at=look.now.isoformat(),
     )
 
 
