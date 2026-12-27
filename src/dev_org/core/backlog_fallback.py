@@ -14,6 +14,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from dev_org.core.board import BoardIssue
+from dev_org.core.labels import ACCEPTED_LABEL
 
 if TYPE_CHECKING:
     from dev_org.core.backlog_graph.graph import BacklogGraph
@@ -66,7 +67,13 @@ def _board_issue(graph: BacklogGraph, task: BacklogTask) -> BoardIssue:
         labels=frozenset(task.labels),
         body=task.text,
         dependencies=states,
+        in_inbox=_from_outside(task),
     )
+
+
+def _from_outside(task: BacklogTask) -> bool:
+    """Whether a copied issue from a stranger still waits for the owner's acceptance (issue #4288)."""
+    return task.history is not None and task.history.text_untrusted and ACCEPTED_LABEL not in task.labels
 
 
 def _number(task_id: str) -> str:
