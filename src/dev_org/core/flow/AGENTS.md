@@ -1,5 +1,4 @@
 # The merge-rate measure and its diagnosis
-
 ## What it is for
 Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it. This folder measures how fast work merges, finds the cause of a fall, and files a lesson issue (epic #1146). It never changes a check or a PR to raise the rate.
 
@@ -52,7 +51,6 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 
 ## The order a falling rate passes through
 `FlowWatch` in `rate.py` writes one `flow.rate_dropped` after two low passes in a row; `commands/flow_lessons.py`, outside this folder, hands it to `FlowResponse` in `response.py`. That runs `diagnose` (`diagnosis.py`) over two hours, then files lessons or one investigation; once the rate is clearly back, `rate.py` writes one `flow.rate_recovered`.
-
 ## What it may use
 Only what `uses` in `module.toml` lists (`tests/test_architecture.py`); the caller hands in trace and board.
 
