@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.branches import is_delivery_branch, is_own_branch
+from dev_org.core.branches import is_delivery_branch, is_own_branch, issue_number_from_branch
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL, PARTIAL_LABEL, READY_LABEL
 from dev_org.core.red_runs import (
     OWNER_NOTE,
@@ -185,7 +185,7 @@ def red_prs_on(gateway: Callable[[], CiReader]) -> Callable[[], list[tuple[str, 
                 continue
             red = _red(github, pr)
             if red is not None:
-                found.append((branch.removeprefix("devorg/").split("-", 1)[0], red.pr))
+                found.append((issue_number_from_branch(branch) or "", red.pr))
         return found
 
     return red_prs
