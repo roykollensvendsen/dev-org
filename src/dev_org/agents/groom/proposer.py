@@ -123,9 +123,9 @@ class GroomProposer:
         self.split = split
         self.skill = skill
 
-    def _ask(self, brief: str) -> str:
-        """Ask the engine, with the skill's grooming rules ahead of the brief."""
-        return self.ask(with_rules(brief, self.skill))
+    def _ask(self, brief: str, retry: str = "") -> str:
+        """Ask the engine: the skill's grooming rules, the brief, then a refusal's lines."""
+        return self.ask(with_rules(f"{brief}\n\n{retry}" if retry else brief, self.skill))
 
     def __call__(self, need: GroomNeed) -> bool:
         """Write the proposal; False when the issue already carries one."""
@@ -142,13 +142,14 @@ class GroomProposer:
             brief = SPLIT_BRIEF.format(
                 number=number, title=issue.title, body=issue.body, limits=limits_line(issue.body)
             )
-            answer = self._ask(brief)
+            answer = self._ask(brief, need.retry)
             data = split_data(answer)
             body = self.split.comment(data, issue=int(number), body=issue.body, tag=saved_tag(comments))
         else:
             sections = ", ".join(need.sections)
             answer = self._ask(
-                GROOM_BRIEF.format(number=number, title=issue.title, body=issue.body, sections=sections)
+                GROOM_BRIEF.format(number=number, title=issue.title, body=issue.body, sections=sections),
+                need.retry,
             )
             body = groom_comment(answer, need.sections)
             check_issue_text(issue.title, f"{issue.body}\n\n{answer}")

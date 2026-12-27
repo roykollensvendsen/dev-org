@@ -6,15 +6,18 @@ reached the four issues that waited behind it.
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 from dev_org.commands.groom_apply import holder
 from dev_org.core.backlog_groom import SplitProposalRefusedError
 from dev_org.core.board import BoardIssue
-from dev_org.core.groom_hold import FailedProposals
+from dev_org.core.groom_hold import MOVE_THEN_REPOINT, FailedProposals, retry_brief
 from dev_org.core.idle_groom_round import groom_after_empty_look
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from dev_org.core.backlog_groom import GroomNeed
 
 BODY = (
@@ -45,16 +48,22 @@ class Board:
 
 
 class Proposer:
-    """Fails every proposal for issue 863 and writes one for any other."""
+    """Fails every proposal for issue 863 and writes one, once, for any other."""
 
     def __init__(self, board: Board) -> None:
         self.asked: list[str] = []
+        self.retries: list[str] = []
+        self.written: set[str] = set()
         self.failures = FailedProposals(holder(lambda: board))
 
     def __call__(self, need: GroomNeed) -> bool:
         self.asked.append(need.issue.external_id)
+        self.retries.append(need.retry)
         if need.issue.external_id == "863":
             raise ValueError(ERROR)
+        if need.issue.external_id in self.written:
+            return False  # it already carries a proposal
+        self.written.add(need.issue.external_id)
         return True
 
 
@@ -71,7 +80,7 @@ def passes(count: int) -> tuple[Board, Proposer, Events]:
 
 
 def test_two_failed_proposals_hold_the_issue_with_the_last_error() -> None:
-    board, _proposer, events = passes(2)
+    board, _proposer, events = passes(3)
     assert board.labels == [("863", "stopped")]
     assert len(board.comments) == 1
     assert board.comments[0][0] == "863"
@@ -85,9 +94,13 @@ def test_one_failure_does_not_hold_the_issue() -> None:
     assert "backlog.groom_held" not in [kind for kind, _ in events]
 
 
-def test_the_next_waiting_issue_is_proposed_after_the_first_is_held() -> None:
+def test_after_one_failure_the_next_waiting_issue_goes_first_and_the_retry_quotes_the_refusal() -> None:
+    """Issue #4941: one refusal of #4260 held the lane eight times while 29 issues waited."""
     _board, proposer, events = passes(3)
-    assert proposer.asked == ["863", "863", "3361"]
+    assert proposer.asked == ["863", "3361", "3361", "863"]
+    assert proposer.retries[0] == ""
+    assert proposer.retries[-1].startswith("An earlier proposal for this issue was refused")
+    assert f"> {ERROR}" in proposer.retries[-1]
     proposed = [data["external_id"] for kind, data in events if kind == "backlog.split_proposed"]
     assert proposed == ["3361"]
 
@@ -117,10 +130,10 @@ class RefusingProposer(Proposer):
     """Has every proposal for issue 863 refused by the split rules, as #782 was on 24 December."""
 
     def __call__(self, need: GroomNeed) -> bool:
-        self.asked.append(need.issue.external_id)
         if need.issue.external_id == "863":
+            self.asked.append(need.issue.external_id)
             raise SplitProposalRefusedError(["the proposal has 1 parts, not between 2 and 6"])
-        return True
+        return super().__call__(need)
 
 
 def test_two_refused_proposals_hold_the_issue_and_reach_the_next() -> None:
@@ -135,4 +148,51 @@ def test_two_refused_proposals_hold_the_issue_and_reach_the_next() -> None:
         )
     assert board.labels == [("863", "stopped")]
     assert "the proposal has 1 parts" in board.comments[0][1]
-    assert proposer.asked == ["863", "863", "3361"]
+    assert proposer.asked == ["863", "3361", "3361", "863"]
+
+
+TOO_MANY = "one part is not enough: 10 files the last attempt touched, more than 8"
+
+
+def _refused(external_id: str, reason: str) -> dict[str, object]:
+    return {
+        "event_type": "split.proposal_refused",
+        "payload": {"external_id": external_id, "reasons": [reason]},
+    }
+
+
+def test_a_restart_between_two_refusals_still_holds_the_issue(tmp_path: Path) -> None:
+    """Issue #4941: the loop restarts every 30 minutes, so an in-memory count never reached two."""
+    trace = tmp_path / "follow.jsonl"
+    events: Events = []
+    first = RefusingProposer(Board())
+    groom_after_empty_look(
+        [issue("863", "1")], first, lambda kind, data: events.append((kind, data)), lane_free=True
+    )
+    trace.write_text(
+        "".join(json.dumps({"event_type": kind, "payload": data}) + "\n" for kind, data in events)
+    )
+    board = Board()
+    restarted = RefusingProposer(board)
+    restarted.failures = FailedProposals.from_trace(trace, holder(lambda: board))
+    groom_after_empty_look(
+        [issue("863", "1")], restarted, lambda kind, data: events.append((kind, data)), lane_free=True
+    )
+    assert board.labels == [("863", "stopped")]
+    assert restarted.failures.counts == {"863": 2}
+
+
+def test_a_kept_whole_issue_starts_its_count_again_after_a_restart() -> None:
+    kept = {"event_type": "split.kept_whole", "payload": {"external_id": "863"}}
+    failures = FailedProposals.replayed(
+        [_refused("863", "x"), kept, _refused("4260", TOO_MANY)], holder(Board)
+    )
+    assert failures.counts == {"4260": 1}
+    assert failures.errors == {"4260": [TOO_MANY]}
+
+
+def test_a_too_many_files_refusal_is_retried_as_move_then_repoint() -> None:
+    brief = retry_brief(TOO_MANY)
+    assert f"> {TOO_MANY}" in brief
+    assert MOVE_THEN_REPOINT in brief
+    assert MOVE_THEN_REPOINT not in retry_brief("the proposal has 1 parts, not between 2 and 6")

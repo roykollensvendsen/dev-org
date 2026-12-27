@@ -722,10 +722,9 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
         return proposer[0](need)
 
     propose.apply = standing_applier(lambda: _groom_board(repo))  # type: ignore[attr-defined]
-    # Two failed proposals hand the issue to a person (issue #3534); a timed hold is skipped (issue #3955).
-    propose.failures = FailedProposals(  # type: ignore[attr-defined]
-        holder(lambda: _groom_board(repo)), paused=TimedHolds(service.CONFIG_DIR / "follow.jsonl")
-    )
+    # Two failed proposals hold the issue (issue #3534), counted from the journal (issue #4941).
+    held, trace = holder(lambda: _groom_board(repo)), service.CONFIG_DIR / "follow.jsonl"
+    propose.failures = FailedProposals.from_trace(trace, held, TimedHolds(trace))  # type: ignore[attr-defined]
     # One part that takes every criterion of a fitting issue keeps it whole (issue #4495).
     propose.keep_whole = whole_keeper(lambda: _groom_board(repo))  # type: ignore[attr-defined]
     # A guide that alone keeps a ready issue waiting gets one trim issue (issue #3845).

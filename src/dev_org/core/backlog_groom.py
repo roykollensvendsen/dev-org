@@ -71,6 +71,8 @@ class GroomNeed:
     renew: bool = False
     #: The ``ready`` issues a ``ready`` blocker frees once labelled (issue #3681).
     waiting: tuple[str, ...] = ()
+    #: What the brief adds when an earlier proposal was refused: the refusal quoted (issue #4941).
+    retry: str = ""
 
 
 def readiness_findings(issue: BoardIssue) -> list[str]:
@@ -443,9 +445,9 @@ def _forget(need: GroomNeed, failures: FailedProposals | None) -> None:
 def _open_needs(
     issues: Sequence[BoardIssue], failures: FailedProposals | None, served: frozenset[str]
 ) -> list[GroomNeed]:
-    """The groom needs in order, without the issues served or handed to a person."""
+    """The groom needs in order, without the issues served or handed to a person; a refused one comes last."""
     needs = [need for need in groom_needs(issues) if need.issue.external_id not in served]
-    return needs if failures is None else [need for need in needs if not failures.is_held(need)]
+    return needs if failures is None else failures.in_turn(needs)
 
 
 def _carried(need: GroomNeed, propose: Propose, apply: Apply | None, emit: Emit) -> bool:
