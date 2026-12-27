@@ -45,27 +45,19 @@ def _folder() -> pathlib.Path:
     return target
 
 
-async def _decoupling(draft: ModuleType) -> list[list[str]]:
-    """The Coupling trend switched to decoupling, as its rows read for each project in turn.
-
-    One app run draws both projects, pressing ``p`` between them: starting the
-    draft costs about two seconds, and the view's tests are held under a time
-    ceiling (tests/test_tui_suite_time.py).
-    """
+async def _decoupling(draft: ModuleType, presses: int) -> list[str]:
+    """The Coupling trend switched to decoupling, ``presses`` projects on, as its rows read."""
     app = draft.Draft()
-    texts: list[list[str]] = []
     async with app.run_test(size=SIZE) as pilot:
         await pilot.pause()
         app.action_view([key for key, _ in draft.qd.VIEWS].index("ctrend"))
         await pilot.press("d")
-        for shown in range(2):
-            if shown:
-                await pilot.press("p")
-            name = app.d["propagation"][shown]["project"].lower().replace(" ", "-")
-            svg = await _shoot(app, pilot, "ctrend")
-            (_folder() / f"draft-decoupling-{name}.svg").write_text(svg)
-            texts.append(_region_text(svg, app.query_one(draft.qd.Quality).region))
-    return texts
+        for _ in range(presses):
+            await pilot.press("p")
+        name = app.d["propagation"][presses]["project"].lower().replace(" ", "-")
+        svg = await _shoot(app, pilot, "ctrend")
+        (_folder() / f"draft-decoupling-{name}.svg").write_text(svg)
+        return _region_text(svg, app.query_one(draft.qd.Quality).region)
 
 
 def test_the_grade_letters_follow_the_profiles_cuts(draft: ModuleType) -> None:
@@ -74,15 +66,19 @@ def test_the_grade_letters_follow_the_profiles_cuts(draft: ModuleType) -> None:
     assert draft.floor_of({"modules": 3}) == pytest.approx(33.33, abs=0.01)
 
 
-def test_the_draft_draws_each_projects_cost_with_its_grade_lines(draft: ModuleType) -> None:
-    dev_org, rust = ("\n".join(rows) for rows in asyncio.run(_decoupling(draft)))
-    assert "dev-org: propagation cost per day on main, now 5.49 % = C" in dev_org
-    assert "A ≤ 3, B ≤ 5, C ≤ 8, D ≤ 12, E above" in dev_org
-    assert "25.12" in dev_org
-    assert "27.12" in dev_org
-    assert "Rust trial: propagation cost per day on main, now 55.56 % = E (made-up days)" in rust
-    assert "Lowest a project of 3 modules can reach: 33.33 (100 / 3)." in rust
-    assert "set by its size, not by bad coupling" in rust
+def test_the_draft_draws_dev_orgs_cost_with_its_grade_lines(draft: ModuleType) -> None:
+    text = "\n".join(asyncio.run(_decoupling(draft, 0)))
+    assert "dev-org: propagation cost per day on main, now 5.49 % = C" in text
+    assert "A ≤ 3, B ≤ 5, C ≤ 8, D ≤ 12, E above" in text
+    assert "25.12" in text
+    assert "27.12" in text
+
+
+def test_the_draft_draws_a_second_project_with_its_size_floor(draft: ModuleType) -> None:
+    text = "\n".join(asyncio.run(_decoupling(draft, 1)))
+    assert "Rust trial: propagation cost per day on main, now 55.56 % = E (made-up days)" in text
+    assert "Lowest a project of 3 modules can reach: 33.33 (100 / 3)." in text
+    assert "set by its size, not by bad coupling" in text
 
 
 def test_both_projects_shots_are_kept_in_the_drafts_shots() -> None:

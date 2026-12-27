@@ -38,12 +38,8 @@ DEFAULT_SECONDS = 3.0
 # guessed at 3.0 s, 794.9 s, rounded up. 27 December (issue #2713): 586.0 s once
 # the big-trace key walks were timed again, rounded up. No CI run records
 # per-test times yet (issue #3335); set it from the first one that does. Lower
-# it when the view's tests get faster; never raise it. The one exception so far,
-# 27 December (issue #5216): the Quality draft's decoupling chart (issue #5213)
-# added a test that draws two projects, 3.5 s on a loaded laptop, and merged with
-# no recorded time, so main went red; 589.6 s with it, rounded up. The supervisor
-# raised it rather than drop a test the owner asked for.
-CEILING_SECONDS = 590.0
+# it when the view's tests get faster; never raise it.
+CEILING_SECONDS = 587.0
 # This test runs the other view tests again in a process of its own, so its time
 # is theirs counted twice; the sum leaves it out.
 TWO_SLOWEST_WALKS = (
