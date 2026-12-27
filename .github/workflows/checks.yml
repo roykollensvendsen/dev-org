@@ -447,6 +447,25 @@ jobs:
           path: |
             /tmp/pytest-of-*/pytest-[0-9]*/operator-folder-writes.txt
             /tmp/pytest-of-*/pytest-[0-9]*/popen-gw*/operator-folder-writes.txt
+      - name: Write this group's folder report
+        # The same session reports, gathered into one JSON count of the changes
+        # only the folder snapshot saw (DEL-R38, issue #5175). A count above 0
+        # becomes one warning in the run's summary naming each path and its
+        # suspect tests; no report at all is `folder report: not written`,
+        # never a count of 0 (BOX-R6). It informs and never changes the verdict.
+        if: always()
+        continue-on-error: true
+        run: |
+          uv run python scripts/folder_report.py --root /tmp \
+            --out .devorg/folder-report.json --summary "$GITHUB_STEP_SUMMARY"
+      - name: Keep this group's folder report for a week
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: folder-report-${{ matrix.group }}
+          path: .devorg/folder-report.json
+          include-hidden-files: true
+          retention-days: 7
 
   # The rules that guard every module run on every pull request and every push,
   # whichever files changed and whichever group the split hands them to. PR #1369
