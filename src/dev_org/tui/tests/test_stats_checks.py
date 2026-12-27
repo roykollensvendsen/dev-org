@@ -259,9 +259,15 @@ def test_a_timed_out_stats_command_says_so_and_after_how_long(monkeypatch: Any) 
         awaitable.close()
         raise TimeoutError
 
+    class Silent:
+        async def readline(self) -> bytes:
+            return b""
+
     class Quiet:
-        async def communicate(self) -> tuple[bytes, bytes]:
-            return b"", b""
+        stdout = Silent()
+
+        def kill(self) -> None:
+            pass
 
     async def spawn(*_argv: object, **_kw: object) -> Quiet:
         return Quiet()
