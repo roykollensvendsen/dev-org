@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import json
 import os
+import pathlib
 import subprocess
+import sys
 import threading
 import time
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
 
 import pytest
 from tests.loop_lanes import wait_for_lanes
@@ -24,9 +25,6 @@ from dev_org.core import attempt_claim
 from dev_org.core.board_loop import BoardLoop, silent_lanes
 from dev_org.core.board_loop.silent_lanes import STALLED_EVENT, SilenceWatch, is_silent
 from dev_org.runtime import check_box
-
-if TYPE_CHECKING:
-    import pathlib
 
 
 def _watch(quiet: float | None, ended: list[tuple[str, str]], claims: set[str]) -> SilenceWatch:
@@ -88,6 +86,8 @@ def test_a_draining_loop_whose_last_delivery_went_silent_exits_and_frees_the_cla
         # A lane left blocked here hung a later test that waited for a lane of its name.
         test_over.set()
         wait_for_lanes()
+    leftover = [t.name for t in threading.enumerate() if t.name == "dev-org-lane-a"]
+    assert leftover == [], f"the silent delivery's lane thread outlived the test: {leftover}"
     assert ended == [("4967", "checks")]
     assert claims == set()
     assert [p["last_step"] for kind, p in record.events if kind == STALLED_EVENT] == ["checks"]
@@ -170,3 +170,23 @@ def test_a_process_working_in_the_workspace_keeps_the_delivery_alive(tmp_path: p
         finally:
             child.kill()
     assert not has_live_process([tmp_path / "work" / "devorg" / "1-none"])
+
+
+def test_the_drain_test_then_the_pause_test_pass_in_one_process() -> None:
+    """Issue #5261: in this order, in one process, the drain test's lane once hung the pause test."""
+    drain = test_a_draining_loop_whose_last_delivery_went_silent_exits_and_frees_the_claim.__name__
+    order = [
+        f"tests/test_drain_silent_delivery.py::{drain}",
+        "tests/test_board_loop_fill_lanes.py::test_a_lane_freed_during_the_pause_ends_the_pause",
+    ]
+    options = ["-q", "-p", "no:cacheprovider", "-p", "no:randomly", "-p", "no:xdist"]
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", *options, *order],
+        cwd=pathlib.Path(__file__).resolve().parent.parent,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert done.returncode == 0, done.stdout[-2000:]
+    assert "2 passed" in done.stdout
