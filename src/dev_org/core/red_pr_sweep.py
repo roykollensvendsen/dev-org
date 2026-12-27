@@ -40,6 +40,10 @@ On 26 December the sweep drafted PR #4518 at 00.28 UTC; its engine pushed a
 new head and made it ready, and that head was red again from 01.10 for 36
 minutes (issue #4574). The sweep still counted the PR as drafted, so a draft
 now belongs to the head it was made on.
+
+On 27 December PR #5163 was red and ready for 31 minutes (issue #4574 again):
+the caller skipped the sweep's draft while a rerun ran, and the sweep counted
+it drafted. A draft the caller skipped is now asked for again.
 """
 
 from __future__ import annotations
@@ -117,8 +121,9 @@ class RedPrSweep:
     rerun: Callable[[str], object] | None = None
     #: Answers the stalls to look at early, each with its ``rule`` and ``subject`` (issue #2645).
     stalls: Callable[[], Iterable[Mapping[str, object]]] | None = None
-    #: Turns a pull request still red past ``limit_s`` into a draft, given its number (issue #3676).
-    draft: Callable[[str], None] | None = None
+    #: Turns a pull request still red past ``limit_s`` into a draft, given its number (issue #3676);
+    #: ``False`` says it left the PR as it was, so the sweep asks again (issue #4574).
+    draft: Callable[[str], bool | None] | None = None
     limit_s: float = RED_LIMIT_S
     #: Closes a PR handed back with no new commit, given ``(issue, pr, head, waited_s)`` (issue #3625).
     relieve: Callable[[str, str, str, float], bool] | None = None
@@ -259,17 +264,28 @@ class RedPrSweep:
         if self.draft is None:
             return
         for pr, since in self._red_since.items():
-            if self._drafted_now(pr) or now - since < self.limit_s:
-                continue
-            try:
-                self.draft(pr)
-            except (RuntimeError, OSError) as error:
-                self.emit(SWEEP_FAILED_EVENT, {"reason": str(error), "pr": pr})
+            if self._drafted_now(pr) or now - since < self.limit_s or not self._drafted_by_caller(pr):
                 continue
             head = self.register.red_note(_head_key(pr))
             self._drafted[pr] = head
             self.register.note_red(_since_key(pr), f"{since} {DRAFTED_MARK} {head}".strip())
             self.emit(DRAFTED_EVENT, {"pr": pr, "red_s": int(now - since)})
+
+    def _drafted_by_caller(self, pr: str) -> bool:
+        """Ask the caller to draft ``pr``; whether it did, so a skipped draft is tried again (issue #4574).
+
+        On 27 December the sweep asked to draft PR #5163 at 13.47 UTC while its
+        rerun ran. The caller drafts only a PR red right now, so it left it ready,
+        yet the sweep counted it drafted on that head and never asked again.
+        A caller that answers nothing counts as having drafted.
+        """
+        if self.draft is None:
+            return False
+        try:
+            return self.draft(pr) is not False
+        except (RuntimeError, OSError) as error:
+            self.emit(SWEEP_FAILED_EVENT, {"reason": str(error), "pr": pr})
+            return False
 
     def _since(self, pr: str, now: float) -> float:
         """When ``pr`` was first seen red: this loop's memory first, then the register's."""
