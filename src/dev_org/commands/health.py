@@ -66,6 +66,7 @@ from dev_org.commands.status.health_gather import (
 )
 from dev_org.commands.status.health_render import HealthFacts, _Style
 from dev_org.commands.status.health_render import render as _render
+from dev_org.core.board_loop.out_of_credit import credit_lines
 from dev_org.core.model_failures import model_call_lines
 
 if TYPE_CHECKING:
@@ -121,7 +122,8 @@ def health(args: argparse.Namespace) -> int:
             refusal=refusal,
         )
     )
-    extra = [*backup_lines(records, now=now), *model_call_lines(records, now=now)]
+    # An engine out of credit is named in the first round (issue #5262).
+    extra = [*credit_lines(records), *backup_lines(records, now=now), *model_call_lines(records, now=now)]
     for line in [*report, *extra]:
         cli_shell.result(line)
     return int(cli_shell.Exit.OK)
