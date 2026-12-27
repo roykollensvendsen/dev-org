@@ -16,9 +16,10 @@ import pytest
 from dev_org import board_wiring, service, settings
 from dev_org.agents.quality_python import complexity
 from dev_org.cli_errors import CliError, Exit
-from dev_org.commands import merge_step_wiring, work
+from dev_org.commands import work
 from dev_org.core import loop_handover
 from dev_org.core.delivery import DeliveryError
+from dev_org.loop_wiring import merge_step as loop_merge_step
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -83,7 +84,7 @@ def test_an_argument_wins_then_the_settings_and_unreadable_ones_start_nothing(
         return 0
 
     monkeypatch.setattr(board_wiring, "fetch_open_issues", _never_look)
-    monkeypatch.setattr(merge_step_wiring, "step_and_timer", lambda *_: (None, None))
+    monkeypatch.setattr(loop_merge_step, "step_and_timer", lambda *_: (None, None))
     monkeypatch.setattr(loop_handover, "claim", lambda: None)
     monkeypatch.setattr(work, "_run_loop", note_the_start)
 
