@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 
 #: The approved demo, in the checkout that draws the pictures.
 DEMO = Path(__file__).resolve().parents[3] / "docs" / "design" / "tui-demo" / "quality_demo.py"
+#: The draft's kept picture of dev-org's decoupling (issue #5213), below the demo's own folder.
+DECOUPLING_SHOT = Path("shots", "quality", "draft-decoupling-dev-org.svg")
 #: The first part of a demo picture's name; the rest is the view's own picture name.
 PREFIX = "demo-"
 
@@ -65,4 +67,8 @@ def take(path: Path = DEMO) -> dict[str, str]:
     """An SVG picture of each view of the demo at ``path``, keyed by :func:`name`; none without it."""
     if not path.exists():
         return {}
-    return asyncio.run(_draw(_load(path)))
+    pictures = asyncio.run(_draw(_load(path)))
+    draft = path.parent / DECOUPLING_SHOT
+    if draft.exists():
+        pictures[name(shots_views.DECOUPLING)] = draft.read_text(encoding="utf-8")
+    return pictures
