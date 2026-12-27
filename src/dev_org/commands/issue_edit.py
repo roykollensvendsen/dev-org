@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import board_wiring, cli_shell, cli_view, hub_repo
+from dev_org.commands import issue_create
 from dev_org.core import board_front
 
 if TYPE_CHECKING:
@@ -33,10 +34,12 @@ def issue(args: argparse.Namespace) -> int:
     refused with its faults and exit code 1, and nothing is written.
     """
     action = str(getattr(args, "action", "") or "")
+    if action == "create":
+        return issue_create.create(args, _body(getattr(args, "body_file", None)))
     if action != "edit":
         raise cli_shell.usage(
-            "dev-org issue needs an action: edit",
-            why="edit is the only thing it does to an issue yet",
+            "dev-org issue needs an action: edit or create",
+            why="it edits an issue's body or opens a new issue",
             next_step="dev-org issue edit <issue> --body-file FILE",
         )
     number = str(cli_shell.issue_arg(getattr(args, "number", None), command="issue edit"))
