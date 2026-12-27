@@ -518,7 +518,7 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
     "api": ("action", {"nargs": "?", "help": "serve: listen on the local API socket (hub only)"}),
     "ready-check": ("issue", {"nargs": "?", "help": "the issue number whose readiness to report"}),
     "issue": [
-        ("action", {"nargs": "?", "choices": ("edit",), "help": "edit: replace the issue's body"}),
+        ("action", {"nargs": "?", "choices": ("edit", "create"), "help": "edit a body, or create an issue"}),
         ("number", {"nargs": "?", "help": "the issue number whose body to replace"}),
     ],
     "issue-check": ("issue", {"nargs": "?", "help": "the issue number whose grammar to check"}),

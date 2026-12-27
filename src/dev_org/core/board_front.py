@@ -88,6 +88,29 @@ def edit_body(board: BoardAdapter, number: str, body: str) -> BodyEdit:
     return BodyEdit(issue=board.read_issue(number))
 
 
+TITLE_LIMIT = 60
+
+
+def create_issue(board: object, title: str, body: str) -> BodyEdit:
+    """Open one issue through the board contract, unless the title or the slice grammar faults it (BOARD-R4).
+
+    Every fault is listed and nothing is opened; otherwise the new issue is
+    read back with its number.
+    """
+    faults = tuple(fault.words for fault in parse_body(body).faults)
+    if not title.strip():
+        faults = ("the title is empty", *faults)
+    if len(title) > TITLE_LIMIT:
+        faults = (f"the title is {len(title)} characters, over the limit of {TITLE_LIMIT}", *faults)
+    create = getattr(board, "create_issue", None)
+    if not callable(create):
+        faults = (*faults, "this board cannot open issues")
+    if faults:
+        return BodyEdit(faults=faults)
+    number = str(create(title=title, body=body, labels=(), milestone=None)).lstrip("#")
+    return BodyEdit(issue={"number": number, "title": title, "body": body, "state": "open"})
+
+
 def split_board(board: object) -> SplitBoard | None:
     """The board, when it offers what carrying out a split writes; None otherwise."""
     return board if isinstance(board, SplitBoard) else None

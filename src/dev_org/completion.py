@@ -422,7 +422,11 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--repo",), "the GitHub repository whose milestone to read", default=_REPO_DEFAULT),
     ),
     "issue-size": (_REPO, Option(("--json",), "print the measure as JSON", action="store_true")),
-    "issue": (_REPO, Option(("--body-file",), "edit: a file holding the issue's new body", dest="body_file")),
+    "issue": (
+        _REPO,
+        Option(("--body-file",), "a file holding the issue's body", dest="body_file"),
+        Option(("--title",), "create: the new issue's title"),
+    ),
     "issue-check": (
         _REPO,
         Option(
