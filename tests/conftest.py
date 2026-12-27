@@ -35,6 +35,7 @@ import _log_guard
 import _pg
 import _tmux_guard
 import _tree_guard
+import child_process_starts
 import live_state_writes
 import pytest
 
@@ -359,6 +360,8 @@ os.environ.update(
 _tmux_guard.isolate()
 sys.addaudithook(_tmux_guard.refuse_live_tmux)
 sys.addaudithook(_github_guard.refuse_real_github)
+# Note each non-Python child a test starts, for the folder snapshot (issue #4990).
+sys.addaudithook(child_process_starts.note)
 
 
 @pytest.fixture(autouse=True)
