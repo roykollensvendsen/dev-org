@@ -13,6 +13,7 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 - `__init__.py`: re-exports the names other modules import, and nothing else.
 - `loop.py`: `BoardLoop`, made of the classes below: one look and its pauses.
 - `run_state.py`: what the loop remembers during a run, and its starting values.
+- `hub_pause.py`: pauses the loop while the hub lacks git, a key or a setting.
 - `selection.py`: which issue is picked, and the reason every other one waits.
 - `open_pr_limit.py`: at the open pull request limit, a lane only mends one.
 - `stuck_rows.py`: which open pull requests stand still, from GitHub's rows.
@@ -31,7 +32,7 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 
 ## The steps of one look at the board
 
-1. `_cycle` in `loop.py` runs the tmux tick. A full disk ends the look here.
+1. `_cycle` runs the tmux tick. A full disk or a missing hub check ends the look.
 2. `_select_candidate` in `selection.py` fetches the board and leaves out
    issues already started, held before a retry, without a free engine lane, or
    held by a live session. An unreadable board or session list picks nothing.
@@ -52,8 +53,7 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 
 ## What it may use
 
-Only what `uses` in `module.toml` lists: other core modules, never GitHub, tmux
-or an engine. Those come in as callables. `tests/test_architecture.py` checks it.
+Only what `uses` in `module.toml` lists: core modules, never GitHub, tmux or an engine.
 
 ## Skills it loads
 - [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
