@@ -586,7 +586,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--days",), "with --backfill: how many past days to rebuild"),
     ),
     "stats": (
-        Option(("--window",), "the window: 24h, 48h or 7d (default 24h)"),
+        Option(("--window",), "the window: 24h, 48h, 7d, or all with --json (default 24h)"),
         Option(("--json",), "print the series as one dev-org.view.v1 stats document", action="store_true"),
     ),
     "top": (),
