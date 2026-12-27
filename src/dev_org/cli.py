@@ -25,7 +25,7 @@ from dev_org.commands import api as _api
 from dev_org.commands import approve as _approve
 from dev_org.commands import attach as _attach
 from dev_org.commands import audit as _audit
-from dev_org.commands import backlog as _backlog
+from dev_org.commands import backlog_history as _backlog_history
 from dev_org.commands import backup as _backup
 from dev_org.commands import check as _check
 from dev_org.commands import commands as _commands
@@ -184,7 +184,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "attach": _attach.attach,
     "audit": _audit.audit,
     "backup": _backup.backup,
-    "backlog": _backlog.backlog,
+    "backlog": _backlog_history.backlog_command,
     "check": _check.check,
     "commands": _commands.commands_cmd,
     "compare": _compare.compare,
@@ -473,7 +473,8 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
                 "help": "show: print one entry from the newest backlog backup; "
                 "diff: name each open issue whose stored task differs; "
                 "edit: change a task on the board and in the store; "
-                "import: read an export file into an empty store",
+                "import: copy every GitHub issue and its comments into the store, "
+                "or read an export file named by --file into an empty store",
             },
         ),
         ("number", {"nargs": "?", "help": "the number of the issue or pull request to show or edit"}),
