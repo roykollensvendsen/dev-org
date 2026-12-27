@@ -35,7 +35,10 @@ def issue(args: argparse.Namespace) -> int:
     """
     action = str(getattr(args, "action", "") or "")
     if action == "create":
-        return issue_create.create(args, _body(getattr(args, "body_file", None)))
+        body = _body(getattr(args, "body_file", None))
+        board = _board(str(getattr(args, "repo", None) or hub_repo.hub_repository()), None)
+        title = str(getattr(args, "title", None) or "")
+        return issue_create.report(board_front.create_issue(board, title, body))
     if action != "edit":
         raise cli_shell.usage(
             "dev-org issue needs an action: edit or create",
@@ -67,14 +70,14 @@ def _body(path: str | None) -> str:
         raise cli_shell.usage(f"{path} cannot be read", why=str(error)) from None
 
 
-def _board(repo: str, number: str) -> BoardAdapter:
+def _board(repo: str, number: str | None) -> BoardAdapter:
     """The board the edit goes to, holding the issue, or the error that says why not."""
     board = board_wiring.show_board(repo)
     if board is None:
         raise cli_shell.unreachable(
             "the board cannot be written", why="no GitHub App is set up here", next_step="dev-org doctor"
         )
-    if board_front.issue_row(board, number) is None:
+    if number is not None and board_front.issue_row(board, number) is None:
         raise cli_shell.no_such_issue(
             f"#{number} does not exist",
             why="the board knows no issue with that number",

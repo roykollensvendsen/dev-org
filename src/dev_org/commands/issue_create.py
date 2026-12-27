@@ -10,22 +10,14 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, cli_shell, cli_view, hub_repo
-from dev_org.core import board_front
+from dev_org import cli_shell, cli_view
 
 if TYPE_CHECKING:
-    import argparse
+    from dev_org.core.board_front import BodyEdit
 
 
-def create(args: argparse.Namespace, body: str) -> int:
-    """Open one issue from ``--title`` and the body, once the grammar passes both; exit 1 on a fault."""
-    title = str(getattr(args, "title", None) or "")
-    board = board_wiring.show_board(str(getattr(args, "repo", None) or hub_repo.hub_repository()))
-    if board is None:
-        raise cli_shell.unreachable(
-            "the board cannot be written", why="no GitHub App is set up here", next_step="dev-org doctor"
-        )
-    outcome = board_front.create_issue(board, title, body)
+def report(outcome: BodyEdit) -> int:
+    """Print what opening the issue came to: every fault and exit 1, or the new issue."""
     if outcome.faults:
         cli_shell.result("no issue was opened: the title or the body breaks the grammar")
         for fault in outcome.faults:
@@ -48,4 +40,4 @@ def created_lines(row: dict[str, object], now: datetime) -> list[str]:
     ]
 
 
-__all__ = ["create", "created_lines"]
+__all__ = ["created_lines", "report"]
