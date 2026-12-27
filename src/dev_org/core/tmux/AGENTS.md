@@ -19,7 +19,9 @@ every session on it (AGENTS.md at the root, issue #330, t-GH-688).
 - Close single windows dev-org marked; never close the `devorg` session or
   the server as a side effect.
 - A session named `devorg` without the mark is the operator's: change,
-  move and close none of it (TMUX-R25).
+  move and close none of it (TMUX-R25). The one exception is dev-org's own
+  server, `devorg-tmux`, which holds nothing of the operator's: there an
+  unmarked session whose windows carry dev-org's mark is claimed (issue #5170).
 - A test that needs a real tmux server points `TMUX_TMPDIR` at throwaway
   state, so it can never reach the operator's server.
 
@@ -29,6 +31,8 @@ every session on it (AGENTS.md at the root, issue #330, t-GH-688).
   Imports none of its siblings, so the folder has no import cycle.
 - `version.py` - whether the installed tmux is there and new enough.
 - `frame.py` - the one `devorg` session with its fixed and delivery windows.
+- `claim.py` - marks an unmarked `devorg` session on dev-org's own server
+  as dev-org's when its windows carry dev-org's window mark.
 - `live.py` - which issues keep a delivery window: a live claim or a running session.
 - `sessions.py` - `TmuxSessions`, the per-delivery sessions, and the runner.
 - `__init__.py` - re-exports every name callers used from the old module.
