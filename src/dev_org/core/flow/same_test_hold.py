@@ -25,6 +25,12 @@ its message; the failure diagnosis takes that up (issue #4403). On 25.12 the
 hold never fired: the red runs named no test until issue #4103 was fixed, and
 after that each rework's ``delivery.ended``, its own checks green and its
 pull request ready, broke the run between every two red CI runs.
+
+When the attempts failed the test with different messages, such as
+``14 == 8`` then ``16 == 8``, the hold also records ``same_test.moving`` and
+names the diagnosis ``same-test-moving``: the test likely depends on timing,
+and the next attempt is asked to fix the test's double, not the code. On
+27.12 issue #5186 was asked to be split by hand for exactly that (issue #5286).
 """
 
 from __future__ import annotations
@@ -55,6 +61,15 @@ FAILED_EVENT = "flow.lesson_failed"
 
 #: What a written hold records for the failure diagnosis, with the test and its message (issue #4403).
 HELD_EVENT = "flow.same_test_held"
+
+#: What a hold of a test whose failing message moved between attempts records (issue #5286).
+MOVING_EVENT = "same_test.moving"
+
+#: The diagnosis of a test that kept failing the same way.
+FAILS_KIND = "same-test-fails"
+
+#: The diagnosis of a test that kept failing with a message that changed between attempts (issue #5286).
+MOVING_KIND = "same-test-moving"
 
 _FAILED = "ci.failed_again"
 _ENDED = "delivery.ended"
@@ -90,8 +105,28 @@ class SameTest:
     @property
     def message(self) -> str:
         """The newest message the test failed with; empty when no attempt gave one."""
-        given = [a.messages[self.test] for a in self.attempts if self.test in a.messages]
+        given = self.messages
         return given[-1] if given else ""
+
+    @property
+    def messages(self) -> tuple[str, ...]:
+        """Each message the test failed with, oldest first, from the attempts that gave one."""
+        return tuple(a.messages[self.test] for a in self.attempts if self.test in a.messages)
+
+    @property
+    def moving(self) -> bool:
+        """Whether the attempts failed the test with different messages, such as ``14 == 8`` then ``16 == 8``.
+
+        A number that moves between attempts points at a test that depends on
+        timing, or that encodes the behaviour the issue changes; it is no sign
+        that the issue is too big (issue #5286).
+        """
+        return len(set(self.messages)) > 1
+
+    @property
+    def kind(self) -> str:
+        """The diagnosis the hold names for the groomer to read."""
+        return MOVING_KIND if self.moving else FAILS_KIND
 
 
 @dataclass
@@ -151,9 +186,8 @@ def _ended(runs: _Runs, record: Mapping[str, object], payload: Mapping[str, obje
     if issue is None or _awaits_ci(payload):
         return
     name = str(record.get("attempt_id") or payload.get("attempt_id") or record.get("occurred_at") or "")
-    _append(
-        runs, str(issue), Attempt(_number(payload.get("pr")), "", _names(payload.get("failing_tests")), name)
-    )
+    tests, messages = _names(payload.get("failing_tests")), _messages(payload.get("messages"))
+    _append(runs, str(issue), Attempt(_number(payload.get("pr")), "", tests, name, messages))
 
 
 def _links(records: Iterable[Mapping[str, object]]) -> dict[str, str]:
@@ -212,10 +246,25 @@ def hold_comment(run: SameTest) -> str:
     lines += [f"- {_where(a)}" for a in run.attempts]
     if run.message:
         lines += ["", f"It last failed with: `{run.message}`"]
-    lines += ["", "The last round runs on the strongest engine and must take another approach."]
-    back = "The groomer takes it back with the diagnosis `same-test-fails`;"
+    last = "The last round runs on the strongest engine and must take another approach."
+    lines += ["", MOVING_BRIEF if run.moving else last]
+    back = f"The groomer takes it back with the diagnosis `{run.kind}`;"
     lines += ["", f"{back} remove `{HOLD_LABEL}` to retry now."]
     return "\n".join(lines)
+
+
+#: What the next attempt reads when the failing number moved between attempts (issue #5286).
+MOVING_BRIEF = (
+    "The failing number changed between attempts, so the test likely depends on timing "
+    "or on the behaviour this issue changes. That is no sign the issue is too big. "
+    "Fix the test's double, not the code."
+)
+
+
+def _messages_seen(run: SameTest) -> list[str]:
+    """The lines naming each message a moving test failed with, oldest first."""
+    seen = list(dict.fromkeys(run.messages))
+    return ["", "It failed with a different message in different attempts:", ""] + [f"- `{m}`" for m in seen]
 
 
 #: The markers around the failure section a hold writes into the issue body (issue #4810).
@@ -226,12 +275,19 @@ BODY_END = "<!-- /dev-org:same-test -->"
 def failure_section(run: SameTest) -> str:
     """The issue body's section the last round reads: the test, its last error, the earlier approaches."""
     lines = [BODY_START, "## The test that keeps failing", "", f"`{run.test}` failed in each attempt below."]
-    if run.message:
+    if run.moving:
+        lines += _messages_seen(run)
+    elif run.message:
         lines += ["", f"Its last error: `{run.message}`"]
     lines += ["", "The earlier approaches, each of which failed it:", ""]
     lines += [f"- {_where(a)}" for a in run.attempts]
-    lines += ["", "Take another approach than these.", BODY_END]
+    lines += ["", MOVING_BRIEF if run.moving else "Take another approach than these.", BODY_END]
     return "\n".join(lines)
+
+
+def moving_record(run: SameTest) -> dict[str, object]:
+    """The ``same_test.moving`` payload: the issue, the test and each message it failed with (issue #5286)."""
+    return {"issue": run.external_id, "test": run.test, "messages": list(dict.fromkeys(run.messages))}
 
 
 def with_failure(body: str, section: str) -> str:
@@ -292,6 +348,8 @@ class HoldSameTest:
             return False
         self.emit(_RELIEVED, relieved_record(run))
         self.emit(HELD_EVENT, held_record(run))
+        if run.moving:
+            self.emit(MOVING_EVENT, moving_record(run))
         return True
 
 
@@ -345,10 +403,14 @@ __all__ = [
     "BODY_START",
     "EVENTS",
     "FAILED_EVENT",
+    "FAILS_KIND",
     "HELD_EVENT",
     "HOLD_LABEL",
     "MOVED_EVENT",
     "MOVE_EVENTS",
+    "MOVING_BRIEF",
+    "MOVING_EVENT",
+    "MOVING_KIND",
     "OLD_RULE",
     "RULE",
     "Attempt",
@@ -359,6 +421,7 @@ __all__ = [
     "held_issues",
     "held_record",
     "hold_comment",
+    "moving_record",
     "relieved_record",
     "same_test_runs",
     "with_failure",
