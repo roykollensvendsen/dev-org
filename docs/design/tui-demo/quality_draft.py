@@ -37,6 +37,7 @@ from pathlib import Path
 from rich.console import Group
 from rich.table import Table
 from rich.text import Text
+from textual.binding import Binding
 
 sys.path.insert(0, str(Path(__file__).parent))
 os.environ.setdefault("DEVORG_QUALITY_JSON", str(Path(__file__).with_name("quality-draft.json")))
@@ -181,6 +182,67 @@ def ctrend_text(d: dict) -> object:
     return Group(t, rest)
 
 
+#: The colour of each grade's level line, from best to worst.
+GRADE_COLOURS = ("green", "cyan", "yellow", "orange", "red")
+
+
+def grade_of(cost: float, cuts: list[float]) -> str:
+    """The letter a propagation cost earns: A up to the first cut, then B, C, D, and E past the last."""
+    return next((letter for letter, cut in zip("ABCD", cuts) if cost <= cut), "E")
+
+
+def floor_of(project: dict) -> float:
+    """The lowest cost a project of this size can reach: each module reaches only itself, 100 / modules."""
+    return 100.0 / max(project["modules"], 1)
+
+
+def day_label(day: str) -> str:
+    return f"{day[8:10]}.{day[5:7]}"
+
+
+def cost_text(project: dict) -> object:
+    """Beside the chart: today's cost and grade, the change since the day before, the floor, and the cuts."""
+    h, cuts = project["history"], project["cuts"]
+    now = h[-1]["cost"]
+    letter = grade_of(now, cuts)
+    t = Table(box=None, padding=(0, 2, 0, 1), header_style="dim")
+    for name in ("", "now", "grade", "last day", day_label(h[0]["day"])):
+        t.add_column(name, justify="left" if not name else "right")
+    before = h[-2]["cost"] if len(h) > 1 else now
+    arrow = Text("↓" if now < before else "↑" if now > before else "=",
+                 style="green" if now < before else "red" if now > before else "dim")
+    t.add_row("propagation cost, %", f"{now:.2f}", Text(letter, style=f"bold {GRADE_COLOURS['ABCDE'.index(letter)]}"),
+              arrow, Text(f"{h[0]['cost']:.2f}", style="dim"))
+    floor = floor_of(project)
+    lines = [f" Lowest a project of {project['modules']} modules can reach: {floor:.2f} (100 / {project['modules']})."
+             + ("  Its grade is set by its size, not by bad coupling." if floor > cuts[0] else ""),
+             f" Grade cuts from the {project['profile']} profile: "
+             + ", ".join(f"{letter} ≤ {cut:g}" for letter, cut in zip("ABCD", cuts)) + ", E above."]
+    if project["made_up"]:
+        lines.append(f" Made-up days: {project['source']}.")
+    return Group(t, Text("\n".join(lines), style="yellow" if floor > cuts[0] else "dim"))
+
+
+def draw_cost(plt, project: dict) -> None:
+    """Propagation cost per day as a line, with a labelled level line at each grade cut."""
+    h, cuts = project["history"], project["cuts"]
+    xs = list(range(len(h)))
+    top = max(max(p["cost"] for p in h), cuts[-1]) * 1.15
+    for i, (letter, cut) in enumerate(zip("ABCD", cuts)):
+        plt.hline(cut, GRADE_COLOURS[i])
+        plt.text(letter, x=xs[-1], y=cut, color=GRADE_COLOURS[i])
+    floor = floor_of(project)
+    if floor < top:
+        plt.hline(floor, "gray")
+        plt.text(f"lowest for {project['modules']} modules", x=xs[0], y=floor, color="gray")
+    plt.plot(xs, [p["cost"] for p in h], marker="braille", label="propagation cost, %", color="white")
+    plt.xticks(xs, [day_label(p["day"]) for p in h])
+    plt.ylim(0, top)
+    now = h[-1]["cost"]
+    plt.title(f"{project['project']}: propagation cost per day on main, now {now:.2f} % = "
+              f"{grade_of(now, cuts)}{' (made-up days)' if project['made_up'] else ''}")
+
+
 qd.VIEW_HELP.update({
     "hotspots": [*[r for r in qd.VIEW_HELP["hotspots"] if r[0] != "cleanup"],
                  ("work", "the issues on the module: ▶ being worked on now, PR in review, plain ready, ✓ merged")],
@@ -200,9 +262,30 @@ qd.VIEW_HELP.update({
                ("whole store", "files outside the record store and the entries that take its whole contract (epic #2917)")],
 })
 
+#: What '?' explains on the Coupling trend switched to decoupling; the counts' own help stays as approved.
+DECOUPLING_HELP = [
+    ("d", "switch between the older counts and decoupling: propagation cost with its grade lines"),
+    ("p", "the next project, each from its own history and quality profile"),
+    ("propagation cost", "the mean share of all modules a module reaches through its imports, in percent (ADR-DEV-045)"),
+    ("A B C D", "the grade cuts of the project's profile; above the last is E"),
+    ("lowest", "100 / modules: every module reaching only itself; a small project cannot go below it"),
+]
+
 
 class Draft(qd.QualityDemo):
     SUB_TITLE = "Quality draft: coupling, work and sub-levels"
+    BINDINGS = [Binding("d", "decoupling", "decoupling"), Binding("p", "next_project", "project")]
+    #: On the Coupling trend: False draws the older counts, True the propagation cost of ``project``.
+    decoupled = False
+    project = 0
+
+    def action_decoupling(self) -> None:
+        self.decoupled = not self.decoupled
+        self.draw()
+
+    def action_next_project(self) -> None:
+        self.project = (self.project + 1) % max(len(self.d.get("propagation", [])), 1)
+        self.draw()
 
     def export_screenshot(self, *, title: str | None = None, simplify: bool = False) -> str:
         """The picture with the blanks before a number in a run of their own, as the real view's (issue #3113).
@@ -239,6 +322,14 @@ class Draft(qd.QualityDemo):
         plot = self.query_one("#plot", PlotextPlot)
         plt = plot.plt
         plt.clear_figure()
+        projects = self.d.get("propagation", [])
+        if self.decoupled and projects:
+            project = projects[self.project % len(projects)]
+            draw_cost(plt, project)
+            self.notes = qd.kv("Decoupling", DECOUPLING_HELP)
+            plot.refresh()
+            text2.update(cost_text(project))
+            return
         if h:
             xs = list(range(len(h)))
             plt.plot(xs, [p["wide_store"] for p in h], marker="braille", label="files taking the whole store", color="yellow")
