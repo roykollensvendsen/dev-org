@@ -7,11 +7,14 @@ changed: they covered only each tab's first view.
 from __future__ import annotations
 
 import functools
+import json
 from typing import TYPE_CHECKING, Any
+
+from rich.console import Console
 
 from dev_org.tui import shots, shots_demo, shots_views
 from dev_org.tui.quality import complexity as quality_complexity
-from dev_org.tui.quality import coupling_trend
+from dev_org.tui.quality import coupling_trend, propagation_trend
 from dev_org.tui.quality.screen import QualityTab
 
 if TYPE_CHECKING:
@@ -52,7 +55,8 @@ def test_the_pr_pictures_show_decoupling_beside_the_drafts_picture() -> None:
     draft = shots.screen_text((shots_demo.DEMO.parent / shots_demo.DECOUPLING_SHOT).read_text())
     assert "Propagation cost" not in before
     for told in (
-        "ropagation cost per day on main, now 5.49 % = C",
+        "dev-org: propagation cost per day on main, now 5.49 % = C",
+        "├431 modules",
         "Grade cuts from the clean profile: A ≤ 3, B ≤ 5, C ≤ 8, D ≤ 12, E above.",
         "Lowest a project of 431 modules can reach: 0.23 (100 / 431).",
         "d decoupling",
@@ -61,6 +65,28 @@ def test_the_pr_pictures_show_decoupling_beside_the_drafts_picture() -> None:
         assert told in draft
     assert "d decoupling" in before
     assert "d decoupling" not in shots.screen_text(pictures["quality-summary"])
+
+
+def _chart_lines(text: str) -> tuple[str, str]:
+    """The chart's title, up to its grade, and the floor's label, from a screen's text."""
+    title = next(line for line in text.splitlines() if "propagation cost per day on main" in line)
+    floor = next(line for line in text.splitlines() if " modules─" in line)
+    return title.strip().split(" (")[0], floor.split("├")[-1].strip().split("─")[0]
+
+
+def test_the_real_chart_names_its_project_and_floor_as_each_draft_does() -> None:
+    """Issue #5301: for dev-org and the Rust trial, the title and the floor's label read as in the draft."""
+    doc = json.loads(shots_views.DRAFT_DOC.read_text(encoding="utf-8"))
+    folder = shots_demo.DEMO.parent / shots_demo.DECOUPLING_SHOT.parent
+    for project in doc["propagation"]:
+        slug = project["project"].lower().replace(" ", "-")
+        draft = shots.screen_text((folder / f"draft-decoupling-{slug}.svg").read_text())
+        body = propagation_trend.body(shots_views.decoupling_doc(project), shots_views.SIZE[0], 30)
+        console = Console(width=shots_views.SIZE[0], record=True, color_system=None)
+        console.print(body)
+        real = console.export_text()
+        assert _chart_lines(real) == _chart_lines(draft)
+        assert _chart_lines(real)[1] == f"{project['modules']} modules"
 
 
 def test_a_change_to_one_views_code_changes_that_views_picture_only(monkeypatch: pytest.MonkeyPatch) -> None:
