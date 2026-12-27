@@ -79,6 +79,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.already_on_main import AlreadyOnMain
     from dev_org.core.board_loop.engine_lanes import EngineLanes
+    from dev_org.core.board_loop.hub_pause import HubPause
     from dev_org.core.board_loop.silent_lanes import SilenceWatch
     from dev_org.core.idle_groom_round import Propose
     from dev_org.core.log import LoopLog
@@ -280,6 +281,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
     rework_relief: Callable[..., list[BoardIssue]] | None = None  # a split never holds a rework (issue #3620)
     already_on_main: AlreadyOnMain | None = None  # stop an issue whose work is on main (issue #1801)
     disk_low: Callable[[], Mapping[str, object] | None] | None = None  # a full disk: no start (issue #1882)
+    hub_pause: HubPause | None = None  # a hub that lacks git or its key: no start (issue #5247)
     upkeep_poll_s: float = WATCH_POLL_S  # how often a running upkeep checks for a freed lane (issue #2542)
     look_dump_path: Path | None = None  # the state-folder file an overdue look's stacks go to (issue #3274)
     silence_watch: SilenceWatch | None = None  # ends a silent delivery so a drain exits (issue #5159)
@@ -592,9 +594,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         # The last empty look stays until this one is read, so a groom on the upkeep thread
         # never finds it blank while the watch looks again (issue #3628).
         self._last_look = self._clock()
-        low = None if self.disk_low is None else self.disk_low()
-        if low is not None:  # the work or temporary disk is full: start nothing (issue #1882)
-            self._emit("disk.low", dict(low))
+        if self._hub_cannot_deliver():
             self._empty_look = None
             return 0
         candidates, chosen = self._select_candidate()
@@ -621,6 +621,14 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         if grooms_after_pick(places, self.max_concurrent, running=len(self._threads)):
             self._empty_look = candidates  # lanes the pick left idle groom too (issue #4065)
         return started
+
+    def _hub_cannot_deliver(self) -> bool:
+        """Whether a full disk or a missing hub check keeps this look from starting anything."""
+        low = None if self.disk_low is None else self.disk_low()
+        if low is not None:  # the work or temporary disk is full (issue #1882)
+            self._emit("disk.low", dict(low))
+            return True
+        return self.hub_pause is not None and self.hub_pause.holds(self._emit)
 
     def _notice_edits(self, issues: list[BoardIssue]) -> None:
         """Write one ``issue.edited`` line for a change since an attempt started.
