@@ -14,6 +14,7 @@ import sys
 
 from dev_org import tmux_view
 from dev_org.core.tmux import TmuxSessions
+from dev_org.core.tmux.claim import claim_dedicated_session
 from dev_org.core.tmux.names import DEVORG_TMUX_SERVER
 
 
@@ -68,13 +69,13 @@ def _tmux_tick() -> None:
         },
         server=DEVORG_TMUX_SERVER,
     )
-    if not service_bound.operator_asked():
-        return
-    issues = _tmux_tick_issues()
-    _windows, diagnostics = service_bound.reconcile(issues)
+    # The dedicated server holds nothing of the operator's, so an unmarked
+    # session there with dev-org's windows is dev-org's own (issue #5170).
+    diagnostics = claim_dedicated_session(service_bound, DEVORG_TMUX_SERVER)
+    if service_bound.operator_asked():
+        diagnostics.extend(service_bound.reconcile(_tmux_tick_issues())[1])
     for diagnostic in diagnostics:
         print(f"dev-org tmux: {diagnostic}", file=sys.stderr)  # noqa: T201
-    del _windows
 
 
 def _tmux_tick_issues() -> list[int]:
