@@ -52,7 +52,7 @@ _EVIDENCE_RE = re.compile(r"^```json\n(.*?)\n```$", re.DOTALL | re.MULTILINE)
 #: The evidence that tells one cause of a kind from another; a kind not here has one cause.
 _CAUSE_FIELDS: dict[str, tuple[str, ...]] = {
     "same-test-fails": ("test",),
-    MODEL_CALLS_FAIL: ("model", "failure"),
+    MODEL_CALLS_FAIL: ("model",),  # every failure kind of one model has the same remedy
     STEP_FAILS: ("reason",),  # the reason names its step
 }
 
