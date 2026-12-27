@@ -6,7 +6,11 @@ writes a report that counts the changes only the folder snapshot saw, with
 each path and the tests it suspects (issue #4922). A CI run keeps that report
 as an artifact whose name starts with ``leak-report``. This script reads the
 artifacts of the last N runs on main and prints the total, then each path with
-its tests, the path seen in the most runs first.
+its tests, the path seen in the most runs first. It ends on one verdict line:
+``sandbox: due`` once any run reported a snapshot-only write, ``sandbox: not
+due`` when every run was read and none did, and ``sandbox: unknown`` when a
+run could not be read and the answer is therefore not known. With ``--json``
+the same facts come as one object, the verdict in its ``sandbox`` field.
 
 A run whose artifact cannot be read is counted as unread and named, never as
 a run with no leak (BOX-R6).
@@ -108,8 +112,45 @@ def tally(runs: list[Run]) -> Tally:
     return result
 
 
+def verdict(counted: Tally) -> str:
+    """Whether the mount sandbox is due: ``due``, ``not_due`` or ``unknown`` (DEL-R38, BOX-R6).
+
+    One measured leak makes it due even when other runs were unread; with no
+    leak, a single unread run leaves the answer unknown, never not due.
+    """
+    if counted.total:
+        return "due"
+    return "unknown" if counted.unread else "not_due"
+
+
+def verdict_line(counted: Tally) -> str:
+    """The verdict as the closing line of the printed count."""
+    word = verdict(counted)
+    if word == "unknown":
+        return f"sandbox: unknown ({len(counted.unread)} runs unread)"
+    return "sandbox: " + word.replace("_", " ")
+
+
+def as_json(runs: list[Run]) -> str:
+    """The count, each path with its runs and tests, the unread runs and the verdict, as JSON."""
+    counted = tally(runs)
+    paths = [
+        {"path": path, "runs": seen, "tests": sorted(counted.tests_per_path[path])}
+        for path, seen in sorted(counted.runs_per_path.items(), key=lambda item: (-item[1], item[0]))
+    ]
+    report = {
+        "leaks": counted.total,
+        "runs": len(runs),
+        "read": len(runs) - len(counted.unread),
+        "paths": paths,
+        "unread": counted.unread,
+        "sandbox": verdict(counted),
+    }
+    return json.dumps(report, indent=2)
+
+
 def render(runs: list[Run]) -> str:
-    """The total, each path with its tests worst first, and the unread runs."""
+    """The total, each path with its tests worst first, the unread runs, and the verdict."""
     counted = tally(runs)
     read = len(runs) - len(counted.unread)
     lines = [f"snapshot-only leaks: {counted.total} in {read} of {len(runs)} runs read"]
@@ -118,6 +159,7 @@ def render(runs: list[Run]) -> str:
         lines.append(f"  {seen} runs  {path}  (tests: {tests})")
     if counted.unread:
         lines.append(f"unread, no leak report: {', '.join(counted.unread)}")
+    lines.append(verdict_line(counted))
     return "\n".join(lines)
 
 
@@ -157,9 +199,10 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--runs", type=int, default=10, help="how many of the last runs on main to read")
     parser.add_argument("--saved", type=Path, help="read saved runs from this folder instead of CI")
+    parser.add_argument("--json", action="store_true", help="print the count and verdict as JSON")
     args = parser.parse_args(argv)
     runs = saved_runs(args.saved, args.runs) if args.saved else ci_runs(args.runs)
-    sys.stdout.write(render(runs) + "\n")
+    sys.stdout.write((as_json(runs) if args.json else render(runs)) + "\n")
     return 0
 
 
