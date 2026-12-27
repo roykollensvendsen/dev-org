@@ -10,7 +10,7 @@ saw open, so the board read can tell which ones have closed since.
 One record, ``backlog-archive/<number>.json``, has the backup entry's shape
 of :mod:`dev_org.backlog.lookup`: ``number``, ``kind`` (``issue`` or
 ``pull_request``), ``title``, ``body``, ``labels``, ``state`` and
-``closed_at``. Nothing here calls a tracker.
+``closed_at``, and ``close_reason`` when the closer gave one. Nothing here calls a tracker.
 """
 
 from __future__ import annotations
@@ -30,6 +30,8 @@ ARCHIVE_DIRNAME = "backlog-archive"
 OPEN_FILENAME = "open-numbers.json"
 #: The fields every kept record carries.
 FIELDS = ("number", "kind", "title", "body", "labels", "state", "closed_at")
+#: Fields a record carries only when the closer gave them (issue #5003).
+OPTIONAL_FIELDS = ("close_reason",)
 
 
 def archive_dir() -> Path:
@@ -49,6 +51,7 @@ def keep(entry: dict[str, Any], directory: Path | None = None) -> bool:
     if path.exists():
         return False
     record = {name: entry.get(name) for name in FIELDS}
+    record.update({name: entry[name] for name in OPTIONAL_FIELDS if name in entry})
     _write(path, record)
     return True
 
