@@ -37,6 +37,7 @@ import _tmux_guard
 import _tree_guard
 import child_process_starts
 import git_runs
+import leak_rerun
 import live_state_writes
 import pytest
 
@@ -157,6 +158,7 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         return
     live_state_writes.read_child_log(CHILD_GUARD_LOG)
     child_process_starts.end_session()
+    leak_rerun.rerun_unpinned()
     report = live_state_writes.render()
     # A worker sets its basetemp through the session fixture and writes its own
     # report there. The controller runs no tests and no session fixture, so it
