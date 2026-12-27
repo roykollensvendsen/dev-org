@@ -59,6 +59,7 @@ class Record:
     suspects: tuple[str, ...] = ()
     command: str = ""
     starters: tuple[str, ...] = ()
+    commands: tuple[str, ...] = ()
 
 
 #: What a change found by comparing the folders says when no child of a test was alive.
@@ -116,12 +117,27 @@ def name_starters(paths: list[str], starters: tuple[str, ...]) -> None:
     Each starter reads ``<test> (<program>)``; the child may have exited before
     the snapshot, so it is named by its start, not by being alive (issue #4990).
     """
-    if not starters:
-        return
+    if starters:
+        _add_to_snapshot_only(paths, starters=tuple(starters))
+
+
+def name_commands(paths: list[str], commands: tuple[str, ...]) -> None:
+    """Add the commands the tests started to the snapshot-only changes at ``paths`` (issue #5005).
+
+    Each command reads ``<test>: <first three words>``; the report lists them
+    under the change, so a suspect test becomes a suspect command.
+    """
+    if commands:
+        _add_to_snapshot_only(paths, commands=tuple(commands))
+
+
+def _add_to_snapshot_only(paths: list[str], **fields: tuple[str, ...]) -> None:
+    """Set ``fields`` on each snapshot-only change at ``paths`` that has none of them yet."""
     wanted = set(paths)
     for index, seen in enumerate(_RECORDS):
-        if seen.outside and seen.path in wanted and not seen.starters:
-            _RECORDS[index] = replace(seen, starters=tuple(starters))
+        unset = not any(getattr(seen, name) for name in fields)
+        if seen.outside and seen.path in wanted and unset:
+            _RECORDS[index] = replace(seen, **fields)  # type: ignore[arg-type]
 
 
 def child_records(log: Path, start: int = 0) -> list[Record]:
@@ -181,10 +197,11 @@ def _snapshot_only_lines() -> list[str]:
     """The count of snapshot-only changes, always present, then each with its suspects."""
     found = snapshot_only()
     lines = [f"snapshot only: {len(found)} changes"]
-    lines += [
-        f"  - {record.event}  {record.path}  (suspects: {_all_suspects(record)}){_starters(record)}"
-        for record in found
-    ]
+    for record in found:
+        lines.append(
+            f"  - {record.event}  {record.path}  (suspects: {_all_suspects(record)}){_starters(record)}"
+        )
+        lines += [f"      started: {command}" for command in record.commands]
     return lines
 
 
