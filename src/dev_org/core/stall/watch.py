@@ -395,14 +395,25 @@ def _green_unarmed(snapshot: Mapping[str, object]) -> bool:
     return not any((*waits, _persons_own(snapshot)))
 
 
-def _pr_verdicts(snapshot: Mapping[str, object]) -> list[Broken]:
+def _pr_verdicts(snapshot: Mapping[str, object], now: datetime) -> list[Broken]:
     """The green-not-armed and red-not-handed-back rules for one PR, in that order."""
     found: list[Broken] = []
     if _green_unarmed(snapshot):
         found.append(Broken(GREEN_NOT_ARMED, _pr(snapshot)))
-    if _checks(snapshot) in _RED and not _is_draft(snapshot) and not _sent_to_engine(snapshot):
+    if _checks(snapshot) in _RED and not _is_draft(snapshot) and not _on_its_way(snapshot, now):
         found.append(Broken(RED_NOT_HANDED_BACK, _pr(snapshot)))
     return found
+
+
+def _on_its_way(snapshot: Mapping[str, object], now: datetime) -> bool:
+    """Whether the red PR went back, waits for a person, or waits for its head's rerun (issue #4418).
+
+    PR #4408's rerun was asked at 19:37 UTC on 25 December, and the summary
+    check still read failed while it ran. red-ready-pr stays the backstop.
+    """
+    number = str(snapshot.get("number") or snapshot.get("pr") or "")
+    head = str(snapshot.get("head_sha") or "")
+    return _sent_to_engine(snapshot) or red_pr_sweep.rerun_running(number, head, now.timestamp())
 
 
 def _sent_to_engine(snapshot: Mapping[str, object]) -> bool:
@@ -445,7 +456,7 @@ def _rule_green_drafts(facts: PassFacts) -> list[Broken]:
 
 def _rule_pr_verdicts(facts: PassFacts) -> list[Broken]:
     """Green PRs nobody armed and red PRs nobody handed back, PR by PR."""
-    return [item for snap in facts.snapshots for item in _pr_verdicts(snap)]
+    return [item for snap in facts.snapshots for item in _pr_verdicts(snap, facts.now)]
 
 
 def _rule_closed_lanes(facts: PassFacts) -> list[Broken]:
