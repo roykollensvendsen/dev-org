@@ -60,6 +60,7 @@ if TYPE_CHECKING:
         temporary_home,
     )
     from dev_org.core.handover import HandoverError, HandoverService
+    from dev_org.core.labels import READY_LABEL
     from dev_org.core.lead_session import (
         FROM_OPERATOR,
         LEAD_KIND,
