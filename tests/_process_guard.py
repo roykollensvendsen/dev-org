@@ -15,6 +15,9 @@ from pathlib import Path
 
 _PROC = Path("/proc")
 
+#: The environment variable that lists the test processes a process descends from.
+MARK = "DEVORG_TEST_SIGNAL_OWNERS"
+
 
 def _stat_field(pid: int, index: int) -> int | None:
     """One number from ``/proc/<pid>/stat`` after the command name, or None when gone."""
@@ -30,14 +33,37 @@ def parent_of(pid: int) -> int | None:
     return _stat_field(pid, 1)
 
 
-def is_ours(pid: int) -> bool:
-    """Whether ``pid`` is this process, a descendant of it, or already gone."""
+def _descends_from_us(pid: int) -> bool:
     own = os.getpid()
     current: int | None = pid
     while current is not None and current > 1:
         if current == own:
             return True
         current = parent_of(current)
+    return False
+
+
+def carries_our_mark(pid: int) -> bool:
+    """Whether ``pid`` inherited this process's mark, even after its parent ended.
+
+    A grandchild whose parent exits is adopted by init and loses its ancestry,
+    but it keeps the environment it was started with.
+    """
+    try:
+        environ = (_PROC / str(pid) / "environ").read_bytes()
+    except OSError:
+        return False
+    prefix = f"{MARK}=".encode()
+    for entry in environ.split(b"\0"):
+        if entry.startswith(prefix):
+            return str(os.getpid()) in entry[len(prefix) :].decode().split(":")
+    return False
+
+
+def is_ours(pid: int) -> bool:
+    """Whether ``pid`` is this process, a descendant of it, or already gone."""
+    if _descends_from_us(pid) or carries_our_mark(pid):
+        return True
     return not (_PROC / str(pid)).exists()
 
 
@@ -48,9 +74,11 @@ def group_members(pgid: int) -> list[int]:
 
 
 def group_is_ours(pgid: int) -> bool:
-    """Whether every live member of the process group is ours."""
+    """Whether the test made the group: its leader is ours, or every live member is."""
     if pgid <= 0:
         return False
+    if (_PROC / str(pgid)).exists() and is_ours(pgid):
+        return True
     return all(is_ours(member) for member in group_members(pgid))
 
 
@@ -80,5 +108,7 @@ def refuse_foreign_signals(event: str, args: tuple[object, ...]) -> None:
 
 
 def install() -> None:
-    """Add the hook for the rest of the process; an audit hook cannot be removed."""
+    """Mark this process's children and add the hook; an audit hook cannot be removed."""
+    owners = [owner for owner in os.environ.get(MARK, "").split(":") if owner]
+    os.environ[MARK] = ":".join([*owners, str(os.getpid())])
     sys.addaudithook(refuse_foreign_signals)
