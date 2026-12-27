@@ -95,6 +95,19 @@ def commands_importing_an_adapter(root: pathlib.Path = PACKAGE) -> set[str]:
     return {path.relative_to(folder).as_posix() for path in _sources(folder) if adapter_imports(path, root)}
 
 
+def _machines_imports(path: pathlib.Path) -> list[str]:
+    names = [name for node in _imports(path) for name in _imported_names(node, path, PACKAGE)]
+    machines = [name for name in names if name.split(".")[:2] == ["dev_org", "machines"]]
+    return [f"{path.relative_to(PACKAGE)} {name}" for name in machines]
+
+
+def test_no_command_holds_a_shortcut_into_an_adapter() -> None:
+    # The quality tool's shortcuts also count the machines adapter (issue #5027).
+    found = breaches(PACKAGE, ("commands",))
+    found += [line for path in _sources(PACKAGE / "commands") for line in _machines_imports(path)]
+    assert not found, "A command imports an adapter; reach it through the core instead:\n" + "\n".join(found)
+
+
 def test_the_screen_voice_and_network_entries_import_no_adapter() -> None:
     found = breaches(PACKAGE, CLEAN_INTERFACES)
     listed = "\n".join(found)
