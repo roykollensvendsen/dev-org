@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from tests.test_approve import FakeBoard
 
-from dev_org.agents.groom_proposer import GroomProposer
+from dev_org.agents.refill.groom_proposer import GroomProposer
 from dev_org.core.backlog_groom import GroomNeed, IssueKeptWholeError, groom_idle_lane
 from dev_org.core.board import BoardIssue
 from dev_org.core.split import carry_out_split
@@ -24,7 +24,7 @@ from dev_org.core.split.fit import join_thin_parts
 from dev_org.core.split.proposal import SplitPart, SplitProposal, newest_proposal
 from dev_org.loop_wiring.groom_split import SPLIT_STEPS
 
-PROPOSER = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "agents" / "groom_proposer.py"
+PROPOSER = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "agents" / "refill" / "groom_proposer.py"
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 
