@@ -54,6 +54,14 @@ CHECK_MARGIN_S = 2 * 60
 #: the very checks that decide the delivery.
 CHECK_RESERVE_FALLBACK_S = 10 * 60
 
+#: The share of the delivery budget the engine always keeps, however long the
+#: checks were last measured (issue #5264). On 27 December the whole suite
+#: took 1705 s under load against a 1800 s budget, so the reserve left the
+#: engine one second and its branch stayed empty. An engine with half the time
+#: delivers work whose checks may then run late, and a late check still keeps
+#: the work and opens a draft; an engine with one second delivers nothing.
+ENGINE_MIN_SHARE = 0.5
+
 #: The trace event that records how long one delivery's local checks took
 #: (t-GH-931); the newest one is the "last measured time" the next delivery keeps.
 CHECKS_MEASURED_EVENT = "delivery.checks_measured"
@@ -81,11 +89,17 @@ def kept_tail(printed: str) -> list[str]:
     return lines[starts[-1] :] if starts else lines[-TAIL_LINES:]
 
 
-def last_check_time_from(lines: Iterable[str]) -> int | None:
+def last_check_time_from(lines: Iterable[str], *, limit_s: int | None = None) -> int | None:
     """The newest measured time of the whole suite's check among trace lines, or None.
 
     A check that ran only some tests names them in its record; its time says
     nothing about the whole suite, so it is skipped (issue #2952).
+
+    A check that hit its own time limit is skipped too: its time is the limit,
+    not the suite's. Counted as the suite's time, it left the next engine one
+    second, the empty branch then ran the whole suite, which timed out again
+    (issue #5264). A record says so with ``timed_out``; a record written before
+    that field is known by a time at or over ``limit_s``.
 
     Lines that are not JSON, or not a ``delivery.checks_measured`` record with
     a whole, non-negative number of seconds, are skipped rather than trusted.
@@ -93,6 +107,8 @@ def last_check_time_from(lines: Iterable[str]) -> int | None:
     found: int | None = None
     for line in lines:
         seconds = _whole_suite_time(line) if CHECKS_MEASURED_EVENT in line else None
+        if seconds is not None and limit_s is not None and seconds >= limit_s:
+            seconds = None
         found = found if seconds is None else seconds
     return found
 
@@ -106,7 +122,7 @@ def _whole_suite_time(line: str) -> int | None:
     if not isinstance(record, dict) or record.get("event_type") != CHECKS_MEASURED_EVENT:
         return None
     payload = record.get("payload")
-    if not isinstance(payload, dict) or payload.get("tests"):
+    if not isinstance(payload, dict) or payload.get("tests") or payload.get("timed_out"):
         return None
     seconds = payload.get("checks_time_s")
     if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds < 0:
@@ -250,11 +266,14 @@ class ChecksMixin:
         """The engine's working budget: the delivery budget minus the checks' reserve.
 
         The engine may work only until its own budget leaves the checks that
-        decide the delivery their measured time plus the margin (t-GH-931). At
-        least one second is always kept so an engine gets a chance to commit
-        anything at all, however mis-sized the numbers a caller supplied.
+        decide the delivery their measured time plus the margin (t-GH-931).
+        It always keeps :data:`ENGINE_MIN_SHARE` of the delivery budget, so
+        checks measured as long as the whole budget cannot leave it nothing
+        (issue #5264), and at least one second however mis-sized the numbers
+        a caller supplied.
         """
-        return max(1, self.engine_budget_s - self._checks_reserve_s())
+        floor = int(self.engine_budget_s * ENGINE_MIN_SHARE)
+        return max(1, floor, self.engine_budget_s - self._checks_reserve_s())
 
     def _record_checks_time_reserve(self, *, task: Task, attempt: Attempt, external_id: str) -> None:
         """Journal the engine's working budget and why it is smaller than the delivery's.
@@ -315,6 +334,7 @@ class ChecksMixin:
                     "checks_time_s": sum(elapsed),
                     "tests": verification.get("tests") or [],
                     "steps": step_times(raw),
+                    "timed_out": any(isinstance(item, dict) and item.get("timeout") is True for item in raw),
                 },
             }
         )

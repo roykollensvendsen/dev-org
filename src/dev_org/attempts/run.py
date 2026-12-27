@@ -351,7 +351,7 @@ def _runner(run: _Run, gateway: Any, engine: Any, durable_sink: Any) -> Any:
         engine_budget_s=attempt_time.for_issue(limits, trace, run.external_id, read=read_trace),
         verify_budget_s=limits.local_checks_time_s,
         # The checks' last measured time is withheld from the engine (t-GH-931).
-        last_check_time_s=seams.last_check_time(trace),
+        last_check_time_s=seams.last_check_time(trace, limit_s=limits.local_checks_time_s),
         # A second repository may name its own checks, such as cargo test (issue #3155).
         verify_commands=settings.project_check_commands(run.args.repo) or (seams.DELIVERY_VERIFY_COMMAND,),
         worktrees_root=seams.default_worktrees_root(),

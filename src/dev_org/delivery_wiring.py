@@ -68,11 +68,12 @@ __all__ = [
 _CHECK_TIME_TAIL_BYTES = 8 * 1024 * 1024
 
 
-def last_check_time(trace: pathlib.Path) -> int | None:
+def last_check_time(trace: pathlib.Path, *, limit_s: int | None = None) -> int | None:
     """The local checks' last measured time from the end of the trace, or None (t-GH-931).
 
     None (nothing measured, or an unreadable trace) makes the runner keep its
-    ten-minute fallback for the checks.
+    ten-minute fallback for the checks. A check that ran into ``limit_s``, the
+    local checks' own time limit, is not a measure (issue #5264).
     """
     try:
         with trace.open("rb") as handle:
@@ -81,7 +82,7 @@ def last_check_time(trace: pathlib.Path) -> int | None:
             tail = handle.read().decode("utf-8", errors="replace")
     except OSError:
         return None
-    return last_check_time_from(tail.splitlines())
+    return last_check_time_from(tail.splitlines(), limit_s=limit_s)
 
 
 def refuse_delivery(labels: tuple[str, ...], refusal: object) -> NoReturn:

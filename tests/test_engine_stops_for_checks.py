@@ -177,22 +177,22 @@ def test_with_no_measured_time_yet_ten_minutes_are_kept_for_the_checks(
 def test_the_core_never_hands_the_engine_a_budget_without_checks_time(
     workspace: pathlib.Path,
 ) -> None:
-    """The reserve can never eat the whole budget: the engine keeps one second.
+    """The reserve can never eat the whole budget: the engine keeps half of it.
 
-    A caller could supply a measured check time larger than the delivery
-    budget (a mis-set measurement). The engine must still receive a positive
-    working budget so it gets a chance to commit anything, rather than a
-    negative span that would end it before it could write a single file.
+    A measured check time can be as long as the delivery budget: on 27
+    December the whole suite took 1705 s under load against 1800 s. The
+    engine then got one second and left an empty branch (issue #5264). It now
+    keeps half the budget, so it delivers work whose checks may run late.
     """
     events: list[dict[str, object]] = []
     runner, _ = _recording_runner(
         workspace,
-        engine_budget_s=30,
-        last_check_time_s=10 * 60,
+        engine_budget_s=1800,
+        last_check_time_s=1705,
         events=events,
     )
 
-    assert runner._engine_work_budget_s() == 1  # noqa: SLF001 - the seam under test
+    assert runner._engine_work_budget_s() == 900  # noqa: SLF001 - the seam under test
 
 
 def test_a_never_finishing_session_is_still_ended_for_the_checks_and_its_work_kept(
@@ -332,6 +332,7 @@ def test_the_checks_measured_time_is_journaled_for_the_next_delivery(
     seconds = payload["checks_time_s"]
     assert isinstance(seconds, int)
     assert seconds >= 0
+    assert payload["timed_out"] is False
     lines = [json.dumps(record) for record in events]
     assert last_check_time_from(lines) == seconds
 
@@ -358,3 +359,25 @@ def test_the_service_reads_the_last_measured_time_from_the_trace_end(tmp_path: p
     ]
     trace.write_text("".join(json.dumps(record) + "\n" for record in records))
     assert _last_check_time(trace) == 412
+
+
+def test_a_check_that_ran_out_of_time_is_journaled_as_timed_out(workspace: pathlib.Path) -> None:
+    """Issue #5264: the record says the check hit its limit, so it is never read as the suite's time."""
+    events: list[dict[str, object]] = []
+    runner, _git_double = _recording_runner(
+        workspace,
+        engine_budget_s=1800,
+        last_check_time_s=None,
+        events=events,
+        verify_commands=("python -c 'import time; time.sleep(30)'",),
+        verify_budget_s=1,
+    )
+
+    runner.deliver(external_id="GH-77")
+
+    measured = [record for record in events if record.get("event_type") == CHECKS_MEASURED_EVENT]
+    assert len(measured) == 1
+    payload = measured[0]["payload"]
+    assert isinstance(payload, dict)
+    assert payload["timed_out"] is True
+    assert last_check_time_from([json.dumps(record) for record in events]) is None
