@@ -58,7 +58,9 @@ def save_task(
     conn: Connection[Any], task: BacklogTask, *, by: str, at: datetime, commit: bool
 ) -> BacklogChange | None:
     """Save a task and add its change row in one transaction; None when nothing changed."""
-    change = backlog_history.change_for(get_task(conn, task.id), task, by=by, at=at)
+    old = get_task(conn, task.id)
+    task = backlog_history.keeping_history(old, task)
+    change = backlog_history.change_for(old, task, by=by, at=at)
     if change is None:
         return None
     with conn.cursor() as cur:

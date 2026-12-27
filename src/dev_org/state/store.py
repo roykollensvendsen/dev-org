@@ -304,7 +304,9 @@ class InMemoryStore:
 
     def save_backlog_task(self, task: BacklogTask, *, by: str, at: datetime) -> BacklogChange | None:
         """Save a task and add a row for what changed; the caller gets a copy (issue #4286)."""
-        change = backlog_history.change_for(self.backlog_tasks.get(task.id), task, by=by, at=at)
+        old = self.backlog_tasks.get(task.id)
+        task = backlog_history.keeping_history(old, task)
+        change = backlog_history.change_for(old, task, by=by, at=at)
         if change is None:
             return None
         self.backlog_tasks[task.id] = task.model_copy(deep=True)
