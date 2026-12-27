@@ -32,8 +32,8 @@ FOLDER = SRC / "sinks"
 WHOLE_STORE = re.compile(r"\bStore\b")
 #: The per-record contracts a sink may take (epic #2917: never a whole store).
 _RECORD_CONTRACTS = ("TaskStore", "AttemptStore", "EventStore")
-#: The state function a sink may also take; it appends a record to the trace, not a store.
-_TRACE_APPEND = "trace_file"
+#: The trace writer a sink may also take; it appends a record to the trace, not a store.
+_TRACE_APPEND = "append_record"
 
 
 def _whole_store_lines(folder: pathlib.Path) -> dict[str, list[int]]:
@@ -63,7 +63,7 @@ def _state_imports(module: ModuleType) -> list[set[str]]:
         {alias.name for alias in node.names}
         for node in ast.walk(tree)
         if isinstance(node, ast.ImportFrom)
-        and (node.module or "") in ("dev_org.state", "dev_org.state.store")
+        and (node.module or "") in ("dev_org.state", "dev_org.state.store", "dev_org.state.trace_file")
     ]
 
 
@@ -129,8 +129,8 @@ def test_the_sinks_import_only_the_record_contracts_they_use() -> None:
 
 
 def test_the_sinks_use_the_two_small_contracts_they_name() -> None:
-    """The records module's import of the state layer stays exactly the four small names."""
-    assert _state_imports(records) == [{"AttemptStore", "EventStore", "TaskStore", _TRACE_APPEND}]
+    """The records module takes the three small contracts and the trace writer, each from its own module."""
+    assert _state_imports(records) == [{"AttemptStore", "EventStore", "TaskStore"}, {_TRACE_APPEND}]
 
 
 def test_the_durable_sink_needs_only_the_three_record_contracts() -> None:
