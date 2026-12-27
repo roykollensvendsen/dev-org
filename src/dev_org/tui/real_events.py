@@ -122,6 +122,7 @@ class EventFold:
         self._kept: list[Placed] = []
         self._skips: dict[int | None, list[Placed]] = {}
         self._count = 0
+        self._drawn: tuple[int, str, tzinfo | None, list[Row]] | None = None
 
     def add(self, record: dict[str, object]) -> None:
         """Put one record in its place in time, when the view shows its kind."""
@@ -156,9 +157,12 @@ class EventFold:
             self._kept.insert(at, placed)
 
     def rows(self, *, project: str, zone: tzinfo | None) -> list[Row]:
-        """The newest :data:`KEEP` events as rows, oldest first (issue #1339)."""
-        found = (event_row(record, project=project, zone=zone) for _, _, record in self._kept[-KEEP:])
-        return [row for row in found if row is not None]
+        """The newest :data:`KEEP` events as rows, oldest first, drawn anew after a new one (issue #1339)."""
+        if self._drawn is None or self._drawn[:3] != (self._count, project, zone):
+            found = (event_row(record, project=project, zone=zone) for _, _, record in self._kept[-KEEP:])
+            rows = [row for row in found if row is not None]
+            self._drawn = (self._count, project, zone, rows)
+        return list(self._drawn[3])
 
 
 #: An event's time, its place in the order written, and its record.

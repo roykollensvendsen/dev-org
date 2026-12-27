@@ -106,7 +106,9 @@ def world_from(
     and ``stalls`` the open stalls the stall watch names (issue #1658).
     """
     moment = now or datetime.now().astimezone()
-    records = model.as_list(follow.get("records"))
+    found = follow.get("records")
+    # The trace reader keeps only mappings; filtering them again walked them all (issue #5215).
+    records: list[dict[str, object]] = found if isinstance(found, list) else []
     _FOLLOWER.catch_up(records)
     kept = KEPT
     # The hub's lanes are the configured ones, never fewer than are busy and never
