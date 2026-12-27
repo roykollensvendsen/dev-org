@@ -65,6 +65,13 @@ def _a_check_failed(verification: dict[str, object]) -> bool:
     )
 
 
+def _checks_failure(verification: dict[str, object]) -> dict[str, object]:
+    """The failed local check and its tests, or nothing when the checks passed (issue #4791)."""
+    if not _a_check_failed(verification):
+        return {}
+    return draft_body.checks_failure(verification)
+
+
 @dataclass
 class _Run:
     """What one attempt knows about itself, filled in as its steps run."""
@@ -170,6 +177,8 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
             "draft": bool(ending.draft),
             "outcome": ending.outcome.kind,
             "complete": ending.outcome.complete,
+            # The failed local check and its tests, so the loop sees one failing alike (issue #4791).
+            **_checks_failure(verified.verification),
         }
 
     def _mandate(self, run: _Run, review_amendment: str) -> str:
