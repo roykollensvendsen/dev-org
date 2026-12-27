@@ -98,7 +98,14 @@ def test_every_open_issue_is_picked_or_skipped_each_cycle() -> None:
     """Across a board with a ready, a delivered and a non-ready issue, none goes unnamed."""
     not_ready = dataclasses.replace(_ready("3"), labels=frozenset({"type:delivery", "prio:2"}))
     board = [_ready("1"), _ready("2"), not_ready]
-    events = _run(lambda chosen: f"pr-{chosen.external_id}", board, cycles=3)
+
+    def deliver(chosen: BoardIssue) -> str:
+        # The delivery opens a pull request, which the board shows from then on (issue #5186).
+        place = next(n for n, item in enumerate(board) if item.external_id == chosen.external_id)
+        board[place] = dataclasses.replace(chosen, has_open_pr=True)
+        return f"pr-{chosen.external_id}"
+
+    events = _run(deliver, board, cycles=3)
 
     picked = {str(p["external_id"]) for k, p in events if k == "loop.picked"}
     for item in board:
@@ -119,7 +126,7 @@ def test_ready_check_and_the_loop_agree_on_a_ready_issue() -> None:
 def test_the_reason_words_for_a_started_or_held_issue() -> None:
     """Each state the loop keeps for an issue has its own words."""
     assert "running" in started_reason(running=True, attempts=None, reasons=[])
-    assert "already delivered" in started_reason(running=False, attempts=None, reasons=[])
+    assert "already delivered" in started_reason(running=False, attempts=None, reasons=[], open_pr=True)
     parked = started_reason(running=False, attempts=2, reasons=["timeout", "engine_closed"])
     assert parked == "parked for this run after 2 failed attempt(s) (timeout, engine_closed)"
     assert "no reason code" in started_reason(running=False, attempts=1, reasons=[])
