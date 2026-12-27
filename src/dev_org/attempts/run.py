@@ -362,6 +362,9 @@ def _runner(run: _Run, gateway: Any, engine: Any, durable_sink: Any) -> Any:
         operator_login=run.args.repo.split("/")[0],
     )
     # The checks run code an engine wrote: no network, no way to the hub's keys (issue #2597).
+    # A late delivery still lints with dev-org's gate, unless the repository names its own (issue #5147).
+    own_checks = settings.project_check_commands(run.args.repo)
+    runner.lint_commands = () if own_checks else (seams.DELIVERY_LINT_COMMAND,)
     runner.check_runner = CheckBox(git_dir=run.workspace / ".git", forbidden=(forms.config_dir(),))
     return runner
 
