@@ -11,12 +11,18 @@ test run lasts that long.
 from __future__ import annotations
 
 import dataclasses
+import os
 import pathlib
 import shutil
 import tempfile
 import time
+from typing import TYPE_CHECKING
 
+from dev_org.core.delivery import pytest_slots
 from dev_org.state import forms
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 #: A run folder untouched for this many seconds is no longer running (issue #3437).
 PYTEST_RUN_MAX_AGE_S = 3 * 60 * 60
@@ -51,6 +57,15 @@ class PytestSweep:
     garbage: int = 0
     freed_bytes: int = 0
     failed: tuple[tuple[str, str], ...] = ()
+    #: Of ``removed``, the folders that went because /tmp ran short of file slots (issue #4955).
+    slot_removed: int = 0
+    #: The file slots (inodes) the removed folders held.
+    freed_slots: int = 0
+
+
+def _slots(folder: pathlib.Path) -> int:
+    """How many file slots ``folder`` holds: itself and every entry under it."""
+    return 1 + sum(len(dirs) + len(files) for _root, dirs, files in os.walk(folder))
 
 
 def _remove_one(folder: pathlib.Path) -> str | None:
@@ -64,18 +79,31 @@ def _remove_one(folder: pathlib.Path) -> str | None:
 
 def _sweep(folders: list[pathlib.Path]) -> PytestSweep:
     """Remove each folder; count what went, its bytes, and each failure's reason."""
-    count = garbage = freed = 0
-    failed: list[tuple[str, str]] = []
+    swept = PytestSweep()
     for folder in folders:
-        size = forms.dir_size(folder)
-        reason = _remove_one(folder)
-        if reason is not None:
-            failed.append((str(folder), reason))
-            continue
-        count += 1
-        garbage += folder.name.startswith("garbage-")
-        freed += size
-    return PytestSweep(count, garbage, freed, tuple(failed))
+        swept = _add(swept, _sweep_one(folder))
+    return swept
+
+
+def _sweep_one(folder: pathlib.Path) -> PytestSweep:
+    """Remove one folder; say what went, or why it stayed."""
+    size, slots = forms.dir_size(folder), _slots(folder)
+    reason = _remove_one(folder)
+    if reason is not None:
+        return PytestSweep(failed=((str(folder), reason),))
+    return PytestSweep(1, int(folder.name.startswith("garbage-")), size, freed_slots=slots)
+
+
+def _add(a: PytestSweep, b: PytestSweep) -> PytestSweep:
+    """Two sweeps' counts together."""
+    return PytestSweep(
+        a.removed + b.removed,
+        a.garbage + b.garbage,
+        a.freed_bytes + b.freed_bytes,
+        a.failed + b.failed,
+        a.slot_removed + b.slot_removed,
+        a.freed_slots + b.freed_slots,
+    )
 
 
 def _remove(folders: list[pathlib.Path]) -> tuple[int, int]:
@@ -106,14 +134,45 @@ def sweep_old_pytest_runs(
     back to it; on 26 Dec one held 101,000 files (issue #4888).
     """
     cutoff = _cutoff(max_age_s, now)
-    old = [
+    live = pytest_slots.live_tests()
+    in_use = live.paths if live is not None else frozenset()
+    old = [f for f in _runs(_temp_root(root)) if _older(f, cutoff) and not pytest_slots.in_use(f, in_use)]
+    return _add(_sweep(old), sweep_for_file_slots(root, live=live))
+
+
+def _runs(base: pathlib.Path) -> list[pathlib.Path]:
+    """Every ``pytest-N`` and ``garbage-*`` folder under each ``pytest-of-*`` in ``base``."""
+    return [
         folder
-        for owner in _folders(_temp_root(root), "pytest-of-*")
+        for owner in _folders(base, "pytest-of-*")
         for pattern in ("pytest-*", "garbage-*")
         for folder in _folders(owner, pattern)
-        if _older(folder, cutoff)
     ]
-    return _sweep(old)
+
+
+def sweep_for_file_slots(
+    root: pathlib.Path | None = None,
+    *,
+    live: pytest_slots.LiveTests | None = None,
+    used: Callable[[pathlib.Path], float | None] | None = None,
+) -> PytestSweep:
+    """Free /tmp's file slots when they run short, oldest finished run first (issue #4955).
+
+    On 27 Dec single runs held 125,000 files each, and eight runs younger than
+    three hours filled /tmp. Above ``SLOTS_HIGH_PCT`` of the slots in use,
+    finished runs go until use is under ``SLOTS_LOW_PCT``. ``live`` is what
+    running processes hold; without it nothing goes, since use cannot be told.
+    """
+    measure = used or pytest_slots.slots_used_pct
+    base = _temp_root(root)
+    if live is None or (measure(base) or 0.0) <= pytest_slots.SLOTS_HIGH_PCT:
+        return PytestSweep()
+    swept = PytestSweep()
+    for folder in pytest_slots.finished_runs(_runs(base), live):
+        if (measure(base) or 0.0) < pytest_slots.SLOTS_LOW_PCT:
+            break
+        swept = _add(swept, _sweep_one(folder))
+    return dataclasses.replace(swept, slot_removed=swept.removed)
 
 
 def _only_an_old_trace(folder: pathlib.Path, cutoff: float) -> bool:
