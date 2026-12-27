@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core import ready_on_ci_round
 from dev_org.core.carry_over import MAX_FAILING_TESTS
+from dev_org.core.ci_reason_lines import MOST_LINES
 from dev_org.core.junit_results import JUNIT_FAILED
 from dev_org.core.verdicts import SKIPPED_HERE
 
@@ -176,7 +177,19 @@ def note(git: Callable[..., str], branch: str, continued_pr: str | None) -> str:
 
 
 def ci_failures(pr: str) -> list[dict[str, str]]:
-    """The CI checks that failed on the draft ``pr`` while it waited on CI (issue #1322)."""
+    """The CI checks that failed on the draft ``pr`` while it waited on CI (issue #1322).
+
+    Each names the lines of its job log that say what failed (issue #5151);
+    a check whose log could not be read is only "failed on CI".
+    """
+    reasons = ready_on_ci_round.WAITING.red_reasons(pr)
     return [
-        {"kind": "check", "name": name, "error": "failed on CI"} for name in ready_on_ci_round.WAITING.red(pr)
+        {"kind": "check", "name": name, "error": _ci_error(reasons.get(name, []))}
+        for name in ready_on_ci_round.WAITING.red(pr)
     ]
+
+
+def _ci_error(lines: list[str]) -> str:
+    """The words "failed on CI", then at most :data:`MOST_LINES` of the log's failure lines, one per row."""
+    shown = "".join(f"\n  - `{line}`" for line in lines[:MOST_LINES])
+    return f"failed on CI:{shown}" if shown else "failed on CI"
