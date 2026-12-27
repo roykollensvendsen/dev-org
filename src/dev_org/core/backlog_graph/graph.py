@@ -33,6 +33,7 @@ class TaskList(Protocol):
         """Every task in the backlog, ordered by ID."""
         ...
 
+
 #: The statuses of a task that is done with: it stays in the graph as history.
 HISTORY_STATUSES = frozenset({"delivered", "closed"})
 
