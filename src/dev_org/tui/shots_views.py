@@ -83,7 +83,7 @@ def decoupling_doc(project: dict[str, Any]) -> dict[str, Any]:
         }
         for day in project["history"]
     ]
-    return {"history": history, "propagation_cuts": tuple(project["cuts"])}
+    return {"history": history, "propagation_cuts": tuple(project["cuts"]), "project": project["project"]}
 
 
 async def _decoupled(app: DevOrgTop, pilot: Pilot[Any], project: dict[str, Any]) -> str:
