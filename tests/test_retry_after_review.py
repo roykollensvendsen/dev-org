@@ -88,7 +88,7 @@ def test_a_ready_pull_request_with_no_such_review_still_waits() -> None:
     assert [issue.external_id for issue in delivered] == ["1230"]
     assert not [kind for kind, _ in events if kind == "loop.retry_after_review"]
     waits = [p["reason"] for kind, p in events if kind == "loop.skipped" and p["external_id"] == "1230"]
-    assert "already delivered in this run; it waits for its pull request" in waits
+    assert "already delivered in this run; it waits for its open pull request" in waits
 
 
 def test_a_review_the_last_push_already_answered_asks_for_nothing() -> None:
