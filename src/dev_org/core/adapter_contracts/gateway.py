@@ -88,6 +88,15 @@ class DraftRefusedError(RuntimeError):
     """
 
 
+class ClosedRefusedError(RuntimeError):
+    """GitHub will not arm a pull request because it is closed (issue #5014).
+
+    A pass reads the open pull requests once and arms them minutes later; a
+    delivery may close its own pull request in between, as PR #4997 was on
+    27.12. The pass passes such a pull request over instead of ending.
+    """
+
+
 @runtime_checkable
 class MergeAdapter(Protocol):
     """The PR merge contract (t-GH-266): read PRs, arm auto-merge, rebase.

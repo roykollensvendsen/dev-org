@@ -15,7 +15,7 @@ import urllib.request
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.adapter_contracts.gateway import DraftRefusedError, RebaseRefusedError
+from dev_org.core.adapter_contracts.gateway import ClosedRefusedError, DraftRefusedError, RebaseRefusedError
 from dev_org.core.branches import is_delivery_branch
 from dev_org.gateway.github.client import GitHubClient
 from dev_org.gateway.github.shapes import (
@@ -39,8 +39,10 @@ _ALREADY_CLEAN = "is in clean status"
 # GitHub's words when it cannot replay the branch on main commit by commit (PR #4625).
 _CANNOT_REBASE = "can't be rebased"
 _IS_DRAFT = "pull request is a draft"
-# Another PR landed on main while gh merged this one at once (PR #3664).
-_BASE_MOVED = "base branch was modified"
+_IS_CLOSED = "pull request is closed"
+# Main is ahead of the branch gh tried to merge at once: another PR landed in that second (PR #3664),
+# or the PR closed since gh read it as clean (PR #4997). A second ask arms or names the closure.
+_ASK_AGAIN = ("base branch was modified", "head branch is out of date")
 # GitHub's words when a PR has no auto-merge left to turn off, such as one closed since it was read
 # (PR #3735), lower case.
 _NOTHING_ARMED = "can't disable auto-merge for this pull request"
@@ -265,6 +267,9 @@ class GitHubPullsMixin(GitHubClient):
         When another PR lands on main in the same moment, GitHub refuses gh's
         merge with "Base branch was modified" (PR #3664). The PR is then behind
         main, so the arm is asked for once more and GitHub arms it instead.
+        GitHub's "Head branch is out of date" is asked again the same way; for
+        PR #4997, closed since the pass read it, the second ask then said
+        "is closed", raised as ``ClosedRefusedError`` (issue #5014).
 
         GitHub refuses with "This branch can't be rebased" when one commit
         conflicts with main though the whole branch does not (PR #4625); that
@@ -278,7 +283,7 @@ class GitHubPullsMixin(GitHubClient):
             try:
                 self._run_gh(arm)
             except RuntimeError as error:
-                if _BASE_MOVED not in str(error).lower():
+                if not any(words in str(error).lower() for words in _ASK_AGAIN):
                     raise
                 self._run_gh(arm)
         except RuntimeError as error:
@@ -286,6 +291,8 @@ class GitHubPullsMixin(GitHubClient):
                 raise RebaseRefusedError(str(error)) from error
             if _IS_DRAFT in str(error).lower():  # drafted by another pass since the read (issue #4868)
                 raise DraftRefusedError(str(error)) from error
+            if _IS_CLOSED in str(error).lower():  # closed by its delivery since the read (issue #5014)
+                raise ClosedRefusedError(str(error)) from error
             if _ALREADY_CLEAN not in str(error).lower():
                 raise
             self._run_gh(["pr", "merge", "--rebase", pr, "--repo", self.repo])

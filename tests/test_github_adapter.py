@@ -18,7 +18,12 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from dev_org.core.adapter_contracts.board import BoardAdapter
-from dev_org.core.adapter_contracts.gateway import DraftRefusedError, GitPrAdapter, RebaseRefusedError
+from dev_org.core.adapter_contracts.gateway import (
+    ClosedRefusedError,
+    DraftRefusedError,
+    GitPrAdapter,
+    RebaseRefusedError,
+)
 from dev_org.gateway import GitHubAdapter
 from dev_org.gateway import github as gh_module
 
@@ -404,6 +409,46 @@ def test_a_pr_drafted_since_the_read_is_refused_by_name(monkeypatch):
         adapter.arm_auto_merge(pr="4858", actor="promotion-service", context={})
 
     assert len(commands) == 1
+
+
+def test_a_pr_closed_since_the_read_is_refused_by_name(monkeypatch):
+    """GitHub's "is closed" is the contract's named refusal, so the pass can go on (issue #5014)."""
+    _wire_gh(monkeypatch)
+    adapter = make_adapter()
+    refusal = "GraphQL: Pull request Pull request is closed (enablePullRequestAutoMerge)"
+    commands = _refusing_auto_merge(adapter, refusal)
+
+    with pytest.raises(ClosedRefusedError, match="is closed"):
+        adapter.arm_auto_merge(pr="4997", actor="promotion-service", context={})
+
+    assert len(commands) == 1
+
+
+def test_a_head_out_of_date_asks_again_and_a_closed_pr_is_named(monkeypatch):
+    """PR #4997 on 27.12: gh merged a PR closed since the read, and GitHub said the head was behind.
+
+    The arm is asked for once more, as when main moves under it (issue #5014);
+    this time GitHub says the PR is closed, which is the named refusal.
+    """
+    _wire_gh(monkeypatch)
+    adapter = make_adapter()
+    answers = [
+        "GraphQL: Head branch is out of date. Review and try the merge again. (mergePullRequest)",
+        "GraphQL: Pull request Pull request is closed (enablePullRequestAutoMerge)",
+    ]
+    commands: list[list[str]] = []
+
+    def runner(args, env):
+        del env
+        commands.append(list(args)[1:])
+        return (1, "", answers[len(commands) - 1])
+
+    adapter._gh_runner = runner  # noqa: SLF001 - the test seam the adapter exposes
+
+    with pytest.raises(ClosedRefusedError):
+        adapter.arm_auto_merge(pr="4997", actor="promotion-service", context={})
+
+    assert len(commands) == 2
 
 
 _BASE_MOVED = "GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)"

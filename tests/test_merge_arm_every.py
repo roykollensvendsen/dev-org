@@ -15,7 +15,7 @@ import pytest
 
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import merge_pass as likeness_pass
-from dev_org.core.adapter_contracts.gateway import DraftRefusedError, RebaseRefusedError
+from dev_org.core.adapter_contracts.gateway import ClosedRefusedError, DraftRefusedError, RebaseRefusedError
 from dev_org.core.flow import merge_stalls as merge_side
 from dev_org.core.merge import (
     MergeDecision,
@@ -237,6 +237,32 @@ def test_a_pr_drafted_since_the_read_is_passed_over_and_the_next_is_armed() -> N
     assert arming.armed == ["4859"]
     assert "#4858 (a draft since the pass read it)" in decision.reason
     assert "4858" not in decision.refused_prs
+
+
+class _ClosedPass(_Pass):
+    """Two green pull requests read before the first was closed by its delivery (PR #4997)."""
+
+    def run_pass(self) -> MergeDecision:
+        prs = [PullRequest(number="4997", head_sha="h4997"), PullRequest(number="5004", head_sha="h5004")]
+        return self._arm_every([(prs[0], GREEN), (prs[1], GREEN)], (None, set(), False), "abc123")
+
+    def _merge_status(self, pr: PullRequest) -> MergeStatus:
+        del pr
+        return MergeStatus(state="clean")
+
+    def _arm(self, pr: PullRequest, context: Mapping[str, object]) -> None:
+        if pr.number == "4997":
+            refusal = "GraphQL: Pull request Pull request is closed (enablePullRequestAutoMerge)"
+            raise ClosedRefusedError(refusal)
+        super()._arm(pr, context)
+
+
+def test_a_pr_closed_since_the_read_is_passed_over_and_the_next_is_armed() -> None:
+    arming = _ClosedPass()
+    decision = arming.run_pass()
+    assert arming.armed == ["5004"]
+    assert "#4997 (closed since the pass read it)" in decision.reason
+    assert "4997" not in decision.refused_prs
 
 
 #: The merge pass's reason for PR #3374 in the trace of 23 Dec (issue #3400).

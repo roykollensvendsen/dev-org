@@ -61,6 +61,9 @@ every refusal still catches it. Adding it raised the minor version to 1.10.
 It raises `DraftRefusedError`, also a `RuntimeError` defined there, when
 GitHub refuses because the pull request is a draft (issue #4868). Adding it
 raised the minor version to 1.11.
+It raises `ClosedRefusedError`, also a `RuntimeError` defined there, when
+GitHub refuses because the pull request is closed (issue #5014). Adding it
+raised the minor version to 1.12.
 
 A consumer names it as `dev_org.gateway:gateway@1`. A change that breaks a
 consumer raises the major version and is a manager's issue (MOD-R3).

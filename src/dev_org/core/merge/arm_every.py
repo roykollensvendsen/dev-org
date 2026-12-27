@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core.adapter_contracts.conflict import ConflictHandOff
-from dev_org.core.adapter_contracts.gateway import DraftRefusedError, RebaseRefusedError
+from dev_org.core.adapter_contracts.gateway import ClosedRefusedError, DraftRefusedError, RebaseRefusedError
 from dev_org.core.branches import issue_number_from_branch
 from dev_org.core.merge.conflict_give_up import (
     RETURN_LIMIT,
@@ -189,6 +189,9 @@ class ArmEvery:
             return
         except DraftRefusedError:  # drafted by another pass since the read (issue #4868)
             walk.passed_over.append(f"#{pr.number} (a draft since the pass read it)")
+            return
+        except ClosedRefusedError:  # closed by its delivery since the read (issue #5014)
+            walk.passed_over.append(f"#{pr.number} (closed since the pass read it)")
             return
         walk.armed.append((pr, decision))
 
