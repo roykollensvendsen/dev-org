@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.tui import shots, shots_demo, shots_views
 from dev_org.tui.quality import complexity as quality_complexity
+from dev_org.tui.quality import coupling_trend
 from dev_org.tui.quality.screen import QualityTab
 
 if TYPE_CHECKING:
@@ -35,12 +36,31 @@ def test_the_pr_pictures_hold_every_quality_view_and_the_demos_views(monkeypatch
     monkeypatch.setattr(shots, "take_tabs", lambda _world=None: {})
     monkeypatch.setattr(shots_views, "take_pictures", _views)
     names = set(shots.take())
-    views = {shots_views.picture(view) for view in QualityTab.BUILT}
+    views = {shots_views.picture(view) for view in (*QualityTab.BUILT, shots_views.DECOUPLING)}
     assert views <= names
     assert {"quality-complexity", "quality-sub-levels", "quality-coupling-trend"} <= views
     demos = {name for name in names if name.startswith(shots_demo.PREFIX)}
     assert {shots_demo.name("Complexity"), shots_demo.name("Summary")} <= demos
     assert {name.removeprefix(shots_demo.PREFIX) for name in demos} <= views
+
+
+def test_the_pr_pictures_show_decoupling_beside_the_drafts_picture() -> None:
+    """Issue #5214: the chart 'd' opens is pictured on the draft's numbers, beside the draft's own shot."""
+    pictures = _views()
+    before = shots.screen_text(pictures[shots_views.picture(coupling_trend.VIEW)])
+    after = shots.screen_text(pictures[shots_views.picture(shots_views.DECOUPLING)])
+    draft = shots.screen_text((shots_demo.DEMO.parent / shots_demo.DECOUPLING_SHOT).read_text())
+    assert "Propagation cost" not in before
+    for told in (
+        "ropagation cost per day on main, now 5.49 % = C",
+        "Grade cuts from the clean profile: A ≤ 3, B ≤ 5, C ≤ 8, D ≤ 12, E above.",
+        "Lowest a project of 431 modules can reach: 0.23 (100 / 431).",
+        "d decoupling",
+    ):
+        assert told in after
+        assert told in draft
+    assert "d decoupling" in before
+    assert "d decoupling" not in shots.screen_text(pictures["quality-summary"])
 
 
 def test_a_change_to_one_views_code_changes_that_views_picture_only(monkeypatch: pytest.MonkeyPatch) -> None:
