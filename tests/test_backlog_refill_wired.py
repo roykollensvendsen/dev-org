@@ -217,7 +217,7 @@ def test_dev_org_work_loop_reaches_the_refill_when_a_look_picks_nothing(
     monkeypatch.setattr(
         loop_events, "loop_event_sink", lambda: lambda kind, payload: events.append((kind, payload))
     )
-    monkeypatch.setattr(service, "BoardLoop", loop_from_the_command)
+    monkeypatch.setattr(work, "BoardLoop", loop_from_the_command)
     monkeypatch.setattr(work, "_ready_limits", lambda: parse_limits(""))
     monkeypatch.setattr(work, "_groom_board", lambda _repo: Board())
     monkeypatch.setattr(groom_proposer, "claude_print", ask)

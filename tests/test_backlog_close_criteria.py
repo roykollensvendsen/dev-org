@@ -101,7 +101,7 @@ def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Rig:
     monkeypatch.setattr(
         loop_events, "loop_event_sink", lambda: lambda kind, payload: built.events.append((kind, payload))
     )
-    monkeypatch.setattr(service, "BoardLoop", _loop_from_the_command)
+    monkeypatch.setattr(work, "BoardLoop", _loop_from_the_command)
     monkeypatch.setattr(MainWatchStep, "look", lambda _self: False)
     monkeypatch.setattr(work, "_ready_limits", lambda: parse_limits(""))
     monkeypatch.setattr(work, "_run_loop_merging", _one_look)
