@@ -22,7 +22,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org import gh_auth
+from dev_org.commands import workspace_round
 from dev_org.commands.quality import documents_of, kept_or_measured, record_in_history
+from dev_org.core.delivery_door import default_workspace
 from dev_org.core.merge import MergeStateStore
 from dev_org.core.quality import ci_coverage
 from dev_org.core.quality import measure as quality
@@ -35,6 +37,8 @@ if TYPE_CHECKING:
 
     #: Reads CI's kept coverage figures of one commit, or None when there are none yet.
     FetchFigures = Callable[[Path, str], dict[str, Any] | None]
+    #: The loop's event sink: an event type and its payload.
+    Sink = Callable[[str, dict[str, object]], None]
 
 #: The ref measured: the remote's main branch as fetched into the shared checkout.
 MAIN_REF = "origin/main"
@@ -92,6 +96,12 @@ def after_each_merge(merge_pass: Callable[[], str], refresher: Refresher) -> Cal
         return reason
 
     return _pass
+
+
+def after_merge(merge_pass: Callable[[], str], repo: str, on_event: Sink) -> Callable[[], str]:
+    """The loop's merge pass, then closed issues' worktrees swept (issue #1788), then main measured."""
+    swept_merge = workspace_round.sweeping(merge_pass, repo, on_event)
+    return after_each_merge(swept_merge, loop_refresher(default_workspace()))
 
 
 def _start_child(workspace: Path) -> Child:
