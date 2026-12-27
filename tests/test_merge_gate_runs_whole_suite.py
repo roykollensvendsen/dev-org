@@ -30,6 +30,11 @@ PICKING_LONG = (
 # A step condition or action that makes a step depend on which files changed.
 CHANGED_PATH_MARKS = ("needs.changes", "hashFiles", "changed", "paths-filter")
 SEPARATORS = {"|", "||", "&", "&&", ";", "(", ")"}
+# The test folder as a whole names every test, so it narrows nothing.
+WHOLE_SUITE_PATHS = ("tests", "tests/", "./tests", "./tests/")
+# pytest-split's options cut the suite into groups that together run it all
+# (epic #654); their values are counts or a variable, never a test path.
+SPLIT_OPTIONS = ("--splits", "--group")
 
 
 def _job(workflow: str, key: str) -> str:
@@ -80,23 +85,41 @@ def _flag_picks(token: str) -> bool:
 
 def _path_picks(token: str) -> bool:
     """Whether one pytest argument names some tests by path or variable."""
-    if token.startswith("-"):
+    if token.startswith("-") or token in WHOLE_SUITE_PATHS:
         return False
     return token.startswith(("tests", "$")) or ".py" in token or "::" in token
 
 
-def _picks_in_pytest_args(words: list[str]) -> list[str]:
-    """The arguments that pick tests, among those after a ``pytest`` word."""
-    found: list[str] = []
-    after_pytest = False
+def _pytest_commands(words: list[str]) -> list[list[str]]:
+    """The arguments of each ``pytest`` command among the shell words."""
+    commands: list[list[str]] = []
+    current: list[str] | None = None
     for word in words:
         if word in SEPARATORS:
-            after_pytest = False
+            current = None
         elif word == "pytest":
-            after_pytest = True
-        elif after_pytest and (_flag_picks(word) or _path_picks(word)):
-            found.append(word)
-    return found
+            current = []
+            commands.append(current)
+        elif current is not None:
+            current.append(word)
+    return commands
+
+
+def _without_split_values(args: list[str]) -> list[str]:
+    """The arguments with each ``--splits``/``--group`` value left out."""
+    kept: list[str] = []
+    skip_next = False
+    for arg in args:
+        if not skip_next:
+            kept.append(arg)
+        skip_next = not skip_next and arg in SPLIT_OPTIONS
+    return kept
+
+
+def _picks_in_pytest_args(words: list[str]) -> list[str]:
+    """The arguments that pick tests, among those after a ``pytest`` word."""
+    args = [arg for command in _pytest_commands(words) for arg in _without_split_values(command)]
+    return [arg for arg in args if _flag_picks(arg) or _path_picks(arg)]
 
 
 def _picks_in_run(run: str) -> list[str]:
@@ -167,6 +190,31 @@ def test_a_sample_running_only_quick_tests_is_refused() -> None:
     """A suite step that runs ``pytest -k quick`` is refused, by step and flag."""
     refusals = suite_picking(_sample("uv run python -m pytest -k quick"))
     assert refusals == ["step 'Run the suite' of job 'checks' picks tests with '-k'"]
+
+
+def test_a_sample_adding_k_delivery_is_refused_by_job_and_option() -> None:
+    """Adding ``-k delivery`` to the gate's command is refused, naming both."""
+    refusals = suite_picking(_sample("uv run pytest -q -k delivery tests/"))
+    assert refusals == ["step 'Run the suite' of job 'checks' picks tests with '-k'"]
+
+
+def test_the_whole_tests_folder_narrows_nothing() -> None:
+    """Naming the whole test folder is accepted; one file in it is not."""
+    assert suite_picking(_sample("uv run pytest -q tests/")) == []
+    assert suite_picking(_sample("uv run pytest -q tests")) == []
+    assert suite_picking(_sample("uv run pytest -q tests/core")) == [
+        "step 'Run the suite' of job 'checks' picks tests with 'tests/core'"
+    ]
+
+
+def test_split_groups_are_accepted_but_narrowing_still_refused() -> None:
+    """``--splits``/``--group`` pass, with any value; ``-k`` beside them does not."""
+    split = "uv run pytest -q --splits $SPLITS --group ${{ matrix.group }} tests/"
+    assert suite_picking(_sample(split)) == []
+    assert suite_picking(_sample("uv run pytest --splits=4 --group=2")) == []
+    assert suite_picking(_sample(f"{split} -k delivery")) == [
+        "step 'Run the suite' of job 'checks' picks tests with '-k'"
+    ]
 
 
 def test_each_way_of_picking_tests_is_refused() -> None:
