@@ -8,4 +8,6 @@ writes the whole stored backlog graph as one versioned document and imports
 it back into an empty store, so the backlog survives a lost tracker or machine.
 :mod:`dev_org.backlog.closed_copy` keeps a copy of each issue dev-org closes
 and looks it up by number without GitHub (issue #5003).
+:mod:`dev_org.backlog.closed_pulls` keeps a copy of each pull request that
+merged or closed (issue #5029).
 """
