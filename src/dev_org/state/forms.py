@@ -334,6 +334,11 @@ def backup_check_result_path(root: Path | str | None = None) -> Path:
     return _root(root) / "backup-check-last.json"
 
 
+def leak_count_path(root: Path | str | None = None) -> Path:
+    """The newest leak count of the CI runs on main, read by health (issue #5244)."""
+    return _root(root) / "leak-count-last.json"
+
+
 def dir_size(path: Path | str) -> int:
     """The number of bytes a folder and everything in it occupy on disk.
 
