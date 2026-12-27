@@ -8,6 +8,7 @@ each key on the recorded trace of issue #1339.
 from __future__ import annotations
 
 import asyncio
+import functools
 import time
 from typing import TYPE_CHECKING
 
@@ -38,11 +39,21 @@ LOADED_BUDGET = 60.0
 PAUSE = 2.0
 
 
-def _app(tmp_path: pathlib.Path) -> DevOrgTop:
+@functools.cache
+def _tail(tmp_path: pathlib.Path) -> TraceTail:
+    """One reader of the big trace per test, kept across its rounds (issue #2713).
+
+    A fresh reader parses all 300 000 lines again, 5 s of each round; a kept one
+    reads only lines added since, so a new view per round costs little.
+    """
     trace = tmp_path / "follow.jsonl"
     if not trace.exists():
         _write_big(trace, 300_000)
-    tail = TraceTail(trace)
+    return TraceTail(trace)
+
+
+def _app(tmp_path: pathlib.Path) -> DevOrgTop:
+    tail = _tail(tmp_path)
 
     def world() -> World:
         return command.world_from(follow_document(tail, NOW), NOW)
