@@ -139,7 +139,8 @@ def test_a_dependency_read_uses_the_runner_it_is_given(monkeypatch) -> None:
     monkeypatch.setattr(subprocess, "run", no_real_gh)
     calls: list[tuple[list[str], str]] = []
 
-    def fake_run(command: list[str], *, repo: str) -> subprocess.CompletedProcess[str]:
+    def fake_run(command: list[str], *, repo: str, timeout: float = 30) -> subprocess.CompletedProcess[str]:
+        del timeout
         calls.append((list(command), repo))
         if command[1:3] == ["issue", "list"]:
             closed = [{"number": 3, "stateReason": "COMPLETED"}]
@@ -185,8 +186,8 @@ def _states_of_347(
         ("pr", "view"): pr_view,
     }
 
-    def fake_run(command: list[str], *, repo: str) -> subprocess.CompletedProcess[str]:
-        del repo
+    def fake_run(command: list[str], *, repo: str, timeout: float = 30) -> subprocess.CompletedProcess[str]:
+        del repo, timeout
         return subprocess.CompletedProcess(command, *answers[(command[1], command[2])])
 
     return dependency_reads.closed_dependency_states("gh", "o/r", {"347"}, run=fake_run)

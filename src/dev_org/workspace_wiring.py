@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 from typing import TYPE_CHECKING
 
 from dev_org import gh_auth, hub_repo
@@ -65,15 +66,28 @@ def folder_cards(at: Clock) -> _FolderCards | None:
     return _FolderCards(BoardDirAdapter(board_dir, at)) if board_dir else None
 
 
+#: How long, in seconds, the read of a branch's open pull requests may take (DEL-R51).
+READ_TIMEOUT = 30
+
+
 def open_pr_heads(branch: str) -> str | None:
-    """The open pull requests on the hub whose head is ``branch``, as JSON; None without gh."""
+    """The open pull requests on the hub whose head is ``branch``, as JSON.
+
+    None without gh, or when the read runs past ``READ_TIMEOUT`` seconds
+    (issue #5135); either way the branch is kept.
+    """
     gh = shutil.which("gh")
     if gh is None:
         return None
     repo = hub_repo.hub_repository()
-    return gh_auth.run_gh(
-        [gh, "pr", "list", "-R", repo, "--head", branch, "--json", "number"], repo=repo
-    ).stdout
+    try:
+        return gh_auth.run_gh(
+            [gh, "pr", "list", "-R", repo, "--head", branch, "--json", "number"],
+            repo=repo,
+            timeout=READ_TIMEOUT,
+        ).stdout
+    except subprocess.TimeoutExpired:
+        return None
 
 
 def branch_has_pr(branch: str) -> bool:
