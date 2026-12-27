@@ -10,6 +10,8 @@ the contract tests run against it exactly as they run against the GitHub
 adapter (A10: the same test passes on both board adapters). The common
 work model carries external id, revision, title, state, and body; priority
 and the PR link are preserved through the owned fields (A09).
+
+``redmine_http.RedmineHttp`` is the client for a real server (issue #5249).
 """
 
 from __future__ import annotations
