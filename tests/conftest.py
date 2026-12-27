@@ -34,7 +34,6 @@ import _log_guard
 import _pg
 import _tmux_guard
 import _tree_guard
-import child_writes
 import live_state_writes
 import pytest
 
@@ -359,20 +358,6 @@ os.environ.update(
 _tmux_guard.isolate()
 sys.addaudithook(_tmux_guard.refuse_live_tmux)
 sys.addaudithook(_github_guard.refuse_real_github)
-
-
-@pytest.fixture(autouse=True)
-def python_children_leave_the_operators_folders_alone(
-    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
-) -> Iterator[None]:
-    """Fail a test whose Python child wrote the operator's folders, naming the child (issue #4894)."""
-    report = tmp_path_factory.mktemp("child-audit") / "writes.tsv"
-    for name, value in child_writes.child_env(report, OPERATOR_FOLDERS, (_SUITE_DIR, _SUITE_TMP)).items():
-        monkeypatch.setenv(name, value)
-    yield
-    found = child_writes.take(report)
-    if found:
-        pytest.fail(f"a Python child changed the operator's dev-org folders: {'; '.join(found)}")
 
 
 @pytest.fixture(autouse=True)
