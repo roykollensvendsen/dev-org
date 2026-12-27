@@ -126,6 +126,33 @@ def test_the_live_watch_reads_the_trace_the_workspace_and_releases_the_claim(tmp
     assert attempt_claim.read(claims, "GH-4967") is None
 
 
+def _git(folder: pathlib.Path, *args: str) -> str:
+    done = subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+def test_ending_a_silent_delivery_keeps_its_unfinished_work_under_a_partial_tag(
+    tmp_path: pathlib.Path,
+) -> None:
+    """AC1: the stalled workspace's work, uncommitted changes included, is kept under ``partial/``."""
+    workspace = tmp_path / "work" / "devorg" / "4967-a-test"
+    workspace.mkdir(parents=True)
+    _git(workspace, "init", "-q")
+    _git(
+        workspace, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "start"
+    )
+    (workspace / "half.txt").write_text("first\n")
+    _git(workspace, "add", "half.txt")
+    claims = tmp_path / "claims"
+    attempt_claim.take(claims, external_id="GH-4967", attempt_id="a1")
+    watch = TraceSilence(trace=tmp_path / "none.jsonl", work=tmp_path / "work", claims=claims).watch()
+    watch.end_stalled(issue("4967"), "checks")
+    tags = _git(workspace, "tag", "--list", "partial/4967/*").splitlines()
+    assert len(tags) == 1
+    assert _git(workspace, "show", f"{tags[0]}:half.txt") == "first"
+    assert attempt_claim.read(claims, "GH-4967") is None
+
+
 def test_a_process_working_in_the_workspace_keeps_the_delivery_alive(tmp_path: pathlib.Path) -> None:
     """A live child in the issue's workspace means the delivery is not silent."""
     workspace = tmp_path / "work" / "devorg" / "4967-a-test"
