@@ -1,4 +1,4 @@
-"""The ``health`` command: one screen answers the tilsyn's agenda (CLI-R24).
+"""The ``health`` command: one screen answers the operator's watch agenda (CLI-R24).
 
 The 2-hourly watch used to grep raw ``follow.jsonl`` with python one-liners
 to answer five questions. ``dev-org health`` answers all five on one screen,
@@ -18,7 +18,7 @@ read-only, in the visual language the other views share (CLI-R14-CLI-R20):
 Alongside the five, and read from the watch's own heartbeat file, the screen
 answers *when the watch's merge pass last ran* and whether it is silent past
 the bound (a silent pass is a fault the watch restarts on, issue #580) — the
-tilsyn's "when did the merge pass last run?" from one command or one file.
+operator's "when did the merge pass last run?" from one command or one file.
 
 Green = working as intended; amber = attention (a stale view, a waiting
 pick, a chain held); red = broken (a blocked loop, a failed session, a
@@ -67,14 +67,16 @@ from dev_org.commands.status.health_gather import (
 from dev_org.commands.status.health_render import HealthFacts, _Style
 from dev_org.commands.status.health_render import render as _render
 from dev_org.core.board_loop.out_of_credit import credit_lines
+from dev_org.core.leak_lesson import health_line, read_kept
 from dev_org.core.model_failures import model_call_lines
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     import argparse
 
 
 def health(args: argparse.Namespace) -> int:
-    """One screen answers the tilsyn's agenda: sessions, next, holds, chain, last.
+    """One screen answers the operator's watch agenda: sessions, next, holds, chain, last.
 
     ``dev-org health`` reads the board, the durable log and the process table
     read-only and prints a single screen: which delivery sessions are live and
@@ -123,7 +125,12 @@ def health(args: argparse.Namespace) -> int:
         )
     )
     # An engine out of credit is named in the first round (issue #5262).
-    extra = [*credit_lines(records), *backup_lines(records, now=now), *model_call_lines(records, now=now)]
+    extra = [
+        *credit_lines(records),
+        *backup_lines(records, now=now),
+        health_line(read_kept(forms.leak_count_path())),
+        *model_call_lines(records, now=now),
+    ]
     for line in [*report, *extra]:
         cli_shell.result(line)
     return int(cli_shell.Exit.OK)
