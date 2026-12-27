@@ -148,6 +148,7 @@ class ClaudeCodeAdapter:
         client_factory: Callable[[ClaudeAgentOptions], _DeliveryClient] | None = None,
         now: Callable[[], datetime] | None = None,
         trace_path: pathlib.Path | None = None,
+        model: str | None = None,
     ) -> None:
         """Bind the adapter to the Claude Code command and the pinned version.
 
@@ -159,7 +160,10 @@ class ClaudeCodeAdapter:
         for a delivery turn — injected under test with a stand-in for the real
         ``ClaudeSDKClient``. ``now`` is the adapter's one clock, so the window is
         deterministic under test. ``trace_path`` is where a credential refusal is written.
+        ``model`` is the model a delivery asks for, such as "haiku"; ``None`` keeps
+        the account's default (issue #5271).
         """
+        self.asked_model = model or None
         self.command = command
         self.version = version
         self.budget_per_window = budget_per_window
@@ -464,6 +468,7 @@ class ClaudeCodeAdapter:
             session_id=None if resume else session_id,
             resume=session_id if resume else None,
             permission_mode="acceptEdits",
+            model=self.asked_model,  # the issue's model, or the account's default (issue #5271)
             setting_sources=["user", "project", "local"],
             can_use_tool=self._can_use_tool,
             stderr=self.stderr_tail.keep,
