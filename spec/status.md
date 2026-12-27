@@ -225,7 +225,8 @@ which it fixes. A fault keeps its number for good.
   without naming the zone (CLI-R14, CLI-R16).
 - **Fault 5.** The test suite wrote into the operator's live log. Of the
   first 399 lines of the log file that evening, 124 came from tests
-  (DEL-R38).
+  (DEL-R38). Today: no leak is known, and a change only the folder snapshot
+  saw is listed with the commands the suspect tests started.
 - **Fault 6.** A clean-up at loop start stops every process whose command
   line holds `opencode acp` or `opencode serve`, also those dev-org never
   started. The loop's tests reach it too: 16 of those 124 lines report a

@@ -78,7 +78,28 @@ def test_today_says_the_snapshot_fails_the_running_test_not_the_maker() -> None:
     """The snapshot blames the test that was running, not the one that wrote (issue #4913)."""
     today = _del_r38_today()
     assert "A test's Python child process carries the same hook" in today
-    assert "is named only through the test that was running" in today
+    assert "is named only through the test that was running" not in today
+
+
+_COMMANDS_STATE = (
+    "a change only the folder snapshot saw is listed with the commands the suspect tests started"
+)
+
+
+def test_today_lists_the_commands_the_suspects_started() -> None:
+    """A snapshot-only change names the commands its suspects ran, and the gap left (issue #5016)."""
+    today = _del_r38_today()
+    assert _COMMANDS_STATE in today.lower()
+    assert "with the program it ran (issue #4990)" in today
+    assert "names who could have written, never who did" in today
+
+
+def test_status_gives_del_r38_the_same_state() -> None:
+    """The status page's fault for DEL-R38 says the same as the rule (issue #5016)."""
+    status = _SPEC.with_name("status.md").read_text(encoding="utf-8")
+    fault = " ".join(status.split("**Fault 5.**", 1)[1].split("- **Fault 6.**", 1)[0].split())
+    assert "(DEL-R38)" in fault
+    assert _COMMANDS_STATE in fault
 
 
 def test_folder_snapshot_failure_names_the_test_and_the_path() -> None:
