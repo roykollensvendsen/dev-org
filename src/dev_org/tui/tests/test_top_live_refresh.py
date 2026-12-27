@@ -34,11 +34,21 @@ def _line(when: datetime, kind: str = "work.edited", ext: str = "GH-5") -> str:
     return json.dumps(record)
 
 
+def _edited_lines(times: list[datetime]) -> list[str]:
+    """The lines ``_line`` writes for these times, from one template (issue #2713).
+
+    Writing 300 000 lines through ``json.dumps`` took 9 s of each test that used
+    the big trace; only the time differs from line to line.
+    """
+    head, tail = _line(NOW).split(NOW.isoformat())
+    return [f"{head}{when.isoformat()}{tail}" for when in times]
+
+
 def _write_big(path: pathlib.Path, lines: int) -> None:
     old = NOW - timedelta(days=10)
-    body = [_line(old + timedelta(seconds=n)) for n in range(lines - 1000)]
+    body = _edited_lines([old + timedelta(seconds=n) for n in range(lines - 1000)])
     body.append(_line(NOW - timedelta(hours=2), "delivery.started", "GH-77"))
-    body += [_line(NOW - timedelta(minutes=n % 600)) for n in range(998)]
+    body += _edited_lines([NOW - timedelta(minutes=n % 600) for n in range(998)])
     body.append(_line(NOW - timedelta(minutes=1), "session.usage", "GH-77"))  # a live delivery speaks
     path.write_text("\n".join(body) + "\n", encoding="utf-8")
 
