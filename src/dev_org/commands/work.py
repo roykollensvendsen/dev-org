@@ -22,6 +22,7 @@ from dev_org import (
     hub_store,
     loop_control,
     loop_events,
+    quality_refresh,
     service,
     settings,
     stored_board_wiring,
@@ -38,7 +39,6 @@ from dev_org.commands import (
     flow_lessons,
     loop_drain,
     loop_stop_reason,
-    merge_step_wiring,
     node_work_wiring,
     ready_check,
     refill_wiring,
@@ -79,6 +79,7 @@ from dev_org.loop_wiring import handback as loop_handback
 from dev_org.loop_wiring import main_mend as loop_main_mend
 from dev_org.loop_wiring import merge_gateway
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
+from dev_org.loop_wiring import merge_step as loop_merge_step
 from dev_org.loop_wiring import refill_step as loop_refill
 from dev_org.loop_wiring import stall_facts as loop_stall_facts
 from dev_org.loop_wiring import task_mirror as loop_task_mirror
@@ -561,12 +562,12 @@ def _build_loop(
     """The loop with every step it is built with, and the timer that merges beside a running one."""
     # The store keeps the dependency graph; each look's board only proposes (issue #1249).
     graph_store = durable_store.open_store()
-    # A single look merges in its cycle; the running loop merges on its own timer (issue #1572).
-    # A stored stop holds merging and picking, also in a loop the watch restarted (issue #3543).
+    # A single look merges in its cycle, a running loop on its own timer (issue #1572); a stored
+    # stop holds merging and picking, also in a loop the watch restarted (issue #3543).
     hold = loop_control.StoppedHold(on_event)
-    merge_step, merge_timer = merge_step_wiring.step_and_timer(
-        args, on_event, _groom_board, _pr_gateway, hold
-    )
+    after = quality_refresh.after_merge
+    step = loop_merge_step.merge_step(args.repo, on_event, _groom_board, _pr_gateway, after)
+    merge_step, merge_timer = loop_merge_step.step_and_timer(args, step, on_event, hold)
     fetch = hold.picking(fetch)
     # The look's own read, noted before a red main holds issues back from it (issue #4615).
     open_numbers = board_wiring.OpenNumbers()
@@ -684,7 +685,7 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
         board,
         loop.on_event,
         # A PR red only from main is brought up to date once main is fixed (issue #3346).
-        lambda red: merge_step_wiring.branch_update_on(board)("", red.pr),
+        lambda red: loop_merge_step.branch_update_on(board)("", red.pr),
         service.CONFIG_DIR / "follow.jsonl",
     )
     # An issue whose drafts keep failing the same test names it, then is held (issue #1560).
