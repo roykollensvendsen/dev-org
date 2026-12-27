@@ -301,8 +301,8 @@ def remove_worktree(checkout: Checkout, setup: WorktreeSetup, branch: str, *, gi
             "Resume and finish the work, or discard the branch, then retry."
         )
         raise DeliveryError(message)
-    kept = keep.move_folder_aside(worktree, setup.root.parent)
+    aside = keep.set_aside(worktree, setup.root.parent)
     checkout.git("worktree", "prune")
     keep.purge_expired(setup.root.parent)
-    checkout.emit(keep.trace_payload_from_folder(worktree, kept))
+    checkout.emit(keep.trace_payload_from_folder(worktree, aside.kept, aside.left_out))
     return True

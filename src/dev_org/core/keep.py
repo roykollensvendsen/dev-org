@@ -37,6 +37,7 @@ concrete adapter.
 
 from __future__ import annotations
 
+import os
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -61,6 +62,11 @@ KEEP_DIRNAME = "keep"
 #: The margin a file is read as a whole byte if it is a single file rather than
 #: a folder; kept items here are folders, so this is the default.
 Batch = Callable[[Path], int]
+
+#: The folders a fresh ``uv sync`` or check run rebuilds from the lock file.
+#: Keeping them protects no work, and a delivery's ``.venv`` alone was 564 MB
+#: of its 680 MB when the keep tree filled the disk on 27 December (issue #5257).
+REBUILT_NAMES = frozenset({".venv", ".mypy_cache", ".ruff_cache", ".pytest_cache", "__pycache__"})
 
 
 def kept_root(state_root: Path | str) -> Path:
@@ -94,6 +100,18 @@ class KeepRecord:
     restored_by: str
 
 
+@dataclass(frozen=True)
+class SetAside:
+    """Where a folder was kept, and the rebuilt folders left out of it.
+
+    ``left_out`` maps each rebuilt folder name (``.venv``, ``__pycache__``) to
+    the bytes left out under that name, summed over every place it was found.
+    """
+
+    kept: Path
+    left_out: dict[str, int]
+
+
 def move_folder_aside(
     src: Path | str,
     state_root: Path | str,
@@ -101,12 +119,23 @@ def move_folder_aside(
 ) -> Path:
     """Move a folder dev-org is about to remove aside under the keep tree.
 
-    The folder is not deleted: it is moved, whole, into :func:`kept_dir` under
-    the state folder, keeping its name (a second folder of the same name on the
-    same day gets a numeric suffix). Nothing is copied or truncated. Raises
-    ``OSError`` when the folder cannot be moved, so a caller wrapped in a
-    guarded removal never proceeds to destroy something it could not keep.
+    The folder is not deleted: it is moved into :func:`kept_dir` under the
+    state folder, keeping its name (a second folder of the same name on the
+    same day gets a numeric suffix). Only what a fresh ``uv sync`` or check
+    run rebuilds is left out (:data:`REBUILT_NAMES`, issue #5257); every file
+    of work is kept. Raises ``OSError`` when the folder cannot be moved, so a
+    caller wrapped in a guarded removal never proceeds to destroy something it
+    could not keep. :func:`set_aside` also says what was left out.
     """
+    return set_aside(src, state_root, when).kept
+
+
+def set_aside(
+    src: Path | str,
+    state_root: Path | str,
+    when: datetime | None = None,
+) -> SetAside:
+    """Move a folder aside like :func:`move_folder_aside`, and name what was left out."""
     path = Path(src)
     day = kept_dir(state_root, when)
     day.mkdir(parents=True, exist_ok=True)
@@ -117,7 +146,42 @@ def move_folder_aside(
             n += 1
         target = day / f"{path.name}.{n}"
     _replace(path, target, state_root)
-    return target
+    return SetAside(kept=target, left_out=leave_out_rebuilt(target, state_root))
+
+
+def leave_out_rebuilt(folder: Path, state_root: Path | str) -> dict[str, int]:
+    """Remove the rebuilt folders under a kept folder; return the bytes left out by name.
+
+    The removal happens inside the keep tree, after the move, so it is bounded
+    by the state folder and never touches the working place. A rebuilt folder
+    that cannot be removed is simply kept: leaving it costs space, not work.
+    """
+    left_out: dict[str, int] = {}
+    for found in _rebuilt_folders(folder):
+        size = 0 if found.is_symlink() else forms.dir_size(found)
+        if _remove_rebuilt(found, state_root):
+            left_out[found.name] = left_out.get(found.name, 0) + size
+    return left_out
+
+
+def _rebuilt_folders(folder: Path) -> list[Path]:
+    """Every rebuilt folder under ``folder``, not looking inside one already found or ``.git``."""
+    found: list[Path] = []
+    for here, dirs, _files in os.walk(folder):
+        found.extend(Path(here) / name for name in dirs if name in REBUILT_NAMES)
+        dirs[:] = [name for name in dirs if name not in REBUILT_NAMES and name != ".git"]
+    return found
+
+
+def _remove_rebuilt(path: Path, state_root: Path | str) -> bool:
+    """Remove one rebuilt folder (or a link to one); True when it is gone."""
+    try:
+        if path.is_symlink():
+            path.unlink()
+            return True
+        return forms.remove_folder_bounded(path, state_root)
+    except OSError:
+        return False
 
 
 def _replace(src: Path, target: Path, state_root: Path | str) -> None:
@@ -255,22 +319,42 @@ def trace_payload(
     }
 
 
-def trace_payload_from_folder(what: str | Path, kept: str | Path) -> dict[str, object]:
+def trace_payload_from_folder(
+    what: str | Path,
+    kept: str | Path,
+    left_out: dict[str, int] | None = None,
+) -> dict[str, object]:
     """The trace event for a folder kept aside: what, where, and the restore command.
 
     ``what`` is the working path the folder was removed from; ``kept`` the
     place it now waits. The command that restores it is
     ``mv <kept> <what>``, so a reader -- a morning report or ``dev-org doctor``
-    -- can bring the folder back whole.
+    -- can bring the folder back whole. ``left_out`` names the rebuilt folders
+    not kept and their bytes (:func:`left_out_fields`).
     """
     command = restore_command(kept, str(what))
-    return trace_payload(
+    record = trace_payload(
         kind="folder",
         what=str(what),
         kept=str(kept),
         restored_by="dev-org",
         command=command,
     )
+    payload = record["payload"]
+    if isinstance(payload, dict):
+        payload.update(left_out_fields(left_out or {}))
+    return record
+
+
+def left_out_fields(left_out: dict[str, int]) -> dict[str, object]:
+    """The trace fields naming the rebuilt folders left out of a kept folder, and their size.
+
+    Empty when nothing was left out, so a record of a folder with no rebuilt
+    folder reads as it did before.
+    """
+    if not left_out:
+        return {}
+    return {"left_out": dict(sorted(left_out.items())), "left_out_bytes": sum(left_out.values())}
 
 
 def guarded_folder_removal(
@@ -289,27 +373,32 @@ def guarded_folder_removal(
     A folder that cannot be kept raises rather than being deleted, so nothing
     dev-org removes is lost for good. Returns the kept path.
     """
-    kept = move_folder_aside(src, state_root, when)
+    aside = set_aside(src, state_root, when)
     purge_expired(state_root, now)
-    emit(trace_payload_from_folder(src, kept))
-    return kept
+    emit(trace_payload_from_folder(src, aside.kept, aside.left_out))
+    return aside.kept
 
 
 __all__ = [
     "KEEP_DIRNAME",
     "KEEP_RETENTION_DAYS",
     "PARTIAL_PREFIX",
+    "REBUILT_NAMES",
     "REPLACED_PREFIX",
     "KeepRecord",
     "KeptItem",
+    "SetAside",
     "guarded_folder_removal",
     "keep_tag",
     "kept_dir",
     "kept_root",
+    "leave_out_rebuilt",
+    "left_out_fields",
     "list_kept",
     "move_folder_aside",
     "purge_expired",
     "restore_command",
+    "set_aside",
     "total_bytes",
     "trace_payload",
     "trace_payload_from_folder",
