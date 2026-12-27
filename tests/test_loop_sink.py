@@ -75,6 +75,26 @@ def test_no_file_of_the_sinks_names_the_whole_store() -> None:
             assert "Store" not in (getattr(node, "id", None), getattr(node, "attr", None)), path.name
 
 
+def _state_package_imports(path: pathlib.Path) -> list[str]:
+    """The names a file takes straight from the ``dev_org.state`` package, not one of its modules."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    names: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "dev_org.state":
+            names += [alias.name for alias in node.names]
+        if isinstance(node, ast.Import):
+            names += [alias.name for alias in node.names if alias.name == "dev_org.state"]
+    return names
+
+
+def test_no_file_of_the_sinks_imports_the_whole_state_package() -> None:
+    """Each sink names the one state module it reads, never the package as a whole (issue #5173)."""
+    files = sorted(pathlib.Path(str(sink_records.__file__)).parent.glob("*.py"))
+    assert {"records.py", "log_place.py"} <= {path.name for path in files}
+    for path in files:
+        assert _state_package_imports(path) == [], path.name
+
+
 def test_the_quality_measure_counts_no_sink_as_taking_the_whole_store() -> None:
     """``dev-org quality`` reads the sinks as the system does and lists none of them (issue #4198)."""
     root = pathlib.Path(str(sink_records.__file__)).parents[1]
