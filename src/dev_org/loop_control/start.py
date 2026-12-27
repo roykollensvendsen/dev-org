@@ -18,7 +18,8 @@ import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org import board_wiring, delivery_work_wiring, loop_events, settings, workspace_wiring
+from dev_org import board_wiring, delivery_work_wiring, loop_events, settings
+from dev_org.core import engine_processes
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core.limits import LimitsError
 from dev_org.core.live_sessions import live_engine_session_from_trace
@@ -230,7 +231,7 @@ def live_session_count(load: Callable[[Path], dict[str, Any]]) -> int:
     """
     count = 0
     with contextlib.suppress(Exception):  # an unreadable process table is no session
-        count += len(workspace_wiring.engine_processes())
+        count += len(engine_processes.engine_processes())
     with contextlib.suppress(Exception):  # an unreadable trace is no live session
         session = live_engine_session_from_trace(settings.CONFIG_DIR / "follow.jsonl")
         if session is not None:
@@ -267,7 +268,7 @@ def _live_drain_detail(load: Callable[[Path], dict[str, Any]]) -> str:
         if running is not None:
             return f"{running} still runs"
     with contextlib.suppress(Exception):  # an unreadable process table is no detail
-        processes = workspace_wiring.engine_processes()
+        processes = engine_processes.engine_processes()
         if processes:
             word = "process" if len(processes) == 1 else "processes"
             return f"{len(processes)} engine {word} still live"
