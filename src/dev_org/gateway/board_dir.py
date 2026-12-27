@@ -20,10 +20,11 @@ import json
 from collections.abc import Mapping
 from pathlib import Path
 
+from dev_org.core.adapter_contracts import seam_names
 from dev_org.gateway.clock import Clock
 
 #: The setting that names the board folder (GEN-R44).
-BOARD_DIR_ENV = "DEVORG_BOARD_DIR"
+BOARD_DIR_ENV = seam_names.BOARD_DIR_ENV
 
 #: The project file inside the board folder, with each card's column and Now.
 PROJECT_FILENAME = "project.json"

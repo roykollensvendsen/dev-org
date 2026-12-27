@@ -24,13 +24,14 @@ import tempfile
 from typing import TYPE_CHECKING
 
 from dev_org.core import branches
+from dev_org.core.adapter_contracts import seam_names
 from dev_org.gateway.clock import Clock
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 #: The setting that names the GitHub folder (GEN-R44).
-GITHUB_DIR_ENV = "DEVORG_GITHUB_DIR"
+GITHUB_DIR_ENV = seam_names.GITHUB_DIR_ENV
 
 #: The bare repository that is the project's remote (GEN-R44).
 REMOTE_DIRNAME = "remote.git"
