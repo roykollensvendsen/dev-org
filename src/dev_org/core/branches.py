@@ -296,26 +296,40 @@ def is_own_branch(name: str) -> bool:
     return name.startswith("devorg")
 
 
-def issue_number_from_branch(branch: str) -> str | None:
-    """The issue number a dev-org delivery branch names, or None.
+#: Every branch shape dev-org makes, each with the issue number as its one group:
+#: a delivery (``devorg/<n>-<slug>``), the generation-1 delivery
+#: (``devorg-t-GH-<n>-fix``) and a flow diagnosis's fix
+#: (``devorg/diagnosis-<n>-<cause>``, ``core/failure_diagnosis.py``; issue #5277).
+_ISSUE_SHAPES = (
+    re.compile(r"devorg/diagnosis-([0-9]+)(?:-.*)?"),
+    re.compile(r"devorg-t-GH-([0-9]+)(?:-.*)?"),
+    re.compile(r"devorg/([0-9]+)(?:-.*)?"),
+)
 
-    A delivery branch takes the delivery shape ``devorg-t-GH-<n>-fix`` or the
-    board-grammar shape ``devorg/<n>-<slug>``; both name the issue after the
-    ``devorg-``/``devorg/`` prefix. The number is read so a release record can
-    point at the issue the released partial PR belonged to. A branch that does
-    not carry a number (a person's branch) yields None.
+#: The prefix of a flow diagnosis's fix branch.
+DIAGNOSIS_PREFIX = "devorg/diagnosis-"
+
+
+def issue_number_from_branch(branch: str) -> str | None:
+    """The issue number any branch dev-org makes names, or None.
+
+    This is the one reader of the number for every shape in
+    :data:`_ISSUE_SHAPES`: a delivery, the generation-1 delivery, and a flow
+    diagnosis's fix. Before issue #5277 a diagnosis branch was read as the
+    issue ``diagnosis``. A person's branch, or a dev-org branch whose number is
+    not a number, yields None, so nothing asks the board for a word.
     """
     text = str(branch or "")
-    if text.startswith("devorg-t-GH-"):
-        rest = text[len("devorg-t-GH-") :]
-        end = rest.find("-fix")
-        number = rest[: end if end != -1 else len(rest)]
-    elif text.startswith("devorg/"):
-        rest = text[len("devorg/") :]
-        number = rest.split("-", 1)[0]
-    else:
-        return None
-    return number or None
+    for shape in _ISSUE_SHAPES:
+        match = shape.fullmatch(text)
+        if match is not None:
+            return match.group(1)
+    return None
+
+
+def is_diagnosis_branch(name: str) -> bool:
+    """Whether ``name`` is a flow diagnosis's fix branch that names an issue (issue #5277)."""
+    return name.startswith(DIAGNOSIS_PREFIX) and issue_number_from_branch(name) is not None
 
 
 def delivery_branch(external_id: str, slug: str | None = None) -> str:
@@ -447,6 +461,7 @@ __all__ = [
     "branch_for_pick",
     "delivery_branch",
     "is_delivery_branch",
+    "is_diagnosis_branch",
     "is_folder_guide",
     "is_module_file",
     "is_own_branch",

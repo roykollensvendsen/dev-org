@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.core.board import BoardIssue, dependency_states
 from dev_org.core.board_holds import pr_claims, waits_in_inbox
+from dev_org.core.branches import issue_number_from_branch
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.labels import ensure as ensure_labels
 from dev_org.core.slice_parser import parse_issue
@@ -117,19 +118,13 @@ def ensure_loop_labels(repo: str, *, run: GhRunner) -> tuple[str, ...]:
 
 
 def branch_issue_number(branch: str) -> str:
-    """The bare issue number a delivery branch names, or "" when it names none.
+    """The bare issue number a dev-org branch names, or "" when it names none.
 
-    Reads ``devorg/<n>-<slug>`` and the generation-1 ``devorg-t-GH-<n>-fix``
-    form alike, so the board can tell whether an issue already has an open PR
-    whichever of dev-org's own branch shapes carries it. A person's branch, or
-    a branch that is not dev-org's, yields "" so it never claims an issue.
+    The core's one branch reader decides (issue #5277), so a delivery, a
+    generation-1 delivery and a flow diagnosis's fix all claim their issue. A
+    person's branch yields "" so it never claims an issue.
     """
-    text = str(branch or "")
-    if text.startswith("devorg-t-GH-"):
-        return text[len("devorg-t-GH-") :].split("-", 1)[0]
-    if text.startswith("devorg/"):
-        return text[len("devorg/") :].split("-", 1)[0]
-    return ""
+    return issue_number_from_branch(branch) or ""
 
 
 def fetch_open_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
