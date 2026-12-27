@@ -45,6 +45,24 @@ def test_an_attempt_like_pr_2488_gets_one_handback_turn() -> None:
     assert turns == [_DELIVERY_S - engine_s - 2 * checks_s]
 
 
+def test_a_turn_like_pr_5118_ends_with_its_rerun_before_the_late_cutoff() -> None:
+    """Red at 726 s of 1800 s, a 97 s re-run: the turn once ran to 1703 s, past the 1200 s cutoff."""
+    room = Room(_DELIVERY_S, 726.0, 97.0, late_s=_DELIVERY_S * 2 / 3)
+    _out, turns = _run(room)
+    assert turns == [room.turn_s]
+    assert 726 + room.turn_s + 97 <= 1200
+    assert room.turn_s == 1200 - 726 - 97
+
+
+def test_no_turn_is_given_when_its_rerun_cannot_start_before_the_late_cutoff() -> None:
+    _out, turns = _run(Room(_DELIVERY_S, 1100.0, 97.0, late_s=1200.0))
+    assert turns == []
+    decided = red_check_decision(_RED, Room(_DELIVERY_S, 1100.0, 97.0, late_s=1200.0))
+    assert decided is not None
+    assert decided["given"] is False
+    assert decided["late_s"] == 1200
+
+
 def test_the_turn_keeps_time_for_running_the_checks_again() -> None:
     room = Room(_DELIVERY_S, 1000.0, 700.0)
     assert room.turn_s == 100

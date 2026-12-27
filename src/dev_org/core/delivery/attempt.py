@@ -275,8 +275,10 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         )
         first = verify()
         now = time.monotonic()
-        # Room counts the delivery's own budget, keeping the checks' re-run time (t-GH-2491).
-        room = Room(self.engine_budget_s, now - run.started, now - checks_started)
+        # Room counts the delivery's own budget, keeping the checks' re-run time (t-GH-2491),
+        # and ends the turn and its re-run before the late cutoff (issue #5121).
+        late_s = self._late_at - run.started
+        room = Room(self.engine_budget_s, now - run.started, now - checks_started, late_s=late_s)
         # Known failing tests make the re-run those tests alone (issue #3246).
         room = room_at_red(first, room, check_tests.durations(workspace))
         self._note_handback(run, red_check_decision(first, room))
