@@ -29,6 +29,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.core import issue_line
+from dev_org.core.ci_reason_lines import reasons_by_check
 from dev_org.core.draft_promote import promote
 
 if TYPE_CHECKING:
@@ -320,8 +321,20 @@ def _red(
     edit = getattr(gateway, "edit_pr_body", None)
     if callable(edit):
         edit(pr=draft.pr, body=red_body(draft, failing))
-    emit("delivery.ci_red", {"pr": draft.pr, "head": draft.head, "failing": list(failing)})
+    red: dict[str, object] = {"pr": draft.pr, "head": draft.head, "failing": list(failing)}
+    emit("delivery.ci_red", red | {"reasons": _failure_reasons(gateway, draft.pr)})
     return KEPT_DRAFT
+
+
+def _failure_reasons(gateway: object, pr: str) -> dict[str, list[str]]:
+    """Each failed check's log lines that say what failed; none when unreadable (issue #5151)."""
+    jobs = getattr(gateway, "failed_check_jobs", None)
+    if not callable(jobs):
+        return {}
+    try:
+        return reasons_by_check(jobs(pr=pr))
+    except RuntimeError, OSError, ValueError:
+        return {}
 
 
 def _updated_from_main(gateway: object, draft: WaitingDraft) -> bool:
