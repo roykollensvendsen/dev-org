@@ -12,18 +12,24 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.flow.diagnosis import DEFAULT_BUDGET_S, issue_durations
 from dev_org.core.limits import Limits, attempt_time_for
-from dev_org.follow.trace import read_trace
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
+    TraceReader = Callable[[Path], Sequence[Mapping[str, object]]]
 
-def for_issue(limits: Limits, trace: Path, external_id: str) -> int:
-    """The attempt time for ``external_id``: the set time, or more once it keeps running out."""
+
+def for_issue(limits: Limits, trace: Path, external_id: str, *, read: TraceReader) -> int:
+    """The attempt time for ``external_id``: the set time, or more once it keeps running out.
+
+    The caller hands in ``read``, the trace reader, so this module needs no
+    part of the follow package (issue #4998).
+    """
     digits = re.sub(r"\D", "", external_id)
     if not digits:
         return limits.attempt_time_s
-    durations = issue_durations(read_trace(trace), int(digits))
+    durations = issue_durations(read(trace), int(digits))
     return attempt_time_for(limits, durations, judged_s=DEFAULT_BUDGET_S)
 
 
