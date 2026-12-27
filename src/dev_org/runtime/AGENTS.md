@@ -31,6 +31,9 @@ and `attempts/run.py` put it to use.
 - `tools.py`: `require_tool` looks up the program a check starts on its own
   path before the box is made, and raises `ToolMissingError` naming the tool
   and the path when it is missing.
+- `readonly_mount.py`: `run_readonly` runs one command under `bwrap` with
+  the folders it is given mounted read-only, so a write there fails at once;
+  without `bwrap` it runs nothing and says the sandbox is not available.
 
 ## Rules for a change
 
