@@ -35,24 +35,8 @@ def configured(settings: Mapping[str, Any]) -> list[NodeRow]:
     return [NodeRow(name, int(raw.get("lanes", 1))) for name, raw in rows]
 
 
-def node_of(records: Iterable[dict[str, object]]) -> dict[int, str]:
-    """Issue number -> the node its latest ``node.started`` sent it to."""
-    found: dict[int, str] = {}
-    for record in records:
-        if record.get("event_type") != "node.started":
-            continue
-        payload = record.get("payload")
-        if not isinstance(payload, dict):
-            continue
-        issue = str(payload.get("issue") or "")
-        if issue.isdigit():
-            found[int(issue)] = str(payload.get("node") or "")
-    return found
-
-
-def add_nodes(world: World, records: list[dict[str, object]], nodes: Iterable[NodeRow]) -> World:
-    """Add a row per ssh node and move its running deliveries onto it."""
-    sent = node_of(records)
+def add_nodes(world: World, sent: Mapping[int, str], nodes: Iterable[NodeRow]) -> World:
+    """Add a row per ssh node and move the running deliveries ``sent`` to it there."""
     for node in nodes:
         on_node = [s for s in world.sessions if sent.get(s.issue) == node.name]
         for session in on_node:
@@ -63,4 +47,4 @@ def add_nodes(world: World, records: list[dict[str, object]], nodes: Iterable[No
     return world
 
 
-__all__ = ["NodeRow", "add_nodes", "configured", "node_of"]
+__all__ = ["NodeRow", "add_nodes", "configured"]

@@ -12,9 +12,10 @@ from __future__ import annotations
 import json
 import re
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from pathlib import Path
 
 Record = dict[str, object]
@@ -76,6 +77,44 @@ def _dates(midnight: datetime, now: datetime) -> tuple[bytes, ...]:
     last = (now.astimezone(UTC) + timedelta(days=1)).date()
     days = (last - first).days
     return tuple(str(first + timedelta(days=n)).encode() for n in range(days + 1))
+
+
+class Fold(Protocol):
+    """Figures kept from a list of records, which take in more records or start over."""
+
+    def add(self, records: Iterable[Record]) -> object:
+        """Take in more records."""
+
+    def clear(self) -> None:
+        """Forget every record taken in."""
+
+
+class Follower:
+    """Feeds a fold only the records a growing list gained since the last look (issue #5215).
+
+    The list counts as grown when its first and last-seen records are the very
+    objects seen before; any other list is folded again from the start.
+    """
+
+    def __init__(self, fold: Fold) -> None:
+        """Follow for ``fold``, which has taken in nothing yet."""
+        self.fold = fold
+        self._seen: tuple[int, Record, Record] | None = None
+
+    def catch_up(self, records: list[Record]) -> None:
+        """Give the fold the records it has not seen."""
+        start = self._start(records)
+        if start == 0:
+            self.fold.clear()
+        self.fold.add(records[start:] if start else records)
+        self._seen = (len(records), records[0], records[-1]) if records else None
+
+    def _start(self, records: list[Record]) -> int:
+        """Where the unseen records start: past the seen ones, or 0 for another list."""
+        if self._seen is None or len(records) < self._seen[0]:
+            return 0
+        count, first, last = self._seen
+        return count if records[0] is first and records[count - 1] is last else 0
 
 
 class TraceTail:
@@ -145,9 +184,8 @@ class TraceTail:
 
     def _running(self, now: datetime) -> list[Record]:
         """The start of each delivery still open, recent enough, and not already in today's."""
-        today = {id(r) for r in self.today}
-        since = now - STALE_START
-        return [r for r in self.open.values() if id(r) not in today and _since(r, since)]
+        midnight, since = _midnight(now), now - STALE_START
+        return [r for r in self.open.values() if _since(r, since) and not _since(r, midnight)]
 
 
 def _since(record: Record, moment: datetime) -> bool:

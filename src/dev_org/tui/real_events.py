@@ -9,6 +9,7 @@ failed. Events the view has no row for are left out.
 from __future__ import annotations
 
 import re
+from bisect import bisect_left, insort
 from datetime import UTC, datetime, tzinfo
 
 from rich.text import Text
@@ -107,40 +108,72 @@ def _when(record: dict[str, object]) -> datetime:
     return when if when.tzinfo else when.replace(tzinfo=UTC)
 
 
-def fold_skips(records: list[dict[str, object]]) -> list[dict[str, object]]:
-    """The records with each issue's ``loop.skipped`` kept only when its reason changes (issue #1338).
+class EventFold:
+    """The shown events in time order, taking one record at a time (issues #1331, #5215).
 
-    The loop writes a skip for every issue it passes over on every look, about
-    forty a minute, which would push the work rows off the screen.
+    The trace is written by several writers, so its lines are not always in time
+    order; same-time events keep the order written. The loop writes a skip for
+    every issue it passes over on every look, about forty a minute, so each
+    issue's skip is kept only when its reason changes (issue #1338).
     """
-    last: dict[object, object] = {}
-    kept = []
-    for record in records:
+
+    def __init__(self) -> None:
+        """No event yet."""
+        self._kept: list[Placed] = []
+        self._skips: dict[int | None, list[Placed]] = {}
+        self._count = 0
+
+    def add(self, record: dict[str, object]) -> None:
+        """Put one record in its place in time, when the view shows its kind."""
+        if record.get("event_type") not in SHOWN:
+            return
+        self._count += 1
+        placed = (_when(record), self._count, record)
         if record.get("event_type") == "loop.skipped":
-            key = issue_of(record)
-            reason = _payload(record).get("reason")
-            if key in last and last[key] == reason:
-                continue
-            last[key] = reason
-        kept.append(record)
-    return kept
+            self._add_skip(placed)
+        else:
+            insort(self._kept, placed)
+
+    def _add_skip(self, placed: Placed) -> None:
+        """Keep a skip that changes its issue's reason, and judge the skip after it anew."""
+        skips = self._skips.setdefault(issue_of(placed[2]), [])
+        at = bisect_left(skips, placed)
+        before = _reason(skips[at - 1]) if at else _NO_SKIP
+        after = skips[at] if at < len(skips) else None
+        reason = _reason(placed)
+        if after is not None and (before == _reason(after)) != (reason == _reason(after)):
+            self._turn(after)
+        if reason != before:
+            insort(self._kept, placed)
+        skips.insert(at, placed)
+
+    def _turn(self, placed: Placed) -> None:
+        """Drop a kept skip, or keep a dropped one."""
+        at = bisect_left(self._kept, placed)
+        if at < len(self._kept) and self._kept[at][1] == placed[1]:
+            del self._kept[at]
+        else:
+            self._kept.insert(at, placed)
+
+    def rows(self, *, project: str, zone: tzinfo | None) -> list[Row]:
+        """The newest :data:`KEEP` events as rows, oldest first (issue #1339)."""
+        found = (event_row(record, project=project, zone=zone) for _, _, record in self._kept[-KEEP:])
+        return [row for row in found if row is not None]
+
+
+#: An event's time, its place in the order written, and its record.
+Placed = tuple[datetime, int, dict[str, object]]
+#: Stands for the reason before an issue's first skip; equal to no reason a record holds.
+_NO_SKIP = object()
+
+
+def _reason(placed: Placed) -> object:
+    return _payload(placed[2]).get("reason")
 
 
 def events(records: list[dict[str, object]], *, project: str, zone: tzinfo | None) -> list[Row]:
-    """The newest shown events of the trace in time order, oldest first (issue #1331).
-
-    The trace is written by several writers, so its lines are not always in
-    time order; a stable sort keeps same-time events in the order written.
-    """
-    ordered = fold_skips(sorted(records, key=_when))
-    # Only the newest KEEP rows are shown, so format from the newest back and
-    # stop there: a day's trace holds over ten thousand events (issue #1339).
-    newest: list[Row] = []
-    for record in reversed(ordered):
-        row = event_row(record, project=project, zone=zone)
-        if row is not None:
-            newest.append(row)
-            if len(newest) == KEEP:
-                break
-    newest.reverse()
-    return newest
+    """The newest shown events of the trace in time order, oldest first (issue #1331)."""
+    fold = EventFold()
+    for record in records:
+        fold.add(record)
+    return fold.rows(project=project, zone=zone)

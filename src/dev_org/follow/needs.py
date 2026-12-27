@@ -21,6 +21,7 @@ from dev_org.core.green_draft import GREEN_DRAFT_UNCHANGED
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.views.idle_need import idle_needs
 from dev_org.core.views.needs import NeedsFold, open_stalls
+from dev_org.follow.trace_tail import Follower
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -94,10 +95,12 @@ def trace_needs(
     The fold is kept between refreshes, so a refresh walks only the records the
     follow reader appended since the last one (issue #5215).
     """
-    return _FOLD.catch_up(records).needs(now)
+    _FOLLOWER.catch_up(records)
+    return FOLD.needs(now)
 
 
-_FOLD = NeedsFold()
+FOLD = NeedsFold()
+_FOLLOWER = Follower(FOLD)
 
 
 def spell_rows(

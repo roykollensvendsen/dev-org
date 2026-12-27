@@ -16,8 +16,8 @@ from datetime import datetime, timedelta, tzinfo
 from typing import TYPE_CHECKING
 
 from dev_org.core.flow import hourly as flow_hourly
-from dev_org.follow.trace_tail import ENDS, STARTS, issue_number, record_issue
-from dev_org.tui import board_order, real_events
+from dev_org.tui import board_order
+from dev_org.tui.trace_fold import TraceFold
 from dev_org.tui.world import Hub, Issue, Machine, Session, World
 
 if TYPE_CHECKING:
@@ -56,39 +56,22 @@ def running(
     An issue in ``closed`` is never running; with ``now`` given, neither is one
     whose last event is older than :data:`QUIET_AFTER` unless it is in ``live``.
     """
-    open_, last = _open_deliveries(records)
+    return busy_lanes(TraceFold().add(records), now=now, closed=closed, live=live)
+
+
+def busy_lanes(
+    kept: TraceFold,
+    *,
+    now: datetime | None = None,
+    closed: Collection[int] = (),
+    live: Collection[int] = (),
+) -> dict[int, dict[str, object]]:
+    """The busy lanes as :func:`running` tells them, from figures already kept (issue #5215)."""
     return {
         number: payload
-        for number, payload in open_.items()
-        if number not in closed and (number in live or not _silent(last.get(number), now))
+        for number, payload in kept.open.items()
+        if number not in closed and (number in live or not _silent(kept.last.get(number), now))
     }
-
-
-def _open_deliveries(
-    records: list[dict[str, object]],
-) -> tuple[dict[int, dict[str, object]], dict[int, object]]:
-    """Each delivery started and not ended, by issue number, and when each was last heard from."""
-    open_: dict[int, dict[str, object]] = {}
-    last: dict[int, object] = {}
-    for record in records:
-        number = record_issue(record)
-        if number is None:
-            continue
-        _follow(open_, number, record)
-        if number in open_ and record.get("event_type") != "loop.skipped":
-            last[number] = record.get("occurred_at")
-    return open_, last
-
-
-def _follow(open_: dict[int, dict[str, object]], number: int, record: dict[str, object]) -> None:
-    """Change the open deliveries by one record: a start, the engine chosen, or an end."""
-    kind = record.get("event_type")
-    if kind in STARTS:
-        open_[number] = {**_payload(record), "picked_at": record.get("occurred_at")}
-    elif kind == "loop.engine_chosen" and number in open_:
-        open_[number]["engine"] = _payload(record).get("engine")
-    elif kind in ENDS:
-        open_.pop(number, None)
 
 
 def _silent(when: object, now: datetime | None) -> bool:
@@ -108,19 +91,6 @@ def minutes_since(when: object, now: datetime) -> float:
     if start.tzinfo is None:
         start = start.replace(tzinfo=now.tzinfo)
     return max(0.0, (now - start).total_seconds() / 60)
-
-
-def skipped(records: list[dict[str, object]]) -> dict[int, dict[str, object]]:
-    """Each issue's latest ``loop.skipped`` payload, in the order the loop last named them."""
-    latest: dict[int, dict[str, object]] = {}
-    for record in records:
-        if record.get("event_type") != "loop.skipped":
-            continue
-        number = issue_number(_payload(record).get("external_id"))
-        if number is not None:
-            latest.pop(number, None)
-            latest[number] = _payload(record)
-    return latest
 
 
 def _priority(payload: dict[str, object]) -> int:
@@ -157,10 +127,23 @@ def build(
     lanes: int = 0,
     zone: tzinfo | None = None,
 ) -> World:
+    """The world of these records alone, as :func:`from_kept` builds it."""
+    return from_kept(TraceFold().add(records), now=now, project=project, lanes=lanes, zone=zone)
+
+
+def from_kept(
+    kept: TraceFold,
+    *,
+    now: datetime,
+    project: str = "dev-org",
+    lanes: int = 0,
+    zone: tzinfo | None = None,
+) -> World:
     """A world whose every figure comes from the trace; nothing is made up or random.
 
     Every time is shown in ``zone``; None means the machine's own local zone,
-    whatever zone ``now`` was given in (issue #1338).
+    whatever zone ``now`` was given in (issue #1338). ``kept`` holds the figures
+    already read from the trace's records (issue #5215).
     """
     zone = zone or now.astimezone().tzinfo
     world = World.__new__(World)
@@ -169,22 +152,30 @@ def build(
     local = now.astimezone(zone)
     world.clock = local.hour * 60 + local.minute
     world.places = {}
-    busy = running(records, now=now)
+    busy = busy_lanes(kept, now=now)
     world.machines = [Machine("hub", "this machine", lanes, busy=len(busy))]
     hub = Hub(
-        project, "hub", "this machine", "", lanes, 0.0, 0.0, "", merged_today(records, now=now, zone=zone)
+        project,
+        "hub",
+        "this machine",
+        "",
+        lanes,
+        0.0,
+        0.0,
+        "",
+        merged_today(kept.outcomes, now=now, zone=zone),
     )
     world.hubs = [hub]
     waiting = [
         _waiting_issue(project, number, payload)
-        for number, payload in skipped(records).items()
+        for number, payload in kept.skipped.items()
         if number not in busy
     ]
     world.issues = waiting + [_running_issue(project, number, payload) for number, payload in busy.items()]
     world.sessions = [_session(project, number, payload, now) for number, payload in busy.items()]
     world.idle = {project: 0}
     world.moves = []
-    world.events = real_events.events(records, project=project, zone=zone)
+    world.events = kept.events.rows(project=project, zone=zone)
     world.needs = []
     world.banner = None
     return world

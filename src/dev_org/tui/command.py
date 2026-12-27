@@ -26,10 +26,12 @@ from dev_org.commands import places as _places
 from dev_org.commands import status as _status
 from dev_org.core.flow.issue_flow import FlowReader
 from dev_org.follow import needs
+from dev_org.follow.trace_tail import Follower
 from dev_org.settings import load_limits
 from dev_org.state import forms
 from dev_org.tui import app, model, node_lanes, now_flow, real_world
 from dev_org.tui.top import DevOrgTop
+from dev_org.tui.trace_fold import TraceFold
 
 if TYPE_CHECKING:
     import argparse
@@ -87,6 +89,11 @@ def read_health() -> dict[str, object]:
     return cli_view.view_document("health", read_at=now, body={"hub": {}, "machines": [machine]})
 
 
+#: The live screens' figures, kept so a refresh reads only the new records (issue #5215).
+KEPT = TraceFold()
+_FOLLOWER = Follower(KEPT)
+
+
 def world_from(
     follow: dict[str, object],
     now: datetime | None = None,
@@ -100,14 +107,16 @@ def world_from(
     """
     moment = now or datetime.now().astimezone()
     records = model.as_list(follow.get("records"))
+    _FOLLOWER.catch_up(records)
+    kept = KEPT
     # The hub's lanes are the configured ones, never fewer than are busy and never
     # none: a loop with nothing running still has its lanes, free.
-    lanes = max(len(real_world.running(records, now=moment)), _configured_lanes(), 1)
+    lanes = max(len(real_world.busy_lanes(kept, now=moment)), _configured_lanes(), 1)
     world = node_lanes.add_nodes(
-        model.real_world(records, now=moment, lanes=lanes), records, _configured_nodes()
+        real_world.from_kept(kept, now=moment, lanes=lanes), kept.sent, _configured_nodes()
     )
     from_trace, spells = needs.trace_needs(records, moment)
-    idle = needs.idle_rows(records, moment, held=held or [], project="dev-org")
+    idle = needs.idle_rows(kept.idle, moment, held=held or [], project="dev-org")
     world.needs = [
         *needs.held_rows(held or [], now=moment, project="dev-org"),
         *idle,
