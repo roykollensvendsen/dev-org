@@ -345,6 +345,14 @@ class GatewayService:
         found = step(issue=issue) if step is not None else None
         return str(found) if found else None
 
+    def change_on_main(self, *, pr: str, title: str) -> dict[str, str] | None:
+        """The commit on main carrying PR ``pr``'s change and its check, ``{}`` when missing (issue #5074).
+
+        None when the adapter cannot tell, so the caller keeps its current path.
+        """
+        step = self._adapter_call("change_on_main")
+        return cast("dict[str, str]", step(pr=pr, title=title)) if step is not None else None
+
     # -- conflict hand-off (issue #1468) -------------------------------------
 
     def resolve_conflict(self, *, pr: str) -> bool:
