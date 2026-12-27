@@ -9,16 +9,35 @@ live attempt keeps one, and every other delivery window goes on one pass.
 from __future__ import annotations
 
 import json
+import os
+import types
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from dev_org.commands import check_workers
+from dev_org.commands.doctor import checks
+from dev_org.core import tmux as tmux_core
 from dev_org.core.log import LogRecord
 from dev_org.core.tmux import TmuxSessions, live
+from dev_org.loop_wiring import tmux as loop_tmux
+from dev_org.sinks import records as sinks_records
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     import pathlib
+    from collections.abc import Callable
+
+    import pytest
+
+    from dev_org.core import hub_checks
 
 _NOW = datetime(2026, 12, 27, 9, 30, tzinfo=UTC)
+
+#: The doctor's own tmux check, by the name ``dev-org doctor`` runs it under.
+_TMUX_CHECK = "_check_tmux"
+
+#: The loop tick's list of issues that keep a window.
+_TICK_ISSUES = "_tmux_tick_issues"
 
 
 class _FakeTmux:
@@ -131,9 +150,49 @@ def test_an_open_session_that_went_silent_counts_as_gone(tmp_path: pathlib.Path)
     assert live.live_issues(records, tmp_path / "none", now=_NOW, alive=lambda _pid: False) == [10]
 
 
+def test_the_loop_tick_keeps_windows_only_for_live_attempts(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The loop's tick reads the log and the claims, and a finished delivery is left out."""
+    records = [_record("delivery.started", 31, _NOW), _record("delivery.finished", 31, _NOW)]
+    claims = tmp_path / "claims"
+    _claim(claims, 32, pid=os.getpid())
+    store = types.SimpleNamespace(read_all=lambda: records)
+    monkeypatch.setattr(sinks_records, "log_store", lambda: store)
+    monkeypatch.setattr(forms, "claims_dir", lambda: claims)
+    tick_issues: Callable[[], list[int]] = getattr(loop_tmux, _TICK_ISSUES)
+    assert tick_issues() == [32]
+
+
 def test_leftover_windows_are_counted_for_the_doctor() -> None:
     """The frame counts its delivery windows and never the role windows."""
     tmux = _FakeTmux()
     for issue in (5, 6, 7):
         tmux.add_delivery(issue)
     assert TmuxSessions(run=tmux.run).delivery_window_count() == 3
+
+
+def _doctor_tmux_row(monkeypatch: pytest.MonkeyPatch, windows: int, lanes: int) -> hub_checks.Check:
+    """The doctor's tmux row on a session holding ``windows`` delivery windows and ``lanes`` lanes."""
+    tmux = _FakeTmux()
+    for issue in range(200, 200 + windows):
+        tmux.add_delivery(issue)
+    monkeypatch.setattr(tmux_core, "tmux_available", lambda: True)
+    monkeypatch.setattr(tmux_core, "TmuxSessions", lambda: TmuxSessions(run=tmux.run))
+    monkeypatch.setattr(check_workers, "loop_lanes", lambda: lanes)
+    check: Callable[[], hub_checks.Check] = getattr(checks, _TMUX_CHECK)
+    return check()
+
+
+def test_doctor_warns_when_delivery_windows_outnumber_the_lanes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """More delivery windows than lanes is a tmux note that names the count."""
+    row = _doctor_tmux_row(monkeypatch, windows=5, lanes=2)
+    assert row.state == "note"
+    assert "5 delivery windows" in row.found
+    assert "2 lanes" in row.found
+
+
+def test_doctor_is_quiet_while_the_windows_fit_the_lanes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As many delivery windows as lanes is no finding."""
+    row = _doctor_tmux_row(monkeypatch, windows=2, lanes=2)
+    assert (row.state, row.found) == ("ok", "installed")

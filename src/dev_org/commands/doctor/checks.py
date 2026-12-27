@@ -18,6 +18,7 @@ import subprocess
 
 from dev_org import checkout_staleness, hub_facts, loop_control, profile, settings
 from dev_org.commands import durable_store
+from dev_org.commands.doctor import tmux_windows
 from dev_org.core import delivery_door as delivery_core
 from dev_org.core import hub_checks, keep, machine_door
 from dev_org.core import processes as proc
@@ -327,7 +328,8 @@ def _check_tmux() -> Row:
             fix="rename it and dev-org makes its own, then:",
             command="tmux rename-session -t '=devorg' mine",
         )
-    return Row("tmux", "ok", "installed")
+    leftover = tmux_windows.leftover_windows_row(service_bound) if present else None
+    return leftover or Row("tmux", "ok", "installed")
 
 
 def _check_loop() -> Row:
