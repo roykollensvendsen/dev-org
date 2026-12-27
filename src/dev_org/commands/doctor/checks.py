@@ -18,7 +18,7 @@ import subprocess
 
 from dev_org import checkout_staleness, hub_facts, loop_control, profile, settings
 from dev_org.commands import durable_store
-from dev_org.commands.doctor import tmux_windows
+from dev_org.commands.doctor import kept_space, tmux_windows
 from dev_org.core import delivery_door as delivery_core
 from dev_org.core import hub_checks, keep, machine_door
 from dev_org.core import processes as proc
@@ -442,7 +442,9 @@ def _kept_note() -> Row | None:
 
     Every folder dev-org removed is kept whole under the state keep tree for
     seven days; a row names them and the space they take, so an operator can see
-    and reclaim the kept work (never delete it unseen). None when nothing is kept.
+    and reclaim the kept work (never delete it unseen). The row opens on a
+    warning naming the largest days when the kept folders take more than a
+    quarter of the free disk (issue #5257). None when nothing is kept.
     """
     state = generations.state_dir()
     items = keep.list_kept(state)
@@ -451,12 +453,12 @@ def _kept_note() -> Row | None:
     words = "folder is" if len(items) == 1 else "folders are"
     total = keep.total_bytes(items)
     shown = ", ".join(str(item.path.name) for item in items)
-    return Row(
-        "kept",
-        "note",
+    found = (
         f"{len(items)} kept {words} waiting their seven days in the state folder; "
-        f"{_human_bytes(total)} taken: {shown}",
+        f"{_human_bytes(total)} taken: {shown}"
     )
+    warning = kept_space.space_warning(items, shutil.disk_usage(state).free, _human_bytes)
+    return Row("kept", "note", f"{warning}; {found}" if warning else found)
 
 
 def _ended_delivery_folders() -> list[pathlib.Path]:
