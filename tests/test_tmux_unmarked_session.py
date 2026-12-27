@@ -93,6 +93,20 @@ def test_one_tick_tidies_an_unmarked_session_on_the_dedicated_server(
     assert _tmux(dedicated_server, "show-options", "-v", "-q", "-t", "devorg", "@devorg").strip() == "1"
 
 
+def test_the_delivery_window_count_falls_on_the_first_tick(
+    dedicated_server: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The count the doctor reads is two before the first tick and one after it, as after a restart."""
+    _lay_unmarked_session(dedicated_server)
+    monkeypatch.setattr(tmux_view, "overview_view_command", lambda: "sleep 60")
+    monkeypatch.setattr(tmux_view, "log_window_command", lambda: "sleep 60")
+    monkeypatch.setattr(loop_tmux, "_tmux_tick_issues", lambda: [_RUNNING])
+    counter = TmuxSessions(server=DEVORG_TMUX_SERVER)
+    before = counter.delivery_window_count()
+    getattr(loop_tmux, _TICK)()
+    assert (before, counter.delivery_window_count()) == (2, 1)
+
+
 class _UnmarkedSession:
     """A tmux double: an unmarked ``devorg`` session whose windows carry dev-org's mark."""
 
