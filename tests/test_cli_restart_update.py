@@ -24,14 +24,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, cli_shell, service, settings
+from dev_org import cli, cli_shell, look_wiring, service, settings
 from dev_org.commands import stop_issue
 from dev_org.core import hub_checks
 from dev_org.loop_control import restart as _restart
 from dev_org.loop_control import start as loop_start
 
 #: The attempt parts the commands hand loop control (issue #2493).
-PARTS = service.ATTEMPT_PARTS
+PARTS = look_wiring.ATTEMPT_PARTS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
