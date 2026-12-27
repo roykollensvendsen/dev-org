@@ -180,6 +180,8 @@ def _swept_payload(swept: PytestSweep) -> dict[str, object]:
         "removed": swept.removed,
         "garbage": swept.garbage,
         "freed_bytes": swept.freed_bytes,
+        "slot_removed": swept.slot_removed,  # issue #4955: went because /tmp ran short of file slots
+        "freed_slots": swept.freed_slots,
         "failed": failed,
     }
 
