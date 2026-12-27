@@ -4,7 +4,7 @@ On a terminal it runs the demo's screens (:mod:`dev_org.tui.top`) on the world b
 ``follow`` view document (issues #1239, #1342): the view never reads the trace itself (TUI-1).
 Off a terminal it hands the documents of ``dev-org status --json``
 and ``dev-org places --json`` to :mod:`dev_org.tui.app`, which prints them once.
-It lives in the view's own folder (ADR-DEV-036); :mod:`dev_org.commands.top` only names it for the CLI.
+It lives in the view's own folder (ADR-DEV-036); :mod:`dev_org.cli` registers it directly.
 """
 
 from __future__ import annotations

@@ -84,7 +84,6 @@ from dev_org.commands import steer as _steer
 from dev_org.commands import stop as _stop
 from dev_org.commands import thread as _thread
 from dev_org.commands import tmux as _tmux
-from dev_org.commands import top as _top
 from dev_org.commands import transcript as _transcript
 from dev_org.commands import update as _update
 from dev_org.commands import upgrade as _upgrade
@@ -92,6 +91,7 @@ from dev_org.commands import who as _who
 from dev_org.commands import work as _work
 from dev_org.commands import workload as _workload
 from dev_org.completion import COMMAND_HELP, COMMAND_OPTIONS, Option
+from dev_org.tui import command as _top
 
 if TYPE_CHECKING:
     from collections.abc import Callable
