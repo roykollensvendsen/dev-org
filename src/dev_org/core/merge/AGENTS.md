@@ -15,8 +15,7 @@ this folder (slice M1, issue #1637).
 - `__init__.py`: the package's public names; callers import from
   `dev_org.core.merge`, never from `dev_org.core`.
 - `model.py`: the status, the pull request, the policy, the state and its store.
-- `conflicts.py`: `classify_conflict` and `ConflictResolutionGateway`, how a
-  conflicted pull request is sorted and repaired.
+- `conflicts.py`: `classify_conflict` and `ConflictResolutionGateway`, sorting and repairing a conflict.
 - `service.py`: `MergeService`, which wires the steps below together and
   holds the gateway, the policy and the durable state.
 - `gates.py`: `Gates`, the checks that decide whether one pull request may
@@ -34,6 +33,7 @@ this folder (slice M1, issue #1637).
 - `conflict_release.py`: releasing a conflicted PR holding files a ready issue needs.
 - `conflict_resolve.py`: handing a pull request the merge pass cannot update
   on to the conflict step, or back to its engine with the hunks.
+- `conflict_on_main.py`: closing a conflicted PR main already carries (issue #5074).
 - `conflict_restart.py`: closing an own PR no step could take, issue restarted.
 - `likeness_overdue.py`: naming a long likeness wait in Needs you (issue #3798).
 - `superseded.py`: closing an open pull request another merged one already

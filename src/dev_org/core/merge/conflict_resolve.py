@@ -129,13 +129,14 @@ def _unplaced(pr: str, record: Record) -> str:
     return NO_STEP
 
 
-def ask_owner(gateway: object, pr: str, record: Record, *, branch: str = "") -> str | None:
+def ask_owner(gateway: object, pr: str, record: Record, *, branch: str = "", checked: str = "") -> str | None:
     """Put PR ``pr``, which no step could take, in the owner's needs view; the step's name, or None.
 
     PR #3486 sat on a diagnosis branch that names no issue, so no engine could
     take it back, and it stayed in conflict for two hours (issue #3517). A PR
     on dev-org's own delivery ``branch`` is never put there: it starts again
-    from main or is set aside instead (issue #4497).
+    from main or is set aside instead (issue #4497). ``checked`` says which
+    check of main found the change missing, and is added to the comment (issue #5074).
     """
     add = getattr(gateway, "add_issue_label", None)
     if not callable(add) or is_delivery_branch(branch):
@@ -148,6 +149,6 @@ def ask_owner(gateway: object, pr: str, record: Record, *, branch: str = "") -> 
     if callable(comment):
         # A lost comment must not undo the hand-over; the label and the trace still tell.
         with contextlib.suppress(Exception):
-            comment(pr, OWNER_NOTE)
+            comment(pr, f"{OWNER_NOTE} {checked}".strip())
     record("merge.conflict_asked", {"pr": pr, "step": "owner"}, f"PR #{pr} handed to {OWNER_STEP}")
     return OWNER_STEP
