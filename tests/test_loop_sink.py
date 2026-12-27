@@ -64,8 +64,8 @@ def test_the_durable_sink_stores_the_event_the_trace_record_makes() -> None:
     assert [event.payload for event in kept.all_events()] == [{"branch": "t-GH-8"}]
 
 
-def test_no_file_of_the_sinks_names_the_whole_store() -> None:
-    """The sinks take no ``Store``, by import, annotation or attribute (issue #4198)."""
+def test_sinks_take_no_whole_store() -> None:
+    """The sinks take no ``Store``, by import, annotation or attribute (issue #4198, issue #5237)."""
     files = sorted(pathlib.Path(str(sink_records.__file__)).parent.glob("*.py"))
     assert "records.py" in {path.name for path in files}
     for path in files:
