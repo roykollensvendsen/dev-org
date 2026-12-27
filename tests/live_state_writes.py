@@ -12,7 +12,9 @@ fails the test that made it, exactly as it did before.
 The report records what the audit hook sees, so it measures the path-based
 guard itself: whether any test reached the operator's folders, and which. A
 write that slips past the hook in a subprocess is added by the folder guard
-in ``_live_folders_guard.py``, marked as found by comparing the folder.
+in ``_live_folders_guard.py``, marked as found by comparing the folder. The
+report always counts these on a line of its own, ``snapshot only: <n>
+changes``, so the need for a mount sandbox rests on a number (issue #4922).
 
 The recorder is per process. The suite runs under pytest-xdist, so each worker
 is its own process with its own records: every worker writes its report into
@@ -126,13 +128,43 @@ def records() -> list[Record]:
 
 def render() -> str:
     """The report text, naming every write and its test, or saying none were."""
-    lines = [_HEADING]
+    lines = [_HEADING, *_snapshot_only_lines()]
     if not _RECORDS:
         lines.append(_NONE_LINE)
         return "\n".join(lines)
     lines.append("These files were created or changed while the session ran:")
     lines += [_line(record) for record in _RECORDS]
     return "\n".join(lines)
+
+
+def snapshot_only() -> list[Record]:
+    """The changes only the folder snapshot saw: no write hook recorded them (issue #4922).
+
+    A child that is not Python, such as ``git`` or a shell script, writes past
+    every hook, so these are the leaks that decide whether DEL-R38 needs a
+    mount sandbox.
+    """
+    return [record for record in _RECORDS if record.outside]
+
+
+def _snapshot_only_lines() -> list[str]:
+    """The count of snapshot-only changes, always present, then each with its suspects."""
+    found = snapshot_only()
+    lines = [f"snapshot only: {len(found)} changes"]
+    lines += [f"  - {record.event}  {record.path}  (suspects: {_all_suspects(record)})" for record in found]
+    return lines
+
+
+def _all_suspects(record: Record) -> str:
+    """Every test that may have made a snapshot-only change, or that none was found.
+
+    The suspects are the tests whose child was alive when it was found, every
+    test running on any worker meanwhile, and the test the change was found in.
+    """
+    named = {*record.suspects, *record.candidates}
+    if record.test is not None:
+        named.add(record.test)
+    return ", ".join(sorted(named)) or _NO_SUSPECT
 
 
 def _line(record: Record) -> str:
