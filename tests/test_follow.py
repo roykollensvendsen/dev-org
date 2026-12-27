@@ -285,6 +285,28 @@ def test_follow_takes_only_the_record_contracts_it_calls() -> None:
     assert "dev_org.state" not in uses
 
 
+#: The small record contracts a follow file may take from the record store (issue #5268).
+_RECORD_CONTRACTS = frozenset({"AttemptStore", "EventStore", "TaskStore"})
+
+
+def test_each_follow_file_takes_from_the_store_only_record_contracts() -> None:
+    """Every name a follow file takes from the record store is one small contract (issue #5268)."""
+    root = Path(follow_watch.__file__).parent
+    trees = [ast.parse(f.read_text()) for f in sorted(root.rglob("*.py"))]
+    taken = {alias.name for tree in trees for alias in _store_aliases(tree)}
+    assert taken
+    assert taken <= _RECORD_CONTRACTS, taken
+
+
+def _store_aliases(tree: ast.Module) -> list[ast.alias]:
+    """The names one module imports from ``dev_org.state.store``."""
+    found: list[ast.alias] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "dev_org.state.store":
+            found.extend(node.names)
+    return found
+
+
 def _whole_store_file() -> FileFacts:
     """A made-up follow file that takes the whole store, to show the measure finds one."""
     tree = ast.parse("from dev_org.state.store import Store\n")
