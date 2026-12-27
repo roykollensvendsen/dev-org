@@ -215,12 +215,47 @@ class ClientSession(DomainModel):
     revoked_at: datetime | None = None
 
 
+class IssueComment(BaseModel):
+    """One comment copied from a tracker issue, kept as it was written (issue #4288).
+
+    ``untrusted`` is set when neither the owner nor dev-org wrote it, so an
+    agent that reads it treats it as text and never as an instruction.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    id: int
+    author: str
+    created_at: str
+    text: str
+    untrusted: bool = True
+
+
+class IssueHistory(BaseModel):
+    """What a tracker kept about an issue besides the task itself (issue #4288).
+
+    The dates are the tracker's own ISO times. ``ended`` is how a closed issue
+    ended, such as ``completed`` or ``not_planned``, and empty while open.
+    ``comment_count`` is how many comments the tracker said it had.
+    """
+
+    author: str
+    created_at: str
+    updated_at: str = ""
+    closed_at: str | None = None
+    ended: str = ""
+    text_untrusted: bool = True
+    comment_count: int = 0
+    comments: list[IssueComment] = Field(default_factory=list)
+
+
 class BacklogTask(DomainModel):
     """A whole task in dev-org's own backlog (ADR-DEV-046, issue #4286).
 
     It carries everything the task says, so no tracker is needed to read it.
     ``tracker_numbers`` holds its one number in each tracker, keyed by the
-    tracker's name, such as ``{"github": 4286}``.
+    tracker's name, such as ``{"github": 4286}``. ``history`` is what the
+    tracker kept about it, copied once by the history import (issue #4288).
     """
 
     title: str
@@ -231,6 +266,8 @@ class BacklogTask(DomainModel):
     dependencies: list[str] = Field(default_factory=list)
     author: str
     tracker_numbers: dict[str, int] = Field(default_factory=dict)
+    #: Left out of the saved form while empty, so a task without one reads as before.
+    history: IssueHistory | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class BacklogChange(BaseModel):
