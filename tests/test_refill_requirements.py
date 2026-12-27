@@ -11,9 +11,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import board_wiring
-from dev_org.agents.groom import proposer
-from dev_org.agents.groom.refill import REFILL_BRIEF, TRIAGE_LIMITS
-from dev_org.agents.groom.refill_requirements import named_requirements_section
+from dev_org.agents.refill import groom_proposer as proposer
+from dev_org.agents.refill.refill_source import REFILL_BRIEF, TRIAGE_LIMITS
+from dev_org.agents.refill.refill_requirements import named_requirements_section
 from dev_org.commands import refill_wiring, work
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop

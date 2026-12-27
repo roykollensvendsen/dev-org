@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.agents.groom_proposer import GroomProposer
-from dev_org.agents.groom_rules import SKILL_PATH, grooming_section, with_rules
+from dev_org.agents.refill.groom_proposer import GroomProposer
+from dev_org.agents.refill.rules import SKILL_PATH, grooming_section, with_rules
 from dev_org.core.backlog_groom import (
     GROOM_MARKER,
     GroomNeed,

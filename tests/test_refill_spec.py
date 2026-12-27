@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import board_wiring
-from dev_org.agents.groom import proposer
-from dev_org.agents.groom.refill import BEYOND_BRIEF, REFILL_BRIEF, TRIAGE_LIMITS, RefillSource
+from dev_org.agents.refill import groom_proposer as proposer
+from dev_org.agents.refill.refill_source import BEYOND_BRIEF, REFILL_BRIEF, TRIAGE_LIMITS, RefillSource
 from dev_org.commands import refill_wiring, work
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop

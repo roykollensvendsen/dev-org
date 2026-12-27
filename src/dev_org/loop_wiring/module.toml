@@ -22,7 +22,7 @@
 [module]
 name = "dev_org.loop_wiring"
 uses = [
-    "dev_org.agents:refill-engine@1",
+    "dev_org.agents.refill:refill-engine@1",
     "dev_org.backlog",
     "dev_org.core.attempt_count",
     "dev_org.core.backlog_groom",

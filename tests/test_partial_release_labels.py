@@ -20,7 +20,7 @@ import pytest
 from tests.test_board_loop import issue as slice_issue
 from tests.test_delivery import BudgetReachedEngine, FakeBoard, ReleasingFakeGit, ReleasingGateway
 
-from dev_org.agents.groom_proposer import GroomProposer
+from dev_org.agents.refill.groom_proposer import GroomProposer
 from dev_org.core import released_split
 from dev_org.core.backlog_groom import GroomNeed, groom_needs
 from dev_org.core.board_loop import BoardLoop

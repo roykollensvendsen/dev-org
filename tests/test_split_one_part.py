@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 
-from dev_org.agents.groom_proposer import GroomProposer
+from dev_org.agents.refill.groom_proposer import GroomProposer
 from dev_org.commands.groom_apply import holder, whole_keeper
 from dev_org.core.backlog_groom import KEPT_WHOLE_COMMENT, GroomNeed, serve_groom_needs
 from dev_org.core.board import BoardIssue

@@ -14,8 +14,8 @@ import threading
 from typing import TYPE_CHECKING, Any
 
 from dev_org import board_wiring, engine_facts, loop_events
-from dev_org.agents import groom_proposer
-from dev_org.agents.refill_source import Drafted, RefillSource, RefillStep
+from dev_org.agents.refill import groom_proposer
+from dev_org.agents.refill.refill_source import Drafted, RefillSource, RefillStep
 from dev_org.commands import refill_wiring, work
 from dev_org.core import loop_handover
 from dev_org.core.backlog_refill import REFILL_EVENT, Candidate, DraftMend
@@ -224,7 +224,7 @@ def test_dev_org_work_loop_reaches_the_refill_when_a_look_picks_nothing(
     monkeypatch.setattr(engine_facts, "claude_print", lambda _p: "")
     monkeypatch.setattr(work, "_run_loop", one_cycle)
     monkeypatch.setattr(loop_handover, "claim", lambda: None)
-    monkeypatch.setattr("dev_org.agents.refill_source.on_main", lambda _p: False)
+    monkeypatch.setattr("dev_org.agents.refill.refill_source.on_main", lambda _p: False)
 
     args = argparse.Namespace(
         dry_run=False, repo="owner/repo", loop=True, interval=0, max_concurrent=None, max_cycles=1

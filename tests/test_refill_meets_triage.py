@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dev_org.agents.refill_source import Drafted, RefillSource, RefillStep
+from dev_org.agents.refill.refill_source import Drafted, RefillSource, RefillStep
 from dev_org.core.backlog_refill import REFILL_EVENT, Candidate, triage_holds
 from dev_org.core.board import BoardIssue
 from dev_org.core.labels import TYPE_EPIC_LABEL
