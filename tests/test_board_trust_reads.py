@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue as slice_issue
 
-from dev_org.core.board import BoardIssue, pick
+from dev_org.core.board import BoardIssue, pick, wait_reasons
 from dev_org.gateway.board_read import reads, trust_reads
 
 if TYPE_CHECKING:
@@ -69,9 +69,9 @@ def _read(monkeypatch: pytest.MonkeyPatch, github: _GitHub) -> list[BoardIssue]:
 
 
 def _skips(issues: list[BoardIssue]) -> tuple[BoardIssue | None, dict[str, str]]:
-    skipped: dict[str, str] = {}
-    chosen = pick(issues, on_skip=lambda issue, why: skipped.setdefault(issue.external_id, why))
-    return chosen, skipped
+    """The loop's pick, and the first reason each issue it passed over waits."""
+    waiting = {issue.external_id: wait_reasons(issue) for issue in issues}
+    return pick(issues), {number: reasons[0] for number, reasons in waiting.items() if reasons}
 
 
 def test_a_ready_set_by_someone_else_holds_the_issue(monkeypatch: pytest.MonkeyPatch) -> None:
