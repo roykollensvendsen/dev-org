@@ -64,7 +64,7 @@ def test_a_week_without_deliveries_shows_a_dash_never_zero() -> None:
     assert effect.table({}) is None
 
 
-def _host(monkeypatch: pytest.MonkeyPatch) -> App[None]:
+def _host(monkeypatch: pytest.MonkeyPatch, read: dict[str, Any] = EFFECT) -> App[None]:
     async def kept() -> dict[str, Any]:
         return dict(DOC)
 
@@ -72,7 +72,7 @@ def _host(monkeypatch: pytest.MonkeyPatch) -> App[None]:
     monkeypatch.setattr(quality_tab, "dev_orgs_own", lambda _doc: True)
     monkeypatch.setattr(quality_tab, "read_history", list)
     monkeypatch.setattr(quality_deliveries, "recent", dict)
-    monkeypatch.setattr(core_effect, "recent", lambda: EFFECT)
+    monkeypatch.setattr(core_effect, "recent", lambda: read)
     monkeypatch.setattr(module_work, "read", dict)
 
     class Host(App[None]):
@@ -109,3 +109,24 @@ async def _open(host: App[None]) -> tuple[float, str, bool]:
         tab.action_view(1)
         await pilot.pause()
         return took, str(drawn), box.display
+
+
+def test_the_tab_itself_draws_a_dash_for_a_week_without_deliveries(monkeypatch: pytest.MonkeyPatch) -> None:
+    empty = core_effect.delivery_effect([], lambda _f: None, 1e9)
+    lines = asyncio.run(_drawn(_host(monkeypatch, empty)))
+    for line in lines[2:5]:
+        assert line.split()[-6:] == [DASH, "from", "0", DASH, "from", "0"]
+
+
+async def _drawn(host: App[None]) -> list[str]:
+    """Open the tab, let it read the effect, and return what its own box holds."""
+    async with host.run_test(size=(120, 40)) as pilot:
+        tab = host.query_one(QualityTab)
+        tab.shown()
+        await host.workers.wait_for_complete()
+        await pilot.pause()
+        box = tab.query_one("#quality_effect", Static)
+        assert box.display
+        console = Console(width=120, record=True, color_system=None)
+        console.print(box.content)
+        return [line.rstrip() for line in console.export_text().splitlines()]
