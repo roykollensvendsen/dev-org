@@ -107,6 +107,28 @@ def test_w_draws_the_new_window_within_a_fifth_of_a_second(monkeypatch: pytest.M
     asyncio.run(go())
 
 
+def test_an_idle_tab_neither_redraws_nor_uses_the_processor(monkeypatch: pytest.MonkeyPatch) -> None:
+    started: list[tuple[object, ...]] = []
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", _spawner(started))
+    idle_s = 3.0
+
+    async def go() -> None:
+        async with _Host().run_test(size=(120, 38)) as pilot:
+            tab = pilot.app.query_one(StatsTab)
+            tab.shown()
+            await pilot.pause(stats_tab.READ_AFTER_S + 0.3)
+            draws: list[int] = []
+            monkeypatch.setattr(tab, "draw", lambda: draws.append(1))
+            cpu = time.process_time()
+            await asyncio.sleep(idle_s)
+            used = time.process_time() - cpu
+            assert draws == []
+            assert len(started) == 1
+            assert used / idle_s < 0.02, f"{100 * used / idle_s:.2f} % of one processor"
+
+    asyncio.run(go())
+
+
 def test_the_command_reads_the_trace_once_for_every_window(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
