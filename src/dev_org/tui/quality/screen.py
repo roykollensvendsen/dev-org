@@ -25,6 +25,7 @@ from textual.widgets import DataTable, Static
 
 from dev_org.core.cargo_results import is_crate_checkout
 from dev_org.core.quality import deliveries as quality_deliveries
+from dev_org.core.quality import delivery_effect as quality_delivery_effect
 from dev_org.core.quality import groom as quality_groom
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import measure as quality
@@ -36,6 +37,7 @@ from dev_org.tui.quality import complexity as quality_complexity
 from dev_org.tui.quality import coupling as quality_coupling
 from dev_org.tui.quality import coupling_trend as quality_coupling_trend
 from dev_org.tui.quality import coverage as quality_coverage
+from dev_org.tui.quality import effect as quality_effect
 from dev_org.tui.quality import hotspots as quality_hotspots
 from dev_org.tui.quality import jobs as quality_jobs
 from dev_org.tui.quality import layers as quality_layers
@@ -221,6 +223,7 @@ class QualityTab(Vertical, can_focus=True):
     QualityTab #quality_head { height: auto; }
     QualityTab #quality_t { height: 1fr; }
     QualityTab #quality_chart { height: 1fr; }
+    QualityTab #quality_effect { height: auto; }
     QualityTab #quality_why { height: auto; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
@@ -269,6 +272,7 @@ class QualityTab(Vertical, can_focus=True):
         yield Static(quality_head.head({}), id="quality_head")
         yield QualityTable(id="quality_t", cursor_type="row", zebra_stripes=True)
         yield Static("", id="quality_chart")
+        yield Static("", id="quality_effect")
         yield Static("Measuring the code...", id="quality_why")
 
     def on_mount(self) -> None:
@@ -280,6 +284,16 @@ class QualityTab(Vertical, can_focus=True):
         # which kept the key that shows the tab near 0.2 s on a loaded machine.
         table.display = False
         self.query_one("#quality_chart", Static).display = False
+        self.query_one("#quality_effect", Static).display = False
+
+    def draw_effect(self) -> None:
+        """Under the Summary, what decoupling did for deliveries; hidden on the other views and until read."""
+        shown = quality_effect.table(self.doc) if self.view == "Summary" else None
+        box = self.query_one("#quality_effect", Static)
+        if shown is not None:
+            box.update(shown)
+        if box.display != (shown is not None):
+            box.display = shown is not None
 
     def draw_chart(self) -> bool:
         """On a trend, hide the table and draw the chart with its small table; False on any other view."""
@@ -326,7 +340,13 @@ class QualityTab(Vertical, can_focus=True):
         self.draw_head()
         self.draw()
         if own:
+            await self._load_effect(doc)
             await self._load_work(doc)
+
+    async def _load_effect(self, doc: dict[str, Any]) -> None:
+        """What decoupling did for deliveries, read from the trace after the grades are drawn."""
+        doc["delivery_effect"] = await asyncio.to_thread(quality_delivery_effect.recent)
+        self.draw_effect()
 
     async def _load_work(self, doc: dict[str, Any]) -> None:
         """Who works on each module, read last: GitHub takes seconds, and the grades must not wait."""
@@ -367,6 +387,7 @@ class QualityTab(Vertical, can_focus=True):
             table.add_column(label, width=width)
         self.keys = []
         self.draw_head()
+        self.draw_effect()
         self.draw()
         self.refresh_bindings()  # the footer offers 'd' only on the Coupling trend
 
