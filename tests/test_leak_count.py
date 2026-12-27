@@ -134,3 +134,22 @@ def test_a_run_whose_artifact_cannot_be_fetched_is_unread(
     monkeypatch.setattr(leak_count, "run_gh", lambda *_args, **_kwargs: Failed())
 
     assert leak_count.download("42", tmp_path / "42") == leak_count.Run("42", None)
+
+
+def test_a_change_with_started_commands_keeps_the_next_change_and_clean_suspects() -> None:
+    text = "\n".join(
+        [
+            "snapshot only: 2 changes",
+            (
+                f"  - created  {GIT_CONFIG}  (suspects: tests/test_a.py::test_one)"
+                "  (started a non-Python child: tests/test_a.py::test_one (git))"
+            ),
+            "      started: tests/test_a.py::test_one: git config --global",
+            f"  - created  {LOCK}  (suspects: tests/test_c.py::test_three)",
+        ]
+    )
+
+    assert leak_count.parse_report(text) == [
+        (GIT_CONFIG, ["tests/test_a.py::test_one"]),
+        (LOCK, ["tests/test_c.py::test_three"]),
+    ]
