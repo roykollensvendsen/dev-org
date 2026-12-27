@@ -7,14 +7,21 @@ live child. These tests drive a drain whose last delivery went silent.
 
 from __future__ import annotations
 
+import os
+import subprocess
 import threading
 import time
+from typing import TYPE_CHECKING
 
 import pytest
 from tests.test_loop_restart_adopts import Recorded, issue
 
 from dev_org.core.board_loop import BoardLoop, silent_lanes
 from dev_org.core.board_loop.silent_lanes import STALLED_EVENT, SilenceWatch, is_silent
+from dev_org.runtime import check_box
+
+if TYPE_CHECKING:
+    import pathlib
 
 
 def _watch(quiet: float | None, ended: list[tuple[str, str]], claims: set[str]) -> SilenceWatch:
@@ -50,7 +57,7 @@ def test_a_draining_loop_whose_last_delivery_went_silent_exits_and_frees_the_cla
     claims = {"4967"}
     stop: list[str | None] = [None]
 
-    def deliver(chosen: object) -> object:
+    def deliver(_chosen: object) -> object:
         stop[0] = "dev-org interrupt"
         threading.Event().wait()  # the delivery's thread never returns
         return None
@@ -73,3 +80,25 @@ def test_a_draining_loop_whose_last_delivery_went_silent_exits_and_frees_the_cla
     assert ended == [("4967", "checks")]
     assert claims == set()
     assert [p["last_step"] for kind, p in record.events if kind == STALLED_EVENT] == ["checks"]
+
+
+def test_a_check_out_of_time_ends_even_when_removing_its_box_hangs(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC3: issue #4967's checks ran out of time, then the box removal waited without a bound.
+
+    The fake Podman both runs the check and removes the box by sleeping for
+    good. Before the fix the removal had no time limit, so the delivery hung
+    silently after its timed-out checks; now the timeout reaches the caller.
+    """
+    monkeypatch.setattr(check_box, "REMOVE_BOUND_S", 0.5)
+    folder = tmp_path / "podman-bin"
+    folder.mkdir()
+    podman = folder / "podman"
+    podman.write_text("#!/bin/sh\nexec sleep 600\n")
+    podman.chmod(0o755)
+    box = check_box.CheckBox(git_dir=tmp_path / "no-git", forbidden=(), command=str(podman))
+    started = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        box("true", cwd=tmp_path, env={"PATH": os.environ["PATH"]}, timeout=0.5)
+    assert time.monotonic() - started < 10
