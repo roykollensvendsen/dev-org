@@ -81,11 +81,19 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+#: The marker a test carries when it reads the operator's real home on purpose
+#: (issue #5168); every other test sees only its own throwaway home.
+REAL_HOME_MARKER = "real_home"
+
+
 def pytest_configure(config: pytest.Config) -> None:
-    """Register the real-engine marker, so no test needs a warning filter."""
+    """Register the real-engine and real-home markers, so no test needs a warning filter."""
     config.addinivalue_line(
         "markers",
         f"{REAL_ENGINE_MARKER}: starts a real engine process; opt in with {REAL_ENGINES_OPT_IN}",
+    )
+    config.addinivalue_line(
+        "markers", f"{REAL_HOME_MARKER}: reads the operator's real home on purpose (issue #5168)"
     )
 
 

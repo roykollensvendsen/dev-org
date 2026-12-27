@@ -10,6 +10,7 @@ import os
 import subprocess
 from pathlib import Path
 
+import pytest
 from conftest import OPERATOR_HOME
 
 _FOLDERS = ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME")
@@ -37,6 +38,7 @@ def test_every_child_sees_home_folders_inside_the_test_folder(
         assert _inside(seen, root), f"{name}={seen}"
 
 
+@pytest.mark.real_home
 def test_a_shell_write_under_home_state_lands_in_the_test_folder(
     the_operators_loop_is_left_alone: Path,
 ) -> None:

@@ -104,13 +104,16 @@ def _provider_ready() -> bool:
     return _trial_allowed() and bool(_read_targon_key() and _read_hippius_key())
 
 
-pytestmark = pytest.mark.skipif(
-    not _provider_ready(),
-    reason=(
-        "provider read probe needs TARGON_API_KEY + HIPPIUS_TOKEN in "
-        "~/.config/dev-org/keys.env and DEV_ORG_PROVIDER_TRIAL=1"
+pytestmark = [
+    pytest.mark.real_home,  # the keys file is found in the real home at import
+    pytest.mark.skipif(
+        not _provider_ready(),
+        reason=(
+            "provider read probe needs TARGON_API_KEY + HIPPIUS_TOKEN in "
+            "~/.config/dev-org/keys.env and DEV_ORG_PROVIDER_TRIAL=1"
+        ),
     ),
-)
+]
 
 
 @pytest.mark.live

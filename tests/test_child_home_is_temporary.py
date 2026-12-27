@@ -10,7 +10,11 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import pytest
 from conftest import OPERATOR_HOME
+
+#: These proofs compare the operator's real folders (issue #5168).
+pytestmark = pytest.mark.real_home
 
 _OPERATOR_FOLDERS = (
     Path(OPERATOR_HOME) / ".config" / "dev-org",

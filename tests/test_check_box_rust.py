@@ -13,6 +13,9 @@ from tests.podman_needed import needs_podman
 from dev_org.runtime.check_box import CheckBox
 
 _RUSTUP = pathlib.Path("~/.rustup").expanduser()
+
+#: The real toolchain folder is read at import, from the real home (issue #5168).
+pytestmark = pytest.mark.real_home
 _CARGO = shutil.which("cargo")
 
 
