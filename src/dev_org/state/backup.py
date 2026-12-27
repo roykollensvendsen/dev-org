@@ -47,6 +47,7 @@ STORE_TABLES = (
     "devorg_dependency_edges",
     "devorg_backlog_tasks",
     "devorg_backlog_changes",
+    "devorg_pull_requests",
     "devorg_schema_version",
 )
 
