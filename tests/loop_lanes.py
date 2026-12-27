@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 #: The loop names each lane thread ``dev-org-lane-<lane>``.
-_LANE_PREFIX = "dev-org-lane-"
+LANE_PREFIX = "dev-org-lane-"
 #: How long one lane may take before the pause gives up on it.
 _JOIN_TIMEOUT_S = 10.0
 
@@ -24,7 +24,7 @@ def wait_for_lanes(_seconds: float = 0.0) -> None:
     """Join every lane thread still running; usable as the loop's own ``sleep``."""
     here = threading.current_thread()
     for thread in threading.enumerate():
-        if thread is not here and thread.name.startswith(_LANE_PREFIX):
+        if thread is not here and thread.name.startswith(LANE_PREFIX):
             thread.join(timeout=_JOIN_TIMEOUT_S)
 
 
