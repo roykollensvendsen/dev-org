@@ -17,6 +17,7 @@ reads them without GitHub (epic #4283).
 - `closed_copy.py`: stores a copy of each issue dev-org closes, with its close reason, and looks it up by number without GitHub.
 - `closed_pulls.py`: keeps one record of each pull request that merged or closed, once it leaves the open list a merge pass reads.
 - `export.py`: writes every stored task, with its dependencies and state, to one versioned JSON file, and imports that file into an empty store.
+- `restore.py`: reads one backlog backup file back into an empty store, saving every issue entry as a task.
 - `edit.py`: edits one stored task on the board and in the store in one step, keeping who made the change.
 
 ## Rules
@@ -27,4 +28,4 @@ reads them without GitHub (epic #4283).
 
 ## How to run its tests
 
-`uv run python -m pytest tests/test_backlog_lookup.py tests/test_backlog_backup_write.py tests/test_backlog_fill.py tests/test_backlog_close.py tests/test_backlog_close_criteria.py tests/test_backlog_export.py tests/test_backlog_archive.py tests/test_backlog_edit.py tests/test_backlog_closed_copy.py`
+`uv run python -m pytest tests/test_backlog_lookup.py tests/test_backlog_backup_write.py tests/test_backlog_fill.py tests/test_backlog_close.py tests/test_backlog_close_criteria.py tests/test_backlog_export.py tests/test_backlog_archive.py tests/test_backlog_edit.py tests/test_backlog_closed_copy.py tests/test_backlog_restore.py`
