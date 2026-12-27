@@ -53,6 +53,11 @@ TOO_BIG = frozenset({"timeout", "ran-out-of-time", "too-large", "budget-spent"})
 #: The section a rewrite adds to the issue body.
 EARLIER_HEADING = "## Earlier attempts"
 
+#: The diagnosis of an issue the idle lane held after its groom proposals failed (issue #3534).
+PROPOSAL_FAILS = "proposal-fails"
+#: The words in the hold's comment just before it quotes the last error (``groom_hold.hold_comment``).
+REFUSAL_LEAD = "The last error was:"
+
 Action = Literal["close", "split", "rewrite", "set_aside"]
 
 
@@ -167,6 +172,48 @@ def _rewrite(stopped: StoppedIssue) -> StoppedChoice:
     )
 
 
+def last_refusal(report: str) -> str:
+    """The refusal a ``proposal-fails`` hold quoted, or the whole report when it quotes none."""
+    _, found, after = report.partition(REFUSAL_LEAD)
+    quoted = [line.removeprefix(">").strip() for line in after.splitlines() if line.startswith(">")]
+    return "\n".join(quoted) if found and quoted else report.strip()
+
+
+def _reproposed_body(stopped: StoppedIssue, refusal: str) -> str:
+    """The issue body with the last refusal attached, for the next proposer to answer."""
+    quoted = "\n".join(f"> {line}" for line in (refusal or "No refusal was recorded.").splitlines())
+    section = [
+        EARLIER_HEADING,
+        "",
+        "Earlier proposals for this issue were refused. The last refusal:",
+        "",
+        quoted,
+        "",
+        "The next proposal must answer this refusal, not repeat the proposal it refused.",
+    ]
+    base = stopped.issue.body.split(f"\n{EARLIER_HEADING}\n", 1)[0].rstrip()
+    return f"{base}\n\n" + "\n".join(section) + "\n"
+
+
+def _repropose(stopped: StoppedIssue) -> StoppedChoice:
+    """Send an issue whose proposals failed to the strongest engine, with the last refusal (issue #4941)."""
+    refusal = last_refusal(stopped.last_report)
+    engine = f"`{stopped.strongest_label}`" if stopped.strongest_label else "the strongest engine"
+    comment = (
+        "The groom proposals for this issue were refused. The groomer attached the last refusal "
+        f"to the issue and sends the next proposal to {engine}, never the same proposer unchanged. "
+        f"{_kept(stopped)}\n\n{ROUND_MARKER}"
+    )
+    labels = (stopped.strongest_label,) if stopped.strongest_label else ()
+    return StoppedChoice(
+        action="rewrite",
+        comment=comment,
+        body=_reproposed_body(stopped, refusal),
+        add_labels=labels,
+        start_from=stopped.kept_work,
+    )
+
+
 def _set_aside(stopped: StoppedIssue) -> StoppedChoice:
     """Set the issue aside: it keeps ``stopped`` and the groomer leaves it alone."""
     comment = aside_comment(stopped.diagnosis, stopped.issue.body, stopped.waits_for, _kept(stopped))
@@ -183,6 +230,8 @@ def choose(stopped: StoppedIssue) -> StoppedChoice:
         return _set_aside(stopped)
     if stopped.diagnosis in TOO_BIG:
         return _split(stopped)
+    if stopped.diagnosis == PROPOSAL_FAILS:
+        return _repropose(stopped)
     return _rewrite(stopped)
 
 
@@ -239,10 +288,12 @@ def _groom_one(
 
 __all__ = [
     "EARLIER_HEADING",
+    "PROPOSAL_FAILS",
     "TOO_BIG",
     "StoppedChoice",
     "StoppedIssue",
     "choose",
+    "last_refusal",
     "regroom_stopped",
     "rewritten_body",
     "stopped_issues",

@@ -2,9 +2,19 @@
 
 from __future__ import annotations
 
+from dev_org.core.backlog_groom import GroomNeed
 from dev_org.core.board import BoardIssue, eligible
+from dev_org.core.groom_hold import hold_comment
 from dev_org.core.idle_groom_round import groom_after_empty_look
-from dev_org.core.stopped_groom import EARLIER_HEADING, StoppedChoice, StoppedIssue, choose, stopped_issues
+from dev_org.core.stopped_groom import (
+    EARLIER_HEADING,
+    StoppedChoice,
+    StoppedIssue,
+    choose,
+    last_refusal,
+    stopped_issues,
+)
+from dev_org.loop_wiring.stopped_step import diagnosis, last_report
 
 BODY = "## Why\n\nA coupling.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n- [ ] 2. Two.\n"
 
@@ -100,3 +110,26 @@ def test_the_idle_groom_round_takes_back_a_stopped_issue() -> None:
         "backlog.stopped_groomed",
         {"external_id": "GH-2094", "action": "rewrite", "start_from": "partial/2094-1"},
     ) in events
+
+
+def test_an_issue_held_for_failed_proposals_goes_to_the_strongest_engine_with_the_last_refusal() -> None:
+    """Issue #4941: at 17.49 the groomer lifted `stopped` and the same proposal came round again."""
+    refusal = "one part is not enough: 10 files the last attempt touched, more than 8"
+    held = hold_comment(GroomNeed(issue=_issue("needs:split"), kind="split"), refusal)
+    comments = ["**Needs you** earlier note", held]
+    stopped = StoppedIssue(
+        issue=_issue("stopped", "needs:split"),
+        diagnosis=diagnosis(comments),
+        last_report=last_report(comments),
+        strongest_label="engine:claude",
+    )
+    choice = choose(stopped)
+    assert stopped.diagnosis == "proposal-fails"
+    assert choice.action == "rewrite"
+    assert choice.add_labels == ("engine:claude",)
+    assert "ready" not in choice.add_labels
+    assert choice.remove_labels == ("stopped",)
+    assert f"> {refusal}" in choice.body
+    assert "An idle lane tried" not in choice.body
+    assert "`engine:claude`" in choice.comment
+    assert last_refusal(held) == refusal
