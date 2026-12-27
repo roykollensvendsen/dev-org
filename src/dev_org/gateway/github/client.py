@@ -9,6 +9,8 @@ The token stays in the gateway; it is never sent to the agent process.
 
 from __future__ import annotations
 
+import contextlib
+import http.client
 import json
 import os
 import re
@@ -25,6 +27,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 import jwt
 
 from dev_org.core.branches import is_folder_guide, merge_guide_edits, merge_json_maps
+from dev_org.gateway.github.cut_short import cut_short_message, tries_for
 from dev_org.gateway.github.mend_side import keep_mend_sides
 
 if TYPE_CHECKING:
@@ -319,7 +322,24 @@ class GitHubClient:
         return rows
 
     def _call_raw(self, req: urllib.request.Request) -> Any:
-        """Perform the HTTP call and return the decoded JSON of any shape."""
+        """Perform the HTTP call and return the decoded JSON of any shape.
+
+        An answer GitHub cuts short is read again when the call only reads,
+        and raised as a ``RuntimeError`` naming the call when it stays short,
+        so the callers' guards catch it (issue #4935).
+        """
+        tries = tries_for(req)
+        for _ in range(tries - 1):
+            with contextlib.suppress(http.client.IncompleteRead):
+                return self._call_once(req)
+        try:
+            return self._call_once(req)
+        except http.client.IncompleteRead as exc:
+            raise RuntimeError(cut_short_message(req, tries)) from exc
+
+    @staticmethod
+    def _call_once(req: urllib.request.Request) -> Any:
+        """Send the call once and decode its JSON answer."""
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310 - host is fixed to api.github.com
                 return json.loads(resp.read().decode())
