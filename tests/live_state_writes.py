@@ -26,6 +26,8 @@ says none.
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
@@ -277,3 +279,13 @@ def _suspects(suspects: tuple[str, ...]) -> str:
 def report_file(folder: Path) -> Path:
     """The report's path inside a session's temporary folder."""
     return folder / REPORT_FILENAME
+
+
+def run_alone(test: str, env: dict[str, str], folder: Path) -> None:
+    """Run one suspect test by itself, in one process, from ``folder`` (issue #5056).
+
+    ``scripts/replay_suspects.py`` runs each suspect of a snapshot-only change
+    this way, with ``env`` pointing every dev-org folder at a throwaway home.
+    """
+    command = [sys.executable, "-m", "pytest", "-q", "-p", "no:randomly", "-p", "no:cacheprovider", "-n", "0"]
+    subprocess.run([*command, test], cwd=folder, env=env, check=False, capture_output=True)
