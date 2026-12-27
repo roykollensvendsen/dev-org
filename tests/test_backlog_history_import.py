@@ -67,6 +67,7 @@ class FakeGitHub(GitHubIssueHistoryMixin):
         self.calls: list[str] = []
         self.fail_comments_of: set[int] = set()
         self.stop_at: int | None = None
+        self.reviews: dict[int, list[dict[str, Any]]] = {}
 
     def _api(self, method: str, path: str, *, body: dict[str, Any] | None = None) -> dict[str, Any]:
         del method, body
@@ -83,6 +84,8 @@ class FakeGitHub(GitHubIssueHistoryMixin):
 
     def _api_pages(self, path: str) -> list[dict[str, Any]]:
         self.calls.append(path)
+        if "/pulls/" in path:
+            return self.reviews.get(int(path.split("/pulls/")[1].split("/", maxsplit=1)[0]), [])
         number = int(path.split("/issues/")[1].split("/", maxsplit=1)[0])
         if number == self.stop_at:
             raise KeyboardInterrupt
