@@ -92,6 +92,19 @@ is reproducible locally. A failing log's last lines carry a ready command:
 replay group 3 of 4: uv run pytest --splits 4 --group 3 -p randomly --randomly-seed=1234567
 ```
 
+The shuffled order shows a test file that needs an earlier file's state only
+when the random order happens to put it first. To find such files every time
+(DEL-R66), run each test file alone, in a pytest process of its own. The
+script prints one line for each file that fails alone, with its first error
+line, then `<n> of <m> files fail alone`, and exits 1 when any file fails.
+`--files` runs only the files given, and `--jobs` runs several at a time:
+
+<!-- not run: it runs every test file once, which takes far longer than a documented example may -->
+```
+uv run python scripts/tests_alone.py
+uv run python scripts/tests_alone.py --files tests/test_readable.py --jobs 4
+```
+
 The aggregate job that gates the merge re-collects the whole suite and every
 group under one fixed seed and fails unless the groups are a partition of it:
 every serial test in exactly one group, none left unrun and none run twice.
