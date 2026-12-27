@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import loop_control as _loop_control
 from dev_org import loop_events, settings, workspace_wiring
+from dev_org.backlog.closed_pulls import ClosedPulls
 from dev_org.core import ci_hold, merge_pass_clock, processes, spec_label, stale_review, workspace
 from dev_org.core import split as _split
 from dev_org.core.labels import label_names
@@ -81,6 +82,7 @@ def loop_merge_pass(
     """
     attempts = stall_facts.RunningAttempts(settings.CONFIG_DIR / "follow.jsonl")
     door = loop_merge_front(gateway_type)
+    kept_pulls = ClosedPulls()  # a copy of each pull request that leaves the open list (issue #5029)
 
     def _pass() -> str:
         adapter = door.adapter(repo)
@@ -95,6 +97,7 @@ def loop_merge_pass(
         except Exception as error:  # noqa: BLE001 - a read failure must not arm anything or stop the loop
             return f"merge skipped: the pull requests cannot be read: {error}"
         merge_pass_clock.note_open_prs(len(snapshots))
+        keep_gone_pulls(kept_pulls, snapshots, adapter)
         run_once, record = service.run_once, service.on_event
         # GitHub's list holds neither checks nor conflicts, so the watch's facts are read here (issue #2677).
         snapshots = stall_facts.with_stall_facts(snapshots, adapter)
@@ -130,6 +133,14 @@ def loop_merge_front(gateway_type: Callable[..., MergeGateway]) -> MergeFront[Gi
         )
 
     return MergeFront(open_adapter=open_adapter, gateway_for=gateway_for)
+
+
+def keep_gone_pulls(kept: ClosedPulls, snapshots: list[dict[str, object]], adapter: GitHubAdapter) -> None:
+    """Keep a copy of each pull request gone since the last pass; a failure never stops the pass."""
+    try:
+        kept.see(snapshots, lambda number: adapter.pr_merged(pr=number))
+    except OSError, RuntimeError:
+        return
 
 
 def released_drafts(service: object) -> frozenset[str]:
