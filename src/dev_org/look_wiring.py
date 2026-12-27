@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from dev_org import delivery_work_wiring, workspace_wiring
 from dev_org.attempts.finish import advance_checking, finish_attempt
 from dev_org.attempts.steps import Seams, load_attempts, start_once_seamed
 from dev_org.core.board_loop import BoardLoop
@@ -62,4 +63,9 @@ def seamed_look(args: argparse.Namespace, board_dir: str, github_dir: str, scrip
 #: The attempt parts loop control's start, restart and update run (issue
 #: #2493): the caller hands them in, so loop control never imports attempts.
 #: They sit beside the seamed look they run (issue #4107).
-ATTEMPT_PARTS = AttemptParts(load=load_attempts, look=seamed_look)
+ATTEMPT_PARTS = AttemptParts(
+    load=load_attempts,
+    look=seamed_look,
+    engine_processes=workspace_wiring.engine_processes,
+    measure_delivery=delivery_work_wiring.delivery_work_measure,
+)

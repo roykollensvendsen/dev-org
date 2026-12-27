@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, cli_shell, service, settings, workspace_wiring
+from dev_org import cli, cli_shell, service, settings
 from dev_org.commands import stop_issue
 from dev_org.core import hub_checks
 from dev_org.loop_control import restart as _restart
@@ -72,7 +72,7 @@ def test_update_refuses_while_a_session_is_live(
     The refusal names the count and the next step, exits 1 (wrong_state), and —
     the point of the command — never runs an ``opencode upgrade`` at all.
     """
-    monkeypatch.setattr(loop_start, "live_session_count", lambda _load: 1)
+    monkeypatch.setattr(loop_start, "live_session_count", lambda _load, _processes: 1)
     monkeypatch.setattr(subprocess, "run", _fail_if_called)
     with pytest.raises(cli_shell.CliError) as caught:
         loop_start.update_engine(SimpleNamespace(version=None, apply=False), PARTS)
@@ -86,7 +86,7 @@ def test_update_refuses_while_an_attempt_runs(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A running attempt's line makes ``update`` refuse, not just an ACP process."""
-    monkeypatch.setattr(loop_start, "live_session_count", lambda _load: 3)
+    monkeypatch.setattr(loop_start, "live_session_count", lambda _load, _processes: 3)
     monkeypatch.setattr(subprocess, "run", _fail_if_called)
     with pytest.raises(cli_shell.CliError) as caught:
         loop_start.update_engine(SimpleNamespace(version=None, apply=False), PARTS)
@@ -98,7 +98,7 @@ def test_update_records_and_upgrades_only_with_apply(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Stopped: plain ``update`` only reports; ``--apply`` runs and verifies."""
-    monkeypatch.setattr(loop_start, "live_session_count", lambda _load: 0)
+    monkeypatch.setattr(loop_start, "live_session_count", lambda _load, _processes: 0)
     monkeypatch.setattr(shutil, "which", lambda _n: "/usr/bin/opencode")
     monkeypatch.setattr(_restart, "_opencode_version", lambda _e: "2.4.3")
 
@@ -194,7 +194,7 @@ def test_restart_journals_each_phase(
     journaled: list[str] = []
     monkeypatch.setattr(_restart, "journal_restart_step", lambda step, _detail: journaled.append(step))
     monkeypatch.setattr(_restart, "stop_loop", lambda _args: 0)
-    monkeypatch.setattr(loop_start, "_live_drain_detail", lambda _load: "")
+    monkeypatch.setattr(loop_start, "_live_drain_detail", lambda _load, _engine: "")
     monkeypatch.setattr(_restart, "start_loop", lambda _args: 0)
     assert loop_start.restart(SimpleNamespace(update=False, timeout=None), PARTS) == 0
     assert journaled == ["stop", "drain", "start"]
@@ -261,18 +261,15 @@ def test_drain_until_clean_reports_clean_the_moment_nothing_is_live() -> None:
     assert drained is True
 
 
-def test_live_drain_detail_ignores_a_stale_view_and_names_a_live_delivery(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_live_drain_detail_ignores_a_stale_view_and_names_a_live_delivery() -> None:
     """The safe-moment detail treats a leftover tmux view as not live."""
 
     def no_processes() -> list[tuple[str, str]]:
         return []
 
-    monkeypatch.setattr(workspace_wiring, "engine_processes", no_processes)
     # A finished delivery's tmux view is not in the attempts/trace/process list,
     # so with none of those live the drain detail is empty — clean.
-    assert loop_start._live_drain_detail(PARTS.load) == ""  # noqa: SLF001 - the detail under test
+    assert loop_start._live_drain_detail(PARTS.load, no_processes) == ""  # noqa: SLF001 - the detail under test
 
 
 def test_live_drain_detail_names_a_live_trace_session_in_the_not_yet_shape(
@@ -285,7 +282,6 @@ def test_live_drain_detail_names_a_live_trace_session_in_the_not_yet_shape(
     its attempt and age, so the operator sees which delivery keeps the drain
     from a clean stop.
     """
-    monkeypatch.setattr(workspace_wiring, "engine_processes", list)
     now = time.time()
     monkeypatch.setattr(
         loop_start,
@@ -297,6 +293,6 @@ def test_live_drain_detail_names_a_live_trace_session_in_the_not_yet_shape(
             "marker": "session.started",
         },
     )
-    detail = loop_start._live_drain_detail(PARTS.load)  # noqa: SLF001 - the detail under test
+    detail = loop_start._live_drain_detail(PARTS.load, list)  # noqa: SLF001 - the detail under test
     assert detail == "t-GH-9 is running (attempt 2, 1m 5s)"
     assert "the tmux view" not in detail  # a session, not a stale view, is live

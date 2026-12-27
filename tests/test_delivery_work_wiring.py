@@ -11,7 +11,7 @@ import pathlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org import delivery_work_wiring, service, settings
+from dev_org import delivery_work_wiring, look_wiring, service, settings
 from dev_org.commands import work
 from dev_org.loop_control import start
 
@@ -107,7 +107,14 @@ def test_a_failed_gateway_call_gives_unknown_work(
 
 def test_the_callers_take_the_measure_from_the_wiring() -> None:
     assert not hasattr(service, "_delivery_work_measure")
-    for module in (work, start):
-        text = pathlib.Path(str(module.__file__)).read_text()
-        assert "delivery_work_wiring.delivery_work_measure(args.repo)" in text
-        assert "_delivery_work_measure" not in text
+    text = pathlib.Path(str(work.__file__)).read_text()
+    assert "delivery_work_wiring.delivery_work_measure(args.repo)" in text
+    assert "_delivery_work_measure" not in text
+
+
+def test_loop_control_takes_the_measure_from_its_caller() -> None:
+    """Loop control no longer imports the wiring; the attempt parts hand the measure in (issue #5006)."""
+    text = pathlib.Path(str(start.__file__)).read_text()
+    assert "delivery_work_wiring" not in text
+    assert "workspace_wiring" not in text
+    assert look_wiring.ATTEMPT_PARTS.measure_delivery is delivery_work_wiring.delivery_work_measure
