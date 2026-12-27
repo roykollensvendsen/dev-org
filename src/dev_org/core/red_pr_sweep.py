@@ -35,6 +35,11 @@ On 25 December PR #4276 stayed red and ready for 55 minutes (issue #4390):
 twelve merges restarted the loop, each under 11 minutes apart, and every
 restart forgot when the PR turned red. That moment is now kept in the
 register, on the wall clock, so it survives a restart.
+
+On 26 December the sweep drafted PR #4518 at 00.28 UTC; its engine pushed a
+new head and made it ready, and that head was red again from 01.10 for 36
+minutes (issue #4574). The sweep still counted the PR as drafted, so a draft
+now belongs to the head it was made on.
 """
 
 from __future__ import annotations
@@ -117,9 +122,9 @@ class RedPrSweep:
     relieve: Callable[[str, str, str, float], bool] | None = None
     relieve_after_s: float = RELIEVE_AFTER_S
     _last: float | None = field(default=None, init=False)
-    #: When the sweep first saw each pull request red, and which ones it drafted.
+    #: When the sweep first saw each pull request red, and the head each one was drafted on.
     _red_since: dict[str, float] = field(default_factory=dict, init=False)
-    _drafted: set[str] = field(default_factory=set, init=False)
+    _drafted: dict[str, str] = field(default_factory=dict, init=False)
     #: The red stalls the last call saw, by rule and subject, so each causes a single early look.
     _seen: frozenset[tuple[str, str]] = field(default=frozenset(), init=False)
     #: When the sweep asked each pull request's rerun, so it looks again once that ends (issue #3975).
@@ -221,8 +226,21 @@ class RedPrSweep:
     def _overdue(self, now: float) -> bool:
         """Whether a red PR the sweep has not drafted yet passed the limit (issue #3676)."""
         return self.draft is not None and any(
-            now - since >= self.limit_s for pr, since in self._red_since.items() if pr not in self._drafted
+            now - since >= self.limit_s for pr, since in self._red_since.items() if self._draft_awaited(pr)
         )
+
+    def _draft_awaited(self, pr: str) -> bool:
+        """Whether ``pr`` waits for a draft: never drafted, or drafted before and its new head failed again.
+
+        A new head still rerunning makes no early look, which would find it running and forget it.
+        """
+        if pr not in self._drafted:
+            return True
+        return not self._drafted_now(pr) and self.register.red_note(pr) == HANDED_BACK
+
+    def _drafted_now(self, pr: str) -> bool:
+        """Whether the sweep drafted ``pr`` on the head it is red on now (issue #4574)."""
+        return pr in self._drafted and self._drafted[pr] == self.register.red_note(_head_key(pr))
 
     def _draft_overdue(self, red: list[str], now: float) -> None:
         """Draft each PR still red past the limit since the sweep first saw it red (issue #3676).
@@ -232,19 +250,20 @@ class RedPrSweep:
         for pr in set(self._red_since) - set(red):
             self.register.note_red(_since_key(pr), "")
         self._red_since = {pr: self._since(pr, now) for pr in red}
-        self._drafted &= set(red)
+        self._drafted = {pr: head for pr, head in self._drafted.items() if pr in red}
         if self.draft is None:
             return
         for pr, since in self._red_since.items():
-            if pr in self._drafted or now - since < self.limit_s:
+            if self._drafted_now(pr) or now - since < self.limit_s:
                 continue
             try:
                 self.draft(pr)
             except (RuntimeError, OSError) as error:
                 self.emit(SWEEP_FAILED_EVENT, {"reason": str(error), "pr": pr})
                 continue
-            self._drafted.add(pr)
-            self.register.note_red(_since_key(pr), f"{since} {DRAFTED_MARK}")
+            head = self.register.red_note(_head_key(pr))
+            self._drafted[pr] = head
+            self.register.note_red(_since_key(pr), f"{since} {DRAFTED_MARK} {head}".strip())
             self.emit(DRAFTED_EVENT, {"pr": pr, "red_s": int(now - since)})
 
     def _since(self, pr: str, now: float) -> float:
@@ -264,8 +283,9 @@ class RedPrSweep:
         except IndexError, ValueError:
             self.register.note_red(_since_key(pr), str(now))
             return now
-        if DRAFTED_MARK in kept[1:]:
-            self._drafted.add(pr)
+        if kept[1:2] == [DRAFTED_MARK]:
+            # a note kept before issue #4574 names no head, and counts for the head kept now
+            self._drafted[pr] = kept[2] if kept[2:] else self.register.red_note(_head_key(pr))
         return since
 
     def _note(self, pr: str, *, asked: bool, otherwise: str) -> None:
