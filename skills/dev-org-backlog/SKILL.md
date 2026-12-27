@@ -68,6 +68,10 @@ skipped an issue for it:
   edit to the changelog, goes under "Out of scope" with the reason.
 - A Why says what the user loses today and how it behaves now. Name the file
   or function, found on main.
+- Write the new body to a file and edit the issue with
+  `dev-org issue edit <issue> --body-file FILE`, never with GitHub's own tool.
+  The edit goes through dev-org because the stored backlog of epic #4283 must
+  see it, or its next sync writes over the edit.
 
 **Splitting.**
 
