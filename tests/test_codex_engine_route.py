@@ -151,3 +151,12 @@ def test_codex_has_its_own_daily_cap_counted_apart_from_claude_code(tmp_path, mo
 def test_codex_cap_defaults_to_twenty(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", tmp_path / "missing.toml")
     assert settings.codex_daily_attempts() == 20
+
+
+def test_the_engines_page_says_how_to_route_to_codex_and_its_cap():
+    page = (__import__("pathlib").Path(__file__).parents[1] / "docs" / "engines.md").read_text(
+        encoding="utf-8"
+    )
+    section = page.split("## Send an issue to Codex", 1)[1].split("\n## ", 1)[0]
+    for words in ("`engine:codex`", "daily_attempts", "[codex]", "20 when not set", "unknown, never as zero"):
+        assert words in section
