@@ -28,6 +28,7 @@ SUITE = (
     "mkdir -p .devorg && uv run pytest -q "
     '-n 3 --splits 4 --group 2 --randomly-seed=7 -m "not speed" --junitxml=.devorg/junit.xml'
 )
+ALONE = "uv run python scripts/run_tests_alone.py"
 
 
 def _stand_in(
@@ -49,7 +50,7 @@ def _stand_in(
 def test_the_checks_run_in_the_same_order_inside_and_outside_pytest(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The suite comes last, and is left out when the command itself runs inside pytest."""
+    """The changed test files run alone just before the suite; both are left out inside pytest."""
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.setenv("DEVORG_TEST_WORKERS", "3")
     monkeypatch.setenv("DEVORG_TEST_SPLITS", "4")
@@ -65,7 +66,7 @@ def test_the_checks_run_in_the_same_order_inside_and_outside_pytest(
     ran.clear()
     monkeypatch.delenv("PYTEST_CURRENT_TEST")
     assert check.check(argparse.Namespace()) == 0
-    assert ran == [*always, SUITE]
+    assert ran == [*always, ALONE, SUITE]
 
 
 def test_the_progress_log_is_put_back_after_success_and_failure(
