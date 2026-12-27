@@ -14,6 +14,7 @@ reads them without GitHub (epic #4283).
 - `backup_write.py`: writes one dated backlog backup file in the shape `lookup.py` reads, never leaving a half file.
 - `fill.py`: turns the open issues the loop read into whole stored tasks, filling the store from the tracker at each look, and closes the tasks whose issue has closed.
 - `archive.py`: keeps each closed issue and pull request once, as its own record, and notes which numbers the last complete board read saw open.
+- `closed_copy.py`: stores a copy of each issue dev-org closes, with its close reason, and looks it up by number without GitHub.
 - `export.py`: writes every stored task, with its dependencies and state, to one versioned JSON file, and imports that file into an empty store.
 - `edit.py`: edits one stored task on the board and in the store in one step, keeping who made the change.
 
@@ -25,4 +26,4 @@ reads them without GitHub (epic #4283).
 
 ## How to run its tests
 
-`uv run python -m pytest tests/test_backlog_lookup.py tests/test_backlog_backup_write.py tests/test_backlog_fill.py tests/test_backlog_close.py tests/test_backlog_close_criteria.py tests/test_backlog_export.py tests/test_backlog_archive.py tests/test_backlog_edit.py`
+`uv run python -m pytest tests/test_backlog_lookup.py tests/test_backlog_backup_write.py tests/test_backlog_fill.py tests/test_backlog_close.py tests/test_backlog_close_criteria.py tests/test_backlog_export.py tests/test_backlog_archive.py tests/test_backlog_edit.py tests/test_backlog_closed_copy.py`
