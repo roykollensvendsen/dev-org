@@ -7,6 +7,7 @@ read every file of both folders, and count the files the quality measure excuses
 from __future__ import annotations
 
 import ast
+import inspect
 import pathlib
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, get_protocol_members
@@ -19,7 +20,7 @@ from dev_org.policy import PolicyEngine
 from dev_org.rest.service import RestRecords, RestService
 from dev_org.service import EntryRecords
 from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore
+from dev_org.state.store import InMemoryStore, Store
 
 if TYPE_CHECKING:
     import pytest
@@ -72,6 +73,15 @@ def test_no_file_of_either_entry_folder_names_the_whole_store() -> None:
     for path in files:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         assert not any("Store" in _names(node) for node in ast.walk(tree)), path
+
+
+def test_each_entry_asks_for_a_record_contract_with_fewer_operations_than_the_store() -> None:
+    """Both services name a narrow contract for their records, never the whole store."""
+    whole = set(get_protocol_members(Store))
+    for service, contract in ((RestService, RestRecords), (McpService, EntryRecords)):
+        named = inspect.signature(service.__init__).parameters["store"].annotation
+        assert getattr(named, "__name__", named) == contract.__name__
+        assert set(get_protocol_members(contract)) < whole
 
 
 def test_the_quality_count_finds_no_entry_file_even_with_none_excused(
