@@ -8,29 +8,32 @@ a window shows, and how a starting delivery gets its own, is in
 from __future__ import annotations
 
 import os
+import pathlib
+import stat
 import sys
 
 from dev_org import tmux_view
 from dev_org.core.tmux import TmuxSessions
+from dev_org.core.tmux.names import DEVORG_TMUX_SERVER
 
 
 def _tmux_server_up() -> bool:
-    """Whether a tmux server is up, without ever starting one (TMUX-R23).
+    """Whether dev-org's own tmux server is up, without ever starting one (TMUX-R23).
 
     tmux starts a server for almost any command it is given, so the loop's
-    reconcile must not call tmux when none is running. ``TMUX`` in the
-    environment means this very process runs inside one; otherwise the default
-    socket file at least exists. This never runs ``tmux`` itself, so it cannot
+    reconcile must not call tmux when none is running. dev-org's views live on
+    their own server, ``tmux -L devorg-tmux`` (t-GH-688), whose socket is the
+    file ``devorg-tmux`` in tmux's per-user socket folder
+    ``<TMUX_TMPDIR or /tmp>/tmux-<uid>/``. The check looks for that socket.
+    It used to look for a file named ``default`` straight in ``/tmp``, which
+    never exists, so the tick never ran and finished deliveries' windows were
+    never closed (issue #5119). This never runs ``tmux`` itself, so it cannot
     start a server by accident.
     """
-    if os.environ.get("TMUX"):
-        return True
-    tmp = os.environ.get("TMUX_TMPDIR") or os.environ.get("TMPDIR") or "/tmp"  # noqa: S108 - tmux's socket dir
+    tmp = os.environ.get("TMUX_TMPDIR") or "/tmp"  # noqa: S108 - tmux's socket dir
+    socket = pathlib.Path(tmp) / f"tmux-{os.getuid()}" / DEVORG_TMUX_SERVER
     try:
-        # tmux's default socket in a socket dir is the file named `default`;
-        # a `-L`/`-S` name is started only by a command allowed to. With no
-        # `default` socket there is no server, and scanning never starts one.
-        return any(entry.name == "default" for entry in os.scandir(tmp))
+        return stat.S_ISSOCK(socket.stat().st_mode)
     except OSError:
         return False
 
