@@ -101,6 +101,15 @@ def not_allowed(message: str, *, why: str | None = None, next_step: str | None =
     return CliError(message, why=why, next_step=next_step, exit_code=Exit.NOT_ALLOWED, code=Code.NOT_ALLOWED)
 
 
+def engine_refused(command: str, attempt: str) -> CliError:
+    """A steer or decide command run inside an engine session (DEL-R23, exit 4)."""
+    return not_allowed(
+        f"dev-org {command} is refused inside an engine session (attempt {attempt}).",
+        why="An engine may not steer or decide for the operator (DEL-R23).",
+        next_step="Leave it to the operator; report it in the delivery instead.",
+    )
+
+
 def not_built(command: str) -> CliError:
     """A command the specification names and the product lacks (CLI-R32, exit 5)."""
     return CliError(
