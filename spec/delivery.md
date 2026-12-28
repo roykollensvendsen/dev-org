@@ -840,16 +840,23 @@ says the mount sandbox above is due; until then it is not built.
 the whole suite, never only the tests the change seems to touch. A pull
 request is admitted only when every test ran and passed. Speed comes from
 running the tests in parallel, never from choosing them. Tool names, group
-counts and caps stay in the workflow, not in this page. Today: a change that
-touches only text skips the suite inside the same job, and the full suite runs
-on the push to `main`; the whole-suite gate a merged branch waits on is being
-built (#836, #839). See DEL-R21 and GEN-R49.
+counts and caps stay in the workflow, not in this page. Today:
+`.github/workflows/checks.yml` splits the suite into groups and runs every
+group in parallel and in a shuffled order, and the run prints its seed. Its
+one required check is green only when every group ran and passed. Still open:
+a pull request whose code lies only inside declared modules runs only their
+tests and those of the modules that use them (ADR-DEV-036), and the whole
+suite follows on the push to `main`. See DEL-R21 and GEN-R49.
 
 **DEL-R66** `target` The tests are independent of each other and of their
 order, and can run in parallel. A test that passes only in one order, or only
 alone, is a defect in what the tests share, never a reason to pin the order or
-to run a test again. This is what makes DEL-R65's parallelism safe. Today: the
-tests run one at a time in a fixed order. See GEN-R50.
+to run a test again. This is what makes DEL-R65's parallelism safe. Today:
+`.github/workflows/checks.yml` splits the suite into groups and runs every
+group in parallel and in a shuffled order, and the run prints its seed.
+`.github/workflows/shuffled-order.yml` also runs the whole suite once a day in
+an order shuffled with a fresh seed, and names each test that fails with the
+seed that replays it. See GEN-R50.
 
 ### What dev-org says to the engine, and what it reads back
 
