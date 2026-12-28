@@ -16,6 +16,7 @@ uses = [
     "dev_org.core.dependency_graph",
     "dev_org.core.labels",
     "dev_org.core.main_watch",
+    "dev_org.core.slice_faults",
     "dev_org.core.slice_parser",
     "dev_org.core.spec_surface",
     "dev_org.core.verdicts",

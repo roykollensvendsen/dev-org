@@ -156,6 +156,8 @@ _CLEAN_MEMBERS = {
         # with the slice grammar (issue #3370).
         "view_demo",
         "demo_marks",
+        # The parse with the demo rule added, kept out of the parser (issue #5307).
+        "slice_faults",
         # The expert line limit the board's readiness reads (issue #2525).
         "expert_room",
         "verdicts",
