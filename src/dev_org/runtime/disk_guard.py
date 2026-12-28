@@ -87,8 +87,15 @@ def disk_guard(
     database: Path | None = None,
     *,
     minimum: int = MIN_FREE_BYTES,
+    state: Path | None = None,
 ) -> Callable[[], dict[str, object] | None]:
-    """A hook for the loop: the ``disk.low`` payload when the work, temporary or database disk is full."""
+    """A hook for the loop: the ``disk.low`` payload when a watched disk is full.
+
+    The watched disks hold the work folder, ``state`` (dev-org's state
+    folder, whose log and database a full disk breaks, issue #5569), the
+    temporary folder and the database.
+    """
     temp = temp_folder if temp_folder is not None else Path(tempfile.gettempdir())
-    folders = list(dict.fromkeys([work_folder, temp, *([database] if database is not None else [])]))
+    named = [work_folder, state, temp, database]
+    folders = list(dict.fromkeys(folder for folder in named if folder is not None))
     return lambda: low_disk(folders, minimum=minimum)
