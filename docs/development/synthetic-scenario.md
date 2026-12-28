@@ -42,8 +42,12 @@ Two lines in an issue's body steer the engine, each on a line of its own:
   changes nothing. `Scripted: red-first` makes the first attempt apply the
   branch `solutions/<key>-broken`, a change whose fault only a test run in CI
   finds, and a later attempt on the same branch leave the files exactly as
-  `solutions/<key>` has them. Anything else on the line is refused, and the
-  refusal names all four accepted modes.
+  `solutions/<key>` has them. `Scripted: uncommitted` makes every attempt
+  leave the change of `solutions/<key>` in the working copy without a commit,
+  as an engine that forgets to commit does; its report says it made no
+  commit. dev-org's finishing step, the same one the OpenCode adapter uses,
+  then commits the work under its fixed message (GIT-R8). Anything else on
+  the line is refused, and the refusal names all five accepted modes.
 
 Every case that expects `merged` or `merged-after-retry` names its own `key`
 on a `Solution:` line, so the `plain` case needs the branch `solutions/plain`.
@@ -55,6 +59,19 @@ start while such a branch is missing. The `never-succeeds` case carries
 The `red-first` case carries `Scripted: red-first` and needs two branches,
 `solutions/red-first` and `solutions/red-first-broken`; reset refuses to start
 while either is missing.
+The `uncommitted` case carries `Scripted: uncommitted` and needs the branch
+`solutions/uncommitted`, made from
+[`example/scenario/solutions/uncommitted.patch`](../../example/scenario/solutions/uncommitted.patch).
+No delivery pushes it: whoever runs the scenario makes and pushes it once,
+before the first reset that holds the case:
+
+<!-- not run: it pushes a branch to the test project on GitHub -->
+```
+git switch -c solutions/uncommitted origin/main
+git apply --index /path/to/dev-org/example/scenario/solutions/uncommitted.patch
+git commit -m "Add a function that tells whether a number is even"
+git push origin solutions/uncommitted
+```
 
 ## The cases
 
@@ -74,6 +91,7 @@ while either is missing.
 | `first-attempt-fails` | a first attempt that fails | merged after a retry |
 | `first-call-errors` | a first engine call refused with a rate limit | merged after a retry |
 | `red-first` | a first pull request that passes on the machine and fails in CI | merged after a retry |
+| `uncommitted` | an engine that finishes the change but never commits it | merged |
 | `never-succeeds` | an issue that can never be delivered | stopped |
 
 ## Resetting the test project
