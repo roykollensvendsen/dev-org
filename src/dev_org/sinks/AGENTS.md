@@ -49,7 +49,9 @@ the durable store.
 ## What it may use
 
 Only what `uses` in `module.toml` lists: the log's contract, the follow trace,
-the settings and the state layer. Never import the loop, the deliveries or
+the settings, and the state modules it reads: the folders, the issue and
+attempt models, the issue, attempt and event contracts, and the trace's event
+and file. Never the whole state package. Never import the loop, the deliveries or
 `dev_org.service`; they call this folder.
 
 ## Skills it loads
