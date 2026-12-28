@@ -97,17 +97,39 @@ def claimed_of(events: Iterable[Event]) -> Claimed | None:
     payloads = _usage_payloads(events)
     if not payloads:
         return None
-    engine_s, engine_gap = _sum_ints(list(map(_engine_s, payloads)))
-    tokens, tokens_gap = _sum_ints(list(map(_tokens, payloads)))
-    money, money_gap = _sum_money(list(map(_money, payloads)))
-    partial = set()
-    if engine_gap and engine_s is not None:
-        partial.add("engine_s")
-    if tokens_gap and tokens is not None:
-        partial.add("tokens")
-    if money_gap and money is not None:
-        partial.add("money")
-    return Claimed(engine_s, tokens, money, frozenset(partial))
+    return _summed(
+        _sum_ints(list(map(_engine_s, payloads))),
+        _sum_ints(list(map(_tokens, payloads))),
+        _sum_money(list(map(_money, payloads))),
+    )
+
+
+def claimed_of_reports(reports: Iterable[Mapping[str, object]]) -> Claimed | None:
+    """The claimed use the attempt's end reports name, or None when it has none.
+
+    An end report is the ``used`` member of a ``delivery.finished`` or
+    ``session.ended`` record, with ``engine_s``, ``tokens`` and ``money``.
+    It is read only when the attempt wrote no ``session.usage`` record.
+    """
+    listed = list(reports)
+    if not listed:
+        return None
+    return _summed(
+        _sum_ints([_whole(report.get("engine_s")) for report in listed]),
+        _sum_ints([_whole(report.get("tokens")) for report in listed]),
+        _sum_money(list(map(_money, listed))),
+    )
+
+
+def _summed(
+    engine: tuple[int | None, bool],
+    tokens: tuple[int | None, bool],
+    money: tuple[dict[str, Decimal] | None, bool],
+) -> Claimed:
+    """One :class:`Claimed` from three sums, each with whether some value was unknown."""
+    sums = {"engine_s": engine, "tokens": tokens, "money": money}
+    partial = frozenset(name for name, (total, gap) in sums.items() if gap and total is not None)
+    return Claimed(engine[0], tokens[0], money[0], partial)
 
 
 def _usage_payloads(events: Iterable[Event]) -> list[dict[str, object]]:
@@ -156,4 +178,4 @@ def json_fields(claimed: Claimed | None) -> dict[str, object]:
     return {"used_engine_s": claimed.engine_s, "used_tokens": claimed.tokens, "used_money": money}
 
 
-__all__ = ["Claimed", "claimed_of", "json_fields", "used_text"]
+__all__ = ["Claimed", "claimed_of", "claimed_of_reports", "json_fields", "used_text"]
