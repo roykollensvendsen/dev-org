@@ -79,6 +79,8 @@ def steer(args: argparse.Namespace) -> int:
     # delivery it runs, but a session never can — refused with the mandate reason
     # before any session write.
     privilege.gate_privileged("steer")
+    # The lookup raises "the log cannot be read" (exit 3) for an unreadable
+    # store, so an empty answer below always comes from a log that was read.
     record = _steer._session_record_for_task(task_id, attempt_id or None)
     if not record or not record.get("session_id"):
         suffix = f" attempt {attempt_id} for" if attempt_id else "for"
