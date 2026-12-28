@@ -125,3 +125,14 @@ def test_the_loop_the_work_command_builds_asks_the_hub_check(monkeypatch: pytest
     hub.facts = _NO_GIT
     assert pause.holds(hub.loop.on_event)
     assert hub.named("loop.paused")[0]["check"] == "git"
+
+
+def test_a_work_loop_in_a_test_never_pauses_on_the_empty_config() -> None:
+    """The conftest's whole hub reaches the work command's wiring, so other loop tests still pick."""
+    hub = _Hub()
+    hub.loop.hub_pause = None
+    work.wire_steps(hub.loop, "owner/repo")
+    pause = hub.loop.hub_pause
+    assert pause is not None
+    assert not pause.holds(hub.loop.on_event)
+    assert hub.named("loop.paused") == []
