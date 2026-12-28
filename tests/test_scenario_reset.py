@@ -13,8 +13,7 @@ from dev_org.cli import build_parser
 from dev_org.commands import scenario as scenario_cmd
 from dev_org.core import scenario as core
 from dev_org.core.slice_parser import TITLE_MAX, parse_body, parse_issue
-from dev_org.gateway import scenario_board
-from dev_org.gateway.scenario_board import GhScenarioBoard
+from dev_org.gateway.scenario.board import GhScenarioBoard
 
 ROOT = pathlib.Path(__file__).parent.parent
 SCENARIO_FILE = ROOT / "example" / "scenario" / "scenario.toml"
@@ -214,7 +213,7 @@ def test_reset_command_runs_through_the_cli(monkeypatch, capsys, loaded):
 
 def _gh_board(monkeypatch, fail_on: str = "") -> tuple[GhScenarioBoard, list[tuple[str, ...]]]:
     """The gh adapter with its gh calls recorded instead of run."""
-    monkeypatch.setattr(scenario_board.shutil, "which", lambda _name: "/usr/bin/gh")
+    monkeypatch.setattr("dev_org.gateway.scenario.board.shutil.which", lambda _name: "/usr/bin/gh")
     board = GhScenarioBoard("owner/test-project")
     calls: list[tuple[str, ...]] = []
 

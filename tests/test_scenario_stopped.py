@@ -21,7 +21,7 @@ from dev_org.commands import scenario as scenario_cmd
 from dev_org.commands import scenario_run as run_cmd
 from dev_org.core.comments import AttemptsFailedFacts, render_attempts_failed_comment
 from dev_org.core.delivery import DeliveryError
-from dev_org.gateway.scenario_watch import GhCaseWatch
+from dev_org.gateway.scenario.watch import GhCaseWatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
