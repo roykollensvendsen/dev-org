@@ -211,7 +211,7 @@ def restart(
     bound (default 2 h, ``--timeout`` to change it) exits non-zero and touches
     nothing: it has already drained nothing further and starts nothing.
     """
-    steps: list[tuple[str, Callable[[], int]]] = [("stop", lambda: stop_loop(args))]
+    steps: list[tuple[str, Callable[[], int]]] = [("stop", lambda: stop_loop(args, by="dev-org restart"))]
     if getattr(args, "update", False):
         # ``restart --update`` means a real upgrade in the stopped window, so
         # the update phase carries ``--apply`` (plain ``dev-org update`` only
