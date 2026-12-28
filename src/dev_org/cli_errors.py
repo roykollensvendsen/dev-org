@@ -101,12 +101,16 @@ def not_allowed(message: str, *, why: str | None = None, next_step: str | None =
     return CliError(message, why=why, next_step=next_step, exit_code=Exit.NOT_ALLOWED, code=Code.NOT_ALLOWED)
 
 
-def engine_refused(command: str, attempt: str) -> CliError:
-    """A steer or decide command run inside an engine session (DEL-R23, exit 4)."""
+def engine_refused(command: str, attempt: str, *, again: str) -> CliError:
+    """A steer or decide command run inside an engine session (DEL-R23, exit 4).
+
+    ``again`` is the command line the operator runs instead, from their own
+    terminal, so the ``next:`` line is accepted as printed (CLI-R44).
+    """
     return not_allowed(
-        f"dev-org {command} is refused inside an engine session (attempt {attempt}).",
+        f"not allowed: attempt {attempt} may not {command}",
         why="An engine may not steer or decide for the operator (DEL-R23).",
-        next_step="Leave it to the operator; report it in the delivery instead.",
+        next_step=f"run {again} from your own terminal",
     )
 
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import difflib
 import re
+import shlex
 import sys
 import types
 from typing import TYPE_CHECKING, Any, NoReturn
@@ -673,7 +674,9 @@ def main(argv: list[str] | None = None) -> int:
             raise cli_shell.not_built(args.command)
         # An engine never decides for the operator (issue #1252); `merge --status` only reads.
         cli_shell.refuse_inside_engine(
-            args.command, reads_only=args.command == "merge" and args.status is True
+            args.command,
+            again=shlex.join(["dev-org", *(sys.argv[1:] if argv is None else argv)]),
+            reads_only=args.command == "merge" and args.status is True,
         )
         return int(cli_shell.run(handler, args))
     except cli_shell.CliError as error:
