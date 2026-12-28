@@ -14,6 +14,7 @@ import pytest
 
 from dev_org import steer
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.cli_shell import CliError, Exit
 from dev_org.core.quality import measure as quality
 from dev_org.state.models import Event
 from dev_org.steer import _session_record_for_task
@@ -96,12 +97,17 @@ def test_an_event_with_no_session_id_is_passed_over(monkeypatch: pytest.MonkeyPa
     assert _session_record_for_task(TASK) is None
 
 
-@pytest.mark.parametrize("events", [None, []], ids=["unreadable", "empty"])
-def test_an_empty_or_unreadable_log_gives_no_record(
-    monkeypatch: pytest.MonkeyPatch, events: list[Event] | None
-) -> None:
-    _log(monkeypatch, events)
+def test_an_empty_log_gives_no_record(monkeypatch: pytest.MonkeyPatch) -> None:
+    _log(monkeypatch, [])
     assert _session_record_for_task(TASK) is None
+
+
+def test_an_unreadable_log_is_refused_not_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An unreachable log is "could not be read" (exit 3), never "nothing recorded" (issue #5498)."""
+    _log(monkeypatch, None)
+    with pytest.raises(CliError) as refusal:
+        _session_record_for_task(TASK)
+    assert refusal.value.exit == Exit.UNREACHABLE
 
 
 def test_no_function_that_guards_steering_is_too_complex() -> None:

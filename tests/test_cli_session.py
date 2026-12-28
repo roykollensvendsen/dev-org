@@ -150,7 +150,7 @@ def test_dev_org_session_reads_the_store_the_wiring_hands_it(monkeypatch, capsys
 
 def test_no_recorded_session_says_so_honestly(monkeypatch, capsys) -> None:
     """A task with no recorded session reports that, regardless of identity."""
-    monkeypatch.setattr(steer, "durable_events", lambda: None)
+    monkeypatch.setattr(steer, "durable_events", list)
 
     code = cli.session(_args())
 
