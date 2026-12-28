@@ -56,6 +56,24 @@ def test_a_body_that_asks_for_a_restart_restarts() -> None:
     assert "asks" in need.reason
 
 
+@pytest.mark.parametrize("path", ["src/dev_org/loop_control/AGENTS.md", "scripts/README.md"])
+def test_a_guide_inside_the_program_still_needs_a_restart(path: str) -> None:
+    need = restart_need([path], [])
+    assert need.verdict == RESTART
+    assert "which the running loop uses" in need.reason
+
+
+def test_a_restart_line_in_any_case_among_other_commits_restarts() -> None:
+    bodies = ["docs: one\n\nNo restart.", "fix: two\n\nWhy.\n  RESTART:  Yes  \nIssue: #1"]
+    need = restart_need([], bodies)
+    assert need.verdict == RESTART
+
+
+def test_a_restart_word_inside_a_sentence_does_not_restart() -> None:
+    need = restart_need(["docs/a.md"], ["docs: a\n\nThis needs no Restart: yes, really."])
+    assert need.verdict == KEEP_RUNNING
+
+
 def test_no_commits_keep_the_loop_running() -> None:
     need = restart_need([], [])
     assert need.verdict == KEEP_RUNNING
