@@ -7,11 +7,13 @@
 # under the operator's home is never put down to every shell run. The file
 # named bash is a link to this one; the name it was started by picks the shell.
 case "${0##*/}" in
-    bash) real="${DEVORG_REAL_BASH:-/bin/bash}" ;;
-    *) real="${DEVORG_REAL_SH:-/bin/sh}" ;;
+    bash) fallback=/bin/bash real="${DEVORG_REAL_BASH:-/bin/bash}" ;;
+    *) fallback=/bin/sh real="${DEVORG_REAL_SH:-/bin/sh}" ;;
 esac
+# A real shell that is this wrapper, through a link, would start itself for ever.
+[ "$real" -ef "$0" ] && real="$fallback"
 if [ -n "$DEVORG_SHELL_SHIM_LOG" ]; then
-    command=$(printf '%s ' "$@" | tr '\t\n' '  ')
-    printf '%s\t%s\t\t%s\n' "${PYTEST_CURRENT_TEST%% (*}" "$PWD" "${command% }" >>"$DEVORG_SHELL_SHIM_LOG" 2>/dev/null
+    command=$(printf '%s ' "$@" | tr '\t\n' '  ' 2>/dev/null)
+    printf '%s\t%s\t\t%s\n' "${DEVORG_CHILD_GUARD_TEST:-${PYTEST_CURRENT_TEST%% (*}}" "$PWD" "${command% }" >>"$DEVORG_SHELL_SHIM_LOG" 2>/dev/null
 fi
 exec "$real" "$@"
