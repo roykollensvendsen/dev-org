@@ -28,6 +28,7 @@ def test_the_journal_declares_its_uses_and_keeps_to_them() -> None:
     assert journal.uses, "the journal's module.toml lists no uses"
     assert [use.module for use in journal.uses] == [
         "dev_org.core.log_catalogue",
+        "dev_org.redaction",
         "dev_org.state.forms",
     ]
     assert undeclared_imports(LOG, modules) == []

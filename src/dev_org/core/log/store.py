@@ -30,6 +30,7 @@ from dev_org.core.log.schema import (
     _log_fail,
     _validate_envelope,
 )
+from dev_org.core.log.secret_mask import masked
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -132,6 +133,7 @@ class FileLogStore:
         with both null, and that kept record is returned (LOG-R2).
         """
         self._refuse_operator_place_under_test()
+        record = masked(record)
         _validate_envelope(record)
         try:
             return self._write_to_store(record)
@@ -169,8 +171,9 @@ class FileLogStore:
         written = 0
         for record in kept:
             try:
-                _validate_envelope(record)
-                self._write_to_store(record)
+                clean = masked(record)
+                _validate_envelope(clean)
+                self._write_to_store(clean)
             except LogError, OSError:
                 break
             written += 1
