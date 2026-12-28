@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 
@@ -11,9 +11,6 @@ from dev_org.cli import build_parser
 from dev_org.cli_errors import CliError
 from dev_org.commands import quality as quality_command
 from dev_org.core.quality import trial
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 def _tree(tmp_path: Path) -> None:
@@ -73,3 +70,12 @@ def test_an_add_is_refused_with_a_join_and_on_an_unknown_module() -> None:
         trial.added_import(graph, "a:nowhere")
     with pytest.raises(trial.UnknownPartError, match="cut only"):
         trial.tried({"a": [], "b": []}, trial.Change("join", "a:b", ["a:b"]))
+
+
+def test_the_backlog_skill_files_a_decoupling_slice_only_with_a_lower_trial() -> None:
+    root = Path(__file__).resolve().parents[1]
+    text = (root / "skills" / "dev-org-backlog" / "SKILL.md").read_text(encoding="utf-8")
+    section = text.split("## Filing a decoupling slice", 1)[1].split("\n## ", 1)[0]
+    assert "--try-cut A:B\n  --add C:D" in section
+    assert "before and after numbers in its\n  Why" in section
+    assert "after is lower than the before" in section
