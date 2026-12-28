@@ -149,13 +149,26 @@ def test_dev_org_session_reads_the_store_the_wiring_hands_it(monkeypatch, capsys
 
 
 def test_no_recorded_session_says_so_honestly(monkeypatch, capsys) -> None:
-    """A task with no recorded session reports that, regardless of identity."""
-    monkeypatch.setattr(steer, "durable_events", lambda: None)
+    """A task with no recorded session in a readable log reports that, regardless of identity."""
+    monkeypatch.setattr(steer, "durable_events", list)
 
     code = cli.session(_args())
 
     assert code == 0
     assert "no engine session recorded" in capsys.readouterr().out
+
+
+def test_an_unreadable_log_is_an_error_not_no_session(monkeypatch, capsys) -> None:
+    """``dev-org session --task 12`` with the log unreachable names the log and exits 3 (issue #5383)."""
+    monkeypatch.setattr(steer, "durable_events", lambda: None)
+
+    code = cli.main(["session", "--task", "12"])
+
+    captured = capsys.readouterr()
+    assert code == Exit.UNREACHABLE
+    assert "no engine session recorded" not in captured.out
+    assert "error: the log cannot be read" in captured.err
+    assert "why:  the durable log store is unreachable" in captured.err
 
 
 def test_a_typed_actor_without_an_issued_identity_is_not_allowed(monkeypatch, capsys) -> None:
