@@ -114,9 +114,9 @@ class BackupService:
         with the database's own tools, avoiding version-mismatch settings.
         A failure names the tool's stderr (A39 needs a concrete reason, not
         silence). ``pgpass_file`` is a mode 600 password file (a ``.pgpass``
-        entry written by the caller, or by :meth:`write_pgpass`); when given,
-        the password is redacted from the connection string and reached
-        through ``PGPASSFILE`` so it never appears on the command line.
+        entry written by the caller, or by :meth:`write_pgpass`) the tool reads
+        through ``PGPASSFILE``; without one it reads ``PGPASSWORD``. Either way
+        the password never appears on the command line (LOG-R30).
         """
         if not self._dump_bin:
             msg = "pg_dump is not installed; a backup cannot run"
@@ -132,11 +132,12 @@ class BackupService:
             "--no-owner",
             *table_args,
             "--dbname",
-            _credentialed_dsn(dsn, pgpass_file),
+            _dsn_without_password(dsn),
             "--file",
             str(path),
         ]
-        done = _run(_command(command, self._runner, pgpass_file), pgpass_file)
+        secret = _secret_env(dsn, pgpass_file)
+        done = _run(_command(command, self._runner, secret), secret)
         if done.returncode != 0:
             msg = f"pg_dump failed: {done.stderr.strip()[-300:]}"
             raise BackupError(msg)
@@ -179,9 +180,10 @@ class BackupService:
         restored, and the verification runs *before* any table is dropped so
         the surviving data is never wiped for a dump that would then fail.
         """
+        secret = _secret_env("", pgpass_file)
         done = _run(
-            _command([*self._runner, self._restore_bin, "--list", str(path)], self._runner, pgpass_file),
-            pgpass_file,
+            _command([*self._runner, self._restore_bin, "--list", str(path)], self._runner, secret),
+            secret,
         )
         listing = done.stdout.strip() if done.returncode == 0 else ""
         if done.returncode != 0 or not listing:
@@ -212,10 +214,11 @@ class BackupService:
             self._restore_bin,
             "--no-owner",
             "--dbname",
-            _credentialed_dsn(dsn, pgpass_file),
+            _dsn_without_password(dsn),
             str(path),
         ]
-        done = _run(_command(restore, self._runner, pgpass_file), pgpass_file)
+        secret = _secret_env(dsn, pgpass_file)
+        done = _run(_command(restore, self._runner, secret), secret)
         if done.returncode != 0:
             msg = f"pg_restore failed: {done.stderr.strip()[-300:]}"
             raise BackupError(msg)
@@ -232,7 +235,7 @@ class BackupService:
             msg = "pg_restore is not installed; the dump cannot be read"
             raise BackupError(msg)
         command = [*self._runner, self._restore_bin, "--data-only", "--file", "-", str(path)]
-        done = _run(command, None)
+        done = _run(command, {})
         if done.returncode != 0:
             msg = f"pg_restore could not read the dump: {done.stderr.strip()[-300:]}"
             raise BackupError(msg)
@@ -274,20 +277,24 @@ class BackupService:
         return str(path)
 
 
-def _credentialed_dsn(dsn: str, pgpass_file: str | None) -> str:
-    """The command-line connection string, with the password redacted.
+def _dsn_without_password(dsn: str) -> str:
+    """The command-line connection string, its password always dropped (LOG-R30).
 
-    When a password file is in use, the password is dropped from the string
-    that reaches pg_dump/pg_restore so it never appears on their command
-    line; the tool then reads the credential from ``PGPASSFILE``. Without a
-    password file the connection string is passed unchanged.
+    A command line is visible to every user of the machine, so the tool reads
+    the password from its environment instead (:func:`_secret_env`).
     """
-    if pgpass_file is None:
-        return dsn
     params = conninfo.conninfo_to_dict(dsn)
     params.pop("password", None)
     kept = cast("dict[str, str]", {key: value for key, value in params.items() if value is not None})
     return conninfo.make_conninfo(**kept)
+
+
+def _secret_env(dsn: str, pgpass_file: str | None) -> dict[str, str]:
+    """Where the tool finds the password: the password file, else ``PGPASSWORD``."""
+    if pgpass_file is not None:
+        return {"PGPASSFILE": pgpass_file}
+    password = conninfo.conninfo_to_dict(dsn).get("password") if dsn else None
+    return {"PGPASSWORD": str(password)} if password else {}
 
 
 def copy_row_counts(sql: str) -> dict[str, int]:
@@ -319,37 +326,34 @@ def _copy_table(line: str) -> str | None:
     return name.rsplit(".", 1)[-1].strip('"')
 
 
-def _run(command: list[str], pgpass_file: str | None) -> subprocess.CompletedProcess[str]:
-    """Run one of the database's own tools and keep what it printed."""
+def _run(command: list[str], secret: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    """Run one of the database's own tools, ``secret`` in its environment only."""
     return subprocess.run(  # noqa: S603 - the database's own tool, our arguments
         command,
         capture_output=True,
         text=True,
         check=False,
-        env=_run_env(pgpass_file),
+        env={**os.environ, **secret},
     )
 
 
-def _run_env(pgpass_file: str | None) -> dict[str, str]:
-    """The subprocess environment, pointing ``PGPASSFILE`` at the password file."""
-    env = os.environ.copy()
-    if pgpass_file is not None:
-        env["PGPASSFILE"] = pgpass_file
-    return env
+def _command(command: list[str], runner: list[str], secret: dict[str, str]) -> list[str]:
+    """The final command: a runner (docker exec) also passes the secret on.
 
-
-def _command(command: list[str], runner: list[str], pgpass_file: str | None) -> list[str]:
-    """The final command: a runner (docker exec) also carries the password file.
-
-    A bare host command reads ``PGPASSFILE`` from its environment; a docker
-    exec runner does not inherit it, so the password file's path is carried
-    in as a ``-e PGPASSFILE=`` option. The option belongs before the container
-    name in a ``docker exec [OPTIONS] CONTAINER CMD`` invocation, so it is
-    inserted just before the runner's final element.
+    A bare host command reads ``secret`` from its environment; a docker exec
+    runner does not hand it on, so each is named in a ``-e`` option before the
+    container name. The password file's path is written out, but the password
+    is named alone, and docker reads its value from its own environment.
     """
-    if runner and pgpass_file is not None:
-        return [*runner[:-1], "-e", f"PGPASSFILE={pgpass_file}", runner[-1], *command[len(runner) :]]
-    return command
+    if not (runner and secret):
+        return command
+    options = [part for name in secret for part in ("-e", _runner_option(name, secret[name]))]
+    return [*runner[:-1], *options, runner[-1], *command[len(runner) :]]
+
+
+def _runner_option(name: str, value: str) -> str:
+    """One ``-e`` value: ``NAME=value`` for a path, the bare name for the password."""
+    return name if name == "PGPASSWORD" else f"{name}={value}"
 
 
 def _wipe(dsn: str) -> None:

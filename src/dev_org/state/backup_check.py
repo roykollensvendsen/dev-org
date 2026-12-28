@@ -219,7 +219,7 @@ def _clean(params: dict[str, str | int | None], *, dbname: str) -> dict[str, str
     """The connection parameters with empty values dropped and the DB set.
 
     Cast to a string dictionary for the connection-builder's ``**`` kwargs, the
-    same shape the backup service's own ``_credentialed_dsn`` passes it; the
+    same shape the backup service's own ``_dsn_without_password`` passes it; the
     values are the connection string's own, never user input.
     """
     kept = {key: value for key, value in params.items() if value is not None}
