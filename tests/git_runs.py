@@ -29,9 +29,20 @@ class GitRun:
 
 
 def install(log: Path) -> None:
-    """Put the wrapper ahead of the real ``git`` on ``PATH``, logging to ``log``."""
+    """Put the wrapper ahead of the real ``git`` on ``PATH``, logging to ``log``.
+
+    A run that inherits the wrapper keeps it. A parallel worker shares its
+    controller's log; any other run, such as a pytest started inside a test,
+    logs to ``log`` (issue #5457). Either way it reads only runs logged from
+    now on, never what its parent logged before it started.
+    """
+    if str(SHIM_DIR) in os.environ.get("PATH", ""):
+        if not os.environ.get("PYTEST_XDIST_WORKER"):
+            os.environ["DEVORG_GIT_SHIM_LOG"] = str(log)
+        take()
+        return
     real = shutil.which("git")
-    if real is None or str(SHIM_DIR) in os.environ.get("PATH", ""):
+    if real is None:
         return
     os.environ["DEVORG_REAL_GIT"] = real
     os.environ["DEVORG_GIT_SHIM_LOG"] = str(log)
