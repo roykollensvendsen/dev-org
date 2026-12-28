@@ -94,7 +94,16 @@ def _carries_mark(pid: int) -> bool:
 
 def _is_own(pid: int) -> bool:
     """Whether the test started ``pid``; a gone pid harms nobody."""
-    return _carries_mark(pid) or _descends(pid) or _in_own_container(pid)
+    return _carries_mark(pid) or _descends(pid) or _in_own_container(pid) or _gone(pid)
+
+
+def _gone(pid: int) -> bool:
+    """Whether ``pid`` exited while the guard looked at it (issue #5368).
+
+    Ending a box ends all its processes at once, so a later pid of the box can
+    vanish between the guard's reads; the signal it was refused reaches nobody.
+    """
+    return not (_PROC / str(pid)).exists()
 
 
 def _cmdline(pid: int) -> list[str]:

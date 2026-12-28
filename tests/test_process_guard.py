@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import signal
 import subprocess
 import time
@@ -163,6 +164,23 @@ def _fake_process(proc: pathlib.Path, pid: int, environ: bytes | None) -> None:
         (entry / "environ").mkdir()
     else:
         (entry / "environ").write_bytes(environ)
+
+
+def test_a_process_that_exits_while_the_guard_looks_is_let_through(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On CI a box's last process vanished between the guard's reads and was refused (issue #5368)."""
+    monkeypatch.setattr(_process_guard, "_PROC", tmp_path)
+    _fake_process(tmp_path, 900, environ=None)
+
+    def exits_meanwhile(pid: int) -> None:
+        shutil.rmtree(tmp_path / str(pid), ignore_errors=True)
+
+    monkeypatch.setattr(_process_guard, "monitored_container", exits_meanwhile)
+
+    _process_guard.refuse_foreign_signal("os.kill", (900, int(signal.SIGKILL)))
+
+    assert _process_guard.take_refusals() == []
 
 
 def _refusal_of(pid: int) -> str:
