@@ -212,7 +212,7 @@ exits 0. `--compare --json` prints the comparison as one JSON object; its
 
 - `dev_org.core.scenario` reads and checks the file and runs the reset
   against the `ScenarioBoard` contract; it knows nothing of GitHub.
-- `dev_org.gateway.scenario_board` is the adapter that offers that contract
+- `dev_org.gateway.scenario.board` is the adapter that offers that contract
   through the `gh` command.
 - `dev_org.commands.scenario` is the command that joins the two.
 - `dev_org.core.scenario_door` is the one scenario module of the core the
