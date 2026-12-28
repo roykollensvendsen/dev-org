@@ -23,3 +23,7 @@ uses = [
     "dev_org.state.outside_inbox",
     "dev_org.state.trace_file",
 ]
+
+# Who looks after the loop's board reads: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
