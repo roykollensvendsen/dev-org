@@ -12,7 +12,7 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.core.expert_room import named_experts
+from dev_org.core.expert_names import named_experts
 
 if TYPE_CHECKING:
     from dev_org.core.adapter_contracts.gateway import GhRunner
