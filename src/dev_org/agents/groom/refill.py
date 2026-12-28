@@ -39,7 +39,7 @@ from dev_org.core.backlog_refill import (
 from dev_org.core.labels import TYPE_EPIC_LABEL
 from dev_org.core.refill_hotspots import EPIC_SOURCE, HOTSPOT_TOP, Hotspot, hotspot_lines, with_cleanups
 from dev_org.core.refill_spec import requirements_section
-from dev_org.core.slice_parser import CRITERIA_MAX, FILES_MAX, TITLE_MAX
+from dev_org.core.slice_parser import CRITERIA_MAX, EPIC_LINE, FILES_MAX, TITLE_MAX
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -173,6 +173,18 @@ def parse_drafts(answer: str) -> list[tuple[Candidate, tuple[str, ...]]]:
     return drafts
 
 
+def epic_children(issues: Sequence[BoardIssue], epics: Sequence[BoardIssue]) -> list[BoardIssue]:
+    """The open issues whose first line says ``Part of epic #N`` for one of the epics (BOARD-R33)."""
+    numbers = {epic.external_id for epic in epics}
+    children = []
+    for issue in issues:
+        lines = issue.body.strip().splitlines()
+        match = EPIC_LINE.match(lines[0].strip()) if lines else None
+        if match and match.group(1) in numbers:
+            children.append(issue)
+    return children
+
+
 @dataclass
 class RefillSource:
     """Ask an engine for the next slices of the open epics."""
@@ -184,6 +196,12 @@ class RefillSource:
     hotspots: Callable[[], Sequence[Hotspot]] = tuple
     #: The project's specification as text, empty when it has none; the caller reads it (issue #4523).
     specification: Callable[[], str] = str
+    #: The open board the step last saw, so the epics' children count as naming a requirement (issue #5274).
+    _board: Sequence[BoardIssue] = field(default=(), init=False)
+
+    def see_board(self, issues: Sequence[BoardIssue]) -> None:
+        """Keep the open issues the step already read; no further read is made."""
+        self._board = tuple(issues)
 
     def __call__(self, epics: Sequence[BoardIssue]) -> Drafted:
         """Draft slices for the epics, dropping one whose new target main already has.
@@ -233,10 +251,13 @@ class RefillSource:
         """The brief's part about the specification, judged against the open epics (issue #4523).
 
         After the list, each requirement an epic names is quoted whole (issue #4584).
+        A requirement an open child of an open epic names is covered too (issue #5274).
         """
         spec_text = self.specification()
         texts = [f"{e.title}\n\n{e.body}" for e in epics]
-        return requirements_section(spec_text, texts) + named_requirements_section(spec_text, texts)
+        children = [f"{c.title}\n\n{c.body}" for c in epic_children(self._board, epics)]
+        covered = requirements_section(spec_text, texts + children)
+        return covered + named_requirements_section(spec_text, texts)
 
     def _sort(self, answer: str) -> tuple[list[Candidate], list[Candidate]]:
         kept: list[Candidate] = []
@@ -267,6 +288,8 @@ class RefillStep:
     read_open: Callable[[], Sequence[BoardIssue]] | None = None
     #: Reads each decision record's status, so a draft under one not accepted waits (issue #3493).
     read_decisions: Callable[[], Mapping[str, str]] | None = None
+    #: Hands the source the open board this step was given, before it drafts (issue #5274).
+    see_board: Callable[[Sequence[BoardIssue]], None] | None = None
     _last: float | None = field(default=None, init=False)
     _filed_last: bool = field(default=False, init=False)
 
@@ -281,6 +304,8 @@ class RefillStep:
         if not epics or not self._due(now, free, lanes):
             return []
         self._last = now
+        if self.see_board is not None:
+            self.see_board(issues)
         try:
             drafted = self.source(epics)
             mend = self._seeing_the_board()
