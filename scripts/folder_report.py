@@ -5,8 +5,9 @@ DEL-R38 builds a mount sandbox only once a write by a non-Python child is
 measured, and such a write is seen only by the folder snapshot. Every pytest
 session writes a report of the changes only the snapshot saw. This script
 finds the reports one CI test group left on the runner, writes their count,
-paths and suspect tests to one ``dev-org.folder-report.v1`` JSON file that CI
-keeps for a week, and adds a few lines to the run's summary:
+paths, suspect tests and the tested commit to one ``dev-org.folder-report.v1``
+JSON file that CI keeps for three months (issue #5238), and adds a few lines
+to the run's summary:
 
 - a count of 0 is one plain line;
 - a count above 0 is one warning naming each path and its suspect tests;
@@ -16,7 +17,7 @@ keeps for a week, and adds a few lines to the run's summary:
 The script always exits 0: the report informs, it never changes the job's verdict.
 
     uv run python scripts/folder_report.py --root /tmp --out .devorg/folder-report.json \
-        --summary "$GITHUB_STEP_SUMMARY"
+        --summary "$GITHUB_STEP_SUMMARY" --commit "$GITHUB_SHA"
 """
 
 from __future__ import annotations
@@ -51,8 +52,12 @@ def find_reports(root: Path) -> list[Path]:
     return sorted({path for pattern in PATTERNS for path in root.glob(pattern)})
 
 
-def build(reports: list[Path]) -> dict[str, object]:
-    """The JSON document for these reports; its count is None when none could be read."""
+def build(reports: list[Path], commit: str = "") -> dict[str, object]:
+    """The JSON document for these reports; its count is None when none could be read.
+
+    Each change names the ``commit`` the run tested, so a leak kept from many
+    runs can be traced to the code that made it (issue #5238).
+    """
     changes: list[dict[str, object]] = []
     unreadable: list[str] = []
     read = 0
@@ -62,9 +67,12 @@ def build(reports: list[Path]) -> dict[str, object]:
             unreadable.append(str(path))
             continue
         read += 1
-        changes += [{"path": changed, "suspects": tests} for changed, tests in report.changes]
+        changes += [
+            {"path": changed, "suspects": tests, "commit": commit} for changed, tests in report.changes
+        ]
     return {
         "schema": SCHEMA,
+        "commit": commit,
         "count": len(changes) if read else None,
         "changes": changes,
         "reports": [str(path) for path in reports],
@@ -107,8 +115,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, required=True, help="the folder pytest keeps its sessions in")
     parser.add_argument("--out", type=Path, required=True, help="where to write folder-report.json")
     parser.add_argument("--summary", type=Path, help="the run summary file to append to")
+    parser.add_argument("--commit", default="", help="the commit the run tested, kept on each change")
     args = parser.parse_args(argv)
-    document = build(find_reports(args.root))
+    document = build(find_reports(args.root), args.commit)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
     text = summary(document) + "\n"
