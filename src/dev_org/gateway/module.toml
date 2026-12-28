@@ -23,6 +23,7 @@ uses = [
     "dev_org.core.rework_comments",
     "dev_org.core.sent_back",
     "dev_org.core.slice_parser",
+    "dev_org.gh_token",
     "dev_org.policy.engine",
     "dev_org.state.forms",
     "dev_org.state.models",

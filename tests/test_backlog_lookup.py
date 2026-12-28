@@ -7,9 +7,8 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import board_wiring, cli
+from dev_org import board_wiring, cli, gh_token
 from dev_org.backlog import lookup
-from dev_org.gateway import gh_run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -37,7 +36,7 @@ def backups(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     _write(folder, "2026-12-24", [ISSUE, PULL])
     for name in ("show_board", "delivery_board", "show_pull_requests"):
         monkeypatch.setattr(board_wiring, name, _refuse)
-    monkeypatch.setattr(gh_run, "run_gh", _refuse)
+    monkeypatch.setattr(gh_token, "run_gh", _refuse)
     monkeypatch.setattr("subprocess.run", _refuse)
     monkeypatch.setattr("subprocess.Popen", _refuse)
     return folder

@@ -27,7 +27,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from dev_org.gateway.gh_run import run_gh
+from dev_org.gh_token import run_gh
 
 #: The most faults one review may report.
 MOST_FAULTS = 3

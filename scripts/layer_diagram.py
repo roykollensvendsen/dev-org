@@ -25,7 +25,7 @@ from collections.abc import Callable, Sequence
 
 from dev_org import quality_reading
 from dev_org.core.quality import diagram, measure
-from dev_org.gateway.gh_run import run_gh
+from dev_org.gh_token import run_gh
 from dev_org.git_run import run_git
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
