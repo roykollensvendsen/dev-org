@@ -236,6 +236,11 @@ def claims_dir(root: Path | str | None = None) -> Path:
     return _root(root) / "claims"
 
 
+def diagnosis_claims_dir(root: Path | str | None = None) -> Path:
+    """The claims of running flow diagnosis sessions, one per issue they work on (issue #5438)."""
+    return _root(root) / "diagnosis-claims"
+
+
 def attempt_record_dir(attempt_id: str, root: Path | str | None = None) -> Path:
     """One attempt's own record folder, where a report goes whose workspace is gone (issue #1210)."""
     return _root(root) / "attempts" / attempt_id

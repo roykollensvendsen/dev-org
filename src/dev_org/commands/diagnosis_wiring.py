@@ -12,7 +12,10 @@ the loop's own sink returns at once, and the policy never runs on two threads.
 
 from __future__ import annotations
 
+import contextlib
+import functools
 import json
+import os
 import queue
 import threading
 from collections.abc import Callable
@@ -23,9 +26,10 @@ from dev_org import settings
 from dev_org.core import attempt_claim
 from dev_org.core.failure_diagnosis import DAILY_LIMIT, FailureDiagnosis, issue_of, parse_daily_limit, passing
 from dev_org.core.repeat_guard import attempt_from_record
+from dev_org.state import forms
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Iterator, Mapping, Sequence
     from pathlib import Path
 
     from dev_org.core.failure_diagnosis import DiagnosisEngine
@@ -158,6 +162,54 @@ def delivery_holder(board: Callable[[], DeliveryBoard], claims: Path) -> Callabl
     return holder
 
 
+#: The name a running diagnosis's claim gives in the loop's skip reasons (issue #5438).
+DIAGNOSIS_HOLDER = "a flow diagnosis session"
+
+
+@contextlib.contextmanager
+def _claimed(root: Path, issue: str) -> Iterator[object]:
+    """Hold issue ``issue``'s diagnosis claim while the block runs; a claim held elsewhere is left alone."""
+    attempt_id = f"diagnosis-{issue}-{os.getpid()}"
+    try:
+        claim = attempt_claim.take(root, external_id=f"GH-{issue}", attempt_id=attempt_id)
+    except attempt_claim.ClaimRefusedError:
+        claim = None  # another live diagnosis already holds the issue for the loop
+    try:
+        yield claim
+    finally:
+        if claim is not None:
+            attempt_claim.release(claim)
+
+
+def claim_hold(root: Path) -> Callable[[str], contextlib.AbstractContextManager[object]]:
+    """A hold that claims an issue in ``root`` while its diagnosis session runs (issue #5438).
+
+    The claim names this process, so a loop that crashes leaves a claim that no longer blocks.
+    """
+    return functools.partial(_claimed, root)
+
+
+def diagnosing(
+    root: Path | None = None, *, alive: Callable[[int], bool] = attempt_claim.pid_alive
+) -> dict[str, str]:
+    """The issues a live diagnosis session holds, by bare number, each naming the session (issue #5438).
+
+    A claim whose process is gone, as after a crash, holds nothing.
+    """
+    folder = forms.diagnosis_claims_dir() if root is None else root
+    held: dict[str, str] = {}
+    for path in sorted(folder.glob("*.json")):
+        claim = attempt_claim.live_holder(folder, path.stem, alive=alive)
+        if claim is not None:
+            held[claim.external_id.removeprefix("GH-")] = f"{DIAGNOSIS_HOLDER}, process {claim.pid}"
+    return held
+
+
+def held_with(held: Callable[[], Mapping[str, str]]) -> Callable[[], dict[str, str]]:
+    """The loop's held issues: those ``held`` names, and those a live diagnosis holds (issue #5438)."""
+    return lambda: {**held(), **diagnosing()}
+
+
 def daily_limit(path: Path | None = None) -> int:
     """The settings' ``[flow] diagnoses_per_day`` (issue #4828); a file or value it cannot read keeps 30."""
     try:
@@ -180,7 +232,10 @@ def diagnosis_for(
     ``limit`` is the sessions a day; without one the settings' ``[flow] diagnoses_per_day`` decides.
     """
     per_day = daily_limit() if limit is None else limit
-    return FailureDiagnosis(engine, on_event, per_day, readiness=readiness, delivering=delivering)
+    policy = FailureDiagnosis(engine, on_event, per_day, readiness=readiness, delivering=delivering)
+    # A running session claims its issue, so the loop starts nothing on its files (issue #5438).
+    policy.hold = claim_hold(forms.diagnosis_claims_dir())
+    return policy
 
 
 def diagnosing_sink(
