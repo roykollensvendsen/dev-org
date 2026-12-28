@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 from datetime import date
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import _live_folders_guard as guard
@@ -19,7 +20,6 @@ import snapshot_history
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
 
 TODAY = date(2026, 12, 28)
 
@@ -123,10 +123,21 @@ def test_the_kept_file_never_lies_in_the_operators_folders(
     assert snapshot_history.kept_file(_Cache(tmp_path / "elsewhere"), checkout) is not None  # type: ignore[arg-type]
 
 
+def test_a_run_without_the_cache_says_nothing_is_kept() -> None:
+    """With pytest's cache switched off, nothing is written and the report says why."""
+    assert snapshot_history.kept_file(None, Path("/suite")) is None
+    assert snapshot_history.kept_report(None, Path("/suite")).endswith("pytest's cache folder is off")
+
+
 def test_the_kept_file_lies_in_pytests_own_cache_folder(request: pytest.FixtureRequest) -> None:
-    """The running session's pytest cache gives the kept file, inside its cache folder."""
-    cache = request.config.cache
-    assert cache is not None
+    """The running session's pytest cache gives the kept file, inside its cache folder.
+
+    A run with pytest's cache switched off (``-p no:cacheprovider``, as the
+    run of each changed file alone does) has no cache to look in.
+    """
+    cache = getattr(request.config, "cache", None)
+    if cache is None:
+        pytest.skip("pytest's cache folder is switched off in this run")
     file = snapshot_history.kept_file(cache, request.config.rootpath)
 
     assert file is not None
