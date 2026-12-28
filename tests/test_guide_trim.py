@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.commands import work
+from dev_org.commands import work_groom
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.expert_names import named_experts
@@ -86,8 +86,8 @@ def test_two_rounds_with_a_full_guide_file_one_trim_issue() -> None:
 
 def test_the_loops_own_groom_step_files_one_trim_on_its_board(monkeypatch: pytest.MonkeyPatch) -> None:
     board = FakeBoard()
-    monkeypatch.setattr(work, "_groom_board", lambda _repo: board)
-    step = work.idle_groom_step("owner/repo")
+    monkeypatch.setattr(work_groom, "_groom_board", lambda _repo: board)
+    step = work_groom.idle_groom_step("owner/repo")
     events: Events = []
     for _round in range(2):
         groom_after_empty_look([waiting_issue()], step, lambda k, p: events.append((k, p)), lane_free=False)
@@ -99,11 +99,11 @@ def test_a_board_that_cannot_open_is_journaled_and_the_round_goes_on(monkeypatch
         msg = "the GitHub App id or key is missing"
         raise RuntimeError(msg)
 
-    monkeypatch.setattr(work, "_groom_board", no_board)
+    monkeypatch.setattr(work_groom, "_groom_board", no_board)
     events: Events = []
     groom_after_empty_look(
         [waiting_issue()],
-        work.idle_groom_step("owner/repo"),
+        work_groom.idle_groom_step("owner/repo"),
         lambda k, p: events.append((k, p)),
         lane_free=False,
     )

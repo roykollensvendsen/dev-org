@@ -10,7 +10,7 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING, Any
 
-from dev_org.commands import work
+from dev_org.commands import work_groom
 from dev_org.core import attempt_count
 from dev_org.core.board import BoardIssue
 from dev_org.core.idle_groom_round import groom_after_empty_look
@@ -63,8 +63,8 @@ def test_the_loops_groom_step_rewrites_a_stopped_issue_from_its_kept_branch(
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)  # its own attempt ledger
     monkeypatch.chdir(tmp_path)
     board = _Board()
-    monkeypatch.setattr(work, "_groom_board", lambda _repo: board)
-    step = work.idle_groom_step("owner/repo")
+    monkeypatch.setattr(work_groom, "_groom_board", lambda _repo: board)
+    step = work_groom.idle_groom_step("owner/repo")
     labels = frozenset({"stopped"})
     issue = BoardIssue(external_id="GH-2094", title="Cut a coupling", labels=labels, body=BODY)
     events: list[tuple[str, dict[str, object]]] = []
