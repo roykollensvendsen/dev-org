@@ -20,6 +20,8 @@ how to read the log or talk to tmux. That is the caller's job.
   and whether its blocker waits on the owner (issue #4157).
 - `idle_need.py`: the open idle spell as one Needs you line, only when its
   blocker waits on the owner's own decision (issue #3831).
+- `stall_words.py`: each stall rule in the plain words every Needs you
+  surface shows, and whether a stall waits on the owner (issue #5549).
 - `text.py`: how outside text and clock times are drawn on a pane.
 - `windows.py`: the delivery window with its layout and give-way order, the
   overview, and the status line (TMUX-R5 to TMUX-R19).
