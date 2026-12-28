@@ -103,7 +103,6 @@ def _to_dict(issue: BoardIssue) -> dict[str, Any]:
     """One issue as a JSON-ready dictionary, so the read can be reconstructed."""
     data = asdict(issue)
     data["labels"] = sorted(issue.labels)
-    data["actual_files"] = sorted(issue.actual_files)
     data["dependencies"] = dict(issue.dependencies)
     data["expert_lines"] = dict(issue.expert_lines)
     return data
@@ -114,7 +113,6 @@ def _from_dict(data: dict[str, Any]) -> BoardIssue:
     kwargs = dict(data)
     labels = kwargs.get("labels")
     kwargs["labels"] = frozenset(labels) if isinstance(labels, (frozenset, set, list)) else frozenset()
-    kwargs["actual_files"] = frozenset(kwargs.get("actual_files") or ())
     kwargs["dependencies"] = dict(kwargs.get("dependencies") or {})
     kwargs["expert_lines"] = dict(kwargs.get("expert_lines") or {})
     return BoardIssue(**kwargs)

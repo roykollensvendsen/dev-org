@@ -5,8 +5,9 @@ two open deliveries must not touch the same file at once (issue #335). This
 module holds those rules in one place, apart from the board's selection
 (issue #2143); callers import the rules from here, not through the board
 (issue #4863). The files a branch really changed arrive as data on the
-issue: its reader parses ``## Actual files``, so these rules, and the board
-that leans on them, never reach that parser (issue #5309).
+issue, which reads its own ``## Actual files``, so these rules, and the
+board that leans on them, never reach the module that writes that section
+(issue #5309).
 
 The rules read an issue through ``FileHolder``, the five fields they need,
 so this module does not import the board's issue type and the two modules
@@ -44,7 +45,7 @@ class FileHolder(Protocol):
 
     @property
     def actual_files(self) -> frozenset[str]:
-        """The files the branch really changed, as the issue's reader parsed them."""
+        """The files the branch really changed, as the issue read them."""
         ...
 
     @property
