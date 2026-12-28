@@ -46,15 +46,27 @@ def replay_command(seed: int, test: str) -> str:
     return f"uv run pytest -p randomly --randomly-seed={seed} {test}"
 
 
-def pytest_runner(extra: list[str], cwd: pathlib.Path | None = None) -> Runner:
+@dataclasses.dataclass(frozen=True)
+class Where:
+    """Where each child pytest runs: its folder, its environment, and how long it may take."""
+
+    cwd: pathlib.Path | None = None
+    env: dict[str, str] | None = None
+    timeout: float | None = None
+
+
+def pytest_runner(extra: list[str], where: Where | None = None) -> Runner:
     """A runner that starts pytest in a fresh process with ``extra`` appended to every run."""
+    place = where or Where()
 
     def run(args: list[str]) -> set[str]:
         with tempfile.TemporaryDirectory() as folder:
             junit = pathlib.Path(folder) / "order.xml"
             command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
             command += [f"--junitxml={junit}", *args, *extra]
-            subprocess.run(command, cwd=cwd, check=False, capture_output=True)
+            subprocess.run(
+                command, cwd=place.cwd, env=place.env, timeout=place.timeout, check=False, capture_output=True
+            )
             found = failed_cases(junit)
         if found is None:
             return {NO_REPORT}

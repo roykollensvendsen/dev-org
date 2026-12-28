@@ -12,6 +12,7 @@ if TYPE_CHECKING:
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
 
 import order_check
+from _nested_run import isolated_env, plain_env
 
 _SHARED = """STATE = None
 
@@ -67,6 +68,8 @@ def test_the_dependent_test_of_two_sharing_a_module_variable_is_named_and_the_in
     (tmp_path / "pytest.ini").write_text("[pytest]\n")
     (tmp_path / "test_shared.py").write_text(_SHARED)
     seeds = [1, 2, 3]  # pytest-randomly runs the dependent test before its setter under seed 3
-    finding = order_check.check(seeds, order_check.pytest_runner([], cwd=tmp_path))
+    # The child gets no worker or coverage options from the parent run, and its own state folder.
+    where = order_check.Where(cwd=tmp_path, env=plain_env(isolated_env(tmp_path)), timeout=300)
+    finding = order_check.check(seeds, order_check.pytest_runner([], where))
     assert finding.fixed == set()
     assert set(finding.order_dependent()) == {"test_shared.py::test_b_leans_on_a"}
