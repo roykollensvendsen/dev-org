@@ -17,6 +17,7 @@ from dev_org import board_wiring, hub_store
 from dev_org.core.backlog_fallback import stored_board
 from dev_org.core.backlog_graph.graph import BacklogCircleError, BacklogGraph
 from dev_org.core.delivery_error import DeliveryError
+from dev_org.core.task_diff_days import last_agreed_from_trace
 from dev_org.state import forms, trace_file
 
 if TYPE_CHECKING:
@@ -29,9 +30,12 @@ _UNREADABLE_STORE: tuple[type[Exception], ...] = (*hub_store.UNREACHABLE, Backlo
 
 
 def _stored_graph() -> tuple[BacklogGraph, float]:
-    """The stored tasks as one graph, and the seconds since the newest stored change.
+    """The stored tasks as one graph, and the seconds since the copy was last known right.
 
-    With no change kept yet the age is infinite, so the copy is refused as stale.
+    The copy was right at its newest stored change, and at the newest look
+    that compared it with GitHub and found no difference (issue #5251), as a
+    quiet board writes no change. With no change kept yet the age is
+    infinite, so the copy is refused as stale.
     """
     store = hub_store.open_hub_store(read_only=True)
     if store is None:
@@ -41,6 +45,9 @@ def _stored_graph() -> tuple[BacklogGraph, float]:
     if not changes:
         return BacklogGraph.of([]), float("inf")
     newest = max(change.changed_at for change in changes)
+    agreed = last_agreed_from_trace()
+    if agreed is not None:
+        newest = max(newest, agreed)
     return BacklogGraph.read(store), (datetime.now(UTC) - newest).total_seconds()
 
 
