@@ -600,8 +600,8 @@ def _build_loop(
         ),
         escalate=loop_escalation.loop_escalate(args.repo, loop_merge_pass.loop_merge_snapshots),
         writing_code=_loop_writing_code,
-        # A delivery the trace shows ended holds no lane, even if still listed (issue #2523).
-        held_issues=lambda: restart_handoff.held(ended=loop_drain.trace_ended),
+        # An ended delivery holds no lane (issue #2523); a running diagnosis holds its issue (issue #5438).
+        held_issues=diagnosis_wiring.held_with(lambda: restart_handoff.held(ended=loop_drain.trace_ended)),
         held_lanes=lambda: restart_handoff.held_lanes(ended=loop_drain.trace_ended),
         on_draining=loop_drain.DrainHandOff(on_event, loop_control._consume_stop_marker),
         forgive_attempt=attempt_forgiver(Path.cwd()),  # broken checks spend no attempt (issue #4791)
