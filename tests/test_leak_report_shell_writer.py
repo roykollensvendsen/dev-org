@@ -3,11 +3,15 @@
 A shell wrapper logs its runs in the same four fields the ``git`` wrapper
 does, to the log ``DEVORG_SHELL_SHIM_LOG`` names. These tests write such a
 log, let the folder guard judge a change under the run's folder and one
-outside it, and read the lines and the count off the session report.
+outside it, and read the lines and the count off the session report. The
+last one lets the suite's own wrapper write the log for a real shell script
+(issue #5444).
 """
 
 from __future__ import annotations
 
+import os
+import subprocess
 from typing import TYPE_CHECKING
 
 import _live_folders_guard as guard
@@ -114,3 +118,21 @@ def test_the_known_writer_count_adds_shell_writers_to_git_writers(
     finally:
         live_state_writes.begin_session()
     assert "3 changes seen only by the snapshot: 2 with a known writer, 1 with suspects" in lines, lines
+
+
+def test_a_test_whose_shell_script_writes_a_guarded_folder_is_named_its_one_writer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "operator-state"
+    (folder / "script").mkdir(parents=True)
+    (folder / "script" / "setup.sh").write_text("echo leak > by-shell\n", encoding="utf-8")
+    monkeypatch.setattr(live_state_writes, "_RECORDS", [])
+    _quiet(monkeypatch, tmp_path / "shell-runs.log")
+    this = os.environ["PYTEST_CURRENT_TEST"].split(" (")[0]
+    before = guard.snapshot((str(folder),))
+    subprocess.run(["sh", "setup.sh"], cwd=folder / "script", check=True)
+    guard.judge(this, before, guard.snapshot((str(folder),)), (this, _OTHER))
+    report = live_state_writes.render()
+    assert f"(writer: {this})" in _line_for(report, folder / "script" / "by-shell"), report
+    # The new file and the folder it changed are both put down to the test alone.
+    assert "2 changes seen only by the snapshot: 2 with a known writer, 0 with suspects" in report, report
