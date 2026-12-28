@@ -28,6 +28,7 @@ from dev_org import cli_errors
 from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
 from dev_org.policy.owner_only import engine_may_run
 from dev_org.text_fit import colour_allowed, duration
+from dev_org.wait_line import WaitLine
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -305,6 +306,16 @@ def spinner(  # noqa: PLR0913 - one keyword per seam the helper passes through
     )
 
 
+def waiting(what: str, *, json_output: bool = False, stream: TextIO | None = None) -> WaitLine:
+    """The moving line of one slow wait on stderr, as a context manager (CLI-R43).
+
+    ``with waiting("the board", json_output=args.json):`` shows what is awaited
+    and the seconds so far once the wait passes a second, on a terminal only,
+    and clears the line before the result. With ``--json`` it writes nothing.
+    """
+    return WaitLine(what, stream=stream if stream is not None else sys.stderr, quiet=json_output)
+
+
 def render_error(error: CliError) -> None:
     """The three lines an error may have at most, on stderr (CLI-R7).
 
@@ -527,6 +538,7 @@ __all__ = [
     "text_arg",
     "unreachable",
     "usage",
+    "waiting",
     "warning",
     "wrong_state",
 ]
