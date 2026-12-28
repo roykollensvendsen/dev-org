@@ -22,6 +22,7 @@ from dev_org.core.delivery import git_auth
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.publish_check import authorize_push
 from dev_org.core.delivery.workspace import DEV_ORG_ACTOR
+from dev_org.git_run import GIT_TIMEOUT_SECONDS
 
 if TYPE_CHECKING:
     import pathlib
@@ -80,13 +81,7 @@ class GitStepsMixin:
         old = listed[0]
         local = self._git("rev-parse", branch).strip()
         fr.git_fetch(self._git, self._emit, "-q", "origin", f"refs/heads/{branch}", lock=self.workspace)
-        ancestor = subprocess.run(  # noqa: S603 - git with our own arguments
-            [self._git_bin(), "merge-base", "--is-ancestor", old, local],
-            cwd=self._active_dir(),
-            capture_output=True,
-            check=False,
-        )
-        if ancestor.returncode != 0:
+        if not self._grew_from(old, local):
             # An earlier attempt left a branch of the same name that this
             # attempt did not grow from, so a plain push is refused and the
             # delivery ended with nothing to show (14 December). dev-org owns
@@ -95,6 +90,21 @@ class GitStepsMixin:
             stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
             self._git("push", "origin", f"{old}:refs/tags/replaced/{branch}/{stamp}-{old[:8]}")
         self._git("push", "-u", f"--force-with-lease=refs/heads/{branch}:{old}", "origin", branch)
+
+    def _grew_from(self, old: str, local: str) -> bool:
+        """Whether commit ``local`` grew from ``old``; a ``DeliveryError`` when git hangs."""
+        try:
+            ancestor = subprocess.run(  # noqa: S603 - git with our own arguments
+                [self._git_bin(), "merge-base", "--is-ancestor", old, local],
+                cwd=self._active_dir(),
+                capture_output=True,
+                check=False,
+                timeout=GIT_TIMEOUT_SECONDS,
+            )
+        except subprocess.TimeoutExpired as error:
+            msg = f"git could not tell in time whether {local[:8]} grew from {old[:8]}"
+            raise DeliveryError(msg) from error
+        return ancestor.returncode == 0
 
     def _head(self, *, branch: str) -> str:
         """The branch's head commit after the rebase and push (issue #168).
