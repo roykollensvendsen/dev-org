@@ -35,6 +35,7 @@ import _log_guard
 import _pg
 import _process_guard
 import _tmux_guard
+import _tmux_leftovers
 import _tree_guard
 import child_process_starts
 import git_runs
@@ -460,6 +461,17 @@ def other_processes_are_not_signalled() -> Iterator[None]:
     refused = _process_guard.take_refusals()
     if refused:
         pytest.fail("; ".join(refused))
+
+
+@pytest.fixture(autouse=True)
+def no_tmux_server_is_left_running(request: pytest.FixtureRequest) -> Iterator[None]:
+    """End and fail a test that left a tmux server of its own running, naming it (issue #5412)."""
+    yield
+    left = _tmux_leftovers.end_servers(request.node.nodeid)
+    if left:
+        pytest.fail(
+            f"{request.node.nodeid} left tmux running (pids {left}); end the server its command started"
+        )
 
 
 #: The operator's own home folder, from the account rather than ``HOME``, so a
