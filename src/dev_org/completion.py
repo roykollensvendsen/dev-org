@@ -96,7 +96,7 @@ COMMAND_HELP: dict[str, str] = {
     "who": "whom to ask: the modules a path or an issue touches, with their experts and owner",
     "places": "where work runs: each place, lanes busy, spend against the cap",
     "epics-file": "show a new project's epics, and file them once on the board after --yes",
-    "project": "check that every requirement of a project's specification belongs to an epic",
+    "project": "check a specification against its epics, or keep a project start's answers",
     "quality": "code quality per module, layer and system, graded A to E",
     "stats": "how development goes over time: merges per hour over a window",
     "top": "follow dev-org in a terminal view: overview, board, issue, session",
@@ -571,6 +571,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     "project": (
         Option(("--spec",), "the project's specification, whose requirement ids the epics must name"),
         _REPO,
+        Option(("--json",), "answers: print the kept answers as one document", action="store_true"),
     ),
     "quality": (
         Option(("--json",), "print the measures as one dev-org.quality.v1 document", action="store_true"),
