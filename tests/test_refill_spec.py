@@ -14,12 +14,13 @@ import pytest
 from dev_org import board_wiring
 from dev_org.agents.groom import proposer
 from dev_org.agents.groom.refill import BEYOND_BRIEF, REFILL_BRIEF, TRIAGE_LIMITS, RefillSource
+from dev_org.agents.groom.refill_requirements import named_requirements_section
 from dev_org.commands import refill_wiring, work
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.labels import TYPE_EPIC_LABEL
 from dev_org.core.refill_hotspots import hotspot_lines
-from dev_org.core.refill_spec import requirement_sentences
+from dev_org.core.refill_spec import requirement_sentences, requirements_section
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -73,16 +74,39 @@ def _write_spec(project: Path) -> None:
 def test_the_refill_brief_lists_the_uncovered_requirements(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Criterion 1: every requirement with its sentence, and a mark on the one no epic names."""
+    """Issue #5275, criterion 1: only the requirement no epic names is listed, with its sentence."""
     _write_spec(tmp_path)
     brief = _brief_of_the_loop(tmp_path, monkeypatch)
     section = brief.split("Open epics:")[0].split("The open epics name")[0]
     listed = [line for line in section.splitlines() if line.startswith("- R")]
-    assert listed == [
-        "- R1: Anyone can take a tool that hangs in the shed.",
+    assert listed == ["- R2 (uncovered): The keeper sees what is late."]
+    assert "- R1: Anyone can take a tool that hangs in the shed. It takes one tap." in brief
+
+
+def test_the_list_ends_by_counting_the_named_requirements() -> None:
+    """Issue #5275, criterion 2: the list's last line counts those left out, even when none is."""
+    some = requirements_section(SPEC, [EPIC.body]).strip().splitlines()
+    assert some[-2:] == [
         "- R2 (uncovered): The keeper sees what is late.",
-        "- R12: A borrower sees that a tool is broken.",
+        "2 more requirements are named by an open epic and quoted below.",
     ]
+    none = requirements_section(SPEC, []).strip().splitlines()
+    assert none[-1] == "0 more requirements are named by an open epic and quoted below."
+    assert len([line for line in none if line.startswith("- R")]) == 3
+
+
+def test_a_specification_every_epic_covers_says_so_in_one_sentence() -> None:
+    """Issue #5275, criterion 3: no list, one sentence, and the named requirements still quoted."""
+    epics = [f"{EPIC.body} And R2."]
+    section = requirements_section(SPEC, epics)
+    assert section == (
+        "All 3 requirements of the specification are named by an open\n"
+        'epic and quoted below; name in each slice\'s "## Why" the id of the requirement\n'
+        "it serves, such as R1.\n\n"
+    )
+    quoted = named_requirements_section(SPEC, epics)
+    assert "- R2: The keeper sees what is late." in quoted.splitlines()
+    assert "- R1: Anyone can take a tool that hangs in the shed. It takes one tap." in quoted.splitlines()
 
 
 def test_a_project_without_a_specification_keeps_todays_brief(
