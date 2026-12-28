@@ -12,11 +12,14 @@ the command modules and the composition root may import it without a cycle.
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import json
 import os
 import re
+import shutil
 import sys
+import textwrap
 import threading
 import time
 from typing import TYPE_CHECKING
@@ -407,6 +410,38 @@ def end_on_closed_stdout() -> None:
         os.dup2(null, sys.stdout.fileno())
 
 
+#: The widest a help line may be, whatever the terminal (CLI-R14).
+HELP_WIDTH = 80
+
+
+class HelpFormatter(argparse.RawDescriptionHelpFormatter):
+    """Help that keeps its written lines and never passes 80 columns (CLI-R14).
+
+    A description or a fixed block keeps its own line breaks, as the raw
+    formatter does, but a line that does not fit wraps at the last space
+    that fits and goes on under the first character of its text.
+    """
+
+    def __init__(self, prog: str) -> None:
+        """Take the terminal's width, never more than :data:`HELP_WIDTH`."""
+        columns = min(shutil.get_terminal_size((HELP_WIDTH, 24)).columns, HELP_WIDTH)
+        super().__init__(prog, width=columns - 2)
+
+    def _fill_text(self, text: str, width: int, indent: str) -> str:
+        """Every written line that fits as it stands, every other one wrapped."""
+        lines = [_fit(f"{indent}{line}", width + len(indent)) for line in text.splitlines()]
+        return "\n".join(lines) + ("\n" if text.endswith("\n") else "")
+
+
+def _fit(line: str, width: int) -> str:
+    """``line`` as it stands when it fits, else wrapped under its own text."""
+    if len(line) <= width:
+        return line
+    text = line.lstrip()
+    lead = line[: len(line) - len(text)]
+    return "\n".join(textwrap.wrap(text, width, initial_indent=lead, subsequent_indent=lead))
+
+
 _ISSUE = re.compile(r"^#?([1-9][0-9]*)$")
 _PLACEHOLDER = re.compile(r"^<[^<>]+>$")
 
@@ -460,10 +495,12 @@ def text_arg(words: Sequence[str], *, command: str, noun: str = "text") -> str:
 
 
 __all__ = [
+    "HELP_WIDTH",
     "SIGINT_CODE",
     "CliError",
     "Code",
     "Exit",
+    "HelpFormatter",
     "Spinner",
     "checked",
     "end_on_closed_stdout",
