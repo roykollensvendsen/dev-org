@@ -733,6 +733,10 @@ UNWIRED_CORE: dict[str, str] = {
         "the reach look-up already serves the spec command through the stored "
         "backlog; this text-only twin waits on epic #4310 (issue #4669)"
     ),
+    "dev_org.core.quality.ratchet": (
+        "the ratchet runs in CI as tests/test_quality_ratchet.py, not from a "
+        "command or script; it moved out of measure.py unchanged (issue #5255)"
+    ),
 }
 
 

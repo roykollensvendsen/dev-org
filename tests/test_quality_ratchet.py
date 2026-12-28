@@ -28,7 +28,7 @@ import pytest
 from tests.test_architecture_store_contracts import _line_taking_the_whole_store
 
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import history, sublevels
+from dev_org.core.quality import history, ratchet, sublevels
 from dev_org.core.quality import measure as quality
 from dev_org.core.quality.profile import CLEAN, Profile
 
@@ -97,8 +97,8 @@ def check_inner_order(base: pathlib.Path, head: pathlib.Path, profile: Profile =
 
 def check(base: dict[str, object], head: dict[str, object], moved: dict[str, str] | None = None) -> None:
     """Fail when a module's ratchet measure rose from ``base`` to ``head``, naming the functions to split."""
-    found = quality.worsenings(base, head, moved)
-    assert not found, "a module got worse than on main:\n" + quality.describe(base, head, moved)
+    found = ratchet.worsenings(base, head, moved)
+    assert not found, "a module got worse than on main:\n" + ratchet.describe(base, head, moved)
 
 
 # --- the whole system (issue #4104) ----------------------------------------
@@ -237,7 +237,7 @@ def _compare(repo: pathlib.Path, tmp_path: pathlib.Path) -> list[tuple[str, str,
     assert base
     before = measure_at(repo, base, tmp_path / "base")
     head = quality.measure(repo / SCOPE, adapter=PythonAdapter())
-    return quality.worsenings(before, head, moved_modules(repo, base))
+    return ratchet.worsenings(before, head, moved_modules(repo, base))
 
 
 def test_a_seeded_worsening_is_refused_naming_module_measure_and_values(
@@ -461,7 +461,7 @@ def test_the_module_map_names_every_measure_the_ratchet_holds() -> None:
     """The design note's ratchet section lists each held measure, shortcuts included (issue #3545)."""
     note = (ROOT / "docs/design/module-map.md").read_text(encoding="utf-8")
     section = note.split("The quality ratchet (issue #1651", 1)[1].split("\n## ", 1)[0]
-    missing = [name for name in (*quality.RATCHET_MEASURES, "shortcut_lines") if f"`{name}`" not in section]
+    missing = [name for name in (*ratchet.RATCHET_MEASURES, "shortcut_lines") if f"`{name}`" not in section]
     assert not missing, f"the module map's ratchet section leaves out {missing}"
 
 
@@ -709,7 +709,7 @@ def check_coverage(base: pathlib.Path, head: pathlib.Path) -> str | None:
         quality.measure(tree / SCOPE, adapter=PythonAdapter(), coverage=_coverage_map(f, tree))
         for tree, f in zip((base, head), files, strict=True)
     )
-    found = quality.coverage_falls(old, new)
+    found = ratchet.coverage_falls(old, new)
     assert not found, "a module's coverage fell below main:\n" + "\n".join(found)
     return None
 
