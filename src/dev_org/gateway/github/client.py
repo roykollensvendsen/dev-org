@@ -34,6 +34,7 @@ from dev_org.core.branches import (
     merge_module_lists,
 )
 from dev_org.gateway.github.cut_short import cut_short_message, tries_for
+from dev_org.gateway.github.import_join import join_python_imports
 from dev_org.gateway.github.mend_side import keep_mend_sides
 
 if TYPE_CHECKING:
@@ -86,7 +87,9 @@ def rebase_taking_main(
     (``**/AGENTS.md``, issue #4249) gets both sides' edits when they changed
     separate base lines, or only appended words to the same one (issue #5149).
     A ``module.toml`` whose sides only added entries to its ``tests`` list gets
-    one list holding both (issue #5149). A stop in any other path, a merged
+    one list holding both (issue #5149). A Python file whose every clash is
+    new imports on both sides gets both sides' imports, sorted (issue #5450).
+    A stop in any other path, a merged
     file that is not a JSON map, or any other clash in those two kinds aborts
     the rebase and raises (t-GH-868). Returns the
     generated paths a step took from main.
@@ -103,6 +106,7 @@ def rebase_taking_main(
         guides = {path for path in conflicted if is_folder_guide(path)}
         modules = {path for path in conflicted if is_module_file(path)}
         hand = conflicted - allowed - guides - modules
+        hand -= join_python_imports(_git_in, folder, hand)
         if not conflicted or not _kept_mend_side(folder, hand, since, mend):
             _abort_rebase(folder, conflicted, allowed)
         _merge_maps(folder, merged_paths)

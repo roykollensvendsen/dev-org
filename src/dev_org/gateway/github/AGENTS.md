@@ -31,12 +31,12 @@ GitHub's REST and GraphQL APIs, `git` and `gh`. The core never imports it
   generated files on it, and closing one whose code main removed.
 - `mend_side.py`: during the conflict rebase, keeping main's side of a
   hand-written hunk that only a mend ("Main is red" fix) changed on main.
+- `import_join.py`: joining a Python file whose only clash is both sides' new imports.
 - `already_on_main.py`: GitHub's side of stopping an issue whose work is
   already on main.
 - `rework_comments.py`: the comments and reviews a rework reads on its pull
   request and issue, and when the head commit was made.
 - `module.toml` and `contracts/github-adapter.md`: what the folder provides.
-
 - `ci.py`: a pull request's failed CI jobs and their rerun, with the helpers
   only it imports: `ci_checks.py` (CI's checks on a commit), `pr_diff.py`
   (a pull request's own per-file changes), `main_watch.py` (main's runs,
