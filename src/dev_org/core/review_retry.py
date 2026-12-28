@@ -56,6 +56,27 @@ LIMITED_EVENT = "delivery.pr_read_limited"
 RELEASED_EVENT = "delivery.pr_readable_again"
 #: The longest back-off between reads GitHub keeps refusing, in seconds (issue #1822).
 MAX_WAIT = 900.0
+#: The merge pass's event when it sends a conflicted pull request back to its engine (issue #5351).
+RETURNED_EVENT = "merge.conflict_returned"
+#: The pull requests the merge pass sent back for a conflict and no look has released yet.
+CONFLICTS_RETURNED: set[str] = set()
+
+
+def noting_returns(
+    sink: Callable[[str, dict[str, object]], None], returned: set[str] = CONFLICTS_RETURNED
+) -> Callable[[str, dict[str, object]], None]:
+    """The merge pass's sink, noting each pull request it sends back for a conflict (issue #5351).
+
+    On 28 December PR #5349 was sent back at 03.27 UTC and no look picked issue
+    #5307 again for over an hour. The note lets the next read release it at once.
+    """
+
+    def note(event_type: str, payload: dict[str, object]) -> None:
+        if event_type == RETURNED_EVENT and payload.get("pr"):
+            returned.add(str(payload["pr"]))
+        sink(event_type, payload)
+
+    return note
 
 
 def with_review(issue: BoardIssue, sent: SentBack) -> BoardIssue:
@@ -119,6 +140,8 @@ class ReviewRetry:
     conflicts_tried: set[tuple[str, str, str]] = field(default_factory=set)
     #: When, on ``clock``, each send-back was last released, for the rebase wait (issue #3414).
     handed: dict[tuple[str, str, str], float] = field(default_factory=dict)
+    #: The pull requests the merge pass sent back for a conflict since a look last read them (issue #5351).
+    returned: set[str] = field(default_factory=set)
     _seen: set[tuple[str, str, str]] = field(default_factory=set)
 
     def _read(
@@ -249,8 +272,14 @@ class ReviewRetry:
         self._released(issue.external_id, emit)
         if sent is None:
             holds_ready_pr(issue, self.answered)
-        elif not self._awaits_pick(issue, sent, started) and self._may_go_back(issue, sent):
+        elif self._releases(issue, sent, started):
             self._send_back(issue, sent, started, emit)
+
+    def _releases(self, issue: BoardIssue, sent: SentBack, started: set[str]) -> bool:
+        """Whether this send-back releases the issue at this look; a fresh conflict return always does."""
+        if self._just_returned(issue.external_id, sent):
+            return True
+        return not self._awaits_pick(issue, sent, started) and self._may_go_back(issue, sent)
 
     def _forget(self, issue: BoardIssue, emit: Callable[[str, dict[str, object]], None]) -> None:
         """Drop the failed reads of an issue that has no pull request to ask about now."""
@@ -259,6 +288,21 @@ class ReviewRetry:
         self.refusals.pop(key, None)
         self._released(key, emit)  # a closed PR leaves nothing for a person (issue #1822)
         holds_ready_pr(issue, self.answered)
+
+    def _just_returned(self, key: str, sent: SentBack) -> bool:
+        """Whether the merge pass just sent this conflict back, on a head never released before (issue #5351).
+
+        Such a send-back releases the issue for a rebase on its own branch
+        without the ready-PR waits. A second return on the same head was
+        already released once, so it takes the usual path and waits for a push.
+        """
+        if sent.event != CONFLICT_EVENT or sent.pr not in self.returned:
+            return False
+        self.returned.discard(sent.pr)
+        if _seen_key(key, sent) in self._seen:
+            return False
+        _conflict_tried(self.conflicts_tried, key, sent)  # notes the head as tried, so it goes back once
+        return True
 
     def _awaits_pick(self, issue: BoardIssue, sent: SentBack, started: set[str]) -> bool:
         """Whether this same conflict already released the issue and no lane has picked it yet.
@@ -391,11 +435,13 @@ def _payload(issue: BoardIssue, sent: SentBack) -> dict[str, object]:
 
 #: The names other modules take from here; the value types now live in the core's common layer.
 __all__ = [
+    "CONFLICTS_RETURNED",
     "CONFLICT_EVENT",
     "LIMITED_EVENT",
     "MAX_WAIT",
     "READY_RELEASES",
     "RELEASED_EVENT",
+    "RETURNED_EVENT",
     "REVIEW_EVENT",
     "REVIEW_HEADING",
     "UNREADABLE_EVENT",
@@ -404,6 +450,7 @@ __all__ = [
     "ReviewRetry",
     "SentBack",
     "changes_requested",
+    "noting_returns",
     "reopened",
     "skipped_payload",
     "with_kept_work",
