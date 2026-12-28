@@ -6,11 +6,12 @@ then be reported as skipped, each with a reason that names the missing tool;
 they must not stop the collection or fail (issue #355).
 
 The proof runs the affected tests in a child pytest whose PATH holds nothing
-but the `dev-org` command, which is what such a machine looks like to them.
+but the `dev-org` command and a shell, which is what such a machine looks like to them.
 """
 
 from __future__ import annotations
 
+import shutil
 from typing import TYPE_CHECKING
 
 import pytest
@@ -22,17 +23,21 @@ if TYPE_CHECKING:
 
 
 def _run_without_tools(tmp_path: pathlib.Path, *arguments: str) -> subprocess.CompletedProcess[str]:
-    """Run a child pytest that can find `dev-org` on its PATH and nothing else.
+    """Run a child pytest that can find `dev-org` and `sh` on its PATH and nothing else.
 
+    Every machine has a shell, and the tests start it by name so the run
+    wrapper logs it (issue #5203); only `gh` and `tmux` are missing here.
     The child keeps a state folder of its own, so a delivery loop writing the
     operator's log at the same time cannot fail it (issue #1176).
     """
     command = this_checkouts_command()
-    if command is None:
-        pytest.skip("the command is not installed")
+    shell = shutil.which("sh")
+    if command is None or shell is None:
+        pytest.skip("the command or a shell is not installed")
     bare = tmp_path / "bin"
     bare.mkdir()
     (bare / "dev-org").symlink_to(command)
+    (bare / "sh").symlink_to(shell)
     env = isolated_env(tmp_path)
     env["PATH"] = str(bare)
     return child_pytest(env, tmp_path, *arguments)
