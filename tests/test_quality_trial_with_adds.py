@@ -72,10 +72,11 @@ def test_an_add_is_refused_with_a_join_and_on_an_unknown_module() -> None:
         trial.tried({"a": [], "b": []}, trial.Change("join", "a:b", ["a:b"]))
 
 
-def test_the_backlog_skill_files_a_decoupling_slice_only_with_a_lower_trial() -> None:
+def test_the_slice_skill_files_a_decoupling_slice_only_with_a_lower_trial() -> None:
     root = Path(__file__).resolve().parents[1]
-    text = (root / "skills" / "dev-org-backlog" / "SKILL.md").read_text(encoding="utf-8")
-    section = text.split("## Filing a decoupling slice", 1)[1].split("\n## ", 1)[0]
+    backlog = (root / "skills" / "dev-org-backlog" / "SKILL.md").read_text(encoding="utf-8")
+    assert "(../dev-org-decoupling-slice/SKILL.md)" in backlog
+    section = (root / "skills" / "dev-org-decoupling-slice" / "SKILL.md").read_text(encoding="utf-8")
     assert "--try-cut A:B\n  --add C:D" in section
     assert "before and after numbers in its\n  Why" in section
     assert "after is lower than the before" in section
