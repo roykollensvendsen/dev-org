@@ -65,7 +65,7 @@ def test_a_deciding_command_is_refused_inside_an_engine(
     monkeypatch.setenv(ATTEMPT_ENV, "1252.0123abcdef")
     assert cli.main(argv) == 4
     assert called == []
-    assert "engine may not decide for the operator" in capsys.readouterr().err
+    assert "engine may not steer or decide for the operator" in capsys.readouterr().err
 
 
 def test_a_read_only_command_still_works_inside_an_engine(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -15,7 +15,9 @@ here can give someone too much access.
 - `engine.py`: the action names, the shape of a `Rule`, and `PolicyEngine`,
   which answers with an `Evaluation`. `ApprovalRegistry` keeps approvals in memory.
 - `owner_only.py`: the commands an agent may ask for but only the owner may
-  carry out, in `OWNER_ONLY_COMMANDS`.
+  carry out, in `OWNER_ONLY_COMMANDS`, and `COMMAND_CLASSES`, which sorts
+  every command into look, talk, steer or decide. An engine session may never
+  run a steer or decide command (DEL-R23); a command missing there counts as decide.
 
 ## From a request to an answer
 

@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_errors
 from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
+from dev_org.policy.owner_only import engine_may_run
 from dev_org.text_fit import colour_allowed, duration
 
 if TYPE_CHECKING:
@@ -52,29 +53,19 @@ not_built = cli_errors.not_built
 SIGINT_CODE = 128 + 2
 
 
-#: The commands that decide for the operator: approve a split, answer a
-#: question, steer a live session, merge a pull request (DEL-R23, issue #1252).
-DECIDING_COMMANDS = frozenset({"approve", "answer", "steer", "merge"})
-
-
 def refuse_inside_engine(
     command: str, *, reads_only: bool = False, environ: Mapping[str, str] | None = None
 ) -> None:
-    """Refuse a deciding command run inside an engine session (exit 4).
+    """Refuse a steer or decide command run inside an engine session (exit 4).
 
     An engine dev-org starts carries the attempt mark in its environment, so a
-    ``dev-org`` it runs itself can never approve, answer, steer or merge for
-    the operator. A read-only command, or ``merge --status`` (``reads_only``),
-    is not touched.
+    ``dev-org`` it runs itself can never steer or decide for the operator. The
+    policy's table of command classes says which commands those are (DEL-R23).
+    A look or talk command, or ``merge --status`` (``reads_only``), is not touched.
     """
     mark = (os.environ if environ is None else environ).get(ATTEMPT_ENV, "")
-    if command in DECIDING_COMMANDS and mark and not reads_only:
-        refused = f"dev-org {command} is refused inside an engine session (attempt {mark})."
-        raise not_allowed(
-            refused,
-            why="An engine may not decide for the operator (DEL-R23).",
-            next_step="Leave the decision to the operator; report it in the delivery instead.",
-        )
+    if mark and not reads_only and not engine_may_run(command):
+        raise cli_errors.engine_refused(command, mark)
 
 
 def result(line: str = "") -> None:
