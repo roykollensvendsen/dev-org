@@ -16,7 +16,6 @@ import os
 import re
 import shutil
 import subprocess
-import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -24,8 +23,7 @@ from itertools import count
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn
 
-import jwt
-
+from dev_org import gh_token
 from dev_org.core.branches import (
     is_folder_guide,
     is_module_file,
@@ -254,34 +252,19 @@ class GitHubClient:
         Public so tests and diagnostics can inspect the token format without
         triggering an installation-token exchange.
         """
-        now = int(time.time())
-        return jwt.encode(
-            {"iat": now - 60, "exp": now + 540, "iss": str(self.app_id)},
-            self._key(),
-            algorithm="RS256",
-        )
+        return gh_token.make_jwt(self.app_id, self._key())
 
     def installation_token(self) -> str:
         """Exchange the JWT for a short-lived installation access token.
 
-        Public for the loop's own ``gh`` calls (issue #1335). Find this repo's
-        installation ID, then POST to the app's access-tokens endpoint.
+        Public for the loop's own ``gh`` calls (issue #1335). The exchange is
+        ``gh_token.mint``'s, sent through this client's own REST calls (issue #5480).
         """
-        install = self._api_authed("GET", f"/repos/{self.repo}/installation", token=self.make_jwt())
-        install_id = install["id"]
-        if not isinstance(install_id, int):
-            msg = "installation endpoint returned no numeric id"
-            raise TypeError(msg)
-        result = self._api_authed(
-            "POST",
-            f"/app/installations/{install_id}/access_tokens",
-            token=self.make_jwt(),
+        return gh_token.mint(
+            self.repo,
+            make=self.make_jwt,
+            call=lambda method, path, token: self._api_authed(method, path, token=token),
         )
-        token = result["token"]
-        if not isinstance(token, str):
-            msg = "installation token endpoint returned no token string"
-            raise TypeError(msg)
-        return token
 
     # -- REST and GraphQL ----------------------------------------------------
 

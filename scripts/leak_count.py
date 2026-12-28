@@ -33,7 +33,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from dev_org.gateway.gh_run import run_gh
+from dev_org.gh_token import run_gh
 
 #: The artifact name every leak report starts with.
 ARTIFACT_PREFIX = "leak-report"

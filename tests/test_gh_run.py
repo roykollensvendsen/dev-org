@@ -1,4 +1,4 @@
-"""The gateway owns the ``gh`` call, and ``gh_auth`` only adds the token (issue #1659)."""
+"""``gh_token`` owns the ``gh`` call, and ``gh_auth`` only adds the token (issues #1659, #5480)."""
 
 from __future__ import annotations
 
@@ -6,16 +6,15 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org import gh_app_run
+from dev_org import gh_app_run, gh_token
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.quality import measure as quality
 from dev_org.core.quality import profile as quality_profile
-from dev_org.gateway import gh_run
 
 if TYPE_CHECKING:
     import pytest
 
-SRC = Path(gh_run.__file__).parents[1]
+SRC = Path(gh_token.__file__).parent
 
 
 def _record(calls: list[dict[str, Any]]) -> Any:
@@ -28,9 +27,9 @@ def _record(calls: list[dict[str, Any]]) -> Any:
 
 def test_run_gh_captures_text_and_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[dict[str, Any]] = []
-    monkeypatch.setattr(gh_run.subprocess, "run", _record(calls))
+    monkeypatch.setattr(gh_token.subprocess, "run", _record(calls))
 
-    done = gh_run.run_gh(("gh", "issue", "list"), env={"GH_TOKEN": "t"}, timeout=5)
+    done = gh_token.run_gh(("gh", "issue", "list"), env={"GH_TOKEN": "t"}, timeout=5)
 
     assert (done.returncode, done.stdout) == (1, "out")
     assert calls == [
@@ -45,9 +44,9 @@ def test_run_gh_captures_text_and_never_raises(monkeypatch: pytest.MonkeyPatch) 
     ]
 
 
-def test_gh_auth_runs_gh_through_the_gateway_with_the_app_token(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_gh_auth_runs_gh_with_the_app_token(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[dict[str, Any]] = []
-    monkeypatch.setattr(gh_run.subprocess, "run", _record(calls))
+    monkeypatch.setattr(gh_token.subprocess, "run", _record(calls))
     monkeypatch.delenv("GH_TOKEN", raising=False)
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.setattr(gh_app_run, "app_token", lambda repo: f"app-{repo}")

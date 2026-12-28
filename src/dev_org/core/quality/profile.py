@@ -39,6 +39,8 @@ _CLEAN_MEMBERS = {
     "knowledge": "support",
     "profile": "support",
     "redaction": "support",
+    # Runs one gh command and mints the app's token; the gateway's client uses it too (issue #5480).
+    "gh_token": "support",
     "policy": "policy",
     "agents": "agents",
     "gateway": "gateway",
