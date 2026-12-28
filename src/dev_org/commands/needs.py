@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_shell, cli_view
 from dev_org.commands import status as _status
 from dev_org.core import stall_memory
-from dev_org.core.views.needs import open_needs, stall_need_line
+from dev_org.core.views.needs import merged_stalls, open_needs, stall_need_line
 from dev_org.follow import needs as _held
 
 if TYPE_CHECKING:
@@ -89,7 +89,7 @@ def idle_lines(spells: list[dict[str, object]]) -> list[str]:
 def needs_lines(overview: _status.Overview, items: list[dict[str, object]]) -> list[str]:
     """The text of the view: the NEEDS YOU block, held pull requests, stalls, idle spells, or nothing."""
     journal, spells = open_needs(overview.trace_records, overview.now)
-    stalls = _held.merged_stalls(journal, stall_memory.open_stalls(overview.now))
+    stalls = merged_stalls(journal, stall_memory.open_stalls(overview.now))
     lines = [
         *_status.needs_you_lines(overview),
         *held_lines(items),

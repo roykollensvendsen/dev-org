@@ -25,8 +25,8 @@ def _record(kind: str, when: str, **payload: object) -> dict[str, object]:
 
 
 def _overview(records: list[dict[str, object]]) -> Overview:
-    """The two fields of an overview the stall lines read."""
-    return cast("Overview", SimpleNamespace(trace_records=records, now=NOW))
+    """The fields of an overview the stall lines read, with an empty stall watch memory."""
+    return cast("Overview", SimpleNamespace(trace_records=records, now=NOW, remembered_stalls=list))
 
 
 def _stalled(subject: str = "PR #12", blocker: str = "") -> dict[str, object]:
