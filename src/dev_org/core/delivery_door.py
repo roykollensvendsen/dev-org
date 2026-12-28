@@ -18,11 +18,16 @@ from __future__ import annotations
 from dev_org.core import loop_handover, ready_on_ci_round, restart_handoff
 from dev_org.core.backlog_copy import CopyRecorder, comparing
 from dev_org.core.board import pick
-from dev_org.core.delivery import DeliveryError, default_workspace
-from dev_org.core.delivery.generators import GENERATORS
-from dev_org.core.delivery.pytest_sweep import PytestSweep, sweep_old_pytest_runs, sweep_old_trace_copies
-from dev_org.core.delivery.scratch import scratch_warning
-from dev_org.core.delivery.workspace import TMP_SWEPT_EVENT, SweepPorts, WorkspaceSweep, issue_of
+from dev_org.core.delivery_error import DeliveryError
+from dev_org.core.delivery_upkeep.checkout import default_workspace
+from dev_org.core.delivery_upkeep.generators import GENERATORS
+from dev_org.core.delivery_upkeep.pytest_sweep import (
+    PytestSweep,
+    sweep_old_pytest_runs,
+    sweep_old_trace_copies,
+)
+from dev_org.core.delivery_upkeep.scratch import scratch_warning
+from dev_org.core.delivery_upkeep.sweep import TMP_SWEPT_EVENT, SweepPorts, WorkspaceSweep, issue_of
 from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.limits import (
     DEFAULT_OPEN_PR_LIMIT,

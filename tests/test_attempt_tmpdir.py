@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.delivery import workspace
+from dev_org.core.delivery_upkeep import sweep as workspace
 from dev_org.state import forms
 
 if TYPE_CHECKING:
