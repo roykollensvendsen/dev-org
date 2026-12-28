@@ -12,7 +12,7 @@ import tomllib
 
 from dev_org import attempt_time, delivery_wiring
 from dev_org.attempts import run
-from dev_org.follow.trace import read_trace
+from dev_org.trace_records.trace import read_trace
 
 ATTEMPTS = pathlib.Path(run.__file__).parent
 WIRING = "dev_org.delivery_wiring"

@@ -38,7 +38,7 @@ NARROWED_ENTRIES = (
     "mcp/service.py",
     "rest/service.py",
     "follow/steps.py",
-    "follow/trace.py",
+    "trace_records/trace.py",
     "follow/watch.py",
 )
 

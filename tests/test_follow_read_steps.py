@@ -8,9 +8,10 @@ from pathlib import Path
 import pytest
 
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.follow import steps, trace
+from dev_org.follow import steps
 from dev_org.state.models import Event
 from dev_org.state.store import InMemoryStore
+from dev_org.trace_records import trace
 
 _KEY: tuple[str, str | None] = ("t-GH-1", "a-1")
 _AT = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)

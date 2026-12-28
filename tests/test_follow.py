@@ -25,10 +25,10 @@ from dev_org.core import log as log_core
 from dev_org.core.log import LOG_DIR_ENV
 from dev_org.core.quality import history as quality_history
 from dev_org.follow import watch as follow_watch
-from dev_org.follow.trace_tail import TraceTail
 from dev_org.loop_wiring import merge_pass
 from dev_org.sinks.records import log_store
 from dev_org.state.models import Event
+from dev_org.trace_records.trace_tail import TraceTail
 
 if TYPE_CHECKING:
     import pytest

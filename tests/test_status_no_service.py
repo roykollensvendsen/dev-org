@@ -13,7 +13,7 @@ import pathlib
 from dev_org import board_wiring, settings
 from dev_org.commands import status
 from dev_org.commands.status import gather, health_gather
-from dev_org.follow import recovery, trace
+from dev_org.trace_records import recovery, trace
 
 STATUS = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "commands" / "status"
 

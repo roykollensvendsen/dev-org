@@ -27,7 +27,7 @@ uses = [
     "dev_org.core.quality.stability",
     "dev_org.follow.module_work",
     "dev_org.follow.needs",
-    "dev_org.follow.trace_tail",
+    "dev_org.trace_records.trace_tail",
     "dev_org.settings",
     "dev_org.state.forms",
 ]

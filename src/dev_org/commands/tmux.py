@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_view, service, settings, tmux_view
 from dev_org.core.tmux_door import tmux_available
-from dev_org.follow import trace as follow_trace
+from dev_org.trace_records import trace as follow_trace
 
 if TYPE_CHECKING:
     import argparse
