@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.backlog_graph import issue_lookup
 from dev_org.core.backlog_graph.graph import BacklogCircleError, BacklogGraph, TaskList
 from dev_org.core.quality import history as quality_history
 from dev_org.state import InMemoryStore
@@ -177,3 +178,21 @@ def test_the_quality_measure_lists_no_backlog_graph_file_as_taking_the_whole_sto
     (wide / "wide.py").write_text("from dev_org.state import Store\n", encoding="utf-8")
     found = quality_history.whole_store([adapter.read(tmp_path / "dev_org", wide / "wide.py")])
     assert found == ["core/backlog_graph/wide.py"]
+
+
+def test_issue_5266_a_closed_issue_is_found_by_its_tracker_number_as_history() -> None:
+    """Issue #5266: a closed task stays findable by its number in the tracker, and an unknown one is None."""
+    closed = _task("t-GH-7", status="closed").model_copy(update={"tracker_numbers": {"github": 7}})
+    graph = BacklogGraph.of([closed, _task("t-GH-8")])
+    found = issue_lookup.task_of_issue(graph, 7, tracker="github")
+    assert found is not None
+    assert (found.id, found.status) == ("t-GH-7", "closed")
+    assert issue_lookup.task_of_issue(graph, 9, tracker="github") is None
+
+
+def test_issue_5266_the_graph_was_last_filled_at_its_newest_change() -> None:
+    """Issue #5266: the newest kept change says when the graph was last filled; none says never."""
+    store = _store(_task("t-1"))
+    store.save_backlog_task(_task("t-1", status="closed"), by="owner", at=DAY.replace(hour=15))
+    assert issue_lookup.last_filled(store.backlog_changes()) == DAY.replace(hour=15)
+    assert issue_lookup.last_filled([]) is None
