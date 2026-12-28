@@ -191,6 +191,15 @@ class GitHubPullsMixin(GitHubClient):
                 return str(raw.get("number"))
         return None
 
+    def recently_merged_prs(self) -> list[dict[str, object]]:
+        """The last merged PRs, newest change first, each with its body and ``merged_at`` (issue #5470)."""
+        prs = self._api_list(
+            "GET", f"/repos/{self.repo}/pulls?state=closed&sort=updated&direction=desc&per_page=50"
+        )
+        return [
+            {**shape_open_pr(raw), "merged_at": raw.get("merged_at")} for raw in prs if raw.get("merged_at")
+        ]
+
     def remove_pr_labels(self, pr: str, labels: tuple[str, ...]) -> None:
         """Remove the named labels from a pull request, one call each (GIT-R20).
 
