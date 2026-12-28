@@ -28,6 +28,7 @@ import child_process_starts
 import git_runs
 import live_state_writes
 import pytest
+from _pytest.junitxml import xml_key
 
 from dev_org.state import forms
 
@@ -285,6 +286,26 @@ def git_writer(path: str, gits: list[git_runs.GitRun]) -> tuple[str, str] | None
         return None
     live_state_writes.name_known_writer(path, writer)
     return writer, ""
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node: object) -> None:
+    """Add the unexplained writes a finished parallel worker counted to the controller's total."""
+    output = getattr(node, "workeroutput", {})
+    live_state_writes.add_worker_unexplained(int(output.get(live_state_writes.UNEXPLAINED_PROPERTY, 0)))
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_sessionfinish(session: pytest.Session) -> None:
+    """Hand the unexplained writes on: a worker to its controller, the controller to the JUnit file."""
+    count = live_state_writes.unexplained_count()
+    output = getattr(session.config, "workeroutput", None)
+    if output is not None:
+        output[live_state_writes.UNEXPLAINED_PROPERTY] = count
+        return
+    junit = session.config.stash.get(xml_key, None)
+    if junit is not None:
+        junit.add_global_property(live_state_writes.UNEXPLAINED_PROPERTY, str(count))
 
 
 def _writer_text(named: list[tuple[str, str]], everyone: set[str]) -> str:

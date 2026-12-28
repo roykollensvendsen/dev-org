@@ -16,6 +16,9 @@ in ``_live_folders_guard.py``, marked as found by comparing the folder. The
 report always counts these on a line of its own, ``snapshot only: <n>
 changes``, so the need for a mount sandbox rests on a number (issue #4922),
 and counts apart those still left with more than one suspect (issue #5127).
+The whole session report ends on ``unexplained writes: <n>``, the changes no
+one writer was named for, and the session's JUnit file carries the same count
+(issue #5281).
 
 The recorder is per process. The suite runs under pytest-xdist, so each worker
 is its own process with its own records: every worker writes its report into
@@ -46,6 +49,12 @@ TOTAL_LINE = "live-folder snapshot-only changes: "
 
 #: What opens the line counting changes no writer could be named for (issue #5127).
 UNPINNED_LINE = "snapshot-only changes left with more than one suspect: "
+
+#: What opens the session report's last line: changes the snapshot saw with no one writer named (issue #5281).
+UNEXPLAINED_LINE = "unexplained writes: "
+
+#: The JUnit property of the session that carries the same count, so CI runs add up without the log.
+UNEXPLAINED_PROPERTY = "unexplained_writes"
 
 #: The heading that opens every report.
 _HEADING = "The operator's dev-org folders"
@@ -98,11 +107,39 @@ _RECORDS: list[Record] = []
 #: The test currently running, or None between tests.
 _CURRENT_TEST: list[str | None] = [None]
 
+#: The unexplained writes each finished parallel worker counted, added up on the controller.
+_WORKER_UNEXPLAINED: list[int] = []
+
 
 def begin_session() -> None:
     """Clear the records for a fresh session."""
     _RECORDS.clear()
+    _WORKER_UNEXPLAINED.clear()
     _CURRENT_TEST[0] = None
+
+
+def add_worker_unexplained(count: int) -> None:
+    """Add the unexplained writes one parallel worker counted to this process's total."""
+    _WORKER_UNEXPLAINED.append(count)
+
+
+def unexplained() -> list[Record]:
+    """The snapshot-only changes no one writer was named for (issue #5281).
+
+    A change put down to exactly one test, by its git run, its shell run or one
+    child's lifetime, is explained; every other change the snapshot saw is not.
+    """
+    return [record for record in snapshot_only() if not record.writer]
+
+
+def unexplained_count() -> int:
+    """The unexplained writes of this process and of every parallel worker that reported to it."""
+    return len(unexplained()) + sum(_WORKER_UNEXPLAINED)
+
+
+def session_report(kept: str, day: date | None = None) -> str:
+    """The whole session report: the folder report, the kept count, and the unexplained writes last."""
+    return "\n".join([render(day), kept, f"{UNEXPLAINED_LINE}{unexplained_count()}"])
 
 
 def set_current_test(nodeid: str | None) -> None:

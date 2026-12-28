@@ -169,7 +169,7 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     live_state_writes.read_child_log(CHILD_GUARD_LOG)
     child_process_starts.end_session()
     kept = snapshot_history.kept_report(getattr(session.config, "cache", None), session.config.rootpath)
-    report = live_state_writes.render() + "\n" + kept
+    report = live_state_writes.session_report(kept)
     # A worker sets its basetemp through the session fixture and writes its own
     # report there. The controller runs no tests and no session fixture, so it
     # only prints; its own recorder is empty and the summary says none, which a
