@@ -405,3 +405,61 @@ def test_a_check_in_the_box_is_found_by_its_attempt_and_ended(tmp_path: pathlib.
             processes.kill(pid)
         assert _process_guard.take_refusals() == []
         assert check.result(timeout=20).returncode != 0
+
+
+def _as_another_user(names: list[str]) -> object:
+    """The box's ``podman run`` line with the check run as uid 1, a stranger to the host's user."""
+    real = vars(CheckBox)["_args"]
+
+    def args(self: CheckBox, name: str, **kwargs: object) -> list[str]:
+        names.append(name)
+        line: list[str] = real(self, name, **kwargs)
+        return [*line[:-2], "--user", "1", *line[-2:]]
+
+    return args
+
+
+def _box_processes(name: str) -> list[int]:
+    """The processes running under the container monitor of the box ``name``."""
+    proc = pathlib.Path("/proc")
+    pids = [int(entry.name) for entry in proc.iterdir() if entry.name.isdigit()]
+    monitors = {pid for pid in pids if _process_guard.monitored_container(pid) == name}
+    return [pid for pid in pids if _parent(pid) in monitors]
+
+
+def _parent(pid: int) -> int:
+    try:
+        return int((pathlib.Path("/proc") / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()[1])
+    except OSError, IndexError:
+        return 0
+
+
+def _unreadable(pid: int) -> bool:
+    try:
+        (pathlib.Path("/proc") / str(pid) / "environ").read_bytes()
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
+@needs_podman
+def test_a_boxed_check_whose_environment_cannot_be_read_is_still_ended(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A check in another user namespace hides its marks, yet its box is the test's own (issue #5368)."""
+    names: list[str] = []
+    monkeypatch.setattr(CheckBox, "_args", _as_another_user(names))
+    tree, box = _tree(tmp_path), _box(tmp_path)
+    with ThreadPoolExecutor(1) as pool:
+        check = pool.submit(box, "sleep 50", cwd=tree, env=dict(os.environ), timeout=60)
+        deadline = time.monotonic() + 30
+        while not (found := names and _box_processes(names[0])) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert found
+        assert any(_unreadable(pid) for pid in found)
+        for pid in found:
+            os.kill(pid, 9)
+        assert _process_guard.take_refusals() == []
+        assert check.result(timeout=20).returncode != 0

@@ -113,7 +113,7 @@ def _value_after(args: list[str], flags: tuple[str, ...]) -> str | None:
     return None
 
 
-def _monitored_container(pid: int) -> str | None:
+def monitored_container(pid: int) -> str | None:
     """The container name a ``conmon`` process watches, or None for any other process."""
     args = _cmdline(pid)
     if not args or Path(args[0]).name != "conmon":
@@ -125,7 +125,7 @@ def _in_own_container(pid: int) -> bool:
     """Whether ``pid`` runs under the monitor of a container this test started."""
     seen = 0
     while pid > 1 and seen < 64:
-        if _monitored_container(pid) in _CONTAINERS:
+        if monitored_container(pid) in _CONTAINERS:
             return True
         fields = _stat_fields(pid)
         if fields is None:
