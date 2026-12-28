@@ -37,6 +37,23 @@ the configured engine instead. Each choice is traced as `loop.engine_chosen`,
 naming the engine and why it was chosen. The attempts and their endings are
 kept in `engine-attempts.jsonl` in the state folder.
 
+When the configured engine is away, Claude Code can take its simple issues
+on a cheaper model. The configured engine is away when `[lanes]` gives it no
+lane, or when its provider account is out of credit (issue #5262). Set the
+model in `~/.config/dev-org/config.toml`:
+
+```toml
+[claude_code]
+simple_model = "haiku"
+```
+
+An issue that would have gone to the configured engine then starts in a
+Claude Code lane on that model. Its `loop.engine_chosen` says why the
+configured engine is away and names the model. A `model:<name>` label still
+wins. When the configured engine has lanes and credit again, its issues go
+back to it. Without `simple_model`, Claude Code runs them on its default
+model (issue #5312).
+
 ## Send an issue to Codex
 
 Codex runs on the operator's own ChatGPT plan login, the one
