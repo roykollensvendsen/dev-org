@@ -90,12 +90,21 @@ def failing_tests(verification: dict[str, object]) -> list[str]:
 
 
 def checks_failure(verification: dict[str, object]) -> dict[str, object]:
-    """The first failed local check and its failing tests, for the delivery's summary (issue #4791)."""
+    """The first failed local check, its failing tests and first error line, for the summary.
+
+    The loop compares the check and its first error line across issues to
+    tell a fault on the hub from one in the issue (issue #4791, issue #5428).
+    """
     found = retry_failures.failures(verification)
-    checks = [item["name"] for item in found if item.get("kind") == "check"]
+    checks = [item for item in found if item.get("kind") == "check"]
     if not checks:
         return {}
-    return {"failed_check": checks[0], "failing_tests": failing_tests(verification)}
+    first = checks[0]
+    return {
+        "failed_check": first["name"],
+        "failing_tests": failing_tests(verification),
+        "first_error": first.get("error", ""),
+    }
 
 
 def unchecked_criteria(outcome: AttemptOutcome) -> list[dict[str, object]]:
