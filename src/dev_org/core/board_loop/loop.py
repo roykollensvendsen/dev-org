@@ -71,6 +71,7 @@ from dev_org.core.loop_cycle import (
     guarded_cycle,
     sleep_with_tick,
 )
+from dev_org.core.loop_handover import mark_guard_passed
 from dev_org.core.waiting_blockers import no_eligible_payload
 
 if TYPE_CHECKING:
@@ -515,6 +516,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
     def _begin_run(self, *, interval_s: float, dry_run: bool) -> None:
         """Before the first cycle: refuse a stale checkout, reconcile, log the start."""
         self._refuse_stale_checkout()
+        mark_guard_passed()  # the watch may move the checkout from now on (issue #5505)
         self._upkeep_reads_sent_back = True
         if self.reconcile is not None:
             self.reconcile(dry_run)
