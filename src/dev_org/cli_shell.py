@@ -57,7 +57,11 @@ SIGINT_CODE = 128 + 2
 
 
 def refuse_inside_engine(
-    command: str, *, reads_only: bool = False, environ: Mapping[str, str] | None = None
+    command: str,
+    *,
+    again: str | None = None,
+    reads_only: bool = False,
+    environ: Mapping[str, str] | None = None,
 ) -> None:
     """Refuse a steer or decide command run inside an engine session (exit 4).
 
@@ -65,10 +69,12 @@ def refuse_inside_engine(
     ``dev-org`` it runs itself can never steer or decide for the operator. The
     policy's table of command classes says which commands those are (DEL-R23).
     A look or talk command, or ``merge --status`` (``reads_only``), is not touched.
+    ``again`` is the command line the refusal tells the operator to run from
+    their own terminal; it defaults to the bare command.
     """
     mark = (os.environ if environ is None else environ).get(ATTEMPT_ENV, "")
     if mark and not reads_only and not engine_may_run(command):
-        raise cli_errors.engine_refused(command, mark)
+        raise cli_errors.engine_refused(command, mark, again=again or f"dev-org {command}")
 
 
 def result(line: str = "") -> None:
