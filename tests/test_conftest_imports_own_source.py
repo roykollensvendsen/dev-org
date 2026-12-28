@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import _own_source_guard
+from _nested_run import plain_env
 
 TESTS = Path(__file__).resolve().parent
 
@@ -35,7 +36,7 @@ def test_a_run_that_imports_another_checkouts_dev_org_stops_before_any_test(tmp_
     other.mkdir(parents=True)
     (other / "__init__.py").write_text('"""Another checkout\'s dev_org."""\n')
     (tmp_path / "test_never_runs.py").write_text("def test_never_runs() -> None:\n    pass\n")
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join((str(TESTS), str(other.parent)))}
+    env = plain_env({**os.environ, "PYTHONPATH": os.pathsep.join((str(TESTS), str(other.parent)))})
     plugins = ("-p", "no:cacheprovider", "-p", "no:randomly", "-p", "_own_source_guard")
     done = subprocess.run(
         [sys.executable, "-m", "pytest", "--noconftest", *plugins, str(tmp_path)],
