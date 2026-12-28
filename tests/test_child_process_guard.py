@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import os
 import re
+import signal
 import subprocess as sp
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -28,6 +30,15 @@ def test_waits_for_its_child():
 """
 
 
+#: A stand-in tmux server: a sleep whose command line names tmux, as a real server's does.
+_LEAVES_TMUX = """
+import subprocess
+
+def test_leaves_a_tmux_server():
+    subprocess.Popen(["bash", "-c", "exec -a tmux sleep 30"])
+"""
+
+
 def _alive(pid: int) -> bool:
     """Whether ``pid`` runs; a zombie of the in-process run counts as ended."""
     try:
@@ -47,6 +58,38 @@ def test_a_background_sleep_fails_the_test_and_is_ended(pytester: pytest.Pyteste
     named = re.search(r"running, now ended: pid (\d+): sleep 30", result.stdout.str())
     assert named, result.stdout.str()
     assert not _alive(int(named.group(1)))
+
+
+def test_a_tmux_leftover_fails_the_test_without_a_signal(pytester: pytest.Pytester) -> None:
+    """Issue #5378: a tmux process left running is reported, and it still runs afterwards."""
+    pytester.makepyfile(test_tmux=_LEAVES_TMUX)
+    result = pytester.runpytest_inprocess("-p", "_child_process_guard", "-p", "no:cacheprovider")
+    result.assert_outcomes(passed=1, errors=1)
+    named = re.search(r"pid (\d+): tmux 30", result.stdout.str())
+    assert named, result.stdout.str()
+    pid = int(named.group(1))
+    try:
+        assert "never signalled" in result.stdout.str()
+        assert _alive(pid)
+    finally:
+        # SIGTERM: the suite's tmux guard refuses only a SIGKILL of a tmux process.
+        os.kill(pid, signal.SIGTERM)
+        _wait_gone(pid)
+
+
+def test_podman_pause_process_is_not_a_leftover() -> None:
+    """Issue #5378: podman keeps ``catatonit -P`` per user on purpose, so it is never counted."""
+    assert guard.is_podman_pause("catatonit -P")
+    assert guard.is_podman_pause("/usr/libexec/podman/catatonit -P")
+    assert not guard.is_podman_pause("catatonit -- sleep 30")
+    assert guard.is_tmux("tmux new-session -d -s devorg")
+    assert not guard.is_tmux("sleep 30")
+
+
+def _wait_gone(pid: int) -> None:
+    deadline = time.monotonic() + 5
+    while _alive(pid) and time.monotonic() < deadline:
+        time.sleep(0.05)
 
 
 def test_a_test_whose_child_has_exited_passes(pytester: pytest.Pytester) -> None:

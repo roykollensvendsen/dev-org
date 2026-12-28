@@ -89,12 +89,27 @@ def command_line(pid: int) -> str:
     return " ".join(part.decode(errors="replace") for part in raw.split(b"\0") if part) or "<no command line>"
 
 
+def is_podman_pause(command: str) -> bool:
+    """Whether ``command`` is podman's rootless pause process, kept on purpose per user."""
+    return command.split(" ", 1)[0].rsplit("/", 1)[-1] == "catatonit" and " -P" in f" {command}"
+
+
+def is_tmux(command: str) -> bool:
+    """Whether ``command`` runs tmux, which the guard reports but never signals (issue #5378)."""
+    return command.split(" ", 1)[0].rsplit("/", 1)[-1].startswith("tmux")
+
+
+def _counts(pid: int) -> bool:
+    """Whether ``pid`` is a leftover of this worker; podman's pause process never is."""
+    return _alive(pid) and started_by_worker(pid) and not is_podman_pause(command_line(pid))
+
+
 def left_running(before: Collection[int]) -> dict[int, str]:
     """The processes this worker started since ``before`` that still run after ``GRACE_S``.
 
     Each maps to its command line, read before anything is ended.
     """
-    found = [pid for pid in process_ids() - set(before) if _alive(pid) and started_by_worker(pid)]
+    found = [pid for pid in process_ids() - set(before) if _counts(pid)]
     deadline = time.monotonic() + GRACE_S
     while found and time.monotonic() < deadline:
         time.sleep(0.05)
@@ -102,14 +117,16 @@ def left_running(before: Collection[int]) -> dict[int, str]:
     return {pid: command_line(pid) for pid in sorted(found)}
 
 
-def end(found: Collection[int]) -> None:
+def end(found: dict[int, str]) -> None:
     """End exactly the processes in ``found``, by their ids; one that is gone is skipped.
 
-    The signal still passes the suite's signal guard, which refuses a process
-    the worker did not start (issue #4967).
+    A tmux process is left alone: the suite's tmux guard refuses to signal it,
+    and the test that started it must end its own throwaway server. The signal
+    still passes the suite's signal guard, which refuses a process the worker
+    did not start (issue #4967).
     """
-    for pid in found:
-        if not started_by_worker(pid):
+    for pid, command in found.items():
+        if is_tmux(command) or not started_by_worker(pid):
             continue
         try:
             os.kill(pid, signal.SIGKILL)
@@ -120,8 +137,10 @@ def end(found: Collection[int]) -> None:
 def complaint(test: str, found: dict[int, str]) -> str:
     """The failure that names the test and each process it left running."""
     listed = "; ".join(f"pid {pid}: {command}" for pid, command in found.items())
+    kept = [pid for pid, command in found.items() if is_tmux(command)]
+    note = f" A tmux process is never signalled, so these still run: {kept}." if kept else ""
     return (
-        f"{test} left {len(found)} child process(es) running, now ended: {listed}. "
+        f"{test} left {len(found)} child process(es) running, now ended: {listed}.{note} "
         "Wait for every process the test starts before it returns (issue #4986, DEL-R38)"
     )
 
