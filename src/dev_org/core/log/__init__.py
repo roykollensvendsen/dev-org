@@ -73,6 +73,7 @@ from dev_org.core.log.store import FileLogStore, operator_place
 from dev_org.core.log.usage import (
     DeliveryDiff,
     DeliveryWork,
+    claimed_line,
     delivery_work_line,
     format_duration,
     format_money,
@@ -105,6 +106,7 @@ __all__ = [
     "LoopLog",
     "OperatorLogWriteRefusedError",
     "UnknownEventError",
+    "claimed_line",
     "delivery_work_line",
     "format_duration",
     "format_money",
