@@ -11,6 +11,7 @@ from rich.console import Console
 from textual.app import App, ComposeResult
 
 from dev_org.core.quality import deliveries as quality_deliveries
+from dev_org.core.quality import delivery_effect as quality_delivery_effect
 from dev_org.core.quality import measure as quality_measure
 from dev_org.core.quality import project_store
 from dev_org.follow import module_work
@@ -127,7 +128,7 @@ async def _read(app: App[None], tab: QualityTab, pilot: Any) -> None:
     tab.doc = {}
     tab.shown()
     await pilot.pause(READ_AFTER_S * 2)
-    await app.workers.wait_for_complete()
+    await app.workers.wait_for_complete([job for job in app.workers if job.group == "quality"])
     await pilot.pause()
 
 
@@ -173,6 +174,8 @@ def kept(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     monkeypatch.setattr(quality_measure, "latest", lambda _root, _folder=None: dict(DOC))
     monkeypatch.setattr(quality_deliveries, "recent", dict)
     monkeypatch.setattr(module_work, "read", dict)  # who works on each module asks GitHub
+    # What decoupling did for deliveries reads the real trace, some 19 s (issue #5229).
+    monkeypatch.setattr(quality_delivery_effect, "recent", dict)
     return tmp_path
 
 
