@@ -50,6 +50,15 @@ def test_the_wrapper_passes_exit_code_output_and_input_through_unchanged(shell: 
     assert seen == (direct.returncode, direct.stdout, direct.stderr)
 
 
+@pytest.mark.parametrize("shell", sorted(git_runs.SHELLS))
+def test_the_wrapped_shell_keeps_the_bare_name_it_was_started_by(shell: str, tmp_path: Path) -> None:
+    """The watch keeper finds a running watch as ``bash scripts/night-watch.sh``; a full path hid it."""
+    script = tmp_path / "show.sh"
+    script.write_text('tr "\\0" " " </proc/$$/cmdline\n', encoding="utf-8")
+    done = subprocess.run([shell, str(script)], capture_output=True, text=True, check=True)
+    assert done.stdout == f"{shell} {script} "
+
+
 def test_a_shell_linked_to_the_wrapper_is_never_taken_as_the_real_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Stands ahead of the real sh and bash on the suite's PATH (DEL-R38, issue #5444):
 # notes which test started this run, its folder and its command in the shell
 # run log, then runs the real shell with the same arguments, input and exit code.
@@ -6,14 +6,19 @@
 # The line has the git wrapper's four fields with HOME left empty, so a change
 # under the operator's home is never put down to every shell run. The file
 # named bash is a link to this one; the name it was started by picks the shell.
-case "${0##*/}" in
+# The real shell keeps that bare name as its own, so a process found by its
+# command line ("bash scripts/night-watch.sh") still looks as it did unwrapped.
+name="${0##*/}"
+case "$name" in
     bash) fallback=/bin/bash real="${DEVORG_REAL_BASH:-/bin/bash}" ;;
     *) fallback=/bin/sh real="${DEVORG_REAL_SH:-/bin/sh}" ;;
 esac
 # A real shell that is this wrapper, through a link, would start itself for ever.
 [ "$real" -ef "$0" ] && real="$fallback"
 if [ -n "$DEVORG_SHELL_SHIM_LOG" ]; then
-    command=$(printf '%s ' "$@" | tr '\t\n' '  ' 2>/dev/null)
-    printf '%s\t%s\t\t%s\n' "${DEVORG_CHILD_GUARD_TEST:-${PYTEST_CURRENT_TEST%% (*}}" "$PWD" "${command% }" >>"$DEVORG_SHELL_SHIM_LOG" 2>/dev/null
+    command="$*"
+    command="${command//[$'\t\n']/ }"
+    printf '%s\t%s\t\t%s\n' "${DEVORG_CHILD_GUARD_TEST:-${PYTEST_CURRENT_TEST%% (*}}" "$PWD" "$command" \
+        >>"$DEVORG_SHELL_SHIM_LOG" 2>/dev/null
 fi
-exec "$real" "$@"
+exec -a "$name" "$real" "$@"
