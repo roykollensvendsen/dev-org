@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import delivery_wiring
 from dev_org.attempts.sandbox_job import RoomJob, resolve_commit, run_one_job
+from dev_org.commands import wiring
 from dev_org.core.machines_door import GO_SWITCH, SpendRefused
 
 if TYPE_CHECKING:
@@ -83,7 +83,7 @@ def sandbox(args: argparse.Namespace) -> int:
         job = _read_job(args, provider=provider, backend=backend)
         # The same journal factory `deliver` uses: PostgreSQL on a hub with
         # credentials, else the in-memory twin, which the spending guard refuses.
-        journal = delivery_wiring._durable_operation_journal()
+        journal = wiring.delivery_wiring().durable_operation_journal()
         outcome = run_one_job(job, sandbox=backend.open(), journal=journal)
     except Exception as error:  # noqa: BLE001 - a broken run is reported plainly, not as a traceback
         print(_failure(error))  # noqa: T201

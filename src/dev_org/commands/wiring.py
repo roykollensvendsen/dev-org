@@ -1,0 +1,33 @@
+"""The delivery wiring, handed to the commands by the command line (issue #5403).
+
+Three commands need one thing each from the delivery wiring, the module that
+puts a delivery's parts together: the one-look start reads its pause and its
+delivery run, the sandbox run its journal, and the dry run the seams of a
+rented place's checks. Importing the wiring made every change to it reach
+them. The command line, where the program is put together, hands the wiring
+in once here instead, and the commands read it at call time.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import types
+
+__all__ = ["delivery_wiring", "hand_in"]
+
+_handed: list[types.ModuleType] = []
+
+
+def hand_in(wiring: types.ModuleType) -> None:
+    """Keep ``wiring`` as the delivery wiring the commands read; a later hand-in replaces it."""
+    _handed[:] = [wiring]
+
+
+def delivery_wiring() -> types.ModuleType:
+    """The delivery wiring the command line handed in, or ``RuntimeError`` before it has."""
+    if not _handed:
+        msg = "the delivery wiring was not handed in; dev_org.cli hands it in when it loads"
+        raise RuntimeError(msg)
+    return _handed[0]

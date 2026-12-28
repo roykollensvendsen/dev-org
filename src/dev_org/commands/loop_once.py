@@ -3,15 +3,16 @@
 ``dev-org start --once`` and the scenario run both make the loop look once
 at the board through loop control. The default look builds its board loop
 from the attempt parts, and reads its delivery run off the delivery wiring
-(issue #4869), so a test that replaces one of them where it lives is still
-heard. It no longer reads anything off the service (issue #5088).
+(issue #4869), which the command line hands in (issue #5403), so a test
+that replaces one of them where it lives is still heard. It no longer
+reads anything off the service (issue #5088).
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import delivery_wiring
+from dev_org.commands import wiring
 from dev_org.look_wiring import ATTEMPT_PARTS
 
 if TYPE_CHECKING:
@@ -24,4 +25,5 @@ __all__ = ["once_seams"]
 
 def once_seams() -> tuple[AttemptParts, Callable[[], str | None], Callable[..., int]]:
     """The attempt parts, the start-up pause and the delivery run of the loop's one look."""
-    return ATTEMPT_PARTS, delivery_wiring.loop_start_pause, delivery_wiring.deliver_issue
+    delivery = wiring.delivery_wiring()
+    return ATTEMPT_PARTS, delivery.loop_start_pause, delivery.deliver_issue
