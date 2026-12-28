@@ -17,6 +17,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -57,8 +59,12 @@ def checks_environment(base: Mapping[str, str], *, sandbox: Path) -> dict[str, s
 
     The uv cache keeps pointing at the hub's own cache, so the checks do not
     download every package again; a cache holds packages, never a key.
+    The engine's attempt mark is left out too: the checks are not an engine
+    session, so a test of a deciding command runs as the operator's would
+    (DEL-R23, issue #5393).
     """
     env = without_credentials(base)
+    env.pop(ATTEMPT_ENV, None)
     home = sandbox / "home"
     home.mkdir(parents=True, exist_ok=True)
     real_home = base.get("HOME") or str(Path("~").expanduser())
