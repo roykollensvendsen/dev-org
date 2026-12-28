@@ -296,9 +296,14 @@ jobs:
         env:
           CI_COLLECTED_PATH: ${{ runner.temp }}/collected.txt
         # The shell stops on a failed collection, so the gate never gets a
-        # count from a suite that could not even be imported.
+        # count from a suite that could not even be imported. A failed
+        # collection prints pytest's report into the log, so the red names the
+        # file that broke it and its error line (issue #5528).
         run: |
-          uv run pytest --collect-only -q -p no:cacheprovider > "$CI_COLLECTED_PATH"
+          if ! uv run pytest --collect-only -q -p no:cacheprovider > "$CI_COLLECTED_PATH"; then
+            cat "$CI_COLLECTED_PATH"
+            exit 2
+          fi
           uv run python scripts/ci_groups.py
 
   # The full suite is split into a computed number of groups (one job per
