@@ -71,6 +71,8 @@ PARTIAL_RELEASED_EVENT = "ci.red_partial_released"
 DRAFTED_EVENT = "ci.red_drafted"
 #: The event the sweep writes for a red pull request no engine owns, handed to the owner (issue #4418).
 TO_OWNER_EVENT = "ci.red_to_owner"
+#: The event the sweep writes for a red diagnosis PR handed to a delivery's fix issue (issue #5441).
+TO_DELIVERY_EVENT = "ci.red_to_delivery"
 
 #: How long a pull request may stay red before the sweep drafts it, the flow diagnosis's own
 #: limit in ``core.flow.merge_stalls``; kept here because the stall package imports this module.
@@ -130,6 +132,8 @@ class RedPrSweep:
     relieve_after_s: float = RELIEVE_AFTER_S
     #: Hands each red PR that no engine owns to the owner, answering their numbers (issue #4418).
     to_owner: Callable[[], Iterable[str]] | None = None
+    #: Hands each red diagnosis PR to a fix issue, answering ``(issue, pr, head)`` once a head (issue #5441).
+    to_delivery: Callable[[], Iterable[tuple[str, str, str]]] | None = None
     _last: float | None = field(default=None, init=False)
     #: When the sweep first saw each pull request red, and the head each one was drafted on.
     _red_since: dict[str, float] = field(default_factory=dict, init=False)
@@ -169,6 +173,7 @@ class RedPrSweep:
         self._draft_overdue([str(pr) for _issue, pr in red if str(pr) not in relieved], now)
         self._release_partials()
         self._hand_to_owner()
+        self._hand_to_delivery()
         return held_now
 
     def _due(self, now: float, stalled: frozenset[str]) -> bool:
@@ -427,6 +432,25 @@ class RedPrSweep:
         for pr in handed:
             self.emit(TO_OWNER_EVENT, {"pr": str(pr)})
 
+    def _hand_to_delivery(self) -> None:
+        """Hand each red diagnosis PR to a delivery's fix issue, journaled once per red head (issue #5441).
+
+        On 28 December PR #5344 failed only on a newer lint rule of main; a
+        technical fault like that is a delivery's work, never the owner's.
+        """
+        if self.to_delivery is None:
+            return
+        try:
+            handed = list(self.to_delivery())
+        except (RuntimeError, OSError) as error:
+            self.emit(SWEEP_FAILED_EVENT, {"reason": str(error)})
+            return
+        for issue, pr, head in handed:
+            # noted as handed back on this head, so the stall watch waits for the delivery
+            self.register.note_red(str(pr), HANDED_BACK)
+            self.register.note_red(_head_key(str(pr)), str(head))
+            self.emit(TO_DELIVERY_EVENT, {"issue": str(issue), "pr": str(pr), "head_sha": str(head)})
+
 
 def noting(
     emit: Callable[[str, dict[str, object]], None],
@@ -584,6 +608,7 @@ __all__ = [
     "PARTIAL_RELEASED_EVENT",
     "RELIEVED_EVENT",
     "SWEPT_EVENT",
+    "TO_DELIVERY_EVENT",
     "TO_OWNER_EVENT",
     "WAITING_RERUN",
     "RedPrSweep",

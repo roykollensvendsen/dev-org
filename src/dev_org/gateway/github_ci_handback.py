@@ -10,9 +10,15 @@ still going.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.branches import is_delivery_branch, is_own_branch, issue_number_from_branch
+from dev_org.core.branches import (
+    is_delivery_branch,
+    is_diagnosis_branch,
+    is_own_branch,
+    issue_number_from_branch,
+)
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL, PARTIAL_LABEL, READY_LABEL
 from dev_org.core.red_runs import (
     OWNER_NOTE,
@@ -194,16 +200,18 @@ def red_prs_on(gateway: Callable[[], CiReader]) -> Callable[[], list[tuple[str, 
 def red_without_engine_on(gateway: Callable[[], CiReader]) -> Callable[[], list[str]]:
     """Label each red PR on a dev-org branch that names no delivery for the owner; answer their numbers.
 
-    A flow diagnosis pushes its fix to ``devorg/diagnosis-<issue>-<cause>``, which
-    no engine owns. On 27 December PR #5017 sat red there for 23 minutes (issue #4418).
-    One already labelled ``needs:human`` waits for the owner and is left alone.
+    On 27 December PR #5017 sat red on such a branch for 23 minutes (issue #4418).
+    A flow diagnosis's branch goes to a delivery instead (``red_diagnosis_to_delivery_on``,
+    issue #5441). One already labelled ``needs:human`` waits for the owner and is left alone.
     """
 
     def to_owner() -> list[str]:
         github = gateway()
         handed: list[str] = []
         for pr in github.list_open_prs():
-            if not _engine_less(pr) or _red(github, pr) is None:
+            if not _engine_less(pr) or is_diagnosis_branch(str(pr.get("branch") or "")):
+                continue
+            if _red(github, pr) is None:
                 continue
             number = str(pr.get("number") or "")
             github.add_issue_label(number, NEEDS_HUMAN_LABEL)
@@ -220,6 +228,129 @@ def _engine_less(pr: Mapping[str, object]) -> bool:
     labels = pr.get("labels")
     held = isinstance(labels, list) and NEEDS_HUMAN_LABEL in labels
     return is_own_branch(branch) and not is_delivery_branch(branch) and not held
+
+
+#: The title mark of the fix issue a red diagnosis PR is handed to (issue #5441).
+DIAGNOSIS_FIX_MARK = "Fix the red diagnosis PR"
+#: The labels of that fix issue: a ready delivery, like a mend of main.
+DIAGNOSIS_FIX_LABELS = ("type:delivery", "engine:claude-code", READY_LABEL)
+#: How far back a closed fix issue is looked for, to reopen it rather than file another.
+DIAGNOSIS_FIX_LOOKBACK = timedelta(days=30)
+
+
+class DiagnosisFixBoard(CiReader, Protocol):
+    """What handing a red diagnosis PR to a delivery needs on top of reading its CI (issue #5441)."""
+
+    def create_issue(self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None) -> str:
+        """File one issue; return its number."""
+        ...
+
+    def open_issues_labelled(self, label: str) -> list[dict[str, object]]:
+        """The open issues with one label, each with its number and title."""
+        ...
+
+    def closed_issues_labelled(self, label: str, since: datetime) -> list[dict[str, object]]:
+        """The issues with one label closed since then, each with its number and title."""
+        ...
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Change an issue's state, title, body or labels."""
+        ...
+
+
+def diagnosis_fix_title(pr: str, head: str) -> str:
+    """The fix issue's title; it names the PR and its red head, so one head is handed once."""
+    return f"{DIAGNOSIS_FIX_MARK} #{pr} on {head[:7]}"
+
+
+def diagnosis_fix_body(red: RedRun, branch: str) -> str:
+    """The fix issue's body: the PR, its branch to push to, and the failed check."""
+    return "\n".join(
+        [
+            "## Why",
+            "",
+            f"PR #{red.pr}, a flow diagnosis's fix, is red on its head `{red.head_sha}`.",
+            f"Its required check `{red.check}` failed.",
+            "No delivery owns its branch, so this issue hands it to one.",
+            "",
+            f"Push to branch: `{branch}`",
+            "",
+            "Push the fix to that branch, so the pull request keeps its number and its pictures.",
+            "",
+            "## Acceptance criteria",
+            "",
+            f"- [ ] 1. `{red.check}` passes on PR #{red.pr}'s head.",
+            "",
+            "## Expected files",
+            "",
+            "- tests/",
+            "",
+            "## Depends on",
+            "",
+            "- nothing",
+        ]
+    )
+
+
+def red_diagnosis_to_delivery_on(
+    gateway: Callable[[], DiagnosisFixBoard], clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+) -> Callable[[], list[tuple[str, str, str]]]:
+    """Hand each red diagnosis PR to a delivery's fix issue; answer ``(issue, pr, head)`` (issue #5441).
+
+    On 28 December PR #5344 failed only on a newer lint rule of main, and the
+    supervisor fixed it by hand. A red head already handed is skipped, so each
+    red head is answered once; a PR the owner labelled ``needs:human`` is left alone.
+    """
+
+    def to_delivery() -> list[tuple[str, str, str]]:
+        github = gateway()
+        handed: list[tuple[str, str, str]] = []
+        for pr in github.list_open_prs():
+            branch = str(pr.get("branch") or "")
+            if not is_diagnosis_branch(branch) or not _engine_less(pr):
+                continue
+            red = _red(github, pr)
+            issue = None if red is None else _file_fix(github, red, branch, clock())
+            if red is not None and issue is not None:
+                handed.append((issue, red.pr, red.head_sha))
+        return handed
+
+    return to_delivery
+
+
+def _file_fix(github: DiagnosisFixBoard, red: RedRun, branch: str, now: datetime) -> str | None:
+    """File, reopen or retitle the PR's fix issue; None when this red head was handed already."""
+    title = diagnosis_fix_title(red.pr, red.head_sha)
+    body = diagnosis_fix_body(red, branch)
+    found = _fix_issue(github, red.pr, now)
+    if found is None:
+        return github.create_issue(title=title, body=body, labels=DIAGNOSIS_FIX_LABELS, milestone=None)
+    number, is_open, old_title = found
+    if is_open and old_title == title:
+        return None
+    fields: dict[str, object] = {
+        "state": "open",
+        "title": title,
+        "body": body,
+        "labels": list(DIAGNOSIS_FIX_LABELS),
+    }
+    github.update_issue(number, fields)
+    return number
+
+
+def _fix_issue(github: DiagnosisFixBoard, pr: str, now: datetime) -> tuple[str, bool, str] | None:
+    """The PR's fix issue, open first, as ``(number, open, title)``, or None."""
+    mark = f"{DIAGNOSIS_FIX_MARK} #{pr} "
+    label = DIAGNOSIS_FIX_LABELS[0]
+    for is_open, issues in (
+        (True, github.open_issues_labelled(label)),
+        (False, github.closed_issues_labelled(label, now - DIAGNOSIS_FIX_LOOKBACK)),
+    ):
+        for issue in issues:
+            title = str(issue.get("title") or "")
+            if title.startswith(mark):
+                return str(issue.get("number") or ""), is_open, title
+    return None
 
 
 def still_red_drafted_on(gateway: Callable[[], CiReader]) -> Callable[[str], bool]:
