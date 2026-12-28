@@ -22,10 +22,11 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.board_files import (
     declared_files,
-    files_overlap,
     has_expected_files,
+    holder_of,
     lane_files,
     overlap_partners,
+    shared_file,
 )
 from dev_org.core.board_holds import in_inbox
 from dev_org.core.demo_marks import demo_faults
@@ -574,6 +575,13 @@ def pick(
 _IN_FLIGHT = "its expected files overlap a delivery in flight"
 
 
+def _in_flight_reason(held: frozenset[str], path: str) -> str:
+    """The skip reason, naming the issue in flight and the file it shares (issue #5405)."""
+    holder = holder_of(held)
+    by = f"#{holder} holds" if holder else "it holds"
+    return f"{_IN_FLIGHT}: {by} {path}"
+
+
 def _report(on_skip: _OnSkip | None, issue: BoardIssue, reason: str) -> None:
     """Tell the caller why the walk passed an issue by, when it listens."""
     if on_skip is not None:
@@ -581,25 +589,31 @@ def _report(on_skip: _OnSkip | None, issue: BoardIssue, reason: str) -> None:
 
 
 def _occupied(running_files: collections.abc.Iterable[frozenset[str]]) -> list[frozenset[str]]:
-    """The non-empty file sets of the deliveries already in flight."""
-    return [frozenset(files) for files in running_files if files]
+    """The non-empty file sets of the deliveries already in flight, each keeping its holder."""
+    return [files for files in running_files if files]
 
 
 def _lane_in_flight(issue: BoardIssue, occupied: list[frozenset[str]], on_skip: _OnSkip | None) -> bool:
     """Whether the issue's lane files meet a running delivery's, reporting it (issue #335)."""
     mine = lane_files(issue)
-    if not any(mine & files for files in occupied):
-        return False
-    _report(on_skip, issue, _IN_FLIGHT)
-    return True
+    meeting = ((files, min(mine & files)) for files in occupied if mine & files)
+    return _held_in_flight(issue, next(meeting, None), on_skip)
 
 
 def _declared_in_flight(issue: BoardIssue, occupied: list[frozenset[str]], on_skip: _OnSkip | None) -> bool:
     """Whether the issue shares a declared file with a running delivery (BOARD-R16)."""
     mine = declared_files(issue)
-    if not any(files_overlap(mine, other) for other in occupied):
+    shared = ((files, shared_file(mine, files)) for files in occupied)
+    return _held_in_flight(issue, next(((f, p) for f, p in shared if p is not None), None), on_skip)
+
+
+def _held_in_flight(
+    issue: BoardIssue, meeting: tuple[frozenset[str], str] | None, on_skip: _OnSkip | None
+) -> bool:
+    """Report the first running delivery the issue meets, and whether there was one."""
+    if meeting is None:
         return False
-    _report(on_skip, issue, _IN_FLIGHT)
+    _report(on_skip, issue, _in_flight_reason(*meeting))
     return True
 
 

@@ -21,8 +21,11 @@ FILE_RULES = frozenset(
         "expected_files",
         "files_overlap",
         "has_expected_files",
+        "held_files",
+        "holder_of",
         "lane_files",
         "overlap_partners",
+        "shared_file",
     }
 )
 
