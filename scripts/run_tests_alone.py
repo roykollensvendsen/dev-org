@@ -20,6 +20,11 @@ import sys
 import time
 
 _FAILED = re.compile(r"^(?:FAILED|ERROR) (\S+)", re.MULTILINE)
+_REPORT_START = re.compile(r"^=+ (?:FAILURES|ERRORS) =+$", re.MULTILINE)
+
+#: The most lines of pytest's failure report kept for one file, so a long
+#: traceback cannot drown the CI log.
+_REPORT_LINES = 120
 
 
 @dataclasses.dataclass(frozen=True)
@@ -30,11 +35,30 @@ class Outcome:
     passed: bool
     seconds: float
     first_failure: str = ""
+    failure_report: str = ""
 
     def line(self) -> str:
         """The one line printed for this file."""
         verdict = "passed" if self.passed else f"FAILED ({self.first_failure})"
         return f"{self.name}: {verdict} in {self.seconds:.1f} s"
+
+    def report(self) -> str:
+        """The verdict line, followed by why the file failed when it did (issue #5401)."""
+        if not self.failure_report:
+            return self.line()
+        indented = "\n".join(f"    {text}" for text in self.failure_report.splitlines())
+        return f"{self.line()}\n{indented}"
+
+
+def _failure_report(stdout: str) -> str:
+    """The failure report pytest printed, from its FAILURES or ERRORS section on."""
+    start = _REPORT_START.search(stdout)
+    if start is None:
+        return stdout.strip()
+    lines = stdout[start.start() :].rstrip().splitlines()
+    if len(lines) > _REPORT_LINES:
+        lines = [*lines[:_REPORT_LINES], f"... {len(lines) - _REPORT_LINES} more lines left out"]
+    return "\n".join(lines)
 
 
 def changed_test_files(base: str, cwd: pathlib.Path | None = None) -> list[str]:
@@ -60,9 +84,17 @@ def run_alone(name: str, cwd: pathlib.Path | None = None) -> Outcome:
     )
     seconds = time.monotonic() - started
     found = _FAILED.search(done.stdout)
-    first = found.group(1) if found else f"pytest exited {done.returncode}"
     # Exit code 5 means the file holds no tests, which is not a dependence.
-    return Outcome(name, done.returncode in (0, 5), seconds, "" if done.returncode in (0, 5) else first)
+    if done.returncode in (0, 5):
+        return Outcome(name, passed=True, seconds=seconds)
+    first = found.group(1) if found else f"pytest exited {done.returncode}"
+    return Outcome(
+        name,
+        passed=False,
+        seconds=seconds,
+        first_failure=first,
+        failure_report=_failure_report(done.stdout + done.stderr),
+    )
 
 
 def main(argv: list[str]) -> int:
@@ -75,7 +107,7 @@ def main(argv: list[str]) -> int:
         return 0
     outcomes = [run_alone(name) for name in changed_test_files(base)]
     for outcome in outcomes:
-        sys.stdout.write(outcome.line() + "\n")
+        sys.stdout.write(outcome.report() + "\n")
     return 1 if any(not outcome.passed for outcome in outcomes) else 0
 
 

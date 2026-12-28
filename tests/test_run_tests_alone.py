@@ -51,3 +51,22 @@ def test_changed_test_files_lists_only_the_test_files_changed_since_the_merge_ba
     git("add", ".")
     git("commit", "-q", "-m", "work")
     assert run_tests_alone.changed_test_files("main", cwd=tmp_path) == ["tests/test_new.py"]
+
+
+_FAILS_WITH_A_REASON = 'def test_reads():\n    assert 1 == 2, "the reason the log must show"\n'
+
+
+def test_a_file_that_fails_alone_says_why_after_its_verdict(tmp_path: pathlib.Path) -> None:
+    """A red file alone shows pytest's failure report, so CI's log holds the cause (issue #5401)."""
+    (tmp_path / "test_red.py").write_text(_FAILS_WITH_A_REASON)
+    red = run_tests_alone.run_alone("test_red.py", cwd=tmp_path)
+    report = red.report()
+    assert report.startswith(red.line())
+    assert "the reason the log must show" in report
+    assert "test_red.py:2" in report
+
+
+def test_a_file_that_passes_alone_prints_only_its_verdict(tmp_path: pathlib.Path) -> None:
+    (tmp_path / "test_green.py").write_text("def test_ok():\n    assert True\n")
+    green = run_tests_alone.run_alone("test_green.py", cwd=tmp_path)
+    assert green.report() == green.line()
