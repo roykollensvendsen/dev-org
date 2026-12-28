@@ -6,12 +6,16 @@ import os
 import signal
 import subprocess
 import time
+from typing import TYPE_CHECKING
 
 import _process_guard
 import pytest
 
 from dev_org.core.adapter_contracts.engine import OWNER_ENV
 from dev_org.core.processes import CHECK_ENV
+
+if TYPE_CHECKING:
+    import pathlib
 
 
 def _detached(*, marked: bool) -> int:
@@ -147,3 +151,50 @@ def test_a_check_given_its_mark_as_an_argument_can_still_be_stopped() -> None:
     time.sleep(0.05)
     os.kill(pid, signal.SIGKILL)
     assert _process_guard.take_refusals() == []
+
+
+def _fake_process(proc: pathlib.Path, pid: int, environ: bytes | None) -> None:
+    """A process in a fake process table; ``None`` leaves its environment unreadable."""
+    entry = proc / str(pid)
+    entry.mkdir(parents=True)
+    (entry / "stat").write_text(f"{pid} (fake sleep) S 1 {pid} {pid} 0 -1\n")
+    (entry / "comm").write_text("sleep\n")
+    if environ is None:
+        (entry / "environ").mkdir()
+    else:
+        (entry / "environ").write_bytes(environ)
+
+
+def _refusal_of(pid: int) -> str:
+    with pytest.raises(_process_guard.ForeignSignalError) as refused:
+        _process_guard.refuse_foreign_signal("os.kill", (pid, int(signal.SIGKILL)))
+    assert _process_guard.take_refusals() == [str(refused.value)]
+    return str(refused.value)
+
+
+def test_a_refusal_says_the_environment_could_not_be_read(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without what the guard saw, a refusal on CI alone could not be explained (issue #5365)."""
+    monkeypatch.setattr(_process_guard, "_PROC", tmp_path)
+    _fake_process(tmp_path, 4242, environ=None)
+
+    message = _refusal_of(4242)
+
+    assert "pid 4242 named 'sleep' with parent pid 1" in message
+    assert "its environment could not be read (IsADirectoryError" in message
+    assert f"{OWNER_ENV}={os.getpid()}" in message
+
+
+def test_a_refusal_names_the_marks_a_readable_environment_lacks(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(_process_guard, "_PROC", tmp_path)
+    _fake_process(tmp_path, 4243, environ=f"PATH=/bin\0{CHECK_ENV}=someone-elses\0".encode())
+
+    message = _refusal_of(4243)
+
+    assert f"its environment was read and carries ['{CHECK_ENV}=someone-elses']" in message
+    assert "it looked for and did not find [" in message
+    assert f"'{OWNER_ENV}={os.getpid()}'" in message
+    assert f"{_process_guard.MARK}={os.environ[_process_guard.MARK]}" in message

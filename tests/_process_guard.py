@@ -67,15 +67,22 @@ def _own_marks() -> set[bytes]:
     return marks
 
 
-def _carries_mark(pid: int) -> bool:
+def _environ(pid: int) -> list[bytes] | OSError:
+    """The ``KEY=value`` entries of a process's environment, or the error that hid them."""
     try:
-        environ = (_PROC / str(pid) / "environ").read_bytes()
-    except ProcessLookupError:
+        return (_PROC / str(pid) / "environ").read_bytes().split(b"\0")
+    except OSError as error:
+        return error
+
+
+def _carries_mark(pid: int) -> bool:
+    environ = _environ(pid)
+    if isinstance(environ, ProcessLookupError):
         # The process is exiting and its memory is gone; a signal harms nothing.
         return True
-    except OSError:
+    if isinstance(environ, OSError):
         return False
-    return not _own_marks().isdisjoint(environ.split(b"\0"))
+    return not _own_marks().isdisjoint(environ)
 
 
 def _is_own(pid: int) -> bool:
@@ -98,14 +105,55 @@ def _descends(pid: int) -> bool:
     return False
 
 
-def _group_is_own(pgid: int) -> bool:
+def _group_strangers(pgid: int) -> list[int]:
+    """The processes in group ``pgid`` the test did not start."""
     if not _PROC.is_dir():
-        return True
-    for entry in _PROC.iterdir():
-        fields = _stat_fields(int(entry.name)) if entry.name.isdigit() else None
-        if fields is not None and int(fields[2]) == pgid and not _is_own(int(entry.name)):
-            return False
-    return True
+        return []
+    pids = [int(entry.name) for entry in _PROC.iterdir() if entry.name.isdigit()]
+    return [pid for pid in pids if _in_group(pid, pgid) and not _is_own(pid)]
+
+
+def _in_group(pid: int, pgid: int) -> bool:
+    fields = _stat_fields(pid)
+    return fields is not None and int(fields[2]) == pgid
+
+
+def _group_is_own(pgid: int) -> bool:
+    return not _group_strangers(pgid)
+
+
+def _first_stranger(event: str, pid: int) -> int | None:
+    """The process a refused signal would have reached that made the guard refuse it."""
+    if event == "os.kill" and pid > 0:
+        return pid
+    group = os.getpgrp() if pid == 0 else abs(pid)
+    strangers = _group_strangers(group)
+    return strangers[0] if strangers else None
+
+
+def _environ_seen(pid: int) -> str:
+    """What the guard read of a process's environment, for the refusal message."""
+    environ = _environ(pid)
+    if isinstance(environ, OSError):
+        return f"its environment could not be read ({type(environ).__name__}: {environ})"
+    keys = {MARK, OWNER_ENV, ATTEMPT_ENV, CHECK_ENV}
+    carried = sorted(e.decode(errors="replace") for e in environ if e.partition(b"=")[0].decode() in keys)
+    return f"its environment was read and carries {carried or 'no mark'}"
+
+
+def describe(pid: int) -> str:
+    """What the guard saw of ``pid``: name, parent, environment, and the marks it missed (issue #5365)."""
+    fields = _stat_fields(pid)
+    try:
+        name = (_PROC / str(pid) / "comm").read_text().strip()
+    except OSError as error:
+        name = f"<unknown: {type(error).__name__}>"
+    parent = fields[1] if fields is not None else "<unknown>"
+    missing = sorted(mark.decode(errors="replace") for mark in _own_marks())
+    return (
+        f"The guard saw pid {pid} named {name!r} with parent pid {parent}, not a descendant of "
+        f"pid {os.getpid()}; {_environ_seen(pid)}; it looked for and did not find {missing}."
+    )
 
 
 def foreign_target(event: str, pid: int, sig: int) -> bool:
@@ -153,9 +201,11 @@ def refuse_foreign_signal(event: str, hook_args: tuple[object, ...]) -> None:
     if not foreign_target(event, pid, sig):
         return
     test = os.environ.get("PYTEST_CURRENT_TEST", "<no test>").rsplit(" ", 1)[0]
+    stranger = _first_stranger(event, pid)
     message = (
         f"{test} called {event}({pid}, {sig}) on a process it did not start; "
-        "the signal was not sent (issue #4967, DEL-R38)"
+        "the signal was not sent (issue #4967, DEL-R38). "
+        + (describe(stranger) if stranger is not None else "")
     )
     _REFUSED.append(message)
     raise ForeignSignalError(message)
