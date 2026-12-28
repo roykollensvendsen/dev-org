@@ -9,6 +9,7 @@ writer of a file the nested run finds changed.
 from __future__ import annotations
 
 import os
+import subprocess
 from typing import TYPE_CHECKING
 
 import git_runs
@@ -52,6 +53,19 @@ def test_a_run_logged_before_install_names_no_writer(monkeypatch: pytest.MonkeyP
 
     assert runs == []
     assert git_runs.writer(str(tmp_path / "written-by-the-nested-run"), runs) == ""
+
+
+def test_a_git_run_before_the_first_nested_test_is_not_put_down_to_the_parent_test(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", f"{_PARENT_TEST} (call)")
+    own = _parent_run(monkeypatch, tmp_path)
+    git_runs.install(own)
+
+    command = [str(git_runs.SHIM_DIR / "git"), "--version"]
+    subprocess.run(command, cwd=tmp_path, capture_output=True, check=True)
+
+    assert [run.test for run in git_runs.read(own)] == [""]
 
 
 def test_a_run_logged_after_install_is_still_read(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

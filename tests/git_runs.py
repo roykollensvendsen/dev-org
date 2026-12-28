@@ -42,6 +42,8 @@ def install(log: Path) -> None:
         os.environ["DEVORG_REAL_GIT"] = real
         os.environ["PATH"] = os.pathsep.join((str(SHIM_DIR), os.environ.get("PATH", "")))
     os.environ["DEVORG_GIT_SHIM_LOG"] = str(log)
+    # The parent's test name, handed down, would name a run this run makes before its first test.
+    os.environ.pop("PYTEST_CURRENT_TEST", None)
     _skip_earlier_runs()
 
 
