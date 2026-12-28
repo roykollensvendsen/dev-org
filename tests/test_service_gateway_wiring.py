@@ -185,7 +185,7 @@ def test_the_ready_check_reads_dependency_states_through_the_wiring(
         calls.append((command, repo))
         return subprocess.CompletedProcess(command, 0, stdout='[{"number": 7, "stateReason": "COMPLETED"}]')
 
-    monkeypatch.setattr(board_wiring.gh_auth, "run_gh", run_gh)
+    monkeypatch.setattr(board_wiring.gh_app_run, "run_gh", run_gh)
     states = service.closed_states_reader()("owner/repo", {"7"})
     assert set(states) == {"7"}
     assert calls[0][1] == "owner/repo"

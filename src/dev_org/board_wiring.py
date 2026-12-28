@@ -16,7 +16,7 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org import gh_auth, git_run, settings
+from dev_org import gh_app_run, git_run, settings
 from dev_org.gateway import dependency_reads as _dependency_reads
 from dev_org.gateway.board_read import expert_reads as _expert_reads
 from dev_org.gateway.board_read import reads as _board_reads
@@ -64,10 +64,10 @@ __all__ = [
 #: commands read the board through these, and the service keeps its old names
 #: only as aliases of them, so it imports no board-read adapter itself.
 gh = _board_reads.gh
-ensure_loop_labels = functools.partial(_board_reads.ensure_loop_labels, run=gh_auth.run_gh)
-fetch_open_issues = functools.partial(_board_reads.fetch_open_issues, run=gh_auth.run_gh)
-open_prs = functools.partial(_board_reads.open_prs, run=gh_auth.run_gh)
-closed_dependency_states = functools.partial(_board_reads.closed_dependency_states, run=gh_auth.run_gh)
+ensure_loop_labels = functools.partial(_board_reads.ensure_loop_labels, run=gh_app_run.run_gh)
+fetch_open_issues = functools.partial(_board_reads.fetch_open_issues, run=gh_app_run.run_gh)
+open_prs = functools.partial(_board_reads.open_prs, run=gh_app_run.run_gh)
+closed_dependency_states = functools.partial(_board_reads.closed_dependency_states, run=gh_app_run.run_gh)
 OpenNumbers = _board_reads.OpenNumbers
 fetch_local_issues = _board_reads.fetch_local_issues
 branch_issue_number = _board_reads.branch_issue_number
@@ -76,14 +76,14 @@ branch_issue_number = _board_reads.branch_issue_number
 def expert_lines_reader() -> Callable[[str, str], dict[str, int]]:
     """The expert line reader ``dev-org ready-check`` hands the board door (issue #3531)."""
     return lambda repo, body: _expert_reads.expert_lines(
-        shutil.which("gh") or "gh", repo, body, run=gh_auth.run_gh
+        shutil.which("gh") or "gh", repo, body, run=gh_app_run.run_gh
     )
 
 
 def closed_states_reader() -> Callable[[str, AbstractSet[str]], dict[str, str]]:
     """The dependency-state reader ``dev-org ready-check`` hands the board door (issues #3531, #3920)."""
     return lambda repo, numbers: _dependency_reads.closed_dependency_states(
-        shutil.which("gh") or "gh", repo, numbers, run=gh_auth.run_gh
+        shutil.which("gh") or "gh", repo, numbers, run=gh_app_run.run_gh
     )
 
 

@@ -10,7 +10,7 @@ import json
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, gh_auth, settings
+from dev_org import board_wiring, gh_app_run, settings
 from dev_org.commands import merge_step_wiring, work
 from dev_org.core import loop_handover
 from dev_org.core.board import BoardIssue
@@ -67,7 +67,7 @@ def test_the_work_loop_at_the_limit_takes_the_red_prs_issue_as_a_mend(
     monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
     monkeypatch.setattr(merge_step_wiring, "step_and_timer", lambda *_: (None, None))
     monkeypatch.setattr(loop_handover, "claim", lambda: None)
-    monkeypatch.setattr(gh_auth, "run_gh", _github_prs)
+    monkeypatch.setattr(gh_app_run, "run_gh", _github_prs)
     delivered: list[BoardIssue] = []
 
     def one_look(_args: argparse.Namespace, loop: BoardLoop) -> int:

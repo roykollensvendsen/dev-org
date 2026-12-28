@@ -5,7 +5,7 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org import gh_auth, service
+from dev_org import gh_app_run, service
 from dev_org.core.board import BoardIssue
 from dev_org.gateway.board_read import reads
 from dev_org.gateway.local import LocalBoard
@@ -50,7 +50,7 @@ def test_the_service_still_answers_to_the_old_names(tmp_path: pathlib.Path) -> N
     names = vars(service)
     assert names["_fetch_local_issues"] is reads.fetch_local_issues
     assert names["_fetch_open_issues"].func is reads.fetch_open_issues
-    assert names["_fetch_open_issues"].keywords == {"run": gh_auth.run_gh}
+    assert names["_fetch_open_issues"].keywords == {"run": gh_app_run.run_gh}
     assert names["_branch_issue_number"]("devorg/1867-board-read") == "1867"
     _board(tmp_path)
     assert names["_fetch_open_issues"](f"local:{tmp_path}") == reads.fetch_local_issues(str(tmp_path))

@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org import gh_auth, hub_repo
+from dev_org import gh_app_run, hub_repo
 from dev_org.core import attempt_claim
 from dev_org.core.labels import TYPE_EPIC_LABEL
 from dev_org.core.quality.measure import module_of
@@ -128,7 +128,7 @@ def _listed(
 
 def read(
     repo: str | None = None,
-    run: Callable[..., subprocess.CompletedProcess[str]] = gh_auth.run_gh,
+    run: Callable[..., subprocess.CompletedProcess[str]] = gh_app_run.run_gh,
     now: datetime | None = None,
 ) -> dict[str, list[Record]] | None:
     """The work on each module right now, or None when the board could not be read.

@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import gh_auth
+from dev_org import gh_app_run
 from dev_org import service as cli
 
 if TYPE_CHECKING:
@@ -71,7 +71,7 @@ def test_board_read_uses_the_app_token_when_gh_is_not_logged_in(
         minted.append(repo)
         return "app-installation-token"
 
-    monkeypatch.setattr(gh_auth, "app_token", mint)
+    monkeypatch.setattr(gh_app_run, "app_token", mint)
 
     issues = _read_board("owner/project")
 
@@ -87,20 +87,20 @@ def test_board_read_without_any_token_shows_gh_own_error(
     monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
     monkeypatch.delenv("GH_TOKEN", raising=False)
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
-    monkeypatch.setattr(gh_auth, "app_token", lambda _repo: "")
+    monkeypatch.setattr(gh_app_run, "app_token", lambda _repo: "")
 
     with pytest.raises(cli.DeliveryError, match="gh auth login"):
         _read_board("owner/project")
 
 
 def _gh_calls_without_token(source: str, name: str) -> list[str]:
-    """Calls whose command list starts with ``gh`` and that bypass ``gh_auth.run_gh``."""
+    """Calls whose command list starts with ``gh`` and that bypass ``gh_app_run.run_gh``."""
     found = []
     for node in ast.walk(ast.parse(source)):
         if not (isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.List)):
             continue
         first = node.args[0].elts[:1]
-        bare = ast.unparse(node.func) != "gh_auth.run_gh"
+        bare = ast.unparse(node.func) != "gh_app_run.run_gh"
         if first and isinstance(first[0], ast.Name) and first[0].id == "gh" and bare:
             found.append(f"{name}:{node.lineno} {ast.unparse(node.func)}")
     return found

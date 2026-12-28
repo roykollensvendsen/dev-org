@@ -15,7 +15,7 @@ import time
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import gh_auth, hub_repo
+from dev_org import gh_app_run, hub_repo
 from dev_org.core import stall_memory
 from dev_org.core.green_draft import GREEN_DRAFT_UNCHANGED
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
@@ -177,7 +177,7 @@ def read_held_prs(repo: str | None = None) -> list[dict[str, object]]:
     if not gh or repo.startswith("local:"):
         return []
     try:
-        probe = gh_auth.run_gh(
+        probe = gh_app_run.run_gh(
             [
                 gh,
                 "pr",
@@ -240,7 +240,7 @@ def release_hold(
     gh = shutil.which("gh") or "gh"
     command = [gh, "pr", "edit", str(number), "-R", repo, "--remove-label", NEEDS_HUMAN_LABEL]
     try:
-        done = (run or gh_auth.run_gh)(command, repo=repo, timeout=20)
+        done = (run or gh_app_run.run_gh)(command, repo=repo, timeout=20)
     except OSError, subprocess.SubprocessError:
         return False
     return done.returncode == 0

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import gh_auth, settings
+from dev_org import gh_app_run, settings
 from dev_org.cli import build_parser
 from dev_org.commands import scenario as scenario_cmd
 from dev_org.commands import scenario_run as run_cmd
@@ -100,7 +100,7 @@ def report(
             asked = {name: answer.get(name) for name in command[-1].split(",")}
             return subprocess.CompletedProcess(command, 0, json.dumps(asked), "")
 
-        monkeypatch.setattr(gh_auth, "run_gh", run_gh)
+        monkeypatch.setattr(gh_app_run, "run_gh", run_gh)
         (tmp_path / "follow.jsonl").write_text("".join(json.dumps(r) + "\n" for r in trace), encoding="utf-8")
         file = tmp_path / "scenario.toml"
         file.write_text(

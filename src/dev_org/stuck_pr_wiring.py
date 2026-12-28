@@ -12,7 +12,7 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org import gh_auth
+from dev_org import gh_app_run
 from dev_org.core.board_loop import stuck_from
 
 if TYPE_CHECKING:
@@ -28,7 +28,7 @@ def _gh_open_prs(repo: str) -> Rows:
     """The open pull requests as ``gh pr list`` prints them."""
     gh = shutil.which("gh") or "gh"
     command = [gh, "pr", "list", "--repo", repo, "--state", "open", "--limit", "100", "--json", _FIELDS]
-    done = gh_auth.run_gh(command, repo=repo, timeout=60)
+    done = gh_app_run.run_gh(command, repo=repo, timeout=60)
     return list(json.loads(done.stdout or "[]")) if done.returncode == 0 else []
 
 

@@ -20,7 +20,7 @@ import time
 import uuid
 from typing import TYPE_CHECKING, Any
 
-from dev_org import attempt_time, engine_facts, gh_auth, hub_facts, settings
+from dev_org import attempt_time, engine_facts, gh_app_run, hub_facts, settings
 from dev_org.attempts import dispatch, lease_takeover, trajrl_checks, trajrl_place
 from dev_org.attempts.records import issue_records
 from dev_org.core import delivery_hooks, tmux_ending
@@ -459,7 +459,8 @@ def _run_claimed(run: _Run) -> int:
         journal=journal,
         # Ownership is the durable lease: external actions only while this run holds its claim.
         ownership=lambda: journal.holds(claim_key, run_token),
-        git_token=lambda: gh_auth.git_token(run.args.repo),  # the push carries the app's token (issue #1359)
+        # The push carries the app's token (issue #1359).
+        git_token=lambda: gh_app_run.git_token(run.args.repo),
     )
     # One durable appender for the whole delivery (t-GH-619); None when the store is unreachable.
     durable_sink = _sinks.durable_event_sink()
