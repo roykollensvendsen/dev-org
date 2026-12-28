@@ -80,39 +80,19 @@ def _git_root(root: pathlib.Path) -> pathlib.Path | None:
 
 def _short_sha(root: pathlib.Path, ref: str) -> str | None:
     """A ref's short sha in the checkout, or None when the ref is absent."""
-    out = _git_out(root, "rev-parse", "--short", ref)
-    if out is None:
-        return None
-    return out.strip() or None
-
-
-def _git_out(root: pathlib.Path, *args: str) -> str | None:
-    """What one read-only git command prints in ``root``, or None when it fails."""
     git = shutil.which("git")
     if git is None:
         return None
     done = subprocess.run(  # noqa: S603 - git with our own arguments
-        [git, "-C", str(root), *args],
+        [git, "-C", str(root), "rev-parse", "--short", ref],
         capture_output=True,
         text=True,
         check=False,
         timeout=30,
     )
-    return done.stdout if done.returncode == 0 else None
-
-
-def merged_since(root: pathlib.Path, old: str, new: str) -> tuple[list[str], list[str]] | None:
-    """The paths and commit messages from ``old`` to ``new``, or None when git cannot tell.
-
-    The loop's own code watch hands these to the restart decision (DEL-R58),
-    so only a change the running program uses restarts it.
-    """
-    paths = _git_out(root, "diff", "--name-only", old, new)
-    bodies = _git_out(root, "log", "--format=%B%x00", f"{old}..{new}")
-    if paths is None or bodies is None:
+    if done.returncode != 0:
         return None
-    changed = [line.strip() for line in paths.splitlines() if line.strip()]
-    return changed, [body.strip() for body in bodies.split("\0") if body.strip()]
+    return done.stdout.strip() or None
 
 
 def _is_behind(root: pathlib.Path) -> bool | None:
