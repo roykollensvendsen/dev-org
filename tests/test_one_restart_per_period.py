@@ -124,7 +124,11 @@ def test_a_hub_without_the_watch_still_upgrades_on_its_own_period(
     checkout = tmp_path / "hub"
     subprocess.run(["git", "clone", "-q", str(origin), str(checkout)], check=True)
     old = _git(checkout, "rev-parse", "HEAD")
-    _git(origin, "commit", "-q", "--allow-empty", "-m", "second")
+    # The upgrade brings a change to the program, which needs a restart (DEL-R58).
+    (origin / "src").mkdir()
+    (origin / "src" / "app.py").write_text("second\n")
+    _git(origin, "add", "src/app.py")
+    _git(origin, "commit", "-q", "-m", "second")
     new = _git(origin, "rev-parse", "HEAD")
     monkeypatch.setattr(upgrade, "SYNC_COMMAND", ("true",))
     events: list[tuple[str, dict[str, object]]] = []
