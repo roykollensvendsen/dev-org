@@ -420,7 +420,7 @@ def python_children_leave_the_operators_folders_alone(request: pytest.FixtureReq
         if record.test == request.node.nodeid
     ]
     if found:
-        pytest.fail(f"a Python child changed the operator's dev-org folders: {'; '.join(found)}")
+        pytest.fail(f"a child process changed the operator's dev-org folders: {'; '.join(found)}")
 
 
 @pytest.fixture(autouse=True)
