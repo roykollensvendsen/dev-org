@@ -78,7 +78,9 @@ def test_every_case_that_should_merge_names_its_own_change() -> None:
     for case in merging:
         assert solution_branch(case.body, "0") == f"solutions/{case.key}"
         expected = (
-            {"fail-first", "error-first", "red-first"} if case.outcome == "merged-after-retry" else {"apply"}
+            {"fail-first", "error-first", "red-first"}
+            if case.outcome == "merged-after-retry"
+            else {"apply", "uncommitted"}  # dev-org commits what the engine left (issue #5250)
         )
         assert scripted_mode(case.body) in expected
     assert cases["first-attempt-fails"] in merging

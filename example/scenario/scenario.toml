@@ -458,6 +458,35 @@ A slice whose first pull request passes on the machine and fails in CI; the rig 
 """
 
 [[case]]
+key = "uncommitted"
+title = "Add a function that tells whether a number is even"
+labels = ["type:delivery", "prio:2", "ready"]
+outcome = "merged"
+body = """
+Short name: even
+Solution: uncommitted
+Scripted: uncommitted
+
+## Why
+
+A slice whose engine finishes the change but never commits it; dev-org must commit the work itself, under its fixed message, and merge.
+
+## Acceptance criteria
+
+- [ ] 1. `is_even(4)` returns True, and `is_even(7)` returns False.
+- [ ] 2. A test in `tests/test_parity.py` shows it.
+
+## Expected files
+
+- parity.py
+- tests/test_parity.py
+
+## Depends on
+
+- nothing
+"""
+
+[[case]]
 key = "never-succeeds"
 title = "Add a function that guesses the next lottery numbers"
 labels = ["type:delivery", "prio:2", "ready"]

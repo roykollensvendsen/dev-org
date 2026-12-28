@@ -1,0 +1,29 @@
+diff --git a/parity.py b/parity.py
+new file mode 100644
+--- /dev/null
++++ b/parity.py
+@@ -0,0 +1,6 @@
++"""Whether a whole number is even."""
++
++
++def is_even(number: int) -> bool:
++    """True when ``number`` divides by two without a remainder."""
++    return number % 2 == 0
+diff --git a/tests/test_parity.py b/tests/test_parity.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_parity.py
+@@ -0,0 +1,13 @@
++"""Even numbers are told from odd ones."""
++
++import pytest
++from parity import is_even
++
++
++@pytest.mark.parametrize(("number", "even"), [(4, True), (7, False), (0, True), (-3, False)])
++def test_is_even_tells_even_from_odd(number: int, even: bool) -> None:
++    assert is_even(number) is even
++
++
++def test_is_even_holds_for_a_large_number() -> None:
++    assert is_even(10**12)

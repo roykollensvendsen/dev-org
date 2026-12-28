@@ -19,7 +19,8 @@ SOLUTIONS = SCENARIO / "solutions"
 
 CI_ONLY = "ci-only-test"
 RED_FIRST = "red-first"
-KEYS = ("long-title", CI_ONLY, "first-attempt-fails", "first-call-errors")
+UNCOMMITTED = "uncommitted"
+KEYS = ("long-title", CI_ONLY, "first-attempt-fails", "first-call-errors", UNCOMMITTED)
 
 #: The outcomes that need a finished change to apply.
 MERGING = ("merged", "merged-after-retry")
@@ -130,7 +131,7 @@ def test_every_case_that_should_merge_has_a_patch() -> None:
 def test_a_missing_patch_is_named(tmp_path: pathlib.Path) -> None:
     (tmp_path / "long-title.patch").touch()
 
-    assert _missing(tmp_path) == [CI_ONLY, "first-attempt-fails", "first-call-errors", RED_FIRST]
+    assert _missing(tmp_path) == [CI_ONLY, "first-attempt-fails", "first-call-errors", RED_FIRST, UNCOMMITTED]
 
 
 @pytest.mark.parametrize("key", [RED_FIRST, f"{RED_FIRST}-broken"])
