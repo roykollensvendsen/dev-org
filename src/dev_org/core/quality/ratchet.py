@@ -69,10 +69,12 @@ def new_sdp_breaks(base: dict[str, Any], head: dict[str, Any]) -> tuple[list[_Br
 
     A new break is allowed when its import was already on ``base`` and its
     gap is below ``CLEAR_SDP``: it only turned into a break because another
-    import was removed, and the grade does not count so small a gap.
+    import was removed, and the grade does not count so small a gap. A new
+    module split off from one that held the import counts as holding it too
+    (issue #5511): its importer already imported the same target on ``base``.
     """
     held = {(e["from"], e["to"]) for e in base.get("sdp", ())}
-    old = {(a, b) for a, b in base.get("module_edges", ())}
+    old = _old_imports(base, head)
     counted: list[_Break] = []
     allowed: list[_Break] = []
     for e in head.get("sdp", ()):
@@ -81,6 +83,14 @@ def new_sdp_breaks(base: dict[str, Any], head: dict[str, Any]) -> tuple[list[_Br
             small = pair in old and e["gap"] < stability.CLEAR_SDP
             (allowed if small else counted).append(e)
     return counted, allowed
+
+
+def _old_imports(base: dict[str, Any], head: dict[str, Any]) -> set[tuple[str, str]]:
+    """``base``'s imports, plus each new module's import that the module importing it held on ``base``."""
+    old = {(a, b) for a, b in base.get("module_edges", ())}
+    known = {m["module"] for m in base["modules"]}
+    split_off = {(new, to) for user, new in head.get("module_edges", ()) for was, to in old if was == user}
+    return old | {(new, to) for new, to in split_off if new not in known}
 
 
 def _bars(base: dict[str, Any], head: dict[str, Any], moved: dict[str, str]) -> dict[str, dict[str, Any]]:

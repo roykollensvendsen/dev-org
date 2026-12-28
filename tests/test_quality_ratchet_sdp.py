@@ -69,3 +69,23 @@ def test_the_module_map_states_when_an_old_import_may_become_a_small_break() -> 
     assert "`CLEAR_SDP` (0.25)" in section
     assert "allowed break:" in section
     assert "`module_edges`" in section
+
+
+def test_a_module_split_off_keeps_its_importers_old_import_as_a_small_break(
+    repo: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    """Issue #5511: ``n``, split off from ``a``, imports ``b`` as ``a`` did on main."""
+    shared = {
+        "core/y.py": SIMPLE,
+        "core/w.py": SIMPLE,
+        "core/b.py": "from dev_org.core import w\nfrom dev_org.core import y\n",
+        "core/c.py": "from dev_org.core import a\n",
+    }
+    _commit(repo, {**shared, "core/a.py": "from dev_org.core import b\n"}, "main: a imports b")
+    _git(repo, "checkout", "-q", "-b", "split")
+    _commit(
+        repo, {"core/a.py": "from dev_org.core import n\n", "core/n.py": "from dev_org.core import b\n"}, "n"
+    )
+    with pytest.warns(UserWarning, match=ALLOWED_SDP) as said:
+        _system(repo, tmp_path)
+    assert "allowed break: core.n (instability 0.5) imports core.b (instability 0.67)" in str(said[0].message)
