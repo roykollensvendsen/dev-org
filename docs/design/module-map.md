@@ -995,7 +995,16 @@ The ratchet holds two measures of the whole system too (issue #4104), since
 coupling and complexity can grow where no single module gets worse. The
 system's `sdp_breaks`, its imports of a less stable module, may not rise; the
 refusal names each new break with both modules and their instability, as in
-`core.a (instability 0.33) imports core.b (instability 0.5)`. And a new module
+`core.a (instability 0.33) imports core.b (instability 0.5)`. A new break
+counts against a change only when its import is not on the merge-base, or its
+gap in instability is at least `CLEAR_SDP` (0.25), the gap from which the
+grade counts a break (issue #5486). Cutting one import shifts the instability
+of the modules around it, so an import main already had can turn into a small
+break that the change never touched; such a break is left out of the rise and
+named in a warning, as in `allowed break: scenario_wiring (instability 0.67)
+imports gateway (instability 0.71)`. The quality document's `module_edges`
+lists every import between two modules, so the ratchet can tell an old import
+from a new one. And a new module
 may not bring a function over complexity 10: a module absent at the
 merge-base no longer sets its own bar, and the refusal names the module, the
 function and its complexity. A function main already held over 10, moved or
