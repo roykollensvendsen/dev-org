@@ -11,7 +11,7 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.gateway.github import GitHubAdapter
+from dev_org.gateway.github.client import GitHubClient
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -19,8 +19,12 @@ if TYPE_CHECKING:
 
 
 def installation_token(app_id: int, private_key_path: Path, repo: str) -> str:
-    """The GitHub App's installation token for ``repo``, minted by the gateway's adapter."""
-    return GitHubAdapter(app_id=app_id, private_key_path=private_key_path, repo=repo).installation_token()
+    """The GitHub App's installation token for ``repo``, minted by the narrow client.
+
+    Only the client is needed, never the whole adapter, so every caller of this
+    small runner stays clear of the board and pull request code (issue #5373).
+    """
+    return GitHubClient(app_id=app_id, private_key_path=private_key_path, repo=repo).installation_token()
 
 
 def run_gh(
