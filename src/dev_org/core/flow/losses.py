@@ -77,7 +77,24 @@ ENGINE_CHOSEN = "loop.engine_chosen"
 #: The event that says CI failed a draft it was judging.
 CI_RED = "delivery.ci_red"
 
-_MESSAGE_KEYS = ("reasons", "error", "reason", "draft_reason", "blocker", "check", "kind", "messages")
+#: A conflict return names git's hunks, so each return keeps its own words (issue #5317).
+_MESSAGE_KEYS = (
+    "reasons",
+    "error",
+    "reason",
+    "draft_reason",
+    "blocker",
+    "check",
+    "kind",
+    "hunks",
+    "messages",
+)
+
+#: The events that close a pull request unmerged, which ends the stops it still had.
+CLOSED = KINDS["closed_unmerged"]
+
+#: The returns that, repeated on one head with the same hunks, are one stop (issue #5317).
+REPEATS = frozenset(KINDS["conflict"])
 
 _NAMES = (
     (re.compile(r"https?://\S+"), "<url>"),
@@ -266,6 +283,7 @@ class _Reader:
     on_ci: dict[str, str] = field(default_factory=dict)
     raw: list[tuple[Record, datetime, str]] = field(default_factory=list)
     resumed: dict[int, datetime] = field(default_factory=dict)
+    pr_issue: dict[str, str] = field(default_factory=dict)
 
     def _note(self, event: str, record: Record, subject: str, at: datetime) -> None:
         """Remember the engine that took an issue, and end the stops a resumed subject had."""
@@ -273,8 +291,25 @@ class _Reader:
             payload = _payload(record)
             self.engines[subject] = (str(payload.get("engine") or ""), str(payload.get("model") or ""))
         if event in RESUMED:
-            for index in self.waiting.pop(subject, []):
-                self.resumed[index] = at
+            self._resume(subject, at)
+        pr = str(_payload(record).get("pr") or "").removeprefix("#")
+        if pr and not subject.startswith("pr:"):
+            self.pr_issue[pr] = subject
+        if pr and event in CLOSED:
+            self._resume(f"pr:{pr}", at)
+
+    def _resume(self, subject: str, at: datetime) -> None:
+        for index in self.waiting.pop(subject, []):
+            self.resumed[index] = at
+
+    def _repeated(self, record: Record, subject: str) -> bool:
+        """Whether a return repeats one its subject still waits on, on the same head with the same hunks."""
+        event = record.get("event_type")
+        if event not in REPEATS:
+            return False
+        same = (event, _payload(record).get("head"), message(record))
+        earlier = (self.raw[index][0] for index in self.waiting.get(subject, []))
+        return any((r.get("event_type"), _payload(r).get("head"), message(r)) == same for r in earlier)
 
     def _failed_on_ci(self, record: Record, subject: str) -> str | None:
         """The issue whose waiting draft this record says CI failed, or None.
@@ -296,6 +331,8 @@ class _Reader:
             self._note(event, record, subject, at)
         failed = self._failed_on_ci(record, subject)
         subject = failed or subject
+        if failed is None and subject and self._repeated(record, subject):
+            return
         if failed is not None or _counts(record):
             self.raw.append((record, at, subject))
             if subject:
@@ -311,11 +348,15 @@ class _Reader:
             end = at if closed or not subject else self.now
         return max((end - at).total_seconds(), 0.0) / 3600
 
+    def _issue(self, subject: str) -> str:
+        """The issue a ``pr:N`` subject delivers, when the trace named it; else the subject."""
+        return self.pr_issue.get(subject.removeprefix("pr:"), subject)
+
     def stops(self) -> list[Stop]:
         found: list[Stop] = []
         for index, (record, at, subject) in enumerate(self.raw):
             event, kind = str(record.get("event_type") or ""), kind_of(record)
-            engine, model = self.engines.get(subject, ("", ""))
+            engine, model = self.engines.get(self._issue(subject), ("", ""))
             still = self._still(index, record, at, subject)
             found.append(Stop(at, event, kind, message(record), subject, still, engine, model, record))
         return found
@@ -326,9 +367,10 @@ def read_stops(
 ) -> list[Stop]:
     """Every stop in ``records``, with the hours it stood still and the engine that had its issue.
 
-    A stop stands still until its issue is picked again or merged; one whose
-    issue is no longer open on the board stands still for no time, and one
-    still waiting counts until ``now``.
+    A stop stands still until its issue is picked again or merged, or its pull
+    request is closed unmerged; one whose issue is no longer open on the board
+    stands still for no time, and one still waiting counts until ``now``.
+    A return repeated on one head with the same hunks is the same stop.
     """
     reader = _Reader(now=now, open_issues=open_issues)
     timed = ((record, moment(record.get("occurred_at"))) for record in records)
