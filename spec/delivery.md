@@ -825,10 +825,16 @@ commands the suspect tests started: each test that started a child that is
 not Python since the last clean snapshot, with the program it ran (issue
 #4990). The snapshot names one writer when the change's time fits one suspect
 child (issue #5061), when a wrapped `git` ran in or above the changed path
-(issue #5090), or when exactly one live child carries a test's name (issue
-#5128). Otherwise the list is still only a suspect list: it names who could
-have written, so one change can point at several tests. No slice yet closes
-this gap; the mount sandbox above is the step if such a leak is measured.
+(issue #5090), when a logged shell run worked in or above it (issue #5193),
+or when exactly one live child carries a test's name (issue #5128). Tests start a
+shell by its name, never by a full path or `shell=True`, so a shell wrapper
+ahead of it on `PATH` can fill the shell run log (issue #5203). No such
+wrapper is installed yet, so a shell run is named only where a log was
+written for it. Otherwise the list is still only a suspect list: it names who
+could have written, so one change can point at several tests. No slice yet
+closes this gap. `scripts/leak_count.py` (issue #4987) counts the changes only
+the snapshot saw in the last CI runs on main, and its verdict `sandbox: due`
+says the mount sandbox above is due; until then it is not built.
 
 **DEL-R65** `target` The check that admits a change to the `main` branch runs
 the whole suite, never only the tests the change seems to touch. A pull
