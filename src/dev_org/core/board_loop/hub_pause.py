@@ -65,22 +65,16 @@ class HubPause:
 
 
 class DiskPause:
-    """Asks whether a watched disk is under its floor, and writes each pause and resume once (DEL-R50)."""
+    """Hears whether a watched disk is under its floor, and writes each pause and resume once (DEL-R50)."""
 
-    def __init__(
-        self,
-        disk_low: Callable[[], Mapping[str, object] | None],
-        clock: Callable[[], float] = time.monotonic,
-    ) -> None:
-        """Keep the question to ask; the loop starts out not paused."""
-        self._disk_low = disk_low
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        """The loop starts out not paused."""
         self._clock = clock
         self._folder: str | None = None
         self._paused_at = 0.0
 
-    def holds(self, emit: Callable[[str, dict[str, object]], None]) -> bool:
-        """Whether a disk is short now, so this look must pick nothing."""
-        low = self._disk_low()
+    def holds(self, low: Mapping[str, object] | None, emit: Callable[[str, dict[str, object]], None]) -> bool:
+        """Whether the shortage the disk guard reports now, if any, keeps this look from picking."""
         if low is None:
             self._resume(emit)
             return False
