@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from dev_org.core.cargo_results import forget_cargo_output, keep_cargo_output
 from dev_org.core.checks_handback import HEAD_NOT_CHECKED, NARROWED, failing_tests
 from dev_org.core.ci_handback import failed_tests_in, stop_after_merge
-from dev_org.core.delivery import check_tests, late_checks, local_tests
+from dev_org.core.delivery import check_tests, late_checks, local_tests, red_tests
 from dev_org.core.delivery.check_env import checks_environment
 from dev_org.core.delivery.check_load import machine_load, step_times
 from dev_org.core.delivery.errors import DeliveryError
@@ -38,7 +38,7 @@ from dev_org.state import forms
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
 
     from dev_org.state.models import Attempt, Task
 
@@ -69,6 +69,9 @@ CHECKS_MEASURED_EVENT = "delivery.checks_measured"
 #: How long the reaping of a timed-out check may take once its group is
 #: killed; only a process that left the group could still hold its pipes.
 _REAP_GRACE_S = 30
+
+#: The field of a check result and its measured record naming the tests CI was red on (issue #5501).
+RED_TESTS = "red_tests"
 
 #: The line ``dev-org check`` opens a failed gate's report with, naming the gate.
 GATE_FAILED = "gate failed:"
@@ -210,6 +213,15 @@ class ChecksMixin:
     #: The project's lint gate, which a late delivery still runs: it takes seconds (issue #5147).
     lint_commands: tuple[str, ...] = ()
 
+    #: The tests a pull request is red on in CI, read by the caller from its trace (issue #5501).
+    red_tests_of: Callable[[str], tuple[str, ...]] = staticmethod(red_tests.none_named)
+
+    #: The open pull request this delivery continues; None for a first delivery.
+    _continued_pr: str | None = None
+
+    #: The tests the continued pull request is red on in CI, read before the engine starts.
+    _red_tests: tuple[str, ...] = ()
+
     if TYPE_CHECKING:
         gateway: Any
         engine_budget_s: int
@@ -232,7 +244,29 @@ class ChecksMixin:
         """
         expected = list(expected_files)
         paths = [*expected, *check_tests.changed_files(self._git, branch)] if expected else []
-        self._expected_tests = local_tests.local_tests(paths, self._active_dir())
+        self._red_tests = self._read_red_tests()
+        self._expected_tests = local_tests.with_red(
+            local_tests.local_tests(paths, self._active_dir()), self._red_files()
+        )
+
+    def _read_red_tests(self) -> tuple[str, ...]:
+        """The tests the continued pull request's newest red CI run named (issue #5501)."""
+        if not self._continued_pr:
+            return ()
+        try:
+            return tuple(self.red_tests_of(self._continued_pr))
+        except OSError, ValueError:  # an unread trace names no red test
+            return ()
+
+    def _red_files(self) -> tuple[str, ...]:
+        return red_tests.red_test_files(self._red_tests, self._active_dir())
+
+    def _chosen_tests(self, branch: str, only_tests: tuple[str, ...]) -> tuple[str, ...]:
+        """The tests this run runs: a hand-back's failed ones, else the change's and the red ones."""
+        if only_tests:
+            return only_tests
+        changed = local_tests.local_tests(check_tests.changed_files(self._git, branch), self._active_dir())
+        return local_tests.with_red(changed, self._red_files())
 
     def _expected_check_time_s(self) -> int | None:
         """The whole suite's measured time, cut to the expected tests' share of it.
@@ -333,6 +367,7 @@ class ChecksMixin:
                 "payload": {
                     "checks_time_s": sum(elapsed),
                     "tests": verification.get("tests") or [],
+                    RED_TESTS: verification.get(RED_TESTS) or [],
                     "steps": step_times(raw),
                     "timed_out": any(isinstance(item, dict) and item.get("timeout") is True for item in raw),
                 },
@@ -375,9 +410,7 @@ class ChecksMixin:
         self._end_leftover_processes_in_folder(external_id)
         tmpdir = self._checks_scratch()
         env = self._check_environment(attempt_id, tmpdir)
-        tests = only_tests or local_tests.local_tests(
-            check_tests.changed_files(self._git, branch), self._active_dir()
-        )
+        tests = self._chosen_tests(branch, only_tests)
         env[CHOSEN_TESTS_ENV] = " ".join(tests)
         forget_cargo_output(self._active_dir())  # a Rust run's results are this run's (issue #3171)
         try:
@@ -398,7 +431,7 @@ class ChecksMixin:
                 shutil.rmtree(tmpdir, ignore_errors=True)
         verification = (
             {"branch": branch, "results": results, "ran_any": bool(results)}
-            | {"budget_s": self.verify_budget_s, "tests": list(tests)}
+            | {"budget_s": self.verify_budget_s, "tests": list(tests), RED_TESTS: list(self._red_tests)}
             | ({NARROWED: list(only_tests)} if only_tests else {})
         )
         if late_checks.none_ran(results[: len(self.verify_commands)]):
