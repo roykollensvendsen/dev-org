@@ -50,8 +50,9 @@ _SUSPECTS = "(suspects: "
 #: What opens the note, after the suspects, of the tests that started a non-Python child.
 _STARTERS = "  (started a non-Python child: "
 
-#: What opens a command a test started, listed under its snapshot-only change.
-_STARTED = "      started: "
+#: What opens a line under a snapshot-only change: a command a test started,
+#: or a command that reruns its suspects (issues #5005, #5083, #5202).
+_UNDER_CHANGE = "      "
 
 
 @dataclass(frozen=True)
@@ -81,7 +82,7 @@ def parse_report(text: str) -> list[tuple[str, list[str]]]:
             inside = True
         elif inside and line.startswith("  - ") and _SUSPECTS in line:
             leaks.append(_leak(line))
-        elif inside and line.startswith(_STARTED):
+        elif inside and line.startswith(_UNDER_CHANGE):
             continue
         else:
             inside = False
