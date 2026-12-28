@@ -50,7 +50,7 @@ jobs:
         run: uv sync --locked --all-extras
       - name: Install the engine
         if: steps.key.outputs.set == 'true'
-        run: npm install --global @anthropic-ai/claude-code
+        run: npm install --global @anthropic-ai/claude-code@2.1.358
       - name: Only the tests that need a real engine
         if: steps.key.outputs.set == 'true'
         env:
