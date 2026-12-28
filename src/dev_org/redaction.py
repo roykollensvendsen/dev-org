@@ -45,8 +45,8 @@ _SECRET_IN_TEXT = (
     re.compile(r"openai-[A-Za-z0-9_\-]+"),
 )
 
-#: Shapes masked whole by the strict reader: a token or a connection
-#: string that is the secret itself.
+#: Shapes masked whole by both readers: a token or a connection string
+#: that is the secret itself.
 _MASK_WHOLE = (
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{16,}\b"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{16,}\b"),
@@ -92,9 +92,13 @@ def _is_sensitive(key: object) -> bool:
 
 
 def _redact_text(text: str) -> str:
-    """Mask every secret shape embedded in a piece of text."""
+    """Mask every secret shape embedded in a piece of text.
+
+    A token or connection string is a secret wherever it sits, so the log
+    store masks it too before a record is written (LOG-R31).
+    """
     masked = text
-    for pattern in _SECRET_IN_TEXT:
+    for pattern in (*_SECRET_IN_TEXT, *_MASK_WHOLE):
         masked = pattern.sub(_REDACTED, masked)
     return masked
 
@@ -109,8 +113,6 @@ def redact_strict(text: str) -> str:
     assignment survives; its value does not.
     """
     masked = _redact_text(text)
-    for pattern in _MASK_WHOLE:
-        masked = pattern.sub(_REDACTED, masked)
     for pattern, replacement in _MASK_VALUE:
         masked = pattern.sub(replacement, masked)
     return masked
