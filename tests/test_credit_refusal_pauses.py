@@ -23,7 +23,7 @@ from dev_org.core.attempt_count import counts_as_failure
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.board_loop.provider_pause import ProviderPause
-from dev_org.core.engine_error import ProviderRefusedError, provider_refusal
+from dev_org.core.provider_refusal import ProviderRefusedError, provider_refusal
 from dev_org.core.views.needs import refusal_lines
 
 if TYPE_CHECKING:

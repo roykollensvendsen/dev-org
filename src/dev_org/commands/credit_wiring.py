@@ -14,7 +14,7 @@ import threading
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.core import engine_error
+from dev_org.core import provider_refusal
 
 if TYPE_CHECKING:
     import pathlib
@@ -114,9 +114,9 @@ def raise_refusal(error: Exception, trace_text: str) -> None:
     """
     if getattr(error, "refusal", None) is not None:
         return
-    refusal = engine_error.provider_refusal(f"{trace_text} {error}".strip())
+    refusal = provider_refusal.provider_refusal(f"{trace_text} {error}".strip())
     if refusal is not None:
-        raise engine_error.ProviderRefusedError(refusal) from error
+        raise provider_refusal.ProviderRefusedError(refusal) from error
 
 
 __all__ = ["EngineErrors", "raise_refusal", "watching"]
