@@ -21,7 +21,7 @@ KEPT = Path(__file__).resolve().parent / "fixtures" / "quality_python_move.json"
 #: The fields that change with the time of the run or this machine's delivery trace.
 UNSTABLE = ("measured_at", "deliveries", "delivery_effect")
 #: The sections added to the document after the move, which the kept copy predates (issue #4205).
-ADDED_SINCE = ("costly_edges",)
+ADDED_SINCE = ("costly_edges", "module_edges")
 
 FILES = {
     "__init__.py": '"""A small package to measure."""\n',
