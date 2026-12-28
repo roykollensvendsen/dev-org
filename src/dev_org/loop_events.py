@@ -48,6 +48,8 @@ def loop_event_sink(
             "occurred_at": datetime.now(UTC).isoformat(),
             "payload": payload,
         }
+        if payload.get("attempt_id"):  # an attempt's own event, such as its quiet, joins its history
+            record["attempt_id"] = str(payload["attempt_id"])
         try:
             with trace.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(record) + "\n")
