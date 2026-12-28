@@ -24,7 +24,7 @@ it, then the overview shows plot 12 and no longer plot 7.
 
 **R7.** The keeper sees what is late.
 
-**L1.** Everything works without internet.
+**L1.** Everything works without internet for 7 days.
 
 **R3.** A second, repeated requirement number.
 
@@ -39,7 +39,7 @@ SPEC_COMPLETE = """\
 **E1 (R1).** Given the spade stands as taken by plot 7, when plot 12 takes
 it, then the overview shows plot 12 and no longer plot 7.
 
-**L1.** Everything works without internet.
+**L1.** Everything works without internet for 7 days.
 
 **D1 (open).** May names hang on an open screen under privacy law? Default:
 plot number only.

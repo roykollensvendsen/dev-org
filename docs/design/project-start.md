@@ -225,7 +225,7 @@ tiller is one day". Nobody had asked about that.
 > **E2 (R3).** Given the spade stands as taken by plot 7, when plot 12 takes
 > it, then the overview shows plot 12 and no longer plot 7.
 >
-> **L1.** Everything works without internet.
+> **L1.** Everything works without internet for 7 days.
 >
 > **D5 (open).** May names hang on an open screen under privacy law? Default:
 > plot number only.
