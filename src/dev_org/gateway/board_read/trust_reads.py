@@ -20,8 +20,10 @@ if TYPE_CHECKING:
     from dev_org.core.adapter_contracts.gateway import GhRunner
     from dev_org.core.board import BoardIssue
 
-#: The most ready issues one call asks about; any beyond wait for a later look.
+#: The most ready issues one call asks about; more ready issues take more calls.
 TRUST_LIMIT = 100
+#: The most calls one look makes, so a board of 500 ready issues is still asked whole.
+TRUST_CALLS = 5
 #: The newest timeline events and body edits read per issue.
 _EVENTS = 50
 
@@ -103,8 +105,21 @@ def judge(issue: dict[str, Any], *, owner: str) -> Trust:
 
 
 def read_trust(gh_path: str, repo: str, numbers: list[str], *, run: GhRunner) -> dict[str, Trust]:
-    """The trust facts of each ready issue, from one bounded call; empty when GitHub did not answer."""
-    asked = numbers[:TRUST_LIMIT]
+    """The trust facts of each ready issue, asked in calls of at most ``TRUST_LIMIT`` issues.
+
+    One call used to ask about the first ``TRUST_LIMIT`` only, so once the
+    board held more ready issues the newest were never asked about and waited
+    as if a stranger had marked them (issue #5322). A call GitHub does not
+    answer leaves only its own issues out, and they wait.
+    """
+    facts: dict[str, Trust] = {}
+    for start in range(0, min(len(numbers), TRUST_LIMIT * TRUST_CALLS), TRUST_LIMIT):
+        facts.update(_read_batch(gh_path, repo, numbers[start : start + TRUST_LIMIT], run=run))
+    return facts
+
+
+def _read_batch(gh_path: str, repo: str, asked: list[str], *, run: GhRunner) -> dict[str, Trust]:
+    """The trust facts of one batch, from one call; empty when GitHub did not answer."""
     if not asked:
         return {}
     probe = run([gh_path, "api", "graphql", "-f", f"query={query(repo, asked)}"], repo=repo)
