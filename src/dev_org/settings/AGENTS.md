@@ -4,8 +4,8 @@ Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
 
 ## What it is for
 
-Every read of the operator's own settings folder lives here: the settings file
-`config.toml`, the keys in `keys.env`, the limits, the spending budget and the
+Every read of the operator's own settings folder lives here. It reads the
+settings file `config.toml`, the keys in `keys.env`, the limits, the spending budget and the
 pin, the version of dev-org that deliveries run on. A setting read wrong here
 stops every delivery, as a missing model once did for hours.
 
