@@ -24,7 +24,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, TypedDict, Unpack
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable
+    from collections.abc import Collection, Iterable, Mapping
 
 EPIC_LINE = re.compile(r"^Part of epic #(\d+)$")
 SHORT_NAME_LINE = re.compile(r"^Short name: (.+)$")
@@ -576,6 +576,15 @@ def parse_issue(
     return replace(read, faults=_in_order(faults), notes=_in_order(notes))
 
 
+def with_faults(parsed: ParsedSlice, found: Mapping[str, str]) -> ParsedSlice:
+    """The parse with the caller's own ``found`` faults after the grammar's, in their given order.
+
+    A policy outside the grammar, like the rule that a view issue names its demo,
+    judges the parse and adds its faults here, so the parser never reaches it (issue #5307).
+    """
+    return replace(parsed, faults=parsed.faults + tuple(Fault(code, words) for code, words in found.items()))
+
+
 #: The faults a body's own sections can earn (BOARD-R6), judged with neither
 #: labels nor the board. The type and priority are labels, not body text, and
 #: the epic and dependency checks need the board, so a body checked alone
@@ -661,4 +670,5 @@ __all__ = [
     "parse_issue",
     "parse_slice",
     "read_actual_files",
+    "with_faults",
 ]
