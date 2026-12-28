@@ -18,8 +18,8 @@ import pytest
 
 from dev_org import delivery_wiring
 from dev_org.commands import work, workspace_round
-from dev_org.core.delivery import pytest_slots
-from dev_org.core.delivery.pytest_sweep import (
+from dev_org.core.delivery_upkeep import pytest_slots
+from dev_org.core.delivery_upkeep.pytest_sweep import (
     PYTEST_RUN_MAX_AGE_S,
     TRACE_COPY_MAX_AGE_S,
     PytestSweep,

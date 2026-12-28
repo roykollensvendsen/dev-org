@@ -28,6 +28,7 @@ from dev_org import board_wiring, cli, delivery_wiring, engine_facts, service, s
 from dev_org.attempts.dispatch import _delivery_lease
 from dev_org.core import delivery as _delivery
 from dev_org.core.delivery import DeliveryError, DeliveryRefusedError, DeliveryRunner, make_policy
+from dev_org.core.delivery_upkeep import checkout
 from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.sinks import records as sinks_records
 from dev_org.state import forms
@@ -687,7 +688,7 @@ def test_the_shared_checkout_default_lies_in_the_state_folder() -> None:
     DEL-R28 (``state_dir()/repos/dev-org``), which a clean-up or a reboot
     does not touch.
     """
-    workspace = _delivery.default_workspace()
+    workspace = checkout.default_workspace()
     assert workspace == forms.repos_dir() / "dev-org"
     assert workspace.is_relative_to(forms.state_dir())
 
@@ -716,7 +717,7 @@ def test_a_missing_shared_checkout_is_cloned_again_and_the_trace_says_so(
     # checkout must resolve under this test's own folder, fresh and missing.
     monkeypatch.delenv(forms.STATE_DIR_ENV, raising=False)
 
-    target = _delivery.default_workspace()
+    target = checkout.default_workspace()
     assert not target.exists()  # the checkout is gone before the delivery
 
     assert cli._run_delivery(args, external_id="GH-77") == 0  # noqa: SLF001 - entry test
@@ -735,7 +736,7 @@ def test_a_healthy_shared_checkout_is_not_recloned(
     monkeypatch.delenv(forms.STATE_DIR_ENV, raising=False)
     source = _repo(tmp_path / "source")
     other = _repo(tmp_path / "other")
-    target = _delivery.default_workspace()
+    target = checkout.default_workspace()
     _delivery.ensure_delivery_workspace(target, remote=str(source))  # a healthy clone already
 
     args, _, _ = _entry(

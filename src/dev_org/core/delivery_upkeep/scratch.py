@@ -5,8 +5,7 @@ the work folder, and the loop and ``dev-org doctor`` must know whether that
 disk, and /tmp, have room. This file measures the two mounts, says when one
 is too full to warn on or to start a delivery, and removes scratch a dead
 attempt left. It moved out of the runner's ``__init__.py`` unchanged; the
-package re-exports every name, so ``dev_org.core.delivery.clean_scratch``
-still works.
+delivery package imports it from here (issue #5306).
 """
 
 from __future__ import annotations
@@ -14,7 +13,6 @@ from __future__ import annotations
 import os
 import pathlib
 import shutil
-import sys
 
 from dev_org.state import forms
 
@@ -35,10 +33,6 @@ SCRATCH_WARN_FRACTION = 0.8
 #: The system's temporary folder, the second mount the disk rules compare.
 _TMP = pathlib.Path("/") / "tmp"
 
-#: The package these names are re-exported from: callers and tests replace
-#: ``directory_usage`` there, so the checks below measure through it.
-_PACKAGE = __name__.rpartition(".")[0]
-
 
 def directory_usage(path: pathlib.Path) -> tuple[int, int]:
     """The total and free bytes on the mount that holds ``path``.
@@ -58,10 +52,8 @@ def directory_usage(path: pathlib.Path) -> tuple[int, int]:
 
 
 def _measure(path: pathlib.Path) -> tuple[int, int]:
-    """Measure ``path`` through the package's ``directory_usage``, as patched."""
-    package = sys.modules.get(_PACKAGE)
-    measure = getattr(package, "directory_usage", directory_usage)
-    return measure(path)
+    """Measure ``path`` through this module's ``directory_usage``, as a test may patch it."""
+    return directory_usage(path)
 
 
 def _mounts(scratch_root: pathlib.Path | None) -> tuple[tuple[str, pathlib.Path], ...]:

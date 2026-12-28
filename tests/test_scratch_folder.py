@@ -19,7 +19,7 @@ import pytest  # noqa: TC002 - only the annotation uses pytest in this file
 
 from dev_org import delivery_wiring, settings
 from dev_org.agents.acp import AcpAdapter, process
-from dev_org.core import delivery as delivery_module
+from dev_org.core.delivery_upkeep import scratch as delivery_module
 from dev_org.state import forms
 
 #: The owner-marker name the clean-up reads; mirroring the delivery module's

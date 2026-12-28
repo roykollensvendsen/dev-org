@@ -22,8 +22,8 @@ from dev_org.state import forms
 #: The three source files whose removals must all go through the bounded check.
 _BOUNDED_FILES = (
     "src/dev_org/core/keep.py",
-    "src/dev_org/core/delivery/scratch.py",
-    "src/dev_org/core/delivery/workspace.py",
+    "src/dev_org/core/delivery_upkeep/scratch.py",
+    "src/dev_org/core/delivery_upkeep/sweep.py",
 )
 
 

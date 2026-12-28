@@ -29,8 +29,8 @@ from typing import Any
 import pytest
 
 from dev_org.core.delivery import DeliveryRunner, history_rewrite, message_faults
-from dev_org.core.delivery.generators import Generator
 from dev_org.core.delivery.messages import _CHANGELOG_EXPUNGE_SUBJECT, _is_changelog_expunge
+from dev_org.core.delivery_upkeep.generators import Generator
 from dev_org.core.merge import (
     GENERATED_FILES,
     ConflictResolutionGateway,
