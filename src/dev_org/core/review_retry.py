@@ -74,6 +74,21 @@ def with_review(issue: BoardIssue, sent: SentBack) -> BoardIssue:
     return replace(freed, body=body, continues_own_pr=True)
 
 
+#: The heading over the kept work and the review's findings in a going-on attempt's issue (issue #5332).
+KEPT_WORK_HEADING = "## Kept work from the last attempt"
+
+
+def with_kept_work(issue: BoardIssue, tag: str, findings: str) -> BoardIssue:
+    """The issue as its next attempt gets it after a release that went on (issue #5332).
+
+    The body ends on the saved ``partial/`` tag to start from and the review's
+    findings, so the attempt fixes the named failures instead of starting over.
+    """
+    start = f"Start from the saved work under the tag `{tag}`; fetch it with `git fetch origin tag {tag}`."
+    note = f"{KEPT_WORK_HEADING}\n\n{start}\n\nThe pull request review found:\n\n{findings.strip()}\n"
+    return replace(issue, body=f"{issue.body.rstrip()}\n\n{note}")
+
+
 @dataclass
 class ReviewRetry:
     """The loop's sent-back step: reopen a delivered issue a review sent back.
@@ -391,5 +406,6 @@ __all__ = [
     "changes_requested",
     "reopened",
     "skipped_payload",
+    "with_kept_work",
     "with_review",
 ]

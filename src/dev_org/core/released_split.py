@@ -18,7 +18,7 @@ journaled, never a reason the delivery fails.
 from __future__ import annotations
 
 import re
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
@@ -31,6 +31,23 @@ if TYPE_CHECKING:
     from dev_org.core.lifecycle import AttemptOutcome
 
 _MARKER = re.compile(r"<!-- devorg:saved-tag (\S+) -->")
+#: The marker of a release that kept ``ready`` because its review found no split needed (issue #5332).
+_GOES_ON = re.compile(r"<!-- devorg:goes-on (\S+) -->")
+#: How a pull request review says the failures are local and the work needs no split.
+_NO_SPLIT = re.compile(
+    r"\b(?:a )?split is not needed\b|\bno split (?:is )?needed\b|\bdoes not need a split\b", re.IGNORECASE
+)
+
+
+@dataclass(frozen=True)
+class ReleaseReview:
+    """What a release out of time reads to decide whether the issue goes on (issue #5332).
+
+    ``text`` is the pull request review's findings; ``comments`` are the issue's own comments.
+    """
+
+    text: str = ""
+    comments: Sequence[str] = ()
 
 
 @runtime_checkable
@@ -88,6 +105,36 @@ def release_comment(tag: str, criteria: Sequence[str]) -> str:
     else:
         lines.extend(["The attempt named no single criterion it missed.", ""])
     lines.append(f"<!-- devorg:saved-tag {tag} -->")
+    return "\n".join(lines) + "\n"
+
+
+def goes_on(review: str, comments: Iterable[str]) -> bool:
+    """Whether a release out of time keeps ``ready`` and goes on from its kept work (issue #5332).
+
+    On 28 December PR #5329's review said "A split is not needed", yet the
+    release asked for one. It goes on when the review says so, but only once:
+    an issue whose comments already hold a goes-on marker is split as before.
+    """
+    if not _NO_SPLIT.search(review):
+        return False
+    return not any(_GOES_ON.search(comment) for comment in comments)
+
+
+def goes_on_comment(tag: str, review: str) -> str:
+    """The comment that keeps the issue in the queue, naming the tag and the review's findings."""
+    lines = [
+        "This issue ran out of time, but its pull request review found the failures can be fixed "
+        "where they are, so it stays ready and goes on from the saved work.",
+        "",
+        f"The work so far is saved under the tag `{tag}`.",
+        "",
+        "The review's findings:",
+        "",
+        review.strip(),
+        "",
+        f"<!-- devorg:saved-tag {tag} -->",
+        f"<!-- devorg:goes-on {tag} -->",
+    ]
     return "\n".join(lines) + "\n"
 
 
@@ -172,6 +219,7 @@ def mark(
 
     ``ids`` is the task, attempt and issue. Nothing happens without a tag
     (nothing was released) or without the gateway's issue operations.
+    A caller with a review asks :func:`go_on` first (issue #5332).
     """
     if not tag or not isinstance(gateway, ReleasedIssueGateway):
         return False
@@ -193,4 +241,36 @@ def mark(
         return False
     payload = {"tag": tag, "removed": READY_LABEL, "added": NEEDS_SPLIT_LABEL, "unmet": list(criteria)}
     emit({**event, "event_type": "delivery.release_split_marked", "payload": payload})
+    return True
+
+
+def go_on(
+    gateway: object,
+    emit: Callable[[dict[str, object]], None],
+    ids: tuple[str, str, str],
+    *,
+    tag: str,
+    review: ReleaseReview,
+) -> bool:
+    """Keep a released issue ready when its review finds no split needed; True when it went on.
+
+    The caller writes ``go_on(...) or mark(...)``: False, and nothing written,
+    when there is no tag, no gateway, or :func:`goes_on` says split (issue #5332).
+    """
+    if not tag or not isinstance(gateway, ReleasedIssueGateway) or not goes_on(review.text, review.comments):
+        return False
+    task_id, attempt_id, issue = ids
+    event: dict[str, object] = {
+        "task_id": task_id,
+        "attempt_id": attempt_id,
+        "external_id": issue,
+        "source": "dev-org",
+        "occurred_at": datetime.now(UTC).isoformat(),
+    }
+    try:
+        gateway.add_issue_comment(issue, goes_on_comment(tag, review.text))
+    except (RuntimeError, OSError, ValueError) as error:  # a failed note must not fail the delivery
+        emit({**event, "event_type": "delivery.release_split_failed", "payload": {"error": str(error)}})
+        return False
+    emit({**event, "event_type": "delivery.release_goes_on", "payload": {"tag": tag, "kept": READY_LABEL}})
     return True
