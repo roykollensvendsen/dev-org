@@ -80,6 +80,7 @@ if TYPE_CHECKING:
     from dev_org.core.already_on_main import AlreadyOnMain
     from dev_org.core.board_loop.engine_lanes import EngineLanes
     from dev_org.core.board_loop.hub_pause import HubPause
+    from dev_org.core.board_loop.quiet_lanes import QuietWatch
     from dev_org.core.board_loop.silent_lanes import SilenceWatch
     from dev_org.core.idle_groom_round import Propose
     from dev_org.core.log import LoopLog
@@ -285,6 +286,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
     upkeep_poll_s: float = WATCH_POLL_S  # how often a running upkeep checks for a freed lane (issue #2542)
     look_dump_path: Path | None = None  # the state-folder file an overdue look's stacks go to (issue #3274)
     silence_watch: SilenceWatch | None = None  # ends a silent delivery so a drain exits (issue #5159)
+    quiet_watch: QuietWatch | None = None  # one delivery.quiet for each silence, never an end (DEL-R18)
 
     def __init__(  # noqa: PLR0913 - fetch/deliver/select/on_event/stop/reconcile/log: distinct, caller-owned inputs
         self,
@@ -562,6 +564,8 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         """
         round_start = self._clock()
         self._tick_tmux()
+        if self.quiet_watch is not None:
+            self.quiet_watch.look(dict(self._lane_issues).values(), self._emit)
         started = 0
         try:
             started = self._cycle_pick()
