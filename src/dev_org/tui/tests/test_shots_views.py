@@ -25,10 +25,19 @@ if TYPE_CHECKING:
 _DRAW_VIEWS = shots_views.take_pictures
 
 
+# The tab reads its document this late, as on a busy CI runner (PR #5333, 28.12).
+_SLOW_READ_S = 0.6
+
+
 @functools.cache
 def _views() -> dict[str, str]:
-    """The views drawn once for the tests: each drawing costs seconds."""
-    return _DRAW_VIEWS()
+    """The views drawn once for the tests, as on a slow machine: each drawing costs seconds."""
+    before = quality_screen.READ_AFTER_S
+    quality_screen.READ_AFTER_S = _SLOW_READ_S
+    try:
+        return _DRAW_VIEWS()
+    finally:
+        quality_screen.READ_AFTER_S = before
 
 
 async def _none(*_args: Any) -> dict[str, str]:
@@ -103,14 +112,11 @@ def test_a_checkout_without_the_demo_draws_no_demo_pictures(tmp_path: Any) -> No
     assert shots_demo.take(tmp_path / "missing.py") == {}
 
 
-def test_every_view_is_pictured_after_its_document_is_read_on_a_slow_machine(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_every_view_is_pictured_after_its_document_is_read_on_a_slow_machine() -> None:
     """On 28.12 PR #5333 went red: the Summary was pictured before the tab had read its document.
 
     A busy CI runner reads the document later than the fixed pause the pictures waited,
     so one drawing showed 'Measuring the code...' and the next the grades.
     """
-    monkeypatch.setattr(quality_screen, "READ_AFTER_S", 0.6)
-    summary = shots.screen_text(shots_views.take_pictures()[shots_views.picture("Summary")])
+    summary = shots.screen_text(_views()[shots_views.picture("Summary")])
     assert "Measuring the code" not in summary
