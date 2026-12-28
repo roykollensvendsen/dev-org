@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import os
+import shutil
+import signal
 import subprocess as sp
+import tempfile
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import _child_process_guard as guard
+import pytest
 
 if TYPE_CHECKING:
-    import pytest
+    from collections.abc import Callable
 
 _LEAVES_SLEEP = """
 import subprocess
@@ -43,7 +48,8 @@ def test_a_background_sleep_fails_the_test_and_is_ended(pytester: pytest.Pyteste
     result = pytester.runpytest_inprocess("-p", "_child_process_guard", "-p", "no:cacheprovider")
     result.assert_outcomes(passed=1, errors=1)
     result.stdout.fnmatch_lines(["*test_leaves_a_sleep left 1 child process(es) running*pid *: sleep 30*"])
-    sleeps = [pid for pid in guard.process_ids() - before if guard.command_line(pid) == "sleep 30"]
+    new = guard.process_ids() - before
+    sleeps = [pid for pid in new if guard.command_line(pid) == "sleep 30" and guard.started_by_worker(pid)]
     assert not [pid for pid in sleeps if _alive(pid)]
 
 
@@ -70,3 +76,65 @@ def test_only_the_workers_own_processes_count() -> None:
     """AC2: the parent of the worker was not started by it, so the guard never signals it."""
     assert not guard.started_by_worker(os.getppid())
     assert not guard.started_by_worker(os.getpid())
+
+
+_LEAVES_TMUX = """
+import subprocess
+
+def test_leaves_a_tmux_server():
+    subprocess.run(["tmux", "-S", {socket!r}, "new-session", "-d", "-s", "guard-test"], check=True)
+"""
+
+
+@pytest.mark.skipif(shutil.which("tmux") is None, reason="tmux is not installed")
+def test_a_tmux_leftover_fails_the_test_and_is_never_signalled(pytester: pytest.Pytester) -> None:
+    """Issue #5378 AC2: the guard names a tmux server left running, and leaves it alone.
+
+    The suite's own hook raises ``PermissionError`` on any SIGKILL aimed at
+    tmux, so its absence shows the guard sent the server no signal.
+    """
+    # A short path: a unix socket's path may not pass about 100 characters.
+    socket = Path(tempfile.mkdtemp(prefix="guard-", dir="/tmp")) / "tmux"
+    pytester.makepyfile(test_tmux=_LEAVES_TMUX.format(socket=str(socket)))
+    try:
+        result = pytester.runpytest_inprocess("-p", "_child_process_guard", "-p", "no:cacheprovider")
+        result.assert_outcomes(passed=1, errors=1)
+        result.stdout.fnmatch_lines(
+            ["*left * child process(es) running*(left running, never signalled): tmux -S*"]
+        )
+        result.stdout.no_fnmatch_line("*PermissionError*")
+    finally:
+        sp.run(["tmux", "-S", str(socket), "kill-server"], check=False, capture_output=True, timeout=10)
+
+
+def test_podmans_pause_process_is_never_reported() -> None:
+    """Issue #5378 AC2: ``catatonit -P`` is podman's own, so a test is not blamed for it."""
+    assert guard.is_podman_pause("/usr/libexec/podman/catatonit -P")
+    assert not guard.is_podman_pause("catatonit -- sleep 30")
+    script = "exec -a catatonit python3 -c 'import time; time.sleep(30)' -P"
+    before = guard.process_ids()
+    pause = sp.Popen(["bash", "-c", script])
+    try:
+        _wait_for(lambda: guard.command_line(pause.pid).startswith("catatonit"))
+        assert guard.left_running(before) == {}
+    finally:
+        pause.kill()
+        pause.wait()
+
+
+def test_ending_a_shells_group_leaves_no_orphaned_sleep(tmp_path: Path) -> None:
+    """Issue #5378 AC1: a shell's orphaned ``sleep 30`` goes with the group the test ends."""
+    script = tmp_path / "hung.sh"
+    script.write_text("sleep 30\n", encoding="utf-8")
+    before = guard.process_ids()
+    shell = sp.Popen(["bash", str(script)], start_new_session=True)
+    _wait_for(lambda: "sleep 30" in guard.left_running(before).values())
+    os.kill(shell.pid, signal.SIGTERM)
+    guard.end_process_group(shell)
+    assert "sleep 30" not in guard.left_running(before).values()
+
+
+def _wait_for(seen: Callable[[], bool]) -> None:
+    deadline = time.monotonic() + 5
+    while not seen() and time.monotonic() < deadline:
+        time.sleep(0.05)
