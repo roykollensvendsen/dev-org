@@ -56,9 +56,9 @@ def test_ci_names_a_group_the_split_returns_the_split_flags(monkeypatch: pytest.
     monkeypatch.setenv("DEVORG_TEST_SPLITS", "4")
     monkeypatch.setenv("DEVORG_TEST_GROUP", "3")
     monkeypatch.delenv("DEVORG_TEST_SEED", raising=False)
-    assert check.split_args() == "--splits 4 --group 3 --randomly-seed=0"
+    assert check.split_args() == "--splits 4 --group 3 -p randomly --randomly-seed=0"
     monkeypatch.setenv("DEVORG_TEST_SEED", "4711")
-    assert check.split_args() == "--splits 4 --group 3 --randomly-seed=4711"
+    assert check.split_args() == "--splits 4 --group 3 -p randomly --randomly-seed=4711"
 
 
 def test_an_unnamed_group_runs_the_whole_suite(monkeypatch: pytest.MonkeyPatch) -> None:

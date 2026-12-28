@@ -70,7 +70,7 @@ def main() -> int:
     groups: list[set[str]] = []
     for group in range(1, count + 1):
         node_ids = collect_node_ids(
-            ["--splits", str(count), "--group", str(group), f"--randomly-seed={seed}"]
+            ["--splits", str(count), "--group", str(group), "-p", "randomly", f"--randomly-seed={seed}"]
         )
         groups.append(node_ids)
         print(f"group {group} of {count}: {len(node_ids)} tests")  # noqa: T201

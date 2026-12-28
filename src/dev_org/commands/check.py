@@ -309,7 +309,8 @@ def split_args() -> str:
     own each group cut a different list, and in PR #1369's run a fifth of the
     suite, the architecture tests among them, ran in no group (issue #1373).
     CI passes one seed for the whole run in DEVORG_TEST_SEED; without it the
-    seed is 0, which is still the same in every group.
+    seed is 0, which is still the same in every group. pytest-randomly is off
+    by default (issue #5548), so the selection turns it on itself.
     """
     identity = _split_identity()
     if identity is None:
@@ -317,7 +318,7 @@ def split_args() -> str:
     splits, group = identity
     seed = os.environ.get("DEVORG_TEST_SEED", "").strip()
     seed = seed if seed.isdigit() else "0"
-    return f"--splits {splits} --group {group} --randomly-seed={seed}"
+    return f"--splits {splits} --group {group} -p randomly --randomly-seed={seed}"
 
 
 def _group_replay(seed_line: str) -> str:
