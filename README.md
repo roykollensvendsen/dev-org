@@ -640,16 +640,19 @@ engine's own session store (opencode.db) read-only and prints the session's
 transcript — the mandate, the assistant's text, the tool calls — so an
 operator sees the delivery the way the engine experienced it, scrollable
 back. The session id comes from the durable log's `session.started` event;
-with no recorded session it says so honestly (the fallback shown below is
-the same on every machine). A real read is scoped to the caller's identity
+with no recorded session it says so honestly, and with the durable log
+unreachable it says the log cannot be read rather than that nothing is
+recorded (the fallback shown below is the same on every machine). A real read is scoped to the caller's identity
 and project (`--actor`, `--project`, `--org`, `--role`): a caller outside
 the task's project scope is denied. Sensitive tool inputs and any embedded
 credentials are redacted before they are shown, and an engine with no
 transcript surface reports that as unavailable rather than an empty success:
 
 ```console
-$ dev-org session --task t-GH-999
-no engine session recorded for task t-GH-999.
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org session --task t-GH-999
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 `dev-org steer` talks to a running delivery session: it sends the
@@ -658,11 +661,14 @@ HTTP synthetic-input API (delivery `steer`), so an operator can debug, ask,
 or steer a live delivery without a second ACP connection (which opencode
 refuses while a prompt is active). The session id comes from the durable
 log; with no recorded session it says so honestly, and a refused or
-unreachable steer names the concrete cause:
+unreachable steer, or an unreachable log, names the concrete cause and
+sends nothing (the fallback shown below is the same on every machine):
 
 ```console
-$ dev-org steer --task t-GH-999 --text "check the failing test"
-no engine session recorded for task t-GH-999.
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org steer --task t-GH-999 --text "check the failing test"
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 `dev-org workload` shows workload by role and by agent: it groups every
@@ -1051,16 +1057,20 @@ dev-org tmux: no deliveries in flight right now.
 **Steer** a live delivery, asking it to act or explain:
 
 ```console
-$ dev-org steer --task t-GH-999 --text "check the failing test"
-no engine session recorded for task t-GH-999.
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org steer --task t-GH-999 --text "check the failing test"
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 **Review** what a delivery actually did (read the transcript, or just its
 distinct steps):
 
 ```console
-$ dev-org session --task t-GH-999
-no engine session recorded for task t-GH-999.
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org session --task t-GH-999
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
 ```
 
 **Merge** the pull request the delivery opened, on the board.
