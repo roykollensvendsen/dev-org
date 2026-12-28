@@ -45,9 +45,23 @@ def test_the_token_comes_from_the_source_the_caller_gives(
         asked.append((app_id, key, repo))
         return "minted"
 
-    assert gh_auth.gh_env("o/r", source).get("GH_TOKEN") == source(7, pem, "o/r")
+    monkeypatch.setattr(gh_run, "installation_token", source)
+
+    assert gh_app_run.gh_env("o/r").get("GH_TOKEN") == source(7, pem, "o/r")
     asked.pop()
     assert asked == [(7, pem, "o/r")]
+
+
+def test_gh_auth_imports_no_other_dev_org_module() -> None:
+    assert not [name for name in _imports(gh_auth) if name.startswith("dev_org")]
+
+
+def test_gh_auth_reuses_the_token_its_source_gave(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gh_auth, "_minted", {})
+    tokens = iter(["first", "second"])
+
+    assert gh_auth.app_token("o/r", lambda: next(tokens)) == "first"
+    assert gh_auth.app_token("o/r", lambda: next(tokens)) == "first"
 
 
 def test_the_gateway_runner_carries_the_token_gh_auth_chose(monkeypatch: pytest.MonkeyPatch) -> None:
