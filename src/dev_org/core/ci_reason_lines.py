@@ -7,6 +7,11 @@ on five unused imports, and its retry's prompt held no rule and no file.
 This module reads the lines that name a failure: those after a gate's
 ``gate failed:`` line (a ruff rule with its file and line), and pytest's
 ``FAILED <test>`` lines. It keeps at most :data:`MOST_LINES` per check.
+
+A suite that cannot even be collected names no test. On 28.12 PR #5516 failed
+CI's ``groups`` job on one test file's ImportError, and the red was recorded
+with no reason at all. Each file pytest could not collect is now named with
+its error line (issue #5528).
 """
 
 from __future__ import annotations
@@ -32,6 +37,10 @@ _RULE = re.compile(r"^[A-Z]+\d+ ")
 _AT_FILE = re.compile(r"^\S+:\d+(?::\d+)?: ")
 #: The location ruff's full form gives under its rule line: ``--> tests/x.py:10:29``.
 _LOCATION = re.compile(r"^-->\s*(\S+)")
+#: pytest's heading over a file it could not collect: ``____ ERROR collecting tests/x.py ____``.
+_COLLECTING = re.compile(r"^_+ ERROR collecting (\S+) _+$")
+#: The installed path Python adds at the end of an import error: ``(/usr/lib/.../x.py)``.
+_AT_PATH = re.compile(r" \(/[^)]*\)$")
 
 
 def _clean(log: str) -> list[str]:
@@ -65,11 +74,41 @@ def _named(report: list[str]) -> list[str]:
     return found or report
 
 
+def collection_errors(lines: list[str]) -> dict[str, str]:
+    """Each file pytest could not collect, with its error line (issue #5528).
+
+    pytest heads each such file ``ERROR collecting <file>`` and gives the
+    cause on an ``E`` line below it; the file maps to ``""`` when none came.
+    """
+    errors: dict[str, str] = {}
+    current = ""
+    for line in lines:
+        header = _COLLECTING.match(line)
+        if header:
+            current = header.group(1)
+            errors.setdefault(current, "")
+        elif current and not errors[current] and line.startswith("E "):
+            errors[current] = _AT_PATH.sub("", line[1:].strip())
+    return errors
+
+
+def _collection_lines(lines: list[str]) -> list[str]:
+    """One ``ERROR <file>: <error>`` line for each file pytest could not collect."""
+    return [f"ERROR {path}: {error}".removesuffix(": ") for path, error in collection_errors(lines).items()]
+
+
+def _summary_of(line: str) -> str:
+    """A pytest summary line without its message: ``ERROR tests/x.py - ...`` gives ``ERROR tests/x.py``."""
+    return line.partition(" - ")[0]
+
+
 def reason_lines(log: str) -> list[str]:
     """The lines of one job log that name what failed, each once, at most :data:`MOST_LINES`."""
     lines = _clean(log)
-    failed_tests = [line for line in lines if _FAILED_TEST.match(line)]
-    kept = dict.fromkeys([*_named(_after_gate(lines)), *failed_tests])
+    collected = _collection_lines(lines)
+    named = {line.partition(":")[0] for line in collected}  # pytest's summary names these files again
+    failed_tests = [line for line in lines if _FAILED_TEST.match(line) and _summary_of(line) not in named]
+    kept = dict.fromkeys([*collected, *_named(_after_gate(lines)), *failed_tests])
     return list(kept)[:MOST_LINES]
 
 
