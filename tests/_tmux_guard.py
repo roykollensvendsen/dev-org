@@ -33,6 +33,11 @@ def isolate() -> str:
     return folder
 
 
+def operators_folder() -> str | None:
+    """The ``TMUX_TMPDIR`` the operator had before the suite replaced it, if any."""
+    return _OPERATORS[0]
+
+
 def cleanup() -> None:
     """Remove the throwaway folder so the suite leaves nothing behind (issue #4644)."""
     folder = _FOLDER[0]
