@@ -378,7 +378,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="dev-org",
         description=_help.plain_words(__doc__ or ""),
         epilog=_workflow_epilog(),
-        formatter_class=argparse.RawDescriptionHelpFormatter,
+        formatter_class=cli_shell.HelpFormatter,
     )
     parser.add_argument("--version", action="store_true", help="print the version and exit")
     subparsers = parser.add_subparsers(dest="command", title="commands", metavar="<command>")
@@ -389,7 +389,7 @@ def build_parser() -> argparse.ArgumentParser:
             help=help_text,
             description=_help.plain_words(_HANDLER[name].__doc__ or help_text),
             epilog=fixed,
-            formatter_class=argparse.RawDescriptionHelpFormatter,
+            formatter_class=cli_shell.HelpFormatter,
         )
         _positionals(subparser, name)
         for option in COMMAND_OPTIONS[name]:
