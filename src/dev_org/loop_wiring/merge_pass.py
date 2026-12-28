@@ -25,6 +25,7 @@ from dev_org.backlog.closed_pulls import ClosedPulls
 from dev_org.core import ci_hold, merge_pass_clock, processes, spec_label, stale_review, workspace
 from dev_org.core import split as _split
 from dev_org.core.labels import label_names
+from dev_org.core.loop_cycle import in_stage
 from dev_org.core.merge import MergeFront, MergeStateStore, make_merge_policy
 from dev_org.core.merge.review_ask import ask_after_fix, mark_awaited
 from dev_org.core.pr_risk import risk_facts
@@ -44,6 +45,9 @@ from dev_org.reconcilers import (
     WorktreeWithoutDeliveryReconciler,
 )
 from dev_org.sinks import records as _sinks
+
+#: The stage a look's ``loop.cycle_failed`` names when the stall watch's part of the pass raised.
+STALL_WATCH = "stall_watch"
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -101,12 +105,12 @@ def loop_merge_pass(
         keep_gone_pulls(kept_pulls, snapshots, adapter)
         run_once, record = service.run_once, service.on_event
         # GitHub's list holds neither checks nor conflicts, so the watch's facts are read here (issue #2677).
-        snapshots = stall_facts.with_stall_facts(snapshots, adapter)
+        # A fault there names the stall watch in the look's record, not the merge (issue #5551).
+        read = stall_facts.with_stall_facts
+        snapshots = in_stage(STALL_WATCH, lambda: read(snapshots, adapter))
         snapshots = mark_awaited(snapshots, reviews_asked(service))
         snapshots = ask_after_fix(snapshots, adapter, asked_after_fix, record, datetime.now(UTC))
-        lanes = stall_facts.running_lanes(attempts, adapter)
-        end_closed_attempts(lanes, sink)
-        lanes = with_working(lanes, processes.attempt_processes)
+        lanes = in_stage(STALL_WATCH, lambda: stall_lanes(attempts, adapter, sink))
         # Read after the pass, which reloads the state another pass may have saved meanwhile (issue #3707).
         live = stall_watch.LiveFacts(
             lanes=lanes, released_since=lambda: released_drafts(service), delivery_running=delivery_running
@@ -154,6 +158,17 @@ def released_drafts(service: object) -> frozenset[str]:
 def reviews_asked(service: object) -> dict[str, str]:
     """The reviews earlier merge passes asked for; none when the service keeps no state (issue #3397)."""
     return dict(getattr(getattr(service, "state", None), "review_asked", None) or {})
+
+
+def stall_lanes(
+    attempts: stall_facts.RunningAttempts,
+    adapter: GitHubAdapter,
+    sink: Callable[[str, dict[str, object]], None],
+) -> list[dict[str, object]] | None:
+    """The running attempts the stall watch is handed, after ending those whose issue has closed."""
+    lanes = stall_facts.running_lanes(attempts, adapter)
+    end_closed_attempts(lanes, sink)
+    return with_working(lanes, processes.attempt_processes)
 
 
 def end_closed_attempts(
