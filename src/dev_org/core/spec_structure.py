@@ -8,7 +8,8 @@ function: it takes the specification's text, in the form the skill writes
 (``R1``, ``E1 (R1)``, ``L1``, ``D1 (open)``, ``R3 (dropped)``), and returns
 each number defined twice, each requirement without an example, each open
 decision without a default, each example whose requirement does not exist, and
-each dropped number without a reason. It reads nothing itself, so a look
+each dropped number without a reason, and each limit whose text holds no
+number (issue #5282). It reads nothing itself, so a look
 changes nothing on the board.
 """
 
@@ -33,6 +34,8 @@ _DEF = re.compile(
 _PROSE = re.compile(r"^(?!\s*#).*\w")
 #: The word that gives an open decision its default answer.
 _DEFAULT = re.compile(r"Default\s*:")
+#: A number written in figures, which is how a limit states what a test can check.
+_NUMBER = re.compile(r"\d")
 
 
 @dataclass(frozen=True)
@@ -53,7 +56,8 @@ class Holes:
     the open decisions whose block names no default answer. Each entry is an
     ``(id, line)`` pair, ``line`` the one-based line the hole is written on.
     ``broken_links`` names the examples whose requirement does not exist, and
-    ``no_reason`` the dropped numbers that do not say why.
+    ``no_reason`` the dropped numbers that do not say why, and ``no_number``
+    the limits whose text holds no number a test could check.
     """
 
     duplicated: tuple[tuple[str, int], ...] = ()
@@ -61,11 +65,19 @@ class Holes:
     no_default: tuple[tuple[str, int], ...] = ()
     broken_links: tuple[BrokenLink, ...] = ()
     no_reason: tuple[tuple[str, int], ...] = ()
+    no_number: tuple[tuple[str, int], ...] = ()
 
     @property
     def count(self) -> int:
         """How many holes there are in total."""
-        kinds = (self.duplicated, self.no_example, self.no_default, self.broken_links, self.no_reason)
+        kinds = (
+            self.duplicated,
+            self.no_example,
+            self.no_default,
+            self.broken_links,
+            self.no_reason,
+            self.no_number,
+        )
         return sum(map(len, kinds))
 
 
@@ -100,6 +112,7 @@ def find(text: str) -> Holes:
         _no_default(entries, lines),
         _broken_links(entries),
         _no_reason(entries, lines),
+        _no_number(entries, lines),
     )
 
 
@@ -120,6 +133,7 @@ def lines(holes: Holes) -> list[str]:
         for link in holes.broken_links
     )
     out.extend(f"line {line}: {id_} (dropped) has no reason" for id_, line in holes.no_reason)
+    out.extend(f"line {line}: {id_} has no number" for id_, line in holes.no_number)
     return out
 
 
@@ -131,6 +145,7 @@ def document(holes: Holes) -> dict[str, object]:
         "open_decisions_without_default": [_hole(item) for item in holes.no_default],
         "examples_with_missing_requirement": [asdict(link) for link in holes.broken_links],
         "dropped_without_reason": [_hole(item) for item in holes.no_reason],
+        "limits_without_number": [_hole(item) for item in holes.no_number],
         "count": holes.count,
     }
 
@@ -216,6 +231,25 @@ def _has_default(lines: Sequence[str], entries: Sequence[_Entry], index: int) ->
     end = entries[index + 1].index if index + 1 < len(entries) else len(lines)
     block = "\n".join(lines[entry.index : end])
     return _DEFAULT.search(block) is not None
+
+
+def _no_number(entries: Sequence[_Entry], lines: Sequence[str]) -> tuple[tuple[str, int], ...]:
+    """The limits still wanted whose text holds no number, each with its own line."""
+    out: list[tuple[str, int]] = []
+    for index, entry in enumerate(entries):
+        if entry.kind != "L" or entry.dropped:
+            continue
+        if _NUMBER.search(_limit_text(lines, entries, index)) is None:
+            out.append((entry.id, entry.index + 1))
+    return tuple(out)
+
+
+def _limit_text(lines: Sequence[str], entries: Sequence[_Entry], index: int) -> str:
+    """The limit's own words, wrapped to the next definition, without its id or a heading."""
+    entry = entries[index]
+    end = entries[index + 1].index if index + 1 < len(entries) else len(lines)
+    following = [line for line in lines[entry.index + 1 : end] if not line.lstrip().startswith("#")]
+    return "\n".join([entry.rest, *following])
 
 
 __all__ = ["BrokenLink", "Holes", "document", "find", "lines"]
