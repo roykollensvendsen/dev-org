@@ -38,6 +38,7 @@ def test_a_full_disk_pauses_and_the_loop_starts_again_once_room_is_back(
     free = {WORK: 3 * _GIB, Path(tempfile.gettempdir()): 50 * _GIB}
     monkeypatch.setattr(disk_guard, "_free_bytes", lambda folder: free[folder])
     monkeypatch.setattr(machine_room.forms, "work_dir", lambda: WORK)
+    monkeypatch.setattr(machine_room.forms, "state_dir", lambda: WORK)
     monkeypatch.setattr(machine_room, "database_folder", lambda: None)
     events: list[tuple[str, dict[str, object]]] = []
     started: list[object] = []
