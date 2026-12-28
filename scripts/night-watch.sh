@@ -314,21 +314,15 @@ re_exec_if_replaced() {
 #: survives watch restarts, so a pending restart is not lost when the cron
 #: relaunches this script.
 RESTART_MIN_PERIOD="${RESTART_MIN_PERIOD:-1800}"        # 30 minutes at most
-#: The path prefix/tail under which a merged change needs a loop restart
-#: (DEL-R58): the program's own source (src/), its dependencies
-#: (pyproject.toml, uv.lock), or the scripts the loop calls (scripts/). A
-#: change to only the specification, documentation, tests or CI leaves the
-#: running loop alone, because the loop runs the code it loaded at start and
-#: none of those paths is executed by it. One regex, so the regression test
-#: and the script can never drift.
-RESTART_PATHS_REGEX='^(src/|scripts/|pyproject\.toml$|uv\.lock$)'
-#: The trigger in a merged commit body that asks for a loop restart even when
-#: no executed path changed (DEL-R58): an explicit ``Restart: yes`` trailer
-#: (``true``/``1`` also accepted). A squash-merged pull request carries its
-#: description into the commit it becomes, so the watch reads the merged
-#: bodies in the range to honour a body that asks for one. The trailer is an
-#: explicit ask, so a nearby mention of the word "restart" (say, "no restart
-#: needed") is never mistaken for a request.
+#: Which changed paths and commit bodies need a restart (DEL-R58) is decided
+#: once, by ``dev_org.loop_control.restart_need``; the watch only reads git
+#: and logs its answer. The checkout that runs the decision, the rig unless a
+#: test points elsewhere (issue #5422).
+RESTART_NEED_ROOT="${RESTART_NEED_ROOT:-}"
+#: The trigger in a merged pull request's body that asks for a restart even
+#: when no executed path changed (DEL-R58): an explicit ``Restart: yes``
+#: trailer (``true``/``1`` also accepted), so a nearby mention of the word
+#: "restart" (say, "no restart needed") is never mistaken for a request.
 RESTART_ASK_REGEX='^restart[[:space:]]*:[[:space:]]*(yes|true|1)[[:space:]]*$'
 #: The bound on one merged-PR read (DEL-R58): reading the merged pull
 #: requests whose bodies the watch honours is one bounded ``gh`` call per new
@@ -395,35 +389,15 @@ loop_handed_off() {
     ! names_live_pid "$LOOP_PICKER"
 }
 
-#: Whether the merge range ``$1..$2`` changed anything the running loop
-#: executes (DEL-R58). Only a path in ``RESTART_PATHS_REGEX`` — the program's
-#: source, its dependencies, or the scripts the loop calls — earns a restart;
-#: a diff that touches only the specification, documentation, tests or CI
-#: returns 1 (no restart). A diff that cannot be read (a stale ``started``
-#: SHA) is a miss: the loop keeps running and the caller logs why.
-code_change_needs_restart() {
-    local base="$1" head="$2" path
-    while IFS= read -r path; do
-        [ -n "$path" ] || continue
-        printf '%s\n' "$path" | grep -Eq "$RESTART_PATHS_REGEX" && return 0
-    done < <(git -C "$DEV_ORG_HOME" diff --name-only "$base" "$head" 2>/dev/null)
-    return 1
-}
-
-#: Whether any merged commit body in the range ``$1`` asks for a restart
-#: (DEL-R58). A squash-merged pull request carries its description into the
-#: commit, so a body that asks for one is visible here even for a change that
-#: touches no executed path (a config semantic, an activation switch). This
-#: complements the merged-PR read below: it sees bodies a *merge commit* or a
-#: *squash commit* carries, while ``merged_pull_requests_ask_restart`` sees
-#: the same bodies when the PR was rebase-merged and the description never
-#: lands in a commit. The ``RESTART_ASK_REGEX`` names the explicit
-#: ``Restart: yes`` trailer, so a body that only mentions the word "restart"
-#: in passing is never a request.
-merged_commit_asks_restart() {
-    local range="$1"
-    git -C "$DEV_ORG_HOME" log --format=%B "$range" 2>/dev/null \
-        | grep -Eiq "$RESTART_ASK_REGEX"
+#: dev-org's answer for the merge range ``$1..$2`` (DEL-R58), as one line
+#: ``verdict<TAB>reason``: the changed paths, a ``--`` line and the commit
+#: bodies go in on standard input. Fails when git or the decision cannot run.
+restart_need_line() {
+    local paths bodies
+    paths=$(git -C "$DEV_ORG_HOME" diff --name-only "$1" "$2" 2>/dev/null) || return 1
+    bodies=$(git -C "$DEV_ORG_HOME" log --format=%B "$1..$2" 2>/dev/null) || return 1
+    printf '%s\n--\n%s\n' "$paths" "$bodies" | (cd "${RESTART_NEED_ROOT:-$DEV_ORG_HOME}" \
+        && timeout 60 env -u OPENAI_API_KEY uv run python -m dev_org.loop_control.restart_need 2>>"$LOG")
 }
 
 #: Whether a merged pull request in the window asks for a restart (DEL-R58).
@@ -449,16 +423,22 @@ merged_pull_requests_ask_restart() {
     printf '%s\n' "$bodies" | grep -Eiq "$RESTART_ASK_REGEX"
 }
 
-#: Whether a code advance needs a loop restart at all (DEL-R58): the merged
-#: range changed an executed path (source, dependencies, the scripts the loop
-#: calls), a merged commit body asks for one, or a merged pull request asks
-#: for one in its body. Returns 0 = restart now, 1 = leave the loop running.
+#: Whether a code advance needs a loop restart at all (DEL-R58): dev-org's
+#: decision over the merged range says so, or a merged pull request asks for
+#: one in its body. Sets ``NEED_REASON`` to the one-line why the caller logs.
+#: A decision that cannot run is a miss: the loop keeps running, never a false
+#: restart. Returns 0 = restart now, 1 = leave the loop running.
 code_advance_restart_needed() {
-    local base="$1" head="$2"
-    code_change_needs_restart "$base" "$head" && return 0
-    merged_commit_asks_restart "$base..$head" && return 0
-    merged_pull_requests_ask_restart "$base" && return 0
-    return 1
+    local line
+    line=$(restart_need_line "$1" "$2") || line=""
+    NEED_REASON="${line#*$'\t'}"
+    case "$line" in
+        "restart"$'\t'*) return 0 ;;
+        "keep running"$'\t'*) ;;
+        *) NEED_REASON="the restart decision could not run" ;;
+    esac
+    merged_pull_requests_ask_restart "$1" || return 1
+    NEED_REASON="a merged pull request asks for a restart in its body"
 }
 
 loop_code_advanced() {
@@ -513,14 +493,14 @@ loop_code_advanced() {
     fi
     if ! code_advance_restart_needed "$started" "$now_code"; then
         write_loop_code_state "started=$started" "last_seen=$now_code"
-        log "code advanced ($started -> $now_code); loop keeps running: only spec, documentation, tests or CI changed"
+        log "code advanced ($started -> $now_code); loop keeps running: ${NEED_REASON:-no restart needed}"
         return 1
     fi
     [ -f "$BLOCKED_FILE" ] && { log "code advance: holding off while BLOCKED"; return 1; }
     now=$(now_s)
     [ $((now - ${asked_at:-0})) -ge "$RESTART_MIN_PERIOD" ] || return 1
     write_loop_code_state "started=$started" "asked_at=$now" "requested=$now_code"
-    log "code advanced ($started -> $now_code); graceful restart at the next cycle boundary"
+    log "code advanced ($started -> $now_code); ${NEED_REASON:-a restart is needed}; graceful restart at the next cycle boundary"
     (cd "$DEV_ORG_HOME" && timeout 60 env -u OPENAI_API_KEY uv run dev-org interrupt >>"$LOG" 2>&1)
     return 0
 }

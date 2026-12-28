@@ -1674,7 +1674,7 @@ def run_advance_detection(
         state.write_text(f"started={base}\n", encoding="utf-8")
     marker = install_fake_gh(tmp_path, merged_prs_json if merged_prs_json is not None else "[]")
     env = dict(os.environ)
-    env["FAKE_GH_MARKER"] = str(marker)
+    env["FAKE_GH_MARKER"], env["RESTART_NEED_ROOT"] = str(marker), str(ROOT)
     env["FAKE_GH_JSON"] = str(tmp_path / "merged-prs.json")
     env["PATH"] = f"{tmp_path}/bin:{env.get('PATH', '/usr/bin:/bin')}"
     funcs = (ROOT / "scripts" / "night-watch.sh").read_text(encoding="utf-8").split('log "night watch up')[0]
@@ -1720,7 +1720,7 @@ def test_a_merge_touching_source_restarts_the_loop(tmp_path: pathlib.Path) -> No
         encoding="utf-8", errors="ignore"
     )
     assert f"requested={head}" in done.stdout  # the restart is recorded in state
-    assert "only spec, documentation, tests or CI changed" not in done.stdout
+    assert "loop keeps running" not in done.stdout
 
 
 def test_a_spec_docs_test_or_ci_merge_leaves_the_loop_running(tmp_path: pathlib.Path) -> None:
@@ -1745,15 +1745,15 @@ def test_a_spec_docs_test_or_ci_merge_leaves_the_loop_running(tmp_path: pathlib.
     assert "HANDLED" not in lines
     assert "requested=" not in done.stdout  # nothing pending in state
     log = (tmp_path / "night-watch.log").read_text(encoding="utf-8", errors="ignore")
-    assert "only spec, documentation, tests or CI changed" in log  # the why, in one line
+    assert "loop keeps running: only spec/ and CI changed" in log  # the why, in one line
 
     # Driving the same advance again (the same head) must not re-log the reason:
     # the live watch remembers the judged head in ``last_seen`` and logs once.
     log_before = (tmp_path / "night-watch.log").read_text(encoding="utf-8", errors="ignore")
     run_advance_detection(tmp_path, work, base, preserve_state=True)
     log_after = (tmp_path / "night-watch.log").read_text(encoding="utf-8", errors="ignore")
-    assert log_after.count("only spec, documentation, tests or CI changed") == log_before.count(
-        "only spec, documentation, tests or CI changed"
+    assert log_after.count("loop keeps running:") == log_before.count(
+        "loop keeps running:"
     )  # the judged head is remembered, so the reason is not re-logged
 
 
@@ -1780,7 +1780,7 @@ def test_a_merged_pr_body_that_asks_for_a_restart_restarts_the_loop(
     lines = done.stdout.splitlines()
     assert "HANDLED" in lines  # the body's request answers yes
     assert f"requested={head}" in done.stdout
-    assert "only spec, documentation, tests or CI changed" not in done.stdout
+    assert "loop keeps running" not in done.stdout
 
 
 def test_a_merged_pr_body_that_does_not_ask_leaves_the_loop_running(tmp_path: pathlib.Path) -> None:
@@ -1833,7 +1833,7 @@ def test_a_merged_pr_listed_by_gh_that_asks_for_a_restart_restarts_the_loop(
     lines = done.stdout.splitlines()
     assert "HANDLED" in lines  # the merged PR's body answers yes
     assert f"requested={head}" in done.stdout
-    assert "only spec, documentation, tests or CI changed" not in done.stdout
+    assert "loop keeps running" not in done.stdout
 
 
 def test_a_merged_pr_listed_by_gh_without_a_restart_ask_leaves_the_loop_running(
@@ -1865,7 +1865,7 @@ def test_a_merged_pr_listed_by_gh_without_a_restart_ask_leaves_the_loop_running(
     assert "WAITED" in lines  # a PR without the ask is not a restart request
     assert "requested=" not in done.stdout
     log = (tmp_path / "night-watch.log").read_text(encoding="utf-8", errors="ignore")
-    assert "only spec, documentation, tests or CI changed" in log  # the why, in one line
+    assert "loop keeps running: only spec/ changed" in log  # the why, in one line
 
 
 def test_a_merged_pr_merged_before_the_loop_started_does_not_restart(
