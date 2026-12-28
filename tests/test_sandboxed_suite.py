@@ -37,12 +37,15 @@ needs_bwrap = pytest.mark.skipif(not _bwrap_works(), reason="bwrap cannot make a
 def _run(
     home: pathlib.Path, command: str, *args: str, path: str | None = None
 ) -> subprocess.CompletedProcess[str]:
-    """Run the script with a pretend home and the given stand-in command."""
+    """Run the script with a pretend home and the given stand-in command.
+
+    Bash is started by its name, so the run wrapper on ``PATH`` logs it (issue #5203).
+    """
     env = {**os.environ, "HOME": str(home), "LC_ALL": "C", "SANDBOX_COMMAND": command}
     if path is not None:
         env["PATH"] = path
     return subprocess.run(
-        ["/bin/bash", str(SCRIPT), *args], capture_output=True, text=True, env=env, timeout=60, check=False
+        ["bash", str(SCRIPT), *args], capture_output=True, text=True, env=env, timeout=60, check=False
     )
 
 
@@ -76,8 +79,11 @@ def test_the_working_copy_stays_writable_and_arguments_pass_on(tmp_path: pathlib
 
 def test_a_missing_bwrap_is_said_and_exits_3(tmp_path: pathlib.Path) -> None:
     """Without bwrap on the path the script says so and exits 3."""
-    empty = tmp_path / "bin"
-    empty.mkdir()
-    result = _run(tmp_path, "true", path=str(empty))
+    bash = shutil.which("bash")
+    assert bash is not None
+    only_bash = tmp_path / "bin"
+    only_bash.mkdir()
+    (only_bash / "bash").symlink_to(bash)
+    result = _run(tmp_path, "true", path=str(only_bash))
     assert result.returncode == 3
     assert "bwrap is not installed" in result.stderr
