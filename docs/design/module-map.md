@@ -171,8 +171,9 @@ it names a `src/dev_org` path that is missing.
   reads the open issues, pull requests and dependency states.
 - **workspace** sits in `src/dev_org/core/workspace/`: `worktrees.py`,
   `housekeeping.py`, `preserve.py` and `rebase.py`. The runner's own
-  worktree steps are in `src/dev_org/core/delivery/workspace.py` and
-  `src/dev_org/core/delivery/scratch.py`.
+  worktree steps are in `src/dev_org/core/delivery/workspace.py`, and
+  the sweeps and scratch checks it shares with the loop's door are in
+  `src/dev_org/core/delivery_upkeep/`.
 - **sinks** sits in `src/dev_org/sinks/`: `records.py`,
   `record_builders.py` and `loop_journal.py`.
 - **loop-control** sits in `src/dev_org/loop_control/`: `start.py` and
