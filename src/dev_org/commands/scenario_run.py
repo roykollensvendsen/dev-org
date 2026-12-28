@@ -63,7 +63,7 @@ class ScriptedLoop:
 
     def stop(self) -> None:
         """Stop the loop."""
-        stop_loop(argparse.Namespace())
+        stop_loop(argparse.Namespace(), by="dev-org scenario")
 
 
 #: Builds the loop and the watch for a repository; the wiring builds the real

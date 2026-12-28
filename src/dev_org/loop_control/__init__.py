@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import hub_facts
-from dev_org.core import hub_checks
+from dev_org.core import hub_checks, stop_request
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -69,6 +69,8 @@ def _marker_author_caller(marker: pathlib.Path) -> Callable[[], str | None]:
             text = marker.read_text(encoding="utf-8")
         except OSError:
             return "author unknown"
+        _SEEN_REQUEST.clear()
+        _SEEN_REQUEST.update(stop_request.requester(text))
         if not text.strip():
             return "author unknown"
         try:
@@ -79,6 +81,23 @@ def _marker_author_caller(marker: pathlib.Path) -> Callable[[], str | None]:
         return by if isinstance(by, str) and by else "author unknown"
 
     return read_author
+
+
+#: The last stop request this process's loop read, kept so ``loop.stopped`` can
+#: still name who asked after a drain took the marker away (LOG-R26).
+_SEEN_REQUEST: dict[str, object] = {}
+
+
+def stop_requester() -> dict[str, object]:
+    """Who asked the loop to stop: the marker's author, or the last one the loop read.
+
+    A marker that names nobody, or no request at all, reads as ``unknown``,
+    never as the operator (DEL-R48).
+    """
+    try:
+        return stop_request.requester(STOP_MARKER.read_text(encoding="utf-8"))
+    except OSError:
+        return dict(_SEEN_REQUEST) or stop_request.requester("")
 
 
 def _consume_stop_marker() -> None:
@@ -255,7 +274,7 @@ def _refused_start(state: str) -> bool:
     return True
 
 
-def stop_loop(args: argparse.Namespace) -> int:
+def stop_loop(args: argparse.Namespace, *, by: str = "dev-org stop") -> int:
     """``dev-org stop``: take the loop to stopped and report it (CLI-R26).
 
     Returns at once and reports the state that now holds. Asking for the
@@ -264,7 +283,8 @@ def stop_loop(args: argparse.Namespace) -> int:
     at the board starts nothing new and merges nothing, while an attempt
     already running runs on to its end. The shared ``loop-stop`` marker is
     also written, so a ``work --loop`` of any generation running in the
-    foreground obeys the stop at its next boundary too (DEL-R28).
+    foreground obeys the stop at its next boundary too (DEL-R28). ``by`` names
+    the program that asks, so the marker says who (DEL-R48).
     """
     del args
     state, _ = _loop_run_state()
@@ -273,39 +293,39 @@ def stop_loop(args: argparse.Namespace) -> int:
         return 0
     _set_loop_run_state("stopped")
     _consume_loop_stop_request()
-    write_loop_stop_request()
+    write_loop_stop_request(by)
     print("dev-org stop: the loop is stopped; nothing new starts and nothing merges")  # noqa: T201
     print("  an attempt already running runs on to its pull request or its end")  # noqa: T201
     print("  dev-org start")  # noqa: T201
     return 0
 
 
-def write_loop_stop_request() -> None:
+def write_loop_stop_request(by: str = "dev-org stop") -> None:
     """Write the shared ``loop-stop`` marker naming its author, best-effort (DEL-R28).
 
-    ``dev-org stop`` writes a one-line JSON object whose ``by`` names it, so a
-    loop that stops on the marker can say who asked (t-GH-828); a marker that
-    cannot be written still cannot stop anything, so the failure is swallowed.
+    The program ``by`` writes a one-line JSON object that names it and who
+    asked, so a loop that stops on the marker can say who (t-GH-828, DEL-R48);
+    a marker that cannot be written still cannot stop anything, so the failure
+    is swallowed.
     """
     with contextlib.suppress(OSError):
-        _write_stop_marker("dev-org stop")
+        _write_stop_marker(by)
 
 
 def _write_stop_marker(by: str) -> dict[str, object]:
     """Write the one-line author marker for a loop-wide stop (t-GH-828).
 
-    The loop reads the marker's ``by`` so ``loop.stopping`` can name who asked;
-    the process id, its parent's command, the working directory, and the time
+    The loop reads the marker's ``by`` so ``loop.stopping`` can name who asked,
+    and its ``asker`` (the operator, a test or the program) so ``loop.stopped``
+    can (LOG-R26); the process id, its parent's command, the working directory, and the time
     capture who ran the command, so a stop that once looked like an engine death
     is traced to its own command. Returns the payload so a test or entry can
     inspect it. May raise OSError; callers decide whether to swallow it.
     """
     payload = {
-        "by": by,
-        "pid": os.getpid(),
+        **stop_request.request_record(by),
         "ppid_cmd": _parent_command(),
         "cwd": str(pathlib.Path.cwd()),
-        "at": datetime.now(UTC).isoformat(),
     }
     STOP_MARKER.parent.mkdir(parents=True, exist_ok=True)
     STOP_MARKER.write_text(json.dumps(payload) + "\n", encoding="utf-8")
@@ -337,5 +357,6 @@ __all__ = [
     "StoppedHold",
     "start_loop",
     "stop_loop",
+    "stop_requester",
     "write_loop_stop_request",
 ]

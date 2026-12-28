@@ -33,6 +33,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dev_org.core import stop_request
 from dev_org.state import forms
 from dev_org.state.generations import generation_of_version
 
@@ -288,7 +289,12 @@ def stop(
     marker = forms.loop_stop_path(root)
     try:
         marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text(locked.started_at.isoformat(), encoding="utf-8")
+        # The request names who asked (DEL-R48), as every writer of the marker does.
+        request = {
+            **stop_request.request_record("dev-org stop"),
+            "loop_started_at": locked.started_at.isoformat(),
+        }
+        marker.write_text(json.dumps(request) + "\n", encoding="utf-8")
     except OSError:
         return False
     return True

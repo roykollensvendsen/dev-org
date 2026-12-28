@@ -16,6 +16,7 @@ uses = [
     "dev_org.core.limits",
     "dev_org.core.live_sessions",
     "dev_org.core.loop_lock",
+    "dev_org.core.stop_request",
     "dev_org.core.adapter_contracts",
     "dev_org.hub_facts",
     "dev_org.loop_events",
