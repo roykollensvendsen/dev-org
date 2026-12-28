@@ -184,6 +184,8 @@ NONE_CASES: dict[str, dict[str, object]] = {
     "pr_merged_no_commit": {"event_type": "pr.merged", "payload": {"pr": 41}},
     "branch_no_branch": {"event_type": "branch.pushed", "payload": {}},
     "quiet_no_silence": {"event_type": "delivery.quiet", "payload": {"last_sign_at": AT}},
+    "paused_no_reason": {"event_type": "loop.paused", "payload": {}},
+    "resumed_no_time": {"event_type": "loop.resumed", "payload": {"by": "room_back"}},
 }
 
 
@@ -199,6 +201,8 @@ def test_the_builder_table_holds_every_event_the_old_branch_handled() -> None:
         "session.usage",
         "delivery.quiet",
         "loop.stopped",  # who asked for the stop (issue #5553, LOG-R26)
+        "loop.paused",
+        "loop.resumed",
     }
 
 
