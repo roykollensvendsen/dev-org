@@ -41,15 +41,21 @@ def _edit(login: str, at: str) -> dict[str, object]:
 class _GitHub:
     """A faked ``gh`` that answers the issue list and the trust query, and counts the trust calls."""
 
-    def __init__(self, facts: dict[str, object] | None) -> None:
+    def __init__(self, facts: dict[str, object] | None, authors: dict[int, str] | None = None) -> None:
         self.facts = facts
+        self.authors = authors or {}
         self.trust_calls = 0
 
     def __call__(self, cmd: list[str], **_: object) -> SimpleNamespace:
         if cmd[1:3] == ["issue", "list"]:
-            roy = {"login": "roy"}
             payload = [
-                {"number": n, "title": f"t {n}", "labels": _LABELS, "body": _BODY, "author": roy}
+                {
+                    "number": n,
+                    "title": f"t {n}",
+                    "labels": _LABELS,
+                    "body": _BODY,
+                    "author": {"login": self.authors.get(n, "roy")},
+                }
                 for n in (5, 6)
             ]
             return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
@@ -159,3 +165,29 @@ def test_one_unanswered_batch_holds_only_its_own_issues() -> None:
     numbers = [str(n) for n in range(1, 103)]
     facts = trust_reads.read_trust("gh", "roy/dev-org", numbers, run=run)
     assert set(facts) == {"101", "102"}
+
+
+def test_no_ready_event_lets_the_owners_own_issue_through(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A brand-new issue's label events lag; the owner's own issue is not held for it (issue #5326)."""
+    facts = {"i5": _issue_facts([], []), "i6": _issue_facts([_labeled("stranger")], [])}
+    chosen, skipped = _skips(_read(monkeypatch, _GitHub(facts)))
+    assert chosen is not None
+    assert chosen.external_id == "5"
+    assert skipped["6"] == "ready set by someone else"
+
+
+def test_an_issue_missing_from_an_answer_lets_the_owners_own_issue_through(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    facts = {"i6": _issue_facts([_labeled("stranger")], [])}
+    chosen, _ = _skips(_read(monkeypatch, _GitHub(facts)))
+    assert chosen is not None
+    assert chosen.external_id == "5"
+
+
+def test_no_ready_event_still_holds_a_strangers_issue(monkeypatch: pytest.MonkeyPatch) -> None:
+    facts = {"i5": _issue_facts([], []), "i6": _issue_facts([], [])}
+    github = _GitHub(facts, authors={5: "stranger", 6: "stranger"})
+    chosen, skipped = _skips(_read(monkeypatch, github))
+    assert chosen is None
+    assert set(skipped) == {"5", "6"}
