@@ -171,7 +171,7 @@ def test_restart_with_update_runs_update_between_phases(
 ) -> None:
     """``restart --update`` runs the three phases in order."""
     phases: list[str] = []
-    monkeypatch.setattr(_restart, "stop_loop", lambda _args: phases.append("stop") or 0)
+    monkeypatch.setattr(_restart, "stop_loop", lambda _args, **_: phases.append("stop") or 0)
     monkeypatch.setattr(_restart, "start_loop", lambda _args: phases.append("start") or 0)
     monkeypatch.setattr(_restart, "update_engine", lambda _args, **_: phases.append("update") or 0)
     monkeypatch.setattr(_restart, "drain_until_clean", lambda **_: (True, ""))
@@ -181,7 +181,7 @@ def test_restart_with_update_runs_update_between_phases(
 
 def test_restart_error_propagates(monkeypatch: pytest.MonkeyPatch) -> None:
     """A phase that fails stops the restart and returns that phase's code."""
-    monkeypatch.setattr(_restart, "stop_loop", lambda _args: 0)
+    monkeypatch.setattr(_restart, "stop_loop", lambda _args, **_: 0)
     monkeypatch.setattr(_restart, "start_loop", lambda _args: 2)
     monkeypatch.setattr(_restart, "drain_until_clean", lambda **_: (True, ""))
     assert loop_start.restart(SimpleNamespace(update=False, timeout=None), PARTS) == 2
@@ -193,7 +193,7 @@ def test_restart_journals_each_phase(
     """A restart writes one journal record per phase to the follow trace."""
     journaled: list[str] = []
     monkeypatch.setattr(_restart, "journal_restart_step", lambda step, _detail: journaled.append(step))
-    monkeypatch.setattr(_restart, "stop_loop", lambda _args: 0)
+    monkeypatch.setattr(_restart, "stop_loop", lambda _args, **_: 0)
     monkeypatch.setattr(loop_start, "_live_drain_detail", lambda _load, _engine: "")
     monkeypatch.setattr(_restart, "start_loop", lambda _args: 0)
     assert loop_start.restart(SimpleNamespace(update=False, timeout=None), PARTS) == 0
@@ -209,7 +209,7 @@ def test_restart_waits_while_a_delivery_is_live_then_drains(
     The wait is the safety of the whole procedure: an engine mid-delivery is
     never cut, and the services come up only once the drain is clean.
     """
-    monkeypatch.setattr(_restart, "stop_loop", lambda _args: 0)
+    monkeypatch.setattr(_restart, "stop_loop", lambda _args, **_: 0)
     monkeypatch.setattr(_restart, "start_loop", lambda _args: 0)
     monkeypatch.setattr(_restart, "drain_until_clean", lambda **_: (True, ""))
     assert loop_start.restart(SimpleNamespace(update=False, timeout=None), PARTS) == 0
@@ -222,7 +222,7 @@ def test_restart_gives_up_on_timeout_and_starts_nothing(
 ) -> None:
     """A restart that waits out its bound exits non-zero and never starts."""
     phases: list[str] = []
-    monkeypatch.setattr(_restart, "stop_loop", lambda _args: phases.append("stop") or 0)
+    monkeypatch.setattr(_restart, "stop_loop", lambda _args, **_: phases.append("stop") or 0)
     monkeypatch.setattr(_restart, "start_loop", lambda _args: phases.append("start") or 0)
     monkeypatch.setattr(_restart, "drain_until_clean", lambda **_: (False, "e-GH-9 still runs"))
     assert loop_start.restart(SimpleNamespace(update=False, timeout=None), PARTS) == 1
