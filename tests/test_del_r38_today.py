@@ -103,6 +103,23 @@ def test_today_names_how_a_writer_is_found() -> None:
     assert "Otherwise the list is still only a suspect list" in today
 
 
+def test_today_names_the_logged_shell_run_as_a_writer() -> None:
+    """A logged shell run in or above the path names one writer (issues #5193, #5203; issue #5285)."""
+    today = _del_r38_today()
+    assert "when a logged shell run worked in or above it (issue #5193)" in today
+    assert "so a shell wrapper ahead of it on `PATH` can fill the shell run log (issue #5203)" in today
+    assert "No such wrapper is installed yet" in today
+
+
+def test_today_names_the_leak_count_as_the_sandbox_measure() -> None:
+    """The leak count decides when the mount sandbox is due, and the gap stays plain (issue #5285)."""
+    today = _del_r38_today()
+    assert "`scripts/leak_count.py` (issue #4987)" in today
+    assert "its verdict `sandbox: due` says the mount sandbox above is due" in today
+    assert "Otherwise the list is still only a suspect list" in today
+    assert (Path(__file__).resolve().parents[1] / "scripts" / "leak_count.py").is_file()
+
+
 def test_today_drops_never_who_did() -> None:
     """The old claim that the list never names the writer is gone (issue #5171)."""
     assert "never who did" not in _del_r38_today()
