@@ -336,7 +336,8 @@ def from_settings(
         lanes = with_credit(replace(lanes, hold=hold), credit[0])
     rented = rented_lanes.from_settings(on_event, lambda: engine_facts.read_events(trace_path), seams)
     if rented is None:
-        return WiredLanes(lanes, assignments, credit=credit if lanes is not None else None)
+        # The watch stays on without lanes: a provider refusal still pauses the loop (DEL-R20).
+        return WiredLanes(lanes, assignments, credit=credit)
     hub = lanes or EngineLanes(
         counts={HUB_LANE: at_once},
         engine_for=_on_hub_or_rented(rented),

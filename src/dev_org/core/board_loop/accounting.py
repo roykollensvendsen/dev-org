@@ -76,6 +76,7 @@ from dev_org.core.board_loop.policy import (
     failure_engine,
     failure_failed_test,
     failure_reason,
+    failure_refusal,
 )
 from dev_org.core.delivery_error import DeliveryRefusedError
 
@@ -84,6 +85,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.already_on_main import AlreadyOnMain
     from dev_org.core.board import BoardIssue
+    from dev_org.core.board_loop.provider_pause import ProviderPause
 
 
 class FailureAccounting:
@@ -97,6 +99,7 @@ class FailureAccounting:
     probe_engine: Callable[[str], bool] | None
     #: The caller's step that takes one counted failed attempt off an issue (issue #4791).
     forgive_attempt: Callable[[str], None] | None
+    provider_pause: ProviderPause
     _clock: Callable[[], float]
     _started: set[str]
     _round: int
@@ -154,6 +157,7 @@ class FailureAccounting:
         if lane is not None:
             payload["lane"] = lane
         self._emit("loop.failed", payload)
+        self._pause_on_refusal(error)
         # Work already on main parks the issue at once (issue #1801).
         reason = on_main_reason(self.already_on_main, chosen, error) or failure_reason(error)
         count = failures_after(self._failed_attempts.get(chosen.external_id, 0), reason)
@@ -189,6 +193,16 @@ class FailureAccounting:
                     {"engine": engine, "in_a_row": streak, "resumes_at": resumes_at},
                 )
         self._account_failed_test_streak(chosen, error, reason)
+
+    def _pause_on_refusal(self, error: Exception) -> None:
+        """Pause every pick when the provider refused credit or the key (DEL-R20, issue #5443).
+
+        The attempt ended as stopped, so its issue keeps its attempts: the
+        reason ``stopped`` is one the count never adds.
+        """
+        refusal = failure_refusal(error)
+        if refusal is not None:
+            self.provider_pause.refused(refusal, self._emit)
 
     def _account_failed_test_streak(self, chosen: BoardIssue, error: Exception, reason: str | None) -> None:
         """Count a local-check failure's test toward the checks-broken pause (t-GH-846).
