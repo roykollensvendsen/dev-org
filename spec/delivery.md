@@ -828,11 +828,13 @@ child (issue #5061), when a wrapped `git` ran in or above the changed path
 (issue #5090), when a logged shell run worked in or above it (issue #5193),
 or when exactly one live child carries a test's name (issue #5128). Tests start a
 shell by its name, never by a full path or `shell=True`, so a shell wrapper
-ahead of it on `PATH` can fill the shell run log (issue #5203). No such
-wrapper is installed yet, so a shell run is named only where a log was
-written for it. Otherwise the list is still only a suspect list: it names who
-could have written, so one change can point at several tests. No slice yet
-closes this gap. `scripts/leak_count.py` (issue #4987) counts the changes only
+ahead of it on `PATH` can fill the shell run log (issue #5203). During the
+suite such a wrapper stands ahead of `sh` and `bash`: it logs the test, the
+working folder and the command, then runs the real shell unchanged (issue
+#5444). A shell script run by its own `#!/bin/sh` line, never through a
+shell named on `PATH`, still writes no log line. Otherwise the list is still
+only a suspect list: it names who could have written, so one change can point
+at several tests. No slice yet closes this gap. `scripts/leak_count.py` (issue #4987) counts the changes only
 the snapshot saw in the last CI runs on main, and its verdict `sandbox: due`
 says the mount sandbox above is due; until then it is not built.
 
