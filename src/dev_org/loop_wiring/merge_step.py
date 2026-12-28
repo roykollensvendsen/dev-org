@@ -27,6 +27,7 @@ from dev_org.core.quality.deliveries import read_trace
 from dev_org.core.red_pr_sweep import RedPrSweep, noting
 from dev_org.gateway.github_ci_handback import (
     main_logs_on,
+    red_diagnosis_to_delivery_on,
     red_partials_released_on,
     red_prs_on,
     red_run_source,
@@ -140,8 +141,10 @@ def loop_red_sweep(board: Callable[[], GitHubAdapter], on_event: Sink) -> RedPrS
         draft=still_red_drafted_on(board),
         # A PR handed back with no new commit for 2 hours is closed, its branch kept (issue #3625).
         relieve=relieved_on(board),
-        # A red PR no engine owns, such as a diagnosis's fix, goes to the owner (issue #4418).
+        # A red PR no engine owns goes to the owner (issue #4418)...
         to_owner=red_without_engine_on(board),
+        # ...but a red diagnosis's fix goes to a delivery through a fix issue (issue #5441).
+        to_delivery=red_diagnosis_to_delivery_on(board),
     )
 
 
