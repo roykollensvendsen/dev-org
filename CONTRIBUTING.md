@@ -104,9 +104,35 @@ uv run pytest -p randomly --randomly-seed=<seed>
 ```
 
 That job measures and gates nothing: it never starts for a pull request and
-is not a required check. pytest-randomly comes with the dev extra; the local
-`dev-org check` turns it off (`-p no:randomly`) and runs the suite in reverse
-order instead, so its order stays fixed.
+is not a required check. pytest-randomly comes with the dev extra but is off
+by default (`addopts = ["-p", "no:randomly"]` in `pyproject.toml`), so a plain
+`uv run pytest` keeps the fixed collection order; a run that shuffles turns it
+on with `-p randomly` (issue #5548). `dev-org check --reverse` runs the whole
+suite once in reverse order.
+
+To find a test that leans on another one locally, run the whole suite in a
+shuffled order. The check prints the seed it drew before the suite starts:
+
+<!-- not run: it runs the whole suite -->
+```
+dev-org check --shuffle
+```
+
+```
+shuffle seed: 2830141772 (replay: dev-org check --shuffle 2830141772)
+```
+
+To replay a failure, give that seed back. The suite then runs in exactly the
+same shuffled order:
+
+<!-- not run: it runs the whole suite, and the seed is a placeholder -->
+```
+dev-org check --shuffle <seed>
+```
+
+The suite runs in parallel, and the workers take tests in that order but in
+turns no seed fixes. If the replay passes, run the one process with
+`uv run pytest -n 0 -p randomly --randomly-seed=<seed>`.
 
 The aggregate job that gates the merge re-collects the whole suite and every
 group under one fixed seed and fails unless the groups are a partition of it:
