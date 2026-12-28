@@ -16,6 +16,7 @@ from dev_org.agents.groom import refill
 from dev_org.agents.groom.refill import UNKNOWN_ON_MAIN, RefillSource, RefillStep, on_main, remaining_modules
 from dev_org.core.backlog_refill import REFILL_EVENT
 from dev_org.core.board import BoardIssue
+from dev_org.git_run import GitTimeoutError
 
 if TYPE_CHECKING:
     import pathlib
@@ -39,6 +40,12 @@ def _repo_with_main(folder: pathlib.Path) -> None:
 
 def _hang(*_args: object, **kwargs: object) -> None:
     raise subprocess.TimeoutExpired(cmd="git", timeout=float(str(kwargs.get("timeout", 0))))
+
+
+def _git_hangs(*_args: object) -> None:
+    """A ``run_git`` whose git ran past its time limit."""
+    msg = "git ran past its time limit"
+    raise GitTimeoutError(msg)
 
 
 def test_the_check_of_main_runs_git_with_a_time_limit(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -85,7 +92,7 @@ def _epic() -> BoardIssue:
 
 
 def test_the_refill_keeps_out_a_draft_whose_path_is_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(refill, "run_git", _hang)
+    monkeypatch.setattr(refill, "run_git", _git_hangs)
     drafts = [_draft("Hung slice", "src/dev_org/hung.py")]
     source = RefillSource(ask=lambda _: "```json\n" + json.dumps(drafts) + "\n```", module_map=str)
     events: list[tuple[str, dict[str, object]]] = []

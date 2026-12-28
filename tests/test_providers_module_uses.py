@@ -26,6 +26,7 @@ PAGE = SRC.parent.parent / "docs" / "design" / "module-map.md"
 BLOCK = [
     NAME,
     "  -> dev_org.core.machines_door [module]",
+    "  -> dev_org.git_run [module]",
     "  -> dev_org.state.operation_journal [module]",
 ]
 
