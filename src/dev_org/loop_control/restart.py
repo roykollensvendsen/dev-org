@@ -15,12 +15,27 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_errors, settings
+from dev_org import checkout_staleness, cli_errors, settings
 from dev_org.loop_control import start_loop, stop_loop
+from dev_org.loop_control.restart_need import RESTART, RestartNeed, restart_need
 
 if TYPE_CHECKING:
     import argparse
+    import pathlib
     from collections.abc import Callable
+
+
+def restart_need_between(root: pathlib.Path, old: str, new: str) -> RestartNeed:
+    """Whether the commits from ``old`` to ``new`` in ``root`` need the loop restarted (DEL-R58).
+
+    A range git cannot read restarts the loop, as a path the decision cannot
+    place does: a missed restart runs old code.
+    """
+    merged = checkout_staleness.merged_since(root, old, new)
+    if merged is None:
+        return RestartNeed(RESTART, f"git cannot read the commits {old[:12]}..{new[:12]}")
+    paths, bodies = merged
+    return restart_need(paths, bodies)
 
 
 #: The default OpenCode version ``dev-org update`` upgrades to, and the
