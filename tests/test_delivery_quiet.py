@@ -88,7 +88,14 @@ class _Rig:
         self.release.wait(timeout=60)
 
     def _sleep(self, _seconds: float) -> None:
-        """The loop's pause between looks: it lasts until the test takes the next look."""
+        """The loop's pause between looks: it lasts until the test takes the next look.
+
+        Once the test has ended the rig, a pause returns at once: the loop's drain
+        polls with this same pause while the delivery finishes, and a pause that
+        waited for a look no test will take held the drain past ``end``'s join.
+        """
+        if self.stop:
+            return
         self._looked.release()
         self._go.acquire(timeout=60)
 
