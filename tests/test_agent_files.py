@@ -3,7 +3,9 @@
 A skill is a recipe for one task in ``skills/<name>/SKILL.md``, at most 120
 lines. A module expert is a module's ``AGENTS.md`` under ``src/``; a domain
 expert is ``experts/<domain>.md``. Each expert is at most 60 lines and names
-the skills it loads, every one of which must exist.
+the skills it loads, every one of which must exist. That every module folder
+has an agent file stating its job in one sentence (MOD-R1) is checked in
+``tests/test_module_agent_sentence.py``.
 """
 
 from __future__ import annotations
