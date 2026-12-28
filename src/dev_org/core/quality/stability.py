@@ -209,8 +209,13 @@ def _breaks(out: dict[str, Stability], edges: Mapping[tuple[str, str], int], bli
             continue
         gap = round(ib - ia, 2)
         out[a].sdp_violations = (out[a].sdp_violations or 0) + 1
-        out[a].sdp_clear += gap >= CLEAR_SDP
+        out[a].sdp_clear += is_clear(gap)
         out[a].breaks.append({"from": a, "to": b, "imports": imports, "from_I": ia, "to_I": ib, "gap": gap})
+
+
+def is_clear(gap: float) -> bool:
+    """Whether an SDP break with this instability gap counts in the grade (issue #5488)."""
+    return gap >= CLEAR_SDP
 
 
 def breaks(stability: Mapping[str, Stability]) -> list[dict[str, Any]]:

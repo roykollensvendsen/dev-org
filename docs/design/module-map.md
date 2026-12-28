@@ -993,9 +993,12 @@ coverage out, and never reads a missing file as 0.
 
 The ratchet holds two measures of the whole system too (issue #4104), since
 coupling and complexity can grow where no single module gets worse. The
-system's `sdp_breaks`, its imports of a less stable module, may not rise; the
-refusal names each new break with both modules and their instability, as in
-`core.a (instability 0.33) imports core.b (instability 0.5)`. And a new module
+system's `sdp_breaks`, its imports of a less stable module, may not rise where
+the grade counts them: only a break whose instability gap is at least
+`CLEAR_SDP` (0.25) is held, so a hairline break the grade ignores does not
+block a change (issue #5488). The refusal names each new clear break with both
+modules and their instability, as in
+`core.a (instability 0.33) imports core.b (instability 0.75)`. And a new module
 may not bring a function over complexity 10: a module absent at the
 merge-base no longer sets its own bar, and the refusal names the module, the
 function and its complexity. A function main already held over 10, moved or

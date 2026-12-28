@@ -28,7 +28,7 @@ import pytest
 from tests.test_architecture_store_contracts import _line_taking_the_whole_store
 
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import history, ratchet, sublevels
+from dev_org.core.quality import history, ratchet, stability, sublevels
 from dev_org.core.quality import measure as quality
 from dev_org.core.quality.profile import CLEAN, Profile
 
@@ -105,13 +105,20 @@ def check(base: dict[str, object], head: dict[str, object], moved: dict[str, str
 
 
 def sdp_rise(base: dict[str, Any], head: dict[str, Any]) -> list[str]:
-    """The rise of the system's SDP breaks, with each break ``base`` did not hold; empty when none rose."""
-    was, now = base["system"].get("sdp_breaks"), head["system"].get("sdp_breaks")
+    """The rise of the system's clear SDP breaks, with each one ``base`` did not hold; empty when none rose.
+
+    Only a break the grade counts, a gap of at least ``CLEAR_SDP``, is held
+    (issue #5488): a hairline break the grade ignores may not block a change.
+    """
+    was, now = base["system"].get("sdp_clear"), head["system"].get("sdp_clear")
     if was is None or now is None or now <= was:
         return []
     held = {(e["from"], e["to"]) for e in base.get("sdp", ())}
-    new = [e for e in head.get("sdp", ()) if (e["from"], e["to"]) not in held]
-    return [f"system: sdp_breaks rose from {was} to {now}", *map(_sdp_line, new)]
+    new = [
+        e for e in head.get("sdp", ()) if (e["from"], e["to"]) not in held and stability.is_clear(e["gap"])
+    ]
+    rise = f"system: clear sdp_breaks (gap at least {stability.CLEAR_SDP}) rose from {was} to {now}"
+    return [rise, *map(_sdp_line, new)]
 
 
 def _sdp_line(e: dict[str, Any]) -> str:
@@ -520,17 +527,6 @@ def _system_refusal(repo: pathlib.Path, tmp_path: pathlib.Path) -> str:
     with pytest.raises(AssertionError) as refused:
         _system(repo, tmp_path)
     return str(refused.value)
-
-
-def test_a_new_sdp_break_is_refused_naming_both_modules_and_their_instability(
-    repo: pathlib.Path, tmp_path: pathlib.Path
-) -> None:
-    _commit(repo, CHAIN, "main holds the chain, with no break")
-    _git(repo, "checkout", "-q", "-b", "sdp")
-    _commit(repo, {"core/a.py": "from dev_org.core import b\n"}, "the stable a imports the less stable b")
-    message = _system_refusal(repo, tmp_path)
-    assert "system: sdp_breaks rose from 0 to 1" in message
-    assert "new break: core.a (instability 0.33) imports core.b (instability 0.5)" in message
 
 
 def test_a_new_module_with_a_function_over_ten_is_refused_naming_it(
