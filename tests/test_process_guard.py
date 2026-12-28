@@ -198,3 +198,47 @@ def test_a_refusal_names_the_marks_a_readable_environment_lacks(
     assert "it looked for and did not find [" in message
     assert f"'{OWNER_ENV}={os.getpid()}'" in message
     assert f"{_process_guard.MARK}={os.environ[_process_guard.MARK]}" in message
+
+
+def _fake_container(proc: pathlib.Path, name: str) -> int:
+    """A container's check in a fake process table: unreadable, and a child of its ``conmon``."""
+    monitor = proc / "700"
+    monitor.mkdir(parents=True)
+    (monitor / "stat").write_text("700 (conmon) S 1 700 700 0 -1\n")
+    args = [b"/usr/bin/conmon", b"-c", b"abc123", b"-n", name.encode()]
+    (monitor / "cmdline").write_bytes(b"\0".join(args))
+    _fake_process(proc, 701, environ=None)
+    (proc / "701" / "stat").write_text("701 (sleep) S 700 701 701 0 -1\n")
+    return 701
+
+
+def _start_container(name: str) -> None:
+    """What the guard sees when a test runs ``podman run --name``; nothing is started."""
+    args = ["podman", "run", "--rm", "--name", name, "box", "sleep", "50"]
+    _process_guard.refuse_foreign_signal("subprocess.Popen", ("podman", args, None, None))
+
+
+def test_a_process_in_a_container_the_test_started_can_be_stopped(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A rootless container's process may hide its environment, yet runs in the test's box (issue #5368)."""
+    name = f"guard-box-{os.getpid()}-started"
+    _start_container(name)
+    monkeypatch.setattr(_process_guard, "_PROC", tmp_path)
+    pid = _fake_container(tmp_path, name)
+
+    _process_guard.refuse_foreign_signal("os.kill", (pid, int(signal.SIGKILL)))
+
+    assert _process_guard.take_refusals() == []
+
+
+def test_a_process_in_a_container_the_test_did_not_start_is_refused(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _start_container(f"guard-box-{os.getpid()}-ours")
+    monkeypatch.setattr(_process_guard, "_PROC", tmp_path)
+    pid = _fake_container(tmp_path, f"guard-box-{os.getpid()}-someone-elses")
+
+    message = _refusal_of(pid)
+
+    assert f"pid {pid} named 'sleep' with parent pid 700" in message
