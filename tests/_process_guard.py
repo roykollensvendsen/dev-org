@@ -44,8 +44,13 @@ def _stat_fields(pid: int) -> list[str] | None:
 
 
 def mark_children() -> None:
-    """Mark every process the suite starts, so a detached one is still known as its own."""
-    os.environ.setdefault(MARK, f"{os.getpid()}-{secrets.token_hex(8)}")
+    """Mark every process the suite starts, so a detached one is still known as its own.
+
+    Each process takes a fresh mark rather than the one it inherited: a test
+    worker shares its parent's mark with the parent and every sibling worker,
+    none of which the test started.
+    """
+    os.environ[MARK] = f"{os.getpid()}-{secrets.token_hex(8)}"
 
 
 def _own_marks() -> set[bytes]:
