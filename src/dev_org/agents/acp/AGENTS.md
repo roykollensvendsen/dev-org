@@ -25,8 +25,6 @@ folder.
 - `process.py`: the engine's process group and its scratch folder.
 - `watch.py`: polls the working tree until the session ends or its time is out,
   and reads the session's token usage.
-- `finish.py`: picks the commit that ends the delivery, and commits what the
-  engine left uncommitted.
 - `carry_on.py`: tells the engine to go on, in the same session, when it ends its
   turn early with work left. `agents/stop_guard.py` decides whether it may end.
 - `reminder.py`: asks once more, in the same session, for a missing report.
@@ -39,7 +37,7 @@ folder.
    its `environment.py`, and sends the brief with the text of `directive.py`.
 2. `watch.py` polls while the engine works; `trace.py` records what it sees.
    `carry_on.py` prompts again when the turn ends early with work left.
-3. `finish.py` settles the commit. Out of time means a partial delivery, which
+3. `agents/engine_finish.py`, shared with the scripted engine, settles the commit. Out of time means a partial delivery, which
    skips step 4.
 4. A turn that ended in time gets `reminder.py`; then `subjects.py` tidies the
    commit subjects. A failed session has its subjects tidied too.

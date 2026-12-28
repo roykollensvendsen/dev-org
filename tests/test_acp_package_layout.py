@@ -54,12 +54,15 @@ def test_the_guard_catches_an_adapter_import_in_any_form() -> None:
 
 def test_the_finishing_environment_and_directive_steps_live_beside_the_adapter() -> None:
     """Issue #1813: three jobs left the adapter, which stays under 800 lines."""
-    for name in ("finish.py", "environment.py", "directive.py"):
+    for name in ("environment.py", "directive.py"):
         assert (ACP / name).is_file(), name
+    # Issue #5250: the finishing step moved up beside the scripted engine, which shares it.
+    assert (ACP.parent / "engine_finish.py").is_file()
     adapter = (ACP / "adapter.py").read_text()
     assert len(adapter.splitlines()) < 800
     assert "def _leftover_message" not in adapter
-    assert "from dev_org.agents.acp import directive, environment, finish" in adapter
+    assert "from dev_org.agents import engine_finish as finish" in adapter
+    assert "from dev_org.agents.acp import directive, environment" in adapter
 
 
 def test_the_engine_process_and_scratch_steps_live_beside_the_adapter() -> None:

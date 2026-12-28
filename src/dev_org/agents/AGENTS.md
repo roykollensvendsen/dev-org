@@ -26,6 +26,7 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `report_place.py`, `report_prose.py`: keeps its report from recreating a gone workspace; finds report prose that would make a draft.
 - `codex_adapter.py`, `http_adapter.py`: Codex on the ChatGPT login, registered; OpenCode over HTTP, not registered.
 - `scripted_engine.py`: applies a prepared change without a model, to exercise the loop quickly.
+- `engine_finish.py`: picks the commit that ends a delivery, and commits what an engine left uncommitted.
 - `brief.py`, `test_scope.py`, `report_shape.py`: text for every brief: rules, tests to run, report.
 - `python_env.py`, `retry_count.py`: keeps the operator's Python out of a session; counts an `acp/` session's retried model calls.
 - `session_steer.py`: sends the operator's input into a running OpenCode session.
