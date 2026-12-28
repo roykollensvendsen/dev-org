@@ -14,29 +14,46 @@ if TYPE_CHECKING:
     import pathlib
     from collections.abc import Sequence
 
-#: How long one git command may run before it is stopped.
-_TIMEOUT_SECONDS: Final = 120
+#: How long one git or gh command may run before it is stopped (DEL-R51).
+GIT_TIMEOUT_SECONDS: Final = 120
 
 
 def run_git(folder: pathlib.Path, args: Sequence[str]) -> tuple[int, str]:
     """Git's exit code and standard output for ``args`` run in ``folder``.
 
     A failed command is an answer, not an error: the caller reads the code.
-    Raises ``RuntimeError`` when git is missing, and
-    ``subprocess.TimeoutExpired`` when the command runs too long.
+    Raises ``RuntimeError`` when git is missing or runs too long.
     """
     git = shutil.which("git")
     if not git:
         msg = "git is not installed"
         raise RuntimeError(msg)
-    done = subprocess.run(  # noqa: S603 - git with our own arguments
-        [git, "-C", str(folder), *args],
-        capture_output=True,
-        text=True,
-        timeout=_TIMEOUT_SECONDS,
-        check=False,
-    )
+    try:
+        done = subprocess.run(  # noqa: S603 - git with our own arguments
+            [git, "-C", str(folder), *args],
+            capture_output=True,
+            text=True,
+            timeout=GIT_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(_limit_message(error)) from error
     return done.returncode, done.stdout
 
 
-__all__ = ["run_git"]
+def timed_out_as_failure(error: subprocess.TimeoutExpired) -> subprocess.CalledProcessError:
+    """A git call that ran past its limit, as the failure a ``check=True`` call raises.
+
+    A caller that already handles git failing then handles git hanging too,
+    and never meets a bare ``TimeoutExpired``.
+    """
+    return subprocess.CalledProcessError(-1, error.cmd, error.output, _limit_message(error))
+
+
+def _limit_message(error: subprocess.TimeoutExpired) -> str:
+    """The words for a command that ran past its time limit."""
+    command = error.cmd if isinstance(error.cmd, str) else " ".join(map(str, error.cmd))
+    return f"`{command}` ran past its time limit of {error.timeout:g} s"
+
+
+__all__ = ["GIT_TIMEOUT_SECONDS", "run_git", "timed_out_as_failure"]
