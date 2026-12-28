@@ -554,7 +554,9 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         else:
             self._join_lanes()
         if self.log is not None and not dry_run:
-            self.log.stopped(reason="operator", runs_on=self.log.running_issues)
+            # The line names who wrote the stop request (LOG-R26), or nobody when none was written.
+            asker = self._stop_source() if self._stopping() else None
+            self.log.stopped(reason="operator", runs_on=self.log.running_issues, requested_by=asker)
 
     def _cycle(self) -> int:
         """One cycle: fill every free lane with an eligible non-overlapping issue.

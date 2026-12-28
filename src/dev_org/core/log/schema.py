@@ -53,6 +53,7 @@ __all__ = [
     "UnknownEventError",
     "_invalid",
     "_is_int",
+    "asker_words",
     "idle_words",
     "make_record",
     "pause_words",
@@ -231,8 +232,38 @@ def pause_words(reason: str) -> str:
     return PAUSE_WORDS.get(reason, reason)
 
 
-def stop_words(reason: str) -> str:
-    """The words of one stop reason (the log page's code table)."""
+#: The stop request authors that are the operator's own commands (LOG-R26).
+_OPERATOR_ASKERS = frozenset({"operator", "dev-org stop", "dev-org interrupt"})
+
+#: The stop request authors that name nobody: an empty or legacy request.
+_UNKNOWN_ASKERS = frozenset({"", "author unknown", "unknown"})
+
+
+def asker_words(requested_by: str) -> str:
+    """Who asked for a stop, as the ``loop stopped`` line names them (LOG-R26).
+
+    A test reads ``a test asked``, the operator's own commands read ``the
+    operator asked``, and any other program is named as itself. A request
+    that names nobody reads ``unknown asker``, never the operator.
+    """
+    asker = requested_by.strip()
+    if asker == "test":
+        return "a test asked"
+    if asker in _OPERATOR_ASKERS:
+        return "the operator asked"
+    if asker in _UNKNOWN_ASKERS:
+        return "unknown asker"
+    return asker
+
+
+def stop_words(reason: str, requested_by: str | None = None) -> str:
+    """The words of one stop reason (the log page's code table).
+
+    A stop that a request asked for is named by who wrote the request; a
+    record without one keeps the reason's own words.
+    """
+    if reason == "operator" and requested_by is not None:
+        return asker_words(requested_by)
     return {"operator": "the operator asked", "lost": "ended without a stop request"}.get(reason, reason)
 
 
