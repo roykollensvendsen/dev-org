@@ -6,12 +6,16 @@ import os
 import signal
 import subprocess
 import time
+from typing import TYPE_CHECKING
 
 import _process_guard
 import pytest
 
 from dev_org.core.adapter_contracts.engine import OWNER_ENV
 from dev_org.core.processes import CHECK_ENV
+
+if TYPE_CHECKING:
+    import pathlib
 
 
 def _detached(*, marked: bool) -> int:
@@ -131,6 +135,35 @@ def test_a_process_with_only_the_parent_suites_mark_is_refused(monkeypatch: pyte
         assert _alive(sibling)
     finally:
         subprocess.run(["kill", str(sibling)], check=False)
+
+
+def _fake_process(proc: pathlib.Path, *, status: str) -> int:
+    """A process in a fake table: not a descendant, with an environment that reads as empty."""
+    pid = 4242
+    folder = proc / str(pid)
+    folder.mkdir(parents=True)
+    (folder / "stat").write_text(f"{pid} (sleep) S 1 {pid} {pid}\n")
+    (folder / "environ").write_bytes(b"")
+    (folder / "status").write_text(f"Name:\tsleep\nState:\t{status}\n")
+    return pid
+
+
+def test_an_exiting_process_with_an_empty_environment_may_be_signalled(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A boxed check's last processes die with its first; an older kernel shows them no environment."""
+    monkeypatch.setattr(_process_guard, "_PROC", tmp_path)
+    pid = _fake_process(tmp_path, status="Z (zombie)")
+    assert not _process_guard.foreign_target("os.kill", pid, signal.SIGKILL)
+
+
+def test_a_living_stranger_with_an_empty_environment_is_still_refused(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A process started with no environment at all still has its memory, so it is no exiting one."""
+    monkeypatch.setattr(_process_guard, "_PROC", tmp_path)
+    pid = _fake_process(tmp_path, status="S (sleeping)\nVmSize:\t1000 kB")
+    assert _process_guard.foreign_target("os.kill", pid, signal.SIGKILL)
 
 
 def test_a_check_given_its_mark_as_an_argument_can_still_be_stopped() -> None:
