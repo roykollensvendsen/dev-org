@@ -16,6 +16,7 @@ cannot expose what it does not hold.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import uuid
 from datetime import UTC, datetime
@@ -24,10 +25,12 @@ from typing import TYPE_CHECKING
 from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, SESSION_GOAL_RULE, decided_first, for_folder
 from dev_org.agents.report_shape import REPORT_SHAPE
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
-from dev_org.core.adapter_contracts.engine import Capabilities, EngineError
+from dev_org.core.adapter_contracts.engine import Capabilities, EngineError, attempt_mark
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from dev_org.state.models import Attempt, Checkpoint, Task
 
 #: The pinned engine/adapter version pair (section 4.1: registered together).
@@ -48,10 +51,17 @@ _DELIVERY_DIRECTIVE = (
 DELIVERY_TIMEOUT = 3600
 
 
-def _run_cli(argv: list[str], *, prompt: str = "", cwd: str | None = None, timeout: int = 600) -> str:
+def _run_cli(
+    argv: list[str],
+    *,
+    prompt: str = "",
+    cwd: str | None = None,
+    timeout: int = 600,
+    env: Mapping[str, str] | None = None,
+) -> str:
     """Run one command without a shell; its stdout, raising on a non-zero exit."""
     result = subprocess.run(  # noqa: S603
-        argv, input=prompt, capture_output=True, text=True, check=True, timeout=timeout, cwd=cwd
+        argv, input=prompt, capture_output=True, text=True, check=True, timeout=timeout, cwd=cwd, env=env
     )
     return result.stdout
 
@@ -97,15 +107,17 @@ class CodexAdapter:
     # -- CLI plumbing ---------------------------------------------------
 
     def _exec(
-        self, *args: str, prompt: str, timeout: int = 600, cwd: str | None = None
+        self, *args: str, prompt: str, attempt_id: str, timeout: int = 600, cwd: str | None = None
     ) -> list[dict[str, object]]:
         """Run one headless prompt; return the JSONL events as parsed dicts.
 
-        The environment is inherited unchanged, so the engine authenticates
-        with the user's own ChatGPT login (A50); no key is added or read.
+        The environment is inherited, so the engine authenticates with the
+        user's own ChatGPT login (A50); no key is added or read. Only the
+        attempt's mark is added (DEL-R23, issue #5393).
         """
         argv = [self.command, "exec", *args, "--skip-git-repo-check", "--json"]
-        stdout = _run_cli(argv, prompt=prompt, cwd=cwd, timeout=timeout)
+        env = {**os.environ, **attempt_mark(attempt_id)}
+        stdout = _run_cli(argv, prompt=prompt, cwd=cwd, timeout=timeout, env=env)
         events: list[dict[str, object]] = []
         for line in stdout.splitlines():
             if not line.strip():
@@ -165,7 +177,14 @@ class CodexAdapter:
         prior = attempt.engine_session_id
         args = ("resume", prior) if prior else ()
         try:
-            events = self._exec(*args, "--full-auto", prompt=prompt, timeout=DELIVERY_TIMEOUT, cwd=workspace)
+            events = self._exec(
+                *args,
+                "--full-auto",
+                prompt=prompt,
+                attempt_id=attempt.id,
+                timeout=DELIVERY_TIMEOUT,
+                cwd=workspace,
+            )
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
             msg = f"codex exec failed: {exc}"
             raise EngineError(msg) from exc
@@ -186,7 +205,7 @@ class CodexAdapter:
             f"Start task {task.id}: {task.title}\n"
             f"Mandate: {mandate}\nBudget: {budget}\nWorkspace: {workspace}"
         )
-        events = self._exec(prompt=prompt)
+        events = self._exec(prompt=prompt, attempt_id=attempt.id)
         thread_id = self._thread_id(events)
         if thread_id is None:
             msg = "codex exec produced no thread.started event"
@@ -215,7 +234,7 @@ class CodexAdapter:
             return []
         events: list[Event] = []
         try:
-            raw = self._exec("resume", attempt.engine_session_id, prompt="")
+            raw = self._exec("resume", attempt.engine_session_id, prompt="", attempt_id=attempt.id)
         except (subprocess.CalledProcessError, OSError) as exc:
             # The thread may not be reachable without a model turn; an empty
             # event stream is honest here, never a fabricated progress.
@@ -252,7 +271,7 @@ class CodexAdapter:
             f"Decisions so far: {', '.join(checkpoint.decisions)}\n"
             f"Next action: {checkpoint.next_action or 'proceed'}"
         )
-        self._exec("resume", attempt.engine_session_id, prompt=prompt)
+        self._exec("resume", attempt.engine_session_id, prompt=prompt, attempt_id=attempt.id)
 
     def deliver_result(self, attempt: Attempt) -> None:
         """Return artifacts, evidence, unresolved items, and next action."""
