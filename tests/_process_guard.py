@@ -4,8 +4,9 @@ A test that calls ``os.kill`` or ``os.killpg`` on a pid it read from a state
 folder could stop one of the operator's real processes, such as the running
 loop (DEL-R38). ``refuse_foreign_signal`` is an audit hook that refuses a
 signal to any process that is not this process, one of its descendants, or a
-detached process carrying the suite's mark, and to a process group with such
-a stranger in it. The signal is never sent.
+detached process carrying the suite's mark, or a process under the monitor of
+a container the test started itself, and to a process group with such a
+stranger in it. The signal is never sent.
 """
 
 from __future__ import annotations
@@ -21,6 +22,12 @@ from dev_org.core.processes import CHECK_ENV
 #: A check run in a container box is a child of the container runtime, not of
 #: the test, but it still carries the mark the test gave it.
 _GIVEN: set[bytes] = set()
+
+#: The names of the containers this test started with ``podman run --name``.
+#: A rootless container's processes live in another user namespace, so their
+#: environment may be unreadable, and they descend from the container monitor
+#: (``conmon``), not from the test (issue #5368).
+_CONTAINERS: set[str] = set()
 
 _PROC = Path("/proc")
 
@@ -87,7 +94,45 @@ def _carries_mark(pid: int) -> bool:
 
 def _is_own(pid: int) -> bool:
     """Whether the test started ``pid``; a gone pid harms nobody."""
-    return _carries_mark(pid) or _descends(pid)
+    return _carries_mark(pid) or _descends(pid) or _in_own_container(pid)
+
+
+def _cmdline(pid: int) -> list[str]:
+    try:
+        raw = (_PROC / str(pid) / "cmdline").read_bytes()
+    except OSError:
+        return []
+    return raw.decode(errors="replace").split("\0")
+
+
+def _value_after(args: list[str], flags: tuple[str, ...]) -> str | None:
+    """The argument that follows the first of ``flags`` in ``args``, if any."""
+    for index, arg in enumerate(args[:-1]):
+        if arg in flags:
+            return args[index + 1]
+    return None
+
+
+def _monitored_container(pid: int) -> str | None:
+    """The container name a ``conmon`` process watches, or None for any other process."""
+    args = _cmdline(pid)
+    if not args or Path(args[0]).name != "conmon":
+        return None
+    return _value_after(args, ("-n", "--name"))
+
+
+def _in_own_container(pid: int) -> bool:
+    """Whether ``pid`` runs under the monitor of a container this test started."""
+    seen = 0
+    while pid > 1 and seen < 64:
+        if _monitored_container(pid) in _CONTAINERS:
+            return True
+        fields = _stat_fields(pid)
+        if fields is None:
+            return False
+        pid = int(fields[1])
+        seen += 1
+    return False
 
 
 def _descends(pid: int) -> bool:
@@ -190,10 +235,20 @@ def _note_given_marks(args: object, env: object) -> None:
             _GIVEN.add(pair.encode())
 
 
+def _note_started_container(args: object) -> None:
+    """Remember the name of a container this test starts with ``podman run --name``."""
+    if not isinstance(args, (list, tuple)) or "run" not in args:
+        return
+    name = _value_after([str(arg) for arg in args], ("--name",))
+    if name:
+        _CONTAINERS.add(name)
+
+
 def refuse_foreign_signal(event: str, hook_args: tuple[object, ...]) -> None:
     """Audit hook: raise before a signal reaches a process outside the test."""
     if event == "subprocess.Popen":
         _note_given_marks(hook_args[1], hook_args[3])
+        _note_started_container(hook_args[1])
         return
     if event not in ("os.kill", "os.killpg"):
         return
