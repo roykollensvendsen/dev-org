@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from dev_org.core.board import BoardIssue
-from dev_org.core.flow.ready_top_blocker import RULE, no_relief_reason
+from dev_org.core.flow.ready_top_blocker import RULE, UNDO_HINT, no_relief_reason
 from dev_org.core.flow.top_blocker import top_blocker
 from dev_org.core.idle_watch.idle import IdleWatch
 from dev_org.loop_wiring.flow_watch import ready_blocker_watch
@@ -81,6 +81,10 @@ class Board:
         self.changes.append((external_id, label))
         old = self.issues[external_id]
         self.issues[external_id] = replace(old, labels=old.labels | {label})
+
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        old = self.issues[external_id]
+        self.issues[external_id] = replace(old, labels=old.labels - {label})
 
 
 @dataclass
@@ -170,3 +174,16 @@ def test_the_replay_relieves_the_stall_by_rule_without_an_engine(tmp_path: Path)
     # No engine is handed to the watch: its only effects are one label and flow records on the trace.
     assert replay.board.changes == [(BLOCKER, "ready")]
     assert {kind for _, kind, _ in replay.events} == {"flow.idle", "flow.relieved"}
+
+
+def test_the_replay_relief_names_its_undo_and_undoing_it_restores_the_board(tmp_path: Path) -> None:
+    """Acceptance 3: the evidence says how to take the label back, and doing so leaves the board as before."""
+    before = Board().listed()
+    replay = Replay(tmp_path / "trace.jsonl").run()
+    [(_, relief)] = replay.of("flow.relieved")
+    evidence = relief["evidence"]
+    assert isinstance(evidence, dict)
+    assert evidence["undo"] == UNDO_HINT
+    assert f"`{evidence['label']}`" in UNDO_HINT
+    replay.board.remove_issue_label(BLOCKER, str(evidence["label"]))
+    assert replay.board.listed() == before
