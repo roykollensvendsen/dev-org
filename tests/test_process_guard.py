@@ -107,6 +107,21 @@ def test_a_detached_process_the_suite_started_can_still_be_stopped() -> None:
     assert _process_guard.take_refusals() == []
 
 
+def test_a_process_with_only_the_parent_suites_mark_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A sibling test worker inherited the same mark from the parent suite; it is not this test's."""
+    monkeypatch.setenv(_process_guard.MARK, "inherited-from-the-parent-suite")
+    sibling = _detached(marked=True)
+    _process_guard.mark_children()
+    try:
+        time.sleep(0.05)
+        with pytest.raises(_process_guard.ForeignSignalError):
+            os.kill(sibling, signal.SIGTERM)
+        assert len(_process_guard.take_refusals()) == 1
+        assert _alive(sibling)
+    finally:
+        subprocess.run(["kill", str(sibling)], check=False)
+
+
 def test_a_check_given_its_mark_as_an_argument_can_still_be_stopped() -> None:
     """A container box passes the check mark as ``--env KEY=value``, not in the runtime's environment."""
     mark = f"{CHECK_ENV}=guard-test-{os.getpid()}"
