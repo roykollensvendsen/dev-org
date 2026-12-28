@@ -100,6 +100,22 @@ how the owner uses or sees dev-org, money beyond a cap already decided, or
 outside machines and hardware. Criteria, splitting, order and engineering
 are the supervisor's to decide. Ask the owner one question at a time.
 
+## Filing a decoupling slice
+
+A decoupling slice is an issue that removes an import to lower the
+propagation cost (how much of the system each module reaches through its
+imports). `dev-org quality --edges` picks candidates, but its gain assumes
+the import goes and nothing takes its place. On 28 December slice #5373
+narrowed an import inside one node, and the cost rose from 5.16 to 5.18 %.
+
+- Before filing, try the whole change: `dev-org quality --try-cut A:B
+  --add C:D`, with one `--add` for each import the change brings in its
+  place. An import between two modules of the same node is not on the graph,
+  and the trial refuses it.
+- File the slice only with that trial's before and after numbers in its
+  Why, and only when the after is lower than the before. A trial that does
+  not lower the cost is no slice; leave it out.
+
 ## Keeping a stock of ready work
 
 Break work down just in time (specification section 3). Epics and the
