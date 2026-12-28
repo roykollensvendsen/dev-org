@@ -23,6 +23,8 @@ import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from dev_org.git_run import GIT_TIMEOUT_SECONDS, timed_out_as_failure
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
@@ -121,12 +123,16 @@ def _example_statuses(text: str) -> dict[str, str]:
 
 def _git(repo: Path, *args: str) -> str:
     """One Git command in ``repo``; its stdout, or it raises."""
-    done = subprocess.run(  # noqa: S603 - git with our own arguments
-        ["git", "-C", str(repo), *args],  # noqa: S607
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    try:
+        done = subprocess.run(  # noqa: S603 - git with our own arguments
+            ["git", "-C", str(repo), *args],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=GIT_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise timed_out_as_failure(error) from error
     return done.stdout
 
 

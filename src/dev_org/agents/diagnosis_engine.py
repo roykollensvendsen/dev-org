@@ -32,6 +32,7 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dev_org.git_run import GIT_TIMEOUT_SECONDS, timed_out_as_failure
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -53,12 +54,16 @@ def _git(repo: Path, *args: str) -> str:
     Kept here rather than borrowed from ``dev_org.core.runner``: an agents
     adapter may not import the core layer above it (ADR-DEV-012).
     """
-    done = subprocess.run(  # noqa: S603 - git with our own arguments
-        ["git", "-C", str(repo), *args],  # noqa: S607
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    try:
+        done = subprocess.run(  # noqa: S603 - git with our own arguments
+            ["git", "-C", str(repo), *args],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=GIT_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise timed_out_as_failure(error) from error
     return done.stdout
 
 

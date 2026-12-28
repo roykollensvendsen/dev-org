@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from dev_org.attempts.sandbox_job import RoomJob, resolve_commit, run_one_job
 from dev_org.commands import wiring
 from dev_org.core.machines_door import GO_SWITCH, SpendRefused
+from dev_org.git_run import GIT_TIMEOUT_SECONDS
 
 if TYPE_CHECKING:
     import argparse
@@ -181,12 +182,17 @@ def _close(journal: object) -> None:
 
 def _working_tree() -> Path:
     """The top of the git working tree the command runs in."""
-    found = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"],  # noqa: S607
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        found = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=GIT_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired as error:
+        msg = "git did not say where the working tree is in time"
+        raise ValueError(msg) from error
     if found.returncode != 0:
         msg = "run it inside a git working tree"
         raise ValueError(msg)
