@@ -18,6 +18,7 @@ uses = [
     "dev_org.core.released_split",
     "dev_org.core.slice_parser",
     "dev_org.core.spec_coverage",
+    "dev_org.git_run",
     "dev_org.providers.contracts",
     "dev_org.providers.sandbox_io",
     "dev_org.providers.trajrl",
@@ -27,7 +28,7 @@ uses = [
 ]
 provides = [
     { contract = "engine", version = 1, form = "protocol", names = ["dev_org.core.adapter_contracts.engine"], file = "contracts/engine.md" },
-    { contract = "refill-engine", version = 1, minor = 1, form = "python", names = ["dev_org.agents.groom.proposer", "dev_org.agents.groom.refill"], file = "contracts/refill-engine.md" },
+    { contract = "refill-engine", version = 1, minor = 2, form = "python", names = ["dev_org.agents.groom.proposer", "dev_org.agents.groom.refill"], file = "contracts/refill-engine.md" },
     { contract = "remote-engine", version = 1, form = "python", names = ["dev_org.agents.remote_engine"], file = "contracts/remote-engine.md" },
     { contract = "session-steer", version = 1, form = "python", names = ["dev_org.agents.session_steer"], file = "contracts/session-steer.md" },
     { contract = "sandbox-engine", version = 2, form = "python", names = ["dev_org.agents.sandbox.engine", "dev_org.agents.sandbox.room", "dev_org.agents.sandbox.trajrl_adapter"], file = "contracts/sandbox-engine.md" },

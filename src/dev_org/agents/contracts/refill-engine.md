@@ -15,5 +15,11 @@ Version 1.1 moves both modules into the `groom` folder (issue #3858). Their old
 addresses, `dev_org.agents.groom_proposer` and `dev_org.agents.refill_source`,
 still lead to the same code, so nothing a consumer uses changed.
 
+Version 1.2 gives the check of main a time limit (issue #5499). `on_main`
+answers `None` when git does not answer in time, and `Drafted.unknown` holds
+each slice kept out for that, with the reason. A check passed in as
+`exists_on_main` may answer `None` too; one that answers only `True` or
+`False` works as before.
+
 A consumer names it as `dev_org.agents:refill-engine@1`. A change that breaks
 a consumer raises the major version and is a manager's issue (MOD-R3).
