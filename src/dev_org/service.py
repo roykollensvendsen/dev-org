@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 import psycopg
 
 from dev_org import board_wiring as _board_wiring
-from dev_org import settings
+from dev_org import cli_errors, settings
 from dev_org.core.board import (
     BoardIssue,
     eligible,
@@ -184,8 +184,16 @@ def _durable_store(*, read_only: bool = False) -> PostgresStore | None:
 
 
 def _follow_lookback(*, task: str | None, since: str | None, until: str | None) -> int:
-    """Show one delivery's (or a time window's) distinct steps from the durable log (#199)."""
-    return _follow_watch.follow_lookback(_durable_store(read_only=True), task=task, since=since, until=until)
+    """Show one delivery's (or a time window's) distinct steps from the durable log (#199).
+
+    An unreachable log is the error of CLI-R18 with exit code 3, never an empty look.
+    """
+    try:
+        return _follow_watch.follow_lookback(
+            _durable_store(read_only=True), task=task, since=since, until=until
+        )
+    except _follow_watch.LookbackLogUnreadableError:
+        raise cli_errors.log_unreadable() from None
 
 
 __all__ = [
