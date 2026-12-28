@@ -62,6 +62,12 @@ _HEADING = "The operator's dev-org folders"
 #: The command that reruns each suspect alone to find the writer (issue #5053).
 RERUN_COMMAND = "uv run python scripts/rerun_suspects.py"
 
+#: The command that runs one suspect alone, in one process, so the folder guard sees only it (issue #5202).
+ALONE_COMMAND = "uv run pytest -n 0 -p no:randomly"
+
+#: The line above those commands, saying how to read their results.
+ALONE_HEADING = "      run each suspect alone; the writer's run fails on the change:"
+
 #: The widest a rerun line may be, in columns.
 _WIDTH = 80
 
@@ -290,7 +296,23 @@ def _snapshot_only_lines() -> list[str]:
         lines.append(f"  - {record.event}  {record.path}  ({_who(record)}){_starters(record)}")
         lines += [f"      started: {command}" for command in record.commands]
         lines += rerun_lines(record)
+        lines += alone_lines(record)
     return [*lines, split_line(len(found), known)]
+
+
+def alone_lines(record: Record) -> list[str]:
+    """One command per suspect, each running it alone with the folder snapshot on (issue #5202).
+
+    The suite's folder guard is always on, so the real writer's command fails
+    on the change and every other suspect's passes. A known writer needs none.
+    """
+    names = suspect_names(record)
+    if record.known_writer or not names:
+        return []
+    lines = [ALONE_HEADING]
+    for name in names:
+        lines += _wrapped([ALONE_COMMAND, shlex.quote(name)], "        ")
+    return lines
 
 
 def split_line(total: int, known: int) -> str:
@@ -315,13 +337,13 @@ def suspect_names(record: Record) -> list[str]:
     return [name for name in _all_suspects(record).split(", ") if name != _NO_SUSPECT]
 
 
-def _wrapped(words: list[str]) -> list[str]:
+def _wrapped(words: list[str], indent: str = "  ") -> list[str]:
     """``words`` as shell lines of at most 80 columns, each but the last ending in a backslash."""
-    lines, current = [], "  " + words[0]
+    lines, current = [], indent + words[0]
     for word in words[1:]:
         if len(current) + len(word) + 3 > _WIDTH:
             lines.append(current + " \\")
-            current = "      " + word
+            current = indent + "    " + word
         else:
             current += " " + word
     return [*lines, current]
