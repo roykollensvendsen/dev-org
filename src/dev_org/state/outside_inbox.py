@@ -17,6 +17,7 @@ from dev_org.state import forms
 
 if TYPE_CHECKING:
     import pathlib
+    from collections.abc import Mapping
 
 SCHEMA = "dev-org.inbox.v1"
 
@@ -122,7 +123,7 @@ class AcceptedBodies:
         _write(self._path, data)
 
 
-def _write(path: pathlib.Path, data: dict[str, object] | dict[str, str]) -> None:
+def _write(path: pathlib.Path, data: Mapping[str, object]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
 
