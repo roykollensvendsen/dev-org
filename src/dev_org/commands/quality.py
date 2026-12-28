@@ -461,11 +461,12 @@ def _print_trial(args: argparse.Namespace) -> None:
     adapter = quality_reading.adapter_for(checkout)
     root, profile = _measured_root(checkout, adapter), quality.load_profile(checkout)
     try:
-        result = quality.tried_change(root, change, spec, adapter=adapter, profile=profile)
+        asked = quality.TrialChange(change, spec, getattr(args, "add", None) or ())
+        result = quality.tried_change(root, asked, adapter=adapter, profile=profile)
     except quality.UnknownPartError as error:
         raise cli_shell.usage(
             f"--try-{change} {spec}: {error.what}",
-            why=f"--try-{change} needs two modules of the import graph, written A:B",
+            why=f"--try-{change} and each --add need two modules of the import graph, written A:B",
             next_step="run dev-org quality --edges 10 to see module names and imports",
         ) from error
     if getattr(args, "json", False):

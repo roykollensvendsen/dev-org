@@ -3,7 +3,9 @@
 The graph library knows only nodes and arrows; this module names the changes
 a cleanup plans on top of it: cut an import, join two modules, divide a
 module. Each returns the new graph and the cycles and upward imports it would
-add; a cut also returns the propagation cost before and after. No file changes.
+add; a cut also returns the propagation cost before and after. A cut may be
+tried with the imports the change adds in its place, because a real change
+seldom removes an import without adding one (issue #5384). No file changes.
 """
 
 from __future__ import annotations
@@ -11,13 +13,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.quality.measure import import_edges
+from dev_org.core.quality.measure import import_edges, target_module
 from dev_org.core.quality.profile import CLEAN, Profile
 from dev_org.core.quality.propagation import cost
 from dev_org.graph import Digraph
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Iterable, Mapping, Sequence
 
     from dev_org.core.adapter_contracts.language import FileFacts
 
@@ -32,6 +34,10 @@ class UnknownPartError(LookupError):
         """Keep ``what``, the part the graph does not hold, as the message."""
         super().__init__(what)
         self.what = what
+
+
+class SameNodeError(UnknownPartError):
+    """An added import whose two ends are one node of the graph, so it adds no arrow (issue #5384)."""
 
 
 @dataclass(frozen=True)
@@ -88,6 +94,36 @@ def cut(graph: Graph, importer: str, imported: str, rank: Mapping[str, int]) -> 
     return Trial(after, found.new_cycles, found.new_upward, _total_cost(graph), _total_cost(after))
 
 
+def cut_and_add(
+    graph: Graph, importer: str, imported: str, adds: Iterable[tuple[str, str]], rank: Mapping[str, int]
+) -> Trial:
+    """The graph without ``importer -> imported`` and with each added import, and the cost both ways."""
+    after = dict(cut(graph, importer, imported, rank).graph)
+    for source, target in adds:
+        _known(graph, source, target)
+        after[source] = after[source] | {target}
+    found = _trial(graph, after, rank)
+    return Trial(after, found.new_cycles, found.new_upward, _total_cost(graph), _total_cost(after))
+
+
+def _node(graph: Graph, name: str, profile: Profile) -> str:
+    """The node of the graph a module name lands in: itself, or the measured module holding it."""
+    found = name if name in graph else target_module(name, set(graph), profile)
+    if found is None:
+        what = f"no module {name!r} in the import graph"
+        raise UnknownPartError(what)
+    return found
+
+
+def added_import(graph: Graph, spec: str, profile: Profile = CLEAN) -> tuple[str, str]:
+    """The added import ``spec`` (C:D) as two nodes; refused when both ends are the same node."""
+    first, second = (_node(graph, name, profile) for name in _pair(spec))
+    if first == second:
+        what = f"{spec!r} joins two parts of the node {first!r}, which is no import on the graph"
+        raise SameNodeError(what)
+    return first, second
+
+
 def join(graph: Graph, first: str, second: str, rank: Mapping[str, int]) -> Trial:
     """The graph with ``second`` merged into ``first``: each arrow to or from either is the joined one's."""
     _known(graph, first, second)
@@ -135,23 +171,45 @@ def _pair(spec: str) -> tuple[str, str]:
     return first, second
 
 
-def tried(
-    read: Mapping[str, list[FileFacts]], change: str, spec: str, profile: Profile = CLEAN
-) -> dict[str, Any]:
-    """Try ``change`` (``cut`` or ``join``) on the pair ``spec`` of the read tree, as numbers to print."""
+@dataclass(frozen=True)
+class Change:
+    """A change asked for: ``kind`` (``cut`` or ``join``) on the pair ``spec`` (A:B).
+
+    ``adds`` are the imports (each C:D) a cut puts in place of the one it removes.
+    """
+
+    kind: str
+    spec: str
+    adds: Sequence[str] = ()
+
+
+def tried(read: Mapping[str, list[FileFacts]], change: Change, profile: Profile = CLEAN) -> dict[str, Any]:
+    """Try ``change`` on the read tree, as numbers to print."""
     empty: dict[str, list[str]] = {a: [] for a in read}
     graph = graph_of(empty | _adjacency(import_edges(dict(read), profile)))
-    first, second = _pair(spec)
-    act = cut if change == "cut" else join
-    found = act(graph, first, second, _rank(graph, profile))
+    first, second = _pair(change.spec)
+    added = [added_import(graph, add, profile) for add in change.adds]
+    found = _act(graph, change.kind, (first, second), added, _rank(graph, profile))
     return {
-        "change": change,
+        "change": change.kind,
         "modules": [first, second],
+        "added_imports": [list(e) for e in added],
         "propagation_cost_before": found.cost_before,
         "propagation_cost_after": found.cost_after,
         "new_cycles": [list(c) for c in found.new_cycles],
         "new_upward_imports": [list(e) for e in found.new_upward],
     }
+
+
+def _act(
+    graph: Graph, change: str, pair: tuple[str, str], added: list[tuple[str, str]], rank: Mapping[str, int]
+) -> Trial:
+    if change == "join":
+        if added:
+            what = "an added import goes with a cut only, not with a join"
+            raise UnknownPartError(what)
+        return join(graph, *pair, rank)
+    return cut_and_add(graph, *pair, added, rank)
 
 
 def _adjacency(edges: Iterable[tuple[str, str]]) -> dict[str, list[str]]:
@@ -165,6 +223,7 @@ def lines(result: Mapping[str, Any]) -> list[str]:
     """The trial's result as the lines ``dev-org quality --try-cut`` or ``--try-join`` prints."""
     first, second = result["modules"]
     out = [f"{result['change']} {first} -> {second} (tried on the graph; no file changed)"]
+    out += [f"add {a} -> {b}" for a, b in result.get("added_imports", ())]
     if result["change"] == "cut":
         out.append(
             f"propagation cost: {result['propagation_cost_before']} -> {result['propagation_cost_after']}"
