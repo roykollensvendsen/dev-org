@@ -23,9 +23,9 @@ from dev_org import tmux_view
 from dev_org.core.log import LogRecord
 from dev_org.core.views import overview, windows
 from dev_org.core.views.windows import REDRAW_INTERVAL_S, ViewLoop, delivery_ended
-from dev_org.follow import trace as follow_trace
 from dev_org.follow import watch as follow_watch
 from dev_org.state.models import Event
+from dev_org.trace_records import trace as follow_trace
 
 
 def _record(event_type: str, issue: int | None = None) -> LogRecord:

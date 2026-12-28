@@ -18,8 +18,8 @@ from typing import TYPE_CHECKING
 
 from dev_org import gh_app_run
 from dev_org.core.split import size
-from dev_org.follow.trace import read_trace_records
 from dev_org.graph import Digraph
+from dev_org.trace_records.trace import read_trace_records
 
 if TYPE_CHECKING:
     import argparse

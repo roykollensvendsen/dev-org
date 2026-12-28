@@ -13,8 +13,8 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, get_protocol_members
 
-from dev_org.follow import trace
 from dev_org.state.store import AttemptStore, EventStore, InMemoryStore, TaskStore
+from dev_org.trace_records import trace
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

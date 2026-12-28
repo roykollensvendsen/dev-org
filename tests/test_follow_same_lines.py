@@ -17,8 +17,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org.follow import watch as follow_watch
-from dev_org.follow.trace import read_trace_records
 from dev_org.state.trace_event import event_from_trace
+from dev_org.trace_records.trace import read_trace_records
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

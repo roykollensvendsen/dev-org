@@ -14,7 +14,7 @@ from pathlib import Path
 
 from dev_org.commands import diagnose as command
 from dev_org.core.flow.diagnosis import Transcripts, diagnose
-from dev_org.follow import trace as follow_trace
+from dev_org.trace_records import trace as follow_trace
 
 WORK = Path("/home/roy/.local/state/dev-org/work")
 EPIC_FOLDERS = {
