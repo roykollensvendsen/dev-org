@@ -667,3 +667,61 @@ def test_status_and_its_document_say_how_many_days_the_copy_matched(
     assert cli.main(["status", "--json"]) == 0
     document = json.loads(capsys.readouterr().out)
     assert document["backlog_agreement"]["days"] == 2
+
+
+# --------------------------------------------------------------------------
+# Issue #5267: each open merge-side stall is counted and listed in NEEDS YOU
+# --------------------------------------------------------------------------
+
+
+def _write_trace(*rows: dict[str, object]) -> None:
+    """The trace ``status`` reads, holding exactly these records."""
+    (settings.CONFIG_DIR / "follow.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+
+
+def _stall_row(kind: str, subject: str, rule: str = "green-unarmed", **extra: object) -> dict[str, object]:
+    """One stall record of the trace, at 08:46 UTC, 45 minutes before the story's moment."""
+    payload = {"rule": rule, "subject": subject, **extra}
+    return {"event_type": kind, "occurred_at": "2026-12-02T08:46:00+00:00", "payload": payload}
+
+
+def _needs_block(lines: list[str]) -> list[str]:
+    """The lines from the NEEDS YOU header to the end of the view."""
+    return lines[next(i for i, line in enumerate(lines) if line.startswith("NEEDS YOU")) :]
+
+
+def test_an_open_stall_is_listed_under_needs_you_with_its_rule_item_and_age(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The stall's pull request, its rule and its age stand together on one line."""
+    _write_trace(_stall_row("flow.stalled", "PR #40"))
+    block = _needs_block(_run_status(capsys))
+    assert "  PR #40  stalled: green-unarmed, 45 min" in block
+
+
+def test_a_relieved_or_cleared_stall_is_not_listed(capsys: pytest.CaptureFixture[str]) -> None:
+    """A stall the watch cleared, or whose blocker the merge pass relieved, leaves NEEDS YOU."""
+    _write_trace(
+        _stall_row("flow.stalled", "PR #40"),
+        _stall_row("flow.unstalled", "PR #40"),
+        _stall_row("flow.stalled", "PR #41", rule="behind-blocker", blocked_by="PR #39"),
+        {
+            "event_type": "flow.relieved",
+            "occurred_at": "2026-12-02T09:00:00+00:00",
+            "payload": {"blocker": "PR #39"},
+        },
+    )
+    lines = _run_status(capsys)
+    assert not [line for line in lines if "stalled:" in line]
+    assert lines[0] == "2 need you"
+
+
+def test_the_needs_you_count_includes_open_stalls_and_no_line_passes_80_columns(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Two issues and two stalls count four, on line 1 and on the header; long stall lines are cut."""
+    _write_trace(_stall_row("flow.stalled", "PR #40"), _stall_row("flow.stalled", "PR #41", rule="r" * 90))
+    lines = _run_status(capsys)
+    assert lines[0] == "4 need you"
+    assert _needs_block(lines)[0] == "NEEDS YOU 4"
+    assert all(len(line) <= 80 for line in lines)
