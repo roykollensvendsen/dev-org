@@ -1,4 +1,4 @@
-"""CI keeps each test group's folder-change count for a week, and says it in the summary (issue #5175).
+"""CI keeps each test group's folder-change count for three months, and says it in the summary (issue #5175).
 
 DEL-R38 builds a mount sandbox only once a leak only the folder snapshot sees
 is measured. The made-up session reports here are written by the session
@@ -55,9 +55,9 @@ def _step(name: str) -> str:
     return text[start : end if end != -1 else text.index("\n\n", start)]
 
 
-def test_the_test_job_keeps_folder_report_json_for_a_week_on_every_run() -> None:
+def test_the_test_job_keeps_folder_report_json_for_three_months_on_every_run() -> None:
     write = _step("Write this group's folder report")
-    keep = _step("Keep this group's folder report for a week")
+    keep = _step("Keep this group's folder report for three months")
 
     assert "if: always()" in write
     assert "continue-on-error: true" in write
@@ -67,7 +67,8 @@ def test_the_test_job_keeps_folder_report_json_for_a_week_on_every_run() -> None
     assert "if: always()" in keep
     assert "name: folder-report-${{ matrix.group }}" in keep
     assert "path: .devorg/folder-report.json" in keep
-    assert "retention-days: 7" in keep
+    assert '--commit "$GITHUB_SHA"' in write
+    assert "retention-days: 90" in keep
 
 
 def test_a_change_gives_one_warning_naming_its_path_and_suspect(tmp_path: Path) -> None:
@@ -77,7 +78,7 @@ def test_a_change_gives_one_warning_naming_its_path_and_suspect(tmp_path: Path) 
     document, summary = _run(tmp_path)
 
     assert document["count"] == 1
-    assert document["changes"] == [{"path": GIT_CONFIG, "suspects": [SUSPECT]}]
+    assert document["changes"] == [{"path": GIT_CONFIG, "suspects": [SUSPECT], "commit": ""}]
     assert summary.count("[!WARNING]") == 1
     assert f"> - `{GIT_CONFIG}` (suspects: `{SUSPECT}`)" in summary
 
