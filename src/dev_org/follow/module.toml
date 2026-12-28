@@ -25,7 +25,6 @@ uses = [
     "dev_org.state.forms",
     "dev_org.state.models",
     "dev_org.state.store",
-    "dev_org.state.trace_event",
     "dev_org.text_fit",
     "dev_org.trace_records",
 ]
