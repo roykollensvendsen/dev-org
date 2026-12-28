@@ -40,6 +40,9 @@ attempts rewrote their prose and ended with no commit (issue #4170).
 A stop whose last message holds the report while the report file is missing is
 sent on while less than half the time is used, since an attempt ended that way
 unfinished at 188 of 1320 seconds (issue #4510).
+A second proven stop with no commit may end when the branch was already ahead
+of main at the start, since a test written only to make a commit turned one
+pull request red (issue #5276).
 """
 
 from __future__ import annotations
@@ -124,6 +127,27 @@ def uncommitted_paths(workspace: str) -> list[str]:
         return []
     paths = [line[_STATUS_WIDTH:].strip() for line in done.stdout.splitlines() if len(line) > _STATUS_WIDTH]
     return [p for p in paths if not any(part in _IGNORED for part in pathlib.PurePath(p).parts)]
+
+
+def ahead_of_main(workspace: str) -> bool:
+    """Whether the workspace's head holds commits origin's main lacks (False when unreadable, issue #5276).
+
+    Only a workspace with its own ``.git`` is read, never a repository above it.
+    """
+    if not (pathlib.Path(workspace) / ".git").exists():
+        return False
+    try:
+        done = subprocess.run(
+            ["/usr/bin/env", "git", "rev-list", "--count", "origin/main..HEAD"],
+            cwd=workspace,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+    except OSError, subprocess.TimeoutExpired:
+        return False
+    return done.returncode == 0 and done.stdout.strip() not in {"", "0"}
 
 
 #: The opening of a report written as a reply: ``{"intent": [`` or ``{"schema": ...``.
@@ -216,6 +240,8 @@ class StopGuard:
         self.budget_s = budget_s
         self.last_head = self._head()
         self.start_head = self.last_head  # the head before the session's first step
+        #: Whether the branch held work from an earlier attempt at the start (issue #5276).
+        self.inherited = ahead_of_main(workspace)
         self.blocked_at: str | None = None  # the head at the last blocked stop
         self.repeats = 0  # blocked stops in a row at that same head
         self.told_uncommitted = False  # the last blocked stop was for a missing commit
@@ -329,8 +355,13 @@ class StopGuard:
         asked for the report's prose to be rewritten: two attempts rewrote it,
         made no commit, and ended unfinished at 157 and 510 of 1320 seconds
         (issue #4170).
+        A branch already ahead of main at the start holds an earlier attempt's
+        work, so a second stop there may end: asking it for a pinning test made
+        one attempt add a hurried test that turned its pull request red (issue #5276).
         """
         again = self.blocked_at is not None
+        if again and self.inherited:
+            return None
         gave_way = again and not self.told_uncommitted and not self.told_prose
         if gave_way or head != self.start_head or not self._early(left):
             return None
