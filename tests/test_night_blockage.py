@@ -21,6 +21,8 @@ import subprocess
 import time
 from datetime import UTC, datetime, timedelta
 
+from _child_process_guard import end_process_group
+
 ROOT = pathlib.Path(__file__).parent.parent
 SCRIPT = ROOT / "scripts" / "night-blockage.sh"
 
@@ -1395,10 +1397,12 @@ def test_a_fresh_watch_retires_a_real_older_generation(tmp_path: pathlib.Path) -
     older_dir.mkdir(parents=True)
     older_path = older_dir / "night-watch.sh"
     older_path.write_text("sleep 30\n", encoding="utf-8")
+    # A session of its own, so ending its group also ends the orphaned sleep (issue #5378).
     older = subprocess.Popen(
         ["bash", str(older_path)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
+        start_new_session=True,
     )
     # Popen returns before the child has its command line; on a busy machine the
     # watch would then search too early and find nothing (t-GH-969).
@@ -1429,11 +1433,7 @@ def test_a_fresh_watch_retires_a_real_older_generation(tmp_path: pathlib.Path) -
         assert f"retired duplicate watch generation pid {older.pid}" in log
         assert "not the cycler" not in log
     finally:
-        older.terminate()
-        try:
-            older.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            older.kill()
+        end_process_group(older)
 
 
 def test_ghost_delivery_processes_do_not_block_a_restart_when_the_loop_is_down(
