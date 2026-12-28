@@ -141,6 +141,9 @@ ignore_errors = true
 # alone with `pytest src/dev_org/tui`.
 testpaths = ["tests", "src/dev_org/tui/tests"]
 pythonpath = ["."]
+# pytest-randomly is installed but off unless a run asks for it with
+# `-p randomly`, so a plain run keeps the fixed order (issue #5548).
+addopts = ["-p", "no:randomly"]
 markers = [
     "live: requires a live rootless Podman and is not run by default CI",
     "speed: checks a wall-clock limit; CI runs it, a delivery's local check leaves it out (issue #2294)",

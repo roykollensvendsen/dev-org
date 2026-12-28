@@ -102,5 +102,7 @@ def test_a_clean_suite_passes_in_workers_with_any_seed(
     _operator_home(pytester, monkeypatch)
     pytester.makepyfile(test_nested=_CLEAN_TESTS)
     for seed in ("1", "4837"):
-        result = pytester.runpytest_subprocess("-n", "2", "-p", "no:cacheprovider", f"--randomly-seed={seed}")
+        result = pytester.runpytest_subprocess(
+            "-n", "2", "-p", "no:cacheprovider", "-p", "randomly", f"--randomly-seed={seed}"
+        )
         result.assert_outcomes(passed=2)
