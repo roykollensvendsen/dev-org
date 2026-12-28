@@ -11,8 +11,9 @@ name, because each view says it in its own words.
 
 The two commands take everything else they read of the core here too
 (issue #4038): the selector's rules for one issue, the loop's process
-lines, the FLOW figures and the work view. Each is handed on unchanged, so
-the commands no longer know which core module holds it.
+lines, the FLOW figures, the work view and the events that are no sign of
+life (issue #5494). Each is handed on unchanged, so the commands no longer
+know which core module holds it.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from dev_org.core import board_files as _board_files
 from dev_org.core import loop_handover as _loop_handover
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow import rate as _flow_rate
+from dev_org.core.views.issue_state import NOT_A_SIGN_OF_LIFE
 from dev_org.core.work_view import STALE_AFTER, WorkRecords, WorkView
 
 if TYPE_CHECKING:
@@ -33,6 +35,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 __all__ = [
+    "NOT_A_SIGN_OF_LIFE",
     "STALE_AFTER",
     "BoardIssue",
     "ClosedStateReads",
