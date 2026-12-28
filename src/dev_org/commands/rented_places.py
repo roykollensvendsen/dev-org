@@ -13,11 +13,12 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org import delivery_wiring, engine_facts
+from dev_org import engine_facts
 from dev_org.attempts import run as attempt_run
 from dev_org.attempts import trajrl_checks, trajrl_place
 
 if TYPE_CHECKING:
+    import types
     from collections.abc import Callable
 
 #: How long a place stays closed after a refusal, in seconds.
@@ -30,10 +31,13 @@ def runs_away_from_the_hub(engine: str) -> bool:
     return spec is not None and not spec.own_login
 
 
-def refusal(place: str, engine: str) -> str:
-    """Why ``place`` takes no delivery now, or nothing when it does; it rents nothing."""
+def refusal(place: str, engine: str, seams: types.ModuleType) -> str:
+    """Why ``place`` takes no delivery now, or nothing when it does; it rents nothing.
+
+    ``seams`` is the delivery wiring the caller composed, which the checks read.
+    """
     args = argparse.Namespace(engine=engine, place=place)
-    checks = attempt_run.place_checks(delivery_wiring, args, external_id="")
+    checks = attempt_run.place_checks(seams, args, external_id="")
     return next((check.found for check in checks if check.state == trajrl_checks.STOPS), "")
 
 
@@ -47,6 +51,7 @@ class PlaceGate:
 
     place: str
     engine: str
+    seams: types.ModuleType
     on_event: Callable[[str, dict[str, object]], None]
     clock: Callable[[], float] = time.monotonic
     _closed_until: float | None = field(default=None, init=False)
@@ -55,7 +60,7 @@ class PlaceGate:
         """Whether every check a real run makes before it rents passes now."""
         if self._closed_until is not None and self.clock() < self._closed_until:
             return False
-        why = refusal(self.place, self.engine)
+        why = refusal(self.place, self.engine, self.seams)
         if not why:
             return True
         self._closed_until = self.clock() + CLOSED_S

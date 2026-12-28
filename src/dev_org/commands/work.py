@@ -433,7 +433,7 @@ def _wire_lanes(args: argparse.Namespace, limits: Limits, at_once: int, on_event
     trace = service.CONFIG_DIR / "follow.jsonl"
     # The settings' lane count per engine and OpenCode's daily dollar cap set the local lanes (issue #2545).
     # A place's lanes come on top, each on a machine its delivery rents (issue #3084).
-    wired = engine_lanes_wiring.from_settings(on_event, trace, at_once=at_once, args=args)
+    wired = engine_lanes_wiring.from_settings(on_event, trace, delivery_wiring, at_once=at_once, args=args)
 
     def deliver_once(issue: service.BoardIssue) -> object:
         # A lane of a named engine runs on it (issue #2545).

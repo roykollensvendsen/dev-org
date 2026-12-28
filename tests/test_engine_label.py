@@ -10,7 +10,7 @@ import pytest
 from tests import test_cli_show, test_trajrl_place
 from tests.test_board_loop import issue
 
-from dev_org import cli, engine_choice, engine_facts, settings
+from dev_org import cli, delivery_wiring, engine_choice, engine_facts, settings
 from dev_org.commands import engine_label, engine_lanes_wiring, work
 from dev_org.commands.status import show_gather
 from dev_org.core import labels
@@ -53,7 +53,7 @@ def _look(tmp_path: pathlib.Path, *board: BoardIssue, looks: int = 1) -> tuple[d
     def on_event(kind: str, payload: dict[str, object]) -> None:
         events.append((kind, payload))
 
-    wired = engine_lanes_wiring.from_settings(on_event, tmp_path / "follow.jsonl")
+    wired = engine_lanes_wiring.from_settings(on_event, tmp_path / "follow.jsonl", delivery_wiring)
     started: list[str] = []
     busy = threading.Event()  # never set: each delivery holds its lane until the look has filled them all
 
@@ -95,7 +95,9 @@ def test_an_issue_starts_only_on_a_lane_of_the_engine_its_label_names(settle, tm
 def test_a_waiting_issue_names_the_engine_it_waits_for(settle, tmp_path) -> None:
     """AC1: the reason names the busy engine, never a retry that is not there."""
     settle(BOTH)
-    lanes = engine_lanes_wiring.from_settings(lambda *_: None, tmp_path / "follow.jsonl").lanes
+    lanes = engine_lanes_wiring.from_settings(
+        lambda *_: None, tmp_path / "follow.jsonl", delivery_wiring
+    ).lanes
     assert lanes is not None
     pinned = _issue("1", "engine:opencode")
     assert lanes.wait_reason(pinned, []) is None
@@ -109,7 +111,9 @@ def test_the_label_also_takes_a_lane_on_a_rented_place(rig, hub: str) -> None:
     """AC1: an OpenCode lane at TrajRL is an OpenCode lane, whether or not the hub counts its own."""
     path = pathlib.Path.home() / "config.toml"
     path.write_text(f"{path.read_text()}\n{hub}[lanes.trajrl]\nopencode = 1\n")
-    lanes = engine_lanes_wiring.from_settings(lambda *_: None, rig.checkout / "follow.jsonl").lanes
+    lanes = engine_lanes_wiring.from_settings(
+        lambda *_: None, rig.checkout / "follow.jsonl", delivery_wiring
+    ).lanes
     assert lanes is not None
     pinned = _issue("1", "engine:opencode")
     assert lanes.assign(pinned, []) == "opencode@trajrl"
