@@ -24,7 +24,15 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org import settings
 from dev_org.core import attempt_claim
-from dev_org.core.failure_diagnosis import DAILY_LIMIT, FailureDiagnosis, issue_of, parse_daily_limit, passing
+from dev_org.core.failure_diagnosis import (
+    DAILY_LIMIT,
+    FailureDiagnosis,
+    issue_of,
+    known_issue,
+    linked_issues,
+    parse_daily_limit,
+    passing,
+)
 from dev_org.core.repeat_guard import attempt_from_record
 from dev_org.state import forms
 
@@ -221,6 +229,49 @@ def fixing_pr(
     return find
 
 
+class CauseBoard(DiagnosisPrBoard, Protocol):
+    """What the known-cause check needs: a PR's comments and the open issues with their bodies."""
+
+    def issue_comments(self, external_id: str) -> list[str]:
+        """Every comment body of an issue or pull request, oldest first."""
+        ...
+
+    def fetch_changes(self) -> list[dict[str, object]]:
+        """The open issues, each with ``external_id`` and ``body``."""
+        ...
+
+
+def _own_issue(branch: str) -> str:
+    """The issue a ``devorg/<n>-`` delivery branch names, or empty."""
+    head = branch.removeprefix("devorg/").split("-", 1)[0]
+    return head if branch.startswith("devorg/") and head.isdigit() else ""
+
+
+def cause_issue(board: Callable[[], CauseBoard]) -> Callable[[str, Sequence[str]], str]:
+    """Name the open issue that already carries a red PR's cause, by the files it names (issue #5508).
+
+    The issues the PR's body and comments link come first. The PR's own
+    issue, and every open PR, never count. A board that cannot be read names
+    nothing, so the diagnosis files as before.
+    """
+
+    def find(pr: str, files: Sequence[str]) -> str:
+        try:
+            host = board()
+            prs = host.list_open_prs()
+            comments = host.issue_comments(f"GH-{pr}")
+            issues = host.fetch_changes()
+        except OSError, RuntimeError, ValueError:
+            return ""
+        mine = [open_pr for open_pr in prs if str(open_pr.get("number")) == pr]
+        skip = {pr, *(str(open_pr.get("number")) for open_pr in prs)}
+        skip |= {_own_issue(str(open_pr.get("branch") or "")) for open_pr in mine}
+        linked = linked_issues([*(str(open_pr.get("body") or "") for open_pr in mine), *comments], skip)
+        return known_issue(files, linked, issues, skip)
+
+    return find
+
+
 #: The name a running diagnosis's claim gives in the loop's skip reasons (issue #5438).
 DIAGNOSIS_HOLDER = "a flow diagnosis session"
 
@@ -282,7 +333,7 @@ def diagnosis_for(
     engine: DiagnosisEngine,
     readiness: Callable[[str], Sequence[str]] | None = None,
     limit: int | None = None,
-    board: Callable[[], DiagnosisPrBoard] | None = None,
+    board: Callable[[], CauseBoard] | None = None,
 ) -> FailureDiagnosis:
     """The policy with the engine the caller chose, journaling to the loop's sink.
 
@@ -297,6 +348,8 @@ def diagnosis_for(
     # A running session claims its issue, so the loop starts nothing on its files (issue #5438).
     policy.hold = claim_hold(forms.diagnosis_claims_dir())
     policy.fixing = None if board is None else fixing_pr(board)
+    # A red PR whose cause an open issue carries gets a comment there, not a second issue (issue #5508).
+    policy.known = None if board is None else cause_issue(board)
     return policy
 
 

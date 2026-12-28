@@ -26,11 +26,12 @@ import re
 import tomllib
 from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core.board_files import expected_files
 from dev_org.core.branches import is_own_branch
 from dev_org.core.repeat_guard import Attempt, attempt_from_record
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
     from contextlib import AbstractContextManager
 
 #: The trace event that records a finished diagnosis.
@@ -79,7 +80,10 @@ class DiagnosisEngine(Protocol):
 
 @dataclasses.dataclass(frozen=True)
 class Diagnosed:
-    """How one diagnosis ended: a fix (``pr``), an issue, a ``comment`` on a delivered issue, or none."""
+    """How one diagnosis ended: a fix (``pr``), an issue, a ``comment`` on a delivered issue, or none.
+
+    ``commented`` means it commented on an open issue that already carried the cause (issue #5508).
+    """
 
     step: str
     subject: str
@@ -117,6 +121,99 @@ def failing_tests_of(record: Mapping[str, object]) -> tuple[str, ...]:
         items = value if isinstance(value, list | tuple) else [value]
         names.extend(str(item) for item in items if isinstance(item, str) and item)
     return tuple(dict.fromkeys(names))
+
+
+#: A file path a failure's tests or check logs name, such as ``tests/test_x.py`` (issue #5508).
+PATH = re.compile(r"[\w.-]+(?:/[\w.-]+)*\.(?:py|md|toml|ya?ml|json|lock)\b")
+
+#: An issue a pull request's body or comment links, as ``#5486`` or ``/issues/5486`` (issue #5508).
+LINK = re.compile(r"(?:#|/issues/)(\d+)\b")
+
+#: The payload keys whose text names the files a red pull request's failure is in (issue #5508).
+FILE_KEYS = (*TEST_KEYS, "failing", "reasons", "reason", "error")
+
+
+def _texts(value: object) -> list[str]:
+    """The strings a payload value holds: itself, or those in its list or mapping, nested."""
+    if isinstance(value, str):
+        return [value]
+    items = value.values() if isinstance(value, dict) else value if isinstance(value, list | tuple) else ()
+    return [text for item in items for text in _texts(item)]
+
+
+def files_of(record: Mapping[str, object]) -> tuple[str, ...]:
+    """The files a failure record's tests, failed checks and their log lines name (issue #5508)."""
+    raw = record.get("payload")
+    payload: Mapping[str, object] = raw if isinstance(raw, dict) else {}
+    texts = _texts([payload.get(key) for key in FILE_KEYS])
+    return tuple(dict.fromkeys(found.group(0) for text in texts for found in PATH.finditer(text)))
+
+
+def linked_issues(texts: Iterable[str], skip: Collection[str] = ()) -> tuple[str, ...]:
+    """The numbers the texts link, in order, without those in ``skip``."""
+    found = (link.group(1) for text in texts for link in LINK.finditer(text))
+    return tuple(number for number in dict.fromkeys(found) if number not in skip)
+
+
+def _same_file(expected: str, file: str) -> bool:
+    """Whether two names are one file, one perhaps given without its folders."""
+    return expected == file or expected.endswith(f"/{file}") or file.endswith(f"/{expected}")
+
+
+def covers(expected: Iterable[str], files: Sequence[str]) -> bool:
+    """Whether an issue's expected files hold one the failure names; a folder entry holds none."""
+    return any(_same_file(entry, file) for entry in expected if not entry.endswith("/") for file in files)
+
+
+def _covering(issues: Sequence[Mapping[str, object]], files: Sequence[str]) -> list[str]:
+    """The numbers of the issues whose expected files hold one of ``files``."""
+    bodies = {str(issue.get("external_id")): str(issue.get("body") or "") for issue in issues}
+    return [number for number, body in bodies.items() if covers(expected_files(body), files)]
+
+
+def known_issue(
+    files: Sequence[str],
+    linked: Sequence[str],
+    issues: Sequence[Mapping[str, object]],
+    skip: Collection[str] = (),
+) -> str:
+    """The open issue that already carries a failure's cause, or empty (issue #5508).
+
+    ``issues`` are the open issues, each with ``external_id`` and ``body``. One
+    whose expected files hold a file the failure names carries the cause; an
+    issue the red pull request links comes before the rest.
+    """
+    covering = [number for number in _covering(issues, files) if number not in skip]
+    first = [number for number in linked if number in covering] or covering
+    return first[0] if first else ""
+
+
+def commented_prompt(attempt: Attempt, trace: Sequence[Mapping[str, object]], issue: str) -> str:
+    """The instructions when open issue ``issue`` already carries the cause: comment there, file nothing.
+
+    On 28.12 a diagnosis of the red PR #5484 filed issue #5488 for a cause
+    issue #5486 had carried for seven minutes, and both were closed (issue #5508).
+    """
+    head = prompt(attempt, trace).split("\nThen end in exactly one way:")[0]
+    return "\n".join(
+        [
+            head,
+            f"Open issue #{issue} already carries a failure in the same files, and may be this cause.",
+            "Do not file an issue, do not open a pull request, and do not push a branch.",
+            f"Instead comment the cause and its evidence on issue #{issue}, with `gh issue comment {issue}`.",
+            "",
+            "Finish with one line, and nothing after it:",
+            f'DIAGNOSIS: {{"result": "commented", "ref": "{issue}", "cause": "<one sentence>"}}',
+        ]
+    )
+
+
+def settled(found: tuple[str, str, str], known: str) -> tuple[str, str, str]:
+    """The result a session ended on; a comment on the known issue reads ``commented`` there (issue #5508)."""
+    result, ref, cause = found
+    if known and result in {"comment", "commented"}:
+        return "commented", known, cause
+    return result, ref, cause
 
 
 def deferred_prompt(attempt: Attempt, trace: Sequence[Mapping[str, object]], issue: str, holder: str) -> str:
@@ -211,7 +308,7 @@ def read_result(text: str) -> tuple[str, str, str]:
     if not isinstance(data, dict):
         return "none", "", ""
     result = str(data.get("result", "")).lower()
-    if result not in {"pr", "issue", "comment"}:
+    if result not in {"pr", "issue", "comment", "commented"}:
         result = "none"
     return result, str(data.get("ref", "")), str(data.get("cause", ""))
 
@@ -246,6 +343,12 @@ class FailureDiagnosis:
     #: second session on the same test is not started (issue #5470). The
     #: caller chooses how pull requests are read; None finds none.
     fixing: Callable[[Sequence[str]], str] | None = None
+
+    #: Names the open issue that already carries a red pull request's cause,
+    #: given the pull request's number and the files its failure names, or is
+    #: empty when none does, so the session comments there instead of filing
+    #: a second issue (issue #5508). The caller chooses how issues are read.
+    known: Callable[[str, Sequence[str]], str] | None = None
 
     def __init__(
         self,
@@ -299,8 +402,8 @@ class FailureDiagnosis:
         self._seen.add(key)
         self._per_day[day] = self._per_day.get(day, 0) + 1
         with self._holding(issue_of(record)):
-            text = self.engine.diagnose(self._prompt(attempt, record, [*trace[-CONTEXT:], record]))
-        result, ref, cause = read_result(text)
+            text, known = self._session(attempt, record, [*trace[-CONTEXT:], record])
+        result, ref, cause = settled(read_result(text), known)
         diagnosed = Diagnosed(*key, result=result, ref=ref, cause=cause)
         self.on_event(DIAGNOSED, dataclasses.asdict(diagnosed))
         branch = read_branch(text)
@@ -331,6 +434,24 @@ class FailureDiagnosis:
         if self.hold is None or not issue:
             return contextlib.nullcontext()
         return self.hold(issue)
+
+    def _session(
+        self, attempt: Attempt, record: Mapping[str, object], trace: Sequence[Mapping[str, object]]
+    ) -> tuple[str, str]:
+        """Run one session; its final text, and the known issue it was told to comment on, or empty."""
+        known = self._known(record)
+        if known:
+            return self.engine.diagnose(commented_prompt(attempt, trace, known)), known
+        return self.engine.diagnose(self._prompt(attempt, record, trace)), ""
+
+    def _known(self, record: Mapping[str, object]) -> str:
+        """The open issue that already carries this red pull request's cause, or empty (issue #5508)."""
+        raw = record.get("payload")
+        pr = str(raw.get("pr") or "") if isinstance(raw, dict) else ""
+        files = files_of(record)
+        if self.known is None or not pr or not files:
+            return ""
+        return self.known(pr, files)
 
     def _prompt(
         self, attempt: Attempt, record: Mapping[str, object], trace: Sequence[Mapping[str, object]]
