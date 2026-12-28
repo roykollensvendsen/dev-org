@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 from dev_org.core.views.idle_spell import note_spell
 from dev_org.core.views.issue_state import local_time
 from dev_org.core.views.needs_facts import _facts, _issue_records, _last_of, _payload_str
+from dev_org.core.views.stall_words import STALL_WHY, stall_why, waits_on_owner
 from dev_org.core.views.text import clean_text
 from dev_org.core.views.text import moment_short as _moment_short
 from dev_org.core.views.text import record_text as _clean_text
@@ -474,8 +475,9 @@ def stall_need_line(stall: Mapping[str, object]) -> str:
 
     The voice answer says the same words; ``dev_org.voice.say.needs`` keeps its
     own copy, since the voice may not import the core, and a test holds them equal.
+    The rule reads in the plain words of ``stall_words`` (issue #5549).
     """
-    return f"{stall['subject']}  stalled: {stall['rule']}, {stall['age_minutes']} min"
+    return f"{stall['subject']}  {stall_why(str(stall['rule']))}, {stall['age_minutes']} min"
 
 
 def stall_count_words(count: int) -> str:
@@ -484,14 +486,24 @@ def stall_count_words(count: int) -> str:
 
 
 def _note_stall(opened: dict[tuple[str, str], object], record: Mapping[str, object]) -> None:
-    """Open or clear the stall one record is about; any other record changes nothing."""
+    """Open or clear the stall one record is about; any other record changes nothing.
+
+    A stall whose record says its relief waits on someone other than the owner
+    never opens: it is not the owner's to answer (issue #5549).
+    """
     key = _stall_key(record)
     if key is None:
         return
-    if record.get("event_type") == STALL_CLEARS:
+    if record.get("event_type") == STALL_CLEARS or not waits_on_owner(_payload_of(record)):
         opened.pop(key, None)
     elif key not in opened:
         opened[key] = record.get("occurred_at")
+
+
+def _payload_of(record: Mapping[str, object]) -> Mapping[str, object]:
+    """A record's payload, or nothing when it has none."""
+    payload = record.get("payload")
+    return payload if isinstance(payload, dict) else {}
 
 
 def _blocked_by(record: Mapping[str, object]) -> str:
@@ -550,7 +562,7 @@ def open_needs(
     opened, spell = _read_trace(records)
     gone = set(closed)
     stalls = [
-        {"rule": rule, "subject": subject, "age_minutes": _age_minutes(when, read_at)}
+        {"rule": rule, "subject": subject, "age_minutes": _age_minutes(when, read_at), "why": stall_why(rule)}
         for (rule, subject), when in opened.items()
         if subject not in gone
     ]
@@ -614,3 +626,7 @@ def refusal_lines(records: Iterable[Mapping[str, object]]) -> list[str]:
         f"the model provider refused ({payload.get('reason')}): {payload.get('error')}",
         f"  {payload.get('asks')}",
     ]
+
+
+#: The stall words this view hands on, so the terminal view reads them through its contract.
+__all__ = ["STALL_WHY", "open_needs", "open_stalls", "stall_need_line", "stall_why", "waits_on_owner"]

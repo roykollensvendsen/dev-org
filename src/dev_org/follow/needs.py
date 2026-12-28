@@ -17,8 +17,8 @@ from typing import TYPE_CHECKING
 
 from dev_org import gh_app_run, hub_repo
 from dev_org.core import stall_memory
-from dev_org.core.green_draft import GREEN_DRAFT_UNCHANGED
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
+from dev_org.core.views import needs as core_needs
 from dev_org.core.views.idle_need import idle_needs
 from dev_org.core.views.needs import open_needs, open_stalls
 
@@ -29,19 +29,8 @@ if TYPE_CHECKING:
 #: Why a held pull request waits, in the screen's own words.
 HELD_WHY = "held for you to try"
 
-#: Each stall watch rule in plain words, as Needs you shows it (issue #1658).
-STALL_WHY = {
-    stall_memory.GREEN_NOT_ARMED: "stalled: green but not set to merge",
-    stall_memory.RED_NOT_HANDED_BACK: "stalled: red and not handed back",
-    stall_memory.SKIPPED_AGAIN: "stalled: skipped again for the same reason",
-    stall_memory.LANE_ON_CLOSED: "stalled: a lane still runs for a closed issue",
-    stall_memory.GREEN_BEHIND_BLOCKER: "stalled: green but waiting behind a blocked PR",
-    stall_memory.RED_READY_PR: "stalled: a required check failed",
-    stall_memory.CHECKS_UNFINISHED: "stalled: a required check has not finished",
-    stall_memory.CONFLICT_LEFT: "stalled: left in conflict with main",
-    stall_memory.REREVIEW_OVERDUE: "stalled: fixed after a change request, waiting for the reviewer again",
-    GREEN_DRAFT_UNCHANGED: "stalled: a green draft nobody has moved on",
-}
+#: Each stall watch rule in plain words, the core's one table for every surface (issue #5549).
+STALL_WHY = core_needs.STALL_WHY
 
 
 def stall_rows(stalls: list[dict[str, object]], *, project: str) -> list[tuple[str, str, str, int]]:
@@ -49,7 +38,7 @@ def stall_rows(stalls: list[dict[str, object]], *, project: str) -> list[tuple[s
     rows = []
     for stall in stalls:
         rule = str(stall.get("rule") or "")
-        why = STALL_WHY.get(rule, f"stalled: {rule}")
+        why = core_needs.stall_why(rule)
         age = stall.get("age_minutes")
         rows.append((project, str(stall.get("subject") or ""), why, age if isinstance(age, int) else 0))
     return rows
@@ -114,9 +103,13 @@ def spell_rows(
 def merged_stalls(
     from_trace: list[dict[str, object]], remembered: list[dict[str, object]]
 ) -> list[dict[str, object]]:
-    """The trace's open stalls, then each one only the stall watch's own memory still holds."""
+    """The trace's open stalls, then each one only the stall watch's own memory still holds.
+
+    A remembered stall that waits on someone other than the owner stays out (issue #5549).
+    """
     seen = {(stall.get("rule"), stall.get("subject")) for stall in from_trace}
-    return [*from_trace, *(s for s in remembered if (s.get("rule"), s.get("subject")) not in seen)]
+    mine = (s for s in remembered if core_needs.waits_on_owner(s))
+    return [*from_trace, *(s for s in mine if (s.get("rule"), s.get("subject")) not in seen)]
 
 
 def read_open_stalls(now: datetime, state_path: Path | None = None) -> list[dict[str, object]]:
