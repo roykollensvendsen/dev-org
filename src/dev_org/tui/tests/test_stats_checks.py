@@ -260,6 +260,8 @@ def test_a_timed_out_stats_command_says_so_and_after_how_long(monkeypatch: Any) 
         raise TimeoutError
 
     class Quiet:
+        returncode = 0
+
         async def communicate(self) -> tuple[bytes, bytes]:
             return b"", b""
 
