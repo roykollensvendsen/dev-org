@@ -171,6 +171,8 @@
     "src/dev_org/tui/tests/test_stats_rate_lead_in.py::test_a_steady_rate_starts_the_curve_at_its_real_level": 0.0765486597083509,
     "src/dev_org/tui/tests/test_stats_rate_lead_in.py::test_the_lead_in_is_five_of_the_tabs_half_lives": 0.000815010629594326,
     "src/dev_org/tui/tests/test_stats_rate_lead_in.py::test_the_lead_in_never_shows_as_hours_of_the_window": 0.06070653907954693,
+    "src/dev_org/tui/tests/test_stats_read_ends_its_process.py::test_a_read_cancelled_by_a_closing_view_ends_the_stats_command_and_its_child": 0.017394132912158966,
+    "src/dev_org/tui/tests/test_stats_read_ends_its_process.py::test_a_timed_out_read_ends_the_stats_command_and_its_child": 0.23044367879629135,
     "src/dev_org/tui/tests/test_stats_shots.py::test_the_stats_tab_is_photographed_as_bars_and_as_a_curve": 4.328302919398993,
     "src/dev_org/tui/tests/test_table_fill_steps.py::test_no_function_beside_the_refill_is_over_ten": 0.022,
     "src/dev_org/tui/tests/test_table_fill_steps.py::test_only_a_changed_table_is_rebuilt": 0.095,
