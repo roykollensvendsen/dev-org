@@ -70,4 +70,5 @@ def idle_refill_step(
         mend=DraftMend(issue_for=issue_for, redraft=source.redraft),
         read_open=read_open,
         read_decisions=lambda: read_statuses(Path.cwd() / "decisions"),
+        see_board=source.see_board,
     )
