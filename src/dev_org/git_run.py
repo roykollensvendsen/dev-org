@@ -18,6 +18,10 @@ if TYPE_CHECKING:
 GIT_TIMEOUT_SECONDS: Final = 120
 
 
+class GitTimeoutError(RuntimeError):
+    """Git ran past its time limit: a ``RuntimeError`` a caller may tell apart from a missing git."""
+
+
 def run_git(folder: pathlib.Path, args: Sequence[str]) -> tuple[int, str]:
     """Git's exit code and standard output for ``args`` run in ``folder``.
 
@@ -37,7 +41,7 @@ def run_git(folder: pathlib.Path, args: Sequence[str]) -> tuple[int, str]:
             check=False,
         )
     except subprocess.TimeoutExpired as error:
-        raise RuntimeError(_limit_message(error)) from error
+        raise GitTimeoutError(_limit_message(error)) from error
     return done.returncode, done.stdout
 
 
@@ -56,4 +60,4 @@ def _limit_message(error: subprocess.TimeoutExpired) -> str:
     return f"`{command}` ran past its time limit of {error.timeout:g} s"
 
 
-__all__ = ["GIT_TIMEOUT_SECONDS", "run_git", "timed_out_as_failure"]
+__all__ = ["GIT_TIMEOUT_SECONDS", "GitTimeoutError", "run_git", "timed_out_as_failure"]

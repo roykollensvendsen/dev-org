@@ -20,7 +20,6 @@ from __future__ import annotations
 import json
 import pathlib
 import re
-import subprocess
 import time
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -41,7 +40,7 @@ from dev_org.core.labels import TYPE_EPIC_LABEL
 from dev_org.core.refill_hotspots import EPIC_SOURCE, HOTSPOT_TOP, Hotspot, hotspot_lines, with_cleanups
 from dev_org.core.refill_spec import requirements_section
 from dev_org.core.slice_parser import CRITERIA_MAX, EPIC_LINE, FILES_MAX, TITLE_MAX
-from dev_org.git_run import run_git
+from dev_org.git_run import GitTimeoutError, run_git
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -162,7 +161,7 @@ def on_main(path: str) -> bool | None:
     """
     try:
         code, _ = run_git(pathlib.Path.cwd(), ["cat-file", "-e", f"origin/main:{path.rstrip('/')}"])
-    except subprocess.TimeoutExpired:
+    except GitTimeoutError:
         return None
     except RuntimeError:
         return False
