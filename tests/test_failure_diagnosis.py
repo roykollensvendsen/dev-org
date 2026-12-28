@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+import pytest
+
+from dev_org.commands import diagnosis_wiring
+from dev_org.core import attempt_claim
 from dev_org.core.failure_diagnosis import (
     BRANCH,
     DIAGNOSED,
@@ -13,6 +19,9 @@ from dev_org.core.failure_diagnosis import (
     read_result,
 )
 from dev_org.core.merge.model import pull_request_from_mapping
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _record(error: str, *, day: str = "2026-12-19", pr: str = "1633") -> dict[str, object]:
@@ -213,3 +222,53 @@ def test_a_fix_on_the_named_branch_and_an_issue_journal_nothing_more() -> None:
     issue.consider(_record("Directory not empty"))
     assert [name for name, _ in events] == [DIAGNOSED]
     assert [name for name, _ in issue_events] == [DIAGNOSED]
+
+
+def _failed_delivery(issue: str) -> dict[str, object]:
+    return {
+        "event_type": "delivery.ci_red",
+        "occurred_at": "2026-12-28T08:13:32+00:00",
+        "payload": {"issue": f"GH-{issue}", "error": "the suite failed in tests/test_no_traceback.py"},
+    }
+
+
+def test_a_diagnosis_claims_its_issue_only_while_its_session_runs(tmp_path: Path) -> None:
+    """The claim stands while the session works, and is gone once it ends (issue #5438)."""
+    seen: list[dict[str, str]] = []
+
+    class _Looking(_Engine):
+        def diagnose(self, prompt: str) -> str:
+            seen.append(diagnosis_wiring.diagnosing(tmp_path))
+            return super().diagnose(prompt)
+
+    diagnosis = FailureDiagnosis(_Looking(_FIX), lambda _n, _p: None)
+    diagnosis.hold = diagnosis_wiring.claim_hold(tmp_path)
+
+    assert diagnosis.consider(_failed_delivery("5378")) is not None
+    assert list(seen[0]) == ["5378"]
+    assert diagnosis_wiring.DIAGNOSIS_HOLDER in seen[0]["5378"]
+    assert diagnosis_wiring.diagnosing(tmp_path) == {}
+
+
+def test_a_crashed_diagnosis_session_releases_its_claim(tmp_path: Path) -> None:
+    """A session that raises leaves no claim behind (issue #5438)."""
+
+    class _Crashing(_Engine):
+        def diagnose(self, prompt: str) -> str:
+            raise RuntimeError(prompt[:10])
+
+    diagnosis = FailureDiagnosis(_Crashing(""), lambda _n, _p: None)
+    diagnosis.hold = diagnosis_wiring.claim_hold(tmp_path)
+
+    with pytest.raises(RuntimeError):
+        diagnosis.consider(_failed_delivery("5378"))
+    assert diagnosis_wiring.diagnosing(tmp_path) == {}
+
+
+def test_a_dead_diagnosis_claim_no_longer_blocks(tmp_path: Path) -> None:
+    """A claim whose loop process died, as in a crash, holds nothing for the loop (issue #5438)."""
+    attempt_claim.take(tmp_path, external_id="GH-5378", attempt_id="diagnosis-5378-1", pid=999_999_999)
+
+    alive = diagnosis_wiring.diagnosing(tmp_path, alive=lambda _pid: True)
+    assert alive == {"5378": "a flow diagnosis session, process 999999999"}
+    assert diagnosis_wiring.diagnosing(tmp_path) == {}

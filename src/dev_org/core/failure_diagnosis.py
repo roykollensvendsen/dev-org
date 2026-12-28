@@ -19,6 +19,7 @@ runs the session is the caller's choice (ADR-DEV-012).
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import json
 import re
@@ -30,6 +31,7 @@ from dev_org.core.repeat_guard import Attempt, attempt_from_record
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
+    from contextlib import AbstractContextManager
 
 #: The trace event that records a finished diagnosis.
 DIAGNOSED = "failure.diagnosed"
@@ -218,6 +220,11 @@ def _day(record: Mapping[str, object]) -> str:
 class FailureDiagnosis:
     """Start one diagnosis per unexplained failure, within a daily limit."""
 
+    #: Holds an issue, by its number, while a session works on it, so the loop
+    #: starts nothing on its files meanwhile (issue #5438). The caller chooses
+    #: how the hold is kept; None holds nothing.
+    hold: Callable[[str], AbstractContextManager[object]] | None = None
+
     def __init__(
         self,
         engine: DiagnosisEngine,
@@ -269,7 +276,8 @@ class FailureDiagnosis:
             return None
         self._seen.add(key)
         self._per_day[day] = self._per_day.get(day, 0) + 1
-        text = self.engine.diagnose(self._prompt(attempt, record, [*trace[-CONTEXT:], record]))
+        with self._holding(issue_of(record)):
+            text = self.engine.diagnose(self._prompt(attempt, record, [*trace[-CONTEXT:], record]))
         result, ref, cause = read_result(text)
         diagnosed = Diagnosed(*key, result=result, ref=ref, cause=cause)
         self.on_event(DIAGNOSED, dataclasses.asdict(diagnosed))
@@ -280,6 +288,12 @@ class FailureDiagnosis:
         if result == "issue":
             self._check_ready(ref, attempt.step)
         return diagnosed
+
+    def _holding(self, issue: str) -> AbstractContextManager[object]:
+        """The hold on ``issue`` for the length of one session; nothing when no issue or no hold."""
+        if self.hold is None or not issue:
+            return contextlib.nullcontext()
+        return self.hold(issue)
 
     def _prompt(
         self, attempt: Attempt, record: Mapping[str, object], trace: Sequence[Mapping[str, object]]
