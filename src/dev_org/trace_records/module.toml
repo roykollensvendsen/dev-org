@@ -13,6 +13,7 @@ uses = [
     "dev_org.state.store",
     "dev_org.state.trace_event",
 ]
+tests = ["tests/test_trace_records_outside_follow.py"]
 
 # Who looks after the trace readers: read by dev-org who and the delivery brief.
 [maintainers]
