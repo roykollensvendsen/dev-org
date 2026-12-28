@@ -18,6 +18,9 @@ from __future__ import annotations
 
 import pathlib
 import subprocess
+import time
+
+from dev_org.core import loop_handover
 
 ROOT = pathlib.Path(__file__).parent.parent
 
@@ -91,19 +94,24 @@ def _run_advance_rig(
     rig: pathlib.Path,
     *,
     blocked: bool = False,
+    loop_pid: int | None = None,
 ) -> tuple[str, str]:
     """Source the watch functions and run ``advance_rig`` against the rig.
 
     Returns (stdout, current rig HEAD). ``log``/``BLOCKED_FILE``/
     ``RIG_DIVERGED_MARKER`` are pointed at the throwaway tmp dir so nothing on
     the machine is touched; the rig's fetch/merge act on the real throwaway
-    clone.
+    clone. ``loop_pid`` records a loop the watch started, as ``record_loop_pid``
+    does, so the real loop-pid helper decides whether the rig must wait for it.
     """
     log = tmp_path / "night-watch.log"
     blocked_file = tmp_path / "BLOCKED.md"
     diverged_marker = tmp_path / "rig-diverged"
     if blocked:
         blocked_file.write_text("DEV-ORG BLOCKED\n", encoding="utf-8")
+    pid_file = tmp_path / "loop-pid"
+    if loop_pid is not None:
+        pid_file.write_text(f"pid={loop_pid}\nstarted={int(time.time())}\n", encoding="utf-8")
     harness = tmp_path / "advance-harness.sh"
     harness.write_text(
         f"set -u\n{WATCH_FUNCS}\n"
@@ -111,6 +119,9 @@ def _run_advance_rig(
         f'DEV_ORG_HOME="{rig}"\n'
         f'BLOCKED_FILE="{blocked_file}"\n'
         f'RIG_DIVERGED_MARKER="{diverged_marker}"\n'
+        f'LOOP_PID_FILE="{pid_file}"\n'
+        f'LOOP_RECORDS="{tmp_path / "loops"}"\n'
+        f'. "{ROOT / "scripts" / "night-watch-loop-pid.sh"}"\n'
         "advance_rig\n"
         f'cat "$LOG" 2>/dev/null || true\n',
         encoding="utf-8",
@@ -235,3 +246,57 @@ def test_the_rig_is_not_advanced_while_blocked(tmp_path: pathlib.Path) -> None:
     assert head != new
     assert "rig advanced" not in stdout
     assert "rig diverged" not in stdout
+
+
+def _starting_loop() -> subprocess.Popen[bytes]:
+    """A live process whose command line is the loop's, as the watch's pid check reads it."""
+    proc = subprocess.Popen(["bash", "-c", 'exec -a "python dev-org work --loop --interval 60" sleep 60'])
+    cmdline = pathlib.Path(f"/proc/{proc.pid}/cmdline")
+    deadline = time.monotonic() + 5
+    while b"--loop" not in cmdline.read_bytes() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return proc
+
+
+def test_the_rig_waits_for_a_loop_still_at_its_start_guard(tmp_path: pathlib.Path) -> None:
+    """Issue #5505: the rig stays put until the loop it started has passed its guard.
+
+    On 28.12 the watch fast-forwarded the rig while a fresh loop's start guard
+    read it, and the guard refused a loop that was current. The watch now waits,
+    logs why once, and advances as soon as the loop's record says it passed.
+    """
+    origin = _make_origin(tmp_path)
+    rig = _make_rig(tmp_path, origin)
+    old = _git(rig, "rev-parse", "HEAD")
+    new = _commit(origin, "feature.txt", "merged fix")
+    loop = _starting_loop()
+    try:
+        assert loop_handover.claim(tmp_path, pid=loop.pid) is None  # registered, guard not passed
+
+        _run_advance_rig(tmp_path, rig, loop_pid=loop.pid)
+        stdout, head = _run_advance_rig(tmp_path, rig, loop_pid=loop.pid)
+        assert head == old  # left alone while the loop is starting
+        assert stdout.count("rig waits") == 1  # the reason is logged once
+
+        loop_handover.mark_guard_passed(tmp_path, pid=loop.pid)
+        stdout, head = _run_advance_rig(tmp_path, rig, loop_pid=loop.pid)
+    finally:
+        loop.kill()
+        loop.wait()
+    assert head == new  # advanced once the guard has passed
+    assert f"rig advanced {old} -> {new}" in stdout
+
+
+def test_a_recorded_loop_that_has_ended_does_not_hold_the_rig(tmp_path: pathlib.Path) -> None:
+    """A recorded pid with no live loop behind it never makes the rig wait."""
+    origin = _make_origin(tmp_path)
+    rig = _make_rig(tmp_path, origin)
+    new = _commit(origin, "feature.txt", "merged fix")
+    loop = _starting_loop()
+    loop.kill()
+    loop.wait()
+
+    stdout, head = _run_advance_rig(tmp_path, rig, loop_pid=loop.pid)
+
+    assert head == new
+    assert "rig waits" not in stdout

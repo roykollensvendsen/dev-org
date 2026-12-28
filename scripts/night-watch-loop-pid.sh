@@ -38,6 +38,43 @@ own_loop_pids() {
     return 0
 }
 
+#: Where each loop registers itself (t-GH-1200). A loop adds ``guard_passed``
+#: to its record once its start guard has let it run (issue #5505).
+LOOP_RECORDS="${LOOP_RECORDS:-${DEVORG_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dev-org}/loops}"
+#: How long the rig waits for a starting loop at most: a loop on older code
+#: never writes the field, and must not hold the rig back for ever.
+RIG_GUARD_WAIT_S="${RIG_GUARD_WAIT_S:-900}"
+
+#: Whether the loop this watch started is alive and has not yet passed its
+#: start guard. On 28.12 the watch moved the checkout while a fresh loop's
+#: guard read it, and the guard refused a loop that was current.
+loop_still_starting() {
+    local pid started p alive=""
+    pid=$(recorded_loop_field pid)
+    started=$(recorded_loop_field started)
+    [ -n "$pid" ] || return 1
+    [ $(( $(date +%s) - ${started:-0} )) -lt "$RIG_GUARD_WAIT_S" ] || return 1
+    for p in $(own_loop_pids "$pid"); do
+        grep -q '"guard_passed": *true' "$LOOP_RECORDS/$p.json" 2>/dev/null && return 1
+        alive=yes
+    done
+    [ -n "$alive" ]
+}
+
+#: Whether the rig must wait for a starting loop this round; logs the reason
+#: once per loop, remembered in a marker beside the pid file.
+rig_waits_for_loop() {
+    local marker pid
+    marker="$(dirname "$LOOP_PID_FILE")/rig-waits-for-loop"
+    loop_still_starting || { rm -f "$marker"; return 1; }
+    pid=$(recorded_loop_field pid)
+    if [ "$(cat "$marker" 2>/dev/null)" != "$pid" ]; then
+        log "rig waits: loop $pid has not passed its start guard yet"
+        printf '%s\n' "$pid" >"$marker"
+    fi
+    return 0
+}
+
 #: Kill only the loop this watch started, found by its recorded pid. Never a
 #: pattern over every process on the machine: a second loop with the same
 #: command line (another rig, a test harness) is left alone.
