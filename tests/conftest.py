@@ -58,7 +58,7 @@ if TYPE_CHECKING:
 #: The guard that fails a test which touched dev-org's real folders, even by
 #: a subprocess the audit hook below cannot see (issue #4830).
 #: ``--reverse`` runs the suite in reverse collection order (issue #5279).
-pytest_plugins = ["_lane_guard", "_live_folders_guard", "_reverse_order", "pytester"]
+pytest_plugins = ["_child_process_guard", "_lane_guard", "_live_folders_guard", "_reverse_order", "pytester"]
 
 #: The helpers that change the machine for real. The loop's start-up clean-up
 #: is their only caller, and a test reaches them by running the ``work``
