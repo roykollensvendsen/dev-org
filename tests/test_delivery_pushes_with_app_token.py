@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import gh_auth
+from dev_org import gh_app_run
 from dev_org.core.board_loop import TRANSIENT_FAILURE_REASONS
 from dev_org.core.delivery import DeliveryError, DeliveryRunner, git_auth
 
@@ -128,8 +128,8 @@ def test_only_remote_commands_carry_the_token_and_every_call_has_prompts_off() -
 def test_git_token_prefers_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """A token already in the environment wins, as for gh; otherwise the app's token is asked."""
     monkeypatch.setenv("GH_TOKEN", "from-env")
-    assert gh_auth.git_token("o/r") == "from-env"
+    assert gh_app_run.git_token("o/r") == "from-env"
     monkeypatch.delenv("GH_TOKEN")
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
-    monkeypatch.setattr(gh_auth, "app_token", lambda repo: f"app-{repo}")
-    assert gh_auth.git_token("o/r") == "app-o/r"
+    monkeypatch.setattr(gh_app_run, "app_token", lambda repo: f"app-{repo}")
+    assert gh_app_run.git_token("o/r") == "app-o/r"

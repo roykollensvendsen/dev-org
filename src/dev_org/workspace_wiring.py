@@ -15,7 +15,7 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org import gh_auth, hub_repo
+from dev_org import gh_app_run, hub_repo
 from dev_org.core import workspace
 from dev_org.core.adapter_contracts.engine import OWNER_ENV
 from dev_org.core.board_states import BoardWriteError
@@ -81,7 +81,7 @@ def open_pr_heads(branch: str) -> str | None:
         return None
     repo = hub_repo.hub_repository()
     try:
-        return gh_auth.run_gh(
+        return gh_app_run.run_gh(
             [gh, "pr", "list", "-R", repo, "--head", branch, "--json", "number"],
             repo=repo,
             timeout=READ_TIMEOUT,

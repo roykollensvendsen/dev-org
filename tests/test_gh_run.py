@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org import gh_auth
+from dev_org import gh_app_run
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.quality import measure as quality
 from dev_org.core.quality import profile as quality_profile
@@ -50,9 +50,9 @@ def test_gh_auth_runs_gh_through_the_gateway_with_the_app_token(monkeypatch: pyt
     monkeypatch.setattr(gh_run.subprocess, "run", _record(calls))
     monkeypatch.delenv("GH_TOKEN", raising=False)
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
-    monkeypatch.setattr(gh_auth, "app_token", lambda repo: f"app-{repo}")
+    monkeypatch.setattr(gh_app_run, "app_token", lambda repo: f"app-{repo}")
 
-    gh_auth.run_gh(["gh", "pr", "list"], repo="o/r")
+    gh_app_run.run_gh(["gh", "pr", "list"], repo="o/r")
 
     assert calls[0]["env"].get("GH_TOKEN") == f"app-{'o/r'}"
     assert calls[0]["timeout"] == 30

@@ -7,6 +7,10 @@ the loop and the commands (the board read, closed dependencies,
 ``dev-org next``, ``ready-check``), so they work where ``gh auth login`` was
 never run (issue #1335). A token already in the environment wins, as in the
 adapter; without one and without the app's key, ``gh`` keeps its own login.
+
+This module only chooses the token. The caller hands it the token source,
+the gateway's exchange of the app's key, so it imports nothing from the
+gateway (issue #5308); ``gh_app_run`` runs ``gh`` with what it builds.
 """
 
 from __future__ import annotations
@@ -18,11 +22,13 @@ from typing import TYPE_CHECKING
 import jwt
 
 from dev_org import settings
-from dev_org.gateway import gh_run
 
 if TYPE_CHECKING:
-    import subprocess
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Mapping
+    from pathlib import Path
+
+    #: Exchanges the app's id and key for an installation token on one repository.
+    InstallationToken = Callable[[int, Path, str], str]
 
 #: How long a minted installation token is reused; GitHub keeps it for an hour.
 TOKEN_REUSE_SECONDS = 45 * 60
@@ -44,7 +50,7 @@ def token_env(mint: Callable[[], str], environ: Mapping[str, str] | None = None)
     return env
 
 
-def app_token(repo: str) -> str:
+def app_token(repo: str, installation_token: InstallationToken) -> str:
     """The app's installation token for ``repo``, or empty when the hub has no app key.
 
     A token is reused for most of its hour, so a loop that reads the board
@@ -58,7 +64,7 @@ def app_token(repo: str) -> str:
     if not app_id or not settings.PEM_FILE.exists():
         return ""
     try:
-        token = gh_run.installation_token(int(app_id), settings.PEM_FILE, repo)
+        token = installation_token(int(app_id), settings.PEM_FILE, repo)
     except OSError, RuntimeError, TypeError, ValueError, KeyError, jwt.PyJWTError:
         # A failed exchange leaves gh to its own login; gh's own error then
         # says why the read failed, as it did before the app token existed.
@@ -67,23 +73,6 @@ def app_token(repo: str) -> str:
     return token
 
 
-def gh_env(repo: str) -> dict[str, str]:
+def gh_env(repo: str, installation_token: InstallationToken) -> dict[str, str]:
     """The environment a ``gh`` call against ``repo`` runs with."""
-    return token_env(lambda: app_token(repo))
-
-
-def git_token(repo: str) -> str:
-    """The token a delivery's own ``git push`` and ``git fetch`` carry (issue #1359).
-
-    Chosen as for ``gh``: a token in the environment wins, else the app's
-    installation token, else empty, and git then fails without a prompt.
-    """
-    return token_env(lambda: app_token(repo)).get("GH_TOKEN", "")
-
-
-def run_gh(command: Sequence[str], *, repo: str, timeout: float = 30) -> subprocess.CompletedProcess[str]:
-    """Run one ``gh`` command (its absolute path first) as the app, never raising on its exit code.
-
-    The call itself belongs to the gateway (issue #1659); this adds only the token.
-    """
-    return gh_run.run_gh(command, env=gh_env(repo), timeout=timeout)
+    return token_env(lambda: app_token(repo, installation_token))

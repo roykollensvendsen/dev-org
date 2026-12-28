@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import gh_auth
+from dev_org import gh_app_run
 from dev_org.core.split import size
 from dev_org.follow.trace import read_trace_records
 from dev_org.graph import Digraph
@@ -45,7 +45,7 @@ def module_reach(root: Path) -> dict[str, int]:
 def _gh_json(repo: str, args: Sequence[str]) -> list[dict[str, object]]:
     """One ``gh`` list as JSON, or an empty list when gh cannot answer."""
     try:
-        done = gh_auth.run_gh([shutil.which("gh") or "gh", *args], repo=repo, timeout=60)
+        done = gh_app_run.run_gh([shutil.which("gh") or "gh", *args], repo=repo, timeout=60)
     except OSError, subprocess.SubprocessError:
         return []
     if done.returncode != 0:

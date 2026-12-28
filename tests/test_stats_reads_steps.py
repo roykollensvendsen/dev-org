@@ -10,7 +10,7 @@ import subprocess
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import gh_auth, hub_repo
+from dev_org import gh_app_run, hub_repo
 from dev_org.agents.quality_python import complexity
 from dev_org.commands import stats, stats_github
 
@@ -85,7 +85,7 @@ def test_only_github_lists_not_kept_are_asked_and_a_failed_ask_is_empty(
 
     monkeypatch.setattr(hub_repo, "hub_repository", lambda: "owner/name")
     monkeypatch.setattr(shutil, "which", lambda _name: "gh")
-    monkeypatch.setattr(gh_auth, "run_gh", refuse)
+    monkeypatch.setattr(gh_app_run, "run_gh", refuse)
     failing = stats_github.Kept(tmp_path / "failing")
     assert stats_github.read_both(SINCE, NOW, failing) == ([], [])
     assert failing.kept("ci-runs", SINCE) is None

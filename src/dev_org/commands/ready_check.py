@@ -6,7 +6,7 @@ import json
 import shutil
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, gh_auth, hub_repo
+from dev_org import board_wiring, gh_app_run, hub_repo
 from dev_org.cli_shell import issue_arg, no_such_issue, unreachable
 from dev_org.core import status_door
 from dev_org.core.slice_check_door import (
@@ -36,7 +36,7 @@ def _gh() -> str:
 
 def _open_numbers(gh: str, repo: str) -> list[dict[str, object]]:
     """Every open issue number on the board (for dependency resolution)."""
-    probe = gh_auth.run_gh(
+    probe = gh_app_run.run_gh(
         [gh, "issue", "list", "-R", repo, "--state", "open", "--limit", "500", "--json", "number"],
         repo=repo,
     )
@@ -57,7 +57,7 @@ def _read_one_issue(repo: str, number: str) -> BoardIssue | None:
     so the caller can report that plainly.
     """
     gh = _gh()
-    probe = gh_auth.run_gh(
+    probe = gh_app_run.run_gh(
         [gh, "issue", "view", number, "-R", repo, "--json", "number,title,labels,body,state"],
         repo=repo,
     )
@@ -72,7 +72,7 @@ def _read_one_issue(repo: str, number: str) -> BoardIssue | None:
         title=str(raw.get("title") or number),
         labels=labels,
         has_open_pr=bool(
-            gh_auth.run_gh(
+            gh_app_run.run_gh(
                 [
                     gh,
                     "pr",
@@ -217,7 +217,7 @@ def _read_peers(repo: str, number: str) -> list[BoardIssue]:
     cannot be read is skipped, never guessed.
     """
     gh = _gh()
-    probe = gh_auth.run_gh(
+    probe = gh_app_run.run_gh(
         [
             gh,
             "issue",
