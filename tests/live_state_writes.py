@@ -231,7 +231,7 @@ def unpinned() -> list[Record]:
     A change put down to one writer, by its git run or by one child's lifetime,
     is pinned and left out; what remains is the leak a mount sandbox would decide.
     """
-    return [record for record in snapshot_only() if not record.writer and len(_suspect_names(record)) > 1]
+    return [record for record in snapshot_only() if not record.writer and len(suspect_names(record)) > 1]
 
 
 def snapshot_only() -> list[Record]:
@@ -267,13 +267,13 @@ def rerun_lines(record: Record) -> list[str]:
 
     A change with one named writer, or fewer than two suspects, needs no rerun.
     """
-    names = _suspect_names(record)
+    names = suspect_names(record)
     if record.writer or len(names) < 2:
         return []
     return _wrapped([RERUN_COMMAND, *map(shlex.quote, [record.path, *names])])
 
 
-def _suspect_names(record: Record) -> list[str]:
+def suspect_names(record: Record) -> list[str]:
     """Every test that may have made a snapshot-only change, as a list, empty when none was found."""
     return [name for name in _all_suspects(record).split(", ") if name != _NO_SUSPECT]
 
