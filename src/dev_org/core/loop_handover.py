@@ -39,6 +39,9 @@ DRAINING = "draining"
 #: The event a replaced loop writes when it exits.
 DRAINED_EVENT = "loop.drained"
 
+#: The record field a loop sets once its start guard has passed (issue #5505).
+GUARD_PASSED = "guard_passed"
+
 
 @dataclass(frozen=True)
 class LoopProcess:
@@ -133,6 +136,21 @@ def _set_role(root: Path | None, pid: int, role: str) -> None:
     _write(path, raw)
 
 
+def mark_guard_passed(root: Path | None = None, *, pid: int | None = None) -> None:
+    """Note in this loop's record that its start guard let it run (issue #5505).
+
+    The night watch leaves the rig's checkout alone until it reads this field,
+    so it never moves the files under a loop still checking them. Only an
+    existing record is changed: a loop that never registered writes nothing.
+    """
+    path = _folder(root) / f"{pid if pid is not None else os.getpid()}.json"
+    raw = _read(path)
+    if raw is None:
+        return
+    raw[GUARD_PASSED] = True
+    _write(path, raw)
+
+
 def release(root: Path | None = None, *, pid: int | None = None) -> None:
     """Give the lease up and mark this loop draining: it picks nothing more."""
     own = pid if pid is not None else os.getpid()
@@ -207,6 +225,7 @@ def status_lines(root: Path | None = None) -> list[str]:
 __all__ = [
     "DRAINED_EVENT",
     "DRAINING",
+    "GUARD_PASSED",
     "PICKING",
     "LoopProcess",
     "claim",
@@ -214,6 +233,7 @@ __all__ = [
     "guarded_stop",
     "holder",
     "loops",
+    "mark_guard_passed",
     "release",
     "status_lines",
 ]

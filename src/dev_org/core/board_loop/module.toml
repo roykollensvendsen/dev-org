@@ -27,6 +27,7 @@ uses = [
     "dev_org.core.limits",
     "dev_org.core.log",
     "dev_org.core.loop_cycle",
+    "dev_org.core.loop_handover",
     "dev_org.core.maintainers",
     "dev_org.core.review_retry",
     "dev_org.core.stuck_work",
