@@ -19,9 +19,9 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dev_org import gh_app_run
 from dev_org.core import leak_lesson
 from dev_org.core.stall.lesson import FAILURES, LABEL
-from dev_org.gateway.gh_run import run_gh
 from dev_org.loop_wiring import backlog_backup
 from dev_org.loop_wiring.flow_lesson import file_lesson
 from dev_org.state import forms
@@ -46,11 +46,12 @@ def _today() -> date:
     return datetime.now(UTC).date()
 
 
-def measure(script: Path = SCRIPT, timeout: float = TIMEOUT_SECONDS) -> dict[str, object]:
+def measure(repo: str, script: Path = SCRIPT, timeout: float = TIMEOUT_SECONDS) -> dict[str, object]:
     """The leak-count document, or an unknown one that says why it could not be had."""
     command = [sys.executable, str(script), "--json"]
     try:
-        done = run_gh(command, timeout=timeout)  # the gateway's bounded runner; it never raises on exit
+        # The script calls gh, so it runs as the loop's app; the runner never raises on exit.
+        done = gh_app_run.run_gh(command, repo=repo, timeout=timeout)
     except subprocess.TimeoutExpired:
         return leak_lesson.unknown_document(f"no count within {int(timeout)}s")
     except OSError as error:
@@ -81,7 +82,7 @@ def watch_daily(
     on_event: Callable[[str, dict[str, object]], None],
     *,
     today: Callable[[], date] = _today,
-    count: Callable[[], dict[str, object]] = measure,
+    count: Callable[[], dict[str, object]],
     path: Path | None = None,
 ) -> str:
     """Count once a day, keep the document, and file or comment its lesson; the issue number or empty."""
@@ -107,29 +108,29 @@ def watch_daily(
 _RUNNING = threading.Lock()
 
 
-def _watch_once(board: LessonBoard, on_event: Callable[[str, dict[str, object]], None]) -> None:
+def _watch_once(board: LessonBoard, repo: str, on_event: Callable[[str, dict[str, object]], None]) -> None:
     """One watch in its thread; the lock is let go when it ends."""
     try:
-        watch_daily(board, on_event)
+        watch_daily(board, on_event, count=lambda: measure(repo))
     finally:
         _RUNNING.release()
 
 
-def in_background(board: LessonBoard, on_event: Callable[[str, dict[str, object]], None]) -> bool:
+def in_background(board: LessonBoard, repo: str, on_event: Callable[[str, dict[str, object]], None]) -> bool:
     """Start the daily watch in its own thread, so its downloads never hold up a merge; True if started."""
     kept = leak_lesson.read_kept(forms.leak_count_path())
     if kept is not None and kept.get("measured_on") == _today().isoformat():
         return False
     if not _RUNNING.acquire(blocking=False):
         return False
-    threading.Thread(target=_watch_once, args=(board, on_event), name="leak-watch", daemon=True).start()
+    threading.Thread(target=_watch_once, args=(board, repo, on_event), name="leak-watch", daemon=True).start()
     return True
 
 
 def daily_upkeep(board: GitHubAdapter, on_event: Callable[[str, dict[str, object]], None]) -> None:
     """The merge pass's daily upkeep: the backlog backup, then the leak watch (issue #5244)."""
     backlog_backup.take_daily_backup(board, on_event)
-    in_background(board, on_event)
+    in_background(board, board.repo, on_event)
 
 
 __all__ = [

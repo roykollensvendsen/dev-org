@@ -6,6 +6,7 @@ import subprocess
 from datetime import date
 from typing import TYPE_CHECKING
 
+from dev_org import gh_app_run
 from dev_org.core import leak_lesson
 from dev_org.loop_wiring import leak_watch
 
@@ -60,7 +61,7 @@ def test_unknown_and_not_due_build_no_lesson(tmp_path: Path, monkeypatch: pytest
         read = leak_lesson.read_kept(kept)
         assert read is not None
         assert read["sandbox"] == document["sandbox"]
-    monkeypatch.setattr(leak_watch, "run_gh", _timed_out)
-    measured = leak_watch.measure(timeout=1)
+    monkeypatch.setattr(gh_app_run, "run_gh", _timed_out)
+    measured = leak_watch.measure("owner/repo", timeout=1)
     assert leak_lesson.verdict(measured) == "unknown"
     assert leak_lesson.health_line(measured) == "test leaks: unknown (no count within 1s)"
