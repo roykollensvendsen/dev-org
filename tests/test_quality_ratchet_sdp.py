@@ -11,7 +11,16 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from tests.test_quality_ratchet import ALLOWED_SDP, SIMPLE, _commit, _git, _system, _system_refusal, repo
+from tests.test_quality_ratchet import (
+    ALLOWED_SDP,
+    ROOT,
+    SIMPLE,
+    _commit,
+    _git,
+    _system,
+    _system_refusal,
+    repo,
+)
 
 if TYPE_CHECKING:
     import pathlib
@@ -52,3 +61,11 @@ def test_an_old_import_turning_into_a_clear_break_is_still_refused(
     _commit(repo, {"core/a.py": "from dev_org.core import b\n"}, "a no longer imports x or z")
     message = _system_refusal(repo, tmp_path)
     assert "new break: core.a (instability 0.25) imports core.b (instability 0.5)" in message
+
+
+def test_the_module_map_states_when_an_old_import_may_become_a_small_break() -> None:
+    note = (ROOT / "docs/design/module-map.md").read_text(encoding="utf-8")
+    section = note.split("The quality ratchet (issue #1651", 1)[1].split("\n## ", 1)[0]
+    assert "`CLEAR_SDP` (0.25)" in section
+    assert "allowed break:" in section
+    assert "`module_edges`" in section
