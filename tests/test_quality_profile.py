@@ -279,3 +279,12 @@ def test_the_system_has_fewer_than_ten_upward_imports() -> None:
     """Placed by their job, the modules leave fewer than ten imports up the layers (issue #2219)."""
     doc = quality.measure(SOURCE, adapter=PythonAdapter())
     assert sum(entry["imports"] for entry in doc["upward"]) < 10
+
+
+RATCHET_NAMES = ("worsenings", "coverage_falls", "causes", "describe", "RATCHET_MEASURES", "_bars", "_fold")
+
+
+def test_the_ratchet_lives_in_its_own_file_and_not_in_the_measure() -> None:
+    """Comparing, finding causes and wording the refusal are the ratchet's own (issue #5255)."""
+    assert [name for name in RATCHET_NAMES if not hasattr(ratchet, name)] == []
+    assert [name for name in RATCHET_NAMES if hasattr(quality, name)] == []
