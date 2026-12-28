@@ -1,11 +1,10 @@
 """Shell completion for the dev-org command line (t-GH-202).
 
-A single table here is the one source of truth for both the parser that
-``--help`` reads and the completion scripts that ``dev-org completion``
-prints, so the two can never drift: the table is what the parser is built
-from and what the generated script names. ``dev-org completion bash`` prints a
-bash ``complete`` function; ``dev-org completion zsh`` prints a zsh
-``#compdef`` function. Each command line a newcomer types completes its
+A single table here is the one source of truth for both the parser that ``--help`` reads
+and the completion scripts that ``dev-org completion`` prints, so the two can never drift:
+the table is what the parser is built from and what the generated script names.
+``dev-org completion bash`` prints a bash ``complete`` function; ``dev-org completion zsh``
+prints a zsh ``#compdef`` function. Each command line a newcomer types completes its
 subcommand and then that subcommand's own options.
 """
 
@@ -22,8 +21,8 @@ PROG = "dev-org"
 class Option:
     """One command-line option: its flags, help, and how the parser adds it.
 
-    ``kind`` is ``"str"`` for a value, ``"flag"`` for a switch, or ``"float"``
-    for a numeric value; ``action`` is ``"store_true"`` (a switch) or
+    ``kind`` is ``"str"`` for a value, ``"optional"`` for one that may be left
+    out, or ``"float"``; ``action`` is ``"store_true"`` (a switch) or
     ``"append"`` (a value that may be given more than once).
     ``dest`` overrides argparse's default destination where the handler reads a
     friendlier name than the flag implies.
@@ -206,7 +205,10 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             "import: the export file to read into an empty store; without it, copy every GitHub issue",
         ),
     ),
-    "check": (Option(("--reverse",), "run the whole suite once in reverse order", action="store_true"),),
+    "check": (
+        Option(("--reverse",), "run the whole suite once in reverse order", action="store_true"),
+        Option(("--shuffle",), "run the whole suite shuffled; a seed replays that order", kind="optional"),
+    ),
     "commands": (Option(("--json",), "print one dev-org.commands.v1 document", action="store_true"),),
     "compare": (
         Option(
