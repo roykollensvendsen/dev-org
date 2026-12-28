@@ -19,7 +19,7 @@ behaviour.
 | It takes a pull request out of draft. | `pr_ready.py` |
 | It finds conflicting lines by a trial rebase. | `conflict_hunks.py` |
 | It puts pictures of the view on a pull request. | `pr_shots/` |
-| It drives the test project of the scenario run. | `scenario/`, `scenario_board.py`, `scenario_watch.py` |
+| It drives the test project of the scenario run. | `scenario/` |
 | It reaches another machine over SSH. | `ssh_host.py` |
 | It stands in for a hosted service with local files. | `board_dir.py`, `github_dir.py`, `engine_script.py`, `local.py` |
 | It tells the time, which a setting may fix. | `clock.py` |

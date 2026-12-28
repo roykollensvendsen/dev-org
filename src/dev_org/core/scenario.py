@@ -8,7 +8,7 @@ issues again, in file order. Before it changes anything it checks that the
 project holds the prepared change of every case that should merge.
 
 The core knows only the ``ScenarioBoard`` contract; the caller picks the
-adapter (the ``gh`` one in ``dev_org.gateway.scenario_board``, or a stand-in
+adapter (the ``gh`` one in ``dev_org.gateway.scenario.board``, or a stand-in
 in the tests).
 """
 
