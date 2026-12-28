@@ -64,6 +64,16 @@ def test_a_week_without_deliveries_shows_a_dash_never_zero() -> None:
     assert effect.table({}) is None
 
 
+def test_a_measured_zero_shows_as_zero_and_only_a_missing_value_as_a_dash() -> None:
+    """A week whose deliveries had no red first run reads 0%, unlike a week with none."""
+    assert effect.number("first_ci_red_share", 0) == "0%"
+    assert effect.number("modules_per_merged_delivery", 0) == "0"
+    assert effect.number("first_ci_red_share", None) == DASH
+    measured = effect.cell("first_ci_red_share", {"value": 0, "deliveries": 5})
+    assert measured.plain.split() == ["0%", "from", "5"]
+    assert effect.cell("first_ci_red_share", None).plain.split() == [DASH, "from", "0"]
+
+
 def _host(monkeypatch: pytest.MonkeyPatch, read: dict[str, Any] = EFFECT) -> App[None]:
     async def kept() -> dict[str, Any]:
         return dict(DOC)
