@@ -37,6 +37,7 @@ from dev_org.core.delivery import (
 from dev_org.core.delivery.checks import last_check_time_from
 from dev_org.core.delivery.git_auth import PUSH_FAILED
 from dev_org.core.delivery.workspace import attempt_tmp_path, sweep_attempt_tmp, with_attempt_tmp
+from dev_org.follow.trace import read_trace as _read_trace
 from dev_org.profile import mandate_refusal
 from dev_org.settings import load_limits as _load_limits
 from dev_org.settings import scratch_dir as _scratch_dir
@@ -187,6 +188,9 @@ DELIVERY_LINT_COMMAND = "uv run ruff check --output-format concise --quiet . && 
 delivery_board = _board_wiring.delivery_board
 delivery_gateway = _board_wiring.delivery_gateway
 CONFIG_DIR = settings.CONFIG_DIR
+#: The trace reader the attempt time is worked out from (issue #5310), handed
+#: in here so the engine run needs no part of the follow package.
+read_trace = _read_trace
 
 
 def _verb(args: argparse.Namespace) -> str:
