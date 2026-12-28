@@ -21,7 +21,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import engine_facts, settings
+from dev_org import engine_choice, engine_facts, settings
 from dev_org.commands import credit_wiring, engine_label, rented_lanes
 from dev_org.commands.engine_label import pinned_engine
 from dev_org.commands.engine_lane_rules import LaneRules, LedgerReader
@@ -162,17 +162,36 @@ def lane_args(
     engine: str,
     on_event: Callable[[str, dict[str, object]], None],
 ) -> argparse.Namespace:
-    """A copy of the arguments on the engine whose lane the issue took, the choice traced."""
+    """A copy of the arguments on the engine whose lane the issue took, the choice traced.
+
+    When the configured engine is away, ``args_for`` named why, and Claude Code's
+    lane runs the issue on the simple model (issue #5312).
+    """
+    why, model = f"a free {engine} lane", None
+    away = str(getattr(args, "engine_away", "") or "")
+    if away:
+        choice = _choice_while_away(args, issue, away)
+        if choice.engine == engine:
+            why, model = choice.why, choice.model
     on_event(
         "loop.engine_chosen",
-        {
-            "external_id": issue.external_id,
-            "title": issue.title,
-            "engine": engine,
-            "why": f"a free {engine} lane",
-        },
+        {"external_id": issue.external_id, "title": issue.title, "engine": engine, "why": why},
     )
-    return argparse.Namespace(**{**vars(args), "engine": engine})
+    chosen = {"engine": engine, **({"claude_model": model} if model else {})}
+    return argparse.Namespace(**{**vars(args), **chosen})
+
+
+def _choice_while_away(args: argparse.Namespace, issue: BoardIssue, away: str) -> engine_choice.EngineChoice:
+    """The usual engine choice, told why the configured engine is away (issue #5312)."""
+    return engine_choice.loop_engine_choice(
+        issue=str(issue.external_id),
+        labels=issue.labels,
+        configured=engine_facts.configured_engine(args, settings.project_settings()),
+        ledger=engine_facts.engine_attempts_ledger(),
+        cap=engine_facts.claude_code_attempts_per_day(settings.claude_code_settings()),
+        today=datetime.now().astimezone().date().isoformat(),
+        unavailable=away,
+    )
 
 
 def with_rented(hub: EngineLanes, rented: RentedLanes) -> EngineLanes:
@@ -251,7 +270,18 @@ class WiredLanes:
     def args_for(self, args: argparse.Namespace, issue: BoardIssue) -> argparse.Namespace:
         """The delivery's arguments, with ``--place`` named when its lane is on a rented place."""
         place = None if self.rented is None else self.rented.place_of(str(issue.external_id))
-        return args if place is None else argparse.Namespace(**{**vars(args), "place": place})
+        extra = {} if place is None else {"place": place}
+        away = self.configured_away(args)
+        if away:
+            extra["engine_away"] = away
+        return argparse.Namespace(**{**vars(args), **extra}) if extra else args
+
+    def configured_away(self, args: argparse.Namespace) -> str:
+        """Why the configured engine takes no issue now, or "" when it may (issue #5312)."""
+        if self.lanes is None:
+            return ""
+        configured = engine_facts.configured_engine(args, settings.project_settings())
+        return self.lanes.away_why(configured) or ""
 
     def releasing[R](self, deliver: Callable[[BoardIssue], R]) -> Callable[[BoardIssue], R]:
         """``deliver`` giving back the issue's room, on the hub or a rented place, when it ends."""
