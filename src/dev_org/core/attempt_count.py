@@ -22,8 +22,14 @@ if TYPE_CHECKING:
 UNCOUNTED_REASONS = frozenset({STOP_REASON, "stopped"})
 
 
+#: How an ending reason starts when the attempt was stopped, as a provider refusal is (DEL-R20).
+STOPPED_PREFIX = "stopped: "
+
+
 def counts_as_failure(reason: str | None) -> bool:
     """Whether an attempt that ended for ``reason`` adds to the failure count."""
+    if reason is not None and reason.startswith(STOPPED_PREFIX):
+        return False
     return reason not in UNCOUNTED_REASONS
 
 

@@ -87,6 +87,8 @@ def _ended_details(payload: dict[str, object]) -> tuple[str, ...]:
 
 
 def _ended_outcome(payload: dict[str, object]) -> str:
+    if payload.get("outcome") == "stopped":  # a provider refusal stops the attempt (DEL-R20)
+        return "stopped"
     if payload.get("pr_opened") is True or payload.get("pr") is not None:
         return "done"
     return "failed"
