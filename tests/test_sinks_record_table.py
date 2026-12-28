@@ -198,6 +198,7 @@ def test_the_builder_table_holds_every_event_the_old_branch_handled() -> None:
         "branch.pushed",
         "session.usage",
         "delivery.quiet",
+        "loop.stopped",  # who asked for the stop (issue #5553, LOG-R26)
     }
 
 
