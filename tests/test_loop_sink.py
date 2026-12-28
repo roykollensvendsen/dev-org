@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 import json
 import pathlib
+import tomllib
 from typing import get_protocol_members
 
 from dev_org import cli, quality_reading, settings
@@ -93,6 +94,20 @@ def test_no_file_of_the_sinks_imports_the_whole_state_package() -> None:
     assert {"records.py", "log_place.py"} <= {path.name for path in files}
     for path in files:
         assert _state_package_imports(path) == [], path.name
+
+
+def test_the_sinks_module_lists_only_the_state_modules_it_writes() -> None:
+    """The sinks' declared uses name each state module they read, never the package (issue #5585)."""
+    folder = pathlib.Path(str(sink_records.__file__)).parent
+    uses = tomllib.loads((folder / "module.toml").read_text(encoding="utf-8"))["module"]["uses"]
+    state = sorted(name for name in uses if name.startswith("dev_org.state"))
+    assert state == [
+        "dev_org.state.forms",
+        "dev_org.state.models",
+        "dev_org.state.store",
+        "dev_org.state.trace_event",
+        "dev_org.state.trace_file",
+    ]
 
 
 def test_the_quality_measure_counts_no_sink_as_taking_the_whole_store() -> None:
