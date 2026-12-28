@@ -715,7 +715,7 @@ def _run_loop(args: argparse.Namespace, loop: BoardLoop) -> int:
     and a non-zero exit, so a stale checkout never starts a session.
     """
     # Every end of the run writes ``loop.stopped`` with its reason (issue #1826).
-    reasons = loop_stop_reason.StopReasons(loop, loop.on_event)
+    reasons = loop_stop_reason.StopReasons(loop, loop.on_event, requester=loop_control.stop_requester)
     reasons.install_signals()
     # The loop names the delivery version it starts with (t-GH-852, AC1): the
     # pinned known-good commit, or the running checkout's HEAD when unpinned,

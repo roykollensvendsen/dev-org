@@ -244,6 +244,45 @@ def _quiet(event: FollowedEvent) -> LogRecord | None:
     )
 
 
+#: The words for who asked the loop to stop, by the request's ``asker`` (LOG-R26).
+_ASKER_WORDS = {"operator": "the operator", "test": "a test", "unknown": "someone unknown"}
+
+
+def asked_by_words(requested_by: dict[str, object]) -> str:
+    """``asked by`` and who asked, with the command the operator or a test ran (LOG-R26)."""
+    asker = str(requested_by.get("asker") or "unknown")
+    words = f"asked by {_ASKER_WORDS.get(asker, asker)}"
+    program = requested_by.get("by")
+    if asker in {"operator", "test"} and isinstance(program, str) and program:
+        words += f" with {program}"
+    return words
+
+
+def _stopped(event: FollowedEvent) -> LogRecord | None:
+    """The loop's ``loop stopped``: its reason, and who asked when someone did (LOG-R26).
+
+    The catalogue does not name ``requested_by`` yet (the log page lists it as
+    not built), so the store's record says who asked in its text alone, while
+    the trace record keeps the whole request.
+    """
+    reason = event.payload.get("reason")
+    if not isinstance(reason, str):
+        return None
+    ran_s = event.payload.get("ran_s")
+    runs_on = event.payload.get("runs_on")
+    payload: dict[str, object] = {
+        "reason": reason,
+        "ran_s": ran_s if isinstance(ran_s, int) else None,
+        "last_event_at": _utc_text(event.payload.get("last_event_at")),
+        "runs_on": runs_on if isinstance(runs_on, list) else [],
+    }
+    text = reason
+    requested_by = event.payload.get("requested_by")
+    if isinstance(requested_by, dict):
+        text = f"{reason}, {asked_by_words(requested_by)}"
+    return make_record("loop.stopped", LOGGED_PROJECT, payload, occurred_at=event.at, text=text)
+
+
 #: How a followed event becomes a log event: one builder per followed event
 #: name. Progress rows (``task.progress``) have no log line (LOG-R16), and an
 #: event with no entry here is left to the trace and the durable store, not the
@@ -259,4 +298,5 @@ RECORD_BUILDERS: dict[str, Callable[[FollowedEvent], LogRecord | None]] = {
     "branch.pushed": _branch_pushed,
     "session.usage": _session_usage,
     "delivery.quiet": _quiet,
+    "loop.stopped": _stopped,
 }
