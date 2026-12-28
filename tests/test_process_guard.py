@@ -99,7 +99,7 @@ def test_a_signal_to_the_tests_own_child_is_delivered() -> None:
 def test_an_orphan_with_only_the_owner_mark_can_still_be_stopped() -> None:
     """An engine's child keeps dev-org's owner mark even when its environment is built from scratch."""
     out = subprocess.run(
-        ["/bin/sh", "-c", "setsid sleep 30 >/dev/null 2>&1 & echo $!"],
+        ["sh", "-c", "setsid sleep 30 >/dev/null 2>&1 & echo $!"],
         capture_output=True,
         text=True,
         check=True,
