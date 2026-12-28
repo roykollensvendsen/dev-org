@@ -24,7 +24,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from dev_org.gateway.gh_run import run_gh
+from dev_org.gh_token import run_gh
 
 #: What opens the session report's closing line, as ``tests/live_state_writes.py`` writes it.
 TOTAL_LINE = "live-folder snapshot-only changes: "

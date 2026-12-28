@@ -14,7 +14,6 @@ behaviour.
 | --- | --- |
 | It states the contract every board adapter offers. | `protocol.py` |
 | It asks the policy before an outside action. | `service.py` |
-| It runs one command of GitHub's command line tool. | `gh_run.py` |
 | It reads the state of the issues an issue depends on. | `dependency_reads.py` |
 | It tells the loop why a pull request was sent back. | `github_sent_back.py`, `github_ci_handback.py` |
 | It takes a pull request out of draft. | `pr_ready.py` |

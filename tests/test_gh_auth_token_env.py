@@ -6,8 +6,7 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import gh_app_run, gh_auth, settings
-from dev_org.gateway import gh_run
+from dev_org import gh_app_run, gh_auth, gh_token, settings
 
 if TYPE_CHECKING:
     import pytest
@@ -45,7 +44,7 @@ def test_the_token_comes_from_the_source_the_caller_gives(
         asked.append((app_id, key, repo))
         return "minted"
 
-    monkeypatch.setattr(gh_run, "installation_token", source)
+    monkeypatch.setattr(gh_token, "installation_token", source)
 
     assert gh_app_run.gh_env("o/r").get("GH_TOKEN") == source(7, pem, "o/r")
     asked.pop()
@@ -66,7 +65,7 @@ def test_gh_auth_reuses_the_token_its_source_gave(monkeypatch: pytest.MonkeyPatc
 
 def test_the_gateway_runner_carries_the_token_gh_auth_chose(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[dict[str, str] | None] = []
-    monkeypatch.setattr(gh_run, "run_gh", lambda _cmd, *, env, **_rest: seen.append(env))
+    monkeypatch.setattr(gh_token, "run_gh", lambda _cmd, *, env, **_rest: seen.append(env))
     monkeypatch.setattr(gh_app_run, "app_token", "app-{}".format)
     monkeypatch.delenv("GH_TOKEN", raising=False)
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)

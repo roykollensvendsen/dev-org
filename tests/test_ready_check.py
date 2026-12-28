@@ -11,12 +11,12 @@ import json
 import pathlib
 from typing import TYPE_CHECKING, Any
 
+from dev_org import gh_token
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import ready_check as ready_check_module
 from dev_org.core.board import BoardIssue, slice_reasons
 from dev_org.core.expert_room import EXPERT_LIMIT, named_experts
 from dev_org.core.quality import measure as quality
-from dev_org.gateway import gh_run
 
 if TYPE_CHECKING:
     import pytest
@@ -51,7 +51,7 @@ def _read_issue(monkeypatch: pytest.MonkeyPatch, expert_size: int) -> BoardIssue
         return answers.get(key, _result(0, "[]"))
 
     monkeypatch.setattr(ready_check_module, "_gh", lambda: "gh")
-    monkeypatch.setattr(vars(gh_run)["subprocess"], "run", fake_run)
+    monkeypatch.setattr(vars(gh_token)["subprocess"], "run", fake_run)
     issue = vars(ready_check_module)["_read_one_issue"]("owner/repo", "2510")
     assert issue is not None
     return BoardIssue(
@@ -102,7 +102,7 @@ def test_the_ready_check_names_the_same_open_dependency(monkeypatch: pytest.Monk
         return answers.get(key, _result(1, ""))
 
     monkeypatch.setattr(ready_check_module, "_gh", lambda: "gh")
-    monkeypatch.setattr(vars(gh_run)["subprocess"], "run", fake_run)
+    monkeypatch.setattr(vars(gh_token)["subprocess"], "run", fake_run)
     issue = vars(ready_check_module)["_read_one_issue"]("owner/repo", "2510")
     assert issue is not None
     assert issue.dependencies == {"2400": "open"}

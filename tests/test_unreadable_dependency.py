@@ -11,10 +11,11 @@ import json
 import subprocess
 from pathlib import Path
 
+from dev_org import gh_token
 from dev_org import service as cli
 from dev_org.commands import ready_check as ready_check_module
 from dev_org.core.board import BoardIssue, dependency_states, pick, slice_reasons
-from dev_org.gateway import dependency_reads, gh_run
+from dev_org.gateway import dependency_reads
 from dev_org.gateway.scenario.watch import _ISSUE_FIELDS as ISSUE_FIELDS
 from dev_org.gateway.scenario.watch import GhCaseWatch
 
@@ -89,7 +90,7 @@ def _ready_check_issue(monkeypatch, closed: tuple[int, str]) -> BoardIssue:
         return _fake_gh([{"number": 7}], closed)(cmd, **kwargs)
 
     monkeypatch.setattr(ready_check_module, "_gh", lambda: "gh")
-    monkeypatch.setattr(gh_run.subprocess, "run", fake_run)
+    monkeypatch.setattr(gh_token.subprocess, "run", fake_run)
     issue = vars(ready_check_module)["_read_one_issue"]("owner/repo", "7")
     assert issue is not None
     return issue
@@ -219,7 +220,7 @@ def test_the_loop_and_ready_check_both_see_an_old_closed_issue_as_done(monkeypat
 
     monkeypatch.setattr(cli, "_gh", lambda: "gh")
     monkeypatch.setattr(ready_check_module, "_gh", lambda: "gh")
-    monkeypatch.setattr(gh_run.subprocess, "run", fake_run)
+    monkeypatch.setattr(gh_token.subprocess, "run", fake_run)
     seen_by_loop = vars(cli)["_fetch_open_issues"]("owner/repo")[0]
     seen_by_ready_check = vars(ready_check_module)["_read_one_issue"]("owner/repo", "7")
     assert seen_by_loop.dependencies == {"4": "completed"}
