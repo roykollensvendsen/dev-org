@@ -10,13 +10,13 @@ builder returns None when the event lacks what its catalogue line needs.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core.log import LogRecord, make_record
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from datetime import datetime
 
 #: The one project the log store records are written for. The log page shows
 #: one project (OD-LOG-6); dev-org delivers on its own repository.
@@ -217,6 +217,33 @@ def _session_usage(event: FollowedEvent) -> LogRecord:
     )
 
 
+def _utc_text(value: object) -> str | None:
+    """A time the trace wrote, in the log's UTC form, or None when it is not a time."""
+    try:
+        moment = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        return None
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _quiet(event: FollowedEvent) -> LogRecord | None:
+    """The loop's one ``delivery.quiet`` for a silence; the engine's state stays unknown (DEL-R18)."""
+    silent_s = event.payload.get("silent_s")
+    last_sign_at = _utc_text(event.payload.get("last_sign_at"))
+    if not isinstance(silent_s, int) or last_sign_at is None:
+        return None
+    return make_record(
+        "delivery.quiet",
+        LOGGED_PROJECT,
+        {"silent_s": silent_s, "last_sign_at": last_sign_at, "engine_alive": None, "ends_by": None},
+        issue=event.issue,
+        occurred_at=event.at,
+        text=f"no sign of life for {silent_s // 60} min",
+    )
+
+
 #: How a followed event becomes a log event: one builder per followed event
 #: name. Progress rows (``task.progress``) have no log line (LOG-R16), and an
 #: event with no entry here is left to the trace and the durable store, not the
@@ -231,4 +258,5 @@ RECORD_BUILDERS: dict[str, Callable[[FollowedEvent], LogRecord | None]] = {
     "pr.merged": _pr_merged,
     "branch.pushed": _branch_pushed,
     "session.usage": _session_usage,
+    "delivery.quiet": _quiet,
 }

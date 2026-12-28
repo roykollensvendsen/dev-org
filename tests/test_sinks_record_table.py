@@ -161,6 +161,16 @@ CASES: dict[str, tuple[dict[str, object], dict[str, object]]] = {
         _event("branch.pushed", {"branch": "b/7"}),
         _expected("branch.pushed", 7, {"branch": "b/7", "commit": None, "rebased_at": None}, word="pushed"),
     ),
+    "quiet": (
+        _event("delivery.quiet", {"silent_s": 660, "last_sign_at": AT}),
+        _expected(
+            "delivery.quiet",
+            7,
+            {"silent_s": 660, "last_sign_at": "2026-12-01T10:00:00Z", "engine_alive": None, "ends_by": None},
+            word="QUIET",
+            text="no sign of life for 11 min",
+        ),
+    ),
 }
 
 NONE_CASES: dict[str, dict[str, object]] = {
@@ -173,6 +183,7 @@ NONE_CASES: dict[str, dict[str, object]] = {
     "pr_merged_bad_text": {"event_type": "pr.merged", "payload": {"pr": "abc", "merge_commit": "c"}},
     "pr_merged_no_commit": {"event_type": "pr.merged", "payload": {"pr": 41}},
     "branch_no_branch": {"event_type": "branch.pushed", "payload": {}},
+    "quiet_no_silence": {"event_type": "delivery.quiet", "payload": {"last_sign_at": AT}},
 }
 
 
@@ -186,6 +197,7 @@ def test_the_builder_table_holds_every_event_the_old_branch_handled() -> None:
         "pr.merged",
         "branch.pushed",
         "session.usage",
+        "delivery.quiet",
     }
 
 
