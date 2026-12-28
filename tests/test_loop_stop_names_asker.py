@@ -25,8 +25,8 @@ READ_AT = datetime(2026, 12, 2, 9, 0, tzinfo=UTC)
 
 
 def _asker_on_the_request() -> object:
-    """The author the written stop request names."""
-    return json.loads(loop_control.STOP_MARKER.read_text(encoding="utf-8"))["by"]
+    """Who the written stop request says asked: the operator, a test or the program."""
+    return json.loads(loop_control.STOP_MARKER.read_text(encoding="utf-8"))["asker"]
 
 
 def _stop_on_the_request(tmp_path: pathlib.Path) -> tuple[LogRecord, str]:
@@ -60,7 +60,7 @@ def test_the_operators_own_stop_reads_the_operator_asked(
     """``dev-org stop`` outside a test is the operator's own stop."""
     monkeypatch.delenv("PYTEST_CURRENT_TEST")
     loop_control.write_loop_stop_request()
-    assert _asker_on_the_request() == "dev-org stop"
+    assert _asker_on_the_request() == "operator"
 
     stopped, line = _stop_on_the_request(tmp_path)
 
