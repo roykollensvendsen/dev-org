@@ -4,9 +4,8 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 
 ## What it is for
 
-The loop looks at the board, picks the next issue, runs several deliveries at
-once, each on its own lane, and decides what happens when one fails. A fault
-here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
+The loop picks the next issue, runs deliveries at once, each on its own lane, and decides what
+happens when one fails. A fault here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 
 ## What is here
 
@@ -30,6 +29,7 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 - `look_overdue.py`: writes every thread's stack when the loop stops looking.
 - `bounded_step.py`: one slow step with a time bound, never two at once.
 - `silent_lanes.py`: ends a delivery gone silent, so a draining loop can exit.
+- `quiet_lanes.py`: writes one `delivery.quiet` for each silence, and never ends a delivery.
 
 ## The steps of one look at the board
 
