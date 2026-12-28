@@ -45,6 +45,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.core.machines_door import JobResult
+from dev_org.git_run import GIT_TIMEOUT_SECONDS
 from dev_org.providers.sandbox_io import SandboxSpec
 
 if TYPE_CHECKING:
@@ -77,12 +78,17 @@ def new_key(commit: str, nonce: str) -> str:
 
 def resolve_commit(repo: Path, ref: str) -> str:
     """The full commit id ``ref`` names in ``repo``, or raise ``ValueError``."""
-    found = subprocess.run(  # noqa: S603 - fixed git argv, no shell
-        ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],  # noqa: S607
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        found = subprocess.run(  # noqa: S603 - fixed git argv, no shell
+            ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=GIT_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired as error:
+        msg = f"git did not find {ref!r} in {repo} in time"
+        raise ValueError(msg) from error
     if found.returncode != 0:
         msg = f"{ref!r} is not a commit in {repo}"
         raise ValueError(msg)

@@ -2,8 +2,9 @@
 # docs/design/module-map.md): this folder talks to the vendors that lend
 # dev-org a machine, checks their proof of what runs there, and guards the
 # spending. The attestation and trajrl folders are parts of this module. It
-# uses two other dev_org modules: the journal where the spend guard records
-# each paid operation, and the job values in the core's machines door.
+# uses three other dev_org modules: the journal where the spend guard records
+# each paid operation, the job values in the core's machines door, and the
+# time limit every git call keeps.
 # tests/test_architecture.py refuses an import from this folder's code into
 # any dev_org module not listed under uses; the module's own parts are always
 # allowed.
@@ -12,6 +13,7 @@
 name = "dev_org.providers"
 uses = [
     "dev_org.core.machines_door",
+    "dev_org.git_run",
     "dev_org.state.operation_journal",
 ]
 
