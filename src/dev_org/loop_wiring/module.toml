@@ -14,7 +14,8 @@
 # and the groomer's reader and writer for stopped issues (issue #4109),
 # with the markers of a last round and a set-aside (issue #4496),
 # and each look's open issues saved as backlog tasks in the store (issue #4477),
-# and the daily backlog backup taken from the merge pass (issue #4566);
+# and the daily backlog backup taken from the merge pass (issue #4566),
+# and the stall watch's stage named to the look's fault record from dev_org.core.loop_cycle (issue #5551);
 # the escalation rules stay in core/escalation.py.
 # tests/test_architecture.py refuses an import from this folder's code into any
 # dev_org module not listed, and dev_org.service is never one of them.
@@ -41,6 +42,7 @@ uses = [
     "dev_org.core.flow",
     "dev_org.core.labels",
     "dev_org.core.leak_lesson",
+    "dev_org.core.loop_cycle",
     "dev_org.core.main_mend",
     "dev_org.core.main_watch",
     "dev_org.core.merge",
