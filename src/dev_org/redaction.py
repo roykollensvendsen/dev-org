@@ -11,6 +11,7 @@ The module knows nothing of sessions or stores; the readers call it.
 from __future__ import annotations
 
 import re
+from urllib.parse import unquote
 
 #: What a redacted value is replaced by; a reader never sees the raw secret.
 _REDACTED = "[REDACTED]"
@@ -69,6 +70,36 @@ _MASK_VALUE: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
+#: Where a connection string keeps its password: ``password=...`` (bare or
+#: quoted) and the ``user:password@`` of a URI. Group 2 is the password.
+_DSN_PASSWORD = (
+    re.compile(r"(?i)(\bpassword\s*=\s*)('(?:[^'\\]|\\.)*'|[^\s'\"]+)"),
+    re.compile(r"(://[^\s/:@]*:)([^\s/@]+)(?=@)"),
+)
+
+
+def hide_password(text: str, dsn: str = "") -> str:
+    """``text`` with a connection string's password masked (LOG-R30).
+
+    The password ``dsn`` holds is masked wherever ``text`` repeats it, and so
+    is any ``password=`` or ``user:password@`` in ``text`` itself. The host,
+    port, database and user stay, so the reader still sees what was refused.
+    """
+    masked = text
+    for secret in _passwords(dsn):
+        masked = masked.replace(secret, _REDACTED)
+    for pattern in _DSN_PASSWORD:
+        masked = pattern.sub(r"\1" + _REDACTED, masked)
+    return masked
+
+
+def _passwords(dsn: str) -> list[str]:
+    """Every spelling of the password ``dsn`` holds, longest first."""
+    found = {match.group(2) for pattern in _DSN_PASSWORD for match in pattern.finditer(dsn)}
+    spellings = found | {secret.strip("'") for secret in found} | {unquote(secret) for secret in found}
+    return sorted((secret for secret in spellings if secret), key=len, reverse=True)
+
+
 def redact(value: object) -> object:
     """Return a copy with any secret value or embedded secret removed.
 
@@ -116,4 +147,4 @@ def redact_strict(text: str) -> str:
     return masked
 
 
-__all__ = ["redact", "redact_strict"]
+__all__ = ["hide_password", "redact", "redact_strict"]

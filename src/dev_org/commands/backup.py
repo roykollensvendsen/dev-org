@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, settings
 from dev_org.commands import durable_store, work_import
-from dev_org.profile import ProfileError, hub_credentialed, require_hub_dsn
+from dev_org.profile import ProfileError, hide_store_password, hub_credentialed, require_hub_dsn
 from dev_org.state import MAX_DUMP_AGE_DAYS, BackupCheck, BackupError, BackupService, CheckResult, forms
 from dev_org.state.models import Event
 
@@ -239,7 +239,7 @@ def _journal_backup_checked(result: CheckResult) -> None:
             "file": result.dump,
             "seconds": result.seconds,
             "result": "ok" if result.ok else "failed",
-            "detail": result.detail,
+            "detail": hide_store_password(result.detail),
             "rows": result.counts,
         },
     }
@@ -283,7 +283,7 @@ def _report_failure(error: BaseException) -> None:
     log (the file its ``log`` function appends) gets the same line so the
     morning report that reads the watch log names it.
     """
-    message = str(error) or error.__class__.__name__
+    message = hide_store_password(str(error) or error.__class__.__name__)
     record: dict[str, object] = {
         "event_type": BACKUP_FAILED_EVENT,
         "task_id": "",
