@@ -92,6 +92,7 @@ class AttemptStepsMixin:
             "phase": self.phase,
             **_price_fields(self.price),
         }
+        self._attempt_usage(attempt.id).append(payload)  # the pull request's details name it (DEL-R43)
         self._emit(
             {
                 "event_type": "session.usage",
@@ -103,6 +104,11 @@ class AttemptStepsMixin:
                 "payload": payload,
             }
         )
+
+    def _attempt_usage(self, attempt_id: str) -> list[dict[str, object]]:
+        """The ``session.usage`` payloads this runner journaled for one attempt, oldest first."""
+        kept: dict[str, list[dict[str, object]]] = vars(self).setdefault("_usage_by_attempt", {})
+        return kept.setdefault(attempt_id, [])
 
     def _mark_waiting_for_split(self, *, external_id: str, task: Task, attempt: Attempt) -> None:
         """Mark a timed-out issue ``needs:split`` (:func:`endings.mark_waiting_for_split`)."""

@@ -348,6 +348,7 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
             fix_proof=self._prove_fix(
                 branch=run.branch, title=run.title, ids=(run.task.id, run.attempt.id, run.external_id)
             ),
+            usage=tuple(self._attempt_usage(run.attempt.id)),  # what the engine claimed (DEL-R43)
         )
         body = self._pr_body(facts, report=report, budget_s=self.engine_budget_s)
         # GIT-R13: a body failing CI's ``pr-body`` check never reaches GitHub, save as a draft (#1426).

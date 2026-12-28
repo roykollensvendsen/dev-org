@@ -39,6 +39,7 @@ from dev_org.core.delivery.unwired import (
     wired_in_line,
 )
 from dev_org.core.lifecycle import OUTCOME_PARTIAL, OUTCOME_STOPPED, AttemptOutcome
+from dev_org.core.log import claimed_line
 from dev_org.core.red_runs import waits_for_main_lines
 from dev_org.core.slice_parser import TRY_HEADING, try_command
 from dev_org.core.verdicts import ci_waiting_line
@@ -67,6 +68,7 @@ class PrFacts:
     issue_body: str = ""
     closing: str = ""  # the engine's last message, carried as its closing report (issue #3760)
     fix_proof: str = ""  # whether a fix's new tests fail without it; empty for no fix (issue #4482)
+    usage: tuple[Mapping[str, object], ...] = ()  # the attempt's session.usage payloads (DEL-R43)
 
 
 class PrBodyMixin:
@@ -326,6 +328,8 @@ class PrBodyMixin:
         details = self._details_part(
             number=number, branch=branch, verified_head=verified_head, budget_s=budget_s
         )
+        made_by = next(n for n, line in enumerate(details) if line.startswith("- Made by:"))
+        details.insert(made_by, used_line(facts.usage))  # what the engine claimed it used (DEL-R43)
         # The details end on a blank line; the files the change and the issue's
         # expected list disagree on are named just before it (issue #668).
         details[-1:-1] = drift_lines(issue_expected_files(issue_body), self._changed_paths(branch))
@@ -433,6 +437,15 @@ class PrBodyMixin:
             return [line.strip() for line in log.splitlines() if line.strip()]
         except DeliveryError:
             return []  # a test worktree may not resolve the range; stay honest
+
+
+def used_line(usage: tuple[Mapping[str, object], ...]) -> str:
+    """The details' ``Used`` line: the tokens and money the engine's own records claim (DEL-R43).
+
+    The words are those ``dev-org show`` prints, ``unknown`` where no record
+    named a figure; nothing is estimated from the settings' prices.
+    """
+    return f"- Used: {claimed_line(usage)}."
 
 
 def _with_faults(body: str, faults: list[str]) -> str:
