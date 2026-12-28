@@ -5655,6 +5655,7 @@
     "tests/test_leak_tally.py::test_reports_without_a_change_print_no_leak_seen": 0.007,
     "tests/test_leak_tally.py::test_the_test_job_keeps_the_session_report_on_every_run": 0.005,
     "tests/test_leak_tally.py::test_two_reports_one_with_a_change_print_its_path_runs_and_suspect": 0.007,
+    "tests/test_leakers_end_their_children.py::test_the_former_leakers_leave_no_marked_process_behind": 7.2,
     "tests/test_lease_takeover.py::test_a_lease_held_by_a_live_delivery_here_is_still_refused": 0.005,
     "tests/test_lease_takeover.py::test_a_lease_nothing_here_holds_is_taken_over_with_its_age": 0.005,
     "tests/test_left_out.py::test_left_out_with_nine_is_the_seven_plus_the_nine": 0.004,
