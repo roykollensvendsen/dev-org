@@ -434,21 +434,15 @@ def _parent(pid: int) -> int:
         return 0
 
 
-def _unreadable(pid: int) -> bool:
-    try:
-        (pathlib.Path("/proc") / str(pid) / "environ").read_bytes()
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-    return False
-
-
 @needs_podman
-def test_a_boxed_check_whose_environment_cannot_be_read_is_still_ended(
+def test_a_boxed_check_run_as_another_user_is_still_ended(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A check in another user namespace hides its marks, yet its box is the test's own (issue #5368)."""
+    """A box's processes descend from its monitor, not the test, yet the test may end them (issue #5368).
+
+    Whether another user's environment can be read differs between machines,
+    so the guard must know the box by its monitor, not by the marks alone.
+    """
     names: list[str] = []
     monkeypatch.setattr(CheckBox, "_args", _as_another_user(names))
     tree, box = _tree(tmp_path), _box(tmp_path)
@@ -458,8 +452,7 @@ def test_a_boxed_check_whose_environment_cannot_be_read_is_still_ended(
         while not (found := names and _box_processes(names[0])) and time.monotonic() < deadline:
             time.sleep(0.1)
         assert found
-        assert any(_unreadable(pid) for pid in found)
         for pid in found:
-            os.kill(pid, 9)
+            processes.kill(pid)
         assert _process_guard.take_refusals() == []
         assert check.result(timeout=20).returncode != 0
