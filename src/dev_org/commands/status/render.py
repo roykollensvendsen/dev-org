@@ -17,7 +17,13 @@ from dev_org.commands.status import health_gather as _health
 from dev_org.commands.status.gather import AT_ONCE, ATTEMPT_BUDGET, MAX_SHOWN, Entry, Overview, _View
 from dev_org.core import backlog_agreement, status_door
 from dev_org.core.labels import READY_LABEL
-from dev_org.core.views.needs import open_stalls, refusal_lines, stall_count_words, stall_need_line
+from dev_org.core.views.needs import (
+    open_stalls,
+    refusal_lines,
+    short_disk_lines,
+    stall_count_words,
+    stall_need_line,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -264,7 +270,8 @@ def overview_lines(overview: Overview) -> list[str]:
     now, blocks, view = overview.now, overview.blocks, overview.view
     stalls = open_stalls(overview.trace_records, now)
     provider = refusal_lines(overview.trace_records)  # the provider refused, so the loop pauses (DEL-R20)
-    needs = len(blocks["needs_you"]) + len(stalls) + (1 if provider else 0)
+    short = short_disk_lines(overview.trace_records)  # a full disk pauses the loop (DEL-R50)
+    needs = len(blocks["needs_you"]) + len(stalls) + (1 if provider else 0) + len(short)
     complete = overview.board_ok and overview.log_ok
     lines = [cli_view.alarm(needs, loop=overview.loop, sources=overview.sources, complete=complete, now=now)]
     lines.append(cli_view.read_line(overview.repo, now))
@@ -289,7 +296,7 @@ def overview_lines(overview: Overview) -> list[str]:
     lines.extend(_block("TODAY", counts, blocks["today"], view))
     lines.extend([*overview.flow_lines(), backlog_agreement.agreement_line(_agreement(overview)), ""])
     lines.extend(_block("NEEDS YOU", str(needs), blocks["needs_you"], view, needs_you=True))
-    lines.extend(f"  {line}" for line in provider)
+    lines.extend(f"  {line}" for line in [*provider, *short])
     lines.extend(_stall_lines(stalls))
 
     # The most recent refused delivery, read from the same trace the health

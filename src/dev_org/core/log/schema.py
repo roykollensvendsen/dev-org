@@ -147,6 +147,7 @@ PAUSE_WORDS: dict[str, str] = {
     "no_access": "the model provider refuses the key",
     "provider_limit": "the model provider's limit is reached",
     "github_unreachable": "GitHub cannot be reached",
+    "hub_short": "the hub is short of disk room",
 }
 
 
