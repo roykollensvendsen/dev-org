@@ -23,6 +23,7 @@ from dev_org.core.delivery.self_review import (
     facts_of,
     run_self_review,
 )
+from dev_org.core.processes import check_mark
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -36,12 +37,19 @@ if TYPE_CHECKING:
 TEST_LIMIT_S = 300.0
 
 
-def sandboxed_tests(folder: pathlib.Path, limit: float = TEST_LIMIT_S) -> Callable[[list[str]], bool]:
-    """Run tests in ``folder`` as the delivery's checks run: no credential, the attempt's own home."""
+def sandboxed_tests(
+    folder: pathlib.Path, limit: float = TEST_LIMIT_S, *, attempt_id: str = ""
+) -> Callable[[list[str]], bool]:
+    """Run tests in ``folder`` as the delivery's checks run: no credential, the attempt's own home.
+
+    The tests carry the attempt's check mark, as the local checks do, so a test
+    left running is found and ended with its attempt (issue #5460).
+    """
 
     def tests_pass(tests: list[str]) -> bool:
         env = checks_environment(
-            {**os.environ, **forms.check_sandbox(folder)}, sandbox=folder / forms.SANDBOX_DIRNAME
+            {**os.environ, **forms.check_sandbox(folder), **check_mark(attempt_id)},
+            sandbox=folder / forms.SANDBOX_DIRNAME,
         )
         command = shlex.join(["uv", "run", "pytest", "-q", "-x", *tests])
         try:
@@ -93,5 +101,6 @@ def self_review(
     where = {key: given[key] for key in keys if key in given}
     expected = expected_files(given["issue"])
     round_input = SelfReviewInput(given["diff"], facts_of(given["diff"]), expected, str(folder))
-    hooks = git_hooks(git, folder, given["branch"], sandboxed_tests(folder))
+    tests = sandboxed_tests(folder, attempt_id=given.get("attempt_id", ""))
+    hooks = git_hooks(git, folder, given["branch"], tests)
     return run_self_review(cast("ReviewEngine", engine), round_input, hooks, emit=emit, where=where)
