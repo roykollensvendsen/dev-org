@@ -272,3 +272,115 @@ def test_a_dead_diagnosis_claim_no_longer_blocks(tmp_path: Path) -> None:
     alive = diagnosis_wiring.diagnosing(tmp_path, alive=lambda _pid: True)
     assert alive == {"5378": "a flow diagnosis session, process 999999999"}
     assert diagnosis_wiring.diagnosing(tmp_path) == {}
+
+
+_SDP = "tests/test_quality_ratchet_sdp.py"
+
+
+def _slice(number: str, files: str) -> dict[str, object]:
+    body = f"## Why\n\nA cause.\n\n## Expected files\n\n- {files}\n\n## Depends on\n\n- nothing\n"
+    return {"external_id": number, "body": body}
+
+
+class _CauseBoard:
+    """The board on 28.12 at 15.34 UTC: PR #5484 red, and issue #5486 open for its cause."""
+
+    def __init__(self, comments: list[str], issues: list[dict[str, object]]) -> None:
+        self.comments = comments
+        self.issues = issues
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        return [{"number": "5484", "branch": "devorg/5470-sdp", "body": "Part of #5100.\n\nCloses #5470"}]
+
+    def recently_merged_prs(self) -> list[dict[str, object]]:
+        return []
+
+    def open_pr_for_issue(self, _external_id: str) -> dict[str, object] | None:
+        return None
+
+    def issue_comments(self, external_id: str) -> list[str]:
+        return self.comments if external_id == "GH-5484" else []
+
+    def fetch_changes(self) -> list[dict[str, object]]:
+        return self.issues
+
+
+def _red_5484() -> dict[str, object]:
+    return {
+        "event_type": "delivery.ci_red",
+        "occurred_at": "2026-12-28T15:34:00+00:00",
+        "payload": {
+            "pr": "5484",
+            "head": "f00",
+            "failing": ["test (3.14)"],
+            "reasons": {"test (3.14)": [f"FAILED {_SDP}::test_no_new_sdp_break - small SDP break"]},
+        },
+    }
+
+
+_COMMENTED = 'DIAGNOSIS: {"result": "commented", "ref": "5486", "cause": "small SDP breaks are refused"}'
+
+
+def _known_guard(board: _CauseBoard, answer: str = _COMMENTED) -> tuple[FailureDiagnosis, _Engine, _Events]:
+    guard, engine, events = _guard(answer)
+    guard.known = diagnosis_wiring.cause_issue(lambda: board)
+    return guard, engine, events
+
+
+def test_the_28_12_red_pr_comments_on_the_issue_its_comment_links() -> None:
+    """PR #5484's comment links open issue #5486 on the same test file, so nothing is filed (issue #5508)."""
+    issues = [_slice(number, _SDP) for number in ("5470", "5486", "5490")] + [_slice("5100", "src/dev_org/")]
+    board = _CauseBoard(["The cause is filed as issue #5486."], issues)
+    guard, engine, events = _known_guard(board)
+
+    done = guard.replay([_red_5484()])
+
+    assert [(d.result, d.ref) for d in done] == [("commented", "5486")]
+    assert "Do not file an issue" in engine.prompts[0]
+    assert "gh issue comment 5486" in engine.prompts[0]
+    assert "file an issue that states the cause" not in engine.prompts[0]
+    assert [name for name, _ in events] == [DIAGNOSED]
+
+
+def test_the_diagnosed_event_names_the_issue_it_commented_on() -> None:
+    """``failure.diagnosed`` has result ``commented`` and the known issue as its ref (issue #5508)."""
+    board = _CauseBoard([], [_slice("5486", _SDP)])
+    answer = 'DIAGNOSIS: {"result": "comment", "ref": "#5486", "cause": "small SDP breaks"}'
+    guard, _engine, events = _known_guard(board, answer)
+
+    guard.consider(_red_5484())
+
+    payload = dict(events)[DIAGNOSED]
+    assert (payload["result"], payload["ref"], payload["cause"]) == ("commented", "5486", "small SDP breaks")
+
+
+def test_an_open_issue_on_the_same_file_counts_without_a_link() -> None:
+    """An open issue whose expected files hold the failing test carries the cause, unlinked (issue #5508)."""
+    board = _CauseBoard([], [_slice("5486", "tests/test_other.py"), _slice("5487", _SDP)])
+    guard, engine, _events = _known_guard(board)
+
+    guard.consider(_red_5484())
+
+    assert "gh issue comment 5487" in engine.prompts[0]
+
+
+def test_a_red_pr_with_no_open_issue_for_its_files_files_as_before() -> None:
+    """Neither the PR's own issue nor an epic it names holds back a new issue (issue #5508)."""
+    board = _CauseBoard(["See issue #5100."], [_slice("5100", "src/dev_org/"), _slice("5470", _SDP)])
+    guard, engine, _events = _known_guard(board, _FIX)
+
+    done = guard.consider(_red_5484())
+
+    assert done is not None
+    assert done.result == "pr"
+    assert "file an issue that states the cause" in engine.prompts[0]
+
+
+def test_an_unreadable_board_names_no_known_issue() -> None:
+    """A board that cannot be read leaves the diagnosis to file as before (issue #5508)."""
+
+    def broken() -> _CauseBoard:
+        down = "github is down"
+        raise RuntimeError(down)
+
+    assert diagnosis_wiring.cause_issue(broken)("5484", [_SDP]) == ""
