@@ -162,6 +162,8 @@ _CLEAN_MEMBERS = {
         "slice_faults",
         # The expert line limit the board's readiness reads (issue #2525).
         "expert_room",
+        # Which experts an issue names, read for the gateway's line counts (issue #5480).
+        "expert_names",
         "verdicts",
         "actual_files",
         "dependency_graph",

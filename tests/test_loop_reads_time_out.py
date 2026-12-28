@@ -12,7 +12,7 @@ import subprocess
 from typing import TYPE_CHECKING, Any
 
 from dev_org import workspace_wiring
-from dev_org.core.expert_room import named_experts
+from dev_org.core.expert_names import named_experts
 from dev_org.gateway import dependency_reads
 from dev_org.gateway.board_read import expert_reads
 

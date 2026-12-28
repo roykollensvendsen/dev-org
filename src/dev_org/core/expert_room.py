@@ -5,30 +5,20 @@ expert (``experts/<domain>.md``) hold at most ``EXPERT_LIMIT`` lines
 (MOD-R8, issue #1461). An issue whose criterion names an expert already at
 the limit can only end in a red check, so the ready check refuses it
 (issue #2525). The guard test and this gate read the same limit.
+
+Which experts an issue names is read in :mod:`dev_org.core.expert_names`,
+so this module imports nothing of dev-org and the board leans on a stable one.
 """
 
 from __future__ import annotations
 
-import re
 from typing import TYPE_CHECKING
-
-from dev_org.core.slice_parser import parse_issue
 
 if TYPE_CHECKING:
     import collections.abc
 
 #: The most lines an expert may hold (MOD-R8); ``tests/test_agent_files.py`` reads it too.
 EXPERT_LIMIT = 60
-
-_EXPERT_PATH = re.compile(r"\b(src/[\w./-]*AGENTS\.md|experts/[\w-]+\.md)")
-
-
-def named_experts(body: str) -> tuple[str, ...]:
-    """The expert files the issue's acceptance criteria name, in order, once each."""
-    found: dict[str, None] = {}
-    for criterion in parse_issue(body).criteria:
-        found.update(dict.fromkeys(_EXPERT_PATH.findall(criterion.text)))
-    return tuple(found)
 
 
 def full_expert_reasons(expert_lines: collections.abc.Mapping[str, int]) -> list[str]:

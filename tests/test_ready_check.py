@@ -15,7 +15,8 @@ from dev_org import gh_token
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import ready_check as ready_check_module
 from dev_org.core.board import BoardIssue, slice_reasons
-from dev_org.core.expert_room import EXPERT_LIMIT, named_experts
+from dev_org.core.expert_names import named_experts
+from dev_org.core.expert_room import EXPERT_LIMIT
 from dev_org.core.quality import measure as quality
 
 if TYPE_CHECKING:
