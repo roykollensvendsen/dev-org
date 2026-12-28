@@ -40,6 +40,7 @@ uses = [
     "dev_org.core.module_scope",
     "dev_org.core.module_tests",
     "dev_org.core.processes",
+    "dev_org.core.provider_refusal",
     "dev_org.core.refactor_evidence",
     "dev_org.core.released_split",
     "dev_org.core.retry_failures",
