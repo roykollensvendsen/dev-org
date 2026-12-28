@@ -53,6 +53,16 @@ def local_tests(paths: Iterable[str], root: pathlib.Path) -> tuple[str, ...]:
     return tuple(sorted({*chosen, *guards}))
 
 
+def with_red(tests: Sequence[str], red_files: Iterable[str]) -> tuple[str, ...]:
+    """The chosen tests with the files the pull request is red on in CI (issue #5501).
+
+    An empty choice is the whole suite, which already runs them, so it stays empty.
+    """
+    if not tests:
+        return ()
+    return tuple(sorted({*tests, *red_files}))
+
+
 def touching_tests(paths: Sequence[str], root: pathlib.Path) -> tuple[str, ...]:
     """The changed test files, and every test file that names a changed module."""
     changed = {path for path in paths if _is_test(path) and (root / path).is_file()}
