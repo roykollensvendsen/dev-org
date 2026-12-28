@@ -1,7 +1,8 @@
 # Journal event sinks (slice S8, issue #1935, docs/design/module-map.md):
 # turns loop, delivery and merge events into journal records and appends them
 # to the log store, the follow trace and the durable store. It may use the log,
-# the state layer and the small shared modules below; tests/test_architecture.py
+# the state modules whose records it writes and the small shared modules below
+# (issue #5585), never the whole state package; tests/test_architecture.py
 # refuses an import from this folder's code into any dev_org module not listed.
 
 [module]
@@ -11,7 +12,11 @@ uses = [
     "dev_org.core.log_copy",
     "dev_org.hub_store",
     "dev_org.settings",
-    "dev_org.state",
+    "dev_org.state.forms",
+    "dev_org.state.models",
+    "dev_org.state.store",
+    "dev_org.state.trace_event",
+    "dev_org.state.trace_file",
 ]
 
 # Who looks after the event writers: read by dev-org who and the delivery brief.
