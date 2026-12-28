@@ -83,6 +83,7 @@ class BoardIssue:
     #: (BOARD-R42). The attempt keeps the text it started with.
     edited_by_other: bool = False
     in_inbox: bool = False  # A stranger wrote it; the owner has not accepted it (issue #4453).
+    edited_after_accept: bool = False  # Its stranger edited the body after acceptance (issue #5283).
     #: Expert file a criterion names -> its line count on main (issue #2525).
     expert_lines: collections.abc.Mapping[str, int] = field(default_factory=dict)
     #: Whether the pick continues the issue's own sent-back PR, whose files it already holds (issue #3569).
