@@ -75,7 +75,25 @@ def _carries_mark(pid: int) -> bool:
         return True
     except OSError:
         return False
+    if not environ:
+        # An older kernel reads an exiting process's environment as empty instead.
+        return _memory_gone(pid)
     return not _own_marks().isdisjoint(environ.split(b"\0"))
+
+
+def _memory_gone(pid: int) -> bool:
+    """Whether ``pid`` has no memory left, so it is exiting and a signal harms nothing.
+
+    A boxed check's other processes die with the box's first one, so a test
+    that ends them one by one reaches the rest while they exit.
+    """
+    try:
+        status = (_PROC / str(pid) / "status").read_text()
+    except ProcessLookupError:
+        return True
+    except OSError:
+        return False
+    return "\nVmSize:" not in status
 
 
 def _is_own(pid: int) -> bool:
