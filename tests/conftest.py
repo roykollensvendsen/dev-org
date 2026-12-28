@@ -47,6 +47,7 @@ from dev_org.agents import diagnosis_engine
 from dev_org.commands import wiring as commands_wiring
 from dev_org.commands import work as work_command
 from dev_org.core import tmux_ending, workspace
+from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
 from dev_org.core.log import LOG_DIR_ENV, operator_place
 from dev_org.core.merge import model as merge_model
 from dev_org.follow import watch as follow_watch
@@ -266,6 +267,16 @@ def the_hub_looks_whole(monkeypatch: pytest.MonkeyPatch) -> None:
 def no_real_diagnosis_session(monkeypatch: pytest.MonkeyPatch) -> None:
     """A failure a test journals never starts a real Claude Code diagnosis (issue #2026)."""
     monkeypatch.setattr(diagnosis_engine.ClaudeCodeDiagnosis, "diagnose", lambda _self, _prompt: "")
+
+
+@pytest.fixture(autouse=True)
+def the_test_runs_as_the_operator(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A suite an engine runs does not pass on its attempt mark (DEL-R23, issue #5395).
+
+    With the mark, every steer or decide command a test runs is refused; a test
+    of the refusal sets the mark itself.
+    """
+    monkeypatch.delenv(ATTEMPT_ENV, raising=False)
 
 
 #: The operator's own dev-org folders, fixed before any test can move them:
