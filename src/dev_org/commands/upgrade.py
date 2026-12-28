@@ -27,7 +27,7 @@ from dev_org.core.hub_upgrade import (
     parse_period,
     stop_for_upgrade,
 )
-from dev_org.loop_control.restart import restart_need_between
+from dev_org.loop_control.restart_need import RESTART, RestartNeed, restart_need
 
 if TYPE_CHECKING:
     import argparse
@@ -63,6 +63,21 @@ def head(root: pathlib.Path) -> str | None:
         return _git(root, "rev-parse", "HEAD")
     except UpgradeError, subprocess.TimeoutExpired:
         return None
+
+
+def restart_need_between(root: pathlib.Path, old: str, new: str) -> RestartNeed:
+    """Whether the commits from ``old`` to ``new`` in ``root`` need the loop restarted (DEL-R58).
+
+    A range git cannot read restarts the loop, as a path the decision cannot
+    place does: a missed restart runs old code.
+    """
+    try:
+        paths = _git(root, "diff", "--name-only", old, new)
+        bodies = _git(root, "log", "--format=%B%x00", f"{old}..{new}")
+    except UpgradeError, subprocess.TimeoutExpired:
+        return RestartNeed(RESTART, f"git cannot read the commits {old[:12]}..{new[:12]}")
+    changed = [line.strip() for line in paths.splitlines() if line.strip()]
+    return restart_need(changed, [body.strip() for body in bodies.split("\0") if body.strip()])
 
 
 def _judge_for(root: pathlib.Path) -> Callable[[str, str], tuple[bool, str]]:

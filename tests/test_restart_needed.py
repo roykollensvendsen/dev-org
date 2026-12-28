@@ -17,7 +17,6 @@ from dev_org.commands import upgrade
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.hub_upgrade import RESTART_OWNER_ENV
-from dev_org.loop_control.restart import restart_need_between
 
 if TYPE_CHECKING:
     import pathlib
@@ -99,7 +98,7 @@ def test_dependencies_and_scripts_need_a_restart(repo: pathlib.Path, path: str) 
     old = _git(repo, "rev-parse", "HEAD")
     new = _commit(repo, path)
 
-    assert restart_need_between(repo, old, new).restart
+    assert upgrade.restart_need_between(repo, old, new).restart
 
 
 def test_docs_and_tests_only_keep_the_loop_running_with_one_line(
@@ -132,7 +131,7 @@ def test_a_merged_change_that_asks_for_a_restart_gets_one(repo: pathlib.Path) ->
 
 def test_a_range_git_cannot_read_restarts(repo: pathlib.Path) -> None:
     """A missed restart runs old code, so an unreadable range restarts."""
-    need = restart_need_between(repo, "0" * 40, _git(repo, "rev-parse", "HEAD"))
+    need = upgrade.restart_need_between(repo, "0" * 40, _git(repo, "rev-parse", "HEAD"))
 
     assert need.restart
     assert "cannot read" in need.reason
