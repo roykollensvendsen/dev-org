@@ -332,11 +332,17 @@ class LoopLog:
         self._paused_at = None
         return stored
 
-    def stopped(self, *, reason: str = "operator", runs_on: Sequence[int] = ()) -> LogRecord:
+    def stopped(
+        self, *, reason: str = "operator", runs_on: Sequence[int] = (), requested_by: str | None = None
+    ) -> LogRecord:
         """Write ``loop stopped``, closing the open start and any open pause (LOG-R5).
 
         ``runs_on`` names the attempts that keep running after the stop:
         the loop's end does not cut them, and their lines follow it.
+        ``requested_by`` is who wrote the stop request, and the line names
+        them (LOG-R26); None when the loop ended with no request. The record
+        keeps it only in its words until the log page's catalogue names a
+        ``requested_by`` field.
         """
         if self._start is None:
             _log_fail("no loop start is open to end")
@@ -355,7 +361,7 @@ class LoopLog:
             },
             occurred_at=self._now(),
             causation_id=self._start.event_id,
-            text=stop_words(reason),
+            text=stop_words(reason, requested_by),
             details=[f"ran {format_duration(ran_s)}"] if ran_s is not None else [],
         )
         stored = self._write(record)
