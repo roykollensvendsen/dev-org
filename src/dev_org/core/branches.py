@@ -285,6 +285,30 @@ def is_delivery_branch(name: str) -> bool:
     return match is not None and 1 <= len(match.group(2)) <= SLUG_LIMIT
 
 
+#: The name of the main branch every pull request merges into (DEL-R5).
+MAIN_BRANCH = "main"
+
+
+def push_refusal(branch: str, default_branch: str | None = None) -> str | None:
+    """Why dev-org must not push ``branch``, or None when it may (DEL-R5, GIT-R2).
+
+    The main branch, and the repository's default branch whatever its name,
+    change only when a pull request merges, so a push to either is refused
+    first and by name. Any other branch that GIT-E8 did not name is refused too.
+    """
+    if branch in {MAIN_BRANCH, default_branch}:
+        return (
+            f"refusing to push {branch!r}: it is the repository's main or default "
+            "branch, which changes only when a pull request merges (DEL-R5)"
+        )
+    if not is_delivery_branch(branch):
+        return (
+            f"refusing to push {branch!r}: it is not a delivery branch of "
+            "the pattern dev-org names its own deliveries with (GIT-E8)"
+        )
+    return None
+
+
 def is_own_branch(name: str) -> bool:
     """Whether a pull request's branch is one dev-org's own delivery opens (GIT-R22).
 

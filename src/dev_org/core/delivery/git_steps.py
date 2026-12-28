@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core import fetch_retry as fr
 from dev_org.core import processes as proc
-from dev_org.core.branches import is_delivery_branch
+from dev_org.core.branches import push_refusal
 from dev_org.core.delivery import git_auth
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.publish_check import authorize_push
@@ -30,6 +30,22 @@ if TYPE_CHECKING:
     from dev_org.core.delivery.ports import DeliveryGateway
 
 __all__ = ["GitStepsMixin"]
+
+
+def _refuse_push(branch: str, *, default_branch: str | None) -> None:
+    """End the attempt, naming the reason, when ``branch`` may not be pushed (DEL-R5)."""
+    reason = push_refusal(branch, default_branch)
+    if reason is not None:
+        raise DeliveryError(reason)
+
+
+def _remote_default_branch(git: Callable[..., str]) -> str | None:
+    """The branch ``origin/HEAD`` points at, or None when git does not know it."""
+    try:
+        ref = git("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD").strip()
+    except DeliveryError:
+        return None
+    return ref.removeprefix("origin/") or None
 
 
 class GitStepsMixin:
@@ -50,15 +66,12 @@ class GitStepsMixin:
         git double records the PR by branch alone. dev-org pushes only a
         branch it would have named itself (GIT-R2): a branch that does not
         match GIT-E8 is someone else's and is never pushed; the policy decides too (#272).
+        The main branch and the remote's default branch are never pushed (DEL-R5).
         """
-        if not is_delivery_branch(branch):
-            message = (
-                f"refusing to push {branch!r}: it is not a delivery branch of "
-                "the pattern dev-org names its own deliveries with (GIT-E8)"
-            )
-            raise DeliveryError(message)
+        _refuse_push(branch, default_branch=None)
         if not self._git("remote").strip():
             return
+        _refuse_push(branch, default_branch=_remote_default_branch(self._git))
         authorize_push(self.gateway, actor=DEV_ORG_ACTOR, branch=branch)
         listed = self._git("ls-remote", "origin", f"refs/heads/{branch}").split()
         if not listed:
