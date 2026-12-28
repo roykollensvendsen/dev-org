@@ -639,14 +639,15 @@ error: the log cannot be read
 engine's own session store (opencode.db) read-only and prints the session's
 transcript — the mandate, the assistant's text, the tool calls — so an
 operator sees the delivery the way the engine experienced it, scrollable
-back. The session id comes from the durable log's `session.started` event;
-with no recorded session it says so honestly, and with the durable log
-unreachable it says the log cannot be read rather than that nothing is
-recorded (the fallback shown below is the same on every machine). A real read is scoped to the caller's identity
-and project (`--actor`, `--project`, `--org`, `--role`): a caller outside
-the task's project scope is denied. Sensitive tool inputs and any embedded
-credentials are redacted before they are shown, and an engine with no
-transcript surface reports that as unavailable rather than an empty success:
+back. The session id comes from the durable log's `session.started` event.
+Three answers are kept apart (CLI-R8): a log that was read and holds no
+session for the task prints "no engine session recorded" with exit 0; a log
+that cannot be read is an error with exit 3, never "nothing"; and a caller
+outside the task's project scope (`--actor`, `--project`, `--org`, `--role`)
+is refused with exit 4. Sensitive tool inputs and any embedded credentials
+are redacted before they are shown, and an engine with no transcript surface
+reports that as unavailable rather than an empty success. With the durable
+log unreachable, the answer is the same on every machine:
 
 ```console
 $ DEVORG_PG_DSN="host=localhost port=1" dev-org session --task t-GH-999
@@ -1064,7 +1065,8 @@ error: the log cannot be read
 ```
 
 **Review** what a delivery actually did (read the transcript, or just its
-distinct steps):
+distinct steps). On the hub this prints the transcript; elsewhere it says
+the log cannot be read:
 
 ```console
 $ DEVORG_PG_DSN="host=localhost port=1" dev-org session --task t-GH-999
