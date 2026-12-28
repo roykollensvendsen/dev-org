@@ -47,3 +47,10 @@ def test_every_decoupling_test_has_a_recorded_time_under_five_seconds() -> None:
 def test_the_before_and_after_test_starts_the_quality_tab_alone_once() -> None:
     assert _calls_in("_shown", "run_test") == 1
     assert "app = _Holder()" in (ROOT / TESTS).read_text(encoding="utf-8")
+
+
+def test_the_tab_test_waits_only_for_its_own_jobs_and_never_reads_the_trace() -> None:
+    """On a machine with a real trace the tab's delivery effect took 19 s of the test (issue #5229)."""
+    text = (ROOT / TESTS).read_text(encoding="utf-8")
+    assert "wait_for_complete()" not in text
+    assert 'setattr(quality_delivery_effect, "recent"' in text
