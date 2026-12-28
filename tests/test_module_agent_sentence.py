@@ -28,8 +28,23 @@ class TwoJobsWarning(UserWarning):
     """A module whose job sentence needs an "and": a candidate to split."""
 
 
-def _module_folders() -> list[Path]:
-    return sorted(toml.parent for toml in PACKAGE.rglob("module.toml"))
+def _module_folders(package: Path = PACKAGE) -> list[Path]:
+    return sorted(toml.parent for toml in package.rglob("module.toml"))
+
+
+def folders_without_agent_file(package: Path) -> list[Path]:
+    """The module folders under ``package`` that hold no ``AGENTS.md``."""
+    return [folder for folder in _module_folders(package) if not (folder / "AGENTS.md").is_file()]
+
+
+def sentence_problem(agents: Path) -> str:
+    """Why an agent file's first sentence fails MOD-R1, naming the file, or ``""``."""
+    sentence = first_sentence(agents.read_text(encoding="utf-8"))
+    if not sentence:
+        return f"{agents} states no job in a first sentence"
+    if len(sentence) > SENTENCE_LIMIT:
+        return f"{agents}: first sentence is {len(sentence)} characters, over {SENTENCE_LIMIT}"
+    return ""
 
 
 def _agent_files() -> list[Path]:
@@ -56,17 +71,48 @@ def _name(path: Path) -> str:
 
 
 def test_every_module_folder_has_an_agent_file() -> None:
-    missing = [_name(f) for f in _module_folders() if not (f / "AGENTS.md").is_file()]
+    missing = [_name(f) for f in folders_without_agent_file(PACKAGE)]
     assert not missing, f"module folders without an AGENTS.md (MOD-R1): {missing}"
 
 
 @pytest.mark.parametrize("agents", _agent_files(), ids=_name)
 def test_a_module_s_agent_file_opens_with_one_short_sentence(agents: Path) -> None:
-    sentence = first_sentence(agents.read_text(encoding="utf-8"))
-    assert sentence, f"{_name(agents)} states no job in a first sentence"
-    assert len(sentence) <= SENTENCE_LIMIT, (
-        f"{_name(agents)}: first sentence is {len(sentence)} characters, over {SENTENCE_LIMIT}"
-    )
+    problem = sentence_problem(agents)
+    assert not problem, problem
+
+
+def _module(package: Path, name: str, guide: str | None) -> Path:
+    folder = package / name
+    folder.mkdir(parents=True)
+    (folder / "module.toml").write_text("", encoding="utf-8")
+    if guide is not None:
+        (folder / "AGENTS.md").write_text(guide, encoding="utf-8")
+    return folder
+
+
+def test_a_module_folder_without_an_agent_file_is_named(tmp_path: Path) -> None:
+    _module(tmp_path, "kept", "## What it is for\n\nIt keeps things.\n")
+    bare = _module(tmp_path, "bare", None)
+    (tmp_path / "plain").mkdir()
+    assert folders_without_agent_file(tmp_path) == [bare]
+
+
+def test_a_missing_job_sentence_fails_and_names_the_file(tmp_path: Path) -> None:
+    agents = _module(tmp_path, "silent", "# Silent\n\nRead this file.\n") / "AGENTS.md"
+    assert sentence_problem(agents) == f"{agents} states no job in a first sentence"
+
+
+def test_a_job_sentence_over_200_characters_fails_and_names_the_file(tmp_path: Path) -> None:
+    long = "It " + "x" * (SENTENCE_LIMIT - 3) + "."
+    agents = _module(tmp_path, "wordy", f"## What it is for\n\n{long}\n") / "AGENTS.md"
+    expected = f"{agents}: first sentence is {SENTENCE_LIMIT + 1} characters, over {SENTENCE_LIMIT}"
+    assert sentence_problem(agents) == expected
+
+
+def test_a_job_sentence_of_200_characters_passes(tmp_path: Path) -> None:
+    exact = "It " + "x" * (SENTENCE_LIMIT - 4) + "."
+    agents = _module(tmp_path, "exact", f"## What it is for\n\n{exact}\n") / "AGENTS.md"
+    assert sentence_problem(agents) == ""
 
 
 @pytest.mark.parametrize("agents", _agent_files(), ids=_name)
