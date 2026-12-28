@@ -11,14 +11,18 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+import pytest
 from tests.test_quality_ratchet import (
     CHAIN,
+    ROOT,
     SCOPE,
     SIMPLE,
     _commit,
     _git,
     _system,
     _system_refusal,
+    check_system,
+    measure_at,
     repo,
 )
 
@@ -69,3 +73,19 @@ def test_a_new_hairline_sdp_break_the_grade_ignores_passes(
     head: dict[str, Any] = quality.measure(repo / SCOPE, adapter=PythonAdapter())
     assert head["system"]["sdp_breaks"] == 1  # the break is there, only too narrow to count
     _system(repo, tmp_path)
+
+
+#: PR #5484 (issue #5480): its base and the head whose two hairline breaks the old ratchet refused.
+GH_RUNNER_MOVE = ("35be11c0f", "00737ad7af9609cdd185467c766dd7baa7e0f6a4")
+
+
+def test_the_move_of_the_gh_runner_out_of_the_gateway_passes_the_system_ratchet(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Two new breaks into the gateway, gap 0.04, no longer block issue #5480."""
+    if any(_git(ROOT, "cat-file", "-e", f"{c}^{{commit}}").returncode for c in GH_RUNNER_MOVE):
+        pytest.skip("the commits of PR #5484 are not in this clone")
+    docs: list[dict[str, Any]] = [measure_at(ROOT, c, tmp_path / c) for c in GH_RUNNER_MOVE]
+    base, head = docs
+    assert head["system"]["sdp_breaks"] > base["system"]["sdp_breaks"]  # the hairline breaks are still there
+    check_system(base, head)
