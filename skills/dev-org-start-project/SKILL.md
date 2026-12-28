@@ -50,9 +50,13 @@ set them side by side in the owner's words and ask which holds; never choose.
 ## Stopping and carrying on
 
 Stop for the day after about ten questions, or when the answers get short.
-Keep each answer with `dev_org.state.project_start.record_answer`; never call
-it complete because it *feels* so: look at the boxes. To carry on, begin at
-step 0 and ask `next_question`, which never repeats an answered question.
+Keep each answer the moment it is given, with
+`dev-org project answer <start> <step> "<question>" "<answer>"`, where
+`<start>` is one plain word naming the project. Never call it complete because
+it *feels* so: look at the boxes. To carry on, run
+`dev-org project answers <start>` (or `--json`), begin at step 0, and ask only
+the questions it does not list. When it says the start file cannot be read,
+stop and show the owner the file it names; never start the questions over.
 
 ## 2. Show a draft early
 

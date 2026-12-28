@@ -13,6 +13,7 @@ import pathlib
 from typing import TYPE_CHECKING
 
 from dev_org import board_wiring, cli_shell, hub_repo
+from dev_org.commands import project_answers
 from dev_org.core.requirement_epics import uncovered_requirements
 
 if TYPE_CHECKING:
@@ -28,7 +29,13 @@ def project(args: argparse.Namespace) -> int:
     requirement id is named by an open epic, and 1 with the uncovered ids,
     one per line, when some are not. It exits 2 without a readable
     specification and 3 when the board cannot be read.
+    ``answer`` and ``answers`` keep and list a project start's answers.
     """
+    verb = getattr(args, "verb", None)
+    if verb == "answer":
+        return project_answers.keep_answer(args)
+    if verb == "answers":
+        return project_answers.list_answers(args)
     spec_text = _spec_text(getattr(args, "spec", None))
     repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
     try:

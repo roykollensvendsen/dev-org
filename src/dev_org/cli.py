@@ -575,15 +575,22 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
         ("number", {"nargs": "?", "help": "the iteration's number, as in its milestone Iteration <n>"}),
     ],
     "epics-file": ("file", {"nargs": "?", "help": "the Markdown file with one ## Epic: heading per epic"}),
-    "project": (
-        "verb",
-        {
-            "nargs": "?",
-            "choices": ("requirements",),
-            "default": "requirements",
-            "help": "requirements: list each requirement of the specification no epic names",
-        },
-    ),
+    "project": [
+        (
+            "verb",
+            {
+                "nargs": "?",
+                "choices": ("requirements", "answer", "answers"),
+                "default": "requirements",
+                "help": "requirements: list each requirement no epic names; answer: keep one answer"
+                " of a project start; answers: list the start's kept answers",
+            },
+        ),
+        ("start", {"nargs": "?", "help": "answer, answers: the project start's name, one plain word"}),
+        ("step", {"nargs": "?", "help": "answer: the step of the start the answer belongs to"}),
+        ("question", {"nargs": "?", "help": "answer: the question asked"}),
+        ("answer", {"nargs": "?", "help": "answer: the owner's answer"}),
+    ],
 }
 
 
