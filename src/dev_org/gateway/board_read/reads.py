@@ -12,6 +12,7 @@ import shutil
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
+from dev_org.core.actual_files import actual_files
 from dev_org.core.board import BoardIssue, dependency_states
 from dev_org.core.board_holds import pr_claims, waits_in_inbox
 from dev_org.core.branches import issue_number_from_branch
@@ -223,6 +224,7 @@ def _board_issue(
         has_open_pr=number in held,
         has_ready_pr=number in ready,
         body=body,
+        actual_files=actual_files(body),
         dependencies=dependency_states(body, open_numbers=open_numbers, closed=closed),
     )
 
