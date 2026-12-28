@@ -9,6 +9,7 @@ turns it into text or a view document.
 from __future__ import annotations
 
 from dev_org import board_wiring, cli_shell
+from dev_org.commands.status import show_claimed, show_gather
 from dev_org.core import board_front
 from dev_org.core.show import show_object
 
@@ -44,6 +45,15 @@ def local_object(repo: str, number: str) -> dict[str, object]:
             next_step="dev-org status",
         )
     return show_object(row, issue=int(number), rows=_board_rows(repo))
+
+
+def claimed_fields(number: str) -> dict[str, object]:
+    """The engine's claimed time, tokens and money for the newest attempt (DEL-R43).
+
+    Fields added to ``dev-org.issue.v1``; each is ``null`` when the engine
+    did not report it, and the text form reads the same records.
+    """
+    return show_claimed.json_fields(show_gather.claimed_for(number))
 
 
 def _pull_request_member(issue: int) -> dict[str, object] | None:

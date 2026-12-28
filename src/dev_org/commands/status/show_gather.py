@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Protocol
 from dev_org import cli_shell, cli_view, gh_app_run
 from dev_org.commands import durable_store, engine_label
 from dev_org.commands.ready_check import _read_one_issue
+from dev_org.commands.status import show_claimed
 from dev_org.commands.status.gather import _ended_today, _issue_number, _needs_you_kind
 from dev_org.core import show_door
 from dev_org.core.show_door import delivery_branch
@@ -417,6 +418,9 @@ def _facts(store: ShownRecords | None, number: str) -> Facts:
     events = store.events_for_attempt(newest.id)
     engine, model, node = _started_facts(events)
     ended, used = _end_facts(events, newest)
+    # The engine's own usage records come first, helper sessions counted in (DEL-R43).
+    claimed = show_claimed.claimed_of(events)
+    used = show_claimed.used_text(claimed) if claimed is not None else used
     latest, last_sign = _sign_facts(events)
     you_asks, you_since, you_commands = _you_facts(store, task, number, newest)
     return Facts(
@@ -442,6 +446,22 @@ def _facts(store: ShownRecords | None, number: str) -> Facts:
         you_since=you_since,
         you_commands=you_commands,
     )
+
+
+def claimed_for(number: str) -> show_claimed.Claimed | None:
+    """What the engine claimed the issue's newest attempt used, or None when unknown.
+
+    The ``--json`` object reads it, so the text and the object agree (DEL-R43).
+    """
+    store = _store()
+    task = _task_of(store, number)
+    if store is None or task is None:
+        return None
+    attempts = store.attempts_for_task(task.id)
+    if not attempts:
+        return None
+    newest = max(attempts, key=lambda attempt: attempt.started_at)
+    return show_claimed.claimed_of(store.events_for_attempt(newest.id))
 
 
 # --------------------------------------------------------------------------
@@ -550,4 +570,4 @@ def gather(number: str, *, narrow: bool) -> Shown:
     )
 
 
-__all__ = ["REPO", "Blocker", "Facts", "Page", "Shown", "gather"]
+__all__ = ["REPO", "Blocker", "Facts", "Page", "Shown", "claimed_for", "gather"]
