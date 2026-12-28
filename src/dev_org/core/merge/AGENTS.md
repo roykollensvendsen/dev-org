@@ -20,9 +20,7 @@ this folder (slice M1, issue #1637).
   holds the gateway, the policy and the durable state.
 - `gates.py`: `Gates`, the checks that decide whether one pull request may
   be armed; they only decide, never act (slice M2, issue #2185).
-- `conflict_pass.py`: `ConflictPass`, the step that repairs one conflicted
-  own pull request per pass, by regenerating machine-written files or
-  closing one whose conflict touches code main removed.
+- `conflict_pass.py`: `ConflictPass`, repairing or closing one conflicted own pull request per pass.
 - `arm_every.py`: `ArmEvery`, the service's step that arms every gated pull
   request in one pass; it calls the conflict files below.
 - `partial_release.py`: `PartialRelease`, the service's step that releases a
@@ -39,6 +37,8 @@ this folder (slice M1, issue #1637).
 - `likeness_overdue.py`: naming a long likeness wait in Needs you (issue #3798).
 - `superseded.py`: closing an open PR another merged one delivered, branch kept (issue #3261).
 - `auto_merged.py`: the `pr.merged` of a PR GitHub's auto-merge merged (issue #4380).
+- `merged_record.py`: the one `pr.merged` and merged comment every merge leaves (issue #5544).
+- `hand_merged.py`: the merge record of a PR the operator merged by hand (issue #5544).
 - `front.py`: `MergeFront`, the merge commands' one door to GitHub (issue #3510).
 - `review_ask.py`: asking for a review a PR needs, lifting that hold, asking again after a fix (#2679, #4965).
 
