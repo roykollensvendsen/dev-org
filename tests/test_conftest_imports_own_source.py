@@ -44,6 +44,7 @@ def test_a_run_that_imports_another_checkouts_dev_org_stops_before_any_test(tmp_
         capture_output=True,
         text=True,
         check=False,
+        timeout=120,
     )
     output = done.stdout + done.stderr
     assert done.returncode == 4, output
