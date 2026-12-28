@@ -1008,7 +1008,11 @@ from a new one. And a new module
 may not bring a function over complexity 10: a module absent at the
 merge-base no longer sets its own bar, and the refusal names the module, the
 function and its complexity. A function main already held over 10, moved or
-copied into the new module, is left out. The ratchet also holds the system's
+copied into the new module, is left out. The system's `propagation_cost`, the
+share of the code a change can reach through imports, may not rise more than
+`COST_SLACK` (0.03 points) above the merge-base (issue #5547); the refusal
+names both values and each import edge the change added, as in `new import
+edge: commands.work_groom -> service`. The ratchet also holds the system's
 `whole_store`, the count of files taking the whole record store, so it may not
 rise while epic #2917 narrows it (issue #4369). No record file is shared
 between branches, as for the complexity ratchet (ADR-DEV-035). The test runs

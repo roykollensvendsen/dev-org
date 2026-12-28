@@ -14,13 +14,21 @@ import pytest
 from tests.test_quality_ratchet import (
     ALLOWED_SDP,
     ROOT,
+    SCOPE,
     SIMPLE,
     _commit,
     _git,
     _system,
     _system_refusal,
+    base_of,
+    measure_at,
     repo,
+    sdp_allowed,
+    sdp_rise,
 )
+
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.quality import measure as quality
 
 if TYPE_CHECKING:
     import pathlib
@@ -86,6 +94,12 @@ def test_a_module_split_off_keeps_its_importers_old_import_as_a_small_break(
     _commit(
         repo, {"core/a.py": "from dev_org.core import n\n", "core/n.py": "from dev_org.core import b\n"}, "n"
     )
-    with pytest.warns(UserWarning, match=ALLOWED_SDP) as said:
-        _system(repo, tmp_path)
-    assert "allowed break: core.n (instability 0.5) imports core.b (instability 0.67)" in str(said[0].message)
+    # The split adds a module and a hop, so this small tree's propagation cost rises (issue #5547);
+    # only the SDP part of the system check is tried here.
+    base = base_of(repo, ("main",))
+    assert base
+    old = measure_at(repo, base, tmp_path / "base")
+    new = quality.measure(repo / SCOPE, adapter=PythonAdapter())
+    assert sdp_rise(old, new) == []
+    allowed = "  allowed break: core.n (instability 0.5) imports core.b (instability 0.67)"
+    assert allowed in sdp_allowed(old, new)
