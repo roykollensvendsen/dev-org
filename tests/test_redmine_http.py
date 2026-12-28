@@ -221,5 +221,24 @@ def test_an_answer_that_is_not_json_raises_not_an_empty_list(redmine):
     assert "not JSON" in message
 
 
+def _raises_naming_the_server(action, url: str) -> None:
+    with pytest.raises(RedmineError) as caught:
+        action()
+    assert url in str(caught.value)
+    assert PLANTED not in str(caught.value)
+
+
+def test_a_refused_key_also_stops_reading_one_issue_and_an_update(redmine):
+    fake, url = redmine
+    fake.add(1, "task")
+    adapter = _adapter(url, key="wrong-key")
+
+    _raises_naming_the_server(lambda: adapter.read_issue("1"), url)
+    _raises_naming_the_server(lambda: adapter.update_issue("1", {"title": "new"}), url)
+
+    assert fake.puts == []
+    assert fake.issues[1]["subject"] == "task"
+
+
 def test_the_server_settings_never_show_the_key():
     assert PLANTED not in repr(RedmineServer(url="http://x", project="p", api_key=PLANTED))
