@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from dev_org import attempt_time
 from dev_org.core import limits
 from dev_org.core.flow.diagnosis import DEFAULT_BUDGET_S, issue_durations
-from dev_org.follow.trace import read_trace
+from dev_org.trace_records.trace import read_trace
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

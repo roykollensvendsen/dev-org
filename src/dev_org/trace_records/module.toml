@@ -1,0 +1,19 @@
+# The trace readers (issue #5510): they read the loop's trace file, one JSON
+# record per line, whole or from where they stopped, and keep the issues,
+# attempts and events one delivery's trace carries in memory. They left the
+# follow module so that the many modules reading the trace no longer reach
+# everything the follow view uses. They import only the state layer.
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed under uses.
+
+[module]
+name = "dev_org.trace_records"
+uses = [
+    "dev_org.state.models",
+    "dev_org.state.store",
+    "dev_org.state.trace_event",
+]
+
+# Who looks after the trace readers: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"

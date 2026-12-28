@@ -21,7 +21,7 @@ from dev_org.commands import diagnose as diagnose_command
 from dev_org.commands import modules as module_map
 from dev_org.core.flow import FlowView, events
 from dev_org.core.flow.diagnosis import diagnose
-from dev_org.follow import trace as follow_trace
+from dev_org.trace_records import trace as follow_trace
 
 if TYPE_CHECKING:
     import pytest

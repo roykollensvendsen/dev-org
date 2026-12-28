@@ -39,8 +39,8 @@ from dev_org.core.flow.unexplained_idle import UnexplainedIdle
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, label_names
 from dev_org.core.stall.lesson import FAILURES as LESSON_FAILURES
 from dev_org.core.stall.lesson import record_safely
-from dev_org.follow.trace import _DELIVERY_ENDS
 from dev_org.loop_wiring.flow_lesson import RULE as IDLE_RULE
+from dev_org.trace_records.trace import _DELIVERY_ENDS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

@@ -1,0 +1,45 @@
+# The trace readers
+
+Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+
+## What it is for
+
+The loop writes each event to the trace, a file with one JSON record per line.
+This folder reads that file for the commands, the wiring, the terminal view and
+the follow view. It imports only the state layer, so a module that reads the
+trace does not reach the follow view's other parts (issue #5510).
+
+## What is here
+
+- `__init__.py`: says what the folder is, and holds no code.
+- `recovery.py`: the narrow issue/attempt/event store the trace fallback loads into.
+- `trace.py`: reads the trace and turns its records into tasks and events.
+- `trace_tail.py`: keeps the trace records `dev-org top` draws from.
+
+## How `trace.py` and `trace_tail.py` differ
+
+- `trace.py` gives every record. `read_trace` and `load_trace` read the whole
+  file; `RawTraceTail` reads what was added.
+- `trace_tail.py` gives only today's records and the start of each delivery still
+  running. `TraceTail` reads what was added, up to the last whole line.
+
+## Rules for a change
+
+- Never read the whole trace on each refresh of a screen: it can pass 100 MB.
+- Skip a line that cannot be read; never fail on it or invent a record.
+- Keep an event's id the same on every read (`event_from_trace`), or a rebuilt
+  log holds the event twice.
+- Import nothing from dev-org but the state layer.
+  `tests/test_trace_records_outside_follow.py` refuses the old paths under
+  `follow`.
+
+## What it may use
+
+Only what `uses` in [module.toml](module.toml) lists: the records, the store's
+small contracts and the trace event's shape, all from the state layer.
+`tests/test_architecture.py` checks it.
+
+## Skills it loads
+
+- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-tui-responsiveness](../../../skills/dev-org-tui-responsiveness/SKILL.md)

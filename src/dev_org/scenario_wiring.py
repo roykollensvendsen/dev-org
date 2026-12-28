@@ -18,9 +18,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import gh_app_run, settings
-from dev_org.follow.trace import read_trace
 from dev_org.gateway.scenario.board import GhScenarioBoard
 from dev_org.gateway.scenario.watch import GhCaseWatch
+from dev_org.trace_records.trace import read_trace
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping

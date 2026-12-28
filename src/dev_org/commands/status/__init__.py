@@ -66,7 +66,7 @@ from dev_org.commands.status.render import (
     overview_lines,
 )
 from dev_org.core.views import overview, windows
-from dev_org.follow.trace import RawTraceTail, read_trace_records
+from dev_org.trace_records.trace import RawTraceTail, read_trace_records
 
 if TYPE_CHECKING:
     import argparse

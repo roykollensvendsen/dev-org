@@ -25,8 +25,8 @@ from dev_org.core.log import LogRecord
 from dev_org.core.log_door import FileLogStore
 from dev_org.core.views import issue_state, log_view
 from dev_org.core.work_view import WorkView
-from dev_org.follow import trace
 from dev_org.state.store import InMemoryStore
+from dev_org.trace_records import trace
 from dev_org.voice.look.service import LOOK_TOOLS, LookService
 
 #: An event a newer dev-org writes that this reader does not know (LOG-R3).

@@ -20,10 +20,10 @@ from dev_org.core.log import make_record
 from dev_org.core.tmux import TmuxSessions
 from dev_org.core.views import overview, windows
 from dev_org.core.work_view import STALE_AFTER, WorkView
-from dev_org.follow import trace as follow_trace
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.store import InMemoryStore
 from dev_org.state.trace_event import event_from_trace
+from dev_org.trace_records import trace as follow_trace
 
 
 class FakeTmux:

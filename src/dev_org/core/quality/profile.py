@@ -41,6 +41,9 @@ _CLEAN_MEMBERS = {
     "redaction": "support",
     # Runs one gh command and mints the app's token; the gateway's client uses it too (issue #5480).
     "gh_token": "support",
+    # Reads the loop's trace file; it imports only the store, and left follow
+    # so its readers stop reaching the follow view (issue #5510).
+    "trace_records": "support",
     "policy": "policy",
     "agents": "agents",
     "gateway": "gateway",

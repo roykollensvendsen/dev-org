@@ -15,8 +15,8 @@ from dev_org import board_wiring, settings
 from dev_org.core import board_front, split_evidence
 from dev_org.core.flow_door import DEFAULT_BUDGET_S, issue_durations
 from dev_org.core.limits import split_for_time
-from dev_org.follow import trace as follow_trace
-from dev_org.follow.trace import read_trace
+from dev_org.trace_records import trace as follow_trace
+from dev_org.trace_records.trace import read_trace
 
 if TYPE_CHECKING:
     import pathlib

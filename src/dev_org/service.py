@@ -37,7 +37,6 @@ from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions
 from dev_org.core.work_view import WorkView
 from dev_org.entry_service import EntryRecords, EntryService
 from dev_org.follow import watch as _follow_watch
-from dev_org.follow.trace import RawTraceTail, load_trace, read_trace_records
 from dev_org.follow.watch import durable_events
 from dev_org.hub_store import open_hub_store
 from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
@@ -50,6 +49,7 @@ from dev_org.profile import (
 from dev_org.state import trace_file as _trace_file
 from dev_org.state.pg.pg_store import PostgresStore
 from dev_org.state.store import InMemoryStore
+from dev_org.trace_records.trace import RawTraceTail, load_trace, read_trace_records
 
 # The follow view reads the hub's events read-only; the joining part picks the store.
 _follow_watch.EVENT_LOG = functools.partial(PostgresStore, read_only=True)
