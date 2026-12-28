@@ -61,9 +61,10 @@ def test_a_git_command_is_stopped_after_120_seconds(
         raise subprocess.TimeoutExpired(command, timeout)
 
     monkeypatch.setattr(subprocess, "run", hang)
-    with pytest.raises(subprocess.TimeoutExpired) as stopped:
+    with pytest.raises(RuntimeError, match=r"ran past its time limit of 120 s$") as stopped:
         git_run.run_git(tmp_path, ["status"])
-    assert stopped.value.timeout == 120
+    assert isinstance(stopped.value.__cause__, subprocess.TimeoutExpired)
+    assert git_run.GIT_TIMEOUT_SECONDS == 120
 
 
 def test_a_missing_git_is_named(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
