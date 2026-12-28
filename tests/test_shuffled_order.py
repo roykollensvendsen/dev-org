@@ -64,6 +64,52 @@ def test_the_job_summary_names_each_failing_test_with_its_seed(tmp_path: Path) -
     assert "uv run pytest -p randomly --randomly-seed=4711" in written
 
 
+_THREE_FAILED = """<?xml version="1.0" encoding="utf-8"?>
+<testsuites><testsuite name="pytest">
+<testcase classname="tests.test_a" name="test_plain"><failure message="boom">boom</failure></testcase>
+<testcase classname="tests.test_a" name="test_coupled"><failure message="left over">x</failure></testcase>
+<testcase classname="tests.test_a" name="test_flaky"><failure message="timing">x</failure></testcase>
+</testsuite></testsuites>
+"""
+
+
+class _StubReplays:
+    """Stands in for pytest: the plain fault fails alone, the coupled one only in the order."""
+
+    def __init__(self) -> None:
+        self.calls: list[list[str]] = []
+
+    def __call__(self, args: list[str]) -> set[str]:
+        self.calls.append(args)
+        if "-p" in args and "no:randomly" in args:
+            return {"tests/test_a.py::test_plain"} & set(args)
+        return {"tests/test_a.py::test_plain", "tests/test_a.py::test_coupled"}
+
+
+def test_each_failure_is_replayed_alone_and_in_order_and_gets_its_verdict(tmp_path: Path) -> None:
+    """A plain fault, a coupling and a flake each get their own verdict, with seed and replay."""
+    junit = tmp_path / "shuffled.xml"
+    junit.write_text(_THREE_FAILED, encoding="utf-8")
+    summary = tmp_path / "summary.md"
+    stub = _StubReplays()
+    argv = ["--junit", str(junit), "--seed", "4711", "--replay", "--summary", str(summary)]
+    assert shuffled.main(argv, runner=stub) == 0
+    written = summary.read_text(encoding="utf-8")
+    replay = "uv run pytest -p randomly --randomly-seed=4711"
+    assert "- `tests/test_a.py::test_plain` fails alone (seed 4711): `boom`\n  replay: `" in written
+    assert "- `tests/test_a.py::test_coupled` fails only in this order (seed 4711)" in written
+    assert "- `tests/test_a.py::test_flaky` passed when replayed (seed 4711)" in written
+    assert f"replay: `{replay} tests/test_a.py::test_flaky`" in written
+    assert stub.calls.count(["-n", "auto", "-p", "randomly", "--randomly-seed=4711"]) == 1
+    assert ["-p", "no:randomly", "tests/test_a.py::test_coupled"] in stub.calls
+    assert len(stub.calls) == 4
+
+
+def test_the_daily_run_asks_for_the_replays() -> None:
+    """The workflow's summary step passes ``--replay``, so each failure gets its verdict."""
+    assert re.search(r"scripts/shuffled_order_summary\.py .*--replay", WORKFLOW.read_text())
+
+
 def test_a_summary_tells_a_clean_run_from_one_that_wrote_no_report() -> None:
     """No failure and no report at all read differently, so a crash is not taken for green."""
     assert "No test failed" in shuffled.summary([], "1")

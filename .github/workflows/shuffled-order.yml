@@ -43,6 +43,8 @@ jobs:
     env:
       # The run's own number is the seed: new every day, and shown on the run's page.
       SHUFFLE_SEED: ${{ github.run_id }}
+      # The suite and the replays of its failures use the same database.
+      DEVORG_TEST_PG_DSN: host=localhost port=5432 dbname=devorg user=postgres password=devorg
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,12 +64,13 @@ jobs:
           fi
           echo "DEVORG_PG_CONTAINER=$name" >> "$GITHUB_ENV"
       - name: Run the whole suite in shuffled order
-        env:
-          DEVORG_TEST_PG_DSN: host=localhost port=5432 dbname=devorg user=postgres password=devorg
         run: |
           echo "replay: uv run pytest -p randomly --randomly-seed=$SHUFFLE_SEED"
           mkdir -p .devorg
           uv run pytest -q -p no:cacheprovider --strict-markers -n auto -p randomly --randomly-seed="$SHUFFLE_SEED" --junitxml=.devorg/shuffled.xml
-      - name: Name each failing test with its seed
+      # Each failing test runs once alone and the suite once more in the same
+      # order, so the summary says whether it fails alone, fails only in this
+      # order, or passed when replayed (issue #5433).
+      - name: Name each failing test with its seed and its kind of fault
         if: always()
-        run: uv run python scripts/shuffled_order_summary.py --junit .devorg/shuffled.xml --seed "$SHUFFLE_SEED" --summary "$GITHUB_STEP_SUMMARY"
+        run: uv run python scripts/shuffled_order_summary.py --junit .devorg/shuffled.xml --seed "$SHUFFLE_SEED" --replay --summary "$GITHUB_STEP_SUMMARY"
