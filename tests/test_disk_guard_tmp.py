@@ -14,7 +14,7 @@ from tests.test_board_loop import issue
 
 from dev_org.commands import work
 from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery import SCRATCH_MIN_FREE_BYTES
+from dev_org.core.delivery_upkeep.scratch import SCRATCH_MIN_FREE_BYTES
 from dev_org.runtime import disk_guard
 from dev_org.runtime.disk_guard import low_disk
 
