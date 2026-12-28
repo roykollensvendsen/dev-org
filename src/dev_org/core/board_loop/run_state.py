@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.core.board_loop.bounded_step import BoundedStep
+from dev_org.core.board_loop.hub_pause import DiskPause
 from dev_org.core.board_loop.provider_pause import ProviderPause
 from dev_org.core.board_loop.without_pr import DeliveredPrs
 from dev_org.core.decision_hold import read_statuses
@@ -22,7 +23,7 @@ from dev_org.core.loop_cycle import SplitCadence
 
 if TYPE_CHECKING:
     import threading
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from dev_org.core.board import AttemptText, BoardIssue
     from dev_org.core.board_loop.engine_lanes import EngineLanes
@@ -32,6 +33,10 @@ class RunState:
     """The board loop's memory of one run, mixed into :class:`BoardLoop`."""
 
     _clock: Callable[[], float]  # set by BoardLoop before it calls _start_run_state
+
+    def _ask_disk(self) -> Mapping[str, object] | None:
+        """The disk shortage now: none here; :class:`BoardLoop` asks its disk guard (DEL-R50)."""
+        return None
 
     def _start_run_state(self) -> None:
         """Set every value the loop remembers during a run to its start."""
@@ -115,6 +120,9 @@ class RunState:
         """No delivery has failed, and nothing is paused."""
         #: The pause a provider refusing credit or a key opens (DEL-R20, issue #5443).
         self.provider_pause = ProviderPause()
+        #: The pause a full work or temporary disk opens, once per shortage (DEL-R50). The
+        #: question is the loop's own ``_ask_disk``, asked only when a look runs.
+        self._disk_pause = DiskPause(self._ask_disk, clock=self._clock)
         #: How many times each issue's delivery has failed this run (t-GH-752):
         #: the count decides whether a transient failure still gets its one
         #: retry, and how many attempts the ``loop.parked`` event names.
