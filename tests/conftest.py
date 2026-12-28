@@ -44,6 +44,7 @@ import snapshot_history
 
 from dev_org import delivery_wiring, loop_control, service, settings
 from dev_org.agents import diagnosis_engine
+from dev_org.commands import wiring as commands_wiring
 from dev_org.commands import work as work_command
 from dev_org.core import tmux_ending, workspace
 from dev_org.core.log import LOG_DIR_ENV, operator_place
@@ -54,6 +55,10 @@ from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+# A test that calls a command without loading the command line still finds
+# the delivery wiring the command line hands in when it loads (issue #5403).
+commands_wiring.hand_in(delivery_wiring)
 
 #: The guard that fails a test which touched dev-org's real folders, even by
 #: a subprocess the audit hook below cannot see (issue #4830).

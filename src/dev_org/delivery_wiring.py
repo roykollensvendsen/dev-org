@@ -216,6 +216,11 @@ def _durable_operation_journal() -> object:
     return _board_wiring.durable_journal()
 
 
+def durable_operation_journal() -> object:
+    """The journal of :func:`_durable_operation_journal`, read at call time, for a command (issue #5403)."""
+    return _durable_operation_journal()
+
+
 # This module is the seams the engine run reads at call time (issues #2209,
 # #4869): each name comes from the module that defines it, never the service.
 _run_delivery = within_deliver_mandate(

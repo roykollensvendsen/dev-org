@@ -13,11 +13,11 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org import delivery_wiring, hub_facts, service
+from dev_org import hub_facts, service
 from dev_org.attempts import run as attempt_run
 from dev_org.attempts import trajrl_checks
 from dev_org.cli_shell import CliError, Exit, result, unreachable
-from dev_org.commands import deliver_guard
+from dev_org.commands import deliver_guard, wiring
 from dev_org.core import hub_checks
 from dev_org.core.delivery_door import DeliveryError
 
@@ -42,7 +42,7 @@ def _hub_refusal(command: str, external_id: str) -> int | None:
 
 def _place_refusal(args: argparse.Namespace, external_id: str) -> int | None:
     """List every check of a rented place; the exit code when one would stop the run, or ``None``."""
-    checks = attempt_run.place_checks(delivery_wiring, args, external_id=external_id)
+    checks = attempt_run.place_checks(wiring.delivery_wiring(), args, external_id=external_id)
     for check in checks:
         result(f"{check.state:<13}  {check.name}: {check.found}")
     stop = next((check for check in checks if check.state == trajrl_checks.STOPS), None)

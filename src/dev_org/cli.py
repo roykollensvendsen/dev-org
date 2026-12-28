@@ -89,6 +89,7 @@ from dev_org.commands import transcript as _transcript
 from dev_org.commands import update as _update
 from dev_org.commands import upgrade as _upgrade
 from dev_org.commands import who as _who
+from dev_org.commands import wiring as _wiring
 from dev_org.commands import work as _work
 from dev_org.commands import workload as _workload
 from dev_org.completion import COMMAND_HELP, COMMAND_OPTIONS, Option
@@ -329,6 +330,8 @@ def _reexport_service() -> None:
 
 _reexport_service()
 del _reexport_service
+# The program is put together here: hand the commands the delivery wiring (issue #5403).
+_wiring.hand_in(_delivery_wiring)
 
 
 class _Parser(argparse.ArgumentParser):
