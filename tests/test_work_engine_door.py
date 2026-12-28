@@ -10,6 +10,8 @@ from dev_org import engine_facts
 from dev_org.agents import diagnosis_engine, engine_settings, groom_proposer, reading_session
 
 WORK = Path(dev_org.__file__).parent / "commands" / "work.py"
+#: The work command's idle grooming, moved to a file of its own (issue #5511).
+WORK_GROOM = WORK.with_name("work_groom.py")
 NOTE = Path(__file__).resolve().parents[1] / "docs" / "design" / "shortcut-imports.md"
 
 #: What the work command takes from the door, with the adapter file that owns it.
@@ -43,12 +45,12 @@ def _asked_of_the_door(tree: ast.Module) -> set[str]:
 
 
 def test_the_work_command_imports_no_engine_adapter() -> None:
-    """AC1: no import of the agents anywhere in the file; the door gives all it used."""
-    tree = ast.parse(WORK.read_text(encoding="utf-8"))
-    imports = _imports(tree)
+    """AC1: no import of the agents anywhere in the command; the door gives all it used."""
+    trees = [ast.parse(path.read_text(encoding="utf-8")) for path in (WORK, WORK_GROOM)]
+    imports = set().union(*map(_imports, trees))
     assert not {name for name in imports if f"{name}.".startswith(("dev_org.agents.", "."))}
     assert "dev_org.engine_facts" in imports
-    assert _asked_of_the_door(tree) == set(OWNERS)
+    assert set().union(*map(_asked_of_the_door, trees)) == set(OWNERS)
 
 
 def test_the_engine_door_offers_the_adapters_own_objects() -> None:

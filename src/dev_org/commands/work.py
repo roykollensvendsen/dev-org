@@ -50,7 +50,7 @@ from dev_org.commands import (
     upgrade,
 )
 from dev_org.commands.already_on_main import already_on_main
-from dev_org.commands.groom_apply import holder, standing_applier, whole_keeper
+from dev_org.commands.work_groom import _groom_board, idle_groom_step
 from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, HubPause
 from dev_org.core.delivery_door import (
     DEFAULT_OPEN_PR_LIMIT,
@@ -74,7 +74,6 @@ from dev_org.core.delivery_door import (
     waiting_for_main,
 )
 from dev_org.core.flow_door import rate as flow_rate
-from dev_org.core.groom_door import FailedProposals, close_repeats, file_guide_trims
 from dev_org.loop_control.machine_room import InFlight, low_disk_check, machine_full_check, with_draining
 from dev_org.loop_control.machine_room import places as machine_places
 from dev_org.loop_wiring import escalation as loop_escalation
@@ -99,10 +98,9 @@ from dev_org.loop_wiring.flow_watch import (
     stopped_count_watch,
     timed_split_hold_watch,
 )
-from dev_org.loop_wiring.groom_split import SPLIT_STEPS, TimedHolds, split_hold_watch
-from dev_org.loop_wiring.kept_partial import GitKeptPartial
+from dev_org.loop_wiring.groom_split import split_hold_watch
 from dev_org.loop_wiring.self_questions import self_questions_watch
-from dev_org.loop_wiring.stopped_step import BoardStopped, attempt_forgiver
+from dev_org.loop_wiring.stopped_step import attempt_forgiver
 from dev_org.sinks import loop_journal
 from dev_org.state import forms
 
@@ -110,7 +108,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from dev_org.core.delivery_door import Limits, MergeTimer, Places
-    from dev_org.core.groom_door import GroomNeed
     from dev_org.state.pg.pg_store import PostgresStore
 
     type Sink = Callable[[str, dict[str, object]], None]
@@ -693,51 +690,6 @@ def wire_steps(loop: BoardLoop, repo: str) -> None:
     loop.open_pr_limit = _open_pr_limit()  # at the limit a lane only mends a PR (issue #4671)
     # An issue whose branch adds nothing to main stops being picked (issue #1801).
     loop.already_on_main = already_on_main(merge_gateway.board_adapter(repo))
-
-
-def _groom_board(repo: str) -> merge_gateway.GitHubBoard:
-    """The GitHub adapter the idle lane writes its proposals on."""
-    adapter = merge_gateway.merge_adapter(repo)
-    if adapter is None:
-        msg = "the GitHub App id or key is missing"
-        raise RuntimeError(msg)
-    return adapter
-
-
-def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
-    """The loop's idle groom step: Claude Code writes the proposal on GitHub.
-
-    The board is opened at the first proposal, not at start, so a missing
-    credential is journaled as ``backlog.groom_failed`` rather than
-    stopping the loop. Choosing the engine and the board is this seam's job
-    (ADR-DEV-012); the core only knows the callable.
-    """
-    proposer: list[engine_facts.GroomProposer] = []
-
-    def propose(need: GroomNeed) -> bool:
-        if not proposer:
-            proposer.append(
-                engine_facts.GroomProposer(_groom_board(repo), engine_facts.claude_print, split=SPLIT_STEPS)
-            )
-        return proposer[0](need)
-
-    propose.apply = standing_applier(lambda: _groom_board(repo))  # type: ignore[attr-defined]
-    # Two failed proposals hold the issue (issue #3534), counted from the journal (issue #4941).
-    held, trace = holder(lambda: _groom_board(repo)), service.CONFIG_DIR / "follow.jsonl"
-    propose.failures = FailedProposals.from_trace(trace, held, TimedHolds(trace))  # type: ignore[attr-defined]
-    # One part that takes every criterion of a fitting issue keeps it whole (issue #4495).
-    propose.keep_whole = whole_keeper(lambda: _groom_board(repo))  # type: ignore[attr-defined]
-    # A guide that alone keeps a ready issue waiting gets one trim issue (issue #3845).
-    propose.trim = lambda issues, emit: file_guide_trims(issues, _groom_board(repo), emit)  # type: ignore[attr-defined]
-    # A newer issue that repeats an older one under its epic is closed (issue #4083).
-    propose.repeats = lambda issues, emit: close_repeats(issues, _groom_board(repo), emit)  # type: ignore[attr-defined]
-    # A kept partial whose named tests pass on main opens as a PR, not a split (issue #3927).
-    propose.kept = GitKeptPartial(lambda: _groom_board(repo), Path.cwd())  # type: ignore[attr-defined]
-    # A stopped issue goes back to the groomer, not to the owner (issue #4109), for one
-    # last round on the strongest engine before it is set aside (issue #4496).
-    stopped = BoardStopped(lambda: _groom_board(repo), Path.cwd(), engine_choice.strongest_label())
-    propose.read_stopped, propose.write_stopped = stopped.read_stopped, stopped.write_stopped  # type: ignore[attr-defined]
-    return propose
 
 
 def _run_loop_merging(args: argparse.Namespace, loop: BoardLoop, timer: MergeTimer | None) -> int:
