@@ -39,10 +39,10 @@ EPIC_STALLS = [
 def test_each_open_stall_of_the_epic_shows_its_rule_subject_and_age() -> None:
     rows = open_stall_rows(EPIC_STALLS, READ_AT)
     assert rows == [
-        "PR #1573  stalled: red-ready-pr, 180 min",
-        "PR #1597  stalled: green-behind-blocker, 95 min",
-        "PR #1590  stalled: green-not-armed, 40 min",
-        "issue #1580  stalled: skipped-again, 12 min",
+        "PR #1573  stalled: a required check failed, 180 min",
+        "PR #1597  stalled: green but waiting behind a blocked PR, 95 min",
+        "PR #1590  stalled: green but not set to merge, 40 min",
+        "issue #1580  stalled: skipped again for the same reason, 12 min",
     ]
 
 
@@ -52,19 +52,19 @@ def test_a_cleared_stall_leaves_and_the_other_stays() -> None:
         _stalled("green-not-armed", "PR #1590", 30),
         _record("flow.unstalled", "red-ready-pr", "PR #1573", 5),
     ]
-    assert open_stall_rows(journal, READ_AT) == ["PR #1590  stalled: green-not-armed, 30 min"]
+    assert open_stall_rows(journal, READ_AT) == ["PR #1590  stalled: green but not set to merge, 30 min"]
 
 
 def test_a_stall_whose_pull_request_closed_leaves() -> None:
     journal = [_stalled("red-ready-pr", "PR #1573", 60), _stalled("green-not-armed", "PR #1590", 30)]
     assert open_stall_rows(journal, READ_AT, closed={"PR #1590"}) == [
-        "PR #1573  stalled: red-ready-pr, 60 min"
+        "PR #1573  stalled: a required check failed, 60 min"
     ]
 
 
 def test_a_repeated_stall_keeps_its_first_age() -> None:
     journal = [_stalled("red-ready-pr", "PR #1573", 60), _stalled("red-ready-pr", "PR #1573", 10)]
-    assert open_stall_rows(journal, READ_AT) == ["PR #1573  stalled: red-ready-pr, 60 min"]
+    assert open_stall_rows(journal, READ_AT) == ["PR #1573  stalled: a required check failed, 60 min"]
 
 
 def test_a_journal_time_without_a_zone_still_gets_its_age() -> None:
@@ -75,7 +75,7 @@ def test_a_journal_time_without_a_zone_still_gets_its_age() -> None:
             "payload": {"rule": "red-ready-pr", "subject": "PR #1573"},
         }
     ]
-    assert open_stall_rows(journal, READ_AT) == ["PR #1573  stalled: red-ready-pr, 30 min"]
+    assert open_stall_rows(journal, READ_AT) == ["PR #1573  stalled: a required check failed, 30 min"]
 
 
 def _needs_text(monkeypatch: pytest.MonkeyPatch, journal: list[dict[str, object]]) -> list[str]:
@@ -90,7 +90,7 @@ def _needs_text(monkeypatch: pytest.MonkeyPatch, journal: list[dict[str, object]
 def test_dev_org_needs_shows_each_journal_stall_once(monkeypatch: pytest.MonkeyPatch) -> None:
     lines = _needs_text(monkeypatch, EPIC_STALLS)
     assert lines[0] == "STALLED 4"
-    assert "PR #1573  red-ready-pr, stalled 3h" in lines
+    assert "PR #1573  stalled: a required check failed, 180 min" in lines
     assert sum("PR #1590" in line for line in lines) == 1
 
 
@@ -99,7 +99,10 @@ def test_dev_org_needs_drops_a_cleared_stall_on_the_next_read(monkeypatch: pytes
         _stalled("red-ready-pr", "PR #1573", 60),
         _record("flow.unstalled", "red-ready-pr", "PR #1573", 5),
     ]
-    assert _needs_text(monkeypatch, journal) == ["STALLED 1", "PR #1590  green-not-armed, stalled 30m"]
+    assert _needs_text(monkeypatch, journal) == [
+        "STALLED 1",
+        "PR #1590  stalled: green but not set to merge, 30 min",
+    ]
 
 
 @pytest.mark.speed

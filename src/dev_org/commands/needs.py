@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_shell, cli_view
 from dev_org.commands import status as _status
 from dev_org.core import stall_memory
-from dev_org.core.views.needs import open_needs
+from dev_org.core.views.needs import open_needs, stall_need_line
 from dev_org.follow import needs as _held
 
 if TYPE_CHECKING:
@@ -65,15 +65,13 @@ def held_lines(items: list[dict[str, object]]) -> list[str]:
 
 
 def stall_lines(stalls: list[dict[str, object]]) -> list[str]:
-    """The STALLED block: each open stall the stall watch named, its rule and age (issue #1606)."""
+    """The STALLED block: each open stall the stall watch named, its rule and age (issue #1606).
+
+    Each line is the one ``dev-org status`` prints, in the same words (BOX-R5, issue #5549).
+    """
     if not stalls:
         return []
-    lines = [f"STALLED {len(stalls)}"]
-    for stall in stalls:
-        minutes = stall["age_minutes"]
-        age = _waited(minutes if isinstance(minutes, int) else 0)
-        lines.append(f"{stall['subject']}  {stall['rule']}, stalled {age}")
-    return lines
+    return [f"STALLED {len(stalls)}", *(stall_need_line(stall) for stall in stalls)]
 
 
 def idle_lines(spells: list[dict[str, object]]) -> list[str]:

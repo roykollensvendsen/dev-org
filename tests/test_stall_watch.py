@@ -161,7 +161,7 @@ def test_needs_lists_open_stalls(tmp_path: Path, monkeypatch) -> None:  # type: 
     )
     monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", path)
     lines = needs.stall_lines(stall_memory.open_stalls(T0 + timedelta(minutes=30)))
-    assert lines == ["STALLED 1", "PR #1573  red-not-handed-back, stalled 30m"]
+    assert lines == ["STALLED 1", "PR #1573  stalled: red and not handed back, 30 min"]
 
 
 def test_dec_18_replay_names_green_pr_behind_conflict(tmp_path: Path) -> None:

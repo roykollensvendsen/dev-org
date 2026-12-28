@@ -11,8 +11,12 @@ from typing import Any
 
 
 def stall_need_line(stall: dict[str, Any]) -> str:
-    """One open stall: its subject, rule and age, in the status view's words."""
-    return f"{stall['subject']}  stalled: {stall['rule']}, {stall['age_minutes']} min"
+    """One open stall: its subject, rule and age, in the status view's words.
+
+    The core hands each stall's rule in plain words as ``why`` (issue #5549).
+    """
+    why = stall.get("why") or f"stalled: {stall['rule']}"
+    return f"{stall['subject']}  {why}, {stall['age_minutes']} min"
 
 
 def stall_count_words(count: int) -> str:
