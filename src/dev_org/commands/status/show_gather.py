@@ -245,16 +245,22 @@ def _end_events(events: list[Event]) -> tuple[str | None, list[dict[str, object]
     return ended, reports
 
 
-def _end_facts(events: list[Event], newest: Attempt) -> tuple[str | None, str | None]:
-    """How an attempt ended and what the engine reported it used."""
-    ended, reports = _end_events(events)
-    if ended is None:
-        ended = _ended_from_status(newest)
-    used_text: str | None = None
-    if reports:
-        line = show_door.used_line(reports)
-        used_text = "unknown" if line == "unknown" else cli_view.claimed(line)
-    return ended, used_text
+def _ended(events: list[Event], newest: Attempt) -> str | None:
+    """How an attempt ended: its end events' words, else its stored status."""
+    ended, _reports = _end_events(events)
+    return ended if ended is not None else _ended_from_status(newest)
+
+
+def _attempt_claimed(events: list[Event]) -> show_claimed.Claimed | None:
+    """What the engine claimed one attempt used, the one reading text and JSON share (DEL-R43).
+
+    The engine's own ``session.usage`` records come first, helper sessions
+    counted in; an attempt without them falls back on its end reports.
+    """
+    claimed = show_claimed.claimed_of(events)
+    if claimed is not None:
+        return claimed
+    return show_claimed.claimed_of_reports(_end_events(events)[1])
 
 
 def _ended_from_status(attempt: Attempt) -> str | None:
@@ -417,10 +423,9 @@ def _facts(store: ShownRecords | None, number: str) -> Facts:
     newest = attempts[-1]
     events = store.events_for_attempt(newest.id)
     engine, model, node = _started_facts(events)
-    ended, used = _end_facts(events, newest)
-    # The engine's own usage records come first, helper sessions counted in (DEL-R43).
-    claimed = show_claimed.claimed_of(events)
-    used = show_claimed.used_text(claimed) if claimed is not None else used
+    ended = _ended(events, newest)
+    claimed = _attempt_claimed(events)
+    used = show_claimed.used_text(claimed) if claimed is not None else None
     latest, last_sign = _sign_facts(events)
     you_asks, you_since, you_commands = _you_facts(store, task, number, newest)
     return Facts(
@@ -461,7 +466,7 @@ def claimed_for(number: str) -> show_claimed.Claimed | None:
     if not attempts:
         return None
     newest = max(attempts, key=lambda attempt: attempt.started_at)
-    return show_claimed.claimed_of(store.events_for_attempt(newest.id))
+    return _attempt_claimed(store.events_for_attempt(newest.id))
 
 
 # --------------------------------------------------------------------------
