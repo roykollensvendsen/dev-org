@@ -1,0 +1,73 @@
+name: shuffled-order
+
+# Tests must not depend on each other or on their order (GEN-R50, DEL-R66). A
+# test that passes only after another one has run stays hidden while the suite
+# runs in one order. Once a day this run takes the whole suite, unsplit, in an
+# order shuffled with a fresh seed, and names each test that fails together
+# with the seed that replays it (issue #5416, part of epic #653).
+#
+# It measures and gates nothing. It never starts for a pull request, and must
+# not be made a required check: a test found here is a lead, not a reason to
+# stop somebody else's change.
+on:
+  schedule:
+    # Every day. GitHub runs a schedule on the default branch only.
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  shuffled-order:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      # The same disposable database as in checks.yml, so its tests run too.
+      postgres:
+        image: mirror.gcr.io/library/postgres:16
+        env:
+          POSTGRES_PASSWORD: devorg
+          POSTGRES_DB: devorg
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # The run's own number is the seed: new every day, and shown on the run's page.
+      SHUFFLE_SEED: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0         # the last-checked rule reads each page's commit date
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          version: "0.12.13"
+          python-version: "3.14"
+      - run: uv sync --locked --all-extras
+      - name: Let the backup tests use the service's own pg_dump
+        run: |
+          name=$(docker ps --filter "ancestor=mirror.gcr.io/library/postgres:16" --format '{{.Names}}' | head -n 1)
+          if [ -z "$name" ]; then
+            echo "::error::the postgres:16 service container was not found"
+            exit 1
+          fi
+          echo "DEVORG_PG_CONTAINER=$name" >> "$GITHUB_ENV"
+      - name: Run the whole suite in shuffled order
+        env:
+          DEVORG_TEST_PG_DSN: host=localhost port=5432 dbname=devorg user=postgres password=devorg
+        run: |
+          echo "replay: uv run pytest -p randomly --randomly-seed=$SHUFFLE_SEED"
+          mkdir -p .devorg
+          uv run pytest -q -p no:cacheprovider --strict-markers -n auto -p randomly --randomly-seed="$SHUFFLE_SEED" --junitxml=.devorg/shuffled.xml
+      - name: Name each failing test with its seed
+        if: always()
+        run: uv run python scripts/shuffled_order_summary.py --junit .devorg/shuffled.xml --seed "$SHUFFLE_SEED" --summary "$GITHUB_STEP_SUMMARY"
