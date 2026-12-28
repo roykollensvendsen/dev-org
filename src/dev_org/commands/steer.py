@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org import cli_errors
 from dev_org import steer as _steer
 from dev_org.cli_shell import Exit, not_allowed, result, unreachable, usage
 from dev_org.commands import privilege
@@ -34,6 +35,16 @@ def _permitted_scope(args: argparse.Namespace, record: dict[str, object], task_i
             next_step="ask an operator or worker role to steer",
         )
     return scope
+
+
+def _require_readable_log() -> None:
+    """Refuse to call a lookup empty when the durable log could not be read (CLI-R8).
+
+    The record lookup answers None both for "no session" and for "no log";
+    only a log that was actually read may be reported as holding nothing.
+    """
+    if _steer.durable_events() is None:
+        raise cli_errors.log_unreadable()
 
 
 def _send(session_id: str, text: str, task_id: str) -> str:
@@ -67,8 +78,8 @@ def steer(args: argparse.Namespace) -> int:
     refused before any engine write. Each authorized steer leaves admission
     and consumption evidence in the durable log, attributed to the operator,
     the session, and the task. A refusal is "not allowed" (exit 4), an
-    unreachable engine is exit 3, and a task with no session is "there is
-    nothing" on stdout with exit 0 (CLI-R8).
+    unreachable engine or durable log is exit 3, and a task with no session
+    in a log that was read is "there is nothing" on stdout with exit 0 (CLI-R8).
     """
     task_id = args.task_id or ""
     text = args.text or ""
@@ -81,6 +92,7 @@ def steer(args: argparse.Namespace) -> int:
     privilege.gate_privileged("steer")
     record = _steer._session_record_for_task(task_id, attempt_id or None)
     if not record or not record.get("session_id"):
+        _require_readable_log()
         suffix = f" attempt {attempt_id} for" if attempt_id else "for"
         result(f"no engine session recorded {suffix} task {task_id}.")
         return Exit.OK
