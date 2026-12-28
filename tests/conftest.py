@@ -73,6 +73,7 @@ pytest_plugins = [
     "_lane_guard",
     "_live_folders_guard",
     "_reverse_order",
+    "_tmux_leftovers",
     "pytester",
 ]
 
