@@ -102,9 +102,8 @@ async def _open(host: App[None]) -> tuple[float, str, bool]:
         tab.shown()
         await pilot.pause()
         took = time.process_time() - began
-        await host.workers.wait_for_complete()
-        await pilot.pause()
         box = tab.query_one("#quality_effect", Static)
+        await _until_shown(pilot, box)
         drawn = box.display and "\n".join(_text(tab.doc))
         tab.action_view(1)
         await pilot.pause()
@@ -118,14 +117,41 @@ def test_the_tab_itself_draws_a_dash_for_a_week_without_deliveries(monkeypatch: 
         assert line.split()[-6:] == [DASH, "from", "0", DASH, "from", "0"]
 
 
+def test_the_tab_waits_for_a_slow_trace_before_it_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    # On a loaded CI runner the read starts late and its threads run slowly;
+    # the test must wait for the box, not for workers that may not exist yet.
+    empty = core_effect.delivery_effect([], lambda _f: None, 1e9)
+    host = _host(monkeypatch, empty)
+    monkeypatch.setattr(quality_tab, "READ_AFTER_S", 0.3)
+
+    def slow() -> dict[str, Any]:
+        time.sleep(0.3)
+        return empty
+
+    monkeypatch.setattr(core_effect, "recent", slow)
+    lines = asyncio.run(_drawn(host))
+    assert lines[2].split()[-6:] == [DASH, "from", "0", DASH, "from", "0"]
+
+
+async def _until_shown(pilot: Any, box: Static) -> None:
+    """Wait until the effect box shows, at most 10 s.
+
+    The tab starts its read a timer's delay after it is shown, so right after
+    ``shown()`` no worker exists yet and ``workers.wait_for_complete()``
+    returns at once; one pause is then too short on a loaded runner.
+    """
+    deadline = time.monotonic() + 10
+    while not box.display and time.monotonic() < deadline:
+        await pilot.pause(0.05)
+
+
 async def _drawn(host: App[None]) -> list[str]:
     """Open the tab, let it read the effect, and return what its own box holds."""
     async with host.run_test(size=(120, 40)) as pilot:
         tab = host.query_one(QualityTab)
         tab.shown()
-        await host.workers.wait_for_complete()
-        await pilot.pause()
         box = tab.query_one("#quality_effect", Static)
+        await _until_shown(pilot, box)
         assert box.display
         console = Console(width=120, record=True, color_system=None)
         console.print(box.content)
