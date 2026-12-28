@@ -62,7 +62,7 @@ def _put_ahead(folder: Path, variable: str, log: Path, reals: dict[str, str]) ->
             os.environ[variable] = str(log)
         take()
         return
-    found = {name: shutil.which(name) for name in reals}
+    found = {name: _real(name, folder) for name in reals}
     if not any(found.values()):
         return
     os.environ.update({reals[name]: real for name, real in found.items() if real})
@@ -70,10 +70,24 @@ def _put_ahead(folder: Path, variable: str, log: Path, reals: dict[str, str]) ->
     os.environ["PATH"] = os.pathsep.join((str(folder), os.environ.get("PATH", "")))
 
 
+def _real(name: str, folder: Path) -> str | None:
+    """The real ``name`` on ``PATH``, or None when it is only a link to the wrapper in ``folder``.
+
+    A test may link a bare ``PATH`` folder's ``sh`` to the wrapper; taken as
+    the real shell, the wrapper would start itself for ever.
+    """
+    found = shutil.which(name)
+    if found is None or Path(found).resolve().parent == folder.resolve():
+        return None
+    return found
+
+
 #: The variables naming each run log: the ``git`` wrapper's, and a shell
 #: wrapper's, which logs its runs in the same four fields (issue #5193).
 LOG_VARIABLES = ("DEVORG_GIT_SHIM_LOG", "DEVORG_SHELL_SHIM_LOG")
 
+#: How far each log has been read, by the log's path, so a test that points a
+#: variable at a log of its own leaves the suite's place in its log alone.
 _OFFSET: dict[str, int] = {}
 
 
@@ -85,8 +99,10 @@ def take() -> list[GitRun]:
 def _take_from(variable: str) -> list[GitRun]:
     """The runs logged since the last call in the log ``variable`` names."""
     log = Path(os.environ.get(variable, os.devnull))
-    runs = read(log, _OFFSET.get(variable, 0)) if log.is_file() else []
-    _OFFSET[variable] = log.stat().st_size if log.is_file() else 0
+    if not log.is_file():
+        return []
+    runs = read(log, _OFFSET.get(str(log), 0))
+    _OFFSET[str(log)] = log.stat().st_size
     return runs
 
 

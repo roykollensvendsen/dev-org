@@ -69,7 +69,8 @@ def _live_writer(stand_in: Path) -> Iterator[subprocess.Popen[bytes]]:
     ``exec``ing it (issue #5378, issue #5421).
     """
     leak = stand_in / "leaked"
-    env = {**os.environ, child_process_starts.CURRENT_TEST_ENV: _WRITER}
+    # Without the shell run log, so only the child's stamp can name it (issue #5444).
+    env = {**os.environ, child_process_starts.CURRENT_TEST_ENV: _WRITER, "DEVORG_SHELL_SHIM_LOG": ""}
     command = ["sh", "-c", f"echo leak > '{leak}'; exec sleep 30"]
     child = subprocess.Popen(command, env=env, start_new_session=True)
     try:

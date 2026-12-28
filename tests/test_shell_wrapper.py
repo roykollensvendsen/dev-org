@@ -50,6 +50,24 @@ def test_the_wrapper_passes_exit_code_output_and_input_through_unchanged(shell: 
     assert seen == (direct.returncode, direct.stdout, direct.stderr)
 
 
+def test_a_shell_linked_to_the_wrapper_is_never_taken_as_the_real_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A bare ``PATH`` whose ``sh`` links to the wrapper once made it start itself for ever."""
+    bare = tmp_path / "bin"
+    bare.mkdir()
+    (bare / "sh").symlink_to(git_runs.SHELL_DIR / "sh")
+    monkeypatch.setenv("PATH", str(bare))
+    monkeypatch.delenv("DEVORG_REAL_SH")
+    git_runs.install_shells(tmp_path / "log")
+    assert "DEVORG_REAL_SH" not in os.environ
+    env = {"PATH": str(bare), "DEVORG_REAL_SH": str(bare / "sh")}
+    done = subprocess.run(
+        [str(bare / "sh"), "-c", "echo ok"], env=env, capture_output=True, text=True, timeout=10, check=False
+    )
+    assert (done.returncode, done.stdout, done.stderr) == (0, "ok\n", "")
+
+
 def test_only_the_suite_puts_the_wrapper_on_path() -> None:
     callers = [
         path.relative_to(ROOT).as_posix()

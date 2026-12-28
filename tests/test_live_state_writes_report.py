@@ -40,6 +40,8 @@ def test_leaves_one_unexplained_change():
 def _shell_as(test: str, script: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """Run ``script`` in a shell child started under ``test``'s name, then end that test."""
     monkeypatch.setenv(child_process_starts.CURRENT_TEST_ENV, test)
+    # Without the shell run log, so only the child's start and lifetime can name it (issue #5444).
+    monkeypatch.delenv("DEVORG_SHELL_SHIM_LOG", raising=False)
     subprocess.run(["sh", "-c", script], check=True)
     child_process_starts.finish(test)
 
