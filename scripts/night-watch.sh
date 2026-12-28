@@ -962,7 +962,7 @@ pin_target() {
 }
 
 advance_rig() {
-    [ -f "$BLOCKED_FILE" ] && return 0   # never advance while blocked
+    { [ -f "$BLOCKED_FILE" ] || rig_waits_for_loop; } && return 0   # blocked, or a loop at its start guard (issue #5505)
     local old new target
     (cd "$DEV_ORG_HOME" && git fetch -q origin main 2>>"$LOG") || return 0
     old=$(git -C "$DEV_ORG_HOME" rev-parse HEAD 2>/dev/null || true)
@@ -1142,7 +1142,7 @@ ensure_loop_healthy() {
 }
 
 #: The loop's pid record, its kill and its end report (issue #2256).
-. "$SCRIPT_DIR/night-watch-loop-pid.sh" 2>/dev/null || true
+. "$SCRIPT_DIR/night-watch-loop-pid.sh" 2>/dev/null || rig_waits_for_loop() { return 1; }
 . "$SCRIPT_DIR/night-watch-loop-env.sh" 2>/dev/null || read_loop_env() { log "loop settings not read again: night-watch-loop-env.sh is missing"; }
 
 start_loop() {
