@@ -15,7 +15,9 @@ import pathlib
 import signal
 import subprocess
 import sys
+import tempfile
 import traceback
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -25,7 +27,6 @@ from dev_org.commands.status import health_gather
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
 
 #: What ``gh`` says when it cannot reach GitHub, and its exit code.
 _FAILING_GH = """#!/bin/sh
@@ -104,6 +105,19 @@ def _ends_a_new_tmux_server() -> Iterator[None]:
     if not existed and socket.exists():
         command = ["tmux", "-S", str(socket), "kill-server"]
         subprocess.run(command, check=False, capture_output=True, timeout=10)
+
+
+@pytest.fixture(autouse=True)
+def short_tmux_folder(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Give tmux a short folder of its own, so ``attach`` really starts a server (issue #5412).
+
+    The folder sits right under /tmp, because a socket path longer than 107
+    bytes makes tmux refuse, and then no command ever starts a server here.
+    The server is ended by ``github_down``; the suite fails a test that leaves one.
+    """
+    with tempfile.TemporaryDirectory(prefix="dt-", dir=Path("/") / "tmp") as folder:
+        monkeypatch.setenv("TMUX_TMPDIR", folder)
+        yield
 
 
 class _StillRunning(BaseException):

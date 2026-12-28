@@ -28,6 +28,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
 
+import _tmux_leftovers
 import pytest
 import sync_help_copies as help_copies
 
@@ -101,6 +102,10 @@ def _end_throwaway_tmux(tmux_dir: str) -> None:
             check=False,
             timeout=10,
         )
+    # A server whose socket went elsewhere still carries this test's name (issue #5412).
+    test = os.environ.get("PYTEST_CURRENT_TEST", "").rpartition(" (")[0]
+    if test:
+        _tmux_leftovers.end_servers(test)
 
 
 def _kill_process_group(pid: int) -> None:
