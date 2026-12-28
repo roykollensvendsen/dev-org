@@ -1,7 +1,82 @@
 #!/bin/sh
 # Stands ahead of the real git on the suite's PATH (issue #5090): notes which
 # test started this run, its folder and HOME, then runs the real git unchanged.
+#
+# Before git starts it also refuses a run aimed at one of the operator's live
+# dev-org folders (DEL-R38, issue #5319): the working folder, a -C folder or a
+# --git-dir or --work-tree path. It logs the refusal to the child guard's log,
+# as the Python child guard does, and exits non-zero naming the test and path.
+test_name="${DEVORG_CHILD_GUARD_TEST:-${PYTEST_CURRENT_TEST%% (*}}"
 if [ -n "$DEVORG_GIT_SHIM_LOG" ]; then
     printf '%s\t%s\t%s\t%s\n' "${PYTEST_CURRENT_TEST%% (*}" "$PWD" "$HOME" "$*" >>"$DEVORG_GIT_SHIM_LOG" 2>/dev/null
+fi
+
+# The real path of $2 taken from folder $1, even when it does not exist yet.
+resolve() {
+    case "$2" in
+        /*) target="$2" ;;
+        *) target="$1/$2" ;;
+    esac
+    realpath -m -- "$target" 2>/dev/null || printf '%s\n' "$target"
+}
+
+# Whether path $1 is folder $2 or lies under it.
+within() {
+    [ "$1" = "$2" ] || case "$1" in "$2"/*) true ;; *) false ;; esac
+}
+
+# Whether path $1 lies in an operator folder and in no allowed folder inside it.
+guarded() {
+    old_ifs="$IFS"
+    IFS=:
+    for folder in $DEVORG_CHILD_GUARD_FOLDERS; do
+        [ -n "$folder" ] && within "$1" "$folder" || continue
+        exempt=""
+        for room in $DEVORG_CHILD_GUARD_ALLOWED; do
+            [ -n "$room" ] && within "$1" "$room" && within "$room" "$folder" && exempt=1
+        done
+        [ -z "$exempt" ] && IFS="$old_ifs" && return 0
+    done
+    IFS="$old_ifs"
+    return 1
+}
+
+refuse() {
+    if [ -n "$DEVORG_CHILD_GUARD_LOG" ]; then
+        printf 'git\t%s\t%s\tgit %s\n' "$1" "${test_name:-outside any test}" "$all_args" >>"$DEVORG_CHILD_GUARD_LOG" 2>/dev/null
+    fi
+    echo "test ${test_name:-outside any test} may not run git in the operator's dev-org folders: $1" >&2
+    exit 1
+}
+
+# Check every folder git would work in, before git starts.
+check() {
+    guarded "$1" && refuse "$1"
+    return 0
+}
+
+if [ -n "$DEVORG_CHILD_GUARD_FOLDERS" ]; then
+    all_args=$(printf '%s ' "$@" | tr '\t\n' '  ')
+    all_args="${all_args% }"
+    here=$(resolve / "$PWD")
+    check "$here"
+    [ -n "$GIT_DIR" ] && check "$(resolve "$here" "$GIT_DIR")"
+    [ -n "$GIT_WORK_TREE" ] && check "$(resolve "$here" "$GIT_WORK_TREE")"
+    next=""
+    for arg in "$@"; do
+        case "$next" in
+            C) here=$(resolve "$here" "$arg"); check "$here"; next=""; continue ;;
+            path) check "$(resolve "$here" "$arg")"; next=""; continue ;;
+            skip) next=""; continue ;;
+        esac
+        case "$arg" in
+            -C) next=C ;;
+            --git-dir|--work-tree) next=path ;;
+            --git-dir=*|--work-tree=*) check "$(resolve "$here" "${arg#*=}")" ;;
+            -c|--namespace|--config-env) next=skip ;;
+            -*) ;;
+            *) break ;;
+        esac
+    done
 fi
 exec "${DEVORG_REAL_GIT:-/usr/bin/git}" "$@"
