@@ -985,6 +985,12 @@ the functions to split; a rise in `upward_imports` or `shortcuts` adds each new
 import, as in `(fix: state/__init__.py:4 imports core.b)`. An improvement is
 the next branch's bar.
 
+A module's `coverage` may not fall by more than one percentage point either
+(issue #5095, issue #5278), as in `module core.a: coverage fell from 84% to
+79%`. It is held only when both the checkout and the merge-base carry a
+`coverage.json`; when either has none, the ratchet says once that it left
+coverage out, and never reads a missing file as 0.
+
 The ratchet holds two measures of the whole system too (issue #4104), since
 coupling and complexity can grow where no single module gets worse. The
 system's `sdp_breaks`, its imports of a less stable module, may not rise; the

@@ -747,6 +747,15 @@ def test_a_side_without_a_coverage_file_skips_coverage_and_says_so(tmp_path: pat
     assert check_coverage(measured, unmeasured) == NOT_MEASURED
 
 
+def test_the_module_map_says_the_ratchet_holds_coverage_only_when_measured() -> None:
+    """The design note's ratchet section names coverage and its rule for a missing file (issue #5278)."""
+    note = (ROOT / "docs/design/module-map.md").read_text(encoding="utf-8")
+    section = note.split("The quality ratchet (issue #1651", 1)[1].split("\n## ", 1)[0]
+    assert "`coverage`" in section
+    assert "`coverage.json`" in section
+    assert "never reads a missing file as 0" in section
+
+
 def test_no_module_coverage_fell_below_the_main_it_started_from(tmp_path: pathlib.Path) -> None:
     """The guard on this checkout, run when both it and its merge-base carry a coverage file."""
     base = base_of(ROOT)
