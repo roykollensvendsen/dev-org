@@ -165,6 +165,28 @@
    "name": "f"
   }
  ],
+ "module_edges": [
+  [
+   "cli",
+   "core.a"
+  ],
+  [
+   "core.a",
+   "state"
+  ],
+  [
+   "state",
+   "cli"
+  ],
+  [
+   "tools",
+   "cli"
+  ],
+  [
+   "tools",
+   "state"
+  ]
+ ],
  "modules": [
   {
    "abstractness": 0.0,
