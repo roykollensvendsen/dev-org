@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dev_org.core.slice_parser import parse_body, parse_issue
+from dev_org.core.slice_faults import parse_body, parse_issue
 from dev_org.core.view_demo import NO_DEMO_WORDS
 
 VIEW_ISSUE = """## Why

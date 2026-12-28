@@ -15,7 +15,7 @@ from dev_org.core.board import BoardIssue, dependency_states, priority_of, read_
 from dev_org.core.decisions_carried import decisions_reasons
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.labels import NEEDS_SPLIT_LABEL
-from dev_org.core.slice_parser import parse_body, parse_issue
+from dev_org.core.slice_faults import parse_body, parse_issue
 from dev_org.core.split import waiting_for_split_reason
 from dev_org.core.split.size import advice as size_advice
 

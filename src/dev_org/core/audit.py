@@ -63,7 +63,7 @@ from dev_org.core.labels import (
     type_labels,
 )
 from dev_org.core.protected_paths import is_protected
-from dev_org.core.slice_parser import parse_body
+from dev_org.core.slice_faults import parse_body
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping

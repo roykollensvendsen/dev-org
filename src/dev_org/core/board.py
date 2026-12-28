@@ -20,6 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from dev_org.core import slice_faults
 from dev_org.core.board_files import (
     declared_files,
     files_overlap,
@@ -445,7 +446,7 @@ def read_slice(issue: BoardIssue, issues: collections.abc.Iterable[BoardIssue] =
     edges = issue_edges(peers)
     own = _number(issue)
     in_circle = any(closing_circle(edges, own, number) for number in parse_slice(issue.body).depends_on)
-    return parse_issue(
+    return slice_faults.parse_issue(
         issue.body,
         title=issue.title,
         labels=issue.labels,
