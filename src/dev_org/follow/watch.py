@@ -348,6 +348,10 @@ class LookbackEvents(Protocol):
         ...
 
 
+class LookbackLogUnreadableError(Exception):
+    """A backward look found no durable log to read; the caller turns it into the error (CLI-R18)."""
+
+
 def follow_lookback(
     store: LookbackEvents | None, *, task: str | None, since: str | None, until: str | None
 ) -> int:
@@ -358,14 +362,13 @@ def follow_lookback(
     the events are collapsed to their distinct steps (repeated identical poll
     rows fold into one) and printed in order — the truthful backward look the
     live stream does not provide. Nothing here changes the board, the store, or
-    the work.
+    the work. Without a store it prints nothing and raises
+    :class:`LookbackLogUnreadableError`, so a missing log never reads as an
+    empty history (CLI-R8, BOX-R6).
     """
     if store is None:
-        note = "a backward look needs the durable log; nothing to show"
-        lines = text_fit.degraded_log_banner(note=note)
-    else:
-        lines = _lookback_lines(_lookback_events(store, task, since, until), task, since, until)
-    for line in lines:
+        raise LookbackLogUnreadableError
+    for line in _lookback_lines(_lookback_events(store, task, since, until), task, since, until):
         print(line)  # noqa: T201
     return 0
 

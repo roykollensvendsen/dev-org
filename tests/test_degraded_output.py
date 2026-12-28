@@ -135,16 +135,14 @@ def test_follow_reachable_log_prints_no_banner(monkeypatch, capsys) -> None:
     assert "dev-org follow:" in out  # the normal summary line
 
 
-def test_follow_look_back_with_the_log_down_opens_with_the_banner(monkeypatch, capsys) -> None:
-    """A backward look with the durable log gone announces the banner, not silence."""
+def test_follow_look_back_with_the_log_down_is_the_error_not_the_banner(monkeypatch, capsys) -> None:
+    """A backward look with the durable log gone is the error of exit 3, never an empty look (issue #5579)."""
     _broken_dsn(monkeypatch)
 
-    rc = service._follow_lookback(task="t-GH-94", since=None, until=None)  # noqa: SLF001 - direct helper test
-    out = capsys.readouterr().out
-    assert rc == 0
-    assert out.startswith("degraded:")
-    assert "duration" not in out  # no normal-format line without the log
-    assert "pg_isready" in out
+    with pytest.raises(cli_shell.CliError) as caught:
+        service._follow_lookback(task="t-GH-94", since=None, until=None)  # noqa: SLF001 - direct helper test
+    assert int(caught.value.exit) == 3
+    assert capsys.readouterr().out == ""
 
 
 def test_status_with_the_log_down_carries_the_banner_and_names_the_check(monkeypatch, capsys) -> None:
