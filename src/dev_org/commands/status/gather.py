@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 from dev_org import board_wiring, cli_view, hub_repo, loop_control, settings
 from dev_org.attempts import settle
 from dev_org.commands import durable_store
-from dev_org.core import status_door
+from dev_org.core import stall_memory, status_door
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -605,6 +605,10 @@ class Overview:
     def flow_document(self) -> dict[str, object]:
         """The FLOW figures of the document, read from the trace when drawn."""
         return status_door.flow_document(_trace(), self.now)
+
+    def remembered_stalls(self) -> list[dict[str, object]]:
+        """The open stalls the stall watch's own memory holds, read when drawn (issue #5549)."""
+        return stall_memory.open_stalls(self.now)
 
     def today_counts(self) -> tuple[int, int, int]:
         """How many deliveries merged, failed and ended partial today, each once.

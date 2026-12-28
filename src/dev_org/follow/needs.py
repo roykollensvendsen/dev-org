@@ -32,6 +32,9 @@ HELD_WHY = "held for you to try"
 #: Each stall watch rule in plain words, the core's one table for every surface (issue #5549).
 STALL_WHY = core_needs.STALL_WHY
 
+#: How the trace's stalls and the stall watch's memory join, the core's one rule for every surface.
+merged_stalls = core_needs.merged_stalls
+
 
 def stall_rows(stalls: list[dict[str, object]], *, project: str) -> list[tuple[str, str, str, int]]:
     """One Needs you row per open stall: project, subject, its rule in plain words, and its age."""
@@ -98,18 +101,6 @@ def spell_rows(
         age = spell.get("age_minutes")
         rows.append((project, str(spell.get("blocker") or ""), why, age if isinstance(age, int) else 0))
     return rows
-
-
-def merged_stalls(
-    from_trace: list[dict[str, object]], remembered: list[dict[str, object]]
-) -> list[dict[str, object]]:
-    """The trace's open stalls, then each one only the stall watch's own memory still holds.
-
-    A remembered stall that waits on someone other than the owner stays out (issue #5549).
-    """
-    seen = {(stall.get("rule"), stall.get("subject")) for stall in from_trace}
-    mine = (s for s in remembered if core_needs.waits_on_owner(s))
-    return [*from_trace, *(s for s in mine if (s.get("rule"), s.get("subject")) not in seen)]
 
 
 def read_open_stalls(now: datetime, state_path: Path | None = None) -> list[dict[str, object]]:

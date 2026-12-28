@@ -18,6 +18,7 @@ from dev_org.commands.status.gather import AT_ONCE, ATTEMPT_BUDGET, MAX_SHOWN, E
 from dev_org.core import backlog_agreement, status_door
 from dev_org.core.labels import READY_LABEL
 from dev_org.core.views.needs import (
+    merged_stalls,
     open_stalls,
     refusal_lines,
     short_disk_lines,
@@ -268,7 +269,7 @@ def _agreement(overview: Overview) -> backlog_agreement.Agreement:
 def overview_lines(overview: Overview) -> list[str]:
     """The overview as a person reads it, drawn from the view model."""
     now, blocks, view = overview.now, overview.blocks, overview.view
-    stalls = open_stalls(overview.trace_records, now)
+    stalls = _open_stalls(overview)
     provider = refusal_lines(overview.trace_records)  # the provider refused, so the loop pauses (DEL-R20)
     short = short_disk_lines(overview.trace_records)  # a full disk pauses the loop (DEL-R50)
     needs = len(blocks["needs_you"]) + len(stalls) + (1 if provider else 0) + len(short)
@@ -318,7 +319,17 @@ def stall_needs_lines(overview: Overview) -> list[str]:
     A stall dev-org relieved itself, or one whose rule cleared, has left the trace's
     open stalls already, so only those whose relief waits on the owner remain.
     """
-    return _stall_lines(open_stalls(overview.trace_records, overview.now))
+    return _stall_lines(_open_stalls(overview))
+
+
+def _open_stalls(overview: Overview) -> list[dict[str, object]]:
+    """The trace's open stalls, then those only the stall watch's memory holds.
+
+    ``dev-org needs`` and the terminal view join the same two sources, so every
+    surface lists the same stalls (BOX-R5, issue #5549).
+    """
+    from_trace = open_stalls(overview.trace_records, overview.now)
+    return merged_stalls(from_trace, overview.remembered_stalls())
 
 
 #: The widest line the overview prints (issue #5267).

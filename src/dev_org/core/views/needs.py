@@ -463,6 +463,20 @@ def open_stalls(
     return open_needs(records, read_at, closed)[0]
 
 
+def merged_stalls(
+    from_trace: list[dict[str, object]], remembered: list[dict[str, object]]
+) -> list[dict[str, object]]:
+    """The trace's open stalls, then each one only the stall watch's own memory still holds.
+
+    Every Needs you surface joins the two this one way, so each lists the same
+    stalls (BOX-R5). A remembered stall that waits on someone other than the
+    owner stays out (issue #5549).
+    """
+    seen = {(stall.get("rule"), stall.get("subject")) for stall in from_trace}
+    mine = (s for s in remembered if waits_on_owner(s))
+    return [*from_trace, *(s for s in mine if (s.get("rule"), s.get("subject")) not in seen)]
+
+
 def open_stall_rows(
     records: Sequence[Mapping[str, object]], read_at: datetime, closed: Iterable[str] = ()
 ) -> list[str]:
@@ -629,4 +643,12 @@ def refusal_lines(records: Iterable[Mapping[str, object]]) -> list[str]:
 
 
 #: The stall words this view hands on, so the terminal view reads them through its contract.
-__all__ = ["STALL_WHY", "open_needs", "open_stalls", "stall_need_line", "stall_why", "waits_on_owner"]
+__all__ = [
+    "STALL_WHY",
+    "merged_stalls",
+    "open_needs",
+    "open_stalls",
+    "stall_need_line",
+    "stall_why",
+    "waits_on_owner",
+]
