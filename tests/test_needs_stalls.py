@@ -32,9 +32,17 @@ def _record(event: str, subject: str, minutes_ago: int, **payload: object) -> di
     }
 
 
-def _overview(records: list[dict[str, object]]) -> Overview:
-    """The fields of an overview the stall lines read."""
-    return cast("Overview", SimpleNamespace(trace_records=records, now=NOW, blocks={"needs_you": []}))
+def _overview(
+    records: list[dict[str, object]], remembered: list[dict[str, object]] | None = None
+) -> Overview:
+    """The fields of an overview the stall lines read; the stall watch memory holds ``remembered``."""
+    held = remembered or []
+    return cast(
+        "Overview",
+        SimpleNamespace(
+            trace_records=records, now=NOW, blocks={"needs_you": []}, remembered_stalls=lambda: held
+        ),
+    )
 
 
 def _needs_text(monkeypatch: pytest.MonkeyPatch, records: list[dict[str, object]]) -> list[str]:
@@ -77,3 +85,12 @@ def test_status_and_the_terminal_view_show_the_same_stall_line(monkeypatch: pyte
     assert status == ["1 stall waits on you", LINE]
     assert _tui_line(records) == [LINE]
     assert _needs_text(monkeypatch, records)[1:] == [LINE]
+
+
+def test_a_stall_only_the_watch_remembers_shows_alike_in_status_and_the_terminal_view() -> None:
+    remembered: list[dict[str, object]] = [{"rule": "red-ready-pr", "subject": "PR #5549", "age_minutes": 45}]
+    status = [line.strip() for line in stall_needs_lines(_overview([], remembered))]
+    world = command.world_from({"records": []}, NOW, stalls=remembered)
+    tui = [f"{what}  {why}, {age} min" for _p, what, why, age in world.needs if why.startswith("stalled")]
+    assert status == ["1 stall waits on you", LINE]
+    assert tui == [LINE]
