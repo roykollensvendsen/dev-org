@@ -262,7 +262,8 @@ def _agreement(overview: Overview) -> backlog_agreement.Agreement:
 def overview_lines(overview: Overview) -> list[str]:
     """The overview as a person reads it, drawn from the view model."""
     now, blocks, view = overview.now, overview.blocks, overview.view
-    needs = len(blocks["needs_you"])
+    stalls = open_stalls(overview.trace_records, now)
+    needs = len(blocks["needs_you"]) + len(stalls)
     complete = overview.board_ok and overview.log_ok
     lines = [cli_view.alarm(needs, loop=overview.loop, sources=overview.sources, complete=complete, now=now)]
     lines.append(cli_view.read_line(overview.repo, now))
@@ -286,8 +287,8 @@ def overview_lines(overview: Overview) -> list[str]:
     counts = f"{today_merged} merged, {today_failed} failed, {today_partial} partial"
     lines.extend(_block("TODAY", counts, blocks["today"], view))
     lines.extend([*overview.flow_lines(), backlog_agreement.agreement_line(_agreement(overview)), ""])
-    lines.extend(needs_you_lines(overview))
-    lines.extend(stall_needs_lines(overview))
+    lines.extend(_block("NEEDS YOU", str(needs), blocks["needs_you"], view, needs_you=True))
+    lines.extend(_stall_lines(stalls))
 
     # The most recent refused delivery, read from the same trace the health
     # view reads (t-GH-615): after a quiet night the operator sees the cause
@@ -308,10 +309,24 @@ def stall_needs_lines(overview: Overview) -> list[str]:
     A stall dev-org relieved itself, or one whose rule cleared, has left the trace's
     open stalls already, so only those whose relief waits on the owner remain.
     """
-    stalls = open_stalls(overview.trace_records, overview.now)
+    return _stall_lines(open_stalls(overview.trace_records, overview.now))
+
+
+#: The widest line the overview prints (issue #5267).
+MAX_COLUMNS = 80
+
+
+def _within(line: str) -> str:
+    """The line cut to ``MAX_COLUMNS``, ending in ``...`` when it had to be cut."""
+    return line if len(line) <= MAX_COLUMNS else line[: MAX_COLUMNS - 3] + "..."
+
+
+def _stall_lines(stalls: list[dict[str, object]]) -> list[str]:
+    """The count of open stalls, then each one's subject, rule and age on one line."""
     if not stalls:
         return []
-    return [f"  {stall_count_words(len(stalls))}", *(f"  {stall_need_line(s)}" for s in stalls)]
+    rows = [f"  {stall_need_line(s)}" for s in stalls]
+    return [f"  {stall_count_words(len(stalls))}", *(_within(row) for row in rows)]
 
 
 # --------------------------------------------------------------------------
