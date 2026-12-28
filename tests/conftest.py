@@ -427,8 +427,9 @@ _process_guard.mark_children()
 sys.addaudithook(_process_guard.refuse_foreign_signal)
 # Note each non-Python child a test starts, for the folder snapshot (issue #4990).
 sys.addaudithook(child_process_starts.note)
-# Every git run goes through a wrapper that names its test (issue #5090).
+# Every git, sh and bash run goes through a wrapper that names its test (issues #5090, #5444).
 git_runs.install(Path(_SUITE_TMP) / f"devorg-git-runs-{os.getpid()}.log")
+git_runs.install_shells(Path(_SUITE_TMP) / f"devorg-shell-runs-{os.getpid()}.log")
 
 
 @pytest.fixture(autouse=True)

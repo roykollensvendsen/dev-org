@@ -5,7 +5,8 @@ logs one line per run: the test, the working folder, ``HOME`` and the
 arguments. A change the folder snapshot finds under a run's folder or home
 names that run's test as its writer. A shell run logged the same way, in
 the log ``DEVORG_SHELL_SHIM_LOG`` names, names its test just as a ``git``
-run does (issue #5193).
+run does (issue #5193); the wrapper in ``shell_wrapper/`` writes that log
+for every ``sh`` and ``bash`` a test starts by name (issue #5444).
 """
 
 from __future__ import annotations
@@ -16,6 +17,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 SHIM_DIR = Path(__file__).parent / "child_shim"
+
+#: The shell wrapper's folder, and the variable each real shell's path is kept in (issue #5444).
+SHELL_DIR = Path(__file__).parent / "shell_wrapper"
+SHELLS = {"sh": "DEVORG_REAL_SH", "bash": "DEVORG_REAL_BASH"}
 
 
 @dataclass(frozen=True)
@@ -36,17 +41,33 @@ def install(log: Path) -> None:
     logs to ``log`` (issue #5457). Either way it reads only runs logged from
     now on, never what its parent logged before it started.
     """
-    if str(SHIM_DIR) in os.environ.get("PATH", ""):
+    _put_ahead(SHIM_DIR, "DEVORG_GIT_SHIM_LOG", log, {"git": "DEVORG_REAL_GIT"})
+
+
+def install_shells(log: Path) -> None:
+    """Put the wrapper ahead of the real ``sh`` and ``bash`` on ``PATH``, logging to ``log`` (issue #5444).
+
+    Only the suite calls this, so a shell run outside a test never meets the wrapper.
+    """
+    _put_ahead(SHELL_DIR, "DEVORG_SHELL_SHIM_LOG", log, SHELLS)
+
+
+def _put_ahead(folder: Path, variable: str, log: Path, reals: dict[str, str]) -> None:
+    """Put the wrappers in ``folder`` first on ``PATH``, each real program's path in its variable.
+
+    Nothing changes when none of the real programs is found.
+    """
+    if str(folder) in os.environ.get("PATH", ""):
         if not os.environ.get("PYTEST_XDIST_WORKER"):
-            os.environ["DEVORG_GIT_SHIM_LOG"] = str(log)
+            os.environ[variable] = str(log)
         take()
         return
-    real = shutil.which("git")
-    if real is None:
+    found = {name: shutil.which(name) for name in reals}
+    if not any(found.values()):
         return
-    os.environ["DEVORG_REAL_GIT"] = real
-    os.environ["DEVORG_GIT_SHIM_LOG"] = str(log)
-    os.environ["PATH"] = os.pathsep.join((str(SHIM_DIR), os.environ.get("PATH", "")))
+    os.environ.update({reals[name]: real for name, real in found.items() if real})
+    os.environ[variable] = str(log)
+    os.environ["PATH"] = os.pathsep.join((str(folder), os.environ.get("PATH", "")))
 
 
 #: The variables naming each run log: the ``git`` wrapper's, and a shell
