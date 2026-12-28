@@ -19,6 +19,8 @@ example a label nobody can follow, and ``engine_of`` says which engine a lane
 runs when lanes of one engine have several names (issue #4473).
 ``closed_why`` names why the caller closed an engine, such as an empty
 provider account, so a waiting issue's reason says so (issue #5262).
+:meth:`EngineLanes.away_why` says why an engine takes no issue at all now,
+so the caller can run its work on another engine (issue #5312).
 
 The gate's answer depends on the engine and the moment, never on the issue,
 and it can be slow to reach. :meth:`EngineLanes.for_look` gives one look a
@@ -116,6 +118,13 @@ class EngineLanes:
         """Why the engines of ``lanes`` are closed, such as an empty account (issue #5262), or None."""
         reasons = [why for why in map(self.closed_why, dict.fromkeys(map(self.engine_of, lanes))) if why]
         return f"it waits: {'; '.join(reasons)}" if reasons else None
+
+    def away_why(self, engine: str) -> str | None:
+        """Why ``engine`` takes no issue now: it has no lane, or the caller closed it (issue #5312)."""
+        if not any(self.engine_of(lane) == engine for lane in self.counts):
+            return "has no lanes in the operator config"
+        why = self.closed_why(engine)
+        return f"is closed: {why}" if why else None
 
     def for_look(self) -> EngineLanes:
         """A copy for one look that asks each engine's gate at most once (issue #4053).
