@@ -70,8 +70,9 @@ _MASK_VALUE: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
-#: Where a connection string keeps its password: ``password=...`` (bare or
-#: quoted) and the ``user:password@`` of a URI. Group 2 is the password.
+#: Where a connection string keeps its password: the value of its password
+#: key (bare or quoted), and the part between the colon and the at sign of a
+#: URI's user. Group 2 is the password.
 _DSN_PASSWORD = (
     re.compile(r"(?i)(\bpassword\s*=\s*)('(?:[^'\\]|\\.)*'|[^\s'\"]+)"),
     re.compile(r"(://[^\s/:@]*:)([^\s/@]+)(?=@)"),
@@ -82,7 +83,7 @@ def hide_password(text: str, dsn: str = "") -> str:
     """``text`` with a connection string's password masked (LOG-R30).
 
     The password ``dsn`` holds is masked wherever ``text`` repeats it, and so
-    is any ``password=`` or ``user:password@`` in ``text`` itself. The host,
+    is any password key or URI password in ``text`` itself. The host,
     port, database and user stay, so the reader still sees what was refused.
     """
     masked = text
