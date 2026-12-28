@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 from dev_org import _version as _ver
 from dev_org import cli_shell
 from dev_org import delivery_wiring as _delivery_wiring
+from dev_org import look_wiring as _look_wiring
 from dev_org import service as _service
 from dev_org.commands import answer as _answer
 from dev_org.commands import api as _api
@@ -330,8 +331,10 @@ def _reexport_service() -> None:
 
 _reexport_service()
 del _reexport_service
-# The program is put together here: hand the commands the delivery wiring (issue #5403).
+# The program is put together here: hand the commands the delivery wiring (issue #5403)
+# and the attempt parts (issue #5427).
 _wiring.hand_in(_delivery_wiring)
+_wiring.hand_in_attempt_parts(_look_wiring.ATTEMPT_PARTS)
 
 
 class _Parser(argparse.ArgumentParser):

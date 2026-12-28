@@ -42,7 +42,7 @@ import live_state_writes
 import pytest
 import snapshot_history
 
-from dev_org import delivery_wiring, loop_control, service, settings
+from dev_org import delivery_wiring, look_wiring, loop_control, service, settings
 from dev_org.agents import diagnosis_engine
 from dev_org.commands import wiring as commands_wiring
 from dev_org.commands import work as work_command
@@ -58,8 +58,10 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 # A test that calls a command without loading the command line still finds
-# the delivery wiring the command line hands in when it loads (issue #5403).
+# the delivery wiring (issue #5403) and the attempt parts (issue #5427) the
+# command line hands in when it loads.
 commands_wiring.hand_in(delivery_wiring)
+commands_wiring.hand_in_attempt_parts(look_wiring.ATTEMPT_PARTS)
 
 #: The guard that fails a test which touched dev-org's real folders, even by
 #: a subprocess the audit hook below cannot see (issue #4830).
