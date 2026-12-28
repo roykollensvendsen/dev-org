@@ -41,12 +41,12 @@ from dev_org.commands import (
     loop_stop_reason,
     merge_step_wiring,
     node_work_wiring,
+    quiet_wiring,
     ready_check,
     refill_wiring,
     repeat_wiring,
     retry_wiring,
     shared_failure_wiring,
-    silence_wiring,
     upgrade,
 )
 from dev_org.commands.already_on_main import already_on_main
@@ -666,7 +666,7 @@ def wire_steps(loop: BoardLoop, repo: str) -> None:
     loop.hub_pause = HubPause(loop_control.missing_on_the_hub)  # a hub lacking git or its key (issue #5247)
     loop.stuck_prs = stuck_pr_wiring.stuck_reader(repo)  # at the open PR limit, mend one (issue #4808)
     loop.look_dump_path = forms.state_dir() / "loop-look-overdue.txt"  # an overdue look's stacks (#3274)
-    loop.silence_watch = silence_wiring.watch_from(forms.config_dir() / "follow.jsonl")  # issue #5159
+    quiet_wiring.watch_silences(loop, forms.config_dir() / "follow.jsonl")  # issues #5159, #5477
     loop.diagnosing = diagnosis_wiring.RUNNING.held  # a diagnosis keeps its files taken (issue #5437)
 
     # A PR sent back with a review or a red CI run goes back to the engine (issues #1236, #1326, #1350).
