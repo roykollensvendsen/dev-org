@@ -416,9 +416,8 @@ class DeliveryRunner(AttemptClaimMixin, AttemptMixin):
             )
         except DeliveryError as error:
             note = self._end_aborted(str(error), branch=branch, task=task, attempt=attempt)
-            if note:
-                message = f"{error} {note}"
-                raise DeliveryError(message, reason=error.reason) from None
+            if note:  # the same error, so a provider refusal keeps its words for the loop (DEL-R20)
+                error.args = (f"{error} {note}",)
             raise
         except BaseException as error:  # noqa: BLE001 - any crash must still self-heal
             # A dropped engine connection fails the delivery, never the loop (t-GH-623).

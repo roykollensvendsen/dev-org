@@ -21,6 +21,7 @@ from dev_org.core import (
     ci_budget,
     draft_body,
     draft_retry,
+    engine_error,
     released_split,
     retry_failures,
 )
@@ -218,6 +219,9 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
             raise DeliveryError(message) from None
         except EngineError as error:
             self._emit_engine_error(error, task=task, attempt=attempt, external_id=external_id)
+            refusal = engine_error.provider_refusal(str(error))
+            if refusal is not None:  # no credit or a refused key: stopped, never failed (DEL-R20)
+                raise engine_error.ProviderRefusedError(refusal) from None
             message = f"the engine could not deliver: {error}"
             raise DeliveryError(message) from None
         finally:
