@@ -80,6 +80,18 @@ def _tmux_socket() -> Path:
     return pathlib.Path(os.environ["TMUX_TMPDIR"]) / f"tmux-{os.getuid()}" / "default"
 
 
+def _server_answers(socket: Path) -> bool:
+    """Whether a tmux server listens on ``socket``.
+
+    The socket file alone says nothing: tmux leaves it behind when its
+    server ends, so an earlier test's file would hide this test's server.
+    """
+    if not socket.exists():
+        return False
+    command = ["tmux", "-S", str(socket), "list-sessions"]
+    return subprocess.run(command, check=False, capture_output=True, timeout=10).returncode == 0
+
+
 @contextlib.contextmanager
 def _ends_a_new_tmux_server() -> Iterator[None]:
     """End the throwaway tmux server a command such as ``attach`` started (issue #5378).
@@ -87,7 +99,7 @@ def _ends_a_new_tmux_server() -> Iterator[None]:
     Only a server that was not there before is ended, through its own socket.
     """
     socket = _tmux_socket()
-    existed = socket.exists()
+    existed = _server_answers(socket)
     yield
     if not existed and socket.exists():
         command = ["tmux", "-S", str(socket), "kill-server"]
