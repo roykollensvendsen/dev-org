@@ -389,11 +389,6 @@ def test_a_narrow_checks_time_is_never_read_as_the_whole_suites() -> None:
 
 
 @needs_podman
-@pytest.mark.skipif(
-    os.environ.get("GITHUB_ACTIONS") == "true",
-    reason="Quarantined on CI (issue #5348): the suite's signal guard refuses one of the box's "
-    "processes there, so main and every PR went red at random; it still runs locally",
-)
 def test_a_check_in_the_box_is_found_by_its_attempt_and_ended(tmp_path: pathlib.Path) -> None:
     """A closed issue's checks are ended from outside the box, by the mark they carry (issue #3004)."""
     attempt = "a-t-GH-2953-boxed"
