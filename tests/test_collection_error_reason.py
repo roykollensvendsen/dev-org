@@ -38,6 +38,9 @@ _GROUPS_LOG = "".join(
     )
 )
 
+#: What pytest printed for the same suite on the machine, where no job adds its own lines.
+LOCAL_COLLECTION = "\n".join(line.removeprefix(_STAMP) for line in _GROUPS_LOG.splitlines()[:-1])
+
 _EXPECTED = "ERROR tests/test_quiet_shown.py: ImportError: cannot import name 'trace' from 'dev_org.follow'"
 
 

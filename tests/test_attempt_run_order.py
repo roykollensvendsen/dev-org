@@ -8,17 +8,24 @@ request, a kept draft, an engine error, or a draft released with a split mark.
 from __future__ import annotations
 
 import pathlib
+import re
+import subprocess
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
+from tests.test_collection_error_reason import LOCAL_COLLECTION
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError
 from dev_org.core.delivery import attempt as attempt_module
+from dev_org.core.delivery import collect_first
 from dev_org.core.delivery.attempt import AttemptMixin
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.lifecycle import OUTCOME_COMPLETE, OUTCOME_FAILED, OUTCOME_PARTIAL
 from dev_org.state.models import Attempt, Task
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 BRANCH = "devorg-t-GH-2352-order"
 
@@ -71,6 +78,7 @@ class _Runner(AttemptMixin):
             "_record_session_usage",
             "_note_report_unread",
             "_retrail",
+            "_check_environment",
             "_push",
             "_record_checks_measured",
             "_mark_waiting_for_split",
@@ -128,6 +136,7 @@ def _patch_module(monkeypatch: pytest.MonkeyPatch, steps: list[str], outcome: ob
             mend_delivery_messages=_recorded(steps, "mend_messages"),
         ),
         "refuse_strays": _recorded(steps, "refuse_strays"),
+        "collect_first": SimpleNamespace(refuse_broken_collection=_recorded(steps, "collect_first")),
         "rewrite_generated": _recorded(steps, "rewrite_generated"),
         "hand_back_red_checks": _recorded(steps, "hand_back_red_checks", {"results": []}),
         "attempt_outcome": _recorded(steps, "attempt_outcome", outcome),
@@ -190,6 +199,8 @@ TO_OPENED = [
     "_mending",
     "_history",
     "mend_messages",
+    "_check_environment",
+    "collect_first",
     "_push",
     "_verify",
     "hand_back_red_checks",
@@ -308,3 +319,59 @@ def test_a_continued_draft_that_passes_clears_its_saved_failures(monkeypatch: py
     _patch_module(monkeypatch, steps, _outcome(OUTCOME_COMPLETE, draft=False), kept=False)
     _attempt(_Runner(steps, None, continued="12"))
     assert steps == _order(["draft.refresh", "emit:pr.opened", "retry.clear"])
+
+
+class _Collector:
+    """A check runner whose collection of the suite ends as given; it notes each command it ran."""
+
+    def __init__(self, returncode: int, stdout: str) -> None:
+        self.returncode = returncode
+        self.stdout = stdout
+        self.commands: list[str] = []
+
+    def __call__(
+        self, command: str, *, cwd: pathlib.Path, env: Mapping[str, str], timeout: float | None
+    ) -> subprocess.CompletedProcess[str]:
+        del cwd, env, timeout
+        self.commands.append(command)
+        return subprocess.CompletedProcess(command, self.returncode, self.stdout, "")
+
+
+def _redeliver(monkeypatch: pytest.MonkeyPatch, collector: _Collector, pr: str | None) -> list[str]:
+    """One attempt with the real collection step before the push (issue #5528); the steps it took."""
+    steps: list[str] = []
+    _patch_module(monkeypatch, steps, _outcome(OUTCOME_COMPLETE, draft=False), kept=False)
+    monkeypatch.setattr(attempt_module, "collect_first", collect_first)
+    runner = _Runner(steps, None, continued=pr)
+    runner.check_runner = collector
+    _attempt(runner)
+    return steps
+
+
+def test_a_redelivery_does_not_push_while_its_suite_fails_to_collect(monkeypatch: pytest.MonkeyPatch) -> None:
+    collector = _Collector(2, LOCAL_COLLECTION)
+    broken = re.escape("tests/test_quiet_shown.py: ImportError: cannot import name 'trace'")
+
+    with pytest.raises(DeliveryError, match=broken):
+        _redeliver(monkeypatch, collector, "5516")
+
+    assert collector.commands == [collect_first.COLLECT_COMMAND]
+    assert "pytest --collect-only" in collector.commands[0]
+
+
+def test_a_redelivery_whose_suite_collects_pushes(monkeypatch: pytest.MonkeyPatch) -> None:
+    collector = _Collector(0, "2 tests collected\n")
+
+    steps = _redeliver(monkeypatch, collector, "5516")
+
+    assert collector.commands == [collect_first.COLLECT_COMMAND]
+    assert "_push" in steps
+
+
+def test_a_first_delivery_and_an_unnamed_failure_never_stop_the_push(monkeypatch: pytest.MonkeyPatch) -> None:
+    first = _Collector(2, LOCAL_COLLECTION)
+    assert "_push" in _redeliver(monkeypatch, first, None)
+    assert first.commands == []
+
+    no_tool = _Collector(2, "error: Failed to spawn: `pytest`\n")
+    assert "_push" in _redeliver(monkeypatch, no_tool, "5516")

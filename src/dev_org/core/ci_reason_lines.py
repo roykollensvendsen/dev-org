@@ -102,6 +102,11 @@ def _summary_of(line: str) -> str:
     return line.partition(" - ")[0]
 
 
+def collection_failures(log: str) -> list[str]:
+    """One ``ERROR <file>: <error>`` line for each file a pytest run's output says it could not collect."""
+    return _collection_lines(_clean(log))
+
+
 def reason_lines(log: str) -> list[str]:
     """The lines of one job log that name what failed, each once, at most :data:`MOST_LINES`."""
     lines = _clean(log)
