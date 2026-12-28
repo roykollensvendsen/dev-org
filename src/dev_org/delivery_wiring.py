@@ -34,6 +34,7 @@ from dev_org.core.delivery import (
 )
 from dev_org.core.delivery.checks import last_check_time_from
 from dev_org.core.delivery.git_auth import PUSH_FAILED
+from dev_org.core.delivery.red_tests import red_tests_from
 from dev_org.core.delivery_upkeep.checkout import default_workspace
 from dev_org.core.delivery_upkeep.scratch import clean_scratch, scratch_pause_reason
 from dev_org.core.delivery_upkeep.sweep import attempt_tmp_path, sweep_attempt_tmp, with_attempt_tmp
@@ -84,6 +85,23 @@ def last_check_time(trace: pathlib.Path, *, limit_s: int | None = None) -> int |
     except OSError:
         return None
     return last_check_time_from(tail.splitlines(), limit_s=limit_s)
+
+
+#: How much of the trace's end is read for a pull request's red CI run: a day's
+#: trace passes 400 MB, and a redelivery comes within hours of the red run.
+_RED_TESTS_TAIL_BYTES = 64 * 1024 * 1024
+
+
+def red_tests(trace: pathlib.Path, pr: str) -> tuple[str, ...]:
+    """The tests the newest red CI run of ``pr`` named in the trace's end; none when unread (issue #5501)."""
+    try:
+        with trace.open("rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            handle.seek(max(0, handle.tell() - _RED_TESTS_TAIL_BYTES))
+            tail = handle.read().decode("utf-8", errors="replace")
+    except OSError:
+        return ()
+    return red_tests_from(tail.splitlines(), pr)
 
 
 def refuse_delivery(labels: tuple[str, ...], refusal: object) -> NoReturn:

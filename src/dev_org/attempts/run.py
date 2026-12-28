@@ -14,6 +14,7 @@ on or ends the run with :class:`_Stop` carrying the exit code.
 from __future__ import annotations
 
 import dataclasses
+import functools
 import pathlib
 import threading
 import time
@@ -370,6 +371,8 @@ def _runner(run: _Run, gateway: Any, engine: Any, durable_sink: Any) -> Any:
     # A late delivery still lints with dev-org's gate, unless the repository names its own (issue #5147).
     own_checks = settings.project_check_commands(run.args.repo)
     runner.lint_commands = () if own_checks else (seams.DELIVERY_LINT_COMMAND,)
+    # A redelivery also runs the tests its pull request is red on in CI (issue #5501).
+    runner.red_tests_of = functools.partial(seams.red_tests, trace)
     runner.check_runner = CheckBox(git_dir=run.workspace / ".git", forbidden=(forms.config_dir(),))
     return runner
 
