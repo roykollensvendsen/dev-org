@@ -117,6 +117,7 @@ def _json_show(args: argparse.Namespace) -> int:
         return 1
     if from_graph or board_wiring.show_pull_requests() is None:
         obj["pull_request"], obj["pull_request_read"] = show_kept_pull.kept_member(int(number))
+    obj.update(show_object.claimed_fields(number))
     print(json.dumps(show_render.as_view(obj)))  # noqa: T201
     return 0
 

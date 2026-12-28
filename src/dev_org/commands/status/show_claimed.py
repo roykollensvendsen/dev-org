@@ -1,0 +1,159 @@
+"""What the engine claimed one attempt used, read from its own records (DEL-R43).
+
+Each engine session of an attempt, helper sessions included, writes one
+``session.usage`` record. This module adds those records up into the
+attempt's engine time, tokens and money, and writes them as the ``used`` row
+and as fields of ``dev-org.issue.v1``. Every figure is the engine's claim,
+so the text marks each one ``(claimed)``. A part no record reported reads
+``unknown`` and is ``null`` in JSON; nothing is estimated, and the prices
+from the settings are never used for the money.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from typing import TYPE_CHECKING
+
+from dev_org import cli_view
+from dev_org.core import show_door
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
+
+    from dev_org.state.models import Event
+
+
+@dataclass(frozen=True)
+class Claimed:
+    """The sums of one attempt's usage records; None for a part none reported.
+
+    ``partial`` names the parts only some of the records reported, so their
+    sum is a floor and reads ``at least``.
+    """
+
+    engine_s: int | None
+    tokens: int | None
+    money: dict[str, Decimal] | None
+    partial: frozenset[str] = frozenset()
+
+
+def _whole(value: object) -> int | None:
+    """One whole number from a record, None when it holds none."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _engine_s(payload: Mapping[str, object]) -> int | None:
+    """The seconds one session ran: its own ``engine_s``, else its ``latency_ms``."""
+    seconds = _whole(payload.get("engine_s"))
+    if seconds is not None:
+        return seconds
+    millis = _whole(payload.get("latency_ms"))
+    return None if millis is None else round(millis / 1000)
+
+
+def _tokens(payload: Mapping[str, object]) -> int | None:
+    """Every token one session reported, in and out; None unless it named both."""
+    tokens_in, tokens_out = _whole(payload.get("tokens_in")), _whole(payload.get("tokens_out"))
+    if tokens_in is None or tokens_out is None:
+        return None
+    return tokens_in + tokens_out
+
+
+def _money(payload: Mapping[str, object]) -> tuple[str, Decimal] | None:
+    """The money the engine itself reported for one session, never a settings price."""
+    money = payload.get("money")
+    if not isinstance(money, dict):
+        return None
+    amount, currency = money.get("amount"), money.get("currency")
+    if not isinstance(amount, str) or not isinstance(currency, str) or not currency:
+        return None
+    try:
+        return currency, Decimal(amount)
+    except InvalidOperation:
+        return None
+
+
+def _sum_ints(values: list[int | None]) -> tuple[int | None, bool]:
+    """The sum of the known values, and whether some value was unknown."""
+    known = [value for value in values if value is not None]
+    return (sum(known) if known else None), len(known) < len(values)
+
+
+def _sum_money(values: list[tuple[str, Decimal] | None]) -> tuple[dict[str, Decimal] | None, bool]:
+    """Each currency summed on its own, and whether some session's money was unknown."""
+    totals: dict[str, Decimal] = {}
+    for value in values:
+        if value is not None:
+            totals[value[0]] = totals.get(value[0], Decimal(0)) + value[1]
+    return (totals or None), any(value is None for value in values)
+
+
+def claimed_of(events: Iterable[Event]) -> Claimed | None:
+    """The attempt's claimed use over all its sessions, or None when none reported.
+
+    ``events`` are the attempt's events; only its ``session.usage`` records count.
+    """
+    payloads = _usage_payloads(events)
+    if not payloads:
+        return None
+    engine_s, engine_gap = _sum_ints(list(map(_engine_s, payloads)))
+    tokens, tokens_gap = _sum_ints(list(map(_tokens, payloads)))
+    money, money_gap = _sum_money(list(map(_money, payloads)))
+    partial = set()
+    if engine_gap and engine_s is not None:
+        partial.add("engine_s")
+    if tokens_gap and tokens is not None:
+        partial.add("tokens")
+    if money_gap and money is not None:
+        partial.add("money")
+    return Claimed(engine_s, tokens, money, frozenset(partial))
+
+
+def _usage_payloads(events: Iterable[Event]) -> list[dict[str, object]]:
+    """The payloads of the ``session.usage`` records among ``events``."""
+    return [
+        event.payload
+        for event in events
+        if event.event_type == "session.usage" and isinstance(event.payload, dict)
+    ]
+
+
+def _part(word: str | None, name: str, claimed: Claimed, unknown: str) -> str:
+    """One part of the ``used`` row: the claimed figure, or its ``unknown`` words."""
+    if word is None:
+        return unknown
+    floor = "at least " if name in claimed.partial else ""
+    return cli_view.claimed(f"{floor}{word}")
+
+
+def used_text(claimed: Claimed) -> str:
+    """The ``used`` row: engine time, tokens and money, each marked ``(claimed)``."""
+    engine = None if claimed.engine_s is None else show_door.format_duration(claimed.engine_s)
+    tokens = None if claimed.tokens is None else show_door.format_tokens(claimed.tokens)
+    money = None if claimed.money is None else show_door.format_money(claimed.money)
+    parts = [
+        _part(engine, "engine_s", claimed, "engine time unknown"),
+        _part(tokens, "tokens", claimed, "tokens unknown"),
+        _part(money, "money", claimed, "money unknown"),
+    ]
+    return ", ".join(parts)
+
+
+def json_fields(claimed: Claimed | None) -> dict[str, object]:
+    """The three claimed figures as fields of ``dev-org.issue.v1``, ``null`` when unknown.
+
+    ``used_money`` lists one ``{"currency", "amount"}`` per currency, the
+    amount as the exact decimal string, since two currencies are never added.
+    """
+    if claimed is None:
+        return {"used_engine_s": None, "used_tokens": None, "used_money": None}
+    money = (
+        None
+        if claimed.money is None
+        else [{"currency": key, "amount": str(claimed.money[key])} for key in sorted(claimed.money)]
+    )
+    return {"used_engine_s": claimed.engine_s, "used_tokens": claimed.tokens, "used_money": money}
+
+
+__all__ = ["Claimed", "claimed_of", "json_fields", "used_text"]
