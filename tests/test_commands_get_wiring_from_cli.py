@@ -12,7 +12,7 @@ import pathlib
 
 import pytest
 
-from dev_org import cli, delivery_wiring
+from dev_org import cli, delivery_wiring, look_wiring
 from dev_org.commands import wiring
 
 _COMMANDS = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "commands"
@@ -37,6 +37,25 @@ def test_the_three_commands_no_longer_import_the_delivery_wiring() -> None:
         name for name in _HANDED if "dev_org.delivery_wiring" in _imported_names(_COMMANDS / f"{name}.py")
     ]
     assert importing == []
+
+
+def test_the_one_look_start_no_longer_imports_the_look_wiring() -> None:
+    """Issue #5427 AC1, AC2: the one-look start names the look wiring on no import line."""
+    imported = _imported_names(_COMMANDS / "loop_once.py")
+    assert not any(name.startswith("dev_org.look_wiring") for name in imported)
+
+
+def test_the_command_line_hands_in_the_attempt_parts() -> None:
+    """Issue #5427 AC1: loading the command line leaves the attempt parts where the commands read them."""
+    assert cli is not None
+    assert wiring.attempt_parts() is look_wiring.ATTEMPT_PARTS
+
+
+def test_attempt_parts_before_any_hand_in_say_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Issue #5427: parts read before the command line loaded fail plainly, naming who hands them in."""
+    monkeypatch.setattr(wiring, "_parts", [])
+    with pytest.raises(RuntimeError, match=r"dev_org\.cli"):
+        wiring.attempt_parts()
 
 
 def test_the_command_line_hands_in_the_delivery_wiring() -> None:
