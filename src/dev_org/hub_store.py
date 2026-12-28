@@ -14,11 +14,28 @@ from __future__ import annotations
 import psycopg
 
 from dev_org.profile import ProfileError, hub_credentialed, require_hub_dsn
+from dev_org.redaction import hide_password
 from dev_org.state.pg.pg_store import PostgresStore
 
 # What "the hub's store cannot be reached" means: no usable DSN, a database
 # that refuses or errs, or a network that fails.
 UNREACHABLE = (ProfileError, psycopg.Error, OSError)
+
+
+class StoreRefusedError(ConnectionError):
+    """The store refused a connection; the message never holds its password (LOG-R30)."""
+
+
+def connect(dsn: str) -> psycopg.Connection:
+    """A connection to the store at ``dsn``, or an error that names no password.
+
+    The database's own message can repeat the connection string, so it is
+    masked here, and the original error is dropped rather than chained.
+    """
+    try:
+        return psycopg.connect(dsn)
+    except (psycopg.Error, OSError) as error:
+        raise StoreRefusedError(hide_password(str(error), dsn)) from None
 
 
 def open_hub_store(*, read_only: bool = False, reconnect: bool = False) -> PostgresStore | None:
@@ -32,8 +49,8 @@ def open_hub_store(*, read_only: bool = False, reconnect: bool = False) -> Postg
         return None
     try:
         dsn = require_hub_dsn()
-        conn = psycopg.connect(dsn)
-        again = (lambda: psycopg.connect(dsn)) if reconnect else None
+        conn = connect(dsn)
+        again = (lambda: connect(dsn)) if reconnect else None
         return PostgresStore(conn, read_only=read_only, reconnect=again)
     except UNREACHABLE:
         return None

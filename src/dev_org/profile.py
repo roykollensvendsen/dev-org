@@ -32,6 +32,7 @@ import os
 from typing import TYPE_CHECKING, Literal
 
 from dev_org import issued_tokens
+from dev_org.redaction import hide_password
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -122,6 +123,19 @@ def require_hub_dsn() -> str:
     if dsn is None:
         raise ProfileError(store_dsn_problem() or "no connection string for the log store")
     return dsn
+
+
+def hide_store_password(text: str) -> str:
+    """``text`` with the log store's password masked, host and database kept (LOG-R30).
+
+    Every message that may repeat what the store or its tools said passes
+    through here before it reaches stderr, the trace or the kept log.
+    """
+    try:
+        dsn = hub_dsn() or ""
+    except OSError:
+        dsn = ""
+    return hide_password(text, dsn)
 
 
 class ProfileError(Exception):
@@ -276,6 +290,7 @@ __all__ = [
     "ContextProfile",
     "ProfileError",
     "allowed",
+    "hide_store_password",
     "hub_credentialed",
     "hub_dsn",
     "is_privileged",

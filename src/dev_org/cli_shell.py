@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_errors
 from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
 from dev_org.policy.owner_only import engine_may_run
+from dev_org.profile import hide_store_password
 from dev_org.text_fit import colour_allowed, duration
 from dev_org.wait_line import WaitLine
 
@@ -334,8 +335,8 @@ def render_error(error: CliError) -> None:
 
 
 def _one_line(text: str) -> str:
-    """``text`` with its line breaks folded into ``; ``: one line of an error."""
-    return "; ".join(part.strip() for part in text.splitlines() if part.strip())
+    """``text`` with its line breaks folded and the store's password masked (LOG-R30)."""
+    return hide_store_password("; ".join(part.strip() for part in text.splitlines() if part.strip()))
 
 
 def error_object(error: CliError) -> dict[str, object]:
@@ -350,8 +351,8 @@ def error_object(error: CliError) -> dict[str, object]:
         "schema": "dev-org.error.v1",
         "code": str(error.code),
         "exit": int(error.exit),
-        "error": error.message,
-        "why": error.why,
+        "error": hide_store_password(error.message),
+        "why": hide_store_password(error.why) if error.why else error.why,
         "next": error.next,
     }
 
