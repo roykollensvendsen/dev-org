@@ -1,8 +1,10 @@
-"""Finishing an ACP attempt and committing what the engine left (issue #1813).
+"""Finishing an engine's attempt and committing what the engine left (issue #1813).
 
 Slice A2 of the module map: when an engine session ends, this module
 decides which commit ends the delivery, and commits the engine's leftover
-work under dev-org's fixed GIT-E10 message (GIT-R8, DEL-R13).
+work under dev-org's fixed GIT-E10 message (GIT-R8, DEL-R13). The ACP
+adapters and the scripted engine share it (issue #5250), so a scripted
+delivery exercises the same step a live one does.
 """
 
 from __future__ import annotations

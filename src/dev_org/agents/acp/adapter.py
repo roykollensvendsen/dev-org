@@ -28,7 +28,8 @@ from acp.client.connection import (  # type: ignore[attr-defined]  # SDK does no
 )
 from acp.stdio import spawn_agent_process
 
-from dev_org.agents.acp import directive, environment, finish, process, reminder, subjects, trace, watch
+from dev_org.agents import engine_finish as finish
+from dev_org.agents.acp import directive, environment, process, reminder, subjects, trace, watch
 from dev_org.agents.acp.carry_on import prompt_until_done
 from dev_org.agents.acp.client import _Client
 from dev_org.agents.brief import decided_first, for_folder
