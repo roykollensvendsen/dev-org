@@ -28,6 +28,8 @@ _CLEAN_MEMBERS = {
     "git_run": "support",
     # Fits a printed line to the screen; imports nothing from dev-org (issue #4203).
     "text_fit": "support",
+    # Draws the moving line of a slow wait; imports nothing from dev-org (issue #5577).
+    "wait_line": "support",
     # Small helpers the core, the agents or the entries read; each imports at
     # most the store, so they sit at the bottom by name, not by default (issue #4882).
     "access_levels": "support",
