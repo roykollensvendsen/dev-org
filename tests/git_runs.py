@@ -29,13 +29,20 @@ class GitRun:
 
 
 def install(log: Path) -> None:
-    """Put the wrapper ahead of the real ``git`` on ``PATH``, logging to ``log``."""
-    real = shutil.which("git")
-    if real is None or str(SHIM_DIR) in os.environ.get("PATH", ""):
-        return
-    os.environ["DEVORG_REAL_GIT"] = real
+    """Put the wrapper ahead of the real ``git`` on ``PATH``, logging to ``log``.
+
+    A pytest run started inside a test finds the wrapper already on ``PATH``,
+    handed down by its parent. It keeps that wrapper but still logs to a log
+    of its own, and reads no run logged before this call (issue #5457).
+    """
+    if str(SHIM_DIR) not in os.environ.get("PATH", ""):
+        real = shutil.which("git")
+        if real is None:
+            return
+        os.environ["DEVORG_REAL_GIT"] = real
+        os.environ["PATH"] = os.pathsep.join((str(SHIM_DIR), os.environ.get("PATH", "")))
     os.environ["DEVORG_GIT_SHIM_LOG"] = str(log)
-    os.environ["PATH"] = os.pathsep.join((str(SHIM_DIR), os.environ.get("PATH", "")))
+    _skip_earlier_runs()
 
 
 #: The variables naming each run log: the ``git`` wrapper's, and a shell
@@ -43,6 +50,13 @@ def install(log: Path) -> None:
 LOG_VARIABLES = ("DEVORG_GIT_SHIM_LOG", "DEVORG_SHELL_SHIM_LOG")
 
 _OFFSET: dict[str, int] = {}
+
+
+def _skip_earlier_runs() -> None:
+    """Start every log at its present end, so a parent run's lines are never read."""
+    for variable in LOG_VARIABLES:
+        log = Path(os.environ.get(variable, os.devnull))
+        _OFFSET[variable] = log.stat().st_size if log.is_file() else 0
 
 
 def take() -> list[GitRun]:
