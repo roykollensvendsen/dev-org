@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import gh_auth
+from dev_org import gh_auth, settings
 from dev_org.gateway import gh_run
 
 if TYPE_CHECKING:
@@ -17,9 +17,17 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 
+def _mint(repo: str) -> str:
+    """Exchange the hub's app key for a token on ``repo`` through the gateway, or empty without a key."""
+    app_id = settings.read_key("GITHUB_APP_ID")
+    if not app_id or not settings.PEM_FILE.exists():
+        return ""
+    return gh_run.installation_token(int(app_id), settings.PEM_FILE, repo)
+
+
 def app_token(repo: str) -> str:
     """The app's installation token for ``repo``, or empty when the hub has no app key."""
-    return gh_auth.app_token(repo, gh_run.installation_token)
+    return gh_auth.app_token(repo, lambda: _mint(repo))
 
 
 def gh_env(repo: str) -> dict[str, str]:
