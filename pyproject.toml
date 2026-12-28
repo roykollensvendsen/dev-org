@@ -88,6 +88,8 @@ allowed-confusables = ["›"]
 "scripts/run_tests_alone.py" = ["S603", "S607"]
 # The script that times the view's untimed tests starts pytest.
 "scripts/record_view_durations.py" = ["S603"]
+# The script that looks for tests coupled by their order starts pytest.
+"scripts/order_check.py" = ["S603"]
 "tests/*" = ["S101", "ANN", "D1", "PLR2004", "INP001", "S603", "S607"]
 # The scenario modules under tests/backlog/ are test support code written by
 # the same rules as the tests they back, so they share the test ignores.
