@@ -41,10 +41,17 @@ class Trust:
 
     ready_by_operator: bool
     edited_by_other: bool
+    #: GitHub answered but showed no ``ready`` event, so the author decides.
+    no_ready_event: bool = False
 
 
 #: The facts of an issue GitHub did not answer for: it waits.
 UNKNOWN = Trust(ready_by_operator=False, edited_by_other=True)
+#: GitHub answered but showed no ``ready`` event for the issue. A brand-new
+#: issue's label events can lag for half an hour or more, so the issue's own
+#: author decides: the owner's or dev-org's issue passes, anyone else's waits
+#: (issue #5326).
+NO_READY_EVENT = Trust(ready_by_operator=False, edited_by_other=True, no_ready_event=True)
 
 
 def trusted(login: str, *, owner: str) -> bool:
@@ -96,7 +103,7 @@ def judge(issue: dict[str, Any], *, owner: str) -> Trust:
     """
     ready_events = [n for n in _nodes(issue, "timelineItems") if _is_ready_event(n)]
     if not ready_events:
-        return UNKNOWN
+        return NO_READY_EVENT
     newest = max(ready_events, key=lambda n: str(n.get("createdAt") or ""))
     since = str(newest.get("createdAt") or "")
     strangers = [login for at, login in _edits(issue) if at > since and not trusted(login, owner=owner)]
@@ -134,7 +141,10 @@ def _read_batch(gh_path: str, repo: str, asked: list[str], *, run: GhRunner) -> 
     if not isinstance(found, dict):
         return {}
     owner = repo.split("/", maxsplit=1)[0]
-    return {n: judge(found[f"i{n}"], owner=owner) for n in asked if isinstance(found.get(f"i{n}"), dict)}
+    return {
+        n: judge(found[f"i{n}"], owner=owner) if isinstance(found.get(f"i{n}"), dict) else NO_READY_EVENT
+        for n in asked
+    }
 
 
 def with_trust(gh_path: str, repo: str, board: list[BoardIssue], *, run: GhRunner) -> list[BoardIssue]:
@@ -149,4 +159,6 @@ def _trusting(issue: BoardIssue, facts: dict[str, Trust]) -> BoardIssue:
     if READY_LABEL not in issue.labels:
         return issue
     found = facts.get(issue.external_id, UNKNOWN)
+    if found.no_ready_event and not issue.in_inbox:
+        return replace(issue, ready_by_operator=True, edited_by_other=False)
     return replace(issue, ready_by_operator=found.ready_by_operator, edited_by_other=found.edited_by_other)
