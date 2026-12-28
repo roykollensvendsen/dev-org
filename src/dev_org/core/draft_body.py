@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.core import ci_budget, ready_on_ci, ready_on_ci_round, retry_failures
 from dev_org.core.checks_handback import HEAD_NOT_CHECKED
+from dev_org.core.junit_results import JUNIT_FAILED
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -26,6 +27,8 @@ if TYPE_CHECKING:
 
 #: The most failing tests ``delivery.ended`` names, so a broken suite does not flood it.
 MOST_TESTS = 10
+#: What ``failing_tests`` holds when a check failed on tests that no result names (DEL-R63).
+UNKNOWN_TESTS = "failing tests unknown"
 
 #: The status line of a draft whose checks failed, and the one it reads while it waits on CI.
 _CHECKS_FAILED_LINE = "Status: checks failed."
@@ -89,6 +92,31 @@ def failing_tests(verification: dict[str, object]) -> list[str]:
     return [item["name"] for item in found if item.get("kind") == "test"][:MOST_TESTS]
 
 
+def unknown_tests(verification: dict[str, object]) -> list[str]:
+    """``[UNKNOWN_TESTS]`` when a check failed on tests no result names, else nothing (DEL-R63).
+
+    That is pytest counting a failure, or a failed check with no readable
+    JUnit file, so the record never shows an empty list for a red suite.
+    """
+    results = retry_failures.results_of(verification)
+    failed = any(isinstance(result, dict) and not result.get("passed") for result in results)
+    if not failed or verification.get(HEAD_NOT_CHECKED):  # no check ran on this head (issue #5121)
+        return []
+    unread = JUNIT_FAILED not in verification
+    return [UNKNOWN_TESTS] if unread or retry_failures.counted_failures(results) else []
+
+
+def failed_tests_record(verification: dict[str, object]) -> dict[str, object]:
+    """The failed check and each failed test's first error line, for ``delivery.ended`` (DEL-R63)."""
+    found = retry_failures.failures(verification)
+    checks = [item["name"] for item in found if item.get("kind") == "check"]
+    if not checks:
+        return {}
+    tests = [item for item in found if item.get("kind") == "test"]
+    errors = [{"test": item["name"], "error": item.get("error", "")} for item in tests]
+    return {"failed_check": checks[0], "failing_test_errors": errors[:MOST_TESTS]}
+
+
 def checks_failure(verification: dict[str, object]) -> dict[str, object]:
     """The first failed local check, its failing tests and first error line, for the summary.
 
@@ -119,11 +147,11 @@ def ended_facts(verification: dict[str, object], outcome: AttemptOutcome) -> dic
     A head no general local check ran on says so, never an earlier run's tests (issue #5121).
     """
     return {
-        "failing_tests": failing_tests(verification),
+        "failing_tests": failing_tests(verification) or unknown_tests(verification),
         "failing_tests_source": retry_failures.test_source(verification),
         "unchecked_criteria": unchecked_criteria(outcome),
         "head_checked_locally": not verification.get(HEAD_NOT_CHECKED),
-    }
+    } | failed_tests_record(verification)
 
 
 def kept_facts(

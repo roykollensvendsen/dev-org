@@ -65,8 +65,45 @@ def failures(verification: dict[str, object]) -> list[dict[str, str]]:
     results = raw if isinstance(raw, list) else []
     found = [item for result in results for item in _check_failures(result)]
     if found and not any(item["kind"] == "test" for item in found):  # a count-only summary (issue #1175)
-        found += junit_failures(verification)
+        found += junit_failures(verification) or located_failures(results)
     return found[:MOST_NAMED]
+
+
+#: pytest's closing count when it counted a failed or errored test, as ``1 failed`` (issue #5567).
+_PYTEST_COUNTED = re.compile(r"\b[1-9]\d* (?:failed|errors?)\b")
+#: A traceback's location line, as ``tests/test_x.py:310: AssertionError``.
+_LOCATION = re.compile(r"^([\w./-]+\.py):\d+: \S.*$")
+
+
+def counted_failures(results: list[object]) -> bool:
+    """Whether a failed check's output holds pytest's count of a failed or errored test."""
+    return any(_PYTEST_COUNTED.search(line) for line in _failed_tails(results))
+
+
+def located_failures(results: list[object]) -> list[dict[str, str]]:
+    """The test files a counted failure's traceback names, each with its location line (issue #5567).
+
+    PR #1270 printed only ``1 failed`` and ``tests/test_documented_commands.py:310:
+    AssertionError``; that line still tells the retry where to look.
+    """
+    if not counted_failures(results):
+        return []
+    lines = dict.fromkeys(line.strip() for line in _failed_tails(results))
+    found = [(match.group(1), line) for line in lines if (match := _LOCATION.match(line))]
+    return [{"kind": "test", "name": name, "error": line} for name, line in found]
+
+
+def _failed_tails(results: list[object]) -> list[str]:
+    """Every output line of the checks that failed, in order."""
+    failed = [result for result in results if isinstance(result, dict) and not result.get("passed")]
+    tails = [result.get("tail") for result in failed]
+    return [str(line) for tail in tails if isinstance(tail, list) for line in tail]
+
+
+def results_of(verification: dict[str, object]) -> list[object]:
+    """The verification's check results; anything but a list reads as none."""
+    raw = verification.get("results")
+    return raw if isinstance(raw, list) else []
 
 
 def junit_failures(verification: dict[str, object]) -> list[dict[str, str]]:
@@ -79,13 +116,16 @@ def junit_failures(verification: dict[str, object]) -> list[dict[str, str]]:
 
 
 def test_source(verification: dict[str, object]) -> str:
-    """Where a verification's failing test names come from: ``output``, ``junit`` or ``unknown``."""
-    results = verification.get("results")
-    for result in results if isinstance(results, list) else []:
-        tail = result.get("tail") if isinstance(result, dict) and not result.get("passed") else None
-        if isinstance(tail, list) and any(_FAILED_TEST.match(str(line).strip()) for line in tail):
-            return "output"
-    return "junit" if junit_failures(verification) else "unknown"
+    """Where a verification's failing test names come from.
+
+    That is ``output``, ``junit``, ``traceback`` (issue #5567) or ``unknown``.
+    """
+    results = results_of(verification)
+    if any(_FAILED_TEST.match(line.strip()) for line in _failed_tails(results)):
+        return "output"
+    if junit_failures(verification):
+        return "junit"
+    return "traceback" if located_failures(results) else "unknown"
 
 
 def _record_path(git: Callable[..., str], branch: str) -> pathlib.Path:

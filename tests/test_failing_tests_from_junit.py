@@ -17,6 +17,7 @@ import pytest
 
 from dev_org.core import checks_handback, draft_body, junit_results, retry_failures
 from dev_org.core.delivery import DeliveryRunner
+from dev_org.core.lifecycle import attempt_outcome
 
 _JUNIT = """<?xml version="1.0" encoding="utf-8"?>
 <testsuites><testsuite name="pytest" errors="1" failures="1" tests="3">
@@ -121,7 +122,54 @@ def _check(tmp_path: pathlib.Path, *, junit: bool) -> str:
     return str(script)
 
 
-def _run(tmp_path: pathlib.Path, work: pathlib.Path, engine: _StepEngine, *, junit: bool) -> dict[str, Any]:
+#: The end of what PR #1270's local checks printed: a count and a traceback line, no test name.
+PR_1270_TAIL = """E                 ...Full output truncated, use '-vv' to show
+
+tests/test_documented_commands.py:310: AssertionError
+=========================== short test summary info ============================
+1 failed, 3221 passed, 72 skipped in 429.19s (0:07:09)
+"""
+_PR_1270_JUNIT = """<?xml version="1.0" encoding="utf-8"?>
+<testsuites><testsuite name="pytest" failures="1" tests="1">
+<testcase classname="tests.test_documented_commands" name="test_every_documented_command_runs">
+<failure message="AssertionError: assert 2 == 0">
+tests/test_documented_commands.py:310: AssertionError</failure>
+</testcase></testsuite></testsuites>
+"""
+
+
+def _replay_1270(tmp_path: pathlib.Path, *, junit: bool) -> str:
+    """A failing check that prints PR #1270's tail, and may leave a JUnit file naming its test."""
+    script = tmp_path / f"replay-{junit}.sh"
+    write = f"mkdir -p .devorg\ncat > .devorg/junit.xml <<'EOF'\n{_PR_1270_JUNIT}EOF\n" if junit else ""
+    script.write_text(f"#!/bin/sh\n{write}cat <<'EOF'\n{PR_1270_TAIL}EOF\nexit 1\n")
+    script.chmod(0o755)
+    return str(script)
+
+
+def test_pr_1270_replayed_names_its_test_and_line_from_junit(tmp_path: pathlib.Path) -> None:
+    """Issue #5567 AC1, AC3: PR #1270's output with its JUnit file names the test and its first error line."""
+    payload = _run(tmp_path, _repo(tmp_path), _StepEngine(), check=_replay_1270(tmp_path, junit=True))
+
+    test = "tests/test_documented_commands.py::test_every_documented_command_runs"
+    assert payload["failing_tests"] == [test]
+    assert payload["failing_test_errors"] == [{"test": test, "error": "AssertionError: assert 2 == 0"}]
+    assert payload["failing_tests_source"] == "junit"
+
+
+def test_pr_1270_replayed_without_junit_keeps_the_traceback_line(tmp_path: pathlib.Path) -> None:
+    """Issue #5567 AC3: with no JUnit file, PR #1270's own traceback line names the test file and line."""
+    payload = _run(tmp_path, _repo(tmp_path), _StepEngine(), check=_replay_1270(tmp_path, junit=False))
+
+    line = "tests/test_documented_commands.py:310: AssertionError"
+    assert payload["failing_tests"] == ["tests/test_documented_commands.py"]
+    assert payload["failing_test_errors"] == [{"test": "tests/test_documented_commands.py", "error": line}]
+    assert payload["failing_tests_source"] == "traceback"
+
+
+def _run(
+    tmp_path: pathlib.Path, work: pathlib.Path, engine: _StepEngine, *, junit: bool = False, check: str = ""
+) -> dict[str, Any]:
     """Deliver one attempt and return its ``delivery.ended`` payload."""
     events: list[dict[str, object]] = []
     DeliveryRunner(
@@ -129,7 +177,7 @@ def _run(tmp_path: pathlib.Path, work: pathlib.Path, engine: _StepEngine, *, jun
         gateway=cast("Any", _GATEWAYS.setdefault(str(work), _Gateway())),
         engine=cast("Any", engine),
         engine_budget_s=60,
-        verify_commands=(_check(tmp_path, junit=junit),),
+        verify_commands=(check or _check(tmp_path, junit=junit),),
         worktrees_root=tmp_path / "trees",
         event_sink=events.append,
     ).deliver(external_id="GH-1175")
@@ -160,11 +208,12 @@ def test_the_retry_brief_lists_the_junit_names(tmp_path: pathlib.Path) -> None:
 
 
 def test_no_names_and_no_junit_says_unknown(tmp_path: pathlib.Path) -> None:
-    """AC3: neither printed names nor a JUnit file leaves the list empty and the source unknown."""
+    """Issue #5567 AC2: no names and no JUnit file say ``failing tests unknown`` and name the check."""
     payload = _run(tmp_path, _repo(tmp_path), _StepEngine(), junit=False)
 
-    assert payload["failing_tests"] == []
+    assert payload["failing_tests"] == [draft_body.UNKNOWN_TESTS]
     assert payload["failing_tests_source"] == "unknown"
+    assert payload["failed_check"].endswith("check-False.sh")
 
 
 def test_printed_names_still_win_over_junit() -> None:
@@ -186,3 +235,30 @@ def test_an_unreadable_junit_file_is_no_file(tmp_path: pathlib.Path) -> None:
 
     assert junit_results.failed_cases(tmp_path / "missing.xml") is None
     assert junit_results.failed_cases(broken) is None
+
+
+def test_a_counted_failure_is_never_an_empty_list() -> None:
+    """Issue #5567 AC1: a JUnit file naming no failure while pytest counted one still leaves a name."""
+    tail = ["=== short test summary info ===", "1 failed, 10 passed in 2.00s"]
+    verification: dict[str, object] = {
+        "results": [{"command": "pytest", "passed": False, "tail": tail}],
+        junit_results.JUNIT_FAILED: [],
+    }
+
+    facts = draft_body.ended_facts(verification, attempt_outcome(evidence=()))
+
+    assert facts["failing_tests"] == [draft_body.UNKNOWN_TESTS]
+    assert facts["failed_check"] == "pytest"
+
+
+def test_a_lint_failure_with_junit_names_no_test() -> None:
+    """A failed lint check with a readable JUnit file and no count is no failing test at all."""
+    verification: dict[str, object] = {
+        "results": [{"command": "ruff check .", "passed": False, "tail": ["E501 line too long"]}],
+        junit_results.JUNIT_FAILED: [],
+    }
+
+    facts = draft_body.ended_facts(verification, attempt_outcome(evidence=()))
+
+    assert facts["failing_tests"] == []
+    assert facts["failed_check"] == "ruff check ."
