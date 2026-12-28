@@ -1394,7 +1394,11 @@ def test_a_fresh_watch_retires_a_real_older_generation(tmp_path: pathlib.Path) -
     older_dir = tmp_path / "older" / "scripts"
     older_dir.mkdir(parents=True)
     older_path = older_dir / "night-watch.sh"
-    older_path.write_text("sleep 30\n", encoding="utf-8")
+    # On SIGTERM the stand-in ends its own sleep, then dies of the same signal,
+    # so no orphaned sleep outlives the test (issue #4986).
+    older_path.write_text(
+        "trap 'kill $!; trap - TERM; kill -TERM $$' TERM\nsleep 30 &\nwait $!\n", encoding="utf-8"
+    )
     older = subprocess.Popen(
         ["bash", str(older_path)],
         stdout=subprocess.DEVNULL,
