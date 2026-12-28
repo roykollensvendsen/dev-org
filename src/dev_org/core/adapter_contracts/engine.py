@@ -24,8 +24,11 @@ if TYPE_CHECKING:
 #: left running; the delivery's own check and the doctor name and end it.
 OWNER_ENV = "DEVORG_OWNER_PID"
 
-#: The mark that says "this process is attempt N of issue M" (issue #1252):
-#: ``<issue>.<attempt>``. Every engine session dev-org starts carries it, so a
+#: The mark that says "this process belongs to this attempt of issue M" (issue #1252):
+#: ``<issue>.<attempt>``, where the attempt part is the run part of the
+#: attempt's id. The live loop's run part is the lease's random run token,
+#: so a mark there reads ``412.3a428bd43aa7``, unique to one run, rather
+#: than an ordinal like ``412.2``. Every engine session dev-org starts carries it, so a
 #: ``dev-org`` command the engine runs can tell itself apart from the
 #: operator's and refuse to decide for the operator (DEL-R23).
 ATTEMPT_ENV = "DEVORG_ATTEMPT"
