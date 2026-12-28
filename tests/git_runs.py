@@ -29,12 +29,17 @@ class GitRun:
 
 
 def install(log: Path) -> None:
-    """Put the wrapper ahead of the real ``git`` on ``PATH``, logging to ``log``."""
+    """Put the wrapper ahead of the real ``git`` on ``PATH``, logging to ``log``.
+
+    The log is this session's own even when the wrapper is already on ``PATH``:
+    a pytest started inside another inherits the outer worker's log, and would
+    otherwise read runs of tests it never ran (issue #5463).
+    """
+    os.environ["DEVORG_GIT_SHIM_LOG"] = str(log)
     real = shutil.which("git")
     if real is None or str(SHIM_DIR) in os.environ.get("PATH", ""):
         return
     os.environ["DEVORG_REAL_GIT"] = real
-    os.environ["DEVORG_GIT_SHIM_LOG"] = str(log)
     os.environ["PATH"] = os.pathsep.join((str(SHIM_DIR), os.environ.get("PATH", "")))
 
 

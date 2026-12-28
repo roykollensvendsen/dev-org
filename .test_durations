@@ -4824,6 +4824,7 @@
     "tests/test_git_run.py::test_git_answers_with_its_exit_code_and_output": 0.031,
     "tests/test_git_run.py::test_the_git_runner_is_placed_in_the_support_layer": 0.006,
     "tests/test_git_run.py::test_the_two_loop_commands_import_no_github_adapter": 0.012,
+    "tests/test_git_runs_nested.py::test_an_inner_session_takes_no_run_from_the_outer_sessions_log": 0.01,
     "tests/test_git_wrapper_refuses_live_folders.py::test_a_refused_git_run_is_marked_in_the_session_report": 0.009,
     "tests/test_git_wrapper_refuses_live_folders.py::test_an_allowed_room_outside_the_live_folder_does_not_exempt_it": 0.008,
     "tests/test_git_wrapper_refuses_live_folders.py::test_git_aimed_at_a_live_folder_stops_before_it_starts[-args1]": 0.009,
