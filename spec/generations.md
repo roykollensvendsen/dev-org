@@ -671,15 +671,23 @@ When the tests are split into parts, the check is green only when every part
 ran and passed. Every test runs in exactly one part. Tool names, part counts
 and time targets stay in the workflow. GEN-R51 names the one exception, a
 change to text alone.
-Today: one job runs every test twice, one at a time: once on its own and
-once as the project's own check.
+Today: `.github/workflows/checks.yml` splits the suite into groups and runs
+every group in parallel and in a shuffled order, and the run prints its seed.
+Its one required check is green only when every group ran and passed. Still
+open: a pull request whose code lies only inside declared modules runs only
+their tests and those of the modules that use them (ADR-DEV-036), and the
+whole suite follows on the push to `main`.
 
 **GEN-R50** `target` Tests do not depend on each other or on their order.
 They run in parallel and in a shuffled order, and the run prints its seed,
 so that a failure can be replayed. A test that fails only in parallel is
 fixed where the tests share something. It is never fixed by running it again
 or by fixing the order.
-Today: the tests run one at a time, always in the same order.
+Today: `.github/workflows/checks.yml` splits the suite into groups and runs
+every group in parallel and in a shuffled order, and the run prints its seed.
+`.github/workflows/shuffled-order.yml` also runs the whole suite once a day in
+an order shuffled with a fresh seed, and names each test that fails with the
+seed that replays it.
 
 **GEN-R51** `target` A change that touches only text, such as Markdown,
 skills or decision records, runs only the text checks, and they finish
