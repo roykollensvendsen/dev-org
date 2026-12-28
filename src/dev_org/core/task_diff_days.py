@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 #: A silence this long with no comparison ends an agreement run (issue #4616).
 DEFAULT_GAP = timedelta(hours=24)
 
-__all__ = ["DEFAULT_GAP", "agreed_since", "agreed_since_from_trace"]
+__all__ = ["DEFAULT_GAP", "agreed_since", "agreed_since_from_trace", "last_agreed", "last_agreed_from_trace"]
 
 
 def agreed_since_from_trace(trace: Path | None = None) -> datetime | None:
@@ -40,6 +40,28 @@ def agreed_since_from_trace(trace: Path | None = None) -> datetime | None:
     """
     records = _read_records(trace or forms.config_dir() / "follow.jsonl")
     return agreed_since(records, now=datetime.now(UTC))
+
+
+def last_agreed_from_trace(trace: Path | None = None) -> datetime | None:
+    """The newest proof from the loop's trace that the stored copy was right (issue #5251).
+
+    Reads the same trace as :func:`agreed_since_from_trace`; see :func:`last_agreed`.
+    """
+    return last_agreed(_read_records(trace or forms.config_dir() / "follow.jsonl"))
+
+
+def last_agreed(records: Iterable[Mapping[str, object]]) -> datetime | None:
+    """When the newest finished comparison found no difference, or None.
+
+    A failed comparison proves nothing either way, so it is passed over: it is
+    what a look writes when GitHub is down. A comparison that found a
+    difference is the newest word on the copy, so it leaves no proof.
+    """
+    finished = [record for record in records if str(record.get("event_type")) == DIFFED]
+    looks = sorted(_comparisons(finished), key=lambda look: look.at, reverse=True)
+    if not looks or not looks[0].agreeing:
+        return None
+    return looks[0].at
 
 
 def _read_records(trace: Path) -> list[Mapping[str, object]]:
