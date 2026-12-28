@@ -15,6 +15,7 @@ import pytest
 from dev_org import steer
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.cli_errors import CliError, Exit
+from dev_org.commands.transcript import _logged_session
 from dev_org.core.quality import measure as quality
 from dev_org.state.models import Event
 from dev_org.steer import _session_record_for_task
@@ -109,6 +110,14 @@ def test_an_unreadable_log_is_an_error_not_an_empty_answer(monkeypatch: pytest.M
         _session_record_for_task(TASK)
     assert refusal.value.exit == Exit.UNREACHABLE
     assert refusal.value.why == "the durable log store is unreachable"
+
+
+def test_the_transcript_falls_back_to_the_attempt_when_the_log_is_unreadable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The transcript view still has the attempt's own session id, so it reads on (issue #5383)."""
+    _log(monkeypatch, None)
+    assert _logged_session(TASK, "a-1") is None
 
 
 def test_no_function_that_guards_steering_is_too_complex() -> None:
