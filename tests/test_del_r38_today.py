@@ -104,11 +104,11 @@ def test_today_names_how_a_writer_is_found() -> None:
 
 
 def test_today_names_the_logged_shell_run_as_a_writer() -> None:
-    """A logged shell run in or above the path names one writer (issues #5193, #5203; issue #5285)."""
+    """A logged shell run in or above the path names one writer (issues #5193, #5203, #5285, #5444)."""
     today = _del_r38_today()
     assert "when a logged shell run worked in or above it (issue #5193)" in today
     assert "so a shell wrapper ahead of it on `PATH` can fill the shell run log (issue #5203)" in today
-    assert "No such wrapper is installed yet" in today
+    assert "such a wrapper stands ahead of `sh` and `bash`" in today
 
 
 def test_today_names_the_leak_count_as_the_sandbox_measure() -> None:
