@@ -52,7 +52,8 @@ def test_the_sum_gives_each_cause_its_count_hours_change_engine_and_examples() -
 def test_a_stop_stands_still_until_its_pull_request_merges_and_an_idle_lane_for_its_spell() -> None:
     summed = losses.losses(_records(), NOW)
     by_kind = {cause.kind: cause for cause in summed.causes}
-    assert by_kind["conflict"].hours == 2.0
+    rebase = next(cause for cause in summed.causes if cause.shape.startswith("the rebase onto main"))
+    assert rebase.hours == 2.0
     assert by_kind["lane_idle"].hours == 0.5
 
 
@@ -246,3 +247,45 @@ def test_the_replayed_engine_refusals_end_as_no_unknown_stop() -> None:
     summed = losses.losses(_records() + records, NOW)
     assert not any("loop.engine_refused" in cause.examples for cause in summed.causes)
     assert summed.total == losses.losses(_records(), NOW).total
+
+
+#: The hunk PR #1633 was returned on, every 2 minutes on one head, on 18.12 (issue #5317).
+HUNK = "src/dev_org/core/merge.py:40-52"
+
+
+def _returns() -> list[losses.Stop]:
+    return [stop for stop in losses.read_stops(_records(), NOW) if stop.subject == "pr:1633"]
+
+
+def test_repeated_returns_on_one_head_are_one_stop_that_ends_when_the_pr_is_closed() -> None:
+    returns = _returns()
+    assert len(returns) == 1
+    assert returns[0].still_h == 2.0
+    assert returns[0].message == HUNK
+    assert (returns[0].engine, returns[0].model) == ("codex", "gpt-5")
+
+
+def test_a_return_on_a_new_head_or_with_new_hunks_is_a_new_stop() -> None:
+    def back(minute: int, head: str, hunk: str) -> dict[str, object]:
+        payload = {"pr": "9", "head": head, "hunks": [hunk]}
+        return {
+            "event_type": "merge.conflict_returned",
+            "occurred_at": f"2026-12-20T08:{minute:02}:00+00:00",
+            "payload": payload,
+        }
+
+    records = [
+        back(0, "a", "x.py:1-2"),
+        back(2, "a", "x.py:1-2"),
+        back(4, "b", "x.py:1-2"),
+        back(6, "b", "y.py:3-4"),
+    ]
+    assert [stop.message for stop in losses.read_stops(records, NOW)] == ["x.py:1-2", "x.py:1-2", "y.py:3-4"]
+
+
+def test_the_replayed_returns_no_longer_end_as_one_bare_conflict_cause() -> None:
+    summed = losses.losses(_records(), NOW)
+    conflicts = [cause for cause in summed.causes if cause.kind == "conflict"]
+    assert all(cause.shape != "merge.conflict_returned" for cause in conflicts)
+    burst = next(cause for cause in conflicts if HUNK in cause.examples)
+    assert (burst.stops, burst.hours, dict(burst.engines)) == (1, 2.0, {"codex": 1})
