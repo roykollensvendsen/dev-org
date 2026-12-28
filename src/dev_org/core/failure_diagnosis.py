@@ -103,6 +103,22 @@ def issue_of(record: Mapping[str, object]) -> str:
     return issue if issue.isdigit() else ""
 
 
+#: The payload keys a failure record names its failing tests under (issue #5470).
+TEST_KEYS = ("failing_tests", "tests", "test")
+
+
+def failing_tests_of(record: Mapping[str, object]) -> tuple[str, ...]:
+    """The failing tests a red-main or failed-delivery record names, as given (issue #5470)."""
+    raw = record.get("payload")
+    payload: Mapping[str, object] = raw if isinstance(raw, dict) else {}
+    names: list[str] = []
+    for key in TEST_KEYS:
+        value = payload.get(key)
+        items = value if isinstance(value, list | tuple) else [value]
+        names.extend(str(item) for item in items if isinstance(item, str) and item)
+    return tuple(dict.fromkeys(names))
+
+
 def deferred_prompt(attempt: Attempt, trace: Sequence[Mapping[str, object]], issue: str, holder: str) -> str:
     """The instructions when issue ``issue`` already has a delivery: find the cause, comment it, open no PR.
 
@@ -225,6 +241,12 @@ class FailureDiagnosis:
     #: how the hold is kept; None holds nothing.
     hold: Callable[[str], AbstractContextManager[object]] | None = None
 
+    #: Names the diagnosis pull request, open or just merged, that already
+    #: names one of the failing tests given, or is empty when none does, so a
+    #: second session on the same test is not started (issue #5470). The
+    #: caller chooses how pull requests are read; None finds none.
+    fixing: Callable[[Sequence[str]], str] | None = None
+
     def __init__(
         self,
         engine: DiagnosisEngine,
@@ -268,7 +290,7 @@ class FailureDiagnosis:
         if attempt is None or passing(attempt.outcome):
             return None
         key = (attempt.step, attempt.subject, attempt.outcome, attempt.state)
-        if key in self._seen:
+        if key in self._seen or self._fixed_elsewhere(attempt, record):
             return None
         day = _day(record)
         if self._per_day.get(day, 0) >= self.daily_limit:
@@ -288,6 +310,21 @@ class FailureDiagnosis:
         if result == "issue":
             self._check_ready(ref, attempt.step)
         return diagnosed
+
+    def _fixed_elsewhere(self, attempt: Attempt, record: Mapping[str, object]) -> bool:
+        """Journal and say so when a diagnosis PR already names this failure's test (issue #5470).
+
+        On 28.12 two diagnoses wrote the same fix for one test, and the second PR was closed as a duplicate.
+        """
+        tests = failing_tests_of(record)
+        if self.fixing is None or not tests:
+            return False
+        pr = self.fixing(tests)
+        if not pr:
+            return False
+        payload = {"issue": issue_of(record), "pr": pr, "deferred_to": f"PR #{pr}", "tests": list(tests)}
+        self.on_event(DEFERRED, {**payload, "step": attempt.step})
+        return True
 
     def _holding(self, issue: str) -> AbstractContextManager[object]:
         """The hold on ``issue`` for the length of one session; nothing when no issue or no hold."""

@@ -19,7 +19,7 @@ import os
 import queue
 import threading
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org import settings
@@ -162,6 +162,65 @@ def delivery_holder(board: Callable[[], DeliveryBoard], claims: Path) -> Callabl
     return holder
 
 
+class DiagnosisPrBoard(DeliveryBoard, Protocol):
+    """What the second-diagnosis check needs: open PRs and the last merged ones, with their bodies."""
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        """The open PRs, each with ``number``, ``title``, ``body`` and ``branch``."""
+        ...
+
+    def recently_merged_prs(self) -> list[dict[str, object]]:
+        """The last merged PRs, each with those keys and ``merged_at``."""
+        ...
+
+
+#: How long a merged diagnosis PR still answers for its test (issue #5470).
+RECENT = timedelta(hours=2)
+
+#: The branch prefix every diagnosis pushes its fix to.
+DIAGNOSIS_BRANCH = "devorg/diagnosis-"
+
+
+def _recent(pr: Mapping[str, object], now: datetime) -> bool:
+    """Whether a PR is open, or was merged within ``RECENT`` of ``now``."""
+    merged = str(pr.get("merged_at") or "")
+    if not merged:
+        return True
+    try:
+        return now - datetime.fromisoformat(merged) <= RECENT
+    except ValueError:
+        return False
+
+
+def _names_a_test(pr: Mapping[str, object], tests: Sequence[str]) -> bool:
+    """Whether a diagnosis PR's title or body names one of ``tests``, as given."""
+    if not str(pr.get("branch") or "").startswith(DIAGNOSIS_BRANCH):
+        return False
+    text = f"{pr.get('title') or ''}\n{pr.get('body') or ''}"
+    return any(test in text for test in tests)
+
+
+def fixing_pr(
+    board: Callable[[], DiagnosisPrBoard], now: Callable[[], datetime] = lambda: datetime.now(UTC)
+) -> Callable[[Sequence[str]], str]:
+    """Name the open or just-merged diagnosis PR that already names a failing test (issue #5470).
+
+    A board that cannot be read names nothing, so the diagnosis still runs.
+    """
+
+    def find(tests: Sequence[str]) -> str:
+        try:
+            host = board()
+            prs = [*host.list_open_prs(), *host.recently_merged_prs()]
+        except OSError, RuntimeError, ValueError:
+            return ""
+        when = now()
+        found = [pr for pr in prs if _recent(pr, when) and _names_a_test(pr, tests)]
+        return str(found[0].get("number")) if found else ""
+
+    return find
+
+
 #: The name a running diagnosis's claim gives in the loop's skip reasons (issue #5438).
 DIAGNOSIS_HOLDER = "a flow diagnosis session"
 
@@ -222,19 +281,22 @@ def diagnosis_for(
     on_event: Sink,
     engine: DiagnosisEngine,
     readiness: Callable[[str], Sequence[str]] | None = None,
-    delivering: Callable[[str], str] | None = None,
     limit: int | None = None,
+    board: Callable[[], DiagnosisPrBoard] | None = None,
 ) -> FailureDiagnosis:
     """The policy with the engine the caller chose, journaling to the loop's sink.
 
     ``readiness`` gives the reasons an issue the session filed is not ready (issue #2133).
-    ``delivering`` names a delivery already under way on an issue, so the diagnosis opens no PR (issue #4237).
+    ``board`` opens the board host. With it, a delivery already under way gets the cause as a comment
+    (issue #4237), and a test a diagnosis PR already names gets no second session (issue #5470).
     ``limit`` is the sessions a day; without one the settings' ``[flow] diagnoses_per_day`` decides.
     """
     per_day = daily_limit() if limit is None else limit
+    delivering = None if board is None else delivery_holder(board, forms.claims_dir())
     policy = FailureDiagnosis(engine, on_event, per_day, readiness=readiness, delivering=delivering)
     # A running session claims its issue, so the loop starts nothing on its files (issue #5438).
     policy.hold = claim_hold(forms.diagnosis_claims_dir())
+    policy.fixing = None if board is None else fixing_pr(board)
     return policy
 
 
