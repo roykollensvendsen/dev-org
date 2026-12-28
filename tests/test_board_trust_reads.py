@@ -8,6 +8,7 @@ through the loop's own read, with the real trust read put back.
 from __future__ import annotations
 
 import json
+import re
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
@@ -114,16 +115,47 @@ def test_no_answer_holds_every_ready_issue_and_asks_once(monkeypatch: pytest.Mon
     assert github.trust_calls == 1
 
 
-def test_one_call_asks_about_every_ready_issue_bounded() -> None:
+def test_more_ready_issues_than_one_call_holds_are_asked_in_batches() -> None:
+    """With more ready issues than one call holds, the newest are asked about too (issue #5322)."""
+    calls: list[str] = []
+
+    def run(cmd: list[str], **_: object) -> SimpleNamespace:
+        asked = cmd[-1]
+        calls.append(asked)
+        numbers = re.findall(r"\bi(\d+): issue", asked)
+        found = {f"i{n}": _issue_facts([_labeled("roy")], []) for n in numbers}
+        return SimpleNamespace(returncode=0, stdout=json.dumps({"data": {"repository": found}}), stderr="")
+
+    numbers = [str(n) for n in range(1, trust_reads.TRUST_LIMIT + 20)]
+    facts = trust_reads.read_trust("gh", "roy/dev-org", numbers, run=run)
+    assert len(calls) == 2
+    assert f"i{trust_reads.TRUST_LIMIT}:" in calls[0]
+    assert f"i{trust_reads.TRUST_LIMIT + 1}:" in calls[1]
+    assert set(facts) == set(numbers)
+    assert all(fact.ready_by_operator for fact in facts.values())
+
+
+def test_the_calls_of_one_look_are_bounded() -> None:
     calls: list[list[str]] = []
 
     def run(cmd: list[str], **_: object) -> SimpleNamespace:
         calls.append(cmd)
         return SimpleNamespace(returncode=0, stdout='{"data": {"repository": {}}}', stderr="")
 
-    numbers = [str(n) for n in range(1, trust_reads.TRUST_LIMIT + 20)]
+    numbers = [str(n) for n in range(1, trust_reads.TRUST_LIMIT * (trust_reads.TRUST_CALLS + 2))]
     trust_reads.read_trust("gh", "roy/dev-org", numbers, run=run)
-    assert len(calls) == 1
-    asked = calls[0][-1]
-    assert f"i{trust_reads.TRUST_LIMIT}:" in asked
-    assert f"i{trust_reads.TRUST_LIMIT + 1}:" not in asked
+    assert len(calls) == trust_reads.TRUST_CALLS
+
+
+def test_one_unanswered_batch_holds_only_its_own_issues() -> None:
+    answers = iter([None, "ok"])
+
+    def run(_cmd: list[str], **_: object) -> SimpleNamespace:
+        if next(answers) is None:
+            return SimpleNamespace(returncode=1, stdout="", stderr="boom")
+        found = {f"i{n}": _issue_facts([_labeled("roy")], []) for n in ("101", "102")}
+        return SimpleNamespace(returncode=0, stdout=json.dumps({"data": {"repository": found}}), stderr="")
+
+    numbers = [str(n) for n in range(1, 103)]
+    facts = trust_reads.read_trust("gh", "roy/dev-org", numbers, run=run)
+    assert set(facts) == {"101", "102"}
