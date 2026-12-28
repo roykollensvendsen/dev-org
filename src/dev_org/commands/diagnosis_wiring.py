@@ -21,7 +21,8 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org import settings
 from dev_org.core import attempt_claim
-from dev_org.core.failure_diagnosis import DAILY_LIMIT, FailureDiagnosis, parse_daily_limit
+from dev_org.core.failure_diagnosis import DAILY_LIMIT, FailureDiagnosis, issue_of, parse_daily_limit, passing
+from dev_org.core.repeat_guard import attempt_from_record
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -75,6 +76,57 @@ class InOrder:
     def _work(self) -> None:
         while True:
             self._jobs.get()()
+
+
+#: What a running diagnosis is called in the loop's skip reasons (issue #5437).
+SESSION = "failure-diagnosis session"
+
+
+class RunningDiagnoses:
+    """The issues a failure-diagnosis session works on now (issue #5437).
+
+    An issue counts from the moment its failure is journaled, while the
+    session waits in line too, until the session ends. The loop reads it
+    to keep the issue's expected files taken in that gap, when neither a
+    lane nor a pull request nor a branch holds them.
+    """
+
+    def __init__(self) -> None:
+        """Start with no diagnosis running."""
+        self._counts: dict[str, int] = {}
+        self._lock = threading.Lock()
+
+    def begin(self, issue: str) -> None:
+        """Note one more diagnosis of ``issue``, by its bare number."""
+        with self._lock:
+            self._counts[issue] = self._counts.get(issue, 0) + 1
+
+    def end(self, issue: str) -> None:
+        """Note that one diagnosis of ``issue`` ended."""
+        with self._lock:
+            left = self._counts.get(issue, 0) - 1
+            if left > 0:
+                self._counts[issue] = left
+            else:
+                self._counts.pop(issue, None)
+
+    def held(self) -> dict[str, str]:
+        """Each issue a diagnosis runs for, to what holds it."""
+        with self._lock:
+            return dict.fromkeys(self._counts, SESSION)
+
+
+#: The diagnoses of this process, which the loop's wiring hands the loop.
+RUNNING = RunningDiagnoses()
+
+
+def diagnosed_issue(name: str, payload: dict[str, object]) -> str:
+    """The issue whose failure this event hands a diagnosis, or empty when it hands none."""
+    record = {"event_type": name, "payload": payload}
+    attempt = attempt_from_record(record)
+    if attempt is None or passing(attempt.outcome):
+        return ""
+    return issue_of(record)
 
 
 class DeliveryBoard(Protocol):
@@ -137,27 +189,35 @@ def diagnosing_sink(
     *,
     run: Run | None = None,
     today: Callable[[], str] = _now,
+    running: RunningDiagnoses = RUNNING,
 ) -> Sink:
     """The loop's sink, which also hands each journaled event to the diagnosis.
 
     The sink journals through the diagnosis's own ``on_event``. ``run`` takes
     each diagnosis step; by default one worker thread, so the loop does not
     wait for a session. A test passes a function that runs it now.
+    ``running`` holds a failed issue from its failure until its diagnosis ends (issue #5437).
     """
     on_event = diagnosis.on_event
     diagnosis.remember(trace_records(trace))
     watch = diagnosis.watching(lambda _name, _payload: None, today)
     runner: Run = InOrder() if run is None else run
 
-    def step(name: str, payload: dict[str, object]) -> None:
+    def step(name: str, payload: dict[str, object], issue: str) -> None:
         try:
             watch(name, payload)
         except (OSError, RuntimeError, ValueError, TypeError) as error:
             # A broken diagnosis is journaled, and never stops the loop.
             on_event(BROKE, {"event": name, "error": str(error)[:300]})
+        finally:
+            if issue:
+                running.end(issue)
 
     def sink(name: str, payload: dict[str, object]) -> None:
         on_event(name, payload)
-        runner(lambda: step(name, payload))
+        issue = diagnosed_issue(name, payload)
+        if issue:
+            running.begin(issue)  # before the loop's next look, so no pick slips in
+        runner(lambda: step(name, payload, issue))
 
     return sink

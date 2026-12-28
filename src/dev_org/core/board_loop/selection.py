@@ -51,6 +51,10 @@ class IssueSelection:
     open_pr_limit: int = DEFAULT_OPEN_PR_LIMIT
     #: The open, non-draft pull requests that stand still, which a free lane mends at the limit (issue #4732).
     stuck_prs: Callable[[], Iterable[StuckPr]] | None = None
+    #: The issues a failure-diagnosis session works on, to what holds their files (issue #5437).
+    diagnosing: Callable[[], Mapping[str, str]] | None = None
+    #: This look's file sets of the diagnosed issues, each naming the session that holds it.
+    _diagnosis_held: tuple[frozenset[str], ...] = ()
     #: This look's copy of ``engine_lanes``, asking each engine's gate once (issue #4053).
     _look_lanes: EngineLanes | None
     _lane_engines: dict[str, str]
@@ -177,6 +181,7 @@ class IssueSelection:
         self._notice_edits(issues)
         age = self._count_round(issues)
         candidates = [issue for issue in issues if self._pickable(issue)]
+        self._hold_diagnosed(issues)
         # A live delivery session already owns some issues (issue #406): before
         # a pick the loop must not start a second owner, so each held candidate
         # is skipped with a reason naming its session. An unreadable held-issue
@@ -213,7 +218,7 @@ class IssueSelection:
         candidates = limit_to_mending(candidates, open_prs, self.open_pr_limit, report_skip)
         chosen = self.select_fn(
             candidates,
-            running_files=self._running_files,
+            running_files=self._occupied_files(),
             age=age,
             on_skip=report_skip,
             peers=peers,
@@ -235,7 +240,7 @@ class IssueSelection:
 
         def choose(pool: list[BoardIssue]) -> BoardIssue | None:
             return self.select_fn(
-                pool, running_files=self._running_files, age=age, on_skip=lambda _i, _r: None, peers=peers
+                pool, running_files=self._occupied_files(), age=age, on_skip=lambda _i, _r: None, peers=peers
             )
 
         return stuck_work.give_way(chosen, candidates, self._failed_attempts, choose)
@@ -265,7 +270,7 @@ class IssueSelection:
             if cause is None:
                 chosen = self.select_fn(
                     [mend],
-                    running_files=self._running_files,
+                    running_files=self._occupied_files(),
                     age=age,
                     on_skip=lambda _issue, why, causes=causes: causes.append(why),
                     peers=peers,
@@ -287,6 +292,23 @@ class IssueSelection:
         if key in held:
             return held[key]
         return retry_hold_reason(self._retry_at.get(key), self._round) or self._lane_wait(issue)
+
+    def _hold_diagnosed(self, issues: list[BoardIssue]) -> None:
+        """Keep the expected files of every issue a diagnosis session works on taken this look (issue #5437).
+
+        The failed lane freed them, and the session pushes its branch only at its end:
+        on 28.12 the loop picked issue #5412 in that gap, beside issue #5378's diagnosis.
+        """
+        sessions = {} if self.diagnosing is None else self.diagnosing()
+        self._diagnosis_held = tuple(
+            held_files(declared_files(issue), holder=f"{issue.external_id}'s {sessions[issue.external_id]}")
+            for issue in issues
+            if issue.external_id in sessions
+        )
+
+    def _occupied_files(self) -> list[frozenset[str]]:
+        """The files taken now: by each delivery in flight and by each running diagnosis."""
+        return [*self._running_files, *self._diagnosis_held]
 
     def _begin_look_lanes(self) -> None:
         """Give this look its own copy of the lanes, so a new look asks each gate again (issue #4053)."""
@@ -346,7 +368,7 @@ class IssueSelection:
         """Choose once more from this cycle's look, against the lanes now running."""
         chosen = self.select_fn(
             [issue for issue in candidates if self._pickable(issue)],
-            running_files=self._running_files,
+            running_files=self._occupied_files(),
             age={key: self._round - first for key, first in self._first_seen.items()},
             on_skip=lambda _issue, _reason: None,  # the look already named each skip
             peers=[issue for issue in self._last_peers if issue.external_id not in self._started],

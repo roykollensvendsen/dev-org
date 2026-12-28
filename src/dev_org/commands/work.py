@@ -565,8 +565,7 @@ def _build_loop(
     """The loop with every step it is built with, and the timer that merges beside a running one."""
     # The store keeps the dependency graph; each look's board only proposes (issue #1249).
     graph_store = durable_store.open_store()
-    # A single look merges in its cycle; the running loop merges on its own timer (issue #1572).
-    # A stored stop holds merging and picking, also in a loop the watch restarted (issue #3543).
+    # A look merges in its cycle, a loop on its timer (issue #1572); a stored stop holds both (#3543).
     hold = loop_control.StoppedHold(on_event)
     merge_step, timer = merge_step_wiring.step_and_timer(args, on_event, _groom_board, _pr_gateway, hold)
     fetch = hold.picking(fetch)
@@ -669,6 +668,7 @@ def wire_steps(loop: BoardLoop, repo: str) -> None:
     loop.stuck_prs = stuck_pr_wiring.stuck_reader(repo)  # at the open PR limit, mend one (issue #4808)
     loop.look_dump_path = forms.state_dir() / "loop-look-overdue.txt"  # an overdue look's stacks (#3274)
     loop.silence_watch = silence_wiring.watch_from(forms.config_dir() / "follow.jsonl")  # issue #5159
+    loop.diagnosing = diagnosis_wiring.RUNNING.held  # a diagnosis keeps its files taken (issue #5437)
 
     # A PR sent back with a review or a red CI run goes back to the engine (issues #1236, #1326, #1350).
     def board() -> merge_gateway.GitHubBoard:
