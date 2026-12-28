@@ -29,6 +29,9 @@ STOPPED_EVENT = "loop.stopped"
 #: The signals that ask the loop to stop at its next boundary.
 STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
+#: The reasons a stop request caused, whose record names who asked (LOG-R26).
+ASKED_REASONS = frozenset({"stop marker", "drain after a new rig"})
+
 #: How many traceback lines a crash's reason keeps.
 TRACEBACK_LINES = 6
 
@@ -63,11 +66,13 @@ class StopReasons:
         emit: Callable[[str, dict[str, object]], None],
         *,
         clock: Callable[[], float] = time.monotonic,
+        requester: Callable[[], dict[str, object]] | None = None,
     ) -> None:
-        """Bind the reasons to one loop, one trace and one clock."""
+        """Bind the reasons to one loop, one trace, one clock and the reader of who asked."""
         self.loop = loop
         self.emit = emit
         self.clock = clock
+        self.requester = requester
         self.signal_name: str | None = None
 
     def install_signals(self) -> None:
@@ -110,16 +115,16 @@ class StopReasons:
         return result
 
     def _stopped(self, reason: str, started: float) -> None:
-        """Write one ``loop.stopped`` record."""
-        self.emit(
-            STOPPED_EVENT,
-            {
-                "reason": reason,
-                "ran_s": int(self.clock() - started),
-                "last_event_at": datetime.now(UTC).isoformat(timespec="seconds"),
-                "runs_on": [],
-            },
-        )
+        """Write one ``loop.stopped`` record; a stop someone asked for names who (LOG-R26)."""
+        payload: dict[str, object] = {
+            "reason": reason,
+            "ran_s": int(self.clock() - started),
+            "last_event_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "runs_on": [],
+        }
+        if self.requester is not None and reason in ASKED_REASONS:
+            payload["requested_by"] = self.requester()
+        self.emit(STOPPED_EVENT, payload)
 
 
 def write_exit(code: int, path: Path | None = None) -> None:
