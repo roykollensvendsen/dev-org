@@ -4,10 +4,11 @@ An issue names the files its delivery may touch under ``## Expected files``;
 two open deliveries must not touch the same file at once (issue #335). This
 module holds those rules in one place, apart from the board's selection
 (issue #2143); callers import the rules from here, not through the board
-(issue #4863). The ``## Actual files`` reader it leans on lives in
-``dev_org.core.actual_files``, which imports nothing (issue #4890).
+(issue #4863). The files a branch really changed arrive as data on the
+issue: its reader parses ``## Actual files``, so these rules, and the board
+that leans on them, never reach that parser (issue #5309).
 
-The rules read an issue through ``FileHolder``, the four fields they need,
+The rules read an issue through ``FileHolder``, the five fields they need,
 so this module does not import the board's issue type and the two modules
 form no import cycle.
 """
@@ -16,7 +17,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.actual_files import actual_files
 from dev_org.core.slice_parser import parse_issue
 
 if TYPE_CHECKING:
@@ -40,6 +40,11 @@ class FileHolder(Protocol):
     @property
     def body(self) -> str:
         """The issue's body, where ``## Expected files`` stands."""
+        ...
+
+    @property
+    def actual_files(self) -> frozenset[str]:
+        """The files the branch really changed, as the issue's reader parsed them."""
         ...
 
     @property
@@ -103,10 +108,8 @@ def lane_files(issue: FileHolder) -> frozenset[str]:
     ``## Actual files`` dev-org wrote back); otherwise, or when none were
     written, the ``## Expected files`` guess (issue #544).
     """
-    if issue.has_open_pr:
-        actual = actual_files(issue.body)
-        if actual:
-            return actual
+    if issue.has_open_pr and issue.actual_files:
+        return issue.actual_files
     return expected_files(issue.body)
 
 

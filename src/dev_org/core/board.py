@@ -68,7 +68,10 @@ class BoardIssue:
     has_ready_pr: bool = False
     has_branch: bool = False
     body: str = ""
-    #: Issue number -> ``open``, ``completed`` or ``not_planned``, for the
+    #: The files the branch really changed, read from ``## Actual files`` by
+    #: the board's reader, so the file rules take them as data (issue #5309).
+    actual_files: frozenset[str] = frozenset()
+    #: Issue number ->``open``, ``completed`` or ``not_planned``, for the
     #: numbers under ``## Depends on`` that the caller resolved (BOARD-R13).
     #: This is the only graph the selector reads: waiting, readiness and the
     #: loop's choice take their edges from ``## Depends on``, never from a
