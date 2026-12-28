@@ -19,6 +19,7 @@ from dev_org.commands import rented_places
 from dev_org.core.attempt_claim import pid_alive
 
 if TYPE_CHECKING:
+    import types
     from collections.abc import Callable, Mapping, Sized
 
     from dev_org.core.limits import Places
@@ -100,7 +101,9 @@ class RentedLanes:
         return together
 
 
-def _place_lanes(name: str, engines: Mapping[str, int], on_event: OnEvent) -> list[RentedLane]:
+def _place_lanes(
+    name: str, engines: Mapping[str, int], on_event: OnEvent, seams: types.ModuleType
+) -> list[RentedLane]:
     """One place's lanes; a place or engine that cannot be used is traced and gets none."""
     if name not in rented_places.PLACES:
         known = ", ".join(rented_places.PLACES)
@@ -109,7 +112,7 @@ def _place_lanes(name: str, engines: Mapping[str, int], on_event: OnEvent) -> li
     lanes = []
     for engine, count in engines.items():
         if rented_places.runs_away_from_the_hub(engine):
-            lanes.append(RentedLane(engine, count, rented_places.PlaceGate(name, engine, on_event)))
+            lanes.append(RentedLane(engine, count, rented_places.PlaceGate(name, engine, seams, on_event)))
         else:
             why = f"{engine} is unknown or runs on the owner's login, which never leaves the hub"
             on_event("place.refused", {"place": name, "why": why})
@@ -133,10 +136,15 @@ def give_back_left(
     trajrl_machines.give_back(left, name, driver, on_event)
 
 
-def from_settings(on_event: OnEvent, events: Callable[[], list[dict[str, object]]]) -> RentedLanes | None:
-    """The rented lanes the ``[lanes.<place>]`` tables ask for, or None when they ask for none."""
+def from_settings(
+    on_event: OnEvent, events: Callable[[], list[dict[str, object]]], seams: types.ModuleType
+) -> RentedLanes | None:
+    """The rented lanes the ``[lanes.<place>]`` tables ask for, or None when they ask for none.
+
+    ``seams`` is the delivery wiring the caller composed; each place's gate checks with it.
+    """
     asked = engine_facts.place_lane_counts(settings.settings_table("lanes"))
-    lanes = [lane for name, engines in asked.items() for lane in _place_lanes(name, engines, on_event)]
+    lanes = [lane for name, engines in asked.items() for lane in _place_lanes(name, engines, on_event, seams)]
     if not lanes:
         return None
     give_back_left(events(), on_event)

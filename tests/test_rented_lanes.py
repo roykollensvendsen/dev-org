@@ -15,7 +15,7 @@ import pytest
 from tests import test_trajrl_place
 from tests.test_board_loop import issue
 
-from dev_org import cli, settings
+from dev_org import cli, delivery_wiring, settings
 from dev_org.attempts import trajrl_machines
 from dev_org.commands import engine_lanes_wiring, rented_lanes, rented_places, work
 from dev_org.commands import places as places_view
@@ -108,7 +108,7 @@ def test_a_missing_setting_is_named_in_the_trajrl_table(rig: _Rig, name: str) ->
 def test_no_program_is_named_in_the_trajrl_table_too(rig: _Rig) -> None:
     """Without a program the usual path is tried, and the refusal says which setting names another."""
     _drop_setting("program")
-    assert "program under [trajrl]" in rented_places.refusal("trajrl", "opencode")
+    assert "program under [trajrl]" in rented_places.refusal("trajrl", "opencode", delivery_wiring)
     assert rig.rentals() == []
 
 
@@ -117,7 +117,11 @@ def test_a_refused_place_opens_again_after_a_while(rig: _Rig) -> None:
     now = [0.0]
     told: list[str] = []
     gate = rented_places.PlaceGate(
-        "trajrl", "opencode", lambda _kind, payload: told.append(str(payload["why"])), clock=lambda: now[0]
+        "trajrl",
+        "opencode",
+        delivery_wiring,
+        lambda _kind, payload: told.append(str(payload["why"])),
+        clock=lambda: now[0],
     )
     rig.journal.spent = test_trajrl_place.Decimal(2)
     assert not gate.may_start()

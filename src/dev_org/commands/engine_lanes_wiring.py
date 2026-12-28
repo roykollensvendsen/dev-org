@@ -30,6 +30,7 @@ from dev_org.core.board_loop.out_of_credit import CreditWatch
 
 if TYPE_CHECKING:
     import pathlib
+    import types
     from collections.abc import Callable, Mapping, Sized
 
     from dev_org.commands.credit_wiring import EngineErrors
@@ -312,6 +313,7 @@ class WiredLanes:
 def from_settings(
     on_event: Callable[[str, dict[str, object]], None],
     trace_path: pathlib.Path,
+    seams: types.ModuleType,
     *,
     at_once: int = 2,
     args: argparse.Namespace | None = None,
@@ -319,7 +321,8 @@ def from_settings(
     """The lanes the project settings name; no lanes when they name no counts.
 
     ``at_once`` is how many lanes the hub runs when only rented places are counted, and
-    ``args`` may name the configured engine, which those lanes run.
+    ``args`` may name the configured engine, which those lanes run. ``seams`` is the
+    delivery wiring the caller composed, handed on to the rented places' gates.
     """
     tables = {name: settings.settings_table(name) for name in ("lanes", OPENCODE, "lane_rules")}
     gate = spend_gate(tables[OPENCODE], trace_path, on_event)
@@ -331,7 +334,7 @@ def from_settings(
     credit[1].start_at_end()
     if lanes is not None:
         lanes = with_credit(replace(lanes, hold=hold), credit[0])
-    rented = rented_lanes.from_settings(on_event, lambda: engine_facts.read_events(trace_path))
+    rented = rented_lanes.from_settings(on_event, lambda: engine_facts.read_events(trace_path), seams)
     if rented is None:
         return WiredLanes(lanes, assignments, credit=credit if lanes is not None else None)
     hub = lanes or EngineLanes(

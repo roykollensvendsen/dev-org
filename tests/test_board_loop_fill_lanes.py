@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 import pytest
 from tests.test_board_loop import issue
 
-from dev_org import engine_choice, settings
+from dev_org import delivery_wiring, engine_choice, settings
 from dev_org.commands import engine_lanes_wiring, loop_drain
 from dev_org.core import restart_handoff
 from dev_org.core.board_loop import BoardLoop
@@ -483,7 +483,7 @@ def _settings_lanes(tmp_path, monkeypatch):
     config = tmp_path / "config.toml"
     config.write_text("[lanes]\nclaude-code = 4\nopencode = 2\n\n[opencode]\nusd_per_day = 2.0\n")
     monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", config)
-    wired = engine_lanes_wiring.from_settings(lambda _k, _p: None, tmp_path / "follow.jsonl")
+    wired = engine_lanes_wiring.from_settings(lambda _k, _p: None, tmp_path / "follow.jsonl", delivery_wiring)
     return wired.lanes, wired.assignments
 
 

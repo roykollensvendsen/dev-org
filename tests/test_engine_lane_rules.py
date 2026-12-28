@@ -7,7 +7,7 @@ import pathlib
 import re
 from typing import TYPE_CHECKING
 
-from dev_org import engine_facts, settings
+from dev_org import delivery_wiring, engine_facts, settings
 from dev_org.commands import engine_lanes_wiring, rented_lanes
 from dev_org.commands.engine_lanes_wiring import Assignments
 from dev_org.core.board import BoardIssue
@@ -127,7 +127,7 @@ def test_the_loop_reads_the_rules_from_the_project_settings(
     )
     monkeypatch.setattr(engine_facts, "engine_attempts_ledger", lambda: ledger)
     monkeypatch.setattr(rented_lanes, "from_settings", lambda *_args: None)
-    wired = engine_lanes_wiring.from_settings(lambda *_: None, tmp_path / "follow.jsonl")
+    wired = engine_lanes_wiring.from_settings(lambda *_: None, tmp_path / "follow.jsonl", delivery_wiring)
     assert wired.lanes is not None
     assert wired.lanes.assign(_issue("4", 1, 1), []) == "claude-code"
     assert wired.lanes.assign(_issue("5", 3, 1), []) == "claude-code"
