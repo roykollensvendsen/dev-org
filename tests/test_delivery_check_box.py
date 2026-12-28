@@ -11,7 +11,6 @@ import shutil
 import subprocess
 import sys
 import time
-import warnings
 from concurrent.futures import ThreadPoolExecutor
 
 import _process_guard
@@ -390,21 +389,6 @@ def test_a_narrow_checks_time_is_never_read_as_the_whole_suites() -> None:
     assert last_check_time_from([line(600, []), line(90, VIEW_TESTS)]) == 600
 
 
-def _report_refusals_on_ci() -> None:
-    """On CI, show what the signal guard saw of the box's processes instead of failing (issue #5365).
-
-    The guard refuses them on GitHub's runners only (issue #5348); its message
-    now says why, and this puts it in the CI log until the cause is fixed.
-    """
-    refused = _process_guard.take_refusals()
-    if not refused:
-        return
-    if os.environ.get("GITHUB_ACTIONS") != "true":
-        pytest.fail("; ".join(refused))
-    warnings.warn("signal guard on CI (issue #5348): " + "; ".join(refused), stacklevel=2)
-    pytest.xfail("the signal guard refused the box's processes on CI (issue #5348)")
-
-
 @needs_podman
 def test_a_check_in_the_box_is_found_by_its_attempt_and_ended(tmp_path: pathlib.Path) -> None:
     """A closed issue's checks are ended from outside the box, by the mark they carry (issue #3004)."""
@@ -419,5 +403,5 @@ def test_a_check_in_the_box_is_found_by_its_attempt_and_ended(tmp_path: pathlib.
         assert found
         for pid in found:
             processes.kill(pid)
-        _report_refusals_on_ci()
+        assert _process_guard.take_refusals() == []
         assert check.result(timeout=20).returncode != 0
