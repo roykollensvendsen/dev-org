@@ -18,7 +18,11 @@ one apply it; ``Scripted: never`` makes every attempt raise an engine error
 that names no provider fault, so each one counts as failed;
 ``Scripted: red-first`` makes the first attempt apply ``solutions/<key>-broken``,
 a change that passes on the machine and fails in CI, and a later one leave the
-files as ``solutions/<key>`` has them. Which attempts the
+files as ``solutions/<key>`` has them; ``Scripted: uncommitted`` makes every
+attempt leave the solution's change in the working copy without a commit, as
+an engine that forgets to commit does, and dev-org's finishing step, shared
+with the ACP adapters, then commits it under its fixed message (GIT-R8,
+issue #5250). Which attempts the
 engine has already seen for an issue is kept in the repository's shared git
 folder, so every worktree of the test project sees the same count.
 """
@@ -29,10 +33,11 @@ import json
 import re
 import shutil
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
+from dev_org.agents import engine_finish
 from dev_org.core.adapter_contracts.engine import Capabilities, EngineError
 
 if TYPE_CHECKING:
@@ -40,7 +45,9 @@ if TYPE_CHECKING:
 
     from dev_org.state.models import Attempt, Task
 
-Mode = Literal["apply", "fail-first", "error-first", "never", "red-first"]
+Mode = Literal["apply", "fail-first", "error-first", "never", "red-first", "uncommitted"]
+#: The modes a ``Scripted:`` line may name, in the order a refusal lists them.
+_LINE_MODES: tuple[Mode, ...] = ("error-first", "fail-first", "never", "red-first", "uncommitted")
 
 _MODE_LINE = re.compile(r"^\s*Scripted:\s*(?P<mode>[a-z-]+)\s*$", re.IGNORECASE | re.MULTILINE)
 
@@ -58,16 +65,11 @@ def scripted_mode(text: str) -> Mode:
     found = _MODE_LINE.search(text)
     if found is None:
         return "apply"
-    mode = found.group("mode").lower()
-    if mode == "fail-first":
-        return "fail-first"
-    if mode == "error-first":
-        return "error-first"
-    if mode == "never":
-        return "never"
-    if mode == "red-first":
-        return "red-first"
-    msg = f"unknown Scripted mode {mode!r}: expected error-first, fail-first, never or red-first"
+    named = found.group("mode").lower()
+    for mode in _LINE_MODES:
+        if mode == named:
+            return mode
+    msg = f"unknown Scripted mode {named!r}: expected {', '.join(_LINE_MODES[:-1])} or {_LINE_MODES[-1]}"
     raise EngineError(msg)
 
 
@@ -102,6 +104,7 @@ class ScriptedReport:
     applied: bool
     commit: str
     summary: str
+    committed: bool = True
 
 
 def _git(workspace: str, *args: str, stdin: bytes | None = None) -> bytes:
@@ -172,6 +175,21 @@ def _mend(workspace: str, branch: str) -> None:
         raise EngineError(msg)
 
 
+def _place(workspace: str, branch: str, *, red_first: bool, first: bool) -> str:
+    """Stage the solution in the workspace; the branch whose change it now holds.
+
+    A ``red-first`` issue gets the broken change first and the mended files later.
+    """
+    if not red_first:
+        _apply(workspace, branch)
+        return branch
+    if first:
+        _apply(workspace, f"{branch}{BROKEN_SUFFIX}")
+        return f"{branch}{BROKEN_SUFFIX}"
+    _mend(workspace, branch)
+    return branch
+
+
 class ScriptedEngine:
     """Apply the change stored on the issue's solution branch instead of writing one."""
 
@@ -210,17 +228,28 @@ class ScriptedEngine:
             head = _git(workspace, "rev-parse", "HEAD").decode().strip()
             summary = "Scripted: fail-first leaves the first attempt undone"
             return self._finish(ScriptedReport(issue, mode, applied=False, commit=head, summary=summary))
-        branch = solution_branch(mandate, issue)
-        if mode == "red-first" and first:
-            branch = f"{branch}{BROKEN_SUFFIX}"
-        if mode == "red-first" and not first:
-            _mend(workspace, branch)
-        else:
-            _apply(workspace, branch)
+        solution = solution_branch(mandate, issue)
+        branch = _place(workspace, solution, red_first=mode == "red-first", first=first)
+        if mode == "uncommitted":
+            return self._leave_uncommitted(task, attempt, workspace, branch)
         _git(workspace, *_IDENTITY, "commit", "--quiet", "-m", task.title)
         head = _git(workspace, "rev-parse", "HEAD").decode().strip()
         summary = f"applied {branch} as {head[:12]}"
         return self._finish(ScriptedReport(issue, mode, applied=True, commit=head, summary=summary))
+
+    def _leave_uncommitted(self, task: Task, attempt: Attempt, workspace: str, branch: str) -> str:
+        """Report the applied change as left uncommitted, then let dev-org's finishing step commit it."""
+        head = _git(workspace, "rev-parse", "HEAD").decode().strip()
+        summary = f"Scripted: uncommitted applied {branch} and made no commit"
+        left = ScriptedReport(issue_number(task), "uncommitted", applied=True, commit=head, summary=summary)
+        self._finish(replace(left, committed=False))
+
+        def git(*args: str) -> str:
+            return _git(workspace, *args).decode()
+
+        touched = engine_finish.status_files(git("status", "--porcelain", "--untracked-files=all"))
+        done = engine_finish.Finish(task=task, git=git, record_commit=lambda _sha: None, attempt=attempt)
+        return engine_finish.finalize(done, base_sha=head, touched=touched)
 
     def _finish(self, report: ScriptedReport) -> str:
         self.report = report
