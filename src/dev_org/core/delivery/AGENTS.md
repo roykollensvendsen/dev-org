@@ -20,8 +20,8 @@ responsibility at a time out of `__init__.py` into a small file of its own.
 - `claim.py`, `git_auth.py`, `publish_check.py`: the claim, Git sign-in and push check.
 - `engine_report.py`, `session_model.py`, `unwired.py`, `file_drift.py`,
   `errors.py`: reading what the engine reports and what it left out.
-- `checks.py`, `check_tests.py`, `local_tests.py`, `late_checks.py`, `check_load.py`:
-  the local checks, their tests, time, late skips, machine load.
+- `checks.py`, `check_tests.py`, `local_tests.py`, `red_tests.py`, `late_checks.py`,
+  `check_load.py`: the local checks, their tests, those CI is red on, time, late skips, load.
 - `workspace.py`: the runner's own worktree and branch steps
   (`WorkspaceStepsMixin`). The scratch space, the test-run and worktree
   sweeps, the generator list and the default checkout live in
