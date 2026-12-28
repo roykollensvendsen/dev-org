@@ -14,6 +14,8 @@ from dev_org.loop_wiring import leak_watch
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
+
 DUE = {
     "sandbox": "due",
     "leaks": 3,
@@ -34,7 +36,7 @@ class _Board:
         self.comments: list[tuple[str, str]] = []
 
     def open_issues_labelled(self, label: str) -> list[dict[str, object]]:
-        return [issue for issue in self.issues if label in issue["labels"]]
+        return [issue for issue in self.issues if label in str(issue["labels"])]
 
     def create_issue(self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None) -> str:
         del milestone
@@ -55,7 +57,7 @@ def test_a_due_verdict_files_one_lesson_and_then_comments(tmp_path: Path) -> Non
     assert len(board.issues) == 1
     issue = board.issues[0]
     assert issue["title"] == LESSON_TITLE
-    assert "prio:1" in issue["labels"]
+    assert "prio:1" in str(issue["labels"])
     assert "~/.local/state/dev-org/trace.jsonl" in str(issue["body"])
     assert "seen in 2 runs" in str(issue["body"])
     assert "tests/test_x.py::test_y" in str(issue["body"])
@@ -71,7 +73,9 @@ def test_a_due_verdict_files_one_lesson_and_then_comments(tmp_path: Path) -> Non
     assert [number for number, _ in board.comments] == ["7"]
 
 
-def test_health_shows_the_kept_leak_verdict(tmp_path: Path, monkeypatch, capsys) -> None:
+def test_health_shows_the_kept_leak_verdict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     """Each kept verdict reads as its line, and ``dev-org health`` prints it."""
     kept = tmp_path / "leak-count-last.json"
     assert health_line(read_kept(kept)) == NOT_MEASURED
@@ -90,6 +94,6 @@ def test_health_shows_the_kept_leak_verdict(tmp_path: Path, monkeypatch, capsys)
     monkeypatch.setattr(health, "_loop_running", lambda: True)
     monkeypatch.setattr(health, "_blocked", lambda: None)
     monkeypatch.setattr(health, "_merge_pass_heartbeat", lambda **_: None)
-    monkeypatch.setattr(health.service, "read_trace_records", lambda _path: [])
+    monkeypatch.setattr("dev_org.service.read_trace_records", lambda _path: [])
     assert health.health(argparse.Namespace()) == 0
     assert "test leaks: unknown (2 runs unread)" in capsys.readouterr().out.splitlines()
