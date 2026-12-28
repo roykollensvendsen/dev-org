@@ -43,6 +43,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.board import BoardIssue, edit_notice, pick
 from dev_org.core.board_loop.accounting import FailureAccounting
+from dev_org.core.board_loop.hub_pause import DiskPause
 from dev_org.core.board_loop.lanes import RESTART_DRAIN_POLL_S, RESTART_WAIT_S, LaneRunner
 from dev_org.core.board_loop.look_overdue import LookWatchdog
 from dev_org.core.board_loop.policy import (
@@ -339,6 +340,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         self.held_lanes, self.engine_lanes = held_lanes, engine_lanes
         self.forgive_attempt = forgive_attempt
         self._clock = clock if clock is not None else time.monotonic
+        self._disk_pause = DiskPause(self._ask_disk, clock=self._clock)  # one pause per shortage (DEL-R50)
         self._remote_stop = stop_requested if stop_requested is not None else _never_stop
         self._start_run_state()
 
@@ -626,13 +628,15 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
 
     def _hub_cannot_deliver(self) -> bool:
         """Whether a full disk or a missing hub check keeps this look from starting anything."""
-        low = None if self.disk_low is None else self.disk_low()
-        if low is not None:  # the work or temporary disk is full (issue #1882)
-            self._emit("disk.low", dict(low))
+        if self._disk_pause.holds(self._emit):  # the work or temporary disk is full (DEL-R50)
             return True
         if self.provider_pause.holds(self._emit):  # the provider refused credit or the key (DEL-R20)
             return True
         return self.hub_pause is not None and self.hub_pause.holds(self._emit)
+
+    def _ask_disk(self) -> Mapping[str, object] | None:
+        """The shortage the disk guard handed in reports now, or None without a guard."""
+        return None if self.disk_low is None else self.disk_low()
 
     def _notice_edits(self, issues: list[BoardIssue]) -> None:
         """Write one ``issue.edited`` line for a change since an attempt started.

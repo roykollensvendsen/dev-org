@@ -1,4 +1,4 @@
-"""Pauses the loop while the hub lacks something every delivery needs (DEL-R49).
+"""Pauses the loop while the hub lacks something every delivery needs (DEL-R49, DEL-R50).
 
 The caller hands in the question; this file decides when the answer opens a
 pause and when it ends one, so a missing key file never refuses one issue
@@ -11,7 +11,7 @@ import time
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from dev_org.core.hub_checks import Check
 
@@ -64,4 +64,60 @@ class HubPause:
         emit("loop.resumed", {"paused_s": paused_s, "by": "hub_check", "check": check})
 
 
-__all__ = ["HubPause"]
+class DiskPause:
+    """Asks whether a watched disk is under its floor, and writes each pause and resume once (DEL-R50)."""
+
+    def __init__(
+        self,
+        disk_low: Callable[[], Mapping[str, object] | None],
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        """Keep the question to ask; the loop starts out not paused."""
+        self._disk_low = disk_low
+        self._clock = clock
+        self._folder: str | None = None
+        self._paused_at = 0.0
+
+    def holds(self, emit: Callable[[str, dict[str, object]], None]) -> bool:
+        """Whether a disk is short now, so this look must pick nothing."""
+        low = self._disk_low()
+        if low is None:
+            self._resume(emit)
+            return False
+        folder = str(low.get("folder", ""))
+        if folder != self._folder:
+            self._pause(folder, low, emit)
+        return True
+
+    def _pause(
+        self, folder: str, low: Mapping[str, object], emit: Callable[[str, dict[str, object]], None]
+    ) -> None:
+        """Write the shortage and the pause; another short folder names itself in the same pause."""
+        if self._folder is None:
+            self._paused_at = self._clock()
+        self._folder = folder
+        emit("disk.low", dict(low))
+        free, floor = low.get("free_bytes"), low.get("minimum_bytes")
+        short = floor - free if isinstance(free, int) and isinstance(floor, int) else None
+        emit(
+            "loop.paused",
+            {
+                "reason": "hub_short",
+                "folder": folder,
+                "free_bytes": free,
+                "floor_bytes": floor,
+                "short_bytes": short,
+                "resumes": None,
+            },
+        )
+
+    def _resume(self, emit: Callable[[str, dict[str, object]], None]) -> None:
+        """Write the end of an open pause; nothing when none is open."""
+        if self._folder is None:
+            return
+        folder, self._folder = self._folder, None
+        paused_s = int(self._clock() - self._paused_at)
+        emit("loop.resumed", {"paused_s": paused_s, "by": "room_back", "folder": folder})
+
+
+__all__ = ["DiskPause", "HubPause"]
