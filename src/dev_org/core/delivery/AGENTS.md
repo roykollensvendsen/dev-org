@@ -33,6 +33,7 @@ responsibility at a time out of `__init__.py` into a small file of its own.
   error, engine report, criterion evidence and the split mark (`AttemptStepsMixin`).
 - `attempt.py`: one attempt itself, from the engine's run to the opened
   pull request, and the partial release it ends with (`AttemptMixin`).
+- `collect_first.py`: a redelivery collects the suite before its push (issue #5528).
 - `fix_proof.py`: whether a bug fix's new tests fail on the code before the fix.
 - `stopped_note.py`: the `stopped` note after the last failure (BOARD-R23).
 - `on_main.py`: a branch with nothing ahead of main after the rebase asks for

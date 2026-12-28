@@ -29,7 +29,7 @@ from dev_org.core.actual_files_record import record as record_actual_files
 from dev_org.core.adapter_contracts.engine import DeliveryPartialError, EngineError, ModelUnknownError
 from dev_org.core.checks_handback import Room, hand_back_red_checks, red_check_decision, room_at_red
 from dev_org.core.ci_handback import stop_after_merge
-from dev_org.core.delivery import check_tests, endings, history_rewrite, late_checks, on_main
+from dev_org.core.delivery import check_tests, collect_first, endings, history_rewrite, late_checks, on_main
 from dev_org.core.delivery.attempt_steps import AttemptStepsMixin
 from dev_org.core.delivery.checks import ChecksMixin
 from dev_org.core.delivery.closing_report import engine_closing
@@ -265,6 +265,9 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         # A message fault goes back to the engine once (issue #943); only one that survives stops here.
         mending = self._mending(task=task, attempt=attempt, budget=run.budget, branch=branch)
         history_rewrite.mend_delivery_messages(self._history(), branch, mending)
+        # A redelivery never pushes a suite that fails to collect again (issue #5528).
+        env = self._check_environment(attempt.id, None)
+        collect_first.refuse_broken_collection(self._continued_pr, self.check_runner, workspace, env)
         self._push(branch=branch)
         republish = (catch_up, regenerate, partial(self._retrail, branch), partial(self._push, branch=branch))
         checks_started = time.monotonic()
