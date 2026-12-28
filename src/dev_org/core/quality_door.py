@@ -43,6 +43,7 @@ __all__ = [
     "WHOLE_STORE",
     "JobInputs",
     "Profile",
+    "TrialChange",
     "UnknownPartError",
     "append_history",
     "attach_jobs",
@@ -115,13 +116,16 @@ def costly_edges(
 #: A trial named a module or import the graph does not hold (issue #4267).
 UnknownPartError = _trial.UnknownPartError
 
+#: A change to try on the import graph: a cut or join, and the imports a cut adds (issue #5384).
+TrialChange = _trial.Change
+
 
 def tried_change(
-    root: Path, change: str, spec: str, *, adapter: LanguageAdapter, profile: Profile = CLEAN
+    root: Path, change: TrialChange, *, adapter: LanguageAdapter, profile: Profile = CLEAN
 ) -> dict[str, Any]:
-    """Read the tree at ``root`` and try ``change`` on the modules ``spec`` names; no file changes."""
+    """Read the tree at ``root`` and try ``change``, with the imports it adds; no file changes."""
     read = _edges.by_module((adapter.read(root, p) for p in adapter.files(root)), profile)
-    return _trial.tried(read, change, spec, profile)
+    return _trial.tried(read, change, profile)
 
 
 def tried_lines(result: Mapping[str, Any]) -> list[str]:
