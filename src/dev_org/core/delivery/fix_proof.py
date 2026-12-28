@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.delivery.evidence import changed_line_ranges, read_junit_results
 from dev_org.core.delivery.late_checks import time_left
-from dev_org.core.delivery.scratch import SCRATCH_OWNER_FILE
+from dev_org.core.delivery_upkeep.scratch import SCRATCH_OWNER_FILE
 from dev_org.core.junit_results import failed_cases
 
 if TYPE_CHECKING:

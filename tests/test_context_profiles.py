@@ -33,7 +33,7 @@ from dev_org import cli, delivery_wiring, issued_tokens
 from dev_org import profile as pf
 from dev_org.cli_shell import CliError, Exit
 from dev_org.commands import privilege
-from dev_org.core.delivery import workspace as delivery_workspace
+from dev_org.core.delivery_upkeep import sweep as delivery_workspace
 from dev_org.core.message_channel import MessageChannel
 from dev_org.follow import watch as follow_watch
 from dev_org.sinks import records as sinks_records

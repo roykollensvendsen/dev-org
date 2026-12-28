@@ -24,7 +24,7 @@ from dev_org import cli
 from dev_org.commands import doctor as doctor_module
 from dev_org.commands import lessons as lessons_module
 from dev_org.commands.doctor import checks as checks_module
-from dev_org.core import delivery as delivery_package
+from dev_org.core.delivery_upkeep import scratch as delivery_package
 
 if TYPE_CHECKING:
     import pathlib

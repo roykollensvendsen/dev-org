@@ -55,13 +55,6 @@ from dev_org.core.delivery.ports import (
 from dev_org.core.delivery.pricing import ModelPrice as ModelPrice
 from dev_org.core.delivery.pricing import model_price as model_price
 from dev_org.core.delivery.pricing import provider_of as provider_of
-from dev_org.core.delivery.scratch import SCRATCH_MIN_FREE_BYTES as SCRATCH_MIN_FREE_BYTES
-from dev_org.core.delivery.scratch import SCRATCH_OWNER_FILE as SCRATCH_OWNER_FILE
-from dev_org.core.delivery.scratch import SCRATCH_WARN_FRACTION as SCRATCH_WARN_FRACTION
-from dev_org.core.delivery.scratch import clean_scratch as clean_scratch
-from dev_org.core.delivery.scratch import directory_usage as directory_usage
-from dev_org.core.delivery.scratch import scratch_pause_reason as scratch_pause_reason
-from dev_org.core.delivery.scratch import scratch_warning as scratch_warning
 from dev_org.core.delivery_error import DeliveryRefusal as DeliveryRefusal
 from dev_org.core.delivery_error import DeliveryRefusedError as DeliveryRefusedError
 from dev_org.core.delivery_identity import DELIVERY_AUTHOR_EMAIL as DELIVERY_AUTHOR_EMAIL
@@ -101,22 +94,6 @@ def default_worktrees_root() -> pathlib.Path:
     """
     overridden = os.environ.get("DEVORG_WORKTREES_ROOT")
     return pathlib.Path(overridden) if overridden else forms.work_dir()
-
-
-def default_workspace() -> pathlib.Path:
-    """The shared delivery checkout to use when the caller does not supply one.
-
-    The checkout is the base git repository every per-delivery worktree is
-    created from (ADR-DEV-020). It lives as dev-org's own clone of the project
-    under the repository-clones folder of DEL-R28 (:func:`dev_org.state.forms.repos_dir`,
-    ``~/.local/state/dev-org/repos/dev-org``), never in ``/tmp``: on 14
-    December 2026 a clean-up of ``/tmp`` removed the old checkout and every
-    delivery after 10.10 ended four seconds after it started, before its
-    engine, with the cause in nobody's log. A caller that manages its own
-    checkout names it outright with ``--workspace`` (the ``start`` seams and
-    the remote-node dispatch do); this is the default when it does not.
-    """
-    return forms.repos_dir() / "dev-org"
 
 
 def ensure_delivery_workspace(workspace: pathlib.Path, remote: str) -> bool:

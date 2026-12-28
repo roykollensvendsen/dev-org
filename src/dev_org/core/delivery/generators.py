@@ -1,27 +1,23 @@
-"""The generated blocks a delivery rewrites before its checks (issue #2164).
+"""A delivery rewrites the generated blocks before its checks (issue #2164).
 
-Some pages carry a block printed by a script. A block a delivery must keep
-current is listed in ``GENERATORS``: ``dev-org check`` runs each one's check,
-and a delivery runs each one's rewrite before its local checks.
-
-The module list and the layer diagram are no longer among them (issue #4315).
-Every delivery that redrew them shared a file with every other, so they are
-listed in ``DRAWN_ON_MAIN`` instead: the loop's upkeep redraws them from main
-in one pull request, and a delivery never touches them. The copies of
-commands' ``--help`` output joined them for the same reason (issue #4424).
+Which scripts print a block is listed in
+:mod:`dev_org.core.delivery_upkeep.generators`; this module runs each
+rewrite in the delivery's worktree and commits what changed.
 """
 
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from dev_org.core.delivery.checks import run_check
+from dev_org.core.delivery_upkeep.generators import GENERATORS
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable
+
+    from dev_org.core.delivery_upkeep.generators import Generator
 
 #: How long one rewrite may run; it prints a list, so a few minutes is ample.
 _REWRITE_TIMEOUT_S = 5 * 60
@@ -32,36 +28,6 @@ GENERATED_SUBJECT = "docs: Rewrite the generated blocks the checks compare"
 _GENERATED_BODY = (
     "Some pages print the output of a command, and a check refuses a stale print.\n"
     "The delivery ran each generator before its checks; this commit holds what they rewrote."
-)
-
-
-@dataclass(frozen=True)
-class Generator:
-    """One script that writes a generated block, with its check and rewrite lines."""
-
-    script: str
-
-    @property
-    def rewrite(self) -> str:
-        """The command line that rewrites the block in place."""
-        return f"uv run python {self.script}"
-
-    @property
-    def check(self) -> str:
-        """The command line that only says whether the block is out of date."""
-        return f"{self.rewrite} --check"
-
-
-#: The generators a delivery runs, and whose check ``dev-org check`` runs. A
-#: page printed from the code goes in ``DRAWN_ON_MAIN`` instead (issue #4315).
-GENERATORS: tuple[Generator, ...] = ()
-
-#: The pages printed from the code that only main's upkeep redraws
-#: (``scripts/layer_diagram.py --upkeep``), never a delivery (issue #4315).
-DRAWN_ON_MAIN: tuple[Generator, ...] = (
-    Generator("scripts/sync_documented_output.py"),
-    Generator("scripts/layer_diagram.py"),
-    Generator("scripts/sync_help_copies.py"),
 )
 
 

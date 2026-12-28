@@ -6,7 +6,7 @@ import ast
 import pathlib
 
 from dev_org.core import delivery, delivery_door
-from dev_org.core.delivery import generators, pytest_sweep, workspace
+from dev_org.core.delivery_upkeep import checkout, generators, pytest_sweep, sweep
 
 COMMANDS = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "commands"
 DELIVERY = "dev_org.core.delivery"
@@ -41,15 +41,29 @@ def test_no_command_imports_the_delivery_package() -> None:
 def test_the_door_offers_the_names_the_commands_use() -> None:
     """The door hands on the delivery area's own objects, so behaviour stays the same."""
     assert delivery_door.DeliveryError is delivery.DeliveryError
-    assert delivery_door.default_workspace is delivery.default_workspace
+    assert delivery_door.default_workspace is checkout.default_workspace
     assert delivery_door.GENERATORS is generators.GENERATORS
     assert delivery_door.sweep_old_pytest_runs is pytest_sweep.sweep_old_pytest_runs
     assert delivery_door.sweep_old_trace_copies is pytest_sweep.sweep_old_trace_copies
     assert delivery_door.PytestSweep is pytest_sweep.PytestSweep
-    assert delivery_door.WorkspaceSweep is workspace.WorkspaceSweep
-    assert delivery_door.SweepPorts is workspace.SweepPorts
-    assert delivery_door.issue_of is workspace.issue_of
-    assert delivery_door.TMP_SWEPT_EVENT == workspace.TMP_SWEPT_EVENT
+    assert delivery_door.WorkspaceSweep is sweep.WorkspaceSweep
+    assert delivery_door.SweepPorts is sweep.SweepPorts
+    assert delivery_door.issue_of is sweep.issue_of
+    assert delivery_door.TMP_SWEPT_EVENT == sweep.TMP_SWEPT_EVENT
+
+
+def test_the_door_does_not_import_the_delivery_package() -> None:
+    """The door takes only housekeeping, so it never reaches the runner (issue #5306)."""
+    assert _reaches_delivery(pathlib.Path(delivery_door.__file__)) == []
+
+
+def test_the_upkeep_package_imports_nothing_from_delivery() -> None:
+    """The housekeeping package stays below the runner, so the runner may import it."""
+    upkeep = pathlib.Path(checkout.__file__).parent
+    offenders = {
+        path.name: found for path in sorted(upkeep.glob("*.py")) if (found := _reaches_delivery(path))
+    }
+    assert offenders == {}
 
 
 def test_the_door_offers_nothing_beyond_its_list() -> None:

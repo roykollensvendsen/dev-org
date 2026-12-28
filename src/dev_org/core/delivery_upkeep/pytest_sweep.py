@@ -18,7 +18,7 @@ import tempfile
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery import pytest_slots
+from dev_org.core.delivery_upkeep import pytest_slots
 from dev_org.state import forms
 
 if TYPE_CHECKING:

@@ -27,16 +27,15 @@ from dev_org.core.delivery import (
     DeliveryError,
     DeliveryRefusedError,
     DeliveryRunner,
-    clean_scratch,
-    default_workspace,
     default_worktrees_root,
     ensure_delivery_workspace,
     make_policy,
-    scratch_pause_reason,
 )
 from dev_org.core.delivery.checks import last_check_time_from
 from dev_org.core.delivery.git_auth import PUSH_FAILED
-from dev_org.core.delivery.workspace import attempt_tmp_path, sweep_attempt_tmp, with_attempt_tmp
+from dev_org.core.delivery_upkeep.checkout import default_workspace
+from dev_org.core.delivery_upkeep.scratch import clean_scratch, scratch_pause_reason
+from dev_org.core.delivery_upkeep.sweep import attempt_tmp_path, sweep_attempt_tmp, with_attempt_tmp
 from dev_org.profile import mandate_refusal
 from dev_org.settings import load_limits as _load_limits
 from dev_org.settings import scratch_dir as _scratch_dir

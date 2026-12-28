@@ -17,7 +17,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
 
 import sync_help_copies as help_copies
 
-from dev_org.core.delivery.generators import DRAWN_ON_MAIN, GENERATORS
+from dev_org.core.delivery_upkeep.generators import DRAWN_ON_MAIN, GENERATORS
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 _PAGE = "# Graph\n\n```console\n$ dev-org graph --help\nusage: old\n\n$ dev-org graph\nleft alone\n```\n"

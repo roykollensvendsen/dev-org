@@ -17,7 +17,8 @@ from typing import TYPE_CHECKING
 
 from dev_org import quality_reading
 from dev_org.commands import check
-from dev_org.core.delivery.generators import DRAWN_ON_MAIN, GENERATED_SUBJECT, GENERATORS, rewrite_generated
+from dev_org.core.delivery.generators import GENERATED_SUBJECT, rewrite_generated
+from dev_org.core.delivery_upkeep.generators import DRAWN_ON_MAIN, GENERATORS
 from dev_org.core.quality import diagram
 
 if TYPE_CHECKING:
