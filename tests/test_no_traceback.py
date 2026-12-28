@@ -13,12 +13,11 @@ import io
 import os
 import pathlib
 import signal
-import subprocess
 import sys
-import time
 import traceback
 from typing import TYPE_CHECKING
 
+import _tmux_leftovers
 import pytest
 
 from dev_org import checkout_staleness, cli, cli_shell
@@ -76,48 +75,19 @@ def github_down(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pat
         yield place / "calls"
 
 
-def _tmux_socket() -> Path:
-    """The default socket of the suite's throwaway tmux folder."""
-    return pathlib.Path(os.environ["TMUX_TMPDIR"]) / f"tmux-{os.getuid()}" / "default"
-
-
-def _server_pid(socket: Path) -> int | None:
-    """The process id of the tmux server that listens on ``socket``, or None.
-
-    The socket file alone says nothing: tmux leaves it behind when its
-    server ends, so an earlier test's file would hide this test's server.
-    """
-    if not socket.exists():
-        return None
-    command = ["tmux", "-S", str(socket), "display-message", "-p", "#{pid}"]
-    shown = subprocess.run(command, check=False, capture_output=True, text=True, timeout=10)
-    answer = shown.stdout.strip()
-    return int(answer) if shown.returncode == 0 and answer.isdigit() else None
-
-
-def _wait_until_gone(pid: int) -> None:
-    """Wait, at most ten seconds, until process ``pid`` has exited."""
-    deadline = time.monotonic() + 10
-    while pathlib.Path(f"/proc/{pid}").exists() and time.monotonic() < deadline:
-        time.sleep(0.02)
-
-
 @contextlib.contextmanager
 def _ends_a_new_tmux_server() -> Iterator[None]:
     """End the throwaway tmux server a command such as ``attach`` started (issue #5378).
 
     Only a server that was not there before is ended, through its own socket
-    and never by a signal, and the test waits until it has exited (issue #5421).
+    and never by a signal, and the test waits until it has exited (issue #5412).
     """
-    socket = _tmux_socket()
-    existed = _server_pid(socket) is not None
+    socket = pathlib.Path(os.environ["TMUX_TMPDIR"]) / f"tmux-{os.getuid()}" / "default"
+    existed = _tmux_leftovers.server_pid(socket) is not None
     yield
-    server = None if existed else _server_pid(socket)
-    if server is None:
-        return
-    command = ["tmux", "-S", str(socket), "kill-server"]
-    subprocess.run(command, check=False, capture_output=True, timeout=10)
-    _wait_until_gone(server)
+    server = None if existed else _tmux_leftovers.server_pid(socket)
+    if server is not None:
+        _tmux_leftovers.end_server(socket, server)
 
 
 class _StillRunning(BaseException):
