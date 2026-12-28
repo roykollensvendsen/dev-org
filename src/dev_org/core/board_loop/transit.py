@@ -16,7 +16,7 @@ from dev_org.core.board_loop.bounded_step import ENDED, SPLIT_BOUND_S, BoundedSt
 from dev_org.core.branches import MEND_TITLE_MARK
 from dev_org.core.idle_groom_round import Propose, groom_after_empty_look, groom_free_lanes
 from dev_org.core.limits import grooms_for, lane_refusal, lanes_for
-from dev_org.core.loop_cycle import guarded_cycle
+from dev_org.core.loop_cycle import guarded_cycle, guarded_step, look_step_failed
 from dev_org.core.review_retry import ReviewRetry, reopened
 
 if TYPE_CHECKING:
@@ -85,6 +85,15 @@ class TransitSteps:
         except Exception as error:  # noqa: BLE001 - a tmux tick is best-effort, never a loop failure
             self._emit("loop.tmux_tick_failed", {"error": str(error)})
 
+    def _look_tmux_tick(self) -> None:
+        """The look's own tmux tick: a fault is one ``loop.cycle_failed`` naming ``tmux_tick`` (issue #5551).
+
+        The ticks between looks keep :meth:`_tick_tmux`, so a lasting fault is
+        written once per look, not every five seconds.
+        """
+        if self.tmux_tick is not None:
+            guarded_step("tmux_tick", self.tmux_tick, self._emit)
+
     def _run_merge_pass(self) -> None:
         """Run the caller's merge pass, best-effort.
 
@@ -95,7 +104,9 @@ class TransitSteps:
         it knows only the contract and never the concrete gateway
         (ADR-DEV-012). A raising pass is journaled as ``loop.merge_failed``
         and the cycle carries on: merging is a promotion step, never a
-        reason the loop cannot pick or deliver.
+        reason the loop cannot pick or deliver. The look also writes one
+        ``loop.cycle_failed`` naming the stage ``merge``, or the inner step the
+        fault names, such as ``stall_watch`` (DEL-R47, issue #5551).
         """
         if self.merge_pass is None:
             return
@@ -104,6 +115,7 @@ class TransitSteps:
             result = self.merge_pass()
         except Exception as error:  # noqa: BLE001 - a failed merge pass must not stop the loop
             self._emit("loop.merge_failed", {"error": str(error)})
+            look_step_failed("merge", error, self._emit)
         else:
             self._emit("loop.merge", {"pass": str(result)})
 
