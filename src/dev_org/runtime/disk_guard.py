@@ -74,6 +74,8 @@ def low_disk(
             "folder": str(folder),
             "free_gb": round(free / _GIB, 1),
             "minimum_gb": round(minimum / _GIB, 1),
+            "free_bytes": free,
+            "minimum_bytes": minimum,
             "reason": f"{folder} has less than {minimum / _GIB:g} GB free; no delivery starts",
         }
     return None
