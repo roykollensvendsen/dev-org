@@ -97,9 +97,19 @@ def test_every_test_starts_its_shell_by_name() -> None:
     )
 
 
+def stale_entries(allowed: frozenset[str], findings: dict[str, list[int]]) -> list[str]:
+    """The allowed files that no longer start a shell past the wrapper."""
+    return sorted(allowed - findings.keys())
+
+
 def test_every_allowed_file_still_starts_such_a_shell() -> None:
-    stale = sorted(ALLOWED - _findings().keys())
+    stale = stale_entries(ALLOWED, _findings())
     assert not stale, f"these allowed files no longer start a shell past the wrapper; drop them: {stale}"
+
+
+def test_an_allowed_file_that_no_longer_starts_such_a_shell_is_named() -> None:
+    allowed = frozenset({"tests/test_kept.py", "tests/test_fixed.py"})
+    assert stale_entries(allowed, {"tests/test_kept.py": [3]}) == ["tests/test_fixed.py"]
 
 
 def test_a_shell_past_the_wrapper_is_caught_with_its_line() -> None:
