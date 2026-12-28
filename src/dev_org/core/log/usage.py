@@ -200,6 +200,38 @@ def _summed_money(reports: Sequence[Mapping[str, object]]) -> tuple[dict[str, De
     return totals, named == len(reports)
 
 
+def claimed_line(payloads: Sequence[Mapping[str, object]]) -> str:
+    """The tokens and money one attempt's ``session.usage`` records claim (DEL-R43).
+
+    Each figure is the engine's own word, so it reads ``41k tokens (claimed)``
+    and ``USD 0.12 (claimed)``; a sum only some records named reads ``at
+    least``; and a figure no record named reads ``tokens unknown`` or ``money
+    unknown``, never 0 and never an estimate from the settings' prices.
+    """
+    reports = [{"tokens": _session_tokens(payload), "money": payload.get("money")} for payload in payloads]
+    tokens = _summed_ints(reports, "tokens")
+    money = _summed_money(reports)
+    token_word = None if tokens is None else (format_tokens(tokens[0]), tokens[1])
+    money_word = None if money is None else (format_money(money[0]), money[1])
+    return f"{_claimed_part(token_word, 'tokens')}, {_claimed_part(money_word, 'money')}"
+
+
+def _session_tokens(payload: Mapping[str, object]) -> int | None:
+    """Every token one session reported, in and out; None unless it named both."""
+    tokens_in, tokens_out = _as_int(payload.get("tokens_in")), _as_int(payload.get("tokens_out"))
+    if tokens_in is None or tokens_out is None:
+        return None
+    return tokens_in + tokens_out
+
+
+def _claimed_part(word: tuple[str, bool] | None, noun: str) -> str:
+    """One claimed figure, a floor when not every record named it, or ``<noun> unknown``."""
+    if word is None:
+        return f"{noun} unknown"
+    text, whole = word
+    return f"{text} (claimed)" if whole else f"at least {text} (claimed)"
+
+
 def journal_session_usage(  # noqa: PLR0913 - one argument per measured field the page carries
     store: FileLogStore,
     project: str,
