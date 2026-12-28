@@ -30,6 +30,14 @@ DEVORG_LOGINS = frozenset({"dev-org-app[bot]", "app/dev-org-app", "dev-org-app"}
 #: The skip reason of an issue from outside that the owner has not accepted.
 INBOX_REASON = "waits for the owner in the inbox"
 
+#: The skip reason of an accepted issue from outside whose body changed since (issue #5283).
+EDITED_REASON = f"{INBOX_REASON}: edited after acceptance"
+
+
+def from_outside(author: str, *, owner: str) -> bool:
+    """Whether ``author`` is neither the owner nor dev-org; an unknown author ("") is trusted."""
+    return bool(author) and author != owner and author not in DEVORG_LOGINS
+
 
 def waits_in_inbox(author: str, labels: collections.abc.Iterable[str], *, owner: str) -> bool:
     """Whether an issue from outside still waits for the owner's acceptance.
@@ -39,21 +47,35 @@ def waits_in_inbox(author: str, labels: collections.abc.Iterable[str], *, owner:
     An unknown author ("") is the board's own copy or a local board, and
     is trusted as before.
     """
-    if not author or author == owner or author in DEVORG_LOGINS:
+    if not from_outside(author, owner=owner):
         return False
     return ACCEPTED_LABEL not in set(labels)
 
 
+def edited_after_acceptance(kept: str | None, now: str) -> bool:
+    """Whether an accepted body's fingerprint ``now`` differs from the one ``kept`` at acceptance.
+
+    No kept fingerprint means this is the first look since acceptance, so
+    nothing has been edited yet (issue #5283).
+    """
+    return kept is not None and kept != now
+
+
 class _InboxMark(Protocol):
-    """Any board issue: only its inbox mark is read."""
+    """Any board issue: only its inbox marks are read."""
 
     @property
     def in_inbox(self) -> bool: ...
 
+    @property
+    def edited_after_accept(self) -> bool: ...
+
 
 def in_inbox(issue: _InboxMark) -> str | None:
-    """The selection's gate: a stranger's issue waits until the owner accepts it."""
-    return INBOX_REASON if issue.in_inbox else None
+    """The selection's gate: a stranger's issue waits until the owner accepts it, and again after an edit."""
+    if not issue.in_inbox:
+        return None
+    return EDITED_REASON if issue.edited_after_accept else INBOX_REASON
 
 
 #: GitHub's closing keywords followed by a bare ``#N`` in the same
