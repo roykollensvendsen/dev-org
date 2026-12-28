@@ -9,9 +9,13 @@ failed, it says so in at most three lines and exits 3, "cannot reach".
 from __future__ import annotations
 
 import io
+import shutil
 import signal
+import subprocess
 import sys
+import tempfile
 import traceback
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -20,7 +24,7 @@ from dev_org import checkout_staleness, cli, cli_shell
 from dev_org.commands.status import health_gather
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Iterator
 
 #: What ``gh`` says when it cannot reach GitHub, and its exit code.
 _FAILING_GH = """#!/bin/sh
@@ -46,7 +50,26 @@ _OWN_FOLDERS = {
 
 
 @pytest.fixture
-def github_down(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def own_tmux_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A throwaway tmux folder for the test, whose server is ended afterwards (issue #5378).
+
+    ``attach`` starts a tmux server, and the child-process guard never signals
+    one, so the test ends its own server by its socket. The folder is short
+    because a socket path may not pass about 100 characters.
+    """
+    folder = Path(tempfile.mkdtemp(prefix="dt-"))
+    monkeypatch.setenv("TMUX_TMPDIR", str(folder))
+    monkeypatch.delenv("TMUX", raising=False)
+    yield
+    for socket in folder.glob("tmux-*/*"):
+        subprocess.run(
+            ["tmux", "-S", str(socket), "kill-server"], check=False, capture_output=True, timeout=10
+        )
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+@pytest.fixture
+def github_down(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, own_tmux_server: None) -> Path:
     """A ``gh`` that always fails, first on the path; returns its call log."""
     place = tmp_path / "bin"
     place.mkdir()
@@ -66,6 +89,7 @@ def github_down(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("NO_COLOR", "1")
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
     monkeypatch.chdir(tmp_path)
+    del own_tmux_server
     return place / "calls"
 
 
