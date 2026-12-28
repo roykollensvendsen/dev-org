@@ -10,6 +10,7 @@ and that the brief tells the engine how to run Python in its attempt.
 from __future__ import annotations
 
 import os
+import subprocess
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -19,6 +20,9 @@ from dev_org.agents.brief import MECHANICAL_FAULTS_RULE
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.agents.credential_guard import RefusalCounter
 from dev_org.agents.python_env import engine_path
+from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
+from dev_org.core.delivery import self_review_step
+from dev_org.core.processes import CHECK_ENV
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -111,3 +115,81 @@ def test_the_brief_names_uv_run_in_the_attempt_and_forbids_active() -> None:
     assert "`uv run`" in MECHANICAL_FAULTS_RULE
     assert "attempt folder" in MECHANICAL_FAULTS_RULE
     assert "never `--active`" in MECHANICAL_FAULTS_RULE
+
+
+# -- The attempt mark survives the scrub, and only a delivery carries it (issue #5460) --
+
+ATTEMPT_ID = "a-t-GH-4310-2"
+MARK = "4310.2"
+
+
+def _marked_acp_env(attempt: Path) -> dict[str, str]:
+    adapter = AcpAdapter(command="some-engine", acp_args=("acp",))
+    adapter.__dict__["_current_attempt_id"] = ATTEMPT_ID  # start_work sets it before the spawn
+    return dict(_inner(adapter, "_engine_environment")(str(attempt)))
+
+
+def _marked_claude_env(attempt: Path) -> dict[str, str]:
+    adapter = ClaudeCodeAdapter()
+    adapter.refusals = RefusalCounter(lambda _name, _input: False, attempt_id=ATTEMPT_ID)
+    options = _inner(adapter, "_delivery_options")(cwd=str(attempt), session_id="s-1")
+    return {**os.environ, **options.env}
+
+
+@pytest.mark.parametrize("build", [_marked_acp_env, _marked_claude_env], ids=["acp", "claude-code"])
+def test_a_delivery_session_keeps_its_attempt_mark_through_the_scrub(
+    build: Any, operator: Path, attempt: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A delivery's engine session holds ``DEVORG_ATTEMPT=4310.2`` with the operator's Python removed."""
+    monkeypatch.delenv(ATTEMPT_ENV, raising=False)
+    env = build(attempt)
+    assert env[ATTEMPT_ENV] == MARK
+    _assert_no_operator_python(env, operator)
+
+
+def test_the_self_reviews_tests_carry_the_attempts_check_mark(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The tests a fix is proved by run with the attempt's mark, as the local checks do."""
+    seen: dict[str, str] = {}
+
+    def run(command: str, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        seen.update(kwargs["env"])
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setenv(ATTEMPT_ENV, MARK)  # started from a marked process, the tests still run as checks
+    monkeypatch.setattr(self_review_step, "run_check", run)
+    assert self_review_step.sandboxed_tests(tmp_path, attempt_id=ATTEMPT_ID)(["tests/test_a.py"])
+    assert seen[CHECK_ENV] == MARK
+    assert ATTEMPT_ENV not in seen
+
+
+def test_the_self_review_round_hands_its_tests_the_delivery_s_attempt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The round the opening pull request runs passes its attempt id on to the tests it runs."""
+    asked: dict[str, object] = {}
+
+    def tests(_folder: Path, *, attempt_id: str = "") -> Any:
+        asked["attempt_id"] = attempt_id
+        return lambda _tests: True
+
+    monkeypatch.setattr(self_review_step, "sandboxed_tests", tests)
+    monkeypatch.setattr(self_review_step, "run_self_review", lambda *_args, **_kwargs: None)
+    given = {"diff": "", "issue": "", "branch": "b", "attempt_id": ATTEMPT_ID}
+    self_review_step.self_review(object(), lambda *_args: "", tmp_path, lambda _record: None, given)
+    assert asked["attempt_id"] == ATTEMPT_ID
+
+
+def test_a_session_outside_a_delivery_carries_no_mark(
+    operator: Path, attempt: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Claude Code conversation that is no delivery, and the process that starts it, stay unmarked."""
+    monkeypatch.delenv(ATTEMPT_ENV, raising=False)
+    adapter = ClaudeCodeAdapter()
+    options = _inner(adapter, "_options")(session_id="s-1", cwd=str(attempt), resume=False)
+    assert ATTEMPT_ENV not in {**os.environ, **options.env}
+    assert ATTEMPT_ENV not in _acp_env(attempt)
+    _marked_claude_env(attempt)
+    assert ATTEMPT_ENV not in os.environ
+    _assert_no_operator_python(options.env, operator)
