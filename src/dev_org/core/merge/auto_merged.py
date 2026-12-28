@@ -19,8 +19,6 @@ if TYPE_CHECKING:
 
     from dev_org.core.merge.model import MergedPullRequest
 
-    Record = Callable[[str, dict[str, object], str], None]
-
 #: Who merged a PR the service armed but did not see merge as its tracked PR.
 AUTO_MERGE_ACTOR = "github-auto-merge"
 
@@ -29,7 +27,7 @@ def record_auto_merged(
     armed_open: MutableMapping[str, str],
     still_open: Iterable[str],
     facts: Callable[[str], MergedPullRequest],
-    record: Record,
+    write: Callable[[dict[str, object]], object],
 ) -> list[str]:
     """Write one ``pr.merged`` for each armed PR that left the open list merged.
 
@@ -50,6 +48,6 @@ def record_auto_merged(
             "by": AUTO_MERGE_ACTOR,
             "rule": rule or "green_complete_unprotected",
         }
-        record("pr.merged", payload, f"PR #{pr} merged by GitHub's auto-merge")
+        write(payload)  # the event and the merged comment, once (issue #5544)
         written.append(pr)
     return written

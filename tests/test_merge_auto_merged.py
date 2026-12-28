@@ -94,6 +94,7 @@ def test_a_pr_github_merged_on_its_own_gets_one_pr_merged() -> None:
             "merge_commit": "sha-4359",
             "by": AUTO_MERGE_ACTOR,
             "rule": "green_complete_unprotected",
+            "approved_by": "nobody; this rule needs no approval",
         }
     ]
 

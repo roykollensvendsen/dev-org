@@ -382,6 +382,8 @@ class MergeState:
     likeness_waits: dict[str, str] = field(default_factory=dict)
     #: The cancelled run attempts rerun for each PR, as ``<head>:<run>/<attempt>,...`` (issue #4597).
     cancelled_reruns: dict[str, str] = field(default_factory=dict)
+    #: Every PR the last pass saw open, to the issue it closes, so a hand merge is seen (issue #5544).
+    seen_open: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Keep the shadow budget sane."""
@@ -410,6 +412,7 @@ class MergeState:
             "armed_open": self.armed_open,
             "likeness_waits": self.likeness_waits,
             "cancelled_reruns": self.cancelled_reruns,
+            "seen_open": self.seen_open,
         }
 
     @classmethod
@@ -431,6 +434,7 @@ class MergeState:
             armed_open=_string_map(data.get("armed_open")),
             likeness_waits=_string_map(data.get("likeness_waits")),
             cancelled_reruns=_string_map(data.get("cancelled_reruns")),
+            seen_open=_string_map(data.get("seen_open")),
         )
 
 

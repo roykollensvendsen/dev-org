@@ -485,6 +485,10 @@ class GatewayService:
         """Write one comment on an issue; a board that cannot comment raises."""
         self._board_call("add_issue_comment")(external_id, body)
 
+    def issue_comments(self, external_id: str) -> list[str]:
+        """The comment bodies of an issue, oldest first; a board that cannot read them raises."""
+        return list(cast("list[str]", self._board_call("issue_comments")(external_id)))
+
     def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
         """Change an issue's fields, such as closing it, through the board."""
         self.board.update_issue(external_id, fields)

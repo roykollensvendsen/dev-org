@@ -7,6 +7,7 @@
 # dev_org.core.rebase_wait (issue #3414).
 # conflict_give_up.py reads the delivery limit from dev_org.core.sent_back,
 # which the ready pull request guard shares (issue #3409).
+# merged_record.py writes each merge's merged comment with dev_org.core.comments (issue #5544).
 # review_ask.py tells the owner the risk class with dev_org.core.risk (issue #2975).
 # From the state layer it reads only the folder paths in forms, never the
 # record store (issue #3231, epic #2917).
@@ -21,6 +22,7 @@ uses = [
     "dev_org.core.board_files",
     "dev_org.core.branches",
     "dev_org.core.ci_rerun",
+    "dev_org.core.comments",
     "dev_org.core.dead_draft",
     "dev_org.core.green_draft",
     "dev_org.core.labels",

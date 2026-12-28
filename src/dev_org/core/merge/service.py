@@ -20,6 +20,8 @@ from dev_org.core.merge.arm_every import ArmEvery, no_candidate_reason
 from dev_org.core.merge.auto_merged import record_auto_merged
 from dev_org.core.merge.conflict_pass import ConflictPass
 from dev_org.core.merge.gates import Gates
+from dev_org.core.merge.hand_merged import record_hand_merged
+from dev_org.core.merge.merged_record import issues_closed_by, write_merge_record
 from dev_org.core.merge.model import (
     MergeDecision,
     MergedPullRequest,
@@ -84,6 +86,7 @@ class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):
         self.on_event = on_event
         self._now_fn = now or (lambda: datetime.now(UTC))
         self.delivery_running = delivery_running  # issue number -> a live delivery holds it (#1739)
+        self._issues_now: dict[str, str] = {}  # this pass's open PRs, to the issue each closes (#5544)
 
     # -- the merge pass ----------------------------------------------------
 
@@ -108,15 +111,14 @@ class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):
             return MergeDecision("disabled", "automatic merging is switched off")
         open_prs = [self._lift_review_hold(pr) for pr in self._gather_open_prs(prs)]
         main_sha = self._main_sha(open_prs)
+        armed = {*self.state.armed_open, self.state.armed_pr or ""}  # merges the service writes itself
 
         # A PR armed by an earlier pass is in flight: it is tended, and while it
         # waits no repair runs, but the gated PRs behind it are armed. A release
         # leaves main alone, so it never waits for the merge (issue #2770).
         waiting, stuck, merged_since = self._tend_in_flight(open_prs)
-        auto_merged = record_auto_merged(  # merges GitHub made on its own (issue #4380)
-            self.state.armed_open, (pr.number for pr in open_prs), self._merged_facts, self._record
-        )
-        merged_since = merged_since or bool(auto_merged) or self._main_moved(main_sha)
+        other_merged = self._record_other_merges(open_prs, armed)  # runs every pass, whatever merged
+        merged_since = merged_since or other_merged or self._main_moved(main_sha)
 
         decisions = [(pr, self.evaluate(pr)) for pr in open_prs]
         released = self._first_release(decisions)
@@ -130,9 +132,23 @@ class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):
         # an armed PR still in flight no longer holds the ones behind it.
         return self._arm_every(decisions, (waiting, stuck, merged_since), main_sha)
 
+    def _record_other_merges(self, open_prs: Sequence[PullRequest], armed: set[str]) -> bool:
+        """Write the merges this pass sees beside the tracked PR; say whether an auto-merge made one.
+
+        An armed PR GitHub merged on its own is written as an auto-merge (issue #4380), and one the
+        service never armed as the operator's merge by hand (issue #5544).
+        """
+        auto_merged = record_auto_merged(
+            self.state.armed_open, (pr.number for pr in open_prs), self._merged_facts, self._write_merged
+        )
+        open_now = {pr.number: self._issues_now.get(pr.number, "") for pr in open_prs}
+        record_hand_merged(self.state.seen_open, open_now, armed, self._hand_facts, self._write_merged)
+        return bool(auto_merged)
+
     def _gather_open_prs(self, prs: Sequence[PullRequest | Mapping[str, object]] | None) -> list[PullRequest]:
         """The open, unmerged PRs of this pass, with dead drafts dropped."""
         raw_prs = list(prs) if prs is not None else list(self._list_open_prs())
+        self._issues_now = issues_closed_by(raw_prs)
         open_prs = [pr for pr in map(_coerce_pr, raw_prs) if not pr.merged]
         live = drop_dead_drafts(self.gateway, open_prs, self._record)
         return close_superseded(self.gateway, live, self._record)  # issue #3261
@@ -443,13 +459,19 @@ class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):
         """
         merge_commit = self._merge_commit(pr)
         rule = self.state.armed_rule or "green_complete_unprotected"
-        message = f"PR #{pr} merged by dev-org"
-        self.state.last_action = message
-        self._record(
-            "pr.merged",
-            {"pr": pr, "merge_commit": merge_commit, "by": "dev-org", "rule": rule},
-            message,
-        )
+        self.state.last_action = f"PR #{pr} merged by dev-org"
+        self._write_merged({"pr": pr, "merge_commit": merge_commit, "by": "dev-org", "rule": rule})
+
+    def _write_merged(self, payload: dict[str, object]) -> bool:
+        """Write one merge's ``pr.merged`` and merged comment, unless a look wrote them (issue #5544)."""
+        issue = self.state.seen_open.get(str(payload.get("pr")), "")
+        return write_merge_record(self.gateway, payload, where=(issue, self._now_fn()), emit=self._record)
+
+    def _hand_facts(self, pr: str) -> MergedPullRequest:
+        """The merge facts of a PR the service never armed; unmerged when the gateway cannot say."""
+        if not callable(getattr(self.gateway, "merged_pull_request", None)):
+            return MergedPullRequest()
+        return self._merged_facts(pr)
 
     def _merge_commit(self, pr: str) -> str:
         """The merge commit SHA of a merged PR the service had armed."""
