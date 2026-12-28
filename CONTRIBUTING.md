@@ -92,6 +92,22 @@ is reproducible locally. A failing log's last lines carry a ready command:
 replay group 3 of 4: uv run pytest --splits 4 --group 3 -p randomly --randomly-seed=1234567
 ```
 
+Each run of the gate shuffles with one seed and sees only a share of the
+suite per group, so a test that passes only after another one has run is
+found by chance. Once a day a side job, `shuffled-order`, runs the whole
+suite unsplit in an order shuffled with a fresh seed (issue #5416). Its
+summary names each failing test with the seed, and this replays that order:
+
+<!-- not run: it runs the whole suite, and the seed is a placeholder -->
+```
+uv run pytest -p randomly --randomly-seed=<seed>
+```
+
+That job measures and gates nothing: it never starts for a pull request and
+is not a required check. pytest-randomly comes with the dev extra; the local
+`dev-org check` turns it off (`-p no:randomly`) and runs the suite in reverse
+order instead, so its order stays fixed.
+
 The aggregate job that gates the merge re-collects the whole suite and every
 group under one fixed seed and fails unless the groups are a partition of it:
 every serial test in exactly one group, none left unrun and none run twice.
