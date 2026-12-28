@@ -16,8 +16,13 @@ import signal
 import subprocess
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+import pytest
 from _process_guard import MARK
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 _PROC = Path("/proc")
 
@@ -106,3 +111,16 @@ def end_servers(test: str) -> list[int]:
     for pid, environ in found.items():
         end(pid, environ)
     return sorted(found)
+
+
+@pytest.fixture(autouse=True)
+def no_tmux_server_is_left_running(request: pytest.FixtureRequest) -> Iterator[None]:
+    """End and fail a test that left a tmux server of its own running, naming it.
+
+    The suite's conftest takes this fixture in, so it runs after every test.
+    """
+    yield
+    left = end_servers(request.node.nodeid)
+    if left:
+        test = request.node.nodeid
+        pytest.fail(f"{test} left tmux running (pids {left}); end the server its command started")
