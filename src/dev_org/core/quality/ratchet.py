@@ -11,13 +11,15 @@ from __future__ import annotations
 import operator
 from typing import Any
 
-from dev_org.core.quality import shortcuts
+from dev_org.core.quality import shortcuts, stability
 from dev_org.core.quality import upward as upward_import
 
 #: The module measures that may fall but never rise (issue #1651, acceptance A87).
 RATCHET_MEASURES = ("over_10", "over_20", "files_over_800", "upward_imports", "in_cycle", shortcuts.COUNT)
 #: The ratchet measures whose rise is imports to fix, each with the module record's field listing them.
 _IMPORT_LISTS = {"upward_imports": upward_import.FIELD, shortcuts.COUNT: shortcuts.FIELD}
+#: One entry of a quality document's ``sdp`` list.
+_Break = dict[str, Any]
 
 
 def worsenings(
@@ -60,6 +62,25 @@ def coverage_falls(base: dict[str, Any], head: dict[str, Any], slack: float = 1.
         if was is not None and now is not None and was - now > slack:
             found.append(f"module {mod['module']}: coverage fell from {was:g}% to {now:g}%")
     return found
+
+
+def new_sdp_breaks(base: dict[str, Any], head: dict[str, Any]) -> tuple[list[_Break], list[_Break]]:
+    """``head``'s SDP breaks ``base`` did not hold, as (counted, allowed) (issue #5486).
+
+    A new break is allowed when its import was already on ``base`` and its
+    gap is below ``CLEAR_SDP``: it only turned into a break because another
+    import was removed, and the grade does not count so small a gap.
+    """
+    held = {(e["from"], e["to"]) for e in base.get("sdp", ())}
+    old = {(a, b) for a, b in base.get("module_edges", ())}
+    counted: list[_Break] = []
+    allowed: list[_Break] = []
+    for e in head.get("sdp", ()):
+        pair = (e["from"], e["to"])
+        if pair not in held:
+            small = pair in old and e["gap"] < stability.CLEAR_SDP
+            (allowed if small else counted).append(e)
+    return counted, allowed
 
 
 def _bars(base: dict[str, Any], head: dict[str, Any], moved: dict[str, str]) -> dict[str, dict[str, Any]]:
