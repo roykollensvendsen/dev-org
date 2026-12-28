@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.log import LogRecord, make_record
+from dev_org.core.log import LogRecord, format_duration, make_record, pause_words
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -244,6 +244,35 @@ def _quiet(event: FollowedEvent) -> LogRecord | None:
     )
 
 
+def _paused(event: FollowedEvent) -> LogRecord | None:
+    """The loop's ``LOOP PAUSED``, with the catalogue's fields only (issue #5569)."""
+    reason = event.payload.get("reason")
+    if not isinstance(reason, str) or not reason:
+        return None
+    resumes = event.payload.get("resumes")
+    return make_record(
+        "loop.paused",
+        LOGGED_PROJECT,
+        {"reason": reason, "resumes": resumes if isinstance(resumes, str) else None},
+        occurred_at=event.at,
+        text=pause_words(reason),
+    )
+
+
+def _resumed(event: FollowedEvent) -> LogRecord | None:
+    """The loop's one ``loop resumed`` line, saying how long it was paused and what ended it (issue #5569)."""
+    paused_s, by = event.payload.get("paused_s"), event.payload.get("by")
+    if not isinstance(paused_s, int) or not isinstance(by, str):
+        return None
+    return make_record(
+        "loop.resumed",
+        LOGGED_PROJECT,
+        {"paused_s": paused_s, "by": by},
+        occurred_at=event.at,
+        text=f"after {format_duration(paused_s)}",
+    )
+
+
 #: How a followed event becomes a log event: one builder per followed event
 #: name. Progress rows (``task.progress``) have no log line (LOG-R16), and an
 #: event with no entry here is left to the trace and the durable store, not the
@@ -259,4 +288,6 @@ RECORD_BUILDERS: dict[str, Callable[[FollowedEvent], LogRecord | None]] = {
     "branch.pushed": _branch_pushed,
     "session.usage": _session_usage,
     "delivery.quiet": _quiet,
+    "loop.paused": _paused,
+    "loop.resumed": _resumed,
 }
