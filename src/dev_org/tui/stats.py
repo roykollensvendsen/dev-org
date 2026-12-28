@@ -9,6 +9,7 @@ a key never waits on the trace or on GitHub.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import math
 import sys
@@ -74,13 +75,23 @@ async def read_stats(window: str) -> dict[str, object]:
         proc = await asyncio.create_subprocess_exec(
             *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
         )
-        out, _ = await asyncio.wait_for(proc.communicate(), timeout=READ_TIMEOUT_S)
+        try:
+            out, _ = await asyncio.wait_for(proc.communicate(), timeout=READ_TIMEOUT_S)
+        finally:
+            _end(proc)
         doc = json.loads(out)
     except TimeoutError:
         return {TIMED_OUT: READ_TIMEOUT_S}
     except OSError, ValueError:
         return {}
     return doc if isinstance(doc, dict) else {}
+
+
+def _end(proc: asyncio.subprocess.Process) -> None:
+    """End the stats command when the tab stopped waiting for it: timed out, or the view closed."""
+    if proc.returncode is None:
+        with contextlib.suppress(ProcessLookupError):
+            proc.kill()
 
 
 def _when(text: object) -> datetime | None:
