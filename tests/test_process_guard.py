@@ -74,6 +74,17 @@ def test_a_signal_to_a_process_group_outside_the_test_is_refused() -> None:
         subprocess.run(["kill", str(pid)], check=False)
 
 
+def test_asking_whether_a_stranger_is_alive_is_never_refused() -> None:
+    """Signal 0 sends nothing; the loop's lock and pid checks ask it of processes they did not start."""
+    pid = _stranger()
+    try:
+        os.kill(pid, 0)
+        os.kill(os.getpid(), 0)
+        assert _process_guard.take_refusals() == []
+    finally:
+        subprocess.run(["kill", str(pid)], check=False)
+
+
 def test_a_signal_to_the_tests_own_child_is_delivered() -> None:
     child = subprocess.Popen(["sleep", "30"], start_new_session=True)
     os.killpg(child.pid, signal.SIGTERM)
