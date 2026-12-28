@@ -269,7 +269,10 @@ def _choose(
     """The issue the loop would start, when it is one of the ready candidates."""
     chosen = board_core.select(
         issues,
-        running_files=[board_files.lane_files(issue) for issue in running.values()],
+        running_files=[
+            board_files.held_files(board_files.lane_files(issue), holder=issue.external_id)
+            for issue in running.values()
+        ],
     )
     if chosen is None or all(issue.external_id != chosen.external_id for issue in candidates):
         return None

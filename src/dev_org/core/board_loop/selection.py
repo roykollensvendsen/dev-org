@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core import maintainers, stuck_work
 from dev_org.core.board import AttemptText, BoardIssue, held_reason, slice_reasons
-from dev_org.core.board_files import declared_files
+from dev_org.core.board_files import declared_files, held_files
 from dev_org.core.board_loop.open_pr_limit import (
     StuckPr,
     limit_to_mending,
@@ -429,7 +429,7 @@ class IssueSelection:
         """
         self._started.add(chosen.external_id)
         self._delivered.picked(chosen.external_id)
-        files = declared_files(chosen)
+        files = held_files(declared_files(chosen), holder=chosen.external_id)
         self._running_files.append(files)
         self._attempt_text[chosen.external_id] = AttemptText(
             external_id=chosen.external_id,

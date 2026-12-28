@@ -16,7 +16,7 @@ form no import cycle.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, Self
 
 from dev_org.core.slice_parser import parse_issue
 
@@ -165,5 +165,40 @@ def _paths_overlap(one: str, other: str) -> bool:
 
 def files_overlap(one: collections.abc.Iterable[str], other: collections.abc.Iterable[str]) -> bool:
     """Whether two file lists share a path, directly or through a directory."""
-    others = list(other)
-    return any(_paths_overlap(a, b) for a in one for b in others)
+    return shared_file(one, other) is not None
+
+
+def shared_file(one: collections.abc.Iterable[str], other: collections.abc.Iterable[str]) -> str | None:
+    """The first path two file lists share, the file rather than its folder, or None.
+
+    The lists are walked in sorted order, so the same two lists always name the same path.
+    """
+    others = sorted(other)
+    pairs = ((a, b) for a in sorted(one) for b in others if _paths_overlap(a, b))
+    return next((max(a, b, key=len) for a, b in pairs), None)
+
+
+class HeldFiles(frozenset[str]):
+    """The files a delivery in flight holds, with the issue that holds them (issue #5405).
+
+    It is a plain file set to every reader, so the loop's list of held files
+    keeps its shape; only a skip reason reads ``holder`` to name the issue.
+    """
+
+    holder: str
+
+    def __new__(cls, files: collections.abc.Iterable[str], holder: str = "") -> Self:
+        """A file set that remembers the issue holding it."""
+        held = super().__new__(cls, files)
+        held.holder = holder
+        return held
+
+
+def held_files(files: collections.abc.Iterable[str], *, holder: str) -> HeldFiles:
+    """The files ``holder``'s delivery holds while it is in flight."""
+    return HeldFiles(files, holder)
+
+
+def holder_of(files: frozenset[str]) -> str:
+    """The issue holding a file set in flight, or empty when nobody recorded it."""
+    return getattr(files, "holder", "")
