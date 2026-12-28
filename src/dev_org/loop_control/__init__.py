@@ -71,6 +71,8 @@ def _marker_author_caller(marker: pathlib.Path) -> Callable[[], str | None]:
             return "author unknown"
         _SEEN_REQUEST.clear()
         _SEEN_REQUEST.update(stop_request.requester(text))
+        if _SEEN_REQUEST.get("asker") == stop_request.TEST:
+            return stop_request.TEST  # a test's request never reads as its command (LOG-R26)
         if not text.strip():
             return "author unknown"
         try:
@@ -322,6 +324,8 @@ def _write_stop_marker(by: str) -> dict[str, object]:
     is traced to its own command. Returns the payload so a test or entry can
     inspect it. May raise OSError; callers decide whether to swallow it.
     """
+    # A request written while a test runs names the test as its asker, and
+    # keeps the command in ``by``, so its stop is never the operator's (LOG-R26).
     payload = {
         **stop_request.request_record(by),
         "ppid_cmd": _parent_command(),

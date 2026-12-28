@@ -980,9 +980,10 @@ def test_interrupt_writes_a_marker_the_loop_stops_on_and_then_consumes(monkeypat
     )
     assert loop.run(max_cycles=3, sleep=wait_for_lanes, interval_s=60) == 0
     assert recorded.started == []
-    # The marker names its author, so the stopping event says who asked.
+    # The marker names its author, so the stopping event says who asked: written
+    # while a test runs, the author is the test, not the command (LOG-R26).
     stopping = [payload for kind, payload in recorded.events if kind == "loop.stopping"]
-    assert stopping == [{"deliveries": 0, "cycles": 0, "requested_by": "dev-org interrupt"}]
+    assert stopping == [{"deliveries": 0, "cycles": 0, "requested_by": "test"}]
 
     # 3. work --loop consumes the marker so a fresh start is not stopped.
     loop_control._consume_stop_marker()  # noqa: SLF001 - the loop-wide marker surface
