@@ -74,7 +74,7 @@ def refuse_inside_engine(
     """
     mark = (os.environ if environ is None else environ).get(ATTEMPT_ENV, "")
     if mark and not reads_only and not engine_may_run(command):
-        raise cli_errors.engine_refused(command, mark, again=again or f"dev-org {command}")
+        raise cli_errors.engine_refused(command, mark, again=again or f"dev-org {command}", mark=ATTEMPT_ENV)
 
 
 def result(line: str = "") -> None:
