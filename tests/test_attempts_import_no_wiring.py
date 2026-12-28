@@ -12,6 +12,7 @@ import tomllib
 
 from dev_org import delivery_wiring
 from dev_org.attempts import run
+from dev_org.follow.trace import read_trace
 
 ATTEMPTS = pathlib.Path(run.__file__).parent
 WIRING = "dev_org.delivery_wiring"
@@ -37,3 +38,13 @@ def test_the_engine_run_does_not_import_the_delivery_wiring() -> None:
     assert WIRING not in declared["module"]["uses"]
     for name in HELPERS:
         assert callable(getattr(delivery_wiring, name))
+
+
+def test_the_engine_run_reads_the_trace_through_its_seams_not_the_follow_package() -> None:
+    """The trace reader comes in from the wiring (issue #5310), so attempts never reach ``follow``."""
+    for path in ATTEMPTS.glob("*.py"):
+        reached = {name for name in _imported_modules(path) if name.startswith("dev_org.follow")}
+        assert not reached, f"{path.name} imports {sorted(reached)}"
+    declared = tomllib.loads((ATTEMPTS / "module.toml").read_text(encoding="utf-8"))
+    assert not [name for name in declared["module"]["uses"] if name.startswith("dev_org.follow")]
+    assert delivery_wiring.read_trace is read_trace
