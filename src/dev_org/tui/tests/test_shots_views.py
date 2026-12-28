@@ -15,6 +15,7 @@ from rich.console import Console
 from dev_org.tui import shots, shots_demo, shots_views
 from dev_org.tui.quality import complexity as quality_complexity
 from dev_org.tui.quality import coupling_trend, propagation_trend
+from dev_org.tui.quality import screen as quality_screen
 from dev_org.tui.quality.screen import QualityTab
 
 if TYPE_CHECKING:
@@ -110,8 +111,6 @@ def test_every_view_is_pictured_after_its_document_is_read_on_a_slow_machine(
     A busy CI runner reads the document later than the fixed pause the pictures waited,
     so one drawing showed 'Measuring the code...' and the next the grades.
     """
-    from dev_org.tui.quality import screen as quality_screen
-
     monkeypatch.setattr(quality_screen, "READ_AFTER_S", 0.6)
     summary = shots.screen_text(shots_views.take_pictures()[shots_views.picture("Summary")])
     assert "Measuring the code" not in summary
