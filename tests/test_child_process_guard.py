@@ -78,6 +78,23 @@ def test_only_the_workers_own_processes_count() -> None:
     assert not guard.started_by_worker(os.getpid())
 
 
+def test_end_signals_only_the_workers_own_children(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AC2: given a foreign process, ``end`` skips it and kills only the worker's own child.
+
+    The signals are recorded, not sent, so a regression cannot reach the parent.
+    """
+    child = sp.Popen(["sleep", "30"])
+    sent: list[tuple[int, int]] = []
+    monkeypatch.setattr(guard.os, "kill", lambda pid, sig: sent.append((pid, sig)))
+    try:
+        guard.end({os.getppid(): "parent", child.pid: "sleep 30"})
+    finally:
+        monkeypatch.undo()
+        child.kill()
+        child.wait()
+    assert sent == [(child.pid, signal.SIGKILL)]
+
+
 _LEAVES_TMUX = """
 import subprocess
 
