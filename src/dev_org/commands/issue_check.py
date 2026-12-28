@@ -30,6 +30,7 @@ from dev_org.core.slice_check_door import DeliveryError, parse_body, read_slice,
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Iterable
 
     from dev_org.core.slice_check_door import BoardIssue
 
@@ -127,13 +128,28 @@ def _grammar_of_issue(issue: BoardIssue, peers: list[BoardIssue]) -> list[str]:
     and circles are judged from what is known, never guessed.
     """
     parsed = read_slice(issue, peers)
-    return [fault.words for fault in parsed.faults]
+    return [fault.words for fault in parsed.faults] + folder_faults(parsed.expected_files)
+
+
+def folder_faults(entries: Iterable[str]) -> list[str]:
+    """One fault for each expected-files entry that names a whole folder (issue #5405).
+
+    A folder claims every file under it, so one broad issue holds back every
+    other issue that names a file inside it while it is in flight. An entry is
+    a folder when it ends in ``/`` or names a directory in this checkout.
+    """
+    return [
+        f"expected file {entry} is a folder; list the files it changes instead"
+        for entry in entries
+        if entry.endswith("/") or Path(entry).is_dir()
+    ]
 
 
 def _check_file(path: str, *, as_json: bool) -> int:
     """Report one body kept on disk, judged by its section grammar alone."""
     body = _read_body_file(path)
-    concerns = [fault.words for fault in parse_body(body).faults]
+    parsed = parse_body(body)
+    concerns = [fault.words for fault in parsed.faults] + folder_faults(parsed.expected_files)
     label = Path(path).name
     if as_json:
         cli_shell.json_result({"file": label, "valid": not concerns, "faults": concerns})
