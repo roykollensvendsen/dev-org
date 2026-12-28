@@ -95,6 +95,7 @@ from dev_org.commands import wiring as _wiring
 from dev_org.commands import work as _work
 from dev_org.commands import workload as _workload
 from dev_org.completion import COMMAND_HELP, COMMAND_OPTIONS, Option
+from dev_org.policy.owner_only import COMMAND_CLASSES
 from dev_org.tui import command as _top
 
 if TYPE_CHECKING:
@@ -352,6 +353,9 @@ class _Parser(argparse.ArgumentParser):
         match = _INVALID_COMMAND.search(message)
         if match:
             typed = match.group(1)
+            if typed in COMMAND_CLASSES:
+                # A classed command not built yet, such as `say`, still refuses an engine (exit 4).
+                cli_shell.refuse_inside_engine(typed)
             nearest = difflib.get_close_matches(typed, COMMANDS, n=1)
             said = f'there is no command "{typed}"'
             why = f'the nearest command is "{nearest[0]}"' if nearest else None
