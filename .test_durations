@@ -302,6 +302,7 @@
     "src/dev_org/tui/tests/test_top_snapshots.py::test_no_color_turns_colour_off": 0.0009477506391704082,
     "src/dev_org/tui/tests/test_top_snapshots.py::test_off_a_terminal_top_prints_the_overview_once": 0.0034054694697260857,
     "src/dev_org/tui/tests/test_top_start_time.py::test_dev_org_top_draws_its_first_screen_within_three_seconds": 19.427720381878316,
+    "src/dev_org/tui/tests/test_tui_delivery_effect.py::test_a_measured_zero_shows_as_zero_and_only_a_missing_value_as_a_dash": 0.002,
     "src/dev_org/tui/tests/test_tui_delivery_effect.py::test_a_week_without_deliveries_shows_a_dash_never_zero": 0.007,
     "src/dev_org/tui/tests/test_tui_delivery_effect.py::test_each_value_shows_with_the_deliveries_it_is_read_from": 0.019,
     "src/dev_org/tui/tests/test_tui_delivery_effect.py::test_the_summary_shows_the_effect_and_opening_stays_quick": 1.277,
