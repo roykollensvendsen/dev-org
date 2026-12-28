@@ -186,17 +186,33 @@ class HeldFiles(frozenset[str]):
     """
 
     holder: str
+    session: str
 
-    def __new__(cls, files: collections.abc.Iterable[str], holder: str = "") -> Self:
-        """A file set that remembers the issue holding it."""
+    def __new__(cls, files: collections.abc.Iterable[str], holder: str = "", session: str = "") -> Self:
+        """A file set that remembers the issue holding it, and the session working on it, if named."""
         held = super().__new__(cls, files)
         held.holder = holder
+        held.session = session
         return held
 
 
 def held_files(files: collections.abc.Iterable[str], *, holder: str) -> HeldFiles:
     """The files ``holder``'s delivery holds while it is in flight."""
     return HeldFiles(files, holder)
+
+
+def held_by_sessions(
+    issues: collections.abc.Iterable[FileHolder], sessions: collections.abc.Mapping[str, str]
+) -> list[HeldFiles]:
+    """The declared files of each issue a live session holds, naming that session (issue #5438).
+
+    A flow diagnosis session holds its issue before any branch or pull request
+    exists, so these files count as in flight, the same as a picked delivery's.
+    """
+    held = [issue for issue in issues if issue.external_id in sessions]
+    return [
+        HeldFiles(declared_files(issue), issue.external_id, sessions[issue.external_id]) for issue in held
+    ]
 
 
 def holder_of(files: frozenset[str]) -> str:
@@ -212,4 +228,5 @@ def in_flight_reason(held: frozenset[str], path: str) -> str:
     """The skip reason, naming the issue in flight and the file it shares (issue #5405)."""
     holder = holder_of(held)
     by = f"#{holder} holds" if holder else "it holds"
-    return f"{IN_FLIGHT}: {by} {path}"
+    session = getattr(held, "session", "")
+    return f"{IN_FLIGHT}: {by} {path}" + (f" ({session})" if session else "")

@@ -2,8 +2,17 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+from tests.test_board_loop import Recorded, issue, run_with
+
+from dev_org.commands import diagnosis_wiring
 from dev_org.core import board, board_files
 from dev_org.core.board import BoardIssue
+from dev_org.core.board_loop import BoardLoop
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 BODY = "## Expected files\n\n- src/dev_org/core/board.py\n- tests/\n\n## Depends on\n\n- nothing\n"
 
@@ -52,3 +61,30 @@ def test_the_board_no_longer_offers_the_rules_it_does_not_use() -> None:
     assert not hasattr(board, "expected_files")
     assert not hasattr(board, "EXPECTED_FILES_MARKER")
     assert board.lane_files is board_files.lane_files
+
+
+def test_a_running_diagnosis_holds_its_issue_and_its_files_from_the_loop(tmp_path: Path) -> None:
+    """While a diagnosis works on issue 1, the loop starts neither it nor issue 2, which shares its file.
+
+    Issue #5438: PR #5432 conflicted because issue #5412 started beside a running diagnosis.
+    """
+    recorded = Recorded()
+    board = [
+        issue("1", labels=("prio:1",), body="- tests/test_no_traceback.py\n"),
+        issue("2", labels=("prio:1",), body="- tests/test_no_traceback.py\n- tests/conftest.py\n"),
+        issue("3", labels=("prio:2",), body="- src/free.py\n"),
+    ]
+    loop = BoardLoop(
+        fetch=lambda: list(board),
+        deliver=recorded.deliver,
+        on_event=recorded.on_event,
+        held_issues=lambda: diagnosis_wiring.diagnosing(tmp_path),
+    )
+    with diagnosis_wiring.claim_hold(tmp_path)("1"):
+        run_with(loop, [], max_cycles=1)
+
+    assert recorded.started == ["3"]
+    reasons = {e["external_id"]: str(e["reason"]) for name, e in recorded.events if name == "loop.skipped"}
+    assert diagnosis_wiring.DIAGNOSIS_HOLDER in reasons["1"]
+    assert diagnosis_wiring.DIAGNOSIS_HOLDER in reasons["2"]
+    assert "#1 holds tests/test_no_traceback.py" in reasons["2"]
