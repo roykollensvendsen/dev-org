@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.comments import CommentBoard
 from dev_org.core.pull_request import PullRequestGitHub, PullRequestRecord, merge_object, pull_request_object
-from dev_org.core.slice_parser import parse_body
+from dev_org.core.slice_faults import parse_body
 from dev_org.core.split import SplitBoard
 
 if TYPE_CHECKING:

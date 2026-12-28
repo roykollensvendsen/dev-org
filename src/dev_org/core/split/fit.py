@@ -21,7 +21,8 @@ from dev_org.core.backlog_groom import (
     split_limit_faults,
     title_faults,
 )
-from dev_org.core.slice_parser import parse_body, parse_slice
+from dev_org.core.slice_faults import parse_body
+from dev_org.core.slice_parser import parse_slice
 from dev_org.core.split.proposal import (
     MAX_CRITERIA,
     MIN_CRITERIA,
