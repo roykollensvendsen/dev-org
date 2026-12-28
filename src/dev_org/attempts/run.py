@@ -20,7 +20,7 @@ import time
 import uuid
 from typing import TYPE_CHECKING, Any
 
-from dev_org import attempt_time, engine_facts, gh_app_run, hub_facts, settings
+from dev_org import engine_facts, gh_app_run, hub_facts, settings
 from dev_org.attempts import dispatch, lease_takeover, trajrl_checks, trajrl_place
 from dev_org.attempts.records import issue_records
 from dev_org.core import delivery_hooks, tmux_ending
@@ -229,7 +229,7 @@ def place_checks(
 
     def engine_s() -> int:
         trace = seams.CONFIG_DIR / "follow.jsonl"
-        return int(attempt_time.for_issue(seams._load_limits(), trace, external_id, read=seams.read_trace))
+        return int(seams.issue_attempt_time(seams._load_limits(), trace, external_id))
 
     journal = seams._durable_operation_journal()
     asked = trajrl_checks.Asked(
@@ -256,9 +256,7 @@ def _placed_engine(run: _Run, place: trajrl_place.Place, board: Any) -> Any:
             place,
             journal=run.journal,
             run_key=f"devorg-{run.external_id}-{run.run_token}",
-            engine_s=int(
-                attempt_time.for_issue(seams._load_limits(), follow, run.external_id, read=seams.read_trace)
-            ),
+            engine_s=int(seams.issue_attempt_time(seams._load_limits(), follow, run.external_id)),
             told=trajrl_place.CostTeller(
                 run.external_id, loop_journal.journal_trace_record, board.add_issue_comment
             ),
@@ -355,7 +353,7 @@ def _runner(run: _Run, gateway: Any, engine: Any, durable_sink: Any) -> Any:
         engine=engine,
         engine_name=run.engine_choice,
         model=run.model,
-        engine_budget_s=attempt_time.for_issue(limits, trace, run.external_id, read=seams.read_trace),
+        engine_budget_s=seams.issue_attempt_time(limits, trace, run.external_id),
         verify_budget_s=limits.local_checks_time_s,
         # The checks' last measured time is withheld from the engine (t-GH-931).
         last_check_time_s=seams.last_check_time(trace, limit_s=limits.local_checks_time_s),

@@ -19,6 +19,7 @@ import sys
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, NoReturn
 
+from dev_org import attempt_time as _attempt_time
 from dev_org import board_wiring as _board_wiring
 from dev_org import cli_errors, settings
 from dev_org.attempts import run as _run
@@ -187,9 +188,9 @@ DELIVERY_LINT_COMMAND = "uv run ruff check --output-format concise --quiet . && 
 delivery_board = _board_wiring.delivery_board
 delivery_gateway = _board_wiring.delivery_gateway
 CONFIG_DIR = settings.CONFIG_DIR
-#: The trace reader the attempt time is worked out from (issue #5310), handed
-#: in here so the engine run needs no part of the follow package.
-read_trace = _read_trace
+#: The time an issue's next attempt gets, read from the trace by the follow
+#: package's reader (issue #5310): bound here, so the engine run needs neither.
+issue_attempt_time = functools.partial(_attempt_time.for_issue, read=_read_trace)
 
 
 def _verb(args: argparse.Namespace) -> str:
