@@ -180,11 +180,12 @@ def upward_rise(base: dict[str, Any], head: dict[str, Any]) -> list[str]:
 
 
 def check_system(base: dict[str, Any], head: dict[str, Any], moved: dict[str, str] | None = None) -> None:
-    """Fail when the system got worse than ``base``: SDP breaks, upward imports, or a new complex function."""
+    """Fail when the system got worse than ``base``: SDP, upward imports, propagation cost, complexity."""
     allowed = sdp_allowed(base, head)
     if allowed:
         warnings.warn("\n".join([ALLOWED_SDP, *allowed]), stacklevel=2)
-    found = sdp_rise(base, head) + upward_rise(base, head) + new_module_complexity(base, head, moved)
+    found = sdp_rise(base, head) + upward_rise(base, head) + ratchet.cost_rise(base, head)
+    found += new_module_complexity(base, head, moved)
     assert not found, "the system got worse than on main:\n" + "\n".join(found + allowed)
 
 

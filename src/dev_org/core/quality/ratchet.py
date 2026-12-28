@@ -11,9 +11,11 @@ from __future__ import annotations
 import operator
 from typing import Any
 
-from dev_org.core.quality import shortcuts, stability
+from dev_org.core.quality import propagation, shortcuts, stability
 from dev_org.core.quality import upward as upward_import
 
+#: How many points the system's propagation cost may rise above its base before it is refused (issue #5547).
+COST_SLACK = 0.03
 #: The module measures that may fall but never rise (issue #1651, acceptance A87).
 RATCHET_MEASURES = ("over_10", "over_20", "files_over_800", "upward_imports", "in_cycle", shortcuts.COUNT)
 #: The ratchet measures whose rise is imports to fix, each with the module record's field listing them.
@@ -62,6 +64,25 @@ def coverage_falls(base: dict[str, Any], head: dict[str, Any], slack: float = 1.
         if was is not None and now is not None and was - now > slack:
             found.append(f"module {mod['module']}: coverage fell from {was:g}% to {now:g}%")
     return found
+
+
+def cost_rise(base: dict[str, Any], head: dict[str, Any], slack: float = COST_SLACK) -> list[str]:
+    """The refusal of a propagation cost more than ``slack`` points above ``base``, naming the new edges.
+
+    Empty when either side has no cost, or the rise stays within ``slack``
+    (issue #5547). The edges named are the module imports ``head`` has and
+    ``base`` has not: where the new reach came from.
+    """
+    was, now = base["system"].get(propagation.COST), head["system"].get(propagation.COST)
+    if was is None or now is None or round(now - was, 2) <= slack:
+        return []
+    added = sorted(_edges(head) - _edges(base))
+    head_line = f"system: propagation cost rose from {was:g}% to {now:g}%, more than {slack:g} above main"
+    return [head_line, *(f"  new import edge: {a} -> {b}" for a, b in added)]
+
+
+def _edges(doc: dict[str, Any]) -> set[tuple[str, str]]:
+    return {(a, b) for a, b in doc.get("module_edges", ())}
 
 
 def new_sdp_breaks(base: dict[str, Any], head: dict[str, Any]) -> tuple[list[_Break], list[_Break]]:
