@@ -206,7 +206,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             "import: the export file to read into an empty store; without it, copy every GitHub issue",
         ),
     ),
-    "check": (),
+    "check": (Option(("--reverse",), "run the whole suite once in reverse order", action="store_true"),),
     "commands": (Option(("--json",), "print one dev-org.commands.v1 document", action="store_true"),),
     "compare": (
         Option(
