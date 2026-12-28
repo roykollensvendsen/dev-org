@@ -49,7 +49,7 @@ def _shell_child_writes_a_guarded_folder(state: Path, test: str) -> None:
     before = guard.snapshot((str(state),))
     env = {**os.environ, guard.CHILD_TEST_ENV: test}
     target = str(state / "loop-stop")
-    subprocess.run(["/bin/sh", "-c", 'printf stop > "$1"', "sh", target], env=env, check=True)
+    subprocess.run(["sh", "-c", 'printf stop > "$1"', "sh", target], env=env, check=True)
     after = guard.snapshot((str(state),))
     guard.report_changes(test, before, after, (test,), guard.live_child_tests())
 
