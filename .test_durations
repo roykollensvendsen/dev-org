@@ -307,6 +307,7 @@
     "src/dev_org/tui/tests/test_tui_delivery_effect.py::test_each_value_shows_with_the_deliveries_it_is_read_from": 0.019,
     "src/dev_org/tui/tests/test_tui_delivery_effect.py::test_the_summary_shows_the_effect_and_opening_stays_quick": 1.277,
     "src/dev_org/tui/tests/test_tui_delivery_effect.py::test_the_tab_itself_draws_a_dash_for_a_week_without_deliveries": 0.246,
+    "src/dev_org/tui/tests/test_tui_delivery_effect.py::test_the_tab_waits_for_a_slow_trace_before_it_is_read": 0.73,
     "src/dev_org/tui/tests/test_tui_quality.py::test_coming_back_to_the_quality_tab_draws_no_row_again": 3.7236287612468004,
     "src/dev_org/tui/tests/test_tui_quality.py::test_each_hotspot_shows_who_works_on_its_module_once_the_board_answers": 0.265,
     "src/dev_org/tui/tests/test_tui_quality.py::test_folding_out_every_layer_measures_no_cell_and_keeps_the_set_widths": 3.1255690190009773,
