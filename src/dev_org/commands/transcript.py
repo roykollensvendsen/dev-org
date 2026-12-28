@@ -93,10 +93,22 @@ def _session_of(store: _show.IssueRecords | None, number: str, attempt: Attempt)
         return None
     task = _show._task_of(store, number)
     if task is not None:
-        record = steer._session_record_for_task(task.id, attempt.id)
+        record = _logged_session(task.id, attempt.id)
         if record and record.get("session_id"):
             return str(record["session_id"])
     return attempt.engine_session_id
+
+
+def _logged_session(task_id: str, attempt_id: str) -> dict[str, object] | None:
+    """The attempt's session record from the durable log; None when the log cannot be read.
+
+    The attempt still carries its own session id, so an unreadable log falls
+    back to it here rather than failing the read (issue #5383).
+    """
+    try:
+        return steer._session_record_for_task(task_id, attempt_id)
+    except cli_shell.CliError:
+        return None
 
 
 def _entries(session_id: str) -> list[Entry]:

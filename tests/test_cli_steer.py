@@ -182,7 +182,7 @@ def test_an_unreachable_session_surfaces_a_diagnostic_not_a_false_admission(monk
 
 def test_no_recorded_session_says_so_honestly(monkeypatch, capsys) -> None:
     """A task with no recorded session reports that, before any gate."""
-    monkeypatch.setattr(steer, "durable_events", lambda: None)
+    monkeypatch.setattr(steer, "durable_events", list)
 
     code = cli.steer(_args())
 
