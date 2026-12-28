@@ -61,9 +61,8 @@ def check(args: argparse.Namespace) -> int:
     moved aside for the run and restored afterwards, so the check is
     deterministic whether or not a delivery is in flight.
     """
-    del args
     board_wiring.install_hooks()
-    gates = _gates()
+    gates = reverse_gates() if getattr(args, "reverse", False) else _gates()
     with (
         _trace_kept(settings.CONFIG_DIR / "follow.jsonl"),
         tempfile.TemporaryDirectory(prefix="dev-org-check-") as home,
@@ -93,8 +92,29 @@ def _run_gates(gates: list[str], env: dict[str, str]) -> list[str]:
     raise failed("the checks failed", why=why, next_step="read each gate's output above")
 
 
-def _gates() -> list[str]:
-    """The checks to run, in order; the test suite comes last, and only outside pytest."""
+def reverse_gates() -> list[str]:
+    """The fast checks, then the whole suite once in reverse collection order.
+
+    CI shuffles the order with one seed per run, so a test leaning on
+    another's leftover state is found only by chance (DEL-R66, issue #5279).
+    Reverse order is one no normal run uses. The command is printed before it
+    runs, so a failure can be run again in the same order.
+    """
+    gates = fast_gates()
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        suite = reverse_command(_test_workers())
+        cli_shell.result(f"reverse order: {suite}")
+        gates.append(f"mkdir -p .devorg && {suite} --junitxml={_JUNIT_XML}")
+    return gates
+
+
+def reverse_command(workers: int) -> str:
+    """The pytest command that runs the whole suite in reverse collection order, unshuffled."""
+    return f"uv run pytest -q -p no:randomly --reverse -n {workers}"
+
+
+def fast_gates() -> list[str]:
+    """Lint, types, contracts and generated pages: every gate before the tests."""
     gates = ["uv run ruff check . && uv run ruff format --check .", "uv run mypy src"]
     # A contract changed without a raised version, or a raised major a consumer
     # still names, is refused here as in CI (MOD-R4, issue #1463); the
@@ -102,6 +122,12 @@ def _gates() -> list[str]:
     gates.append(CONTRACT_GATE)
     # A block a delivery keeps current is refused here when stale (issue #2164).
     gates.extend(GENERATOR_GATES)
+    return gates
+
+
+def _gates() -> list[str]:
+    """The checks to run, in order; the test suite comes last, and only outside pytest."""
+    gates = fast_gates()
     # When this command runs inside pytest (a documented-command test calls
     # it), running pytest again would recurse into the very test that called
     # us. So the pytest gate is added only outside a test run.
