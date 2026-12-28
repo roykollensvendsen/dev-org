@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import os
 import pathlib
+import secrets
 import shlex
 import subprocess
 import tempfile
@@ -62,7 +63,7 @@ def check(args: argparse.Namespace) -> int:
     deterministic whether or not a delivery is in flight.
     """
     board_wiring.install_hooks()
-    gates = reverse_gates() if getattr(args, "reverse", False) else _gates()
+    gates = _chosen_gates(args)
     with (
         _trace_kept(settings.CONFIG_DIR / "follow.jsonl"),
         tempfile.TemporaryDirectory(prefix="dev-org-check-") as home,
@@ -70,6 +71,14 @@ def check(args: argparse.Namespace) -> int:
         notes = _run_gates(gates, gate_environment(os.environ, pathlib.Path(home)))
         print("\n".join([*filter(None, notes), "All checks passed!"]))  # noqa: T201
     return 0
+
+
+def _chosen_gates(args: argparse.Namespace) -> list[str]:
+    """The gates the flags ask for: a shuffled suite, a reversed one, or the usual check."""
+    seed = getattr(args, "shuffle", None)
+    if seed is not None:
+        return shuffle_gates(seed)
+    return reverse_gates() if getattr(args, "reverse", False) else _gates()
 
 
 def _run_gates(gates: list[str], env: dict[str, str]) -> list[str]:
@@ -111,6 +120,42 @@ def reverse_gates() -> list[str]:
 def reverse_command(workers: int) -> str:
     """The pytest command that runs the whole suite in reverse collection order, unshuffled."""
     return f"uv run pytest -q -p no:randomly --reverse -n {workers}"
+
+
+def shuffle_gates(seed: str) -> list[str]:
+    """The fast checks, then the whole suite once in an order shuffled by ``seed``.
+
+    A plain run keeps one fixed order, so a test that passes only after another
+    one has run stays hidden (DEL-R66, GEN-R50, issue #5548). An empty seed
+    draws a fresh one. The seed and the command are printed before the run, so
+    a failure is replayed with ``dev-org check --shuffle <seed>``.
+    """
+    gates = fast_gates()
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        drawn = shuffle_seed(seed)
+        suite = shuffle_command(drawn, _test_workers())
+        cli_shell.result(f"shuffle seed: {drawn} (replay: dev-org check --shuffle {drawn})")
+        cli_shell.result(f"shuffled order: {suite}")
+        gates.append(f"mkdir -p .devorg && {suite} --junitxml={_JUNIT_XML}")
+    return gates
+
+
+def shuffle_seed(given: str) -> int:
+    """The seed a shuffled run uses: the one given, or a fresh one when none is."""
+    if not given:
+        return secrets.randbelow(2**32)
+    if not given.isdigit():
+        raise failed(
+            "the shuffle seed is not a number",
+            why=f"`{given}` is not a whole number",
+            next_step="give the seed a shuffled run printed, as `dev-org check --shuffle 1234`",
+        )
+    return int(given)
+
+
+def shuffle_command(seed: int, workers: int) -> str:
+    """The pytest command that runs the whole suite in the order ``seed`` shuffles it into."""
+    return f"uv run pytest -q -p randomly --randomly-seed={seed} -n {workers}"
 
 
 def fast_gates() -> list[str]:
