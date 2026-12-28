@@ -53,6 +53,18 @@ _HEADING = "The operator's dev-org folders"
 #: The command that reruns each suspect alone to find the writer (issue #5053).
 RERUN_COMMAND = "uv run python scripts/rerun_suspects.py"
 
+#: The command that runs one suspect alone, in one process, with the folder snapshot on (issue #5202).
+#: The dev-org folders are throwaway ones: the snapshot is off when the checkout lies inside the
+#: folders it watches, and a suspect must not write the operator's a second time. The extras hold
+#: pytest; without it a fresh checkout falls back to the machine's own.
+ALONE_COMMAND = (
+    'DEVORG_STATE_DIR="$(mktemp -d)" DEVORG_CONFIG_DIR="$(mktemp -d)" '
+    "uv run --all-extras pytest -p no:randomly -p no:xdist"
+)
+
+#: The word that opens each suspect's own command under a change.
+ALONE_MARK = "      alone: "
+
 #: The widest a rerun line may be, in columns.
 _WIDTH = 80
 
@@ -253,6 +265,7 @@ def _snapshot_only_lines() -> list[str]:
         lines.append(f"  - {record.event}  {record.path}  ({_who(record)}){_starters(record)}")
         lines += [f"      started: {command}" for command in record.commands]
         lines += rerun_lines(record)
+        lines += alone_lines(record)
     return [*lines, split_line(len(found), known)]
 
 
@@ -271,6 +284,19 @@ def rerun_lines(record: Record) -> list[str]:
     if record.writer or len(names) < 2:
         return []
     return _wrapped([RERUN_COMMAND, *map(shlex.quote, [record.path, *names])])
+
+
+def alone_lines(record: Record) -> list[str]:
+    """One command per suspect that runs it alone with the folder snapshot on (issue #5202).
+
+    The snapshot fails the test that changed the folder, so one run per suspect settles who wrote.
+    A test that started a non-Python child is a suspect too, even when that child had exited.
+    """
+    if record.known_writer:
+        return []
+    starters = {starter.rpartition(" (")[0] for starter in record.starters}
+    names = sorted(_suspect_set(record) | starters)
+    return [f"{ALONE_MARK}{ALONE_COMMAND} {shlex.quote(name)}" for name in names]
 
 
 def _suspect_names(record: Record) -> list[str]:
@@ -328,10 +354,13 @@ def _all_suspects(record: Record) -> str:
     The suspects are the tests whose child was alive when it was found, every
     test running on any worker meanwhile, and the test the change was found in.
     """
-    named = {*record.suspects, *record.candidates}
-    if record.test is not None:
-        named.add(record.test)
-    return ", ".join(sorted(named)) or _NO_SUSPECT
+    return ", ".join(sorted(_suspect_set(record))) or _NO_SUSPECT
+
+
+def _suspect_set(record: Record) -> set[str]:
+    """The names behind ``_all_suspects``, each whole even when a test id holds a comma."""
+    own = {record.test} if record.test is not None else set()
+    return {*record.suspects, *record.candidates, *own}
 
 
 def _line(record: Record) -> str:
