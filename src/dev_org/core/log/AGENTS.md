@@ -19,6 +19,7 @@ LOG-R and a number, are on [the log page](../../../../spec/surfaces/log.md).
 - `payload_fields.py`: names which payload field holds a number, text or list.
 - `store.py`: owns the storage. `FileLogStore` numbers each record, appends it
   to `events.jsonl`, and keeps it in `kept.jsonl` while that cannot be written.
+- `secret_mask.py`: masks every secret in a record before it is stored.
 - `loop_log.py`: `LoopLog` writes the loop's own records: start, idle, pause,
   quiet and stop, and the ends a lost loop never wrote.
 - `usage.py`: the `used:` and `usage:` lines, and the size of one delivery.
@@ -50,8 +51,8 @@ LOG-R and a number, are on [the log page](../../../../spec/surfaces/log.md).
 
 ## What it may use
 
-Only what `uses` in `module.toml` lists: the event catalogue and the folder
-names in `state/forms.py`. Never an engine or a board. Tests check it.
+Only what `uses` in `module.toml` lists: the event catalogue, the secret
+masks in `redaction.py` and the folder names in `state/forms.py`. Never an engine or a board. Tests check it.
 
 ## Skills it loads
 
