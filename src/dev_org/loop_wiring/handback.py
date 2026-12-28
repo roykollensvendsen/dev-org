@@ -25,7 +25,7 @@ from dev_org.core.main_green_queue import MainGreenQueue
 from dev_org.core.quality.deliveries import read_trace
 from dev_org.core.red_pr_sweep import noting
 from dev_org.core.repeated_red import RepeatedRed
-from dev_org.core.review_retry import ReviewRetry
+from dev_org.core.review_retry import CONFLICTS_RETURNED, ReviewRetry
 from dev_org.gateway.github_ci_handback import (
     give_up_on,
     holding_on,
@@ -98,4 +98,6 @@ def review_retry(board: Board, on_event: Sink, refresh: Callable[[RedRun], None]
         release=unasking_on(board),
         # A ready PR's conflict at one head is tried once per process (issue #1770).
         conflicts_tried=ready_pr_guard.CONFLICTS_TRIED,
+        # A PR the merge pass just sent back for a conflict is released at the next read (issue #5351).
+        returned=CONFLICTS_RETURNED,
     )

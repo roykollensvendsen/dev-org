@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 from dev_org import quality_refresh
 from dev_org.commands import workspace_round
 from dev_org.core.delivery_door import default_workspace
+from dev_org.core.review_retry import noting_returns
 from dev_org.loop_wiring import merge_step as _merge_step
 from dev_org.loop_wiring.merge_step import branch_update_on
 
@@ -42,8 +43,11 @@ def merge_step(
     board: Callable[[str], Any],
     pr_gateway: Callable[[str], object],
 ) -> Callable[[], object]:
-    """The whole merge step, with the commands' own work after each merge pass."""
-    return _merge_step.merge_step(repo, on_event, board, pr_gateway, after_merge)
+    """The whole merge step, with the commands' own work after each merge pass.
+
+    Each conflict it sends back is noted, so the loop's next read picks its issue (issue #5351).
+    """
+    return _merge_step.merge_step(repo, noting_returns(on_event), board, pr_gateway, after_merge)
 
 
 def step_and_timer(
