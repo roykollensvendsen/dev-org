@@ -393,8 +393,11 @@ def _path_breaks(graph: _Graph, place: _Placement, profile: Profile) -> list[dic
     return layer_paths.found(graph.edges, place.layer, rules)
 
 
-def _layer_imports(graph: _Graph, place: _Placement) -> dict[str, list[dict[str, Any]]]:
-    """Imports between layers, and the module pairs that import up the layers (issue #1700)."""
+def _layer_imports(graph: _Graph, place: _Placement) -> dict[str, list[Any]]:
+    """Imports between layers, the module pairs importing up the layers (issue #1700), and all module pairs.
+
+    ``module_edges`` lets the ratchet tell an import main already had from a new one (issue #5486).
+    """
     by_layer: dict[tuple[str, str], int] = defaultdict(int)
     upward = []
     rank = place.rank()
@@ -404,7 +407,8 @@ def _layer_imports(graph: _Graph, place: _Placement) -> dict[str, list[dict[str,
         if rank[b] > rank[a]:
             upward.append({"from": a, "to": b, "imports": n})
     edges = [{"from": a, "to": b, "imports": n} for (a, b), n in sorted(by_layer.items())]
-    return {"layer_edges": edges, "upward": upward}
+    pairs = [[a, b] for a, b in sorted(graph.edges)]
+    return {"layer_edges": edges, "upward": upward, "module_edges": pairs}
 
 
 @dataclass

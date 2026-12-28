@@ -21,6 +21,7 @@ import pathlib
 import shutil
 import subprocess
 import tarfile
+import warnings
 from dataclasses import replace
 from typing import Any
 
@@ -105,17 +106,29 @@ def check(base: dict[str, object], head: dict[str, object], moved: dict[str, str
 
 
 def sdp_rise(base: dict[str, Any], head: dict[str, Any]) -> list[str]:
-    """The rise of the system's SDP breaks, with each break ``base`` did not hold; empty when none rose."""
+    """The rise of the system's SDP breaks, with each new break that counts; empty when none rose.
+
+    An old import that turned into a break below ``CLEAR_SDP`` is allowed and
+    left out of the rise (issue #5486); ``sdp_allowed`` names it.
+    """
     was, now = base["system"].get("sdp_breaks"), head["system"].get("sdp_breaks")
-    if was is None or now is None or now <= was:
+    counted, allowed = ratchet.new_sdp_breaks(base, head)
+    if was is None or now is None or now - len(allowed) <= was:
         return []
-    held = {(e["from"], e["to"]) for e in base.get("sdp", ())}
-    new = [e for e in head.get("sdp", ()) if (e["from"], e["to"]) not in held]
-    return [f"system: sdp_breaks rose from {was} to {now}", *map(_sdp_line, new)]
+    return [f"system: sdp_breaks rose from {was} to {now}", *(_sdp_line(e, "new break") for e in counted)]
 
 
-def _sdp_line(e: dict[str, Any]) -> str:
-    return f"  new break: {e['from']} (instability {e['from_I']}) imports {e['to']} (instability {e['to_I']})"
+#: The head of the note naming the allowed breaks, shown as a warning so a passing run still says it.
+ALLOWED_SDP = "old imports turned into small SDP breaks, allowed:"
+
+
+def sdp_allowed(base: dict[str, Any], head: dict[str, Any]) -> list[str]:
+    """One line per new break allowed: an import ``base`` had, with a gap below ``CLEAR_SDP``."""
+    return [_sdp_line(e, "allowed break") for e in ratchet.new_sdp_breaks(base, head)[1]]
+
+
+def _sdp_line(e: dict[str, Any], kind: str) -> str:
+    return f"  {kind}: {e['from']} (instability {e['from_I']}) imports {e['to']} (instability {e['to_I']})"
 
 
 def _held(entry: dict[str, Any]) -> tuple[str, int]:
@@ -168,8 +181,11 @@ def upward_rise(base: dict[str, Any], head: dict[str, Any]) -> list[str]:
 
 def check_system(base: dict[str, Any], head: dict[str, Any], moved: dict[str, str] | None = None) -> None:
     """Fail when the system got worse than ``base``: SDP breaks, upward imports, or a new complex function."""
+    allowed = sdp_allowed(base, head)
+    if allowed:
+        warnings.warn("\n".join([ALLOWED_SDP, *allowed]), stacklevel=2)
     found = sdp_rise(base, head) + upward_rise(base, head) + new_module_complexity(base, head, moved)
-    assert not found, "the system got worse than on main:\n" + "\n".join(found)
+    assert not found, "the system got worse than on main:\n" + "\n".join(found + allowed)
 
 
 # --- the files that take the whole Store (issue #4369, epic #2917) ---------
