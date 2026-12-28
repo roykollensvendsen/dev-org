@@ -20,7 +20,6 @@ from datetime import UTC
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org import attempt_records
-from dev_org.core.actual_files import actual_files
 from dev_org.core.board import UNREADABLE, BoardIssue, dependency_states
 from dev_org.core.delivery_error import DeliveryError
 
@@ -209,7 +208,6 @@ def _seamed_issue(
         has_open_pr=github.find_pr(branch=branch) is not None,
         has_branch=workspace is not None and _workspace_has_branch(workspace, number),
         body=body,
-        actual_files=actual_files(body),
         dependencies=_dependency_states(body, open_numbers),
     )
 

@@ -39,7 +39,7 @@ from dev_org.core.labels import (
     priority_label,
     type_labels,
 )
-from dev_org.core.slice_parser import ParsedSlice, parse_issue, parse_slice
+from dev_org.core.slice_parser import ParsedSlice, parse_issue, parse_slice, read_actual_files
 
 if TYPE_CHECKING:
     import collections.abc
@@ -68,10 +68,7 @@ class BoardIssue:
     has_ready_pr: bool = False
     has_branch: bool = False
     body: str = ""
-    #: The files the branch really changed, read from ``## Actual files`` by
-    #: the board's reader, so the file rules take them as data (issue #5309).
-    actual_files: frozenset[str] = frozenset()
-    #: Issue number ->``open``, ``completed`` or ``not_planned``, for the
+    #: Issue number -> ``open``, ``completed`` or ``not_planned``, for the
     #: numbers under ``## Depends on`` that the caller resolved (BOARD-R13).
     #: This is the only graph the selector reads: waiting, readiness and the
     #: loop's choice take their edges from ``## Depends on``, never from a
@@ -88,6 +85,15 @@ class BoardIssue:
     expert_lines: collections.abc.Mapping[str, int] = field(default_factory=dict)
     #: Whether the pick continues the issue's own sent-back PR, whose files it already holds (issue #3569).
     continues_own_pr: bool = False
+
+    @property
+    def actual_files(self) -> frozenset[str]:
+        """The files the branch really changed, as ``## Actual files`` names them.
+
+        The board reads them with the issue grammar it already leans on, so the
+        file rules take them as data and never reach the writer (issue #5309).
+        """
+        return read_actual_files(self.body)
 
 
 #: The state of a ``## Depends on`` number that neither the open nor the

@@ -6,10 +6,11 @@ import logging
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org.core import actual_files, actual_files_record, board_files
+from dev_org.core import actual_files, actual_files_record, board, board_files
 from dev_org.core.board import BoardIssue, select
 from dev_org.core.board_files import expected_files, lane_files, overlap_partners
 from dev_org.core.labels import READY_LABEL
+from dev_org.core.slice_parser import ACTUAL_FILES_HEADING, read_actual_files
 
 if TYPE_CHECKING:
     import pytest
@@ -51,7 +52,7 @@ class _Board:
 def test_the_changed_files_are_written_and_expected_files_stay_as_written() -> None:
     board = _Board(BODY)
     assert actual_files_record.record(board, "544", ["src/b.py", "src/a.py"])
-    assert actual_files.actual_files(board.body) == {"src/a.py", "src/b.py"}
+    assert read_actual_files(board.body) == {"src/a.py", "src/b.py"}
     assert "## Expected files\n\n- src/a.py\n" in board.body
     assert board.body.startswith(BODY.rstrip("\n"))
 
@@ -60,8 +61,8 @@ def test_an_older_actual_files_section_is_replaced_not_repeated() -> None:
     board = _Board(BODY)
     actual_files_record.record(board, "544", ["src/old.py"])
     actual_files_record.record(board, "544", ["src/new.py"])
-    assert board.body.count(actual_files.ACTUAL_FILES_HEADING) == 1
-    assert actual_files.actual_files(board.body) == {"src/new.py"}
+    assert board.body.count(ACTUAL_FILES_HEADING) == 1
+    assert read_actual_files(board.body) == {"src/new.py"}
 
 
 def test_a_section_in_the_middle_is_replaced_in_place() -> None:
@@ -82,9 +83,10 @@ def test_a_gateway_that_cannot_rewrite_an_issue_is_skipped() -> None:
     assert not actual_files_record.record(object(), "544", ["src/a.py"])
 
 
-def test_the_text_rules_import_nothing_so_the_file_rules_may_lean_on_them() -> None:
-    source = pathlib.Path(actual_files.__file__).read_text(encoding="utf-8")  # issue #4890
-    assert "from dev_org" not in source
+def test_the_writer_leans_only_on_the_issue_grammar() -> None:
+    source = pathlib.Path(actual_files.__file__).read_text(encoding="utf-8")  # issues #4890 and #5309
+    imports = [line for line in source.splitlines() if line.startswith("from dev_org")]
+    assert imports == ["from dev_org.core.slice_parser import ACTUAL_FILES_HEADING, actual_files_span"]
 
 
 def test_the_delivery_records_the_files_right_after_its_pull_request_opens() -> None:
@@ -99,22 +101,19 @@ def _issue(number: str, expected: str, actual: str | None, *, open_pr: bool) -> 
     if actual is not None:
         body = actual_files.with_actual_files(body, [actual])
     return BoardIssue(
-        external_id=number,
-        title=number,
-        body=body,
-        actual_files=actual_files.actual_files(body),
-        has_open_pr=open_pr,
-        labels=frozenset({READY_LABEL}),
+        external_id=number, title=number, body=body, has_open_pr=open_pr, labels=frozenset({READY_LABEL})
     )
 
 
 def test_the_file_rules_take_the_actual_files_as_data_not_by_reading_them() -> None:
-    """The board's file rules never import the parser, so the board does not reach it (issue #5309)."""
-    source = pathlib.Path(board_files.__file__).read_text(encoding="utf-8")
-    assert "actual_files import" not in source
+    """Neither the board nor its file rules import the writer module (issue #5309)."""
+    for module in (board, board_files):
+        source = pathlib.Path(module.__file__ or "").read_text(encoding="utf-8")
+        assert "dev_org.core.actual_files" not in source, module.__name__
     body = actual_files.with_actual_files(BODY, ["src/b.py"])
-    unread = BoardIssue(external_id="1", title="1", body=body, has_open_pr=True)
-    assert lane_files(unread) == {"src/a.py"}
+    issue = BoardIssue(external_id="1", title="1", body=body, has_open_pr=True)
+    assert issue.actual_files == {"src/b.py"}
+    assert lane_files(issue) == {"src/b.py"}
 
 
 def test_lane_files_use_the_actual_files_only_while_the_pull_request_is_open() -> None:

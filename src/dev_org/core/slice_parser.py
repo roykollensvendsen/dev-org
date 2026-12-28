@@ -622,8 +622,37 @@ def parse_body(body: str) -> ParsedSlice:
     )
 
 
+#: The heading of the section dev-org writes on a delivered issue: the files
+#: its branch really changed (issue #544). The grammar reads it here, so the
+#: board takes the files from the module it already reads (issue #5309).
+ACTUAL_FILES_HEADING = "## Actual files"
+
+
+def actual_files_span(lines: list[str]) -> tuple[int, int] | None:
+    """Where the ``## Actual files`` section starts and ends, or None."""
+    for start, line in enumerate(lines):
+        if line.strip().casefold() == ACTUAL_FILES_HEADING.casefold():
+            end = start + 1
+            while end < len(lines) and not lines[end].lstrip().startswith("#"):
+                end += 1
+            return start, end
+    return None
+
+
+def read_actual_files(body: str) -> frozenset[str]:
+    """The paths an issue's ``## Actual files`` section names, or empty."""
+    lines = str(body or "").splitlines()
+    span = actual_files_span(lines)
+    if span is None:
+        return frozenset()
+    bullets = (line.strip() for line in lines[span[0] + 1 : span[1]])
+    names = (line.lstrip("-* ").strip().strip("`") for line in bullets if line.startswith(("-", "*")))
+    return frozenset(name for name in names if name)
+
+
 __all__ = [
     "ACCEPTANCE_HEADING",
+    "ACTUAL_FILES_HEADING",
     "BODY_FAULT_CODES",
     "FAULT_ORDER",
     "FAULT_WORDS",
@@ -637,7 +666,9 @@ __all__ = [
     "Fault",
     "ParsedSlice",
     "SliceForm",
+    "actual_files_span",
     "parse_body",
     "parse_issue",
     "parse_slice",
+    "read_actual_files",
 ]
