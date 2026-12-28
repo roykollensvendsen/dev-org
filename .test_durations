@@ -109,7 +109,7 @@
     "src/dev_org/tui/tests/test_shots_tabs.py::test_the_quality_stats_and_upkeep_tabs_are_drawn_at_the_fixed_size_each_time": 6.573956895619631,
     "src/dev_org/tui/tests/test_shots_views.py::test_a_change_to_one_views_code_changes_that_views_picture_only": 5.958686112426221,
     "src/dev_org/tui/tests/test_shots_views.py::test_a_checkout_without_the_demo_draws_no_demo_pictures": 0.0032137795351445675,
-    "src/dev_org/tui/tests/test_shots_views.py::test_every_view_is_pictured_after_its_document_is_read_on_a_slow_machine": 8.842538808472455,
+    "src/dev_org/tui/tests/test_shots_views.py::test_every_view_is_pictured_after_its_document_is_read_on_a_slow_machine": 0.08177862595766783,
     "src/dev_org/tui/tests/test_shots_views.py::test_the_pr_pictures_hold_every_quality_view_and_the_demos_views": 13.638170392718166,
     "src/dev_org/tui/tests/test_shots_views.py::test_the_pr_pictures_show_decoupling_beside_the_drafts_picture": 0.03,
     "src/dev_org/tui/tests/test_shots_views.py::test_the_real_chart_names_its_project_and_floor_as_each_draft_does": 0.05224821995943785,
