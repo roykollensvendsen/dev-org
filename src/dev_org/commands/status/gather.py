@@ -21,7 +21,6 @@ from dev_org import board_wiring, cli_view, hub_repo, loop_control, settings
 from dev_org.attempts import settle
 from dev_org.commands import durable_store
 from dev_org.core import status_door
-from dev_org.core.views.issue_state import NOT_A_SIGN_OF_LIFE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -165,7 +164,7 @@ def _last_sign(store: StatusRecords | None, attempt: Attempt | None) -> datetime
         return None
     newest: datetime | None = None
     for event in store.events_for_attempt(attempt.id):
-        if event.event_type in NOT_A_SIGN_OF_LIFE:
+        if event.event_type in status_door.NOT_A_SIGN_OF_LIFE:
             continue
         if newest is None or event.occurred_at > newest:
             newest = event.occurred_at
@@ -183,7 +182,7 @@ def _quiet_recorded(store: StatusRecords | None, attempt: Attempt) -> bool:
     for event in sorted(events, key=lambda seen: seen.occurred_at):
         if event.event_type == "delivery.quiet":
             quiet = True
-        elif event.event_type not in NOT_A_SIGN_OF_LIFE:
+        elif event.event_type not in status_door.NOT_A_SIGN_OF_LIFE:
             quiet = False
     return quiet
 
