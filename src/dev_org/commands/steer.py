@@ -67,8 +67,8 @@ def steer(args: argparse.Namespace) -> int:
     refused before any engine write. Each authorized steer leaves admission
     and consumption evidence in the durable log, attributed to the operator,
     the session, and the task. A refusal is "not allowed" (exit 4), an
-    unreachable engine is exit 3, and a task with no session is "there is
-    nothing" on stdout with exit 0 (CLI-R8).
+    unreachable engine or durable log is exit 3 with nothing sent, and a
+    task with no session is "there is nothing" on stdout with exit 0 (CLI-R8).
     """
     task_id = args.task_id or ""
     text = args.text or ""

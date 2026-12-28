@@ -93,7 +93,11 @@ def _session_of(store: _show.IssueRecords | None, number: str, attempt: Attempt)
         return None
     task = _show._task_of(store, number)
     if task is not None:
-        record = steer._session_record_for_task(task.id, attempt.id)
+        try:
+            record = steer._session_record_for_task(task.id, attempt.id)
+        except cli_shell.CliError:
+            # An unreadable log leaves the attempt's own recorded session to fall back on.
+            record = None
         if record and record.get("session_id"):
             return str(record["session_id"])
     return attempt.engine_session_id

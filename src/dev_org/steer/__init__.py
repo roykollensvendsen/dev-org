@@ -188,13 +188,18 @@ def _session_record_for_task(task_id: str, attempt_id: str | None = None) -> dic
     The newest ``session.started`` event for the task is the authoritative
     task -> session mapping: it carries the engine's session id, the engine
     that ran the delivery (the event's ``source``), and the task's own
-    organization and project scope. None when the durable log is unreachable
-    or the task has no recorded session, so the caller reports that honestly.
-    When ``attempt_id`` is given, only that run identity's events are
-    considered, so a prior attempt's own session and scope can be selected
-    (issue #193), the same rule ``_session_id_for_attempt`` applies.
+    organization and project scope. None when the task has no recorded
+    session; a durable log that cannot be read raises the shared "log cannot
+    be read" error (exit 3), so it never passes for "nothing recorded"
+    (CLI-R8, issue #5498). When ``attempt_id`` is given, only that run
+    identity's events are considered, so a prior attempt's own session and
+    scope can be selected (issue #193), the same rule
+    ``_session_id_for_attempt`` applies.
     """
-    found = _newest_session(durable_events() or [], task_id, attempt_id)
+    events = durable_events()
+    if events is None:
+        raise cli_errors.log_unreadable()
+    found = _newest_session(events, task_id, attempt_id)
     if found is None:
         return None
     event, session_id = found
