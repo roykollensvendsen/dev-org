@@ -21,6 +21,7 @@ from dev_org import board_wiring, cli_view, hub_repo, loop_control, settings
 from dev_org.attempts import settle
 from dev_org.commands import durable_store
 from dev_org.core import status_door
+from dev_org.core.views.issue_state import NOT_A_SIGN_OF_LIFE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -155,14 +156,36 @@ def _attempt_of(store: StatusRecords | None, number: str) -> Attempt | None:
 
 
 def _last_sign(store: StatusRecords | None, attempt: Attempt | None) -> datetime | None:
-    """The newest event of an attempt: its last sign of life."""
+    """The newest event of an attempt that is a sign of life.
+
+    The quiet record and the operator's own words are not one, so writing
+    ``delivery.quiet`` never makes the attempt look alive again (DEL-R18).
+    """
     if store is None or attempt is None:
         return None
     newest: datetime | None = None
     for event in store.events_for_attempt(attempt.id):
+        if event.event_type in NOT_A_SIGN_OF_LIFE:
+            continue
         if newest is None or event.occurred_at > newest:
             newest = event.occurred_at
     return newest
+
+
+def _quiet_recorded(store: StatusRecords | None, attempt: Attempt) -> bool:
+    """Whether the attempt's newest record that counts is ``delivery.quiet``.
+
+    A sign of life after it ends the quiet; the operator's own words do not
+    (DEL-R18). An unreadable log records no quiet.
+    """
+    events = _events_or_none(store, attempt) or []
+    quiet = False
+    for event in sorted(events, key=lambda seen: seen.occurred_at):
+        if event.event_type == "delivery.quiet":
+            quiet = True
+        elif event.event_type not in NOT_A_SIGN_OF_LIFE:
+            quiet = False
+    return quiet
 
 
 #: The lifecycle markers the supervisor (the night watch) uses to decide whether
@@ -344,7 +367,8 @@ def _place_running(
         # for a pick, never counted as running capacity.
         return "next", (issue, attempt, "stale")
     seen = _seam("_last_sign")(store, attempt)
-    quiet = seen is not None and (now - seen) >= cli_view.QUIET_AFTER
+    silent = seen is not None and (now - seen) >= cli_view.QUIET_AFTER
+    quiet = silent or _quiet_recorded(store, attempt)
     return "running", (issue, attempt, "quiet" if quiet else "running")
 
 
