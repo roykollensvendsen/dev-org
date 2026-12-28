@@ -11,7 +11,7 @@ from dev_org.core.flow.diagnosis import diagnose
 from dev_org.core.flow.merge_side_findings import engine_side
 from dev_org.core.flow.rate import DROPPED
 from dev_org.core.flow.response import FlowResponse
-from dev_org.follow import trace as follow_trace
+from dev_org.trace_records import trace as follow_trace
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

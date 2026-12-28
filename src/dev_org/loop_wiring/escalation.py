@@ -27,9 +27,9 @@ from dev_org.core.escalation import (
     repeated_failure_case,
     standing_alarm_case,
 )
-from dev_org.follow.trace import read_trace_records
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.sinks import records as _sinks
+from dev_org.trace_records.trace import read_trace_records
 
 if TYPE_CHECKING:
     import pathlib

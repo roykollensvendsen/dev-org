@@ -11,9 +11,9 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.follow.trace import load_trace
-from dev_org.follow.trace_tail import TraceTail
 from dev_org.state.store import InMemoryStore
+from dev_org.trace_records.trace import load_trace
+from dev_org.trace_records.trace_tail import TraceTail
 from dev_org.tui import real_world
 
 if TYPE_CHECKING:

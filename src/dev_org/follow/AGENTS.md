@@ -15,11 +15,12 @@ back on. It writes no event, but releasing a hold takes a label off a PR.
 - `context.py`: the lane, node, model or pull request one event names.
 - `module_work.py`: which issues already work on each module, for Hotspots.
 - `needs.py`: the Needs you rows, held pull requests and stalled work; releases a hold.
-- `recovery.py`: the narrow issue/attempt/event store the trace fallback loads into.
 - `steps.py`: folds repeated events into distinct steps and writes their lines.
-- `trace.py`: reads the trace and turns its records into tasks and events.
-- `trace_tail.py`: keeps the trace records `dev-org top` draws from.
 - `watch.py`: the durable log's new steps; only `durable_events` is called today.
+
+The trace readers it falls back on, `trace.py`, `trace_tail.py` and
+`recovery.py`, live in [trace_records](../trace_records/AGENTS.md), which
+imports only the state layer (issue #5510).
 
 ## How a trace line becomes a shown step
 
@@ -30,13 +31,6 @@ back on. It writes no event, but releasing a hold takes a label off a PR.
    record an `Event` in the durable log. `_collapse_steps` makes that a step with its lane, node and PR,
    and folds progress rows in a row that name the same files into one.
 4. `_INSIGHTS` picks the step's words by event; `_step_line` writes its line.
-
-## How `trace.py` and `trace_tail.py` differ
-
-- `trace.py` gives every record. `read_trace` and `load_trace` read the whole
-  file; `RawTraceTail` reads what was added.
-- `trace_tail.py` gives only today's records and the start of each delivery still
-  running. `TraceTail` reads what was added, up to the last whole line.
 
 ## Rules for a change
 

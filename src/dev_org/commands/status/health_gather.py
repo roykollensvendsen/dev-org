@@ -18,8 +18,8 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org import board_wiring, cli_view, settings
 from dev_org.core import status_door
-from dev_org.follow.recovery import RecoveryStore
-from dev_org.follow.trace import TraceRecords, load_trace
+from dev_org.trace_records.recovery import RecoveryStore
+from dev_org.trace_records.trace import TraceRecords, load_trace
 
 if TYPE_CHECKING:
     from collections.abc import Callable

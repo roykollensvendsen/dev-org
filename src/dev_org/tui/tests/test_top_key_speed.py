@@ -16,7 +16,7 @@ import pytest
 from textual.widgets import DataTable
 
 from dev_org.commands.follow import follow_document
-from dev_org.follow.trace_tail import TraceTail
+from dev_org.trace_records.trace_tail import TraceTail
 from dev_org.tui import command, widgets
 from dev_org.tui.tests.test_top_live_refresh import NOW, _write_big
 from dev_org.tui.top import DevOrgTop

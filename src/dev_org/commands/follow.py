@@ -31,9 +31,9 @@ from dev_org import cli_shell, cli_view
 from dev_org.commands import log as _log
 from dev_org.commands.help import old_name_warning
 from dev_org.core.log_door import LogError, log_view
-from dev_org.follow import trace_tail
 from dev_org.sinks.records import log_store
 from dev_org.state import forms
+from dev_org.trace_records import trace_tail
 
 if TYPE_CHECKING:
     import argparse

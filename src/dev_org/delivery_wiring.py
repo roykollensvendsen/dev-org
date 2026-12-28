@@ -37,13 +37,13 @@ from dev_org.core.delivery.git_auth import PUSH_FAILED
 from dev_org.core.delivery_upkeep.checkout import default_workspace
 from dev_org.core.delivery_upkeep.scratch import clean_scratch, scratch_pause_reason
 from dev_org.core.delivery_upkeep.sweep import attempt_tmp_path, sweep_attempt_tmp, with_attempt_tmp
-from dev_org.follow.trace import read_trace as _read_trace
 from dev_org.profile import mandate_refusal
 from dev_org.settings import load_limits as _load_limits
 from dev_org.settings import scratch_dir as _scratch_dir
 from dev_org.sinks import loop_journal as _loop_journal
 from dev_org.state import forms
 from dev_org.tmux_view import apply_tmux_view, record_session_start
+from dev_org.trace_records.trace import read_trace as _read_trace
 
 if TYPE_CHECKING:
     import argparse

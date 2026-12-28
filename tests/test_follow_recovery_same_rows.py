@@ -12,8 +12,8 @@ import json
 from typing import TYPE_CHECKING
 
 from dev_org.follow import watch as follow_watch
-from dev_org.follow.recovery import RecoveryStore
 from dev_org.state.store import InMemoryStore
+from dev_org.trace_records.recovery import RecoveryStore
 
 if TYPE_CHECKING:
     from pathlib import Path

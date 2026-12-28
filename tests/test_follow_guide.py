@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / "src" / "dev_org" / "follow"
 GUIDE = FOLDER / "AGENTS.md"
 STEP = "How a trace line becomes a shown step"
-DIFFERENCE = "How `trace.py` and `trace_tail.py` differ"
+READERS_GUIDE = ROOT / "src" / "dev_org" / "trace_records" / "AGENTS.md"
+DIFFERENCE ="How `trace.py` and `trace_tail.py` differ"
 
 
 def _sections(guide: str) -> dict[str, str]:
@@ -41,7 +42,6 @@ def test_the_follow_guide_covers_purpose_files_rules_and_skills() -> None:
         "What it is for",
         "What is here",
         STEP,
-        DIFFERENCE,
         "Rules for a change",
         "What it may use",
         "Skills it loads",
@@ -56,7 +56,7 @@ def test_the_way_from_trace_line_to_step_names_code_that_exists() -> None:
     """Each name the guide gives for a stage is still defined where it says (issue #3020)."""
     text = _sections(GUIDE.read_text(encoding="utf-8"))[STEP]
     stages = {
-        "TraceTail": "follow/trace_tail.py",
+        "TraceTail": "trace_records/trace_tail.py",
         "SHOWN": "tui/real_events.py",
         "event_from_trace": "state/trace_event.py",
         "_collapse_steps": "follow/steps.py",
@@ -70,11 +70,13 @@ def test_the_way_from_trace_line_to_step_names_code_that_exists() -> None:
 
 
 def test_the_two_trace_readers_are_told_apart_by_names_that_exist() -> None:
-    entries = re.split(r"^- ", _sections(GUIDE.read_text(encoding="utf-8"))[DIFFERENCE], flags=re.MULTILINE)
+    """The trace readers' guide names readers that exist (they left follow in issue #5510)."""
+    difference = _sections(READERS_GUIDE.read_text(encoding="utf-8"))[DIFFERENCE]
+    entries = re.split(r"^- ", difference, flags=re.MULTILINE)
     told = {entry.split("`")[1]: set(re.findall(r"`(\w+)`", entry)) for entry in entries[1:]}
     assert sorted(told) == ["trace.py", "trace_tail.py"]
     for name, readers in told.items():
-        code = (FOLDER / name).read_text(encoding="utf-8")
+        code = (READERS_GUIDE.parent / name).read_text(encoding="utf-8")
         assert readers, f"the guide names no reader in {name}"
         assert sorted(readers - set(re.findall(r"^(?:def|class) (\w+)", code, flags=re.MULTILINE))) == []
 

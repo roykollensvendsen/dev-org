@@ -18,8 +18,8 @@ from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.flow.diagnosis import Transcripts, diagnose, issue_durations
 from dev_org.core.flow.response import explained
 from dev_org.core.issue_diagnosis import IssueDiagnosis
-from dev_org.follow import trace as follow_trace
 from dev_org.state import forms
+from dev_org.trace_records import trace as follow_trace
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 SINCE = NOW - timedelta(hours=2)
