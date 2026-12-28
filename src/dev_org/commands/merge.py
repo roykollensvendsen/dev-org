@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, cast
 
 from dev_org import board_wiring, hub_repo, service
-from dev_org.cli_shell import unreachable
+from dev_org.cli_shell import refuse_inside_engine, unreachable
 from dev_org.commands import privilege
 from dev_org.core.merge_door import (
     MergeDecision,
@@ -50,6 +50,8 @@ def merge(args: argparse.Namespace) -> int:
     ``--shadow N`` starts a fresh N-round shadow period, and ``--status``
     prints the durable state.
     """
+    # Issue #5469: an engine session may read the state, never merge (DEL-R23).
+    refuse_inside_engine("merge", reads_only=_reads_only(args))
     privilege.gate_privileged("merge")
     store = _merge_state_store(args)
     repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
@@ -90,6 +92,16 @@ def merge(args: argparse.Namespace) -> int:
         return 0
 
     return _merge_pass(args)
+
+
+def _reads_only(args: argparse.Namespace) -> bool:
+    """Whether this call only prints the state: ``--status`` with no switch that writes."""
+    switches = (
+        getattr(args, "off", False),
+        getattr(args, "on", False),
+        getattr(args, "shadow", None) is not None,
+    )
+    return getattr(args, "status", False) is True and not any(switches)
 
 
 def _front() -> MergeFront[_PullRequestReader]:
