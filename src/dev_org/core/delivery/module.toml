@@ -36,6 +36,7 @@ uses = [
     "dev_org.core.keep",
     "dev_org.core.labels",
     "dev_org.core.lifecycle",
+    "dev_org.core.log",
     "dev_org.core.module_scope",
     "dev_org.core.module_tests",
     "dev_org.core.processes",
