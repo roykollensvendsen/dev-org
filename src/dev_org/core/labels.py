@@ -110,6 +110,15 @@ def priority_label(labels: Iterable[str]) -> str | None:
     return found[0] if len(found) == 1 else None
 
 
+def held_for_human(labels: Collection[str]) -> bool:
+    """Whether the issue waits for a human: ``needs:human`` and not yet ``ready``.
+
+    With no labels the body is read alone, so it counts as held and nothing is
+    asked of it that only the operator could answer (issue #5307).
+    """
+    return not labels or (READY_LABEL not in labels and NEEDS_HUMAN_LABEL in labels)
+
+
 def engine_names(labels: Iterable[str]) -> tuple[str, ...]:
     """The engines the issue's ``engine:`` labels name, sorted; at most one can be followed."""
     return tuple(sorted(label.removeprefix(ENGINE_PREFIX) for label in labels if _names_engine(label)))
@@ -191,6 +200,7 @@ __all__ = [
     "engine_label_fault",
     "engine_names",
     "ensure",
+    "held_for_human",
     "is_known",
     "label_names",
     "missing",

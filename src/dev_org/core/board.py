@@ -20,7 +20,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.core import slice_faults
 from dev_org.core.board_files import (
     declared_files,
     files_overlap,
@@ -29,6 +28,7 @@ from dev_org.core.board_files import (
     overlap_partners,
 )
 from dev_org.core.board_holds import in_inbox
+from dev_org.core.demo_marks import demo_faults
 from dev_org.core.expert_room import full_expert_reasons
 from dev_org.core.issue_circle import closing_circle, issue_edges
 from dev_org.core.labels import (
@@ -37,10 +37,11 @@ from dev_org.core.labels import (
     READY_LABEL,
     STOPPED_LABEL,
     TYPE_EPIC_LABEL,
+    held_for_human,
     priority_label,
     type_labels,
 )
-from dev_org.core.slice_parser import ParsedSlice, parse_issue, parse_slice, read_actual_files
+from dev_org.core.slice_parser import ParsedSlice, parse_issue, parse_slice, read_actual_files, with_faults
 
 if TYPE_CHECKING:
     import collections.abc
@@ -437,7 +438,9 @@ def read_slice(issue: BoardIssue, issues: collections.abc.Iterable[BoardIssue] =
     The peers on the open board give the epic numbers, the issue numbers and
     the dependency graph, so ``bad_epic``, ``bad_depends`` and ``circle``
     are judged from what is known, never guessed. A dependency that is not
-    on the open board is a closed issue and counts as an issue here.
+    on the open board is a closed issue and counts as an issue here. The
+    demo rule is judged here, not in the parser, so readiness keeps it
+    while the parser's many readers never reach it (issue #5307).
     """
     peers = list(issues)
     numbers = {_number(peer) for peer in peers}
@@ -446,7 +449,7 @@ def read_slice(issue: BoardIssue, issues: collections.abc.Iterable[BoardIssue] =
     edges = issue_edges(peers)
     own = _number(issue)
     in_circle = any(closing_circle(edges, own, number) for number in parse_slice(issue.body).depends_on)
-    return slice_faults.parse_issue(
+    parsed = parse_issue(
         issue.body,
         title=issue.title,
         labels=issue.labels,
@@ -455,6 +458,8 @@ def read_slice(issue: BoardIssue, issues: collections.abc.Iterable[BoardIssue] =
         self_number=own,
         in_circle=in_circle,
     )
+    labels = tuple(issue.labels)
+    return with_faults(parsed, demo_faults(issue.body, parsed.expected_files, held=held_for_human(labels)))
 
 
 #: The wording of each ``## Depends on`` state that holds an issue; ``{n}`` is
