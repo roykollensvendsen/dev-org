@@ -8,8 +8,12 @@ failed, it says so in at most three lines and exits 3, "cannot reach".
 
 from __future__ import annotations
 
+import contextlib
 import io
+import os
+import pathlib
 import signal
+import subprocess
 import sys
 import traceback
 from typing import TYPE_CHECKING
@@ -20,6 +24,7 @@ from dev_org import checkout_staleness, cli, cli_shell
 from dev_org.commands.status import health_gather
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
 #: What ``gh`` says when it cannot reach GitHub, and its exit code.
@@ -46,7 +51,7 @@ _OWN_FOLDERS = {
 
 
 @pytest.fixture
-def github_down(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def github_down(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """A ``gh`` that always fails, first on the path; returns its call log."""
     place = tmp_path / "bin"
     place.mkdir()
@@ -66,7 +71,27 @@ def github_down(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("NO_COLOR", "1")
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
     monkeypatch.chdir(tmp_path)
-    return place / "calls"
+    with _ends_a_new_tmux_server():
+        yield place / "calls"
+
+
+def _tmux_socket() -> Path:
+    """The default socket of the suite's throwaway tmux folder."""
+    return pathlib.Path(os.environ["TMUX_TMPDIR"]) / f"tmux-{os.getuid()}" / "default"
+
+
+@contextlib.contextmanager
+def _ends_a_new_tmux_server() -> Iterator[None]:
+    """End the throwaway tmux server a command such as ``attach`` started (issue #5378).
+
+    Only a server that was not there before is ended, through its own socket.
+    """
+    socket = _tmux_socket()
+    existed = socket.exists()
+    yield
+    if not existed and socket.exists():
+        command = ["tmux", "-S", str(socket), "kill-server"]
+        subprocess.run(command, check=False, capture_output=True, timeout=10)
 
 
 class _StillRunning(BaseException):
