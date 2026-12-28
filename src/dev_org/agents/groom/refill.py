@@ -18,6 +18,7 @@ where candidates come from and how an issue is filed to its caller
 from __future__ import annotations
 
 import json
+import pathlib
 import re
 import subprocess
 import time
@@ -40,6 +41,7 @@ from dev_org.core.labels import TYPE_EPIC_LABEL
 from dev_org.core.refill_hotspots import EPIC_SOURCE, HOTSPOT_TOP, Hotspot, hotspot_lines, with_cleanups
 from dev_org.core.refill_spec import requirements_section
 from dev_org.core.slice_parser import CRITERIA_MAX, EPIC_LINE, FILES_MAX, TITLE_MAX
+from dev_org.git_run import run_git
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -121,12 +123,15 @@ Title: {title}
 _ROW = re.compile(r"^\|\s*([^|]+?)\s*\|\s*(src/[^|\s]+/)\s*\|\s*([^|]*?)\s*\|")
 
 
-def remaining_modules(module_map: str, exists: Callable[[str], bool]) -> list[str]:
-    """The module map's proposed folders that main does not hold yet, one line each (issue #1544)."""
+def remaining_modules(module_map: str, exists: Callable[[str], bool | None]) -> list[str]:
+    """The module map's proposed folders that main does not hold yet, one line each (issue #1544).
+
+    A folder git could not read in time is left out: unknown is not missing (issue #5499).
+    """
     lines = []
     for row in module_map.splitlines():
         match = _ROW.match(row)
-        if match and not exists(match.group(2)):
+        if match and exists(match.group(2)) is False:
             name, folder, why = match.groups()
             lines.append(f"- {name} ({folder}): {why}")
     return lines
@@ -140,18 +145,39 @@ class Drafted:
     already_done: tuple[Candidate, ...] = ()
     #: The top of the hotspot list the brief named, for a cleanup when the epics run dry (issue #2343).
     hotspots: tuple[Hotspot, ...] = ()
+    #: The slices kept out because git could not say in time whether main holds them (issue #5499).
+    unknown: tuple[tuple[Candidate, str], ...] = ()
 
 
-def on_main(path: str) -> bool:
-    """Whether ``origin/main`` holds the file or folder, read from the checkout's git."""
-    result = subprocess.run(
-        ["/usr/bin/env", "git", "cat-file", "--batch-check"],
-        input=f"origin/main:{path.rstrip('/')}\n",
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return result.returncode == 0 and not result.stdout.strip().endswith("missing")
+#: Why a slice is kept out when git did not answer in time about the paths it creates.
+UNKNOWN_ON_MAIN = "whether main already holds its new files is unknown: git did not answer in time"
+
+
+def on_main(path: str) -> bool | None:
+    """Whether ``origin/main`` holds the file or folder, or None when git did not answer in time.
+
+    Git runs under ``run_git``'s time limit (DEL-R51, issue #5499), so a hung
+    git costs one look, never the refill; a path it could not read is unknown,
+    never missing.
+    """
+    try:
+        code, _ = run_git(pathlib.Path.cwd(), ["cat-file", "-e", f"origin/main:{path.rstrip('/')}"])
+    except subprocess.TimeoutExpired:
+        return None
+    except RuntimeError:
+        return False
+    return code == 0
+
+
+def _verdict(exists: Callable[[str], bool | None], creates: Sequence[str]) -> bool | None:
+    """True when main holds one of the paths, None when one could not be read, else False."""
+    unknown = False
+    for path in creates:
+        seen = exists(path)
+        if seen:
+            return True
+        unknown = unknown or seen is None
+    return None if unknown else False
 
 
 def parse_drafts(answer: str) -> list[tuple[Candidate, tuple[str, ...]]]:
@@ -191,7 +217,8 @@ class RefillSource:
 
     ask: Callable[[str], str]
     module_map: Callable[[], str]
-    exists_on_main: Callable[[str], bool] | None = None  # None reads origin/main
+    #: None reads origin/main; a check may answer None for a path whose state is unknown.
+    exists_on_main: Callable[[str], bool | None] | None = None
     #: The quality hotspot list, worst first; the caller reads it (issue #2343).
     hotspots: Callable[[], Sequence[Hotspot]] = tuple
     #: The project's specification as text, empty when it has none; the caller reads it (issue #4523).
@@ -221,7 +248,8 @@ class RefillSource:
             requirements=requirements,
             **TRIAGE_LIMITS,
         )
-        kept, done = self._sort(self.ask(brief))
+        unknown: list[tuple[Candidate, str]] = []
+        kept, done = self._sort(self.ask(brief), unknown)
         if done and not kept:
             remaining = remaining_modules(module_map, self.exists_on_main or on_main)
             brief = BEYOND_BRIEF.format(
@@ -231,10 +259,10 @@ class RefillSource:
                 requirements=requirements,
             )
             done_titles = {c.title for c in done}
-            more, more_done = self._sort(self.ask(brief))
+            more, more_done = self._sort(self.ask(brief), unknown)
             kept = [c for c in more if c.title not in done_titles]
             done += more_done
-        return Drafted(tuple(kept), tuple(done), top)
+        return Drafted(tuple(kept), tuple(done), top, tuple(unknown))
 
     def redraft(self, candidate: Candidate, fault: str) -> Candidate | None:
         """The engine's second draft of a slice the ready-check refused, or None (issue #2291)."""
@@ -259,12 +287,19 @@ class RefillSource:
         texts += [f"{c.title}\n\n{c.body}" for c in epic_children(self._board, epics)]
         return requirements_section(spec_text, texts) + named_requirements_section(spec_text, texts)
 
-    def _sort(self, answer: str) -> tuple[list[Candidate], list[Candidate]]:
+    def _sort(
+        self, answer: str, unknown: list[tuple[Candidate, str]]
+    ) -> tuple[list[Candidate], list[Candidate]]:
+        """The drafts to consider and those main holds; one main cannot be read for joins ``unknown``."""
         kept: list[Candidate] = []
         done: list[Candidate] = []
         exists = self.exists_on_main or on_main
         for candidate, creates in parse_drafts(answer):
-            (done if any(exists(path) for path in creates) else kept).append(candidate)
+            verdict = _verdict(exists, creates)
+            if verdict is None:
+                unknown.append((candidate, UNKNOWN_ON_MAIN))
+            else:
+                (done if verdict else kept).append(candidate)
         return kept, done
 
 
@@ -316,7 +351,9 @@ class RefillStep:
         plan = plan_mended(
             issues, drafted.candidates, lanes=lanes, in_flight_files=in_flight_files, mend=mend
         )
-        plan = replace(plan, sources=(source_note(EPIC_SOURCE, plan, len(drafted.candidates)),))
+        plan = replace(plan, passed_over=(*plan.passed_over, *drafted.unknown))
+        offered = len(drafted.candidates) + len(drafted.unknown)
+        plan = replace(plan, sources=(source_note(EPIC_SOURCE, plan, offered),))
         plan = with_cleanups(plan, drafted.hotspots, issues, in_flight_files, mend)
         filed = refill(plan, self.file_issue, self._emit_with_pause, already_done=drafted.already_done)
         self._filed_last = bool(filed)
