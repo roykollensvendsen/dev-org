@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import board_wiring, hub_repo
-from dev_org.cli_shell import failed, issue_arg, unreachable, wrong_state
+from dev_org.cli_shell import failed, issue_arg, refuse_inside_engine, unreachable, wrong_state
 from dev_org.commands import privilege
 from dev_org.core import board_front
 from dev_org.core.split import ApproveResult, SplitBoard, SplitError, carry_out_split
@@ -52,6 +52,8 @@ def approve(args: argparse.Namespace) -> int:
     that would be created without writing.
     """
     number = str(issue_arg(getattr(args, "issue", "") or None, command="approve"))
+    # Issue #5469: an engine session never says yes for the operator (DEL-R23).
+    refuse_inside_engine("approve", again=f"dev-org approve {number}")
     privilege.gate_privileged("approve")
     repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
     board = _board_for(repo)
