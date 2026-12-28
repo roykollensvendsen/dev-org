@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 import _live_folders_guard as guard
 import child_process_starts
 import live_state_writes
+from _child_process_guard import end_process_group
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -63,12 +64,14 @@ def _report_line(stand_in: Path, before: dict[str, guard.Stamp]) -> str:
 def _live_writer(stand_in: Path) -> Iterator[subprocess.Popen[bytes]]:
     """A shell child stamped with ``_WRITER`` that writes the leak and stays alive.
 
-    The shell ``exec``s its sleep, so ending the child ends the sleep: dash,
-    CI's ``sh``, forks it otherwise and leaves it running (issue #5378).
+    The shell runs in a session of its own, and the whole group is ended, so
+    the sleep never outlives the test even where ``sh`` forks it instead of
+    ``exec``ing it (issue #5378, issue #5421).
     """
     leak = stand_in / "leaked"
     env = {**os.environ, child_process_starts.CURRENT_TEST_ENV: _WRITER}
-    child = subprocess.Popen(["sh", "-c", f"echo leak > '{leak}'; exec sleep 30"], env=env)
+    command = ["sh", "-c", f"echo leak > '{leak}'; exec sleep 30"]
+    child = subprocess.Popen(command, env=env, start_new_session=True)
     try:
         deadline = time.monotonic() + 10
         while not leak.exists() and time.monotonic() < deadline:
@@ -77,8 +80,7 @@ def _live_writer(stand_in: Path) -> Iterator[subprocess.Popen[bytes]]:
         child_process_starts.take()
         yield child
     finally:
-        child.terminate()
-        child.wait(timeout=10)
+        end_process_group(child)
 
 
 def test_one_live_stamped_child_is_named_as_the_writer(
