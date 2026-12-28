@@ -12,6 +12,7 @@ from dev_org.commands import quality as command
 from dev_org.core.adapter_contracts.language import FileFacts, FunctionFacts, LanguageAdapter
 from dev_org.core.quality import measure as quality
 from dev_org.core.quality import profile as quality_profile
+from dev_org.core.quality import ratchet
 
 if TYPE_CHECKING:
     import pytest
@@ -137,7 +138,7 @@ def test_the_document_names_its_profile_and_leaves_the_unmeasured_null(tmp_path:
         "A",
     )
     assert mod["grade"] == "A"
-    assert quality.worsenings(doc, doc) == []
+    assert ratchet.worsenings(doc, doc) == []
     unknown = FunctionFacts("f", 3, None, None, None, None)
     assert unknown.complexity is None
 
