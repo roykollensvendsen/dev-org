@@ -123,6 +123,8 @@ def test_stop_writes_a_json_marker_naming_its_author(
     capsys.readouterr()
     assert loop_control.STOP_MARKER.is_file()
     interrupt_payload = json.loads(loop_control.STOP_MARKER.read_text(encoding="utf-8"))
+    # Written while a test runs, the request names the test and keeps the command (LOG-R26).
+    assert interrupt_payload["asker"] == "test"
     assert interrupt_payload["by"] == "dev-org interrupt"
     assert interrupt_payload["pid"] == os.getpid()
     assert isinstance(interrupt_payload["at"], str)
@@ -135,6 +137,7 @@ def test_stop_writes_a_json_marker_naming_its_author(
     capsys.readouterr()
     assert loop_control.STOP_MARKER.is_file()
     stop_payload = json.loads(loop_control.STOP_MARKER.read_text(encoding="utf-8"))
+    assert stop_payload["asker"] == "test"
     assert stop_payload["by"] == "dev-org stop"
     assert stop_payload["pid"] == os.getpid()
     assert isinstance(stop_payload["cwd"], str)
