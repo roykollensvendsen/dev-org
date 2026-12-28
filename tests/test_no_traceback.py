@@ -11,16 +11,19 @@ from __future__ import annotations
 import io
 import signal
 import sys
+import tempfile
 import traceback
+from pathlib import Path
 from typing import TYPE_CHECKING
 
+import _tmux_leftovers
 import pytest
 
 from dev_org import checkout_staleness, cli, cli_shell
 from dev_org.commands.status import health_gather
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Iterator
 
 #: What ``gh`` says when it cannot reach GitHub, and its exit code.
 _FAILING_GH = """#!/bin/sh
@@ -67,6 +70,19 @@ def github_down(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
     monkeypatch.chdir(tmp_path)
     return place / "calls"
+
+
+@pytest.fixture(autouse=True)
+def tmux_servers_are_ended(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Give tmux a short folder of its own, and end the server ``attach`` started there (issue #5412).
+
+    The folder sits right under /tmp, because a socket path longer than 107
+    bytes makes tmux refuse, and then no command ever starts a server here.
+    """
+    with tempfile.TemporaryDirectory(prefix="dt-", dir=Path("/") / "tmp") as folder:
+        monkeypatch.setenv("TMUX_TMPDIR", folder)
+        yield
+        _tmux_leftovers.end_servers(request.node.nodeid)
 
 
 class _StillRunning(BaseException):

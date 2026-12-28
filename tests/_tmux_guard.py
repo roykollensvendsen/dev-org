@@ -56,7 +56,13 @@ def _safe_folder(env: Mapping[str, str] | None) -> bool:
     folder = (os.environ if env is None else env).get("TMUX_TMPDIR")
     if not folder or folder == _OPERATORS[0]:
         return False
-    return Path(folder).resolve().is_relative_to(Path(tempfile.gettempdir()).resolve())
+    place = Path(folder).resolve()
+    # A short folder of a test's own under /tmp keeps a socket path within
+    # tmux's limit (issue #5412); /tmp itself is where the operator's server is.
+    machine_tmp = (Path("/") / "tmp").resolve()
+    if place != machine_tmp and place.is_relative_to(machine_tmp):
+        return True
+    return place.is_relative_to(Path(tempfile.gettempdir()).resolve())
 
 
 def unsafe_call(args: object, env: Mapping[str, str] | None) -> str | None:
