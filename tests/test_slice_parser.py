@@ -9,15 +9,17 @@ code can neither disappear nor fire beside another.
 
 from __future__ import annotations
 
+import ast
 import inspect
 import re
 from argparse import Namespace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from dev_org.commands import issue_check
-from dev_org.core import demo_marks, slice_faults, slice_parser, view_demo
+from dev_org.core import board, demo_marks, slice_faults, slice_parser, view_demo
 from dev_org.core.board import BoardIssue, slice_reasons
 from dev_org.core.slice_parser import (
     FAULT_ORDER,
@@ -25,6 +27,9 @@ from dev_org.core.slice_parser import (
     SECTION_NAMES,
     parse_issue,
 )
+
+if TYPE_CHECKING:
+    from types import ModuleType
 
 E2 = """Part of epic #10
 Short name: two-decimal prices
@@ -284,6 +289,19 @@ def test_the_parser_leaves_the_demo_rule_to_the_ready_check():
     issue = BoardIssue(external_id="5307", title="t", labels=frozenset(ready), body=body)
     assert demo_marks.NO_DEMO_WORDS in slice_reasons(issue)
     assert "demo_marks" not in inspect.getsource(slice_parser)
+
+
+def _imported(module: ModuleType) -> set[str]:
+    """The modules a module's source imports by ``from``, at run time or not."""
+    tree = ast.parse(inspect.getsource(module))
+    return {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
+
+
+def test_the_parsers_readers_reach_the_demo_rule_only_where_readiness_needs_it() -> None:
+    """The parser never imports the demo rule; the board takes it directly (issue #5307)."""
+    assert "dev_org.core.demo_marks" not in _imported(slice_parser)
+    assert "dev_org.core.demo_marks" in _imported(board)
+    assert "dev_org.core.slice_faults" not in _imported(board)
 
 
 @pytest.mark.parametrize(
