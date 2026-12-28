@@ -144,7 +144,7 @@ class MainWatchStep:
             issue_open=self.watch_issue is not None,
             revert_open=self.gateway.revert_pr_open(),
         )
-        since = main_watch.merges_since(merges, last_green)
+        since = main_watch.merges_since(merges, last_green, red[-1])
         failing = list(red[-1].failing_tests)
         culprit = main_watch.to_revert(since, failing, main_watch.run_messages(red[-1]))
         payload: dict[str, object] = {
@@ -238,9 +238,12 @@ class MainWatchStep:
             return
         payload: dict[str, object] = {"issue": self.watch_issue, "reasons": reasons}
         last_green, red = main_watch.red_stretch(self._runs())
-        since = main_watch.merges_since(list(self.gateway.main_merges()), last_green)
         culprit = (
-            main_watch.to_revert(since, red[-1].failing_tests, main_watch.run_messages(red[-1]))
+            main_watch.to_revert(
+                main_watch.merges_since(list(self.gateway.main_merges()), last_green, red[-1]),
+                red[-1].failing_tests,
+                main_watch.run_messages(red[-1]),
+            )
             if red
             else None
         )

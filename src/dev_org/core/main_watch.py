@@ -85,12 +85,37 @@ def red_stretch(runs: Sequence[MainRun]) -> tuple[MainRun | None, list[MainRun]]
     return last_green, red
 
 
-def merges_since(merges: Sequence[Merge], last_green: MainRun | None) -> list[Merge]:
-    """The merges after the last green run, oldest first."""
+def merges_since(
+    merges: Sequence[Merge], last_green: MainRun | None, upto: MainRun | None = None
+) -> list[Merge]:
+    """The merges after the last green run, oldest first, cut at ``upto``'s commit when given.
+
+    A merge that landed after the red run's commit cannot have caused it, so it
+    is never a suspect (issue #5360).
+    """
     ordered = sorted(merges, key=lambda merge: merge.merged)
-    if last_green is None:
-        return ordered
-    return [merge for merge in ordered if merge.merged > last_green.finished]
+    if last_green is not None:
+        ordered = [merge for merge in ordered if merge.merged > last_green.finished]
+    return ordered if upto is None else up_to_commit(ordered, upto)
+
+
+def up_to_commit(merges: Sequence[Merge], run: MainRun) -> list[Merge]:
+    """The merges, oldest first, that are the run's commit or came before it.
+
+    The run's own merge ends the list; when none is its commit, a merge made
+    after the run was made is left out.
+    """
+    shas = [merge.sha for merge in merges]
+    if run.sha in shas:
+        return list(merges[: shas.index(run.sha) + 1])
+    return [merge for merge in merges if merge.merged <= run.made]
+
+
+def newer_suspect(merges: Sequence[Merge], last_green: MainRun | None, red: MainRun) -> Merge | None:
+    """The newest merge after the red run's commit that its failing tests point to, if any."""
+    before = {merge.sha for merge in merges_since(merges, last_green, red)}
+    later = [merge for merge in merges_since(merges, last_green) if merge.sha not in before]
+    return suspect(later, red.failing_tests, run_messages(red))
 
 
 def _test_file(test: str) -> str:
@@ -286,6 +311,15 @@ def revert_closed_note(green: MainRun) -> str:
     )
 
 
+def _nothing_to_revert(merges: Sequence[Merge], last_green: MainRun | None, red: MainRun) -> Wait:
+    """Why no merge up to the red commit is reverted: a later one may be the fix (issue #5360)."""
+    if newer_suspect(merges, last_green, red) is not None:
+        return Wait(
+            "main is red; only a merge after the red commit touches the failing tests: wait for its run"
+        )
+    return Wait("main is red, but no merge since the last green run touches the failing tests")
+
+
 def decide(
     runs: Sequence[MainRun],
     merges: Sequence[Merge],
@@ -298,7 +332,7 @@ def decide(
     last_green, red = red_stretch(runs)
     if not red:
         return Wait("main is green")
-    since = merges_since(merges, last_green)
+    since = merges_since(merges, last_green, red[-1])
     if not issue_open:
         return issue_for(red, since)
     if now - red[0].finished < REVERT_AFTER:
@@ -307,7 +341,7 @@ def decide(
         return Wait("main is red; a revert pull request is already open")
     culprit = to_revert(since, red[-1].failing_tests, run_messages(red[-1]))
     if culprit is None:
-        return Wait("main is red, but no merge since the last green run touches the failing tests")
+        return _nothing_to_revert(merges, last_green, red[-1])
     reason = (
         f"Main has been red since {red[0].finished:%H:%M} UTC, over an hour. "
         f"The failing tests point to PR #{culprit.number}, so it is reverted."
