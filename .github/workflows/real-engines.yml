@@ -1,0 +1,59 @@
+name: real-engines
+
+# The ordinary checks start no real engine and call no provider (GEN-R52): a
+# test that needs one carries the `real_engine` marker and is skipped unless
+# asked for. This run asks for them, on main, so a broken real-engine path is
+# found here rather than when a live delivery fails (issue #5565).
+#
+# It never starts for a pull request, and must not be made a required check.
+# Each run costs money, so the operator chooses the key and how often it runs.
+on:
+  schedule:
+    # Every Wednesday. GitHub runs a schedule on the default branch only.
+    - cron: "41 4 * * 3"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  real-engines:
+    # A run started by hand on another branch does nothing.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: The engine's key is set
+        id: key
+        env:
+          ENGINE_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -z "$ENGINE_KEY" ]; then
+            echo "The secret CLAUDE_CODE_OAUTH_TOKEN is not set, so no real-engine test runs."
+            echo "set=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "set=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.key.outputs.set == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: steps.key.outputs.set == 'true'
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          version: "0.12.13"
+          python-version: "3.14"
+      - if: steps.key.outputs.set == 'true'
+        run: uv sync --locked --all-extras
+      - name: Install the engine
+        if: steps.key.outputs.set == 'true'
+        run: npm install --global @anthropic-ai/claude-code
+      - name: Only the tests that need a real engine
+        if: steps.key.outputs.set == 'true'
+        env:
+          DEVORG_REAL_ENGINES: "1"
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: uv run pytest -q -p no:cacheprovider -m real_engine tests
