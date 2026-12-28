@@ -94,8 +94,12 @@ def test_a_tmux_leftover_fails_the_test_and_is_never_signalled(pytester: pytest.
     tmux, so its absence shows the guard sent the server no signal.
     """
     # A short path: a unix socket's path may not pass about 100 characters.
-    socket = Path(tempfile.mkdtemp(prefix="guard-", dir="/tmp")) / "tmux"
-    pytester.makepyfile(test_tmux=_LEAVES_TMUX.format(socket=str(socket)))
+    folder = Path(tempfile.mkdtemp(prefix="guard-", dir="/tmp"))
+    socket = folder / "tmux"
+    # A name no module of the suite has: the in-process run shares the
+    # worker's imported modules, so ``test_tmux`` would clash with the
+    # suite's own ``tests/test_tmux.py`` when that ran first.
+    pytester.makepyfile(test_guard_leaves_tmux=_LEAVES_TMUX.format(socket=str(socket)))
     try:
         result = pytester.runpytest_inprocess("-p", "_child_process_guard", "-p", "no:cacheprovider")
         result.assert_outcomes(passed=1, errors=1)
@@ -105,6 +109,7 @@ def test_a_tmux_leftover_fails_the_test_and_is_never_signalled(pytester: pytest.
         result.stdout.no_fnmatch_line("*PermissionError*")
     finally:
         sp.run(["tmux", "-S", str(socket), "kill-server"], check=False, capture_output=True, timeout=10)
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def test_podmans_pause_process_is_never_reported() -> None:
