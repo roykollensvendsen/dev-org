@@ -9,8 +9,11 @@ a key never waits on the trace or on GitHub.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import math
+import os
+import signal
 import sys
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -71,16 +74,27 @@ async def read_stats(window: str) -> dict[str, object]:
     """
     argv = [sys.executable, "-m", "dev_org.cli", "stats", "--json", "--window", window]
     try:
+        # A group of its own, so the ``gh`` calls it makes can be ended with it.
         proc = await asyncio.create_subprocess_exec(
-            *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
+            *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, start_new_session=True
         )
-        out, _ = await asyncio.wait_for(proc.communicate(), timeout=READ_TIMEOUT_S)
+        try:
+            out, _ = await asyncio.wait_for(proc.communicate(), timeout=READ_TIMEOUT_S)
+        finally:
+            _end(proc)
         doc = json.loads(out)
     except TimeoutError:
         return {TIMED_OUT: READ_TIMEOUT_S}
     except OSError, ValueError:
         return {}
     return doc if isinstance(doc, dict) else {}
+
+
+def _end(proc: asyncio.subprocess.Process) -> None:
+    """End the stats command and its children once the tab stops waiting: timed out, or the view closed."""
+    if proc.returncode is None:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(proc.pid, signal.SIGKILL)
 
 
 def _when(text: object) -> datetime | None:
