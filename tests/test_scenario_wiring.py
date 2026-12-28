@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 COMMANDS = SRC / "commands"
-SCENARIO_ADAPTERS = ("dev_org.gateway.scenario_board", "dev_org.gateway.scenario_watch")
+SCENARIO_ADAPTERS = ("dev_org.gateway.scenario.board", "dev_org.gateway.scenario.watch")
 
 SCENARIO = """
 name = "one"
