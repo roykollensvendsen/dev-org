@@ -9,15 +9,18 @@ from __future__ import annotations
 
 import contextlib
 import json
+import operator
 import os
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from tests.test_delivery import _make_runner
 
 from dev_org.agents import codex_adapter, registry
 from dev_org.agents.acp import adapter as acp_adapter
 from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
 from dev_org.core.delivery.check_env import checks_environment
+from dev_org.core.processes import CHECK_ENV
 from dev_org.state.models import Attempt, Task
 
 if TYPE_CHECKING:
@@ -136,6 +139,21 @@ def test_the_operator_s_own_environment_is_left_unmarked(
     for name, probe in PROBES.items():
         assert probe(_build(name, tmp_path), workspace, monkeypatch).get(ATTEMPT_ENV) == MARK
     assert ATTEMPT_ENV not in os.environ
+
+
+def test_the_checks_of_an_attempt_see_its_engine_s_value(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The delivery's check runner hands its checks ``412.2``, the value its engine session got."""
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.delenv(ATTEMPT_ENV, raising=False)
+    workspace = tmp_path / "work"
+    workspace.mkdir()
+    engine_env = _opencode(_build("opencode", tmp_path), workspace, monkeypatch)
+    runner, _git = _make_runner(tmp_path / "repo")
+    vars(runner).update(_active_worktree=workspace)
+    checks_env = operator.methodcaller("_check_environment", ATTEMPT_ID, None)(runner)
+    assert checks_env[CHECK_ENV] == engine_env[ATTEMPT_ENV] == MARK
 
 
 def test_the_local_checks_carry_no_attempt_mark(tmp_path: Path) -> None:
