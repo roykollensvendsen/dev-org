@@ -21,7 +21,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org import gh_auth
+from dev_org import gh_app_run
 from dev_org.commands.quality import documents_of, kept_or_measured, record_in_history
 from dev_org.core.merge import MergeStateStore
 from dev_org.core.quality import ci_coverage
@@ -138,7 +138,7 @@ def _artifact_run(gh: str, repo: str, commit: str) -> str:
         " | max_by(.created_at) | .workflow_run.id // empty"
     )
     path = f"repos/{repo}/actions/artifacts?name=module-coverage&per_page=100"
-    found = gh_auth.run_gh([gh, "api", path, "--jq", query], repo=repo, timeout=60)
+    found = gh_app_run.run_gh([gh, "api", path, "--jq", query], repo=repo, timeout=60)
     return found.stdout.strip() if found.returncode == 0 else ""
 
 
@@ -156,7 +156,7 @@ def _download(gh: str, repo: str, run_id: str) -> dict[str, Any] | None:
             "--dir",
             folder,
         ]
-        got = gh_auth.run_gh(command, repo=repo, timeout=120)
+        got = gh_app_run.run_gh(command, repo=repo, timeout=120)
         figures = Path(folder) / "module-coverage.json"
         if got.returncode != 0 or not figures.exists():
             return None

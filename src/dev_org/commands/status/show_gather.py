@@ -20,7 +20,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org import cli_shell, cli_view, gh_auth
+from dev_org import cli_shell, cli_view, gh_app_run
 from dev_org.commands import durable_store, engine_label
 from dev_org.commands.ready_check import _read_one_issue
 from dev_org.commands.status.gather import _ended_today, _issue_number, _needs_you_kind
@@ -177,7 +177,7 @@ def _issue_is_known(repo: str, number: str) -> bool:
     if gh is None:
         return True
     try:
-        probe = gh_auth.run_gh(
+        probe = gh_app_run.run_gh(
             [gh, "api", f"repos/{repo}/issues/{number}", "--jq", ".number"], repo=repo, timeout=15
         )
     except OSError, subprocess.TimeoutExpired:

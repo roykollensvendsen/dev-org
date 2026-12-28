@@ -83,6 +83,8 @@ _CLEAN_MEMBERS = {
     "host_choice": "service",
     # Runs the loop's own gh calls as the GitHub App, handing the gateway its key.
     "gh_auth": "service",
+    # Runs those gh calls through the gateway with gh_auth's token (issue #5308).
+    "gh_app_run": "service",
     # Reads a hub's facts from its settings for the core's hub checks.
     "hub_facts": "service",
     # Opens the hub's durable record store for every caller (issue #4219).

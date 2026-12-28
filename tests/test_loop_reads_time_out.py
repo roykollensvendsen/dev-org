@@ -59,6 +59,6 @@ def test_open_pr_heads_that_time_out_keep_the_branch(monkeypatch: pytest.MonkeyP
     """AC2: ``open_pr_heads`` gives None when its call times out, so the branch is not discarded."""
     monkeypatch.setattr("dev_org.workspace_wiring.shutil.which", lambda _name: "/usr/bin/gh")
     monkeypatch.setattr("dev_org.hub_repo.hub_repository", lambda: "o/r")
-    monkeypatch.setattr("dev_org.gh_auth.run_gh", _hang)
+    monkeypatch.setattr("dev_org.gh_app_run.run_gh", _hang)
     assert workspace_wiring.open_pr_heads("devorg/7-x") is None
     assert workspace_wiring.branch_has_pr("devorg/7-x") is True

@@ -29,7 +29,7 @@ import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, cli_shell, gh_auth, settings, workspace_wiring
+from dev_org import board_wiring, cli_shell, gh_app_run, settings, workspace_wiring
 from dev_org.cli_shell import unreachable
 from dev_org.core import audit_door as audit_core
 from dev_org.follow import trace as follow_trace
@@ -228,7 +228,7 @@ def _gh_open_prs(repo: str) -> list[dict[str, object]]:
     gh = shutil.which("gh")
     if gh is None:
         return []
-    probe = gh_auth.run_gh(
+    probe = gh_app_run.run_gh(
         [gh, "pr", "list", "-R", repo, "--state", "open", "--limit", "500", "--json", "number,headRefName"],
         repo=repo,
     )
@@ -250,7 +250,7 @@ def _gh_closed_issue_numbers(repo: str) -> set[str]:
     gh = shutil.which("gh")
     if gh is None:
         return set()
-    probe = gh_auth.run_gh(
+    probe = gh_app_run.run_gh(
         [gh, "issue", "list", "-R", repo, "--state", "closed", "--limit", "500", "--json", "number"],
         repo=repo,
     )
@@ -327,7 +327,7 @@ class _Repairer:
         slice splitter appends to a body that declares none.
         """
         gh = self._gh()
-        probe = gh_auth.run_gh(
+        probe = gh_app_run.run_gh(
             [gh, "issue", "view", issue, "-R", self.repo, "--json", "body"], repo=self.repo
         )
         if probe.returncode != 0:
@@ -339,13 +339,13 @@ class _Repairer:
         if "## Depends on" in body:
             return  # idempotent: already present, nothing to fix
         new_body = body.rstrip("\n") + "\n## Depends on\n\n- nothing\n"
-        gh_auth.run_gh([gh, "issue", "edit", issue, "-R", self.repo, "--body", new_body], repo=self.repo)
+        gh_app_run.run_gh([gh, "issue", "edit", issue, "-R", self.repo, "--body", new_body], repo=self.repo)
 
     def close_hold(self, pr: str, branch: str) -> None:
         """Close a dead pull request and delete its delivery branch."""
         gh = self._gh()
         if pr:
-            gh_auth.run_gh([gh, "pr", "close", pr, "-R", self.repo], repo=self.repo)
+            gh_app_run.run_gh([gh, "pr", "close", pr, "-R", self.repo], repo=self.repo)
         if branch:
             # Best-effort branch deletion; the audit only ever names dev-org's
             # own delivery branches (GIT-R2), so this cannot touch a person's.
@@ -354,7 +354,7 @@ class _Repairer:
     def comment(self, issue: str, body: str) -> None:
         """Leave a comment on an issue, for a reading human."""
         gh = self._gh()
-        gh_auth.run_gh([gh, "issue", "comment", issue, "-R", self.repo, "--body", body], repo=self.repo)
+        gh_app_run.run_gh([gh, "issue", "comment", issue, "-R", self.repo, "--body", body], repo=self.repo)
 
 
 def _repairer(repo: str) -> audit_core.AuditRepairer:

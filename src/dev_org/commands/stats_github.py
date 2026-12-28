@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import gh_auth, hub_repo
+from dev_org import gh_app_run, hub_repo
 from dev_org.state import forms
 from dev_org.tui import stats_checks
 
@@ -44,7 +44,7 @@ def _gh_list(args: list[str]) -> Rows:
     if gh is None:
         return []
     try:
-        done = gh_auth.run_gh([gh, *args, "-R", repo], repo=repo, timeout=60)
+        done = gh_app_run.run_gh([gh, *args, "-R", repo], repo=repo, timeout=60)
         got = json.loads(done.stdout) if done.returncode == 0 else []
     except OSError, ValueError, subprocess.SubprocessError:
         return []

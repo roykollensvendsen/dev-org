@@ -23,7 +23,7 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final
 
-from dev_org import gh_auth
+from dev_org import gh_app_run
 from dev_org.commands import file_slots
 from dev_org.core.delivery_door import (
     TMP_SWEPT_EVENT,
@@ -62,7 +62,7 @@ def open_issues(repo: str) -> set[str] | None:
         "number",
     ]
     try:
-        done = gh_auth.run_gh(command, repo=repo, timeout=60)
+        done = gh_app_run.run_gh(command, repo=repo, timeout=60)
         if done.returncode != 0:
             return None
         return {str(row["number"]) for row in json.loads(done.stdout)}

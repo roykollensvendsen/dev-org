@@ -24,7 +24,7 @@ uses = [
     "dev_org.cli_errors",
     "dev_org.profile",
     "dev_org.engine_facts",
-    "dev_org.gh_auth",
+    "dev_org.gh_app_run",
     "dev_org.hub_facts",
     "dev_org.settings",
     "dev_org.sinks.loop_journal",
