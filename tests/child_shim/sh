@@ -1,0 +1,15 @@
+#!/bin/sh
+# Stands ahead of the real shell on the suite's PATH (issue #5573, DEL-R38):
+# notes which test started this run, its folder, HOME and arguments, in the
+# same four fields the git wrapper writes, then runs the real shell unchanged.
+#
+# The log is the file DEVORG_SHELL_SHIM_LOG names. When it is unset or cannot
+# be written, the run is not logged and the shell still runs as it would.
+if [ -n "$DEVORG_SHELL_SHIM_LOG" ]; then
+    # A script given with -c often spans lines; keep the run on one line.
+    args=$(printf '%s ' "$@" | tr '\t\n' '  ')
+    {
+        printf '%s\t%s\t%s\t%s\n' "${PYTEST_CURRENT_TEST%% (*}" "$PWD" "$HOME" "${args% }" >>"$DEVORG_SHELL_SHIM_LOG"
+    } 2>/dev/null
+fi
+exec "${DEVORG_REAL_SH:-/bin/sh}" "$@"
