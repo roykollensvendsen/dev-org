@@ -7,10 +7,16 @@ and the folder snapshot then blames whichever test runs at that moment
 afterwards it looks at every new one this worker started, as a descendant or
 by the suite's mark when the child was orphaned, and fails the test with each
 command line. It ends only those processes, by their process ids (DEL-R10).
+
+Two kinds are handled apart (issue #5378). A tmux process is reported but
+never signalled, since the suite refuses any SIGKILL aimed at tmux. Podman's
+rootless pause process, ``catatonit -P``, is kept by podman on purpose, so
+it is no test's leftover and is not reported at all.
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
 import signal
 import time
@@ -21,6 +27,7 @@ import _process_guard
 import pytest
 
 if TYPE_CHECKING:
+    import subprocess
     from collections.abc import Collection, Iterator
 
 _PROC = Path("/proc")
@@ -89,6 +96,21 @@ def command_line(pid: int) -> str:
     return " ".join(part.decode(errors="replace") for part in raw.split(b"\0") if part) or "<no command line>"
 
 
+def _program(command: str) -> str:
+    """The last part of the program's path in ``command``."""
+    return command.split(" ", 1)[0].rsplit("/", 1)[-1]
+
+
+def is_tmux(command: str) -> bool:
+    """Whether ``command`` runs tmux, which the guard reports but never signals."""
+    return _program(command).startswith("tmux")
+
+
+def is_podman_pause(command: str) -> bool:
+    """Whether ``command`` is podman's pause process, which podman keeps on purpose."""
+    return _program(command) == "catatonit" and "-P" in command.split()
+
+
 def left_running(before: Collection[int]) -> dict[int, str]:
     """The processes this worker started since ``before`` that still run after ``GRACE_S``.
 
@@ -99,17 +121,18 @@ def left_running(before: Collection[int]) -> dict[int, str]:
     while found and time.monotonic() < deadline:
         time.sleep(0.05)
         found = [pid for pid in found if _alive(pid)]
-    return {pid: command_line(pid) for pid in sorted(found)}
+    commands = {pid: command_line(pid) for pid in sorted(found)}
+    return {pid: command for pid, command in commands.items() if not is_podman_pause(command)}
 
 
-def end(found: Collection[int]) -> None:
+def end(found: dict[int, str]) -> None:
     """End exactly the processes in ``found``, by their ids; one that is gone is skipped.
 
-    The signal still passes the suite's signal guard, which refuses a process
-    the worker did not start (issue #4967).
+    A tmux process is never signalled. The signal still passes the suite's
+    signal guard, which refuses a process the worker did not start (issue #4967).
     """
-    for pid in found:
-        if not started_by_worker(pid):
+    for pid, command in found.items():
+        if is_tmux(command) or not started_by_worker(pid):
             continue
         try:
             os.kill(pid, signal.SIGKILL)
@@ -117,11 +140,27 @@ def end(found: Collection[int]) -> None:
             continue
 
 
+def _listed(pid: int, command: str) -> str:
+    fate = "left running, never signalled" if is_tmux(command) else "ended"
+    return f"pid {pid} ({fate}): {command}"
+
+
+def end_process_group(child: subprocess.Popen[bytes]) -> None:
+    """End ``child`` and every process in its group; it must run in a session of its own.
+
+    A shell whose child was orphaned leaves that child in the shell's group,
+    so ending the group ends it too (issue #5378).
+    """
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(child.pid, signal.SIGKILL)
+    child.wait()
+
+
 def complaint(test: str, found: dict[int, str]) -> str:
     """The failure that names the test and each process it left running."""
-    listed = "; ".join(f"pid {pid}: {command}" for pid, command in found.items())
+    listed = "; ".join(_listed(pid, command) for pid, command in found.items())
     return (
-        f"{test} left {len(found)} child process(es) running, now ended: {listed}. "
+        f"{test} left {len(found)} child process(es) running: {listed}. "
         "Wait for every process the test starts before it returns (issue #4986, DEL-R38)"
     )
 
