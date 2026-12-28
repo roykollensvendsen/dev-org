@@ -61,6 +61,7 @@ if TYPE_CHECKING:
 #: One name per line, sorted, so two pull requests that each add a plugin
 #: change different lines and merge without a conflict (issue #5389).
 pytest_plugins = [
+    "_child_process_guard",
     "_lane_guard",
     "_live_folders_guard",
     "_reverse_order",
