@@ -1,9 +1,10 @@
 """The project's own requirements, as the refill's brief shows them to its engine (issue #4523).
 
 The refill drafted slices from the epics and the module list alone, so nothing
-told its engine what the project has promised. This module lists each numbered
-requirement with its first sentence, and marks the ones no open epic names. It
-is a pure function over texts; the caller reads the specification.
+told its engine what the project has promised. This module lists, with its first
+sentence, each numbered requirement no open epic names, and counts the named ones
+the brief quotes after it. It is a pure function over texts; the caller reads the
+specification.
 """
 
 from __future__ import annotations
@@ -29,12 +30,20 @@ _STATUS = re.compile(r"^`(?:built|target)`\s*")
 #: Up to the first full stop that a new sentence, or nothing, follows; "e.g. this" does not end one.
 _SENTENCE = re.compile(r"^.*?[.!?](?=\s+[^\sa-z]|$)")
 
-_SECTION = """The project's specification holds these requirements. The ones marked
-{mark} are named by no open epic. Draft slices that serve the
+_SECTION = """The project's specification holds these requirements, marked
+{mark} because no open epic names them. Draft slices that serve the
 requirements, and name in each slice's "## Why" the id of the requirement it
 serves, such as {example}.
 
 {requirements}
+{left_out} more requirements are named by an open epic and quoted below.
+
+"""
+
+#: The whole section when every requirement is named, so none is listed (issue #5275).
+_ALL_NAMED = """All {count} requirements of the specification are named by an open
+epic and quoted below; name in each slice's "## Why" the id of the requirement
+it serves, such as {example}.
 
 """
 
@@ -55,16 +64,25 @@ def requirement_sentences(spec_text: str) -> dict[str, str]:
 
 
 def requirements_section(spec_text: str, epic_texts: Iterable[str]) -> str:
-    """The brief's part about the requirements; empty when the specification defines none."""
+    """The brief's part about the requirements; empty when the specification defines none.
+
+    It lists only the requirements no open epic names, and counts the rest,
+    which the brief quotes whole after it (issue #5275).
+    """
     sentences = requirement_sentences(spec_text)
     if not sentences:
         return ""
     uncovered = frozenset(check_spec_coverage(spec_text, epic_texts).uncovered)
-    listed = (
-        f"- {name} {UNCOVERED_MARK}: {sentence}" if name in uncovered else f"- {name}: {sentence}"
-        for name, sentence in sentences.items()
+    example = next(iter(sentences))
+    listed = [f"- {name} {UNCOVERED_MARK}: {text}" for name, text in sentences.items() if name in uncovered]
+    if not listed:
+        return _ALL_NAMED.format(count=len(sentences), example=example)
+    return _SECTION.format(
+        mark=UNCOVERED_MARK,
+        example=example,
+        requirements="\n".join(listed),
+        left_out=len(sentences) - len(listed),
     )
-    return _SECTION.format(mark=UNCOVERED_MARK, example=next(iter(sentences)), requirements="\n".join(listed))
 
 
 def _paragraphs(text: str) -> list[str]:

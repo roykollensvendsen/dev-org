@@ -251,13 +251,13 @@ class RefillSource:
         """The brief's part about the specification, judged against the open epics (issue #4523).
 
         After the list, each requirement an epic names is quoted whole (issue #4584).
-        A requirement an open child of an open epic names is covered too (issue #5274).
+        A requirement an open child of an open epic names is covered too (issue #5274),
+        and is quoted with the rest, since the list leaves it out (issue #5275).
         """
         spec_text = self.specification()
         texts = [f"{e.title}\n\n{e.body}" for e in epics]
-        children = [f"{c.title}\n\n{c.body}" for c in epic_children(self._board, epics)]
-        covered = requirements_section(spec_text, texts + children)
-        return covered + named_requirements_section(spec_text, texts)
+        texts += [f"{c.title}\n\n{c.body}" for c in epic_children(self._board, epics)]
+        return requirements_section(spec_text, texts) + named_requirements_section(spec_text, texts)
 
     def _sort(self, answer: str) -> tuple[list[Candidate], list[Candidate]]:
         kept: list[Candidate] = []
