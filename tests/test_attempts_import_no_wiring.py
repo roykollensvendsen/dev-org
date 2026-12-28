@@ -10,7 +10,7 @@ import ast
 import pathlib
 import tomllib
 
-from dev_org import delivery_wiring
+from dev_org import attempt_time, delivery_wiring
 from dev_org.attempts import run
 from dev_org.follow.trace import read_trace
 
@@ -40,11 +40,20 @@ def test_the_engine_run_does_not_import_the_delivery_wiring() -> None:
         assert callable(getattr(delivery_wiring, name))
 
 
+#: What the wiring binds for the engine run instead (issue #5310).
+TRACE_MODULES = ("dev_org.follow", "dev_org.attempt_time")
+
+
+def _reaches_the_trace(name: str) -> bool:
+    return name.startswith(TRACE_MODULES)
+
+
 def test_the_engine_run_reads_the_trace_through_its_seams_not_the_follow_package() -> None:
-    """The trace reader comes in from the wiring (issue #5310), so attempts never reach ``follow``."""
+    """The wiring hands in the attempt time, its trace reader bound, so attempts never reach ``follow``."""
     for path in ATTEMPTS.glob("*.py"):
-        reached = {name for name in _imported_modules(path) if name.startswith("dev_org.follow")}
-        assert not reached, f"{path.name} imports {sorted(reached)}"
+        reached = sorted(filter(_reaches_the_trace, _imported_modules(path)))
+        assert not reached, f"{path.name} imports {reached}"
     declared = tomllib.loads((ATTEMPTS / "module.toml").read_text(encoding="utf-8"))
-    assert not [name for name in declared["module"]["uses"] if name.startswith("dev_org.follow")]
-    assert delivery_wiring.read_trace is read_trace
+    assert not list(filter(_reaches_the_trace, declared["module"]["uses"]))
+    assert delivery_wiring.issue_attempt_time.func is attempt_time.for_issue
+    assert delivery_wiring.issue_attempt_time.keywords == {"read": read_trace}
