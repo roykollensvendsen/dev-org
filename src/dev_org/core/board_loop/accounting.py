@@ -47,8 +47,8 @@ Broken local checks do the same across the whole queue (t-GH-846, DEL-R64):
 when three different issues in a row fail the local checks the same way, the
 loop writes ``loop.paused`` with the reason ``checks_broken`` and starts no
 further delivery, matching the pause DEL-R46 asks for when the engine fails.
-The same way is the same check and the same failing tests, named in the
-delivery's summary (issue #4791), or the same test named in an exception's
+The same way is the same check and the same first error line, named in the
+delivery's summary (issue #4791, issue #5428), or the same test named in an exception's
 ``failed_test`` attribute. Those failures do not count against their issues
 (DEL-R14): the caller's ``forgive_attempt`` gives each its attempt back.
 The pause ends after
@@ -212,18 +212,17 @@ class FailureAccounting:
         """Count a delivery whose local checks failed toward the pause, or break the streak.
 
         A delivery whose local checks fail still opens a draft and returns its
-        summary, which names the failed check and its tests (issue #4791). The
-        same check failing the same tests on different issues in a row pauses
-        the loop; a delivery whose checks passed breaks the streak.
+        summary, which names the failed check, its tests (issue #4791) and its
+        first error line (issue #5428). The same check failing with the same
+        first error line on different issues in a row pauses the loop; a
+        delivery whose checks passed breaks the streak.
         """
         failure = checks_failure_of(result)
         if failure is None:
             self._reset_checks_streak()
             return
         self._keep_only_streak(failure.name)
-        self._account_checks_broken(
-            chosen, failure.name, {"check": failure.check, "tests": list(failure.tests)}
-        )
+        self._account_checks_broken(chosen, failure.name, failure.named())
 
     def _keep_only_streak(self, key: str) -> None:
         """Clear every streak but ``key``'s, so the pause needs one failure back to back."""

@@ -119,22 +119,38 @@ def failure_failed_test(error: Exception) -> str | None:
 
 @dataclass(frozen=True)
 class ChecksFailure:
-    """The local check that failed and the tests it named, as DEL-R63 records them (issue #4791)."""
+    """The local check that failed, its tests and first error line, as DEL-R63 records them.
+
+    ``error`` is the check's first error line (issue #5428); it is empty when
+    the summary named none, as an older delivery's does.
+    """
 
     check: str
     tests: tuple[str, ...]
+    error: str = ""
 
     @property
     def name(self) -> str:
-        """One line naming the check and its tests, the key two failures are compared by."""
+        """One line naming the check and how it failed, the key two failures are compared by.
+
+        Two failures are the same when the check and its first error line match
+        (issue #5428); without an error line the check's tests stand in for it.
+        """
+        if self.error:
+            return f"{self.check}: {self.error}"
         return f"{self.check}: {', '.join(self.tests)}" if self.tests else self.check
+
+    def named(self) -> dict[str, object]:
+        """What the pause record names: the check, its tests and its first error line."""
+        return {"check": self.check, "tests": list(self.tests), "error": self.error}
 
 
 def checks_failure_of(result: object) -> ChecksFailure | None:
     """The failed local check a delivery's summary names, or None when its checks passed.
 
     A delivery whose local checks failed still opens a draft and returns its
-    summary; ``failed_check`` and ``failing_tests`` say what failed there.
+    summary; ``failed_check``, ``failing_tests`` and ``first_error`` say what
+    failed there.
     Like :func:`failure_failed_test`, the loop reads it off what the delivery
     hands back, never from the delivery itself (ADR-DEV-012).
     """
@@ -144,4 +160,5 @@ def checks_failure_of(result: object) -> ChecksFailure | None:
     if not isinstance(check, str) or not check:
         return None
     named = tuple(sorted(str(test) for test in tests)) if isinstance(tests, list) else ()
-    return ChecksFailure(check, named)
+    error = result.get("first_error")
+    return ChecksFailure(check, named, error.strip() if isinstance(error, str) else "")
