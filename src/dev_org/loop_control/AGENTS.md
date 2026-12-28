@@ -26,8 +26,8 @@ deliveries. The loop itself is `dev-org work --loop`; nothing here launches it.
 
 - **Where**: `loop-stop` in the state folder every installed version shares, so
   one can stop another's loop. Tests replace its path, `STOP_MARKER`.
-- **Written by** `dev-org stop` and `dev-org interrupt`: one JSON line that
-  names who asked. An empty or unreadable marker still stops the loop.
+- **Written by** each stop command: one JSON line naming who asked (DEL-R48).
+  An empty or unreadable marker still stops the loop, and reads as `unknown`.
 - **Read by** the running loop between cycles, so a running delivery finishes.
 - **Removed by** the loop once it has obeyed. `dev-org start` leaves it alone.
 
