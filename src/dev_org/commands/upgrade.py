@@ -27,6 +27,7 @@ from dev_org.core.hub_upgrade import (
     parse_period,
     stop_for_upgrade,
 )
+from dev_org.loop_control.restart import restart_need_between
 
 if TYPE_CHECKING:
     import argparse
@@ -62,6 +63,22 @@ def head(root: pathlib.Path) -> str | None:
         return _git(root, "rev-parse", "HEAD")
     except UpgradeError, subprocess.TimeoutExpired:
         return None
+
+
+def _judge_for(root: pathlib.Path) -> Callable[[str, str], tuple[bool, str]]:
+    """The code watch's restart decision over the checkout at ``root`` (DEL-R58)."""
+
+    def judge(old: str, new: str) -> tuple[bool, str]:
+        need = restart_need_between(root, old, new)
+        return need.restart, need.reason
+
+    return judge
+
+
+def _log_line(line: str) -> None:
+    """Write one line to the loop's log, which is its standard output."""
+    sys.stdout.write(f"dev-org work: {line}\n")
+    sys.stdout.flush()
 
 
 def upgrade_checkout(root: pathlib.Path, *, sync: tuple[str, ...] | None = None) -> Upgraded:
@@ -164,7 +181,7 @@ class HubWatch:
             scheduled = IdleUpgrade(
                 lambda: upgrade_checkout(checkout), busy=busy, every_s=every_s, on_event=on_event, clock=clock
             )
-        return cls(CodeWatch(lambda: head(checkout)), scheduled)
+        return cls(CodeWatch(lambda: head(checkout), _judge_for(checkout), _log_line), scheduled)
 
     def wrap(self, stop: Callable[[], str | None]) -> Callable[[], str | None]:
         """The loop's stop question, stopping too once the hub's code moved."""

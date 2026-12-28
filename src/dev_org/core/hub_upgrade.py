@@ -86,11 +86,25 @@ class CodeWatch:
     another, the code on disk is newer than the code in memory, so the loop
     is asked to stop at its next cycle boundary (an in-flight delivery still
     finishes) and the caller starts it again on the new code.
+
+    ``judge`` is the caller's restart decision (DEL-R58): given the commit
+    the loop started on and the new one, it answers whether a restart is
+    needed and why. A head that needs none leaves the loop running and hands
+    ``on_kept`` one line naming the commits and why; each new head is judged
+    once. Without a judge every move restarts.
     """
 
-    def __init__(self, head: Callable[[], str | None]) -> None:
+    def __init__(
+        self,
+        head: Callable[[], str | None],
+        judge: Callable[[str, str], tuple[bool, str]] | None = None,
+        on_kept: Callable[[str], None] | None = None,
+    ) -> None:
         """Remember the commit this process runs, read through ``head``."""
         self._head = head
+        self._judge = judge
+        self._on_kept = on_kept
+        self._judged: str | None = None
         self.started_on = head()
         self.moved_to: str | None = None
 
@@ -98,11 +112,20 @@ class CodeWatch:
         """The stop's author once the code moved, else None."""
         if self.moved_to is None and self.started_on is not None:
             now = self._head()
-            if now is not None and now != self.started_on:
-                self.moved_to = now
+            if now is not None and now not in (self.started_on, self._judged):
+                self._judged = now
+                self.moved_to = now if self._needs_restart(self.started_on, now) else None
         if self.moved_to is None:
             return None
         return f"hub upgrade {self.started_on} -> {self.moved_to}"
+
+    def _needs_restart(self, old: str, new: str) -> bool:
+        if self._judge is None:
+            return True
+        restart, why = self._judge(old, new)
+        if not restart and self._on_kept is not None:
+            self._on_kept(f"code moved {old[:12]} -> {new[:12]}; the loop keeps running: {why}")
+        return restart
 
 
 class IdleUpgrade:
