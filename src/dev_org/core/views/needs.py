@@ -577,6 +577,34 @@ def open_refusal(records: Iterable[Mapping[str, object]]) -> Mapping[str, object
     return standing
 
 
+def _open_shortage(records: Iterable[Mapping[str, object]]) -> Mapping[str, object] | None:
+    """The payload of the ``hub_short`` pause the loop still stands on in a trace, or None (DEL-R50)."""
+    standing: Mapping[str, object] | None = None
+    for record in records:
+        kind = record.get("event_type") or record.get("type")
+        payload = record.get("payload")
+        if kind == "loop.paused" and isinstance(payload, dict) and payload.get("reason") == "hub_short":
+            standing = payload
+        elif kind in {"loop.resumed", "loop.stopping", "loop.started"}:
+            standing = None
+    return standing
+
+
+def _gb(value: object) -> str:
+    """A byte count as gigabytes with one decimal, or a question mark when it is unknown."""
+    return f"{value / 1024**3:.1f} GB" if isinstance(value, int) else "?"
+
+
+def short_disk_lines(records: Iterable[Mapping[str, object]]) -> list[str]:
+    """The NEEDS YOU line of a loop paused on a full disk: the folder and the room it is short."""
+    payload = _open_shortage(records)
+    if payload is None:
+        return []
+    free, short, floor = (_gb(payload.get(key)) for key in ("free_bytes", "short_bytes", "floor_bytes"))
+    folder = payload.get("folder")
+    return [f"the hub is short of disk room: {folder} has {free} free, {short} under its {floor} floor"]
+
+
 def refusal_lines(records: Iterable[Mapping[str, object]]) -> list[str]:
     """The NEEDS YOU lines of a standing provider refusal: its words, then what to do (issue #5443)."""
     payload = open_refusal(records)
