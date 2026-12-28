@@ -558,3 +558,31 @@ def open_needs(
         return stalls, []
     age = _age_minutes(spell["since"], read_at)
     return stalls, [{"blocker": spell["blocker"], "count": spell["count"], "age_minutes": age}]
+
+
+#: The ``loop.paused`` reasons the board loop writes when the provider refuses (DEL-R20).
+PROVIDER_REFUSALS = frozenset({"no_credit", "no_access", "limit_reached"})
+
+
+def open_refusal(records: Iterable[Mapping[str, object]]) -> Mapping[str, object] | None:
+    """The payload of the provider refusal the loop still stands paused on in a trace, or None."""
+    standing: Mapping[str, object] | None = None
+    for record in records:
+        kind = record.get("event_type") or record.get("type")
+        payload = record.get("payload")
+        if kind == "loop.paused" and isinstance(payload, dict) and payload.get("reason") in PROVIDER_REFUSALS:
+            standing = payload
+        elif kind in {"loop.resumed", "loop.stopping", "loop.started"}:
+            standing = None
+    return standing
+
+
+def refusal_lines(records: Iterable[Mapping[str, object]]) -> list[str]:
+    """The NEEDS YOU lines of a standing provider refusal: its words, then what to do (issue #5443)."""
+    payload = open_refusal(records)
+    if payload is None:
+        return []
+    return [
+        f"the model provider refused ({payload.get('reason')}): {payload.get('error')}",
+        f"  {payload.get('asks')}",
+    ]
