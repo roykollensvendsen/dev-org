@@ -15,9 +15,13 @@ WORKSPACE = pathlib.Path(__file__).parent.parent / "src/dev_org/core/workspace"
 
 
 def _sleeping_git(tmp_path: pathlib.Path) -> str:
-    """A fake ``git`` that sleeps far past any limit a test sets."""
+    """A fake ``git`` that sleeps far past any limit a test sets.
+
+    ``exec`` makes the sleep the process the time limit ends, so no orphaned
+    ``sleep`` outlives the test (issue #4986).
+    """
     fake = tmp_path / "git"
-    fake.write_text("#!/bin/sh\nsleep 30\n")
+    fake.write_text("#!/bin/sh\nexec sleep 30\n")
     fake.chmod(0o755)
     return str(fake)
 
