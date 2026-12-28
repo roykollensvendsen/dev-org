@@ -69,6 +69,7 @@ from dev_org.core.loop_cycle import (
     CycleBackoff,
     fill_free_lanes,
     guarded_cycle,
+    guarded_step,
     sleep_with_tick,
 )
 from dev_org.core.loop_handover import mark_guard_passed
@@ -565,9 +566,12 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         again while it runs, so a free lane never waits on it (issue #2542).
         """
         round_start = self._clock()
-        self._tick_tmux()
-        if self.quiet_watch is not None:
-            self.quiet_watch.look(dict(self._lane_issues).values(), self._emit)
+        self._look_tmux_tick()  # a raising step is one loop.cycle_failed, and the pick still runs (DEL-R47)
+        quiet = self.quiet_watch
+        if quiet is not None:
+            guarded_step(
+                "quiet_watch", lambda: quiet.look(dict(self._lane_issues).values(), self._emit), self._emit
+            )
         started = 0
         try:
             started = self._cycle_pick()

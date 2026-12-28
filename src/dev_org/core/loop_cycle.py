@@ -8,8 +8,10 @@ module holds the pieces that fix that, apart from the large loop file:
   has an eligible, non-overlapping issue for, in the same cycle.
 - :class:`SplitCadence` lets the split proposal run at most once every
   :data:`SPLIT_PROPOSAL_INTERVAL_S` seconds; the cycles between skip it.
+- :func:`guarded_cycle` and :func:`guarded_step` write a fault in a look,
+  or in one step of it, as ``loop.cycle_failed`` naming the stage (DEL-R47).
 
-Both know only plain callables, never the loop itself, so the module graph
+They know only plain callables, never the loop itself, so the module graph
 keeps one direction (ADR-DEV-012).
 """
 
@@ -162,6 +164,66 @@ class _CycleGuard:
             "error": str(error) or repr(error),
         }
         self._emit("loop.cycle_failed", payload)
+        return True
+
+
+class StageError(Exception):
+    """A fault from a named step inside a larger one, so the look's record names that step (issue #5551)."""
+
+    def __init__(self, stage: str, error: Exception) -> None:
+        """Keep the inner step's name and say the inner error's words."""
+        super().__init__(str(error) or repr(error))
+        self.stage = stage
+
+
+def in_stage[T](stage: str, step: Callable[[], T]) -> T:
+    """Run ``step``; an ordinary fault out of it comes back as a :class:`StageError` naming ``stage``."""
+    try:
+        return step()
+    except StageError:
+        raise
+    except Exception as error:
+        raise StageError(stage, error) from error
+
+
+def look_step_failed(stage: str, error: Exception, emit: Callable[[str, dict[str, object]], None]) -> None:
+    """Write one ``loop.cycle_failed`` for a step of a look that raised (DEL-R47, issue #5551).
+
+    The stage is the step's own name, or the inner step a :class:`StageError`
+    names. Such a fault never counts as a failed look: the look still picked,
+    so the pause between looks stays as it was.
+    """
+    named = error.stage if isinstance(error, StageError) else stage
+    emit("loop.cycle_failed", {"stage": named, "error": str(error) or repr(error)})
+
+
+def guarded_step(
+    stage: str, step: Callable[[], object], emit: Callable[[str, dict[str, object]], None]
+) -> None:
+    """Run one step of a look; an ordinary fault is written down by :func:`look_step_failed`, never raised.
+
+    An interrupt or a system exit is not an ordinary fault, so it still ends the loop.
+    """
+    with _StepGuard(stage, emit):
+        step()
+
+
+class _StepGuard:
+    """Write down an ordinary fault out of one step of a look, and let anything else through."""
+
+    def __init__(self, stage: str, emit: Callable[[str, dict[str, object]], None]) -> None:
+        """Keep the step's name and the event sink."""
+        self._stage = stage
+        self._emit = emit
+
+    def __enter__(self) -> None:
+        """Start guarding; nothing to set up."""
+
+    def __exit__(self, _type: object, error: BaseException | None, _tb: object) -> bool:
+        """Swallow an ordinary fault after writing it down; an interrupt goes on up."""
+        if not isinstance(error, Exception):
+            return False
+        look_step_failed(self._stage, error, self._emit)
         return True
 
 
