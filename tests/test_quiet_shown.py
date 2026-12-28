@@ -21,8 +21,8 @@ from dev_org.core.board import BoardIssue
 from dev_org.core.log import make_record
 from dev_org.core.views import windows
 from dev_org.core.work_view import WorkView
-from dev_org.trace_records import trace
 from dev_org.state.store import InMemoryStore
+from dev_org.trace_records import trace
 
 if TYPE_CHECKING:
     from pathlib import Path

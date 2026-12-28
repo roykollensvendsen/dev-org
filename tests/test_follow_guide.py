@@ -18,7 +18,7 @@ FOLDER = ROOT / "src" / "dev_org" / "follow"
 GUIDE = FOLDER / "AGENTS.md"
 STEP = "How a trace line becomes a shown step"
 READERS_GUIDE = ROOT / "src" / "dev_org" / "trace_records" / "AGENTS.md"
-DIFFERENCE ="How `trace.py` and `trace_tail.py` differ"
+DIFFERENCE = "How `trace.py` and `trace_tail.py` differ"
 
 
 def _sections(guide: str) -> dict[str, str]:
