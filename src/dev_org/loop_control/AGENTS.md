@@ -19,8 +19,8 @@ deliveries. The loop itself is `dev-org work --loop`; nothing here launches it.
   work (`live_session_count`); it hands that check to `restart.py`.
 - `restart.py`: `dev-org restart` as stop, a bounded wait (`drain_until_clean`)
   and start, and `dev-org update`, which upgrades the OpenCode engine.
-- `machine_room.py`: where a command asks how many deliveries the machine has
-  room for and if its disk runs low; `dev_org.runtime` does the measuring.
+- `restart_need.py`: whether merged changes need a restart (DEL-R58).
+- `machine_room.py`: the machine's room for deliveries and its disk space.
 
 ## The stop marker
 
