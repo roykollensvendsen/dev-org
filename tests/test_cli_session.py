@@ -150,12 +150,51 @@ def test_dev_org_session_reads_the_store_the_wiring_hands_it(monkeypatch, capsys
 
 def test_no_recorded_session_says_so_honestly(monkeypatch, capsys) -> None:
     """A task with no recorded session reports that, regardless of identity."""
-    monkeypatch.setattr(steer, "durable_events", lambda: None)
+    monkeypatch.setattr(steer, "durable_events", list)
 
     code = cli.session(_args())
 
     assert code == 0
     assert "no engine session recorded" in capsys.readouterr().out
+
+
+_ARGV = ["session", "--task", "t-GH-170", "--actor", "roy", "--org", "o-1", "--role", "operator"]
+
+
+def test_dev_org_session_with_a_read_log_and_no_session_prints_one_line(monkeypatch, capsys) -> None:
+    """A log that was read and holds no session is one stdout line and exit 0 (CLI-R8, issue #5473)."""
+    monkeypatch.setattr(steer, "durable_events", list)
+
+    code = cli.main([*_ARGV, "--project", "p-1"])
+
+    out = capsys.readouterr().out
+    assert code == Exit.OK
+    assert out.strip().splitlines() == ["no engine session recorded for task t-GH-170."]
+
+
+def test_dev_org_session_with_an_unreadable_log_exits_3_naming_the_log(monkeypatch, capsys) -> None:
+    """A log that cannot be read is an error naming it and exit 3, never "nothing" (issue #5473)."""
+    monkeypatch.setattr(steer, "durable_events", lambda: None)
+
+    code = cli.main([*_ARGV, "--project", "p-1"])
+
+    captured = capsys.readouterr()
+    assert code == Exit.UNREACHABLE
+    assert "no engine session recorded" not in captured.out + captured.err
+    why = [line.split(maxsplit=1)[1] for line in captured.err.splitlines() if line.strip().startswith("why:")]
+    assert why == ["the durable log store is unreachable"]
+
+
+def test_dev_org_session_for_a_caller_outside_the_scope_exits_4(monkeypatch, capsys) -> None:
+    """A caller who may not read the session gets an error and exit 4, nothing on stdout (issue #5473)."""
+    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
+
+    code = cli.main([*_ARGV, "--project", "p-999"])
+
+    captured = capsys.readouterr()
+    assert code == Exit.NOT_ALLOWED
+    assert captured.out == ""
+    assert "may not read" in captured.err
 
 
 def test_a_typed_actor_without_an_issued_identity_is_not_allowed(monkeypatch, capsys) -> None:
