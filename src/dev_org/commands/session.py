@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from dev_org import session_history_wiring, steer
+from dev_org import cli_errors, session_history_wiring, steer
 from dev_org.cli_shell import Exit, not_allowed, result, unreachable, usage
 
 if TYPE_CHECKING:
@@ -40,12 +40,23 @@ def session(args: argparse.Namespace) -> int:
         raise usage("session needs a task", next_step="dev-org session --help")
     record = steer._session_record_for_task(task_id, attempt_id or None)
     if not record or not record.get("session_id"):
+        require_readable_log()
         result(nothing_recorded(task_id, attempt_id))
         return Exit.OK
     require_transcript_surface(task_id, record)
     require_task_scope(args, task_id, record)
     print_transcript(cast("str", record["session_id"]))
     return Exit.OK
+
+
+def require_readable_log() -> None:
+    """Refuse to call a lookup empty when the durable log could not be read (CLI-R8, BOX-R6).
+
+    The record lookup answers None both for "no session" and for "no log";
+    only a log that was actually read may be reported as holding nothing.
+    """
+    if steer.durable_events() is None:
+        raise cli_errors.log_unreadable()
 
 
 def nothing_recorded(task_id: str, attempt_id: str) -> str:
