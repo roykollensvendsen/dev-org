@@ -8,11 +8,11 @@ from typing import TYPE_CHECKING
 from dev_org import cli_errors, service
 from dev_org.commands import privilege
 from dev_org.core.log_copy import CopyDivergedError, restore_from_copy
-from dev_org.follow import trace as follow_trace
 from dev_org.profile import require_hub_dsn
 from dev_org.sinks.log_place import copy_place
 from dev_org.sinks.records import log_store
 from dev_org.state.trace_event import event_from_trace
+from dev_org.trace_records import trace as follow_trace
 
 if TYPE_CHECKING:
     import argparse
