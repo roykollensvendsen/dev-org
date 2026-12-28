@@ -123,8 +123,10 @@ def goes_on(review: str, comments: Iterable[str]) -> bool:
 def goes_on_comment(tag: str, review: str) -> str:
     """The comment that keeps the issue in the queue, naming the tag and the review's findings."""
     lines = [
-        "This issue ran out of time, but its pull request review found the failures can be fixed "
-        "where they are, so it stays ready and goes on from the saved work.",
+        (
+            "This issue ran out of time, but its pull request review found the failures can be fixed "
+            "where they are, so it stays ready and goes on from the saved work."
+        ),
         "",
         f"The work so far is saved under the tag `{tag}`.",
         "",
