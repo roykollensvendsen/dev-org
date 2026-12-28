@@ -574,6 +574,17 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
         ),
         ("number", {"nargs": "?", "help": "the iteration's number, as in its milestone Iteration <n>"}),
     ],
+    "inbox": [
+        (
+            "verb",
+            {
+                "nargs": "?",
+                "choices": ("accept",),
+                "help": "accept: take an edited issue from outside as it reads now",
+            },
+        ),
+        ("issue", {"nargs": "?", "type": int, "help": "the issue number to accept"}),
+    ],
     "epics-file": ("file", {"nargs": "?", "help": "the Markdown file with one ## Epic: heading per epic"}),
     "project": (
         "verb",
