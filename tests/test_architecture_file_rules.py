@@ -23,6 +23,7 @@ FILE_RULES = frozenset(
         "has_expected_files",
         "held_files",
         "holder_of",
+        "in_flight_reason",
         "lane_files",
         "overlap_partners",
         "shared_file",

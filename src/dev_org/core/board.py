@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 from dev_org.core.board_files import (
     declared_files,
     has_expected_files,
-    holder_of,
+    in_flight_reason,
     lane_files,
     overlap_partners,
     shared_file,
@@ -571,17 +571,6 @@ def pick(
     return None
 
 
-#: The skip reason for a candidate that shares a file with a running delivery.
-_IN_FLIGHT = "its expected files overlap a delivery in flight"
-
-
-def _in_flight_reason(held: frozenset[str], path: str) -> str:
-    """The skip reason, naming the issue in flight and the file it shares (issue #5405)."""
-    holder = holder_of(held)
-    by = f"#{holder} holds" if holder else "it holds"
-    return f"{_IN_FLIGHT}: {by} {path}"
-
-
 def _report(on_skip: _OnSkip | None, issue: BoardIssue, reason: str) -> None:
     """Tell the caller why the walk passed an issue by, when it listens."""
     if on_skip is not None:
@@ -613,7 +602,7 @@ def _held_in_flight(
     """Report the first running delivery the issue meets, and whether there was one."""
     if meeting is None:
         return False
-    _report(on_skip, issue, _in_flight_reason(*meeting))
+    _report(on_skip, issue, in_flight_reason(*meeting))
     return True
 
 

@@ -202,3 +202,14 @@ def held_files(files: collections.abc.Iterable[str], *, holder: str) -> HeldFile
 def holder_of(files: frozenset[str]) -> str:
     """The issue holding a file set in flight, or empty when nobody recorded it."""
     return getattr(files, "holder", "")
+
+
+#: The skip reason for a candidate that shares a file with a running delivery.
+IN_FLIGHT = "its expected files overlap a delivery in flight"
+
+
+def in_flight_reason(held: frozenset[str], path: str) -> str:
+    """The skip reason, naming the issue in flight and the file it shares (issue #5405)."""
+    holder = holder_of(held)
+    by = f"#{holder} holds" if holder else "it holds"
+    return f"{IN_FLIGHT}: {by} {path}"
