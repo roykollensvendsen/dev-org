@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 from dev_org.core.runner import Seams
+from dev_org.git_run import GIT_TIMEOUT_SECONDS, timed_out_as_failure
 
 #: The reference project of spec/story.md, under suite/reference/.
 REFERENCE_DIR = Path(__file__).resolve().parents[3] / "suite" / "reference"
@@ -248,12 +249,16 @@ def _seed_remote(remote: Path, project: Path, github_dir: Path) -> None:
 
 def _git(args: Sequence[str]) -> None:
     """One Git command; it raises when Git fails."""
-    subprocess.run(  # noqa: S603 - git with our own arguments
-        ["git", *args],  # noqa: S607
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    try:
+        subprocess.run(  # noqa: S603 - git with our own arguments
+            ["git", *args],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=GIT_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise timed_out_as_failure(error) from error
 
 
 def pass_is_over(fixture: PassFixture, *, elapsed_hours: float = 0.0) -> bool:
