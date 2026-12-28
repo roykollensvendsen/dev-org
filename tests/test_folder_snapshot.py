@@ -61,10 +61,14 @@ def _report_line(stand_in: Path, before: dict[str, guard.Stamp]) -> str:
 
 @contextlib.contextmanager
 def _live_writer(stand_in: Path) -> Iterator[subprocess.Popen[bytes]]:
-    """A shell child stamped with ``_WRITER`` that writes the leak and stays alive."""
+    """A shell child stamped with ``_WRITER`` that writes the leak and stays alive.
+
+    The shell ``exec``s its sleep, so ending the child ends the sleep: dash,
+    CI's ``sh``, forks it otherwise and leaves it running (issue #5378).
+    """
     leak = stand_in / "leaked"
     env = {**os.environ, child_process_starts.CURRENT_TEST_ENV: _WRITER}
-    child = subprocess.Popen(["sh", "-c", f"echo leak > '{leak}'; sleep 30"], env=env)
+    child = subprocess.Popen(["sh", "-c", f"echo leak > '{leak}'; exec sleep 30"], env=env)
     try:
         deadline = time.monotonic() + 10
         while not leak.exists() and time.monotonic() < deadline:
