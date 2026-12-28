@@ -43,6 +43,8 @@ GUIDE_RULE: Final = (
 QUALITY_RATCHET_TEST: Final = "tests/test_quality_ratchet.py"
 #: The ratchet's own rule for a small SDP break on an old import (issue #5486).
 QUALITY_SDP_TEST: Final = "tests/test_quality_ratchet_sdp.py"
+#: The ratchet's refusal of a rise in propagation cost (issue #5547).
+QUALITY_COST_TEST: Final = "tests/test_quality_ratchet_cost.py"
 
 #: On 20 December PR #2104 (issue #2097) put a new module in the agents layer
 #: that imported the core, and only CI ran the quality ratchet that refuses it.
@@ -50,8 +52,8 @@ LAYER_RULE: Final = (
     "A module may not import a module of a higher layer (the order is in "
     "`src/dev_org/core/quality/profile.py`; the agents may read core-common but "
     "never the rest of the core): put a rule the agents need in the core's "
-    f"common part, or let the caller pass it in. Run `{QUALITY_RATCHET_TEST}` "
-    f"and `{QUALITY_SDP_TEST}` before you finish."
+    f"common part, or let the caller pass it in. Run `{QUALITY_RATCHET_TEST}`, "
+    f"`{QUALITY_SDP_TEST}` and `{QUALITY_COST_TEST}` before you finish."
 )
 
 #: On 20 December PR #2117 (issue #1700) kept ruff green and still went red on
