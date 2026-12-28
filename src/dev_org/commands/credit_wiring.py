@@ -14,6 +14,8 @@ import threading
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from dev_org.core import engine_error
+
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable
@@ -88,18 +90,33 @@ def watching[R](
 
     def watched(issue: BoardIssue) -> R:
         engine = engine_of(issue)
-        raised = ""
         try:
-            return deliver(issue)
+            result = deliver(issue)
         except Exception as error:
-            raised = str(error)
-            raise
-        finally:
+            text, model = errors.take(str(issue.external_id))
             if engine is not None:
-                text, model = errors.take(str(issue.external_id))
-                watch.ended(engine, f"{raised} {text}", model)
+                watch.ended(engine, f"{error} {text}", model)
+            raise_refusal(error, text)
+            raise
+        if engine is not None:
+            text, model = errors.take(str(issue.external_id))
+            watch.ended(engine, text, model)
+        return result
 
     return watched
 
 
-__all__ = ["EngineErrors", "watching"]
+def raise_refusal(error: Exception, trace_text: str) -> None:
+    """Raise the provider's refusal a failed delivery's words name, so the loop pauses (DEL-R20).
+
+    A delivery in its own process ends with an exit code; the provider's own
+    words reach the loop through the trace, so the refusal is read there.
+    """
+    if getattr(error, "refusal", None) is not None:
+        return
+    refusal = engine_error.provider_refusal(f"{trace_text} {error}".strip())
+    if refusal is not None:
+        raise engine_error.ProviderRefusedError(refusal) from error
+
+
+__all__ = ["EngineErrors", "raise_refusal", "watching"]

@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from dev_org.core.already_on_main import ON_MAIN
+from dev_org.core.board_loop.provider_pause import ProviderRefusal
 from dev_org.core.delivery_error import ENVIRONMENT_FAULT
 
 #: The failure reasons a retry can pass on the next try (t-GH-752): the
@@ -89,6 +90,12 @@ def failure_reason(error: Exception) -> str | None:
     """
     reason = getattr(error, "reason", None)
     return reason if isinstance(reason, str) and reason else None
+
+
+def failure_refusal(error: Exception) -> ProviderRefusal | None:
+    """The provider's refusal a stopped delivery carries, as its ``refusal`` attribute (DEL-R20)."""
+    refusal = getattr(error, "refusal", None)
+    return refusal if isinstance(refusal, ProviderRefusal) else None
 
 
 def failure_engine(error: Exception) -> str | None:

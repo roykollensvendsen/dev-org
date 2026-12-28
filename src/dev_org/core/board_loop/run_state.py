@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.core.board_loop.bounded_step import BoundedStep
+from dev_org.core.board_loop.provider_pause import ProviderPause
 from dev_org.core.board_loop.without_pr import DeliveredPrs
 from dev_org.core.decision_hold import read_statuses
 from dev_org.core.flow.owner_blocker import owner_blocker
@@ -112,6 +113,8 @@ class RunState:
 
     def _start_failure_state(self) -> None:
         """No delivery has failed, and nothing is paused."""
+        #: The pause a provider refusing credit or a key opens (DEL-R20, issue #5443).
+        self.provider_pause = ProviderPause()
         #: How many times each issue's delivery has failed this run (t-GH-752):
         #: the count decides whether a transient failure still gets its one
         #: retry, and how many attempts the ``loop.parked`` event names.

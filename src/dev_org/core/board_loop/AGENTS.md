@@ -19,6 +19,7 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 - `stuck_rows.py`: which open pull requests stand still, from GitHub's rows.
 - `engine_lanes.py`: how many lanes each engine has, and whether one is free.
 - `out_of_credit.py`: keeps an engine with an empty account closed until a probe.
+- `provider_pause.py`: pauses every pick after a provider refuses credit or the key.
 - `lanes.py`: starts a delivery on a lane, frees it, and empties all at a stop.
 - `accounting.py`: what a failure leads to: a retry, a parked issue or a pause.
 - `without_pr.py`: frees or parks a delivered issue with no open pull request.
@@ -48,8 +49,7 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 
 - Never start an issue twice (`_started` guards it) or let a failure stop the loop.
 - `run_once` delivers without a lane: change it together with `_start_lane`.
-- A failure reason goes in `policy.py`, a remembered value in `run_state.py`; `loop.py` is long.
-- Give a new file its own line, with its job, under What is here: a test checks it.
+- A failure reason goes in `policy.py`, a remembered value in `run_state.py`, a new file under What is here.
 
 ## What it may use
 

@@ -378,6 +378,8 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         failure, never a silent loop exit. The issue has been attempted, so it
         is still returned; it was picked, and its files were released.
         """
+        if self.provider_pause.holds(self._emit):  # a provider refusal starts nothing (DEL-R20)
+            return None
         candidates, chosen = self._select_candidate()
         if candidates is None:  # the look failed closed; leave it silent
             return None
@@ -627,6 +629,8 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         low = None if self.disk_low is None else self.disk_low()
         if low is not None:  # the work or temporary disk is full (issue #1882)
             self._emit("disk.low", dict(low))
+            return True
+        if self.provider_pause.holds(self._emit):  # the provider refused credit or the key (DEL-R20)
             return True
         return self.hub_pause is not None and self.hub_pause.holds(self._emit)
 
