@@ -24,17 +24,28 @@ _FAILED = re.compile(r"^(?:FAILED|ERROR) (\S+)", re.MULTILINE)
 
 @dataclasses.dataclass(frozen=True)
 class Outcome:
-    """One test file's run on its own: whether it passed, how long, the first failure."""
+    """One test file's run on its own: whether it passed, how long, the first failure.
+
+    ``report`` keeps what pytest printed for a failing file, so the log says why
+    it failed and not only which test did (issue #5401).
+    """
 
     name: str
     passed: bool
     seconds: float
     first_failure: str = ""
+    report: str = ""
 
     def line(self) -> str:
         """The one line printed for this file."""
         verdict = "passed" if self.passed else f"FAILED ({self.first_failure})"
         return f"{self.name}: {verdict} in {self.seconds:.1f} s"
+
+    def printed(self) -> str:
+        """The verdict line, followed by pytest's own report when the file failed."""
+        if self.passed or not self.report:
+            return self.line()
+        return f"{self.line()}\n{self.report}"
 
 
 def changed_test_files(base: str, cwd: pathlib.Path | None = None) -> list[str]:
@@ -62,7 +73,10 @@ def run_alone(name: str, cwd: pathlib.Path | None = None) -> Outcome:
     found = _FAILED.search(done.stdout)
     first = found.group(1) if found else f"pytest exited {done.returncode}"
     # Exit code 5 means the file holds no tests, which is not a dependence.
-    return Outcome(name, done.returncode in (0, 5), seconds, "" if done.returncode in (0, 5) else first)
+    if done.returncode in (0, 5):
+        return Outcome(name, passed=True, seconds=seconds)
+    report = "\n".join(part.rstrip() for part in (done.stdout, done.stderr) if part.strip())
+    return Outcome(name, passed=False, seconds=seconds, first_failure=first, report=report)
 
 
 def main(argv: list[str]) -> int:
@@ -75,7 +89,7 @@ def main(argv: list[str]) -> int:
         return 0
     outcomes = [run_alone(name) for name in changed_test_files(base)]
     for outcome in outcomes:
-        sys.stdout.write(outcome.line() + "\n")
+        sys.stdout.write(outcome.printed() + "\n")
     return 1 if any(not outcome.passed for outcome in outcomes) else 0
 
 

@@ -5,6 +5,10 @@ from __future__ import annotations
 import pathlib
 import subprocess
 import sys
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
 
@@ -34,11 +38,55 @@ def test_a_file_that_leans_on_another_fails_alone_and_passes_once_it_sets_up_its
     assert fixed.line().startswith("test_b_leaner.py: passed in ")
 
 
+def _git(root: pathlib.Path, *args: str) -> None:
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=root, check=True)
+
+
+def _branch_adding(root: pathlib.Path, name: str, body: str) -> None:
+    """A repository whose branch ``work`` adds one test file over ``main``."""
+    _git(root, "init", "-q", "-b", "main")
+    (root / "tests").mkdir()
+    (root / "tests" / "keep.txt").write_text("")
+    _git(root, "add", ".")
+    _git(root, "commit", "-q", "-m", "base")
+    _git(root, "checkout", "-q", "-b", "work")
+    (root / "tests" / name).write_text(body)
+    _git(root, "add", ".")
+    _git(root, "commit", "-q", "-m", "work")
+
+
+_FAILING = 'def test_reads():\n    value = None\n    assert value == 1, "the shared value was never set"\n'
+
+
+def test_a_file_that_fails_alone_prints_pytests_report_after_its_verdict(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _branch_adding(tmp_path, "test_fails.py", _FAILING)
+    monkeypatch.chdir(tmp_path)
+    assert run_tests_alone.main(["main"]) == 1
+    printed = capsys.readouterr().out
+    verdict, _, report = printed.partition("\n")
+    assert verdict.startswith("tests/test_fails.py: FAILED (tests/test_fails.py::test_reads)")
+    assert "the shared value was never set" in report
+    assert "tests/test_fails.py:3: AssertionError" in report
+
+
+def test_a_file_that_passes_alone_prints_only_its_verdict_line(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _branch_adding(tmp_path, "test_passes.py", "def test_ok():\n    assert True\n")
+    monkeypatch.chdir(tmp_path)
+    assert run_tests_alone.main(["main"]) == 0
+    printed = capsys.readouterr().out
+    assert len(printed.splitlines()) == 1
+    assert printed.startswith("tests/test_passes.py: passed in ")
+
+
 def test_changed_test_files_lists_only_the_test_files_changed_since_the_merge_base(
     tmp_path: pathlib.Path,
 ) -> None:
     def git(*args: str) -> None:
-        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=tmp_path, check=True)
+        _git(tmp_path, *args)
 
     git("init", "-q", "-b", "main")
     (tmp_path / "tests").mkdir()
