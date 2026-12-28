@@ -100,3 +100,18 @@ def test_a_change_to_one_views_code_changes_that_views_picture_only(monkeypatch:
 
 def test_a_checkout_without_the_demo_draws_no_demo_pictures(tmp_path: Any) -> None:
     assert shots_demo.take(tmp_path / "missing.py") == {}
+
+
+def test_every_view_is_pictured_after_its_document_is_read_on_a_slow_machine(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On 28.12 PR #5333 went red: the Summary was pictured before the tab had read its document.
+
+    A busy CI runner reads the document later than the fixed pause the pictures waited,
+    so one drawing showed 'Measuring the code...' and the next the grades.
+    """
+    from dev_org.tui.quality import screen as quality_screen
+
+    monkeypatch.setattr(quality_screen, "READ_AFTER_S", 0.6)
+    summary = shots.screen_text(shots_views.take_pictures()[shots_views.picture("Summary")])
+    assert "Measuring the code" not in summary

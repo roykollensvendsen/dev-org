@@ -34,6 +34,11 @@ PROJECT = "shop"
 #: The first part of each view's name in the gate, ``quality-<view>@<width>``.
 PREFIX = "quality-"
 
+#: The longest the tab may take to read its document; a busy machine can need seconds.
+READ_LIMIT_S = 20.0
+#: How often the tab is looked at while it reads.
+_LOOK_S = 0.05
+
 #: The picture of the Coupling trend switched to propagation cost by ``d`` (issue #5214).
 DECOUPLING = "Decoupling"
 
@@ -64,13 +69,21 @@ async def _draw(doc: dict[str, Any]) -> dict[str, str]:
         await app.push_screen(screens.ProjectScreen(PROJECT))
         await pilot.pause()
         app.screen.query_one("#tabs", TabbedContent).active = "quality"
-        await pilot.pause(0.3)
+        await _wait_for_read(pilot, app.screen.query_one(QualityTab))
         for view in QualityTab.BUILT:
             pictures[key(view)] = await _shoot(app, pilot)
             await pilot.press("right")
         if doc.get("propagation"):
             pictures[key(DECOUPLING)] = await _decoupled(app, pilot, doc["propagation"][0])
     return pictures
+
+
+async def _wait_for_read(pilot: Pilot[Any], tab: QualityTab) -> None:
+    """Wait until the tab holds its document, not a fixed time a busy machine may overrun (issue #5339)."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + READ_LIMIT_S
+    while (not tab.doc or tab.reading) and loop.time() < deadline:
+        await pilot.pause(_LOOK_S)
 
 
 def decoupling_doc(project: dict[str, Any]) -> dict[str, Any]:
