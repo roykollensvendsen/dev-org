@@ -404,10 +404,10 @@ step of a look fails in a way no other rule names, the loop writes `LOOP
 PAUSED` with the reason `look_failed` and the fault's words. It starts
 nothing new and tries again at the next look. After the first look that
 goes through, it writes `loop resumed`. A running attempt runs on (DEL-R19).
-Reading GitHub keeps its own reason, `github_unreachable` (BOARD-R39). The
-code `look_failed` joins the log page's catalogue with the change that
-builds this rule. Today: an error while reading the board or picking ends
-the loop process, and only the restart of DEL-R17 brings it back (#643).
+Reading GitHub keeps its own reason, `github_unreachable` (BOARD-R39).
+Today: a fault while reading the board or picking pauses the loop this way.
+A fault in a step beside the pick, such as the merge pass, is written as
+`loop.cycle_failed` without a pause, because the look still picks (#643).
 
 **DEL-R51** `target` Every call dev-org makes to GitHub or git must have a
 time limit. A GitHub call that passes it counts as GitHub unreachable, and
@@ -1331,7 +1331,7 @@ or `stopped`). A refusal carries no `attempt`, `outcome` or `kept`.
 | | | `stopped_by_operator` | the operator ended the attempt with `dev-org stop <issue>` (DEL-R45) |
 | | | `ready_removed` | `ready` was taken off the issue while the attempt ran (BOARD-R42) |
 | | | `issue_closed` | the issue was closed without a merge while the attempt ran (BOARD-R42) |
-| `loop.paused` | `LOOP PAUSED` | `no_credit`, `no_access`, `model_unknown`, `provider_limit`, `github_unreachable` | the loop starts no new work |
+| `loop.paused` | `LOOP PAUSED` | `no_credit`, `no_access`, `model_unknown`, `provider_limit`, `github_unreachable`, `look_failed` | the loop starts no new work |
 
 The log page gives the words of a `delivery.finished` line. The text is
 `attempt <n> after <duration>: ` and the reason's words. A `stopped` end
