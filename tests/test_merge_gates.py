@@ -132,7 +132,7 @@ def test_a_persons_pr_is_never_merged() -> None:
     decision = _service().evaluate(_pr(branch=PERSONS_BRANCH))
 
     assert decision.action == "skip"
-    assert "dev-org did not open" in decision.reason
+    assert decision.reason == "not opened by dev-org"
 
 
 def test_own_delivery_branches_are_recognised() -> None:
@@ -157,7 +157,7 @@ def test_a_persons_pr_is_rejected_before_a_review_question() -> None:
     decision = _service().evaluate(_pr(branch=PERSONS_BRANCH, review_present=True, approvals=1))
 
     assert decision.action == "skip"
-    assert "dev-org did not open" in decision.reason
+    assert decision.reason == "not opened by dev-org"
 
 
 def test_a_protected_class_pr_is_never_merged_even_when_green() -> None:

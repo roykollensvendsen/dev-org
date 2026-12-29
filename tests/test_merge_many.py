@@ -106,7 +106,7 @@ def test_the_pass_message_names_each_armed_and_passed_over_pr() -> None:
 
     assert "armed auto-merge for PR #1370: risk low" in reason
     assert "armed auto-merge for PR #1372: risk low" in reason
-    assert "#1371 (a PR on a branch dev-org did not open is never merged)" in reason
+    assert "#1371 (not opened by dev-org)" in reason
     assert "#1373 (" in reason
     assert "passed over" in reason
     assert ("arm", "1371") not in github.calls
