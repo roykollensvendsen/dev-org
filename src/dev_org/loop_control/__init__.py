@@ -286,6 +286,11 @@ def missing_on_the_hub() -> hub_checks.Check | None:
     return hub_checks.first_missing_for_the_loop(hub_facts.read())
 
 
+def missing_named(name: str) -> hub_checks.Check | None:
+    """The hub check an attempt was refused on, while the hub still lacks it (DEL-R49, issue #5847)."""
+    return hub_checks.missing_named(hub_facts.read(), name)
+
+
 def _checks_still_broken() -> bool:
     """Run a broken-checks pause's check on main; say on one line when it still fails (issue #5601).
 

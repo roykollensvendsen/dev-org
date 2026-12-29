@@ -666,7 +666,7 @@ def wire_steps(loop: BoardLoop, repo: str) -> None:
     coupling = coupling_wiring.coupling_step(lambda: _groom_board(repo), lambda: loop.max_concurrent)
     loop.idle_groom.coupling = coupling  # type: ignore[attr-defined]
     loop.disk_low = low_disk_check()  # a full disk starts no delivery, writes disk.low (issue #1882)
-    loop.hub_pause = HubPause(loop_control.missing_on_the_hub)  # a hub lacking git or its key (issue #5247)
+    loop.hub_pause = HubPause(loop_control.missing_on_the_hub, recheck=loop_control.missing_named)
     checks_pause = ChecksPauseFile(Path.cwd())  # broken checks wait for dev-org start (issue #5601)
     loop.store_checks_pause = checks_pause.store
     loop.checks_pause_lifted = checks_pause.lifted
