@@ -5,11 +5,15 @@ six minutes. Here a step runs on its own thread and the caller waits at
 most ``bound_s``: a step that has not ended by then is left to finish on
 its own, and the caller hears that it was cut short. While that step is
 still running, the next call starts no second copy beside it.
+
+The step runs on a daemon thread (issue #5731). A pool thread is joined when
+Python exits, so a cut-short step once kept a stopped loop alive for minutes.
 """
 
 from __future__ import annotations
 
-from concurrent.futures import Future, ThreadPoolExecutor, wait
+import threading
+from concurrent.futures import Future, wait
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -36,15 +40,27 @@ class BoundedStep:
         """
         if self._running is not None and not self._running.done():
             return STILL_RUNNING, None
-        pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="dev-org-bounded-step")
-        future = pool.submit(step)
+        future: Future[object] = Future()
         self._running = future
-        try:
-            if not wait([future], timeout=bound_s).done:
-                return CUT_SHORT, None
-            return ENDED, future.result()
-        finally:
-            pool.shutdown(wait=False)
+        threading.Thread(target=_fill, args=(future, step), name="dev-org-bounded-step", daemon=True).start()
+        if not wait([future], timeout=bound_s).done:
+            return CUT_SHORT, None
+        return ENDED, future.result()
+
+
+def _fill(future: Future[object], step: Callable[[], object]) -> None:
+    """Run ``step`` and put its result, or its raise, in ``future``.
+
+    A raise goes to the caller through ``future``, and is raised again here
+    so the thread's report also writes it in the loop's log.
+    """
+    future.set_running_or_notify_cancel()
+    try:
+        result = step()
+    except Exception as error:
+        future.set_exception(error)
+        raise
+    future.set_result(result)
 
 
 __all__ = ["CUT_SHORT", "ENDED", "SPLIT_BOUND_S", "STILL_RUNNING", "BoundedStep"]
