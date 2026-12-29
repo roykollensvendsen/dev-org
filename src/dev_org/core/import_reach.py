@@ -27,6 +27,16 @@ FOLDERS = ("src", "tests")
 #: Files whose change can affect every test, so they take the whole suite.
 EVERYWHERE = ("pyproject.toml", "uv.lock", "conftest.py")
 
+#: Above this share of the test files, the whole suite runs instead. It runs
+#: split over parallel groups, while the chosen tests run in one job: on
+#: 29.12 a choice of nearly every test took 17 minutes there, against about
+#: 6 for the groups, and a timed test failed for it (issue #5819).
+WHOLE_SHARE = 0.5
+
+#: Below this many test files one job is quick whatever it chooses, so the
+#: share above is not applied.
+WHOLE_FLOOR = 40
+
 
 def _dotted(path: str) -> str:
     """The name a file is imported by: below `src/`, or from the checkout's top."""
@@ -146,4 +156,8 @@ def reached_tests(paths: Iterable[str], root: Path) -> tuple[str, ...]:
     source = [path for path in files if path.startswith("src/")]
     free = {path for path in files if _is_test(path)} - _reached(source, users)
     reached = {path for path in _reached(changed, users) if _is_test(path)}
-    return tuple(sorted(reached | free))
+    chosen = reached | free
+    every = [path for path in files if _is_test(path)]
+    if len(every) >= WHOLE_FLOOR and len(chosen) > WHOLE_SHARE * len(every):
+        return ()
+    return tuple(sorted(chosen))

@@ -41,6 +41,9 @@ folder. These are the lessons from the first day of the work.
 - The narrow CI job lints and tests the list it is given, but types only the
   paths under `src/`, as the whole check does. Test files are never held to
   strict typing (issue #5810).
+- A choice of more than half the test files runs the parallel groups
+  instead: one job with nearly every test is three times slower than the
+  groups, and timed tests fail in it (issue #5819).
 
 ## Moving files
 
