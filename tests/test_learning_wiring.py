@@ -56,14 +56,14 @@ def _git(folder: Path, *args: str) -> str:
 
 @dataclass
 class _Forge:
-    """GitHub with one merged delivery, and the pull requests opened and armed on it."""
+    """GitHub with two merged deliveries, and the pull requests opened and armed on it."""
 
     messages: list[str] = field(default_factory=lambda: [OWN])
     opened: list[dict[str, Any]] = field(default_factory=list)
     armed: list[str] = field(default_factory=list)
 
     def pr_commit_messages(self, *, pr: str) -> list[str]:
-        assert pr == "20"
+        assert pr in {"20", "30"}
         return self.messages
 
     def pr_files(self, *, pr: str) -> list[str]:
@@ -73,7 +73,8 @@ class _Forge:
         return [{"body": "", "line_comments": [{"body": f"Use a fake clock in {pr}."}]}]
 
     def recently_merged_prs(self) -> list[dict[str, object]]:
-        return [{"number": "20", "title": "Mend the clock", "body": "The pull request's text."}]
+        said = {"title": "Mend the clock", "body": "The pull request's text."}
+        return [{"number": number, **said} for number in ("20", "30")]
 
     def read_issue(self, external_id: str) -> dict[str, object]:
         return {"title": f"Issue {external_id}", "body": "The issue's text."}
@@ -259,6 +260,23 @@ def test_what_opens_no_pull_request_is_skipped_with_its_reason(
     loop.step()
     assert loop.told("learning.skipped") == [{"issue": "10", "pr": "20", "reason": reason}]
     assert loop.forge.opened == []
+
+
+def test_a_refused_lesson_is_skipped_and_the_next_sound_one_opens_armed(loop: _Loop) -> None:
+    loop.answer = _lesson("x\n", "src/dev_org/cli.py")
+    loop.merge(RED)
+    loop.step()
+    assert [skipped["pr"] for skipped in loop.told("learning.skipped")] == ["20"]
+    assert loop.forge.opened == []
+
+    loop.answer = _lesson(LEARNED)
+    loop.write("pr.opened", {"pr": "30", "issue": "GH-11"})
+    loop.write("ci.rerun", {"pr": "30"})
+    loop.write("pr.merged", {"pr": "30"})
+    loop.step()
+    assert [asked["labels"] for asked in loop.forge.opened] == [("learning",)]
+    assert loop.forge.armed == ["21"]
+    assert len(loop.told("learning.skipped")) == 1
 
 
 def test_a_lesson_in_a_high_risk_folder_waits_for_its_review_unarmed(loop: _Loop) -> None:
