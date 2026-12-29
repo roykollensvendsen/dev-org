@@ -176,6 +176,7 @@ def build_report(sources: IterationSources) -> Report:
         stopped_most=totals.stopped_most,
         idle=totals.idle,
         engine_errors=totals.engine_errors if complete else EngineErrors(),
+        step_ins=totals.step_ins if complete else None,
         examples=sources.examples or Examples(),
         blind_test=blind,
         defects=sources.defects or Defects(),

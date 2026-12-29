@@ -28,6 +28,7 @@ from dev_org.core.report.model import NARROW
 
 if TYPE_CHECKING:
     from dev_org.core.report.model import Count, Examples, Need, Ratio, Report, Was
+    from dev_org.core.report.step_in_rows import StepInRow
 
 #: The zone the printed times are in: the operator's own (OD-CLI-4's default).
 _OPERATOR_ZONE = "Europe/Oslo"
@@ -73,6 +74,7 @@ def render(report: Report) -> str:
         lines.append("")
         lines.extend(_deliveries(report))
         lines.append("")
+        lines.extend(_step_ins(report))
         lines.extend(_stopped_most(report))
         lines.append("")
         lines.extend(_idle(report))
@@ -345,6 +347,28 @@ def _row(label: str, value: str, *, indent: int = _INDENT, number_width: int = 2
     if head.isdigit():
         head = head.rjust(number_width)
     return (f"{' ' * indent}{label.ljust(width)}{head}{space}{tail}{note}{rest}").rstrip()
+
+
+def _step_ins(report: Report) -> list[str]:
+    """One row per step-in, oldest first, or the word ``none`` (GEN-R54, GEN-R7).
+
+    A document written before the rows existed has none to show, so it
+    prints no block.
+    """
+    if report.step_ins is None:
+        return []
+    lines = ["TIMES THE OPERATOR STEPPED IN"]
+    lines.extend(_step_in_row(row) for row in report.step_ins)
+    if not report.step_ins:
+        lines.append("none")
+    lines.append("")
+    return lines
+
+
+def _step_in_row(row: StepInRow) -> str:
+    """One step-in: its time, its issue and its kind."""
+    issue = "issue unknown" if row.issue is None else f"issue #{row.issue}"
+    return f"  {_moment(row.at) or 'time unknown'}{_NOTE}{issue}{_NOTE}{row.kind}"
 
 
 def _stopped_most(report: Report) -> list[str]:

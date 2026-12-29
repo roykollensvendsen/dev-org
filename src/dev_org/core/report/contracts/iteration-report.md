@@ -13,3 +13,9 @@ A consumer names it as `dev_org.core.report:iteration-report@1`. A change
 that breaks a consumer raises the major version (MOD-R3).
 Version 1.1 offers the printed page from `dev_org.core.report` itself. Its old
 address is gone, and no consumer used it any more (issue #2579).
+Version 1.2 adds the step-ins: `Report.step_ins`, and `step_ins` in
+`report.json`, hold one row per counted step-in with its time (`at`), `issue`
+and `kind` (`said`, `answered`, `stopped` or `edited`), oldest first. The
+number of rows is the count `operator_step_ins`. In a report written before
+this version, or while the log is unreadable, `step_ins` is unknown (`null`).
+An approval is no longer counted, and an attempt the operator stopped now is.

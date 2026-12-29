@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.report.engine_errors import EngineErrors, engine_errors
 from dev_org.core.report.model import Count, Deliveries, IdleSpells, Relief, StoppedMost, _int
+from dev_org.core.report.step_in_rows import ANSWERED, EDITED, SAID, STOPPED, StepInRow
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -81,12 +82,13 @@ class _Spell:
 
 @dataclass(frozen=True)
 class DeliveryTotals:
-    """The deliveries block, the main stop cause, the idle spells and the engine errors."""
+    """The deliveries block, the main stop cause, the idle spells, the engine errors and the step-ins."""
 
     deliveries: Deliveries
     stopped_most: StoppedMost
     idle: IdleSpells = field(default_factory=IdleSpells)
     engine_errors: EngineErrors = field(default_factory=lambda: EngineErrors(models=()))
+    step_ins: tuple[StepInRow, ...] = ()
 
 
 @dataclass
@@ -98,7 +100,7 @@ class _Fold:
     merged: dict[int, datetime] = field(default_factory=dict)
     failed_prs: set[int] = field(default_factory=set)
     closed_without_merge: int = 0
-    step_ins: int = 0
+    step_ins: list[StepInRow] = field(default_factory=list)
     money: list[Decimal] = field(default_factory=list)
     money_missing: bool = False
     last_time: datetime | None = None
@@ -160,11 +162,14 @@ def _count_committed(fold: _Fold, seen: _Seen) -> None:
 
 
 def _count_operator_spoke(fold: _Fold, seen: _Seen) -> None:
-    """``operator.answered`` or ``operator.said``: a step-in that repairs."""
+    """``operator.answered`` or ``operator.said``: a step-in that repairs, unless it approves (GEN-R25)."""
+    answered = seen.record.event_type == "operator.answered"
+    if answered and seen.record.payload.get("kind") == "approval":
+        return
     in_flight = _in_flight(fold.attempts, seen.record.issue, seen.when)
     if not in_flight:
         return
-    fold.step_ins += 1
+    _add_step_in(fold, seen, ANSWERED if answered else SAID)
     for other in in_flight:
         other.repaired = True
 
@@ -174,7 +179,12 @@ def _count_issue_edited(fold: _Fold, seen: _Seen) -> None:
     if seen.record.payload.get("by") != "operator":
         return
     if _in_flight(fold.attempts, seen.record.issue, seen.when):
-        fold.step_ins += 1
+        _add_step_in(fold, seen, EDITED)
+
+
+def _add_step_in(fold: _Fold, seen: _Seen, kind: str) -> None:
+    """Keep one step-in as its row; the count is the number of rows."""
+    fold.step_ins.append(StepInRow(at=seen.when, issue=seen.record.issue, kind=kind))
 
 
 def _count_pr_opened(fold: _Fold, seen: _Seen) -> None:
@@ -217,11 +227,13 @@ def _count_session_ended(fold: _Fold, seen: _Seen) -> None:
 
 
 def _count_finished(fold: _Fold, seen: _Seen) -> None:
-    """``delivery.finished``: an attempt ends, with the reason it gives."""
+    """``delivery.finished``: an attempt ends, with the reason it gives; the operator's stop is a step-in."""
+    reason = seen.record.payload.get("reason")
+    if reason == "stopped_by_operator":
+        _add_step_in(fold, seen, STOPPED)
     attempt = seen.attempt
     if attempt is None:
         return
-    reason = seen.record.payload.get("reason")
     attempt.ended = reason if isinstance(reason, str) else None
     attempt.ended_at = seen.when or attempt.ended_at
     if reason == "out_of_time":
@@ -350,12 +362,13 @@ def _totals(fold: _Fold) -> DeliveryTotals:
             checks_failed_on_pr=Count(value=len(fold.failed_prs)),
             attempts=Count(value=len(started)),
             most_at_once=Count(value=_most_at_once(started, fallback=fold.last_time)),
-            operator_step_ins=Count(value=fold.step_ins),
+            operator_step_ins=Count(value=len(fold.step_ins)),
             reviews_asking_changes=Count(),
             cost=_cost(fold),
         ),
         stopped_most=_stopped_most(started),
         idle=_idle(fold),
+        step_ins=tuple(fold.step_ins),
     )
 
 

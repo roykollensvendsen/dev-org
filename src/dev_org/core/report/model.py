@@ -10,8 +10,8 @@ The document's shape is fixed by the page: ``schema`` is
 ``dev-org.iteration-report.v1``, and its fields are ``iteration``,
 ``generation``, ``written_at``, ``written_from``, ``say``, ``period``,
 ``specification``, ``decisions``, ``slices``, ``deliveries``,
-``stopped_most``, ``examples``, ``blind_test``, ``defects``, ``proposals``
-and ``needs_you``. A count is an object such as ``{"value": 64, "was": 46}``:
+``stopped_most``, ``step_ins``, ``examples``, ``blind_test``, ``defects``,
+``proposals`` and ``needs_you``. A count is an object such as ``{"value": 64, "was": 46}``:
 ``was`` is left out when the report before has no such count, and is
 ``null`` when it said ``unknown``.
 
@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING, Final
 
 from dev_org.core.report.engine_errors import EngineErrors, engine_errors_in, engine_errors_out
 from dev_org.core.report.proposals import Proposal
+from dev_org.core.report.step_in_rows import StepInRow, step_ins_in, step_ins_out
 
 if TYPE_CHECKING:
     from dev_org.core.report.defects import Defect
@@ -252,6 +253,7 @@ class Report:
     needs_you: tuple[Need, ...] = ()
     idle: IdleSpells = field(default_factory=IdleSpells)
     engine_errors: EngineErrors = field(default_factory=EngineErrors)
+    step_ins: tuple[StepInRow, ...] | None = None
     complete: bool = True
     incomplete_cause: str | None = None
     incomplete_since: datetime | None = None
@@ -298,6 +300,7 @@ class Report:
             "proposals": _proposals_out(self.proposals),
             "needs_you": [_need_out(need) for need in self.needs_you],
             "engine_errors": engine_errors_out(self.engine_errors),
+            "step_ins": step_ins_out(self.step_ins),
             "complete": self.complete,
             "incomplete": {
                 "cause": self.incomplete_cause,
@@ -340,6 +343,7 @@ class Report:
             needs_you=_needs_in(data.get("needs_you")),
             idle=_idle_in(data.get("idle")),
             engine_errors=engine_errors_in(data.get("engine_errors")),
+            step_ins=step_ins_in(data.get("step_ins")),
             complete=data.get("complete") is not False,
             incomplete_cause=_str(incomplete.get("cause")),
             incomplete_since=_datetime_in(incomplete.get("since")),
