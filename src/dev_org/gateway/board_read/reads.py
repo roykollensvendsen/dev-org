@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from dev_org.core.board import BoardIssue, dependency_states
 from dev_org.core.board_holds import pr_claims, waits_in_inbox
 from dev_org.core.branches import issue_number_from_branch
-from dev_org.core.delivery_error import DeliveryError
+from dev_org.core.delivery_error import GITHUB_UNREACHABLE, DeliveryError
 from dev_org.core.labels import ensure as ensure_labels
 from dev_org.core.slice_parser import parse_issue
 from dev_org.gateway.board_read.closed_keep import keep_closed
@@ -147,7 +148,7 @@ def fetch_open_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
     if repo.startswith("local:"):
         return fetch_local_issues(repo.removeprefix("local:"))
     try:
-        issues = _fetch_github_issues(repo, run=run)
+        issues = _read_in_time(repo, run=run)
     except DeliveryError:
         copy = read_copy()
         if copy is None:
@@ -157,6 +158,15 @@ def fetch_open_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
         return issues
     keep_copy(issues)
     return issues
+
+
+def _read_in_time(repo: str, *, run: GhRunner) -> list[BoardIssue]:
+    """The live read; one that GitHub does not answer in time fails like any other read (DEL-R51)."""
+    try:
+        return _fetch_github_issues(repo, run=run)
+    except subprocess.TimeoutExpired as error:
+        message = f"dev-org work: cannot read the board: no answer from GitHub in {error.timeout:g} s"
+        raise DeliveryError(message, reason=GITHUB_UNREACHABLE) from error
 
 
 def _fetch_github_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
@@ -170,7 +180,7 @@ def _fetch_github_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
     probe = run([*command, "--json", "number,title,labels,body,author"], repo=repo)
     if probe.returncode != 0:
         message = f"dev-org work: cannot read the board: {probe.stderr.strip()[-200:]}"
-        raise DeliveryError(message)
+        raise DeliveryError(message, reason=GITHUB_UNREACHABLE)
     issues = json.loads(probe.stdout)
     open_numbers = {str(issue["number"]) for issue in issues}
     parsed = {str(issue["number"]): parse_issue(str(issue.get("body") or "")) for issue in issues}
