@@ -118,7 +118,7 @@ def test_each_answer_keeps_its_lines(
     monkeypatch.setattr(loop_control, "STOP_MARKER", SimpleNamespace(exists=lambda: False))
     monkeypatch.setattr(next_module, "_now", lambda: _NOW)
     monkeypatch.setattr(next_module, "_board", lambda _repo: BoardRead(board))
-    monkeypatch.setattr(next_module, "_store", lambda: None)
+    monkeypatch.setattr(next_module, "_store", object)  # a log that answers; its facts come from _in_flight
     in_flight = {"13": _RUNNING} if _RUNNING in board else {}
     monkeypatch.setattr(next_module, "_in_flight", lambda _issues, _store: in_flight)
 

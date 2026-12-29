@@ -65,7 +65,7 @@ def _stored(monkeypatch: pytest.MonkeyPatch, at: datetime) -> None:
 
 @pytest.fixture(autouse=True)
 def offline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
-    """Throwaway folders, a failing GitHub, no log, and the clock in UTC; gives the config folder."""
+    """Throwaway folders, a failing GitHub, an empty log, and the clock in UTC; gives the config folder."""
     monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("DEVORG_CONFIG_DIR", str(tmp_path / "config"))
     monkeypatch.setenv("TZ", "UTC")
@@ -75,7 +75,7 @@ def offline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     monkeypatch.setattr(
         board_wiring, "fetch_open_issues", functools.partial(reads.fetch_open_issues, run=_failing_runner)
     )
-    monkeypatch.setattr(durable_store, "open_store", lambda **_: None)
+    monkeypatch.setattr(durable_store, "open_store", lambda **_: InMemoryStore())
     monkeypatch.setattr(loop_control, "STOP_MARKER", SimpleNamespace(exists=lambda: False))
     yield tmp_path / "config"
     monkeypatch.delenv("TZ")
