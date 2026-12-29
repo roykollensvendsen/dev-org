@@ -17,10 +17,12 @@ from typing import TYPE_CHECKING
 
 from dev_org.core import draft_retry, keep
 from dev_org.core import fetch_retry as fr
+from dev_org.core.branches import issue_number_from_branch
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.delivery_identity import delivery_identity
 from dev_org.core.workspace_prepare import clear_leftover
 from dev_org.state import forms
+from dev_org.state.created_things import LOCAL_BRANCH, WORKING_COPY, CreatedThings
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -106,6 +108,16 @@ def _require_workspace(workspace: pathlib.Path) -> None:
         raise DeliveryError(message)
 
 
+def _record_created(branch: str, kind: str, identifier: str) -> None:
+    """Record a thing git is about to make, with the issue its branch names (DEL-R36).
+
+    Written first, so a delivery cut off in between leaves a line for
+    something that was never made, never a thing that nobody can account for.
+    """
+    issue = issue_number_from_branch(branch) or ""
+    CreatedThings(forms.state_dir()).record(kind, issue, identifier)
+
+
 def ensure_shared_workspace(
     checkout: Checkout, branch: str, *, git: Git, guard: Callable[[str], None]
 ) -> None:
@@ -122,7 +134,9 @@ def ensure_shared_workspace(
     if git("branch", "--list", branch).strip():
         git("checkout", branch)
     else:
-        git("checkout", "-b", branch, draft_retry.branch_base(git, branch))
+        base = draft_retry.branch_base(git, branch)
+        _record_created(branch, LOCAL_BRANCH, branch)
+        git("checkout", "-b", branch, base)
 
 
 def ensure_worktree(checkout: Checkout, setup: WorktreeSetup, branch: str) -> None:
@@ -135,7 +149,8 @@ def ensure_worktree(checkout: Checkout, setup: WorktreeSetup, branch: str) -> No
     working copy (DEL-R8, DEL-R30). Otherwise the guard keeps unfinished
     work, a leftover non-worktree folder is moved aside (issue #1210), and
     the worktree is added on the existing branch or on a new one from the
-    current ``origin/main`` (issue #173).
+    current ``origin/main`` (issue #173). What git is about to make is
+    recorded first; a reused copy or a branch that was there is not (DEL-R36).
     """
     _require_workspace(checkout.workspace)
     if not setup.root.exists():
@@ -156,9 +171,12 @@ def ensure_worktree(checkout: Checkout, setup: WorktreeSetup, branch: str) -> No
         # The branch may be checked out in another folder, which git refuses
         # ``worktree add`` over (issue #726): clear a stale holder when safe.
         clear_stale_branch_holder(checkout, branch=branch, target=worktree, listed=listed)
+        _record_created(branch, WORKING_COPY, str(worktree))
         checkout.git("worktree", "add", str(worktree), branch)
     else:
         base = draft_retry.branch_base(checkout.git, branch)
+        _record_created(branch, WORKING_COPY, str(worktree))
+        _record_created(branch, LOCAL_BRANCH, branch)
         checkout.git("worktree", "add", "-b", branch, str(worktree), base)
     setup.activate(worktree)
 
