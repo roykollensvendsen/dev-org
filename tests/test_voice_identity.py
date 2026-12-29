@@ -12,6 +12,7 @@ import hashlib
 import json
 import pathlib
 import stat
+from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 from dev_org import cli
@@ -50,6 +51,19 @@ def test_login_voice_writes_a_token_only_the_operator_can_read(
     assert records[-1]["token_hash"] == hashlib.sha256(token.encode()).hexdigest()
     assert token not in logins.read_text()
     assert records[-1]["revoked_at"] is None
+
+
+def test_login_voice_keeps_the_end_time_in_utc_and_only_the_hash(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An end time given in another zone is recorded in UTC, beside the hash alone."""
+    token_file, logins = token_env(tmp_path, monkeypatch)
+    login_voice(ends_at=datetime(2027, 1, 15, 13, 0, tzinfo=timezone(timedelta(hours=1))))
+    token = token_file.read_text().strip()
+    record = json.loads(logins.read_text())
+    assert record["ends_at"] == "2027-01-15T12:00:00Z"
+    assert record["token_hash"] == hashlib.sha256(token.encode()).hexdigest()
+    assert token not in logins.read_text()
 
 
 def test_revoke_voice_takes_the_token_back(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:

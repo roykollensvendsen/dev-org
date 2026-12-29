@@ -149,20 +149,27 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def _utc_text(moment: datetime | None) -> str | None:
+    """A moment as the logins record writes it: UTC, ending in ``Z``."""
+    return moment.astimezone(UTC).isoformat().replace("+00:00", "Z") if moment else None
+
+
 def _append_login_record(
     path: Path,
     token_hash: str,
     *,
-    given_at: datetime | None,
-    revoked_at: datetime | None,
+    given_at: datetime | None = None,
+    revoked_at: datetime | None = None,
+    ends_at: datetime | None = None,
 ) -> None:
-    """One logins line: the client, its token hash, and when either end."""
+    """One logins line: the client, its token hash, and the token's times."""
     path.parent.mkdir(parents=True, exist_ok=True)
     record = {
         "client": VOICE_CLIENT,
         "token_hash": token_hash,
-        "given_at": given_at.astimezone(UTC).isoformat().replace("+00:00", "Z") if given_at else None,
-        "revoked_at": revoked_at.astimezone(UTC).isoformat().replace("+00:00", "Z") if revoked_at else None,
+        "given_at": _utc_text(given_at),
+        "revoked_at": _utc_text(revoked_at),
+        "ends_at": _utc_text(ends_at),
     }
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(record) + "\n")
@@ -187,12 +194,14 @@ def login_voice(
     *,
     logins_path: str | Path | None = None,
     now: datetime | None = None,
+    ends_at: datetime | None = None,
 ) -> Path:
     """Give the voice client a token (`dev-org login voice`, VOICE-R26).
 
     The token is written to a file only the operator's user can read
     and is never printed, spoken, logged or handed to a tool; the
-    logins record keeps its hash alone.
+    logins record keeps its hash alone. With ``ends_at`` the record
+    also says when the token runs out (CLI-R41).
     """
     target = voice_token_path(path)
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -203,7 +212,7 @@ def login_voice(
         _logins_path(logins_path),
         _token_hash(token),
         given_at=now or datetime.now(UTC),
-        revoked_at=None,
+        ends_at=ends_at,
     )
     return target
 
@@ -231,7 +240,7 @@ def revoke_voice(
                 break
     existed = target.exists()
     target.unlink(missing_ok=True)
-    _append_login_record(records_path, token_hash, given_at=None, revoked_at=now or datetime.now(UTC))
+    _append_login_record(records_path, token_hash, revoked_at=now or datetime.now(UTC))
     return existed
 
 
