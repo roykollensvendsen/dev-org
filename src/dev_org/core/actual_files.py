@@ -2,40 +2,62 @@
 
 An issue's ``## Expected files`` is a guess made before the work; once a
 delivery opens or updates its pull request, dev-org knows the truth. This
-module keeps that truth on the issue as a ``## Actual files`` section, so the
-overlap check between lanes can read it instead of the guess (issue #544,
-post-mortem #540).
+module keeps that truth on the issue in a block of its own, so the overlap
+check between lanes can read it instead of the guess (issue #544, post-mortem
+#540).
 
-The section is dev-org's own: an older one is replaced, and every other part
-of the body, ``## Expected files`` included, stays as written. This module
-holds only the text rule that writes the section; reading it is part of the
-issue grammar in :mod:`dev_org.core.slice_parser`, which the board reads
-anyway (issue #5309). Writing the section onto the board is
-:mod:`dev_org.core.actual_files_record` (issue #4890).
+The block stands between two marker lines (BOARD-R47). A new write replaces
+only that block; every other part of the body stays as written, ``## Expected
+files`` and a person's own ``## Actual files`` included. This module holds only
+the text rule that writes the block; reading it is part of the issue grammar in
+:mod:`dev_org.core.slice_parser`, which the board reads anyway (issue #5309).
+Writing the block onto the board is :mod:`dev_org.core.actual_files_record`
+(issue #4890).
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.slice_parser import ACTUAL_FILES_HEADING, actual_files_span
+from dev_org.core import slice_parser
 
 if TYPE_CHECKING:
     import collections.abc
 
 
 def with_actual_files(body: str, files: collections.abc.Iterable[str]) -> str:
-    """The body with its ``## Actual files`` section set to ``files``.
+    """The body with dev-org's block of changed files set to ``files``.
 
-    An older section is replaced in place; a body without one gets it at the
-    end. Nothing else in the body changes.
+    An older block is replaced in place, and so is a section dev-org wrote
+    before the block existed. A body with neither gets the block at the end.
+    Nothing else in the body changes.
     """
-    section = [ACTUAL_FILES_HEADING, "", *(f"- {name}" for name in sorted(set(files))), ""]
-    lines = str(body or "").splitlines()
-    span = actual_files_span(lines)
+    text = str(body or "")
+    lines = text.splitlines(keepends=True)
+    span = slice_parser.actual_files_span(lines)
     if span is None:
-        kept = lines
-        while kept and not kept[-1].strip():
-            kept = kept[:-1]
-        return "\n".join([*kept, "", *section]) if kept else "\n".join(section)
-    return "\n".join([*lines[: span[0]], *section, *lines[span[1] :]]).rstrip("\n") + "\n"
+        return f"{text}{_gap_after(text)}{_block(files)}\n"
+    start, end = span
+    last = lines[end - 1]
+    line_end = last[len(last.rstrip("\r\n")) :]
+    return "".join([*lines[:start], _block(files), line_end, *lines[end:]])
+
+
+def _block(files: collections.abc.Iterable[str]) -> str:
+    """The marked block naming each file once, with no line end after it."""
+    return "\n".join(
+        [
+            slice_parser.ACTUAL_FILES_START,
+            slice_parser.ACTUAL_FILES_HEADING,
+            "",
+            *(f"- {name}" for name in sorted(set(files))),
+            slice_parser.ACTUAL_FILES_END,
+        ]
+    )
+
+
+def _gap_after(text: str) -> str:
+    """The line ends that put one blank line between the text and the block."""
+    if not text:
+        return ""
+    return "\n" if text.endswith("\n") else "\n\n"
