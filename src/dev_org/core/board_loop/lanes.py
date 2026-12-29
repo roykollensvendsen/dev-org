@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core.board_files import declared_files, files_overlap
+from dev_org.core.board_loop.delivered import pull_request_facts
 from dev_org.core.board_loop.selection import issue_number
 from dev_org.core.board_loop.silent_lanes import join_watching
 from dev_org.core.limits import Places, lanes_for
@@ -270,10 +271,7 @@ class LaneRunner:
                     "result": str(result),
                     "post": post,
                 }
-                if isinstance(result, dict):
-                    pr = result.get("pr")
-                    if pr is not None:
-                        payload["pr"] = pr  # the loop.delivered event names the PR (t-GH-851 AC3)
+                payload |= pull_request_facts(result)  # the event names the PR (t-GH-851 AC3)
                 work = self._measure_work(chosen)
                 if work is not None:
                     payload["work"] = work

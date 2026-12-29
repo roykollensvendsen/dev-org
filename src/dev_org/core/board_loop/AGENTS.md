@@ -20,6 +20,7 @@ happens when one fails. A fault here stops all work. `loop_wiring/` and `command
 - `out_of_credit.py`: keeps an engine with an empty account closed until a probe.
 - `provider_pause.py`: pauses every pick after a provider refuses credit or the key.
 - `lanes.py`: starts a delivery on a lane, frees it, and empties all at a stop.
+- `delivered.py`: the pull request a result names, and whether the delivery opened it.
 - `accounting.py`: what a failure leads to: a retry, a parked issue or a pause.
 - `without_pr.py`: frees or parks a delivered issue with no open pull request.
 - `policy.py`: the failure reasons and limits `accounting.py` decides by.
@@ -37,9 +38,8 @@ happens when one fails. A fault here stops all work. `loop_wiring/` and `command
 2. `_select_candidate` in `selection.py` fetches the board and leaves out
    issues already started, held before a retry, without a free engine lane, or
    held by a live session. An unreadable board or session list picks nothing.
-3. An engine that is down, or broken local checks, holds every issue
-   (`_board_wide_wait`). Otherwise the caller's `select_fn` chooses one, and
-   each issue left waiting gets a `loop.skipped` event with its reason.
+3. An engine that is down, or broken local checks, holds every issue (`_board_wide_wait`). Otherwise the
+   caller's `select_fn` chooses one, and each issue left waiting gets a `loop.skipped` event with its reason.
 4. `_cycle_pick` in `loop.py` asks whether the machine has room, then fills the
    free lanes. `_start_lane` in `lanes.py` runs each delivery on a thread.
 5. A failed delivery goes to `_record_failure` in `accounting.py`, then frees its lane.

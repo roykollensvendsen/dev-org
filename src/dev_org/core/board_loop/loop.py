@@ -43,6 +43,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.board import BoardIssue, edit_notice, pick
 from dev_org.core.board_loop.accounting import FailureAccounting
+from dev_org.core.board_loop.delivered import pull_request_facts
 from dev_org.core.board_loop.lanes import RESTART_DRAIN_POLL_S, RESTART_WAIT_S, LaneRunner
 from dev_org.core.board_loop.look_overdue import LookWatchdog
 from dev_org.core.board_loop.policy import (
@@ -416,10 +417,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
                 "result": str(result),
                 "post": post,
             }
-            if isinstance(result, dict):
-                pr = result.get("pr")
-                if pr is not None:
-                    payload["pr"] = pr  # the loop.delivered event names the PR (t-GH-851 AC3)
+            payload |= pull_request_facts(result)  # the event names the PR (t-GH-851 AC3)
             work = self._measure_work(chosen)
             if work is not None:
                 payload["work"] = work
