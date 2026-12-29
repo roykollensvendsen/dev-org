@@ -70,8 +70,22 @@ class DeliveryRefusedError(DeliveryError):
     reduced to its short message on the way to the trace.
     """
 
-    def __init__(self, error: str, why: str, next: str, external_id: str = "") -> None:  # noqa: A002 - the field is named ``next`` like the trace payload
-        """Bind the short error, the cause, and the next step."""
+    def __init__(
+        self,
+        error: str,
+        why: str,
+        next: str,  # noqa: A002 - the field is named ``next`` like the trace payload
+        external_id: str = "",
+        *,
+        hub_check: str | None = None,
+    ) -> None:
+        """Bind the short error, the cause, and the next step.
+
+        ``hub_check`` names the hub check the refusal failed, such as
+        ``model``: the hub lacks it for every issue, so the loop pauses on
+        it instead of charging the issue (DEL-R49, issue #5847).
+        """
+        self.hub_check = hub_check
         self.refusal = DeliveryRefusal(
             error=error,
             why=why,

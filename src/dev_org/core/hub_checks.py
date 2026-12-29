@@ -132,6 +132,20 @@ def first_missing_for_the_loop(facts: HubFacts) -> Check | None:
     return first_missing(facts_for_an_attempt(facts, needs_model=False))
 
 
+def missing_named(facts: HubFacts, name: str) -> Check | None:
+    """The check called ``name`` when it is missing now, or ``None`` once it holds (issue #5847).
+
+    An attempt refused on a check the loop's own look does not ask, such as
+    the model an engine needs, opens a pause; the loop asks this at each
+    look so the pause ends the first time that check passes. The check
+    command is the project's own when unset, as an attempt reads it.
+    """
+    found = replace(facts, checks_command=facts.checks_command or "the project's own")
+    return next(
+        (check for check in delivery_checks(found) if check.name == name and check.state == "MISSING"), None
+    )
+
+
 def refusal_reason(check: Check) -> str:
     """The words a refusal uses for a missing check: its name and what was found."""
     return f"{check.name}: {check.found}"
