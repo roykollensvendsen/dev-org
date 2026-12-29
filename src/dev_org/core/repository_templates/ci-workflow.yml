@@ -1,6 +1,6 @@
 name: checks
 
-# Written by dev-org init. Replace the run step with the project's own checks.
+# Written by dev-org init: one step for each of the project's check commands.
 on:
   pull_request:
   push:
@@ -19,5 +19,4 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Run the project's checks
-        run: echo "::warning::No checks yet; name the project's check commands in this step."
+      # dev-org: check steps

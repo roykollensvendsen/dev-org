@@ -7,8 +7,8 @@ piece a project needs as found or missing, says how to add a missing one, and
 exits 0 only when nothing is missing. The look writes nothing and changes
 nothing, so running it twice gives the same answer and leaves the ``--hub``
 form as it was. ``dev-org init --write`` first writes a missing issue form and
-CI workflow from dev-org's templates, keeps every file already there, and then
-prints the same map.
+CI workflow from dev-org's templates, the workflow running the check commands
+the settings name, keeps every file already there, and then prints the same map.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ def init(args: argparse.Namespace) -> int:
     repo = pathlib.Path.cwd()
     report = repository_readiness.assess(repo, check_commands=_check_commands())
     if getattr(args, "write", False):
-        _print_filled(repository_fill.fill(repo, report))
+        _print_filled(repository_fill.fill(repo, report, check_commands=_check_commands()))
         report = repository_readiness.assess(repo, check_commands=_check_commands())
     _print_report(report)
     return 0 if not repository_readiness.missing(report) else 1
