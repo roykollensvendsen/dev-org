@@ -74,6 +74,7 @@ from dev_org.core.delivery_door import (
     waiting_for_main,
 )
 from dev_org.core.flow_door import rate as flow_rate
+from dev_org.loop_control.checks_pause import ChecksPauseFile
 from dev_org.loop_control.machine_room import InFlight, low_disk_check, machine_full_check, with_draining
 from dev_org.loop_control.machine_room import places as machine_places
 from dev_org.loop_wiring import escalation as loop_escalation
@@ -661,6 +662,9 @@ def wire_steps(loop: BoardLoop, repo: str) -> None:
     loop.idle_groom.coupling = coupling  # type: ignore[attr-defined]
     loop.disk_low = low_disk_check()  # a full disk starts no delivery, writes disk.low (issue #1882)
     loop.hub_pause = HubPause(loop_control.missing_on_the_hub)  # a hub lacking git or its key (issue #5247)
+    checks_pause = ChecksPauseFile(Path.cwd())  # broken checks wait for dev-org start (issue #5601)
+    loop.store_checks_pause = checks_pause.store
+    loop.checks_pause_lifted = checks_pause.lifted
     loop.stuck_prs = stuck_pr_wiring.stuck_reader(repo)  # at the open PR limit, mend one (issue #4808)
     loop.look_dump_path = forms.state_dir() / "loop-look-overdue.txt"  # an overdue look's stacks (#3274)
     quiet_wiring.watch_silences(loop, forms.config_dir() / "follow.jsonl")  # issues #5159, #5477
