@@ -126,7 +126,7 @@ def test_a_check_backup_merges_back_rows_appended_meanwhile(state):
     trace_file.merge_back(backup, trace)
 
     rows = [json.loads(line) for line in trace.read_text().splitlines()]
-    assert rows == [{"row": 1}, {"row": 2}]
+    assert rows == [{"schema": "dev-org.event.v1", "row": 1}, {"schema": "dev-org.event.v1", "row": 2}]
     assert not backup.exists()
 
 
