@@ -12,7 +12,7 @@ deliveries. The loop itself is `dev-org work --loop`; nothing here launches it.
 ## What is here
 
 - `__init__.py`: the stop marker, the run state, `dev-org start`, `dev-org stop`
-  and its dry run, which writes nothing.
+  and its dry run, which writes nothing; the lock a running loop holds (GEN-R36).
   `start` checks the hub first; a refusal names `dev-org start --force`.
 - `start.py`: one look at the board (`start_once`), and what counts as live
   work (`live_session_count`); it hands that check to `restart.py`.

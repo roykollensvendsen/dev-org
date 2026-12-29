@@ -615,7 +615,8 @@ def _run_as_only_picker(run: Callable[[], int], on_event: Sink) -> int | None:
         return None
     try:
         # The watch reads the exit code before it starts the next loop (issue #1826).
-        return loop_stop_reason.exit_noted(run)
+        with loop_control.holding_loop_lock():
+            return loop_stop_reason.exit_noted(run)
     finally:
         on_event(loop_handover.DRAINED_EVENT, loop_handover.drained())
 
