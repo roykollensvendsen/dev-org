@@ -3,9 +3,9 @@
 A wrapper in ``child_shim/`` stands ahead of the real ``git`` on ``PATH`` and
 logs one line per run: the test, the working folder, ``HOME`` and the
 arguments. A change the folder snapshot finds under a run's folder or home
-names that run's test as its writer. A shell run logged the same way, in
-the log ``DEVORG_SHELL_SHIM_LOG`` names, names its test just as a ``git``
-run does (issue #5193).
+names that run's test as its writer. The ``sh`` and ``bash`` wrappers log a
+shell run the same way, in the log ``DEVORG_SHELL_SHIM_LOG`` names, and it
+names its test just as a ``git`` run does (issues #5193, #5568).
 """
 
 from __future__ import annotations
@@ -29,24 +29,39 @@ class GitRun:
 
 
 def install(log: Path) -> None:
-    """Put the wrapper ahead of the real ``git`` on ``PATH``, logging to ``log``.
+    """Put the wrappers ahead of the real ``git``, ``sh`` and ``bash`` on ``PATH``, logging to ``log``.
 
-    A run that inherits the wrapper keeps it. A parallel worker shares its
-    controller's log; any other run, such as a pytest started inside a test,
-    logs to ``log`` (issue #5457). Either way it reads only runs logged from
-    now on, never what its parent logged before it started.
+    ``git`` runs go to ``log``, shell runs to the log beside it that
+    :func:`shell_log` names (issue #5568). A run that inherits the wrappers
+    keeps them. A parallel worker shares its controller's logs; any other
+    run, such as a pytest started inside a test, logs to its own (issue
+    #5457). Either way it reads only runs logged from now on, never what its
+    parent logged before it started.
     """
     if str(SHIM_DIR) in os.environ.get("PATH", ""):
         if not os.environ.get("PYTEST_XDIST_WORKER"):
-            os.environ["DEVORG_GIT_SHIM_LOG"] = str(log)
+            _log_to(log)
         take()
         return
     real = shutil.which("git")
     if real is None:
         return
     os.environ["DEVORG_REAL_GIT"] = real
-    os.environ["DEVORG_GIT_SHIM_LOG"] = str(log)
+    for shell in ("sh", "bash"):
+        os.environ[f"DEVORG_REAL_{shell.upper()}"] = shutil.which(shell) or f"/bin/{shell}"
+    _log_to(log)
     os.environ["PATH"] = os.pathsep.join((str(SHIM_DIR), os.environ.get("PATH", "")))
+
+
+def shell_log(log: Path) -> Path:
+    """The shell run log that goes with the ``git`` run log ``log``."""
+    return log.with_name(f"{log.stem}-shell{log.suffix}")
+
+
+def _log_to(log: Path) -> None:
+    """Let the ``git`` wrapper log to ``log`` and the shell wrappers to the log beside it."""
+    os.environ["DEVORG_GIT_SHIM_LOG"] = str(log)
+    os.environ["DEVORG_SHELL_SHIM_LOG"] = str(shell_log(log))
 
 
 #: The variables naming each run log: the ``git`` wrapper's, and a shell
