@@ -146,6 +146,7 @@ ENGINE_SOURCED = frozenset({"work.edited"})
 PAUSE_WORDS: dict[str, str] = {
     "no_credit": "no credit at the model provider",
     "no_access": "the model provider refuses the key",
+    "model_unknown": "the model provider does not know the model",
     "provider_limit": "the model provider's limit is reached",
     "github_unreachable": "GitHub cannot be reached",
     "hub_short": "the hub is short of disk room",

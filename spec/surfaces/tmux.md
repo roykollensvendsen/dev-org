@@ -242,7 +242,7 @@ still said so after the delivery had ended without a result. See TMUX-E1.
 holds line 1 of `dev-org status`, never cut, then one space and each window as
 its name and mark, one space apart, the current one in brackets. Windows 0 and
 1 carry no mark, except on `loop` while a pause needs the operator (reason
-`no_credit` or `no_access`): it shows `loop?`. Any other pause shows `loop`
+`no_credit`, `no_access` or `model_unknown`): it shows `loop?`. Any other pause shows `loop`
 with no mark; the alarm `LOOP PAUSED:` says it. From 80 columns `devorg` stands at the right. When line 1 and
 the whole list do not fit the client's width, the list keeps only the windows
 that wait on the operator, `loop?` among them. They stay in index order, the
@@ -479,7 +479,7 @@ moment of the change. See TMUX-E1, TMUX-E9, TMUX-E16 and TMUX-E17.
 | An attempt starts (`delivery.started`) | The issue's window opens in the background, or goes on with `attempt 2, 1 of 3 failed`. No client is moved. | 2 s |
 | Anything else happens to it | Its header and log rows are drawn again in place. | 5 s |
 | It needs you (`operator.asked`) | Its mark in the list, `@devorg_need` and `@waiting` set, the count up, the needs block filled. The answer undoes it all. | 5 s |
-| The loop pauses (`loop.paused`) | When the pause needs the operator (reason `no_credit` or `no_access`), window 1's mark is `?` and it carries `@waiting`. Any other pause leaves its mark empty, and sets no `@waiting`. The status line starts with `LOOP PAUSED:`. | 5 s |
+| The loop pauses (`loop.paused`) | When the pause needs the operator (reason `no_credit`, `no_access` or `model_unknown`), window 1's mark is `?` and it carries `@waiting`. Any other pause leaves its mark empty, and sets no `@waiting`. The status line starts with `LOOP PAUSED:`. | 5 s |
 | It merges and is cleaned up (`cleanup.done`) | Its window closes. | 5 s |
 | You close a window | The work goes on. The window comes back when its state changes, or with `dev-org attach`. | - |
 | The whole session `devorg` is closed while the tmux server is up | The work goes on. While the loop runs, the session comes back at once as a new one: windows 0 and 1, and a window for each issue in flight or waiting on the operator, as when the loop starts. No client is moved. | 5 s |

@@ -36,6 +36,7 @@ _CAUSE_WORDS = {
     "pr_closed": "a pull request was closed without a merge",
     "no_credit": "no credit at the model provider",
     "no_access": "the model provider refuses the key",
+    "model_unknown": "the model provider does not know the model",
     "provider_limit": "the model provider's limit is reached",
     "stopped_by_operator": "the operator stopped it",
     "ready_removed": "ready was taken off the issue",

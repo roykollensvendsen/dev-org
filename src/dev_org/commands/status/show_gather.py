@@ -55,6 +55,7 @@ _ENDED_WORDS = {
     "conflict": "the branch conflicts with main",
     "no_credit": "no credit",
     "no_access": "the provider refuses the key",
+    "model_unknown": "the provider does not know the model",
     "provider_limit": "the provider's limit is reached",
     "question": "it stopped to ask",
     "stopped_by_operator": "stopped by the operator",
