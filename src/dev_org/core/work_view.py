@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core.views.issue_state import is_known
+
 if TYPE_CHECKING:
     from dev_org.state.models import Attempt, Event, Task
 
@@ -140,8 +142,10 @@ class WorkView:
             # Each attempt reads only its own run's events (issue #193): a
             # task's retries/restarts produce one row per attempt, each with
             # its own attributable history, never the task's other attempts.
+            # An event of a kind this reader does not know is left out, so
+            # it is never read as activity (LOG-R33).
             events = sorted(
-                self.store.events_for_attempt(attempt.id),
+                (e for e in self.store.events_for_attempt(attempt.id) if is_known(e.event_type)),
                 key=lambda e: e.recorded_at or e.occurred_at,
             )
             rows.append(self._row(task=task, attempt=attempt, events=events))
