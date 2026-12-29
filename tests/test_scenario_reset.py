@@ -139,7 +139,7 @@ def test_refused_case_has_exactly_the_one_fault_its_reason_names(loaded, key, re
     case = next(case for case in loaded.cases if case.key == key)
     read = parse_issue(case.body, title=case.title, labels=case.labels)
     assert [fault.words for fault in read.faults] == [reason]
-    assert not read.notes
+    assert [note.code for note in read.notes] == ["no_rule"]
 
 
 def _table_keys(page: str) -> set[str]:

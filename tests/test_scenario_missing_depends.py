@@ -34,4 +34,4 @@ def test_missing_depends_body_earns_only_the_depends_fault() -> None:
     case = _case()
     read = parse_issue(case.body, title=case.title, labels=case.labels)
     assert [fault.words for fault in read.faults] == ["no Depends on list"]
-    assert not read.notes
+    assert [note.code for note in read.notes] == ["no_rule"]

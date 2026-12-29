@@ -15,8 +15,10 @@ Short name:
 
 ## Source
 
-<!-- Where the need was seen, and the acceptance case it moves. A source
-     outside this repository is quoted, never named by path. -->
+<!-- Where the need was seen, and the rule or rules it moves, by identifier,
+     such as BOARD-R16. When no rule says it yet, write a line that starts
+     No rule yet: followed by a short proposal for one. A source outside this
+     repository is quoted, never named by path. -->
 
 ## Requirement
 
@@ -69,4 +71,5 @@ reported with these words, in this order, and never guessed at:
     no_depends: no Depends on list
     bad_depends: #99 is not an issue here
     circle: a circle of dependencies
+    no_rule: names no rule it moves
 -->

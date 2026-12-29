@@ -19,7 +19,9 @@ if TYPE_CHECKING:
 _LIMIT = 10
 _CRITERIA = "## Acceptance criteria\n- [ ] One.\n- [x] Two.\n"
 _FILES = "## Expected files\n- src/a.py\n"
-_CLEAN = f"Part of epic #10\nShort name: small\n## Why\nNeeded.\n{_CRITERIA}{_FILES}## Depends on\n- #11\n"
+_SOURCE = "## Source\nBOARD-R4.\n"
+_TOP = "Part of epic #10\nShort name: small\n"
+_CLEAN = f"{_TOP}## Why\nNeeded.\n{_SOURCE}{_CRITERIA}{_FILES}## Depends on\n- #11\n"
 _LABELS = ("type:delivery", "prio:1")
 _NO_CRITERIA = "no acceptance criteria"
 
@@ -62,7 +64,7 @@ _CASES: dict[str, tuple[str, dict[str, Any], list[tuple[str, str]], list[tuple[s
             ("bad_depends", "#98 is not an issue here"),
             ("circle", "a circle of dependencies"),
         ],
-        [("long_title", "title over 60 characters")],
+        [("long_title", "title over 60 characters"), ("no_rule", "names no rule it moves")],
     ),
     "an empty body": (
         "",
@@ -73,7 +75,7 @@ _CASES: dict[str, tuple[str, dict[str, Any], list[tuple[str, str]], list[tuple[s
             ("no_files", "no list of files"),
             ("no_depends", "no Depends on list"),
         ],
-        [],
+        [("no_rule", "names no rule it moves")],
     ),
     "criteria as prose": (
         _CLEAN.replace("- [ ] One.\n- [x] Two.", "It works."),
@@ -94,15 +96,16 @@ _CASES: dict[str, tuple[str, dict[str, Any], list[tuple[str, str]], list[tuple[s
         [("criteria_count", "1 criterion, not 2 or 3")],
     ),
     "every note at once": (
-        _CLEAN.replace("- [x] Two.\n", "- [x] Two.\n- [ ] Three.\n- [ ] Four.\n").replace(
-            _FILES, "## Expected files\n" + "".join(f"- src/{n}.py\n" for n in range(9))
-        ),
+        _CLEAN.replace("- [x] Two.\n", "- [x] Two.\n- [ ] Three.\n- [ ] Four.\n")
+        .replace(_FILES, "## Expected files\n" + "".join(f"- src/{n}.py\n" for n in range(9)))
+        .replace(_SOURCE, ""),
         {"title": "x" * 61},
         [],
         [
             ("long_title", "title over 60 characters"),
             ("criteria_count", "4 criteria, not 2 or 3"),
             ("too_many_files", "9 files, at most 8"),
+            ("no_rule", "names no rule it moves"),
         ],
     ),
 }

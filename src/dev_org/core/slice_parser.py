@@ -212,10 +212,11 @@ FAULT_ORDER = (
     "no_depends",
     "bad_depends",
     "circle",
+    "no_rule",
 )
 
 #: Codes that are notes: shown, never holding an issue back (BOARD-R6).
-NOTE_CODES = frozenset({"long_title", "criteria_count", "too_many_files"})
+NOTE_CODES = frozenset({"long_title", "criteria_count", "too_many_files", "no_rule"})
 
 #: The words of each code, with a sample value where the words carry one.
 FAULT_WORDS = {
@@ -233,6 +234,7 @@ FAULT_WORDS = {
     "no_depends": "no Depends on list",
     "bad_depends": "#99 is not an issue here",
     "circle": "a circle of dependencies",
+    "no_rule": "names no rule it moves",
 }
 
 #: The two labels that say what an issue is (BOARD-R9).
@@ -532,7 +534,21 @@ def _first_unknown(numbers: tuple[int, ...], known: Collection[int] | None) -> i
     return next((number for number in numbers if number not in known), None)
 
 
-def _notes(title: str, read: ParsedSlice, *, criteria_ok: bool) -> dict[str, str]:
+#: A rule's identifier, such as ``BOARD-R16``; an example (``BOARD-E5``) is no rule.
+_RULE_ID = re.compile(r"(?<![A-Za-z0-9-])[A-Z][A-Z0-9]*-R\d+(?![A-Za-z0-9])")
+
+#: How a ``## Source`` line starts when it proposes a rule nobody has written (BOARD-R44).
+_NO_RULE_YET = "No rule yet:"
+
+
+def _names_rule(body: str) -> bool:
+    """Whether ``## Source`` names a rule, or proposes one that is not written yet (BOARD-R44)."""
+    _top, sections = _read_sections(_significant_lines(body))
+    source = _one(sections, "## Source") or []
+    return any(line.startswith(_NO_RULE_YET) or _RULE_ID.search(line) for line in source)
+
+
+def _notes(title: str, read: ParsedSlice, *, criteria_ok: bool, names_rule: bool) -> dict[str, str]:
     """The notes by code; criteria that could not be read are not counted."""
     notes: dict[str, str] = {}
     count = len(read.criteria)
@@ -543,6 +559,8 @@ def _notes(title: str, read: ParsedSlice, *, criteria_ok: bool) -> dict[str, str
         notes["criteria_count"] = f"{count} {noun}, not 2 or 3"
     if len(read.expected_files) > FILES_MAX:
         notes["too_many_files"] = f"{len(read.expected_files)} files, at most 8"
+    if not names_rule:
+        notes["no_rule"] = FAULT_WORDS["no_rule"]
     return notes
 
 
@@ -571,7 +589,7 @@ def parse_issue(
     """
     labels = tuple(labels)
     read, found = _read_body(body)
-    notes = _notes(title, read, criteria_ok="no_criteria" not in found)
+    notes = _notes(title, read, criteria_ok="no_criteria" not in found, names_rule=_names_rule(body))
     faults = found | _label_faults(labels) | _board_faults(read, **board)
     return replace(read, faults=_in_order(faults), notes=_in_order(notes))
 
@@ -605,8 +623,8 @@ def parse_body(body: str) -> ParsedSlice:
     labels, never body text, and ``bad_epic``/``bad_depends``/``circle`` are
     left out because they need the board's facts; a body checked alone
     reports neither, so a well-formed body passes the grammar. The notes a
-    body can earn (an over-large criteria count, too many expected files) are
-    kept.
+    body can earn (an over-large criteria count, too many expected files, a
+    ``## Source`` that names no rule) are kept.
     """
     parsed = parse_issue(body)
     return ParsedSlice(

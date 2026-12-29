@@ -24,6 +24,7 @@ from dev_org.core.board import BoardIssue, slice_reasons
 from dev_org.core.slice_parser import (
     FAULT_ORDER,
     FAULT_WORDS,
+    NOTE_CODES,
     SECTION_NAMES,
     parse_issue,
 )
@@ -37,6 +38,10 @@ Short name: two-decimal prices
 ## Why
 
 Prices show in three ways.
+
+## Source
+
+SHOP-R4: one form for every price.
 
 ## Acceptance criteria
 
@@ -116,7 +121,7 @@ def test_board_e5_reports_its_five_codes_in_order():
     assert not parsed.is_slice
     assert codes(parsed) == (
         ["no_priority", "no_why", "no_files", "bad_file", "no_depends"],
-        [],
+        ["no_rule"],
     )
 
 
@@ -125,7 +130,8 @@ def test_the_specifications_own_board_e2_is_a_slice_with_the_form_of_board_e15()
 
     The example is taken from the page at test time, so the parser and the
     specification's worked example cannot drift apart: the body of issue
-    #13 of the story reads as a slice with exactly the form of BOARD-E15.
+    #13 of the story reads as a slice with the form of BOARD-E15. The example
+    has no ``## Source``, so it also gets the note of BOARD-R44.
     """
     page = (Path(__file__).parent.parent / "spec" / "surfaces" / "board-and-issues.md").read_text()
     lines = page.splitlines()
@@ -142,12 +148,12 @@ def test_the_specifications_own_board_e2_is_a_slice_with_the_form_of_board_e15()
         self_number=13,
     )
     assert parsed.is_slice
-    assert codes(parsed) == ([], [])
+    assert codes(parsed) == ([], ["no_rule"])
     assert parsed.epic == 10
     assert parsed.short_name == "two-decimal prices"
     form = parsed.form
     assert form["faults"] == []
-    assert form["notes"] == []
+    assert form["notes"] == [{"code": "no_rule", "words": "names no rule it moves"}]
     assert form["depends_on"] == []
     assert form["expected_files"] == [
         "shop/money.py",
@@ -176,7 +182,7 @@ def broken(code: str) -> tuple[str, dict[str, object]]:  # noqa: C901, PLR0912 -
     elif code == "bad_epic":
         context["epic_numbers"] = {11}
     elif code == "twice":
-        body = f"{E2}\n## Source\n\n## Source\n"
+        body = f"{E2}\n## Out of scope\n"
     elif code == "no_why":
         body = body.replace("## Why\n\nPrices show in three ways.\n\n", "")
     elif code == "no_criteria":
@@ -208,6 +214,8 @@ def broken(code: str) -> tuple[str, dict[str, object]]:  # noqa: C901, PLR0912 -
         body = body.replace("- nothing", "- #99")
     elif code == "circle":
         body = body.replace("- nothing", "- #13")
+    elif code == "no_rule":
+        body = body.replace("SHOP-R4: one", "One")
     else:  # pragma: no cover - a new code must be added here
         pytest.fail(f"no broken body for {code}")
     return body, context
@@ -218,7 +226,7 @@ def test_each_board_r6_code_comes_alone(code):
     body, context = broken(code)
     parsed = parse_issue(body, **context)  # type: ignore[arg-type]
     faults, notes = codes(parsed)
-    if code in {"long_title", "criteria_count", "too_many_files"}:
+    if code in NOTE_CODES:
         assert (faults, notes) == ([], [code])
     else:
         assert (faults, notes) == ([code], [])
@@ -246,12 +254,12 @@ def test_the_dry_run_and_ready_check_share_the_whole_grammar_verdict():
     body = "## Why\n## Acceptance criteria\n## Expected files\n## Depends on\n"
     parsed = parse_issue(body, labels=("type:delivery", "prio:1", "ready"))
     assert not parsed.is_slice
-    assert codes(parsed) == (["no_why", "no_criteria", "no_files", "no_depends"], [])
+    assert codes(parsed) == (["no_why", "no_criteria", "no_files", "no_depends"], ["no_rule"])
     # A source-only body (the exact 2026-12-09 case) carries the same verdict.
     source_only = "## Expected files\n\n- src/x.py\n"
     also = parse_issue(source_only, labels=("type:delivery", "prio:1", "ready"))
     assert not also.is_slice
-    assert codes(also) == (["no_why", "no_criteria", "no_depends"], [])
+    assert codes(also) == (["no_why", "no_criteria", "no_depends"], ["no_rule"])
 
 
 def test_the_template_holds_the_grammar_and_the_fault_words():
