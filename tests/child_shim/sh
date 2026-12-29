@@ -1,7 +1,9 @@
 #!/bin/sh
-# Stands ahead of the real shell on the suite's PATH (issue #5573, DEL-R38):
-# notes which test started this run, its folder, HOME and arguments, in the
-# same four fields the git wrapper writes, then runs the real shell unchanged.
+# Stands ahead of the real shell on the suite's PATH (issues #5573, #5568,
+# DEL-R38): notes which test started this run, its folder, HOME and arguments,
+# in the same four fields the git wrapper writes, then runs the real shell
+# unchanged. The wrapper named bash is a link to this one: it runs the shell
+# DEVORG_REAL_BASH names, and this one the shell DEVORG_REAL_SH names.
 #
 # The log is the file DEVORG_SHELL_SHIM_LOG names. When it is unset or cannot
 # be written, the run is not logged and the shell still runs as it would.
@@ -12,4 +14,16 @@ if [ -n "$DEVORG_SHELL_SHIM_LOG" ]; then
         printf '%s\t%s\t%s\t%s\n' "${PYTEST_CURRENT_TEST%% (*}" "$PWD" "$HOME" "${args% }" >>"$DEVORG_SHELL_SHIM_LOG"
     } 2>/dev/null
 fi
-exec "${DEVORG_REAL_SH:-/bin/sh}" "$@"
+name="${0##*/}"
+case "$name" in
+    bash) real="${DEVORG_REAL_BASH:-/bin/bash}" ;;
+    *) real="${DEVORG_REAL_SH:-/bin/sh}" ;;
+esac
+# The real shell keeps the name it was started by, so its command line reads
+# "bash script" as without the wrapper, and a pgrep for that still finds it.
+# Only bash can set that name, so a short bash hands it on.
+trampoline="${DEVORG_REAL_BASH:-/bin/bash}"
+if [ -x "$trampoline" ]; then
+    exec "$trampoline" -c 'name=$1; shift; exec -a "$name" "$@"' wrapper "$name" "$real" "$@"
+fi
+exec "$real" "$@"
