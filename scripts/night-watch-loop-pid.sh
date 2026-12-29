@@ -14,6 +14,9 @@ LOOP_PID_FILE="${LOOP_PID_FILE:-${DEVORG_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.loc
 #: Where the loop leaves its exit code when it ends (issue #1826).
 LOOP_EXIT="${LOOP_EXIT:-${DEVORG_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dev-org}/loop-exit}"
 
+#: A loop that lives on after its `loop.stopped` is stopped (issue #5731).
+. "$(dirname "${BASH_SOURCE[0]}")/night-watch-linger.sh" 2>/dev/null || stop_lingering_loop() { return 0; }
+
 #: Record the pid of the loop the watch just started, and when it started.
 record_loop_pid() {
     mkdir -p "$(dirname "$LOOP_PID_FILE")"
