@@ -9,7 +9,7 @@ import pytest
 
 from dev_org import board_wiring
 from dev_org.commands.status import gather, health_gather
-from dev_org.core import status_door
+from dev_org.core import ready_faults, status_door
 from dev_org.core.board import BoardIssue
 from dev_org.gateway.local import LocalBoard
 
@@ -156,3 +156,12 @@ def test_both_gatherers_read_a_local_board_through_the_wiring_reader(
         issues = vars(module)["_board"](repo)
         assert [(i.external_id, i.title) for i in issues] == [("41", "a slice")]
     assert called == [repo, repo]
+
+
+def test_the_door_names_a_ready_issue_whose_text_has_a_fault() -> None:
+    """The door hands on the core's finding: a ready issue with an empty body has a fault (issue #5701)."""
+    labels = frozenset({"ready", "type:delivery", "prio:2"})
+    issues = [BoardIssue(external_id="8", title="eight", labels=labels)]
+    found = status_door.ready_faults(issues)
+    assert [finding.number for finding in found] == ["8"]
+    assert found == ready_faults.ready_faults(issues)
