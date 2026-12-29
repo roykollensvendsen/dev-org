@@ -14,6 +14,7 @@ trace, so the status view lists the refusal under NEEDS YOU.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
@@ -30,8 +31,24 @@ REFUSAL_REASONS = frozenset({"model_unknown", "no_credit", "no_access", "limit_r
 #: What the operator is asked when no reset time ends the pause.
 ASKS = "top up the provider account or fix its key, then start the loop again: dev-org start"
 
-#: What the operator is asked when the provider does not know the model (DEL-R53).
-ASKS_MODEL = "name a model the provider knows in the settings, then start the loop again: dev-org start"
+#: The settings line that names the model every attempt runs with (DEL-R41).
+MODEL_LINE = "[project] model in ~/.config/dev-org/config.toml"
+
+#: The model an engine names in its unknown-model words, as ``the model 'ergo-1.0'``.
+_NAMED_MODEL = re.compile(r"does not know the model ['\"]([^'\"]+)['\"]")
+
+
+def refused_model(words: str) -> str | None:
+    """The model the provider's words say it does not know, or None when they name none."""
+    found = _NAMED_MODEL.search(words)
+    return found.group(1) if found is not None else None
+
+
+def model_asks(words: str) -> str:
+    """What the operator is asked for an unknown model: the model, and the settings line to change."""
+    model = refused_model(words)
+    named = f"the provider does not know {model!r}; " if model is not None else ""
+    return f"{named}name a model it knows on {MODEL_LINE}, then start the loop again: dev-org start"
 
 
 @runtime_checkable
@@ -65,10 +82,12 @@ class ProviderPause:
             return
         self._refusal, self._paused_at = refusal, self._now()
         resumes = None if refusal.resets_at is None else refusal.resets_at.isoformat()
-        asks = ASKS_MODEL if refusal.reason == "model_unknown" else ASKS
+        asks = model_asks(refusal.words) if refusal.reason == "model_unknown" else ASKS
         if resumes is not None:
             asks = f"nothing: the loop resumes by itself at {resumes}"
         paused: dict[str, object] = {"reason": refusal.reason, "error": refusal.words, "resumes": resumes}
+        if refusal.reason == "model_unknown":
+            paused["model"] = refused_model(refusal.words)
         if self.store is not None:
             self.store(paused)
         emit("loop.paused", {**paused, "asks": asks})
@@ -96,4 +115,12 @@ class ProviderPause:
         emit("loop.resumed", {"paused_s": paused_s, "by": by, "reason": reason})
 
 
-__all__ = ["ASKS", "ASKS_MODEL", "REFUSAL_REASONS", "ProviderPause", "ProviderRefusal"]
+__all__ = [
+    "ASKS",
+    "MODEL_LINE",
+    "REFUSAL_REASONS",
+    "ProviderPause",
+    "ProviderRefusal",
+    "model_asks",
+    "refused_model",
+]

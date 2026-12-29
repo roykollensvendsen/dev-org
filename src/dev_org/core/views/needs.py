@@ -296,7 +296,7 @@ def _loop_needs(facts: _Facts, issue: int) -> _Needs:
         label = {
             "no_credit": "add credit at the provider, then:",
             "no_access": "fix the key at the provider, then:",
-            "model_unknown": "name a model the provider knows in the settings, then:",
+            "model_unknown": "name a known model on [project] model in ~/.config/dev-org/config.toml, then:",
         }.get(reason, "then:")
         resume = _payload_str(pause, "resumes") or "dev-org start"
         commands = ((label, resume),)
