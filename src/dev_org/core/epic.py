@@ -44,6 +44,9 @@ CAP = 8
 #: A child whose first line names the epic: ``Part of epic #<n>``.
 _EPIC_LINE = re.compile(r"^Part of epic #(\d+)$")
 
+#: One child's box in the progress block: whether it is ticked, and its number.
+_BOX = re.compile(r"^- \[([ xX])\] #(\d+)\b", re.MULTILINE)
+
 #: The kind of the closing note dev-org writes when every child is done.
 EPIC_DONE = "epic-done"
 
@@ -280,25 +283,70 @@ def render_epic_done_comment(epic: int, *, total: int, note: str | None = None) 
     return f"{first} {sentence}\n\n{marker_for(EPIC_DONE)}\n"
 
 
+# -- what changed since the block was written (BOARD-R33) -------------------
+
+
+def _listed(body: str) -> dict[int, bool]:
+    """The children the epic's progress block lists now, each with whether its box is ticked."""
+    if marker_state(body) != "ok":
+        return {}
+    block = body[body.index(START_MARKER) : body.index(END_MARKER)]
+    return {int(number): tick != " " for tick, number in _BOX.findall(block)}
+
+
+def _event(number: int, *, was_done: bool | None, is_done: bool | None) -> str:
+    """What happened to one child, as BOARD-R33 words it; empty when nothing did.
+
+    ``None`` means the child is not in the epic: not listed before, or gone now.
+    """
+    if was_done == is_done:
+        return ""
+    if is_done is None:
+        return f"#{number} left the epic."
+    if is_done:
+        return f"#{number} is done."
+    return f"#{number} was added." if was_done is None else f"#{number} was reopened."
+
+
+def last_change(body: str, children: Sequence[Child]) -> str:
+    """What happened to the epic's children since its block was written; empty when nothing did.
+
+    The block itself is the memory: its boxes are compared with the children
+    as they stand, so a restarted loop still sees what it missed. An epic
+    with no list yet names only its newest child. Broken markers give an
+    empty answer, for dev-org writes nothing there.
+    """
+    if marker_state(body) == "broken":
+        return ""
+    before = _listed(body)
+    now = {child.issue: child.done for child in children}
+    numbers = sorted(before.keys() | now.keys())
+    if not before:
+        numbers = numbers[-1:]
+    events = [_event(number, was_done=before.get(number), is_done=now.get(number)) for number in numbers]
+    return " ".join(event for event in events if event)
+
+
 # -- the write decision (BOARD-R33 to R35) ---------------------------------
 
 
-def decide_epic_update(  # noqa: PLR0913 - the look's own facts; keyword-only callers
+def decide_epic_update(
     board: EpicBoard,
     *,
     epic: int,
     rows: Iterable[dict[str, object]],
     when: datetime,
-    change: str,
     cap: int = CAP,
 ) -> str:
-    """What dev-org should do for an epic at this look, as a report line.
+    """Bring one epic up to date at this look, and return a report line.
 
     Computes the children, keeps the progress block true between the two
     markers (BOARD-R33, R34), writes the ``epic-done`` note once when the
     last child is done (BOARD-R35), and never closes or reopens the epic.
-    The board is read through :class:`EpicBoard`; the concrete adapter is
-    the caller's choice. Returns a one-line account of what was written.
+    The epic is read again here, so the caller may ask on an older copy.
+    When no child changed nothing is written and the answer is empty. The
+    note is written before the block: if either write fails, the block still
+    shows the old list, so the next look tries again.
     """
     children = children_from(rows, epic=epic)
     done, total, _open = counts(children)
@@ -307,15 +355,16 @@ def decide_epic_update(  # noqa: PLR0913 - the look's own facts; keyword-only ca
     state = marker_state(body)
     if state == "broken":
         return f"epic #{epic}: the progress markers are broken; dev-org writes nothing"
+    change = last_change(body, children)
+    if not change:
+        return ""
     block = render_progress_block(children, when=when, change=change, cap=cap, closing=closing)
-    new_body = insert_progress_block(body, block)
-    if new_body != body:
-        board.update_issue(str(epic), {"body": new_body})
     written = []
     if closing and not has_epic_done(board.issue_comments(str(epic))):
         comment = render_epic_done_comment(epic, total=total)
         board.add_issue_comment(str(epic), comment)
         written.append("epic-done")
+    board.update_issue(str(epic), {"body": insert_progress_block(body, block)})
     parts = [f"epic #{epic}: progress {done} of {total}"]
     if written:
         parts.append(", wrote " + " and ".join(written))
@@ -337,6 +386,7 @@ __all__ = [
     "decide_epic_update",
     "has_epic_done",
     "insert_progress_block",
+    "last_change",
     "marker_state",
     "render_epic_done_comment",
     "render_progress_block",
