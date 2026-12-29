@@ -14,7 +14,9 @@ stops every delivery, as a missing model once did for hours.
 - **The project table**: `project_settings` gives `[project]`, or `{}` when the
   file is missing or broken; `settings_table` does the same for any table;
   `project_check_commands` gives a repository's `[checks."owner/repo"]`
-  commands, or an empty tuple when none are named.
+  commands, or an empty tuple when none are named; `project_screens` gives
+  its `[[screens."owner/repo"]]` list of screens a user sees, or
+  `OWN_SCREENS` for dev-org itself, or an empty tuple.
 - **The model**: `engine_model` gives `[project] model`, or `None`, and a
   delivery with no model is refused; there is no fallback model.
 - **The keys**: `read_key` gives one line of `keys.env`, or `None`;

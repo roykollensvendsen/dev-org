@@ -347,6 +347,46 @@ def project_check_commands(repo: str) -> tuple[str, ...]:
     return tuple(item for item in commands if item.strip())
 
 
+#: dev-org's own repository, whose screens are listed below when the settings name none.
+OWN_REPO = "roykollensvendsen/dev-org"
+#: Draw what ``dev-org <command>`` prints as a terminal picture at ``{out}``.
+_TEXTSHOT = (
+    "uv run --all-extras dev-org {0} 2>&1"
+    " | uv run --all-extras python -m dev_org.gateway.pr_shots.textshot {{out}} 'dev-org {0}'"
+)
+#: The screens dev-org's own users see (issue #5718): the terminal view and two commands' text.
+OWN_SCREENS: tuple[dict[str, object], ...] = (
+    {
+        "name": "terminal view",
+        "files": ["src/dev_org/tui/"],
+        "command": "uv run --all-extras python -m dev_org.tui.shots {out}",
+    },
+    {
+        "name": "dev-org status",
+        "files": ["src/dev_org/commands/status/", "src/dev_org/core/status_door.py"],
+        "command": _TEXTSHOT.format("status"),
+    },
+    {
+        "name": "dev-org quality",
+        "files": ["src/dev_org/commands/quality.py", "src/dev_org/core/quality/"],
+        "command": _TEXTSHOT.format("quality"),
+    },
+)
+
+
+def project_screens(repo: str) -> tuple[dict[str, object], ...]:
+    """The screens one repository lists in ``[[screens."owner/repo"]]``, or dev-org's own (issue #5718).
+
+    Each entry names a screen, the files that change it, and a command that
+    writes its picture to ``{out}``. A repository that lists none has none,
+    except dev-org itself, whose own list is :data:`OWN_SCREENS`.
+    """
+    entries = settings_table("screens").get(repo)
+    if isinstance(entries, list):
+        return tuple(dict(entry) for entry in entries if isinstance(entry, dict))
+    return OWN_SCREENS if repo == OWN_REPO else ()
+
+
 def claude_code_budget() -> float | None:
     """The claude_code budget_per_window cap, or None when not named.
 
