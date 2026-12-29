@@ -22,6 +22,8 @@ PACKAGE = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 
 ADAPTER_PACKAGES = ("agents", "gateway", "providers", "runtime")
 CLEAN_INTERFACES = ("tui", "voice", "rest", "mcp")
+#: Every interface layer: the clean ones and the commands (the README drawing is checked against it).
+INTERFACE_PACKAGES = ("commands", *CLEAN_INTERFACES)
 
 # Command files that import an adapter today; a file leaves this list once it
 # reaches the outside world through the core instead.
