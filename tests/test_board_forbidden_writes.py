@@ -3,8 +3,8 @@
 The board page forbids deleting an issue, a comment or a label, and renaming
 a label. The scan reads every Python source under ``src/dev_org`` for a GitHub
 call that would do one of them, in each form the product can send: a REST
-call, a ``gh`` command and a GraphQL mutation. Taking a label off one issue
-and deleting a branch stay allowed.
+call, a ``gh`` command and a GraphQL mutation. A ``DELETE`` may only take a
+label off one issue or remove a branch; every other target is refused.
 
 The scan reads what a call spells out. A ``DELETE`` whose path it cannot read
 fails too, so moving the path out of sight does not pass.
@@ -50,13 +50,10 @@ Word = tuple[int, str]
 UNKNOWN = "{}"
 
 #: The GraphQL mutations that delete an issue, a comment or a label, or change a label.
-MUTATION = re.compile(r"\b(deleteIssue|deleteIssueComment|deleteLabel|updateLabel)\b")
+MUTATION = re.compile(r"\b(delete(Issue|IssueComment|PullRequestReviewComment|Label)|updateLabel)\b")
 
-#: The REST paths of one issue, one comment and one label of the repository.
-BOARD_PATH = re.compile(r"(^|/)issues/[^/]+$|(^|/)issues/comments/[^/]+$|(^|/)labels/[^/]+$")
-
-#: The path of one label on one issue: a DELETE takes the label off and leaves the label itself.
-LABEL_ON_ISSUE = re.compile(r"(^|/)issues/[^/]+/labels/[^/]+$")
+#: The only REST paths a DELETE may name: one label on one issue, which leaves the label itself, and a branch.
+MAY_DELETE = re.compile(r"(^|/)issues/[^/]+/labels/[^/]+$|(^|/)git/refs/heads/.+$")
 
 #: The path of one label of the repository, which a PATCH renames.
 LABEL_PATH = re.compile(r"(^|/)labels/[^/]+$")
@@ -67,7 +64,7 @@ CHANGES = ("PATCH", "-XPATCH", "--method=PATCH")
 
 #: What every forbidden call holds in one form or another; a source without any is not read further.
 TRACES = (
-    *("DELETE", "PATCH", "--delete-last", "deleteIssue", "deleteLabel", "updateLabel"),
+    *("DELETE", "PATCH", "--delete-last", "deleteIssue", "deletePullRequest", "deleteLabel", "updateLabel"),
     *('"delete"', "'delete'", '"edit"', "'edit'", "gh issue delete", "gh label "),
 )
 
@@ -130,9 +127,9 @@ def _paths(words: list[Word]) -> list[str]:
     return [word.partition("?")[0] for _line, word in words if "/" in word]
 
 
-def _hides_or_names_the_board(paths: list[str]) -> bool:
-    """Whether a DELETE of these paths reaches the board, or shows no path at all."""
-    return not paths or any(BOARD_PATH.search(path) and not LABEL_ON_ISSUE.search(path) for path in paths)
+def _may_not_delete(paths: list[str]) -> bool:
+    """Whether a DELETE of these paths reaches past the allowed kinds, or shows no path at all."""
+    return not paths or not all(MAY_DELETE.search(path) for path in paths)
 
 
 def _renames(paths: list[str]) -> bool:
@@ -141,9 +138,9 @@ def _renames(paths: list[str]) -> bool:
 
 
 def _rest_lines(words: list[Word]) -> set[int]:
-    """The lines of the methods that delete on the board or change a label."""
+    """The lines of the methods that delete past the allowed kinds or change a label."""
     paths = _paths(words)
-    methods = (*(DELETES if _hides_or_names_the_board(paths) else ()), *(CHANGES if _renames(paths) else ()))
+    methods = (*(DELETES if _may_not_delete(paths) else ()), *(CHANGES if _renames(paths) else ()))
     return {line for line, word in words if word in methods}
 
 
