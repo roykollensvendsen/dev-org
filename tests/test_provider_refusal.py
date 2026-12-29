@@ -129,6 +129,6 @@ def test_the_loop_and_the_status_view_agree_with_the_refusal_words() -> None:
     """
     assert CREDIT_MARKERS == out_of_credit.CREDIT_MARKERS
     assert not out_of_credit.says_out_of_credit(NO_KEY)
-    assert frozenset({"no_credit", "no_access", "limit_reached"}) == REFUSAL_REASONS
+    assert frozenset({"model_unknown", "no_credit", "no_access", "limit_reached"}) == REFUSAL_REASONS
     assert PROVIDER_REFUSALS == REFUSAL_REASONS
     assert provider_pause.REFUSAL_REASONS == REFUSAL_REASONS

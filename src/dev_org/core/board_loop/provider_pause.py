@@ -1,9 +1,10 @@
 """Pauses the loop when the model provider refuses to serve (DEL-R20, issue #5443).
 
-A delivery the provider refused, for lack of credit or for a refused key,
-ends as stopped and carries the provider's words. The loop then starts no
-new attempt and asks the operator: ``loop.paused`` names the refusal. It still
-merges and still takes answers and approvals, because only the pick waits.
+A delivery the provider refused, for lack of credit, for a refused key or for
+a model it does not know (DEL-R53), ends as stopped and carries the
+provider's words. The loop then starts no new attempt and asks the operator:
+``loop.paused`` names the refusal. It still merges and still takes answers
+and approvals, because only the pick waits.
 When the words name a time at which the limit resets, the pause ends at that
 time by itself, and ``loop.resumed`` says so; otherwise starting the loop
 again ends it. ``dev_org.core.views.needs`` reads such a pause from the
@@ -21,10 +22,13 @@ if TYPE_CHECKING:
     type Emit = Callable[[str, dict[str, object]], None]
 
 #: The ``loop.paused`` reasons a provider refusal writes.
-REFUSAL_REASONS = frozenset({"no_credit", "no_access", "limit_reached"})
+REFUSAL_REASONS = frozenset({"model_unknown", "no_credit", "no_access", "limit_reached"})
 
 #: What the operator is asked when no reset time ends the pause.
 ASKS = "top up the provider account or fix its key, then start the loop again: dev-org start"
+
+#: What the operator is asked when the provider does not know the model (DEL-R53).
+ASKS_MODEL = "name a model the provider knows in the settings, then start the loop again: dev-org start"
 
 
 @runtime_checkable
@@ -55,7 +59,9 @@ class ProviderPause:
             return
         self._refusal, self._paused_at = refusal, self._now()
         resumes = None if refusal.resets_at is None else refusal.resets_at.isoformat()
-        asks = ASKS if resumes is None else f"nothing: the loop resumes by itself at {resumes}"
+        asks = ASKS_MODEL if refusal.reason == "model_unknown" else ASKS
+        if resumes is not None:
+            asks = f"nothing: the loop resumes by itself at {resumes}"
         emit(
             "loop.paused",
             {"reason": refusal.reason, "error": refusal.words, "resumes": resumes, "asks": asks},
@@ -74,4 +80,4 @@ class ProviderPause:
         return False
 
 
-__all__ = ["ASKS", "REFUSAL_REASONS", "ProviderPause", "ProviderRefusal"]
+__all__ = ["ASKS", "ASKS_MODEL", "REFUSAL_REASONS", "ProviderPause", "ProviderRefusal"]

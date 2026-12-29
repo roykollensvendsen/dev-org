@@ -1,10 +1,11 @@
 """Tells a provider that refuses to serve at all from a call that merely failed (DEL-R20).
 
-A provider refuses for lack of credit, for a refused key, or for a usage limit
-that resets at a set time. Such an attempt ends as stopped, never as failed,
-and the board loop pauses until the limit resets or the operator acts (issue
-#5443, issue #5492). This module only reads an error's text, so it knows no
-engine: the delivery and the loop's wiring call it with the words they have.
+A provider refuses for a model it does not know (DEL-R53), for lack of credit,
+for a refused key, or for a usage limit that resets at a set time. Such an
+attempt ends as stopped, never as failed, and the board loop pauses until the
+limit resets or the operator acts (issue #5443, issue #5492). This module only
+reads an error's text, so it knows no engine: the delivery and the loop's
+wiring call it with the words they have.
 """
 
 from __future__ import annotations
@@ -16,6 +17,12 @@ from datetime import UTC, datetime, timedelta
 
 from dev_org.core.attempt_count import STOPPED_PREFIX
 from dev_org.core.delivery_error import DeliveryError
+
+#: The reason code of a model the provider does not know (DEL-R53).
+MODEL_UNKNOWN = "model_unknown"
+
+#: The words an engine's ``ModelUnknownError`` says, lowercased; the trace carries them to the loop.
+MODEL_MARKERS = ("does not know the model",)
 
 #: The words providers refuse an empty account with, lowercased.
 CREDIT_MARKERS = (
@@ -45,6 +52,7 @@ LIMIT_MARKERS = ("usage limit", "hit your limit", "limit reached", "limit will r
 
 #: Each refusal's reason code and the words that name it, checked in this order.
 _REFUSALS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (MODEL_UNKNOWN, MODEL_MARKERS),
     ("no_credit", CREDIT_MARKERS),
     ("no_access", KEY_MARKERS),
     ("limit_reached", LIMIT_MARKERS),
@@ -67,7 +75,7 @@ class ProviderRefusal:
     """A provider refusing to serve: its reason code, its own words, and when its limit resets.
 
     ``resets_at`` is None when the words name no time; then only the
-    operator can end the pause, by topping up or fixing the key.
+    operator can end the pause, by topping up, fixing the key or naming another model.
     """
 
     reason: str
@@ -95,10 +103,17 @@ def provider_refusal(text: str, now: datetime | None = None) -> ProviderRefusal 
     reason = next((code for code, markers in _REFUSALS if any(m in lowered for m in markers)), None)
     if reason is None:
         return None
+    if reason == MODEL_UNKNOWN:
+        return unknown_model(text)
     resets_at = reset_time(lowered, now or datetime.now(UTC))
     if reason == "limit_reached" and resets_at is None:
         return None  # a limit that names no reset is a rate limit the engine retries
     return ProviderRefusal(reason, text.strip(), resets_at)
+
+
+def unknown_model(words: str) -> ProviderRefusal:
+    """The refusal of a model the provider does not know; no wait ends it, only another model (DEL-R53)."""
+    return ProviderRefusal(MODEL_UNKNOWN, words.strip())
 
 
 def reset_time(text: str, now: datetime) -> datetime | None:
@@ -118,9 +133,12 @@ __all__ = [
     "CREDIT_MARKERS",
     "KEY_MARKERS",
     "LIMIT_MARKERS",
+    "MODEL_MARKERS",
+    "MODEL_UNKNOWN",
     "REFUSAL_REASONS",
     "ProviderRefusal",
     "ProviderRefusedError",
     "provider_refusal",
     "reset_time",
+    "unknown_model",
 ]

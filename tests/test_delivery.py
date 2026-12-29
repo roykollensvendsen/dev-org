@@ -1054,7 +1054,7 @@ def test_an_unknown_model_ends_the_delivery_with_its_cause(workspace: pathlib.Pa
         engine_budget_s=5,
     )
 
-    with pytest.raises(DeliveryError, match=r"^model unknown"):
+    with pytest.raises(DeliveryError, match=r"^stopped: .*\(model_unknown\)"):
         runner.deliver(external_id="GH-78")
 
     assert len(git.prs) == 0  # nothing was opened, and no second attempt ran

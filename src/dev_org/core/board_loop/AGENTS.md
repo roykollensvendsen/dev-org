@@ -18,7 +18,7 @@ happens when one fails. A fault here stops all work. `loop_wiring/` and `command
 - `stuck_rows.py`: which open pull requests stand still, from GitHub's rows.
 - `engine_lanes.py`: how many lanes each engine has, and whether one is free.
 - `out_of_credit.py`: keeps an engine with an empty account closed until a probe.
-- `provider_pause.py`: pauses every pick after a provider refuses credit or the key.
+- `provider_pause.py`: pauses every pick after a provider refuses credit, the key or the model.
 - `lanes.py`: starts a delivery on a lane, frees it, and empties all at a stop.
 - `delivered.py`: the pull request a result names, and whether the delivery opened it.
 - `accounting.py`: what a failure leads to: a retry, a parked issue or a pause.

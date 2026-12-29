@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from dev_org.core.views.needs_facts import _Facts
 
 #: A pause with one of these reasons needs the operator (TMUX-R17, TMUX-R22).
-PAUSE_NEEDS_OPERATOR = frozenset({"no_credit", "no_access"})
+PAUSE_NEEDS_OPERATOR = frozenset({"no_credit", "no_access", "model_unknown"})
 
 _FAILED_TEXT = re.compile(r"^attempt \d+ after [^:]+: (.*)$")
 _WHEN_MERGES = re.compile(r"when #(\d+) merges")
@@ -299,6 +299,7 @@ def _loop_needs(facts: _Facts, issue: int) -> _Needs:
         label = {
             "no_credit": "add credit at the provider, then:",
             "no_access": "fix the key at the provider, then:",
+            "model_unknown": "name a model the provider knows in the settings, then:",
         }.get(reason, "then:")
         resume = _payload_str(pause, "resumes") or "dev-org start"
         commands = ((label, resume),)
@@ -587,7 +588,7 @@ def open_needs(
 
 
 #: The ``loop.paused`` reasons the board loop writes when the provider refuses (DEL-R20).
-PROVIDER_REFUSALS = frozenset({"no_credit", "no_access", "limit_reached"})
+PROVIDER_REFUSALS = frozenset({"model_unknown", "no_credit", "no_access", "limit_reached"})
 
 
 def open_refusal(records: Iterable[Mapping[str, object]]) -> Mapping[str, object] | None:
