@@ -9,6 +9,7 @@ These tests make each raise in one look and check that the loop writes one
 
 from __future__ import annotations
 
+import threading
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
@@ -31,10 +32,14 @@ Events = list[tuple[str, dict[str, object]]]
 
 
 def _slice(number: str) -> BoardIssue:
-    """One ready slice the loop may pick."""
+    """One ready slice the loop may pick, with a file of its own.
+
+    A shared file would hold the next slice back while the last delivery's
+    thread still ran, so the count of starts would hang on timing (issue #5632).
+    """
     body = (
         "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n\n"
-        "## Expected files\n\n- src/x.py\n\n## Depends on\n\n- nothing\n"
+        f"## Expected files\n\n- src/x{number}.py\n\n## Depends on\n\n- nothing\n"
     )
     return BoardIssue(
         external_id=number,
@@ -99,6 +104,25 @@ def test_a_raising_merge_pass_writes_one_fault_named_merge_and_the_next_look_com
 
     _assert_one_fault_and_next_look(run, "merge")
     assert started == 2  # each look still picked and delivered
+
+
+def test_the_next_look_starts_its_issue_while_the_first_delivery_still_runs() -> None:
+    """The count of starts never hangs on how fast the first delivery ends (issue #5632)."""
+    second_started = threading.Event()
+    overlapped: list[bool] = []
+
+    def deliver(issue: BoardIssue) -> int:
+        if issue.external_id == "1":
+            overlapped.append(second_started.wait(timeout=5))
+        else:
+            second_started.set()
+        return 0
+
+    run = _Run(merge_pass=_first_call_raises(RuntimeError(BOOM)))
+    run.loop.deliver = deliver
+
+    assert run.run() == 2
+    assert overlapped == [True]
 
 
 def test_a_raising_tmux_tick_writes_one_fault_named_tmux_tick_and_the_next_look_comes() -> None:
