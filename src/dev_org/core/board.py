@@ -7,9 +7,9 @@ the one delivery the organization should do next, or say why there is none.
 The rules are deliberately conservative. An issue is eligible when it is
 marked ready (the ``ready`` label), is a delivery (not an epic), has no
 open dependencies, has no open PR or branch already, does not need a human
-decision (policy or mandate changes, and any issue explicitly marked as
-such), is not waiting to be split after a delivery ran out of time, and
-its body carries an "Expected files" list. Among the eligible
+decision (the ``needs:human`` label), is not waiting to be split after a
+delivery ran out of time, and its body carries an "Expected files" list.
+A label dev-org does not know never holds an issue. Among the eligible
 ones the highest priority wins; priority is read from an explicit label
 (``prio:N``) and defaults to the lowest when absent, so a project that
 does not use priority labels still works.
@@ -197,7 +197,7 @@ def priority_of(issue: BoardIssue) -> int:
 def wait_reasons(issue: BoardIssue, *, peers: collections.abc.Iterable[BoardIssue] = ()) -> list[str]:
     """Every reason the issue waits, for the operator's readiness report.
 
-    Combines the categorical gates (epic, human decision, policy), the
+    Combines the categorical gates (epic, human decision, split), the
     readiness gates (the ``ready`` label, open dependencies, expected
     files), the untrusted-text gate (DEL-R39: ``ready`` by anyone but the
     operator or dev-org, or a body edited by anyone else since), the work
@@ -220,13 +220,6 @@ def wait_reasons(issue: BoardIssue, *, peers: collections.abc.Iterable[BoardIssu
 def _failing(gates: collections.abc.Iterable[_Gate], issue: BoardIssue) -> list[str]:
     """The reason of every gate that holds the issue, in the gates' order."""
     return [reason for gate in gates if (reason := gate(issue)) is not None]
-
-
-def _changes_policy(issue: BoardIssue) -> str | None:
-    """A policy or mandate change waits for a human decision."""
-    if _POLICY_LABELS.isdisjoint(issue.labels):
-        return None
-    return "it changes policy or mandate, which needs a human decision"
 
 
 #: A held issue's label, and why it waits. A stopped one waits for the groomer (issue #4109).
@@ -287,9 +280,8 @@ def _overlap_reason(issue: BoardIssue, peers: collections.abc.Iterable[BoardIssu
     return f"its expected files overlap the open issues {joined}"
 
 
-_POLICY_LABELS = frozenset({"area:policy", "area:mandate", "policy", "mandate"})
 #: The gates that apply to every issue, reported before the readiness gates.
-_CATEGORICAL_GATES = (in_inbox, _changes_policy, _needs_human, _needs_split, _is_epic)
+_CATEGORICAL_GATES = (in_inbox, _needs_human, _needs_split, _is_epic)
 #: The trust gates that qualify ``ready``, then the work already under way.
 _TRUST_AND_WORK_GATES = (_ready_by_other, _edited_by_other, _has_open_pr, _has_branch)
 
@@ -322,7 +314,7 @@ def eligible(issue: BoardIssue) -> str | None:
 
     None means the issue is clear to deliver. A reason string says why it
     must wait, so the loop can skip it without guessing. The categorical
-    gates (an epic, a policy change, a human decision) apply to every issue
+    gates (an epic, a human decision, a split) apply to every issue
     and are reported first; the readiness gates (the ``ready`` label, an
     open dependency, an expected-files body) apply to delivery issues;
     then the work state (PR, branch) and the delivery-kind gates. The
