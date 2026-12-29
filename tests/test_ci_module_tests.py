@@ -235,8 +235,12 @@ def test_the_workflow_runs_the_chosen_tests_and_waits_on_them() -> None:
 def test_the_rule_reads_on_the_older_python_ci_starts_with() -> None:
     """The job that sorts the files installs nothing, so the machine's own Python loads the rule."""
     rule = (ROOT / "src/dev_org/core/module_tests.py").read_text()
-    ast.parse(rule, feature_version=(3, 12))
-    assert "dev_org." not in "".join(line for line in rule.splitlines() if "import" in line)
+    tree = ast.parse(rule, feature_version=(3, 12))
+    # Only an import statement runs at load time; a module name passed to
+    # importlib inside a function is tried, and the path is the fallback.
+    imported = [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
+    imported += [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
+    assert not [name for name in imported if name.startswith("dev_org")]
 
 
 def test_the_script_prints_the_jobs_outputs() -> None:
