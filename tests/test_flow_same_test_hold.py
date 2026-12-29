@@ -7,6 +7,7 @@ from pathlib import Path
 
 from dev_org.core.flow import same_test_hold
 from dev_org.core.flow.same_test_hold import OLD_RULE, RULE, relieved_record, same_test_runs
+from dev_org.core.junit_results import UNKNOWN_TESTS
 
 #: The test PR #3457 failed seven times in a row (issue #3526).
 TEST = "tests/test_architecture.py::test_the_list_of_commands_importing_an_adapter_only_shrinks"
@@ -46,6 +47,14 @@ def test_attempts_failing_different_tests_give_no_hold() -> None:
 def test_fewer_than_three_failures_in_a_row_give_no_hold() -> None:
     assert same_test_runs([_end(0, [TEST]), _end(1, [TEST])]) == []
     broken = [_end(0, [TEST]), _end(1, [TEST]), _end(2, []), _end(3, [TEST]), _end(4, [TEST])]
+    assert same_test_runs(broken) == []
+
+
+def test_attempts_whose_checks_named_no_test_give_no_hold() -> None:
+    # Issue #5568: two attempts ran out of check time and the third ran no checks, so no test failed.
+    unnamed = [UNKNOWN_TESTS]
+    assert same_test_runs([_end(n, unnamed) for n in range(3)]) == []
+    broken = [_end(0, [TEST]), _end(1, [TEST]), _end(2, unnamed), _end(3, [TEST])]
     assert same_test_runs(broken) == []
 
 

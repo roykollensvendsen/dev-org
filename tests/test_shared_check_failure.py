@@ -6,6 +6,7 @@ import subprocess
 from typing import TYPE_CHECKING
 
 from dev_org.commands import shared_failure_wiring
+from dev_org.core.junit_results import UNKNOWN_TESTS
 from dev_org.core.main_watch import ISSUE_LABELS
 from dev_org.core.shared_failure import EVENT, TITLE_MARK, SharedFailureWatch
 
@@ -74,6 +75,15 @@ def test_three_unrelated_failures_on_one_test_file_one_issue() -> None:
     assert "prio:1" in labels
     assert MERGE_1849 in body
     assert found[0].issue == "1"
+
+
+def test_three_deliveries_whose_checks_named_no_test_file_no_issue() -> None:
+    """Checks that ran out of time name no test, so they share none (issue #5568)."""
+    board, events = Board(), list[tuple[str, dict[str, object]]]()
+    unnamed = [_ended(f"GH-{n}", n, [], [UNKNOWN_TESTS]) for n in range(1, 4)]
+
+    assert _watch(board, events).replay(unnamed) == []
+    assert board.filed == []
 
 
 def test_no_second_issue_while_the_first_is_open() -> None:

@@ -211,7 +211,7 @@ def test_no_names_and_no_junit_says_unknown(tmp_path: pathlib.Path) -> None:
     """Issue #5567 AC2: no names and no JUnit file say ``failing tests unknown`` and name the check."""
     payload = _run(tmp_path, _repo(tmp_path), _StepEngine(), junit=False)
 
-    assert payload["failing_tests"] == [draft_body.UNKNOWN_TESTS]
+    assert payload["failing_tests"] == [junit_results.UNKNOWN_TESTS]
     assert payload["failing_tests_source"] == "unknown"
     assert payload["failed_check"].endswith("check-False.sh")
 
@@ -247,7 +247,7 @@ def test_a_counted_failure_is_never_an_empty_list() -> None:
 
     facts = draft_body.ended_facts(verification, attempt_outcome(evidence=()))
 
-    assert facts["failing_tests"] == [draft_body.UNKNOWN_TESTS]
+    assert facts["failing_tests"] == [junit_results.UNKNOWN_TESTS]
     assert facts["failed_check"] == "pytest"
 
 

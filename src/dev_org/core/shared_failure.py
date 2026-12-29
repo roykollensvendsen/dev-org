@@ -19,6 +19,7 @@ from __future__ import annotations
 import dataclasses
 from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core.junit_results import named_tests
 from dev_org.core.main_watch import ISSUE_LABELS, files_point_to
 
 if TYPE_CHECKING:
@@ -77,7 +78,7 @@ def ending_from_event(event_type: str, payload: Mapping[str, object]) -> Ending 
     changed = payload.get("changed_files")
     return Ending(
         issue=str(payload.get("issue", "")),
-        failing_tests=tuple(map(str, failing)) if isinstance(failing, list) else (),
+        failing_tests=named_tests(failing),
         changed_files=tuple(map(str, changed)) if isinstance(changed, list) else (),
     )
 

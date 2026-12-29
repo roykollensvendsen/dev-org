@@ -20,6 +20,18 @@ if TYPE_CHECKING:
 SKIPPED_PREFIX = "skipped:"
 #: The verification key holding the failed cases the checks' JUnit file names (issue #1175).
 JUNIT_FAILED = "junit_failed"
+#: What ``failing_tests`` holds when a check failed on tests that no result names (DEL-R63).
+UNKNOWN_TESTS = "failing tests unknown"
+
+
+def named_tests(failing: object) -> tuple[str, ...]:
+    """The tests a record's ``failing_tests`` names, without :data:`UNKNOWN_TESTS`.
+
+    That text names no test, so two records that hold it did not fail the
+    same one: the checks may have run out of time or never run (issue #5568).
+    """
+    names = map(str, failing) if isinstance(failing, list) else ()
+    return tuple(name for name in names if name != UNKNOWN_TESTS)
 
 
 def case_result(case: Element) -> str:
