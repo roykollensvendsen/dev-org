@@ -21,7 +21,6 @@ LOG-R and a number, are on [the log page](../../../../spec/surfaces/log.md).
   to `events.jsonl`, and keeps it in `kept.jsonl` while that cannot be written.
 - `secret_mask.py`: masks every secret in a record before it is stored.
 - `loop_log.py`: `LoopLog` writes the loop's own records, start to stop.
-- `cost.py`: the one calculation of what sessions cost, for `show` and `flow`.
 - `usage.py`: the `used:` and `usage:` lines, and the size of one delivery.
 
 ## Adding a new kind of record
