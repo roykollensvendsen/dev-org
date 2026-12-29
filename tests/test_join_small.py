@@ -6,9 +6,13 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from dev_org.backlog.join_small import join_small_issues, joinable, joins
+from dev_org.core.board import BoardIssue
+from dev_org.core.idle_groom_round import groom_after_empty_look
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    from dev_org.core.backlog_groom import GroomNeed
 
 
 @dataclass(frozen=True)
@@ -62,15 +66,13 @@ def _four() -> list[FakeIssue]:
         ),
         _issue(12, ["The list keeps its order.", "Nothing is lost."], ["src/dev_org/backlog/lookup.py"]),
         _issue(13, ["A guide reads well."], ["src/dev_org/backlog/export.py"]),
-        _issue(14, ["The view shows a row."], ["src/dev_org/tui/top.py", "src/dev_org/backlog/lookup.py"]),
+        _issue(14, ["The view shows a row."], ["src/dev_org/tui/top.py"]),
     ]
 
 
 def test_four_ready_issues_join_the_two_in_one_module_sharing_a_file() -> None:
-    four = _four()
-    four[3] = _issue(14, ["The view shows a row."], ["src/dev_org/tui/top.py"])
     board, events = FakeBoard(), []
-    filed = join_small_issues(four, board, lambda name, data: events.append((name, data)))
+    filed = join_small_issues(_four(), board, lambda name, data: events.append((name, data)))
     assert filed == ["900"]
     assert [closed for closed, _ in board.closed] == ["GH-11", "GH-12"]
     assert events == [("groom.issues_joined", {"issue": "900", "replaced": ["GH-11", "GH-12"]})]
@@ -117,3 +119,16 @@ def test_joins_at_most_three_issues() -> None:
     files = ["src/dev_org/backlog/lookup.py"]
     groups = joins([_issue(50 + n, [f"C{n}."], files) for n in range(1, 5)])
     assert [[member.number for member in group] for group in groups] == [[51, 52, 53]]
+
+
+def test_the_idle_groom_round_joins_the_two_of_four_ready_board_issues() -> None:
+    board, events = FakeBoard(), []
+    issues = [BoardIssue(fake.external_id, fake.title, fake.labels, body=fake.body) for fake in _four()]
+
+    def propose(_need: GroomNeed) -> bool:
+        return False
+
+    propose.joins = lambda found, emit: join_small_issues(found, board, emit)  # type: ignore[attr-defined]
+    groom_after_empty_look(issues, propose, lambda name, data: events.append((name, data)), lane_free=True)
+    assert [closed for closed, _ in board.closed] == ["GH-11", "GH-12"]
+    assert ("groom.issues_joined", {"issue": "900", "replaced": ["GH-11", "GH-12"]}) in events
