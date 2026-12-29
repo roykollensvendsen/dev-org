@@ -231,6 +231,19 @@ EVENT_CATALOGUE: dict[str, dict[str, object]] = json.loads(
     ],
     "conditional_payload": {}
   },
+  "delivery.work": {
+    "words": [
+      "work"
+    ],
+    "required_payload": [
+      "pr",
+      "commits",
+      "files_changed",
+      "lines_added",
+      "lines_removed"
+    ],
+    "conditional_payload": {}
+  },
   "pr.checks": {
     "words": [
       "checks passed",

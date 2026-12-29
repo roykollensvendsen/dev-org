@@ -19,6 +19,8 @@ INT_FIELDS = frozenset(
         "passed",
         "total",
         "files_changed",
+        "lines_added",
+        "lines_removed",
         "commits",
         "kept_events",
         "tokens_in",

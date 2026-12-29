@@ -293,7 +293,7 @@ def _catalogue_faults(page, not_built, code, provisional) -> list[str]:
 def test_the_catalogue_on_the_page_and_the_generated_file_agree() -> None:
     """Every event in code is listed or provisional, and the lists match the code (LOG-R3)."""
     page = _page_catalogue()
-    assert len(page) == 33
+    assert len(page) == 34
     assert page == EVENT_CATALOGUE  # neither side may drift from the other
     not_built = _page_not_built()
     assert not_built, "the page names the events wanted and not built yet"
@@ -315,9 +315,9 @@ def test_the_catalogue_check_fails_for_an_event_neither_listed_nor_provisional()
     # Marked provisional, the same name is allowed beside the list.
     assert _catalogue_faults(page, not_built, dict(EVENT_CATALOGUE), frozenset({"task.handover"})) == []
     # A wanted event the code starts writing must move to the first table.
-    code = {**EVENT_CATALOGUE, "delivery.work": extra}
+    code = {**EVENT_CATALOGUE, "loop.parked": extra}
     faults = _catalogue_faults(page, not_built, code, frozenset())
-    assert any("delivery.work is written by the code: move its row" in f for f in faults)
+    assert any("loop.parked is written by the code: move its row" in f for f in faults)
     # A provisional name must still have the form of a name.
     faults = _catalogue_faults(page, not_built, dict(EVENT_CATALOGUE), frozenset({"Handover"}))
     assert any("Handover is not of the form" in f for f in faults)

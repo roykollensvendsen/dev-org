@@ -13,7 +13,15 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.log import LogRecord, format_duration, make_record, pause_words
+from dev_org.core.log import (
+    DeliveryDiff,
+    DeliveryWork,
+    LogRecord,
+    format_duration,
+    logged_work_text,
+    make_record,
+    pause_words,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -191,6 +199,34 @@ def _pr_merged(event: FollowedEvent) -> LogRecord | None:
     )
 
 
+def _work(event: FollowedEvent) -> LogRecord | None:
+    """The ``work`` line of a delivery that opened a pull request (LOG-R27).
+
+    The loop measures the pull request once, as the delivery returns, and
+    ``loop.delivered`` carries the figures. A size nobody could read is null.
+    """
+    pr = _pr_number(event.payload.get("pr"))
+    if not isinstance(pr, int) or event.payload.get("pr_opened") is not True:
+        return None
+    measured = event.payload.get("work")
+    work = DeliveryWork.from_dict(measured if isinstance(measured, dict) else None)
+    diff = work.diff or DeliveryDiff(files=None, additions=None, deletions=None)
+    return make_record(
+        "delivery.work",
+        LOGGED_PROJECT,
+        {
+            "pr": pr,
+            "commits": work.commits,
+            "files_changed": diff.files,
+            "lines_added": diff.additions,
+            "lines_removed": diff.deletions,
+        },
+        issue=event.issue,
+        occurred_at=event.at,
+        text=logged_work_text(work, pr),
+    )
+
+
 def _branch_pushed(event: FollowedEvent) -> LogRecord | None:
     branch = event.payload.get("branch")
     if not isinstance(branch, str):
@@ -320,6 +356,7 @@ def _resumed(event: FollowedEvent) -> LogRecord | None:
 RECORD_BUILDERS: dict[str, Callable[[FollowedEvent], LogRecord | None]] = {
     "loop.picked": _picked,
     "loop.failed": _failed,
+    "loop.delivered": _work,
     "delivery.ended": _ended,
     "pr.opened": _pr_opened,
     "pr.checks": _pr_checks,
