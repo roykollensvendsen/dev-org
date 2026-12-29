@@ -58,6 +58,10 @@ READ_ALL = {
     SHOW: f"waiting for #{ISSUES} to merge",
 }
 
+#: How each command ends when no durable log can be read. ``next`` still
+#: answers from the board, but names the lost log and exits 3 (CLI-R18).
+EXIT_WITHOUT_LOG = {STATUS: 0, NEXT: 3, SHOW: 0}
+
 #: Starts the command line, as the installed ``dev-org`` script does.
 START = "import sys; from dev_org.cli import main; sys.exit(main())"
 
@@ -255,9 +259,9 @@ def _hold_to(limit_s: float, board: Board, command: tuple[str, ...]) -> Run:
     )
 
 
-def _assert_read_whole_board(run: Run, board: Board, command: tuple[str, ...]) -> None:
-    """The command succeeded, its answer needs all 500 issues, and it asked nothing unforeseen."""
-    assert run.code == 0, run.err
+def _assert_read_whole_board(run: Run, board: Board, command: tuple[str, ...], *, code: int = 0) -> None:
+    """The command ended with ``code``, its answer needs all 500 issues, and it asked nothing unforeseen."""
+    assert run.code == code, run.err
     assert READ_ALL[command] in run.out, run.out
     assert board.noted("refused") == []
 
@@ -268,7 +272,7 @@ def test_each_command_answers_within_five_seconds_from_a_cold_start(
     board: Board, command: tuple[str, ...]
 ) -> None:
     run = _hold_to(LIMIT_S, board, command)
-    _assert_read_whole_board(run, board, command)
+    _assert_read_whole_board(run, board, command, code=EXIT_WITHOUT_LOG[command])
 
 
 @pytest.mark.speed
@@ -300,7 +304,7 @@ def test_each_command_reads_the_500_issues_and_nothing_of_the_operators(
     board: Board, command: tuple[str, ...]
 ) -> None:
     run = _run(board, command, start=WATCHED_START)
-    _assert_read_whole_board(run, board, command)
+    _assert_read_whole_board(run, board, command, code=EXIT_WITHOUT_LOG[command])
     noted = [line.split(" ", maxsplit=1) for line in board.noted("watched")]
     programs = {what for kind, what in noted if kind == "start" and Path(what).name == "gh"}
     assert programs == {str(board.folder / "bin" / "gh")}
