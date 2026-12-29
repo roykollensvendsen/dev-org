@@ -458,7 +458,7 @@ class IssueSelection:
         return None if lanes is None else lanes.wait_reason(issue, self._lane_engines.values())
 
     def _record_pick(
-        self, chosen: BoardIssue, *, lane: str | None = None
+        self, chosen: BoardIssue, *, lane: str | None = None, model: str | None = None
     ) -> tuple[int | None, frozenset[str]]:
         """Record one picked issue as in flight; return (number, declared files).
 
@@ -466,6 +466,7 @@ class IssueSelection:
         interference gate holds them until the delivery finishes (issue #335), and the choice lands on
         the audit trail with the experts its files call for (issue #1458). ``lane`` names the delivery's
         lane (AC4): the lone synchronous deliverer of :meth:`run_once` has no lane, so it is unlabelled.
+        ``model`` names the model the lane's engine runs it on, so a model trial reads from the journal.
         """
         self._started.add(chosen.external_id)
         self._delivered.picked(chosen.external_id)
@@ -488,8 +489,7 @@ class IssueSelection:
         previous = self._failure_reasons.get(chosen.external_id, [])
         payload["attempt"] = self._failed_attempts.get(chosen.external_id, 0) + 1
         payload["previous_ended"] = previous[-1] if previous else "new"
-        if lane is not None:
-            payload["lane"] = lane
+        payload.update({k: v for k, v in (("lane", lane), ("model", model)) if v is not None})
         self._emit("loop.picked", payload)
         return number, files
 
