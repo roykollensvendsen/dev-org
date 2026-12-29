@@ -372,7 +372,9 @@ class PostgresStore:
         The event's stable id is the primary key, so a duplicate append is
         refused rather than double-consumed (A73): a retry of the same event
         cannot create a second copy, and the refusal does not abort the
-        connection's transaction.
+        connection's transaction. A standalone refusal ends its transaction
+        too: left open, its lock on the table would hold up every process
+        that opens a store (issue #5620).
         """
         with self.conn.cursor() as cur:
             cur.execute(
@@ -380,10 +382,11 @@ class PostgresStore:
                 "ON CONFLICT (id) DO NOTHING",
                 (event.id, _dump(event), event.task_id),
             )
-            if cur.rowcount == 0:
-                msg = f"event {event.id} already appended; refusing a duplicate"
-                raise ValueError(msg)
+            added = cur.rowcount
         self._commit_if_standalone()
+        if added == 0:
+            msg = f"event {event.id} already appended; refusing a duplicate"
+            raise ValueError(msg)
 
     def events_for_task(self, task_id: str) -> list[Event]:
         """Return every event recorded for a task, in order."""
