@@ -12,8 +12,7 @@ the delivery runner (`core/delivery/`) and the loop's clean-up call it.
 
 ## What is here
 
-- `__init__.py`: re-exports the clean-up helpers of `housekeeping.py`; the
-  other files are imported by name.
+- `__init__.py`: re-exports `housekeeping.py`; the rest is imported by name.
 - `worktrees.py`: sets one delivery's worktree up in a fixed order, frees a
   branch another folder holds when that is safe, and takes the worktree down.
 - `rebase.py`: rebases the branch on main, gives a conflict to the engine or
@@ -24,15 +23,16 @@ the delivery runner (`core/delivery/`) and the loop's clean-up call it.
   delivery error that names a git call which ran past it (DEL-R51).
 - `housekeeping.py`: lists and removes leftover worktrees, branches and engine
   processes when the loop starts, only those dev-org marked or recorded as its own.
-- `module.toml`: the module's name, the modules it may import, and this guide.
+- `cleanup_record.py`: removes a leftover copy or branch only when dev-org's
+  record proves it made it, and writes what it removed and left alone.
+- `module.toml`: the module's name, what it may import, and this guide.
 
 ## What it may use
 
-Only the modules listed under `uses` in `module.toml`: the state layer, the
-engine contract `core.adapter_contracts` and small shared core modules.
-`tests/test_architecture.py` refuses any other. Nothing here imports the
-delivery runner or an adapter; the caller hands in git, the journal and the
-pull request list.
+Only the modules under `uses` in `module.toml`: the state layer, the engine
+contract `core.adapter_contracts` and small shared core modules, as
+`tests/test_architecture.py` checks. Nothing here imports the delivery runner
+or an adapter; the caller hands in git, the journal and the pull request list.
 
 ## How a stopped attempt's work is kept
 
