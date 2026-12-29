@@ -19,8 +19,9 @@ def _project(root: pathlib.Path) -> pathlib.Path:
         (root / "src" / "dev_org" / module).mkdir(parents=True)
         (root / "src" / "dev_org" / module / "__init__.py").write_text("X = 1\n", encoding="utf-8")
     (root / "tests").mkdir()
-    for name in (TIME_LIMIT, STEER_LIST):
-        (root / name).write_text("", encoding="utf-8")
+    (root / TIME_LIMIT).write_text("", encoding="utf-8")
+    # The list test imports its module, so a change elsewhere does not reach it.
+    (root / STEER_LIST).write_text("from dev_org import steer\n", encoding="utf-8")
     return root
 
 
