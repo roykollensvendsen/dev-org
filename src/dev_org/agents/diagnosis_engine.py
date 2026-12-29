@@ -17,6 +17,10 @@ clean checkout (issue #2123). Every worktree added while it ran that is not
 under the deliveries' work folder is removed and pruned when it ends, and
 ``diagnosis.scratch_removed`` journals the paths.
 
+Nothing a session started may outlive it (issue #5839): the session runs in
+a process group of its own, ended on timeout and when it returns, and every
+process still working in a worktree is stopped before that worktree goes.
+
 A session that is missing, fails or runs past its time gives an empty answer
 rather than raising: the policy then records the diagnosis as ``none``, and
 the loop that journaled the failure goes on.
@@ -32,6 +36,7 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dev_org.agents.session_processes import finish_in_group, stop_processes_in
 from dev_org.git_run import GIT_TIMEOUT_SECONDS, timed_out_as_failure
 from dev_org.state import forms
 
@@ -135,6 +140,7 @@ def own_worktree(checkout: Path, work: Path) -> Iterator[Path]:
     try:
         yield tree
     finally:
+        stop_processes_in(tree)
         with contextlib.suppress(subprocess.SubprocessError, OSError):
             _git(checkout, "worktree", "remove", "--force", str(tree))
         shutil.rmtree(tree, ignore_errors=True)
@@ -156,6 +162,7 @@ def remove_scratch(checkout: Path, before: set[Path], deliveries: Path) -> list[
     """Remove and prune each worktree added since ``before`` that is not a delivery's; their paths."""
     added = sorted(tree for tree in worktrees(checkout) - before if not tree.is_relative_to(deliveries))
     for tree in added:
+        stop_processes_in(tree)
         with contextlib.suppress(subprocess.SubprocessError, OSError):
             _git(checkout, "worktree", "remove", "--force", str(tree))
         shutil.rmtree(tree, ignore_errors=True)
@@ -170,17 +177,18 @@ def run_session(prompt: str, cwd: Path | None, timeout_s: int) -> str:
     if shutil.which("claude") is None:
         return ""
     try:
-        result = subprocess.run(
+        child = subprocess.Popen(
             ["/usr/bin/env", "claude", "-p"],
-            input=prompt,
-            capture_output=True,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=timeout_s,
-            check=False,
             cwd=cwd,
+            start_new_session=True,  # its own process group, ended with it (issue #5839)
         )
-    except subprocess.TimeoutExpired, OSError:
+    except OSError:
         return ""
-    if result.returncode != 0:
+    result = finish_in_group(child, prompt, timeout_s)
+    if result is None or result[0] != 0:
         return ""
-    return result.stdout
+    return result[1]

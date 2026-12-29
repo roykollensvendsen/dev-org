@@ -36,7 +36,7 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `ssh/`: the owner's own ssh machines, in one folder. `__init__.py` sends the loop's deliveries to them; `node.py` reads their settings, asks whether they answer and plans their lanes.
 - `sandbox/`: the sandbox engine, contract `sandbox-engine@2`. `engine.py` and `room.py` deliver from a rented sandbox and hold the programs run inside it; `trajrl_adapter.py` drives a sealed TrajRL machine through dev-org's pinned program.
 - `sandbox_quarantine.py`: checks the commit a sandbox returns before the workspace takes it.
-- `diagnosis_engine.py`: runs one Claude Code session that looks into a failure, in its own worktree.
+- `diagnosis_engine.py`, `session_processes.py`: runs one Claude Code session that looks into a failure, in its own worktree; stops what it started when it ends.
 - `reading_session.py`: runs one Claude Code session that may only read the code, and counts its tokens.
 - `groom/`: the backlog groomer, in one folder. `proposer.py` writes an engine's proposal for an unready issue; `rules.py` reads the rules it gets; `refill.py` files new slices an engine drafts, topped up with the core's hotspot cleanups; `refill_requirements.py` quotes in its brief each requirement an open epic names.
 - `groom_proposer.py`, `groom_rules.py`, `refill_source.py`: the old addresses of the `groom/` files; they only re-export them.
