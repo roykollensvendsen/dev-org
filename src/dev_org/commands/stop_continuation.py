@@ -9,11 +9,11 @@ running attempt, so the stop ends it the same way it ends a first attempt.
 
 from __future__ import annotations
 
-import json
 import os
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from dev_org.core.ci_handback import Continuation, running_continuation
+from dev_org.attempt_records import is_running, load_attempts, save_attempts
+from dev_org.core.ci_handback import running_continuation
 from dev_org.core.log import FileLogStore
 from dev_org.state import forms
 
@@ -22,34 +22,16 @@ if TYPE_CHECKING:
 
     from dev_org.core.log import LogRecord
 
-#: The phases of a recorded attempt that is no longer running.
-_ENDED = ("done", "stopped")
 
-
-def _attempts_path(state_dir: pathlib.Path) -> pathlib.Path:
-    return state_dir / "attempts.json"
-
-
-def _load(state_dir: pathlib.Path) -> dict[str, dict[str, object]]:
-    path = _attempts_path(state_dir)
-    if not path.is_file():
-        return {}
-    try:
-        parsed = json.loads(path.read_text(encoding="utf-8"))
-    except OSError, ValueError:
-        return {}
-    return parsed if isinstance(parsed, dict) else {}
-
-
-def _continuation(number: int, state_dir: pathlib.Path) -> Continuation | None:
+def _issue_records(number: int, state_dir: pathlib.Path) -> list[LogRecord]:
+    """The log's records about the issue, oldest first; none when the log cannot be read."""
     place = os.environ.get(forms.LOG_DIR_ENV, "").strip() or str(state_dir / "log")
     try:
         records = FileLogStore(place).read_all()
     except OSError, ValueError:
         # A log that cannot be read shows no continuation; the stop then answers as before.
-        return None
-    events = ((r.event_type, r.attempt, r.occurred_at) for r in records if _names(r, number))
-    return running_continuation(events)
+        return []
+    return [record for record in records if _names(record, number)]
 
 
 def _names(record: LogRecord, number: int) -> bool:
@@ -57,28 +39,43 @@ def _names(record: LogRecord, number: int) -> bool:
     return record.issue == number or str(record.payload.get("issue") or "") == str(number)
 
 
-def record_running_continuation(number: int) -> bool:
-    """Record the issue's running continuation as a running attempt; True when one was.
+def _last_branch(records: list[LogRecord]) -> str | None:
+    """The branch the issue's newest record that names one gives, or None."""
+    named = [str(record.payload["branch"]) for record in records if record.payload.get("branch")]
+    return named[-1] if named else None
 
-    An attempt already recorded as running is left as it is, and so is an
-    issue whose log shows no continuation after its last finish.
+
+def with_running_continuation(
+    number: int, attempts: dict[str, dict[str, Any]], state_dir: pathlib.Path
+) -> dict[str, dict[str, Any]]:
+    """The stored attempts, with the issue's running continuation added; nothing is written.
+
+    The same attempts come back when one is already recorded as running, or
+    when the issue's log shows no continuation after its last finish.
     """
-    state_dir = forms.state_dir()
-    attempts = _load(state_dir)
-    entry = attempts.get(str(number))
-    if entry is not None and str(entry.get("phase") or "") not in _ENDED:
-        return False
-    found = _continuation(number, state_dir)
+    if is_running(attempts.get(str(number))):
+        return attempts
+    records = _issue_records(number, state_dir)
+    found = running_continuation((r.event_type, r.attempt, r.occurred_at) for r in records)
     if found is None:
-        return False
-    attempts[str(number)] = {
+        return attempts
+    entry = {
         "attempt": found.attempt,
         "phase": "running",
         "started_at": found.started_at,
         "commits": 0,
         "continued": True,
+        "branch": _last_branch(records),
     }
-    state_dir.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(attempts, indent=2, sort_keys=True, ensure_ascii=True)
-    _attempts_path(state_dir).write_text(text + "\n", encoding="utf-8")
+    return {**attempts, str(number): entry}
+
+
+def record_running_continuation(number: int) -> bool:
+    """Record the issue's running continuation as a running attempt; True when one was."""
+    state_dir = forms.state_dir()
+    stored = load_attempts(state_dir)
+    attempts = with_running_continuation(number, stored, state_dir)
+    if attempts is stored:
+        return False
+    save_attempts(state_dir, attempts)
     return True

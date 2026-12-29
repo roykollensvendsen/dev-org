@@ -46,6 +46,11 @@ def save_attempts(place: pathlib.Path, attempts: dict[str, dict[str, Any]]) -> N
     path.write_text(text + "\n", encoding="utf-8")
 
 
+def is_running(entry: dict[str, Any] | None) -> bool:
+    """Whether a stored attempt still runs: there is one, and it has neither finished nor been stopped."""
+    return entry is not None and str(entry.get("phase") or "") not in ("done", "stopped")
+
+
 def duration_s(started_iso: str, until: datetime) -> int:
     """Whole seconds from a stored start to a moment; 0 when it cannot be read."""
     try:
@@ -57,4 +62,4 @@ def duration_s(started_iso: str, until: datetime) -> int:
     return max(0, int((until - started).total_seconds()))
 
 
-__all__ = ["ATTEMPTS_FILENAME", "duration_s", "load_attempts", "save_attempts", "state_dir"]
+__all__ = ["ATTEMPTS_FILENAME", "duration_s", "is_running", "load_attempts", "save_attempts", "state_dir"]
