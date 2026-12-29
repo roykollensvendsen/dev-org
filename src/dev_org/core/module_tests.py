@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import sys
 import tomllib
 from dataclasses import dataclass
 from fnmatch import fnmatch
@@ -38,6 +39,14 @@ CODE_PATTERNS = ("src/*", "tests/*", "pyproject.toml", "uv.lock", ".github/workf
 DECLARATION = "module.toml"
 #: The folder below a module's own that holds its tests, whether or not its `module.toml` names it.
 TESTS_FOLDER = "tests"
+
+#: The variable a delivery names its changed files in, separated by spaces;
+#: ``dev-org check`` runs the gates the plan names for them (issue #5864).
+CHANGED_FILES_ENV = "DEVORG_CHECK_CHANGED"
+#: Changed files that can change what any lint or type check says, so every gate runs whole.
+WHOLE_GATES = ("pyproject.toml", "uv.lock")
+#: The plan's name for the gate that compares this branch's contracts with main's.
+CONTRACT_GATE_NAME = "contract"
 
 
 @dataclass(frozen=True)
@@ -168,24 +177,72 @@ def chosen_tests(paths: Iterable[str], root: Path) -> tuple[str, ...]:
     a check that ran nothing would prove nothing. Where the module rule gives
     up, the imports the code really makes choose instead (issue #5758).
     """
-    return tuple(plan(paths, "pull_request", root)["tests"].split())
+    changed = [path for path in paths if path]
+    return tuple(_test_plan(changed, "pull_request", root)["tests"].split())
 
 
 def plan(paths: Iterable[str], event: str, root: Path) -> dict[str, str]:
-    """What CI runs for a change in the checkout at ``root``: the module rule, else the imports it reaches.
+    """What CI and a delivery's own check run for a change in the checkout at ``root`` (issue #5864).
+
+    The tests come from the module rule, else the imports the change reaches;
+    the files to lint and type and the gates to run come from :func:`gate_plan`.
+    """
+    changed = [path for path in paths if path]
+    return {**_test_plan(changed, event, root), **gate_plan(changed, root)}
+
+
+def gate_plan(paths: Iterable[str], root: Path) -> dict[str, str]:
+    """The files to lint, the files to type and the gates a change of these files needs.
+
+    Lint takes the changed Python files that still exist. Types take the
+    changed source files and the source files that import them directly. The
+    contract gate runs when a source file changed, and each generated page's
+    gate whenever anything did. With no list, or a change to the project's
+    settings or lock file, every gate runs over the whole tree.
+    """
+    changed = [path for path in paths if path]
+    pages = _generated_pages()
+    if not changed or any(path in WHOLE_GATES for path in changed):
+        return {"lint": ".", "typed": "src", "gates": " ".join((CONTRACT_GATE_NAME, *pages))}
+    return _narrow_gates(changed, root, pages)
+
+
+def _narrow_gates(changed: Sequence[str], root: Path, pages: Sequence[str]) -> dict[str, str]:
+    """The lint, types and gates of a change that leaves the project's settings alone."""
+    python = [path for path in changed if path.endswith(".py") and (root / path).is_file()]
+    contract = [CONTRACT_GATE_NAME] if any(path.startswith("src/") for path in changed) else []
+    typed = _typed(python, root)
+    return {"lint": " ".join(python), "typed": " ".join(typed), "gates": " ".join([*contract, *pages])}
+
+
+def _typed(python: Sequence[str], root: Path) -> list[str]:
+    """The changed source files and the source files that import one of them themselves."""
+    sources = [path for path in python if path.startswith("src/")]
+    if not sources:
+        return []
+    return sorted({*sources, *_sibling("import_reach", "import_reach.py").direct_importers(sources, root)})
+
+
+def _generated_pages() -> tuple[str, ...]:
+    """The script of each generated page a delivery keeps current, which names that page's gate."""
+    listed = _sibling("delivery_upkeep.generators", "delivery_upkeep/generators.py")
+    return tuple(generator.script for generator in listed.GENERATORS)
+
+
+def _test_plan(changed: list[str], event: str, root: Path) -> dict[str, str]:
+    """The tests CI runs for a change: the module rule, else the imports it reaches.
 
     Where the module rule asks for the whole suite on a pull request, the
     tests the changed files reach through their imports run instead, with the
     guards of the modules those files lie in (issue #5758) and the tests kept
     in those modules' own folders (issue #5760). The folders then
-    name the changed files themselves, for the lint and type checks.
+    name the changed files themselves.
     """
-    changed = [path for path in paths if path]
     modules = read_modules(root)
     result = classify(changed, event, modules)
     if event != "pull_request" or result["code"] != "true":
         return result
-    reached = _import_reach().reached_tests(changed, root)
+    reached = _sibling("import_reach", "import_reach.py").reached_tests(changed, root)
     if not reached:
         return result
     return {
@@ -208,17 +265,18 @@ def _with_held(reached: Iterable[str], held: set[str]) -> list[str]:
     return sorted(held | outside)
 
 
-def _import_reach() -> ModuleType:
-    """The import rule beside this file: from the package when installed, else by its path as in CI."""
+def _sibling(name: str, relative: str) -> ModuleType:
+    """A module of the core named by ``name``: from the package when installed, else by its path as in CI."""
     try:
-        return importlib.import_module("dev_org.core.import_reach")
+        return importlib.import_module(f"dev_org.core.{name}")
     except ImportError:
         pass
-    file = Path(__file__).with_name("import_reach.py")
-    spec = importlib.util.spec_from_file_location("import_reach", file)
+    file = Path(__file__).parent / relative
+    spec = importlib.util.spec_from_file_location(f"devorg_{name.replace('.', '_')}", file)
     if spec is None or spec.loader is None:
         message = f"cannot load {file}"
         raise ImportError(message)
     rule = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = rule  # a dataclass looks its module up by name
     spec.loader.exec_module(rule)
     return rule

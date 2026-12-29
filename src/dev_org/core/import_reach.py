@@ -153,6 +153,12 @@ def direct_tests(paths: Iterable[str], root: Path) -> tuple[str, ...]:
     return tuple(sorted(user for path in paths for user in users.get(path, ()) if _is_test(user)))
 
 
+def direct_importers(paths: Iterable[str], root: Path) -> tuple[str, ...]:
+    """The source files that import one of these files themselves, not through others (issue #5864)."""
+    users = _users(_sources(root))
+    return tuple(sorted({user for path in paths for user in users.get(path, ()) if user.startswith("src/")}))
+
+
 def reached_tests(paths: Iterable[str], root: Path) -> tuple[str, ...]:
     """The test files a change of these files reaches in the checkout at ``root``; empty for all."""
     changed = [path for path in paths if path]
