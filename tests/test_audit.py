@@ -13,7 +13,7 @@ import pathlib
 
 from dev_org import cli, cli_shell
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.completion import COMMAND_OPTIONS
+from dev_org.command_options import COMMAND_OPTIONS
 from dev_org.core import audit
 from dev_org.core.board import BoardIssue
 from dev_org.core.quality import measure as quality
