@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 from dev_org import session_history_wiring, steer
-from dev_org.cli_shell import Exit, not_allowed, result, unreachable, usage
+from dev_org.cli_errors import read_refused
+from dev_org.cli_shell import CliError, Exit, result, unreachable, usage
 
 if TYPE_CHECKING:
     import argparse
@@ -68,13 +69,27 @@ def require_transcript_surface(task_id: str, record: dict[str, object]) -> None:
 
 
 def require_task_scope(args: argparse.Namespace, task_id: str, record: dict[str, object]) -> None:
-    """Refuse a caller who is not verified, or whose project is not the task's own."""
-    scope = steer._session_caller_scope(args)
+    """Refuse a caller who is not verified, or whose project is not the task's own.
+
+    Each refusal names the access level that stopped it and what would let
+    the read through, so the caller knows which of the two to fix (CLI-R8).
+    """
+    what = f"the transcript of {task_id}"
+    try:
+        scope = steer._session_caller_scope(args)
+    except CliError as error:
+        raise read_refused(
+            what,
+            level="identity",
+            reason=error.why or error.message,
+            allow="on the hub, run it as the operator with a proven --actor",
+        ) from error
     if not steer._in_task_scope(scope, record):
-        raise not_allowed(
-            f"you may not read the transcript of {task_id}",
-            why="the caller's project is outside the task's project scope",
-            next_step="on the hub, run this as the operator",
+        raise read_refused(
+            what,
+            level="project scope",
+            reason=f"project {scope.project_id} does not cover this task",
+            allow="pass --org and --project of the task's own project",
         )
 
 
