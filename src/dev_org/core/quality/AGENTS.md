@@ -1,6 +1,6 @@
 # The code-quality measure
 
-Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+Its own tests are in `tests/`. Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -16,8 +16,7 @@ This folder grades every module, layer and the whole system for code quality, ke
 - `functions.py`: the most complex, the longest and the widest functions, for the Complexity view.
 - `history.py`: the small per-module history, thinned to the last commit of each old day.
 - `project_store.py`: where another project's documents and history are kept, apart from dev-org's.
-- `upward.py`: lists each import that points up a layer, by file and line.
-- `moved_upward.py`: the upward imports a `dev-org move` created in the files it changed.
+- `upward.py`: lists each import that points up a layer, by file and line; `moved_upward.py`: those a `dev-org move` created.
 - `shortcuts.py`: lists each import from an interface straight into an adapter, past the core.
 - `paths.py`: the imports that break the profile's allowed paths between layers, and the pull request's warning about new ones.
 - `sublevels.py`: the sub-levels inside one layer, and its imports that point up the module map's order.
@@ -30,6 +29,7 @@ This folder grades every module, layer and the whole system for code quality, ke
 - `jobs.py`: how many jobs a module seems to do, by imports, changes and shared variables.
 - `deliveries.py`: what the deliveries that touched each module went through, from the trace.
 - `self_reviews.py`: how the deliveries' self-reviews of the last 14 days ended, from the trace.
+- `module_folders.py`: whether each module's folder holds its own tests, rules page, docs and agent file, and the share of test files inside module folders.
 - `delivery_effect.py`: for the whole system, modules touched, first CI red and attempts per merged delivery, this week and last.
 - `groom.py`: files and closes the cleanup issues from the worst graded finding.
 - `module.toml`: what the folder may import, and that this page is its guide.

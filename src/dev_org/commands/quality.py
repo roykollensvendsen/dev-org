@@ -216,6 +216,7 @@ def document(checkout: Path) -> dict[str, Any]:
     doc["changes_from"] = changes_from(checkout)
     doc["change_coupling"] = quality.change_coupling(inputs.commits, profile)
     doc["sublevels"] = quality.tab_sublevels(root, adapter=adapter, profile=profile)
+    doc["module_folders"] = quality.module_folders(checkout)
     quality.mark_painful(doc)
     return _stamped(checkout, doc)
 
@@ -346,6 +347,8 @@ def as_the_tab_sees_it(checkout: Path) -> dict[str, Any]:
     if "change_coupling" not in doc:
         profile = quality.load_profile(checkout)
         doc["change_coupling"] = quality.change_coupling(main_commits(checkout), profile)
+    if "module_folders" not in doc:
+        doc["module_folders"] = quality.module_folders(checkout)
     quality.mark_painful(doc)
     doc["deliveries"] = quality.recent_deliveries()
     doc["delivery_effect"] = quality.recent_delivery_effect()
@@ -485,6 +488,8 @@ def print_lines(doc: dict[str, Any]) -> None:
         cli_shell.result(_line(row["module"], row))
     if doc.get("changes_from"):
         cli_shell.result(changes_from_line(doc["changes_from"]))
+    if "module_folders" in doc:
+        cli_shell.result(quality.module_folders_line(doc["module_folders"]))
 
 
 def changes_from_line(source: dict[str, str]) -> str:

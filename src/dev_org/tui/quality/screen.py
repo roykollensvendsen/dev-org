@@ -29,6 +29,7 @@ from dev_org.core.quality import delivery_effect as quality_delivery_effect
 from dev_org.core.quality import groom as quality_groom
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import measure as quality
+from dev_org.core.quality import module_folders as quality_module_folders
 from dev_org.core.quality import profile as quality_profile
 from dev_org.core.quality import project_store
 from dev_org.follow import module_work
@@ -172,6 +173,14 @@ def read_cuts() -> tuple[float, ...]:
     except OSError, ValueError:
         cuts = quality_profile.CLEAN.cuts
     return tuple(cuts.get(quality_propagation.CUTS_KEY, quality_propagation.DEFAULT_CUTS))
+
+
+def folders_under(line: str | Text, doc: dict[str, Any]) -> str | Text:
+    """The Summary's line with the module folders' totals under it, once they are measured (issue #5856)."""
+    part = doc.get(quality_module_folders.FIELD)
+    if not isinstance(part, dict):
+        return line
+    return Text.assemble(line, "\n", quality_module_folders.totals_line(part))
 
 
 def project_name(doc: dict[str, Any]) -> str:
@@ -341,12 +350,19 @@ class QualityTab(Vertical, can_focus=True):
         self.draw()
         if own:
             # Side by side: the trace takes some 19 s to read, and Hotspots must not wait on it.
-            await asyncio.gather(self._load_effect(doc), self._load_work(doc))
+            await asyncio.gather(self._load_effect(doc), self._load_work(doc), self._load_folders(doc))
 
     async def _load_effect(self, doc: dict[str, Any]) -> None:
         """What decoupling did for deliveries, read from the trace after the grades are drawn."""
         doc["delivery_effect"] = await asyncio.to_thread(quality_delivery_effect.recent)
         self.draw_effect()
+
+    async def _load_folders(self, doc: dict[str, Any]) -> None:
+        """What each module's folder holds, measured from the checkout when the kept document lacks it."""
+        root = checkout()
+        if quality_module_folders.FIELD not in doc and root is not None:
+            doc[quality_module_folders.FIELD] = await asyncio.to_thread(quality_module_folders.measure, root)
+        self.draw_why()
 
     async def _load_work(self, doc: dict[str, Any]) -> None:
         """Who works on each module, read last: GitHub takes seconds, and the grades must not wait."""
@@ -494,6 +510,10 @@ class QualityTab(Vertical, can_focus=True):
             table.display = True
             if self.has_focus:
                 table.focus()
+        self.draw_why()
+
+    def draw_why(self) -> None:
+        """The line under the view, updated only when it changed."""
         why = self.why_line()
         if why != self.why:
             # Folding a layer keeps the line; updating it anyway costs a layout pass per Enter.
@@ -504,10 +524,11 @@ class QualityTab(Vertical, can_focus=True):
         """The line under the view: the ratchet's state, or the system's bottleneck."""
         if self.view == quality_trend.VIEW and self.doc:
             return quality_trend.ratchet(self.doc)
-        return (
+        line = (
             quality_rows.bottleneck(self.doc)
             or "No quality document kept yet: run dev-org quality --record in its checkout."
         )
+        return folders_under(line, self.doc) if self.view == "Summary" else line
 
     @on(DataTable.RowSelected, "#quality_t")
     def _fold(self, event: DataTable.RowSelected) -> None:

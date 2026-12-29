@@ -19,6 +19,7 @@ from dev_org.core.quality import groom as _groom
 from dev_org.core.quality import history as _history
 from dev_org.core.quality import jobs as _jobs
 from dev_org.core.quality import measure as _measure
+from dev_org.core.quality import module_folders as _module_folders
 from dev_org.core.quality import moved_upward as _moved_upward
 from dev_org.core.quality import profile as _profile
 from dev_org.core.quality import project_store as _project_store
@@ -65,6 +66,8 @@ __all__ = [
     "load_profile",
     "mark_painful",
     "measure",
+    "module_folders",
+    "module_folders_line",
     "module_jobs",
     "module_of",
     "module_trend",
@@ -290,6 +293,16 @@ def tab_sublevels(root: Path, *, adapter: LanguageAdapter, profile: Profile = CL
 def recent_deliveries() -> dict[str, dict[str, int]]:
     """Per module, what the recent deliveries went through, from dev-org's own trace."""
     return _deliveries.recent()
+
+
+def module_folders(checkout: Path) -> dict[str, Any]:
+    """How much of what each module owns sits in its own folder (issue #5856)."""
+    return _module_folders.measure(checkout)
+
+
+def module_folders_line(part: dict[str, Any] | None) -> str:
+    """The module folders' totals in one line."""
+    return _module_folders.totals_line(part)
 
 
 def recent_delivery_effect() -> dict[str, Any]:
