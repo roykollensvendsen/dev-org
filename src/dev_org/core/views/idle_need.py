@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 #: Words in a skip reason that say the item waits on the owner's own decision.
 OWNER_WORDS = re.compile(
-    r"needs:human|human decision|the owner|protected|decision record|ADR-DEV-\d+|policy or mandate",
+    r"needs:human|human decision|the owner|protected|decision record|ADR-DEV-\d+",
     re.IGNORECASE,
 )
 #: The records that close an open spell.
