@@ -70,7 +70,8 @@ def suite_files(root: Path) -> list[str]:
     """The test files pytest collects by default, as paths from ``root``."""
     settings = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     folders = settings["tool"]["pytest"]["ini_options"]["testpaths"]
-    found = {path for folder in folders for path in (root / folder).rglob("test_*.py")}
+    # A folder may be a pattern, as pytest reads it: one tests folder per module.
+    found = {path for folder in folders for home in root.glob(folder) for path in home.rglob("test_*.py")}
     return sorted(path.relative_to(root).as_posix() for path in found)
 
 

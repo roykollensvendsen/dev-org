@@ -4,7 +4,7 @@ On 20 December main turned red twice from one race: a child pytest inherited
 CI's ``-n auto --cov`` and crashed on a coverage file the outer run's workers
 were writing. ``tests/_nested_run.py`` drops those options, through
 ``child_pytest`` or ``plain_env``. This test fails a file under ``tests/`` or
-the view's ``tests/`` that starts pytest itself without calling either.
+a module's own ``tests/`` that starts pytest itself without calling either.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import itertools
 import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-FOLDERS = (ROOT / "tests", ROOT / "src" / "dev_org" / "tui" / "tests")
+FOLDERS = (ROOT / "tests", *sorted((ROOT / "src" / "dev_org").rglob("tests")))
 #: The helpers that hand a child pytest an environment without the parent's options.
 HELPERS = {"child_pytest", "plain_env"}
 #: Files whose child pytest is meant to run with coverage, by name. Each says why in a comment.
