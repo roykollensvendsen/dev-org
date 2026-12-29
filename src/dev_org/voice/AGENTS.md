@@ -15,10 +15,8 @@ loop behind a spoken yes. The voice bridge starts it as a plug-in.
 - `plugin.py`: the MCP server the bridge starts; declares the nine tools.
 - `instruction.py`: the frozen tool declarations and instruction text.
 - `look/`: the six look tools; `dev_org.voice.look` names its public parts.
-  - `look/service.py`: `LookService`, which answers the six look tools one
-    call at a time and keeps the whats-new mark.
-  - `look/records.py`: reads a records folder into a snapshot and masks
-    what a lost source knows.
+  - `look/service.py`: `LookService`, answers each look call, keeps the whats-new mark.
+  - `look/records.py`: reads records into a snapshot, masks what a lost source knows.
   - `look/lines.py`: line two of an issue, as the command line prints it.
   - `look/data.py`: the snapshot data builders, the fields of each answer.
 - `news.py`: the one news item a new need hands the bridge.
@@ -27,6 +25,10 @@ loop behind a spoken yes. The voice bridge starts it as a plug-in.
 - `say/`: turns an answer's fields into the words that are spoken.
   - `say/needs.py`: an open stall's count and line, in the status view's words.
 - `codes.py`: the one-time codes behind a spoken yes.
+- `tests/`: the tests that belong to this module and to no other (MOD-R1).
+  - `tests/conftest.py`: runs each test as the operator, without an attempt mark.
+  - `tests/tool_answers.py`: reads a tool's answer and its spoken words over MCP.
+  - `tests/test_voice_owns_its_tests.py`: keeps those tests here and runnable.
 
 ## What it may use
 
@@ -51,7 +53,8 @@ The module offers others its contract `voice-plugin@1`, written in
 
 <!-- not run: the voice tests run with the suite -->
 ```
-uv run pytest tests/test_voice_look.py tests/test_voice_say.py tests/test_voice_steer.py tests/test_voice_news.py
+uv run pytest src/dev_org/voice
 uv run ruff check src/dev_org/voice
 uv run mypy src/dev_org/voice
 ```
+The first line runs only this folder's `tests/`; `module.toml` also names the shared ones.
