@@ -20,6 +20,7 @@ no part of the grammar: nothing between its markers is read as an issue's text.
 
 from __future__ import annotations
 
+import functools
 import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, TypedDict, Unpack
@@ -575,6 +576,17 @@ def _in_order(found: dict[str, str]) -> tuple[Fault, ...]:
     return tuple(Fault(code, found[code]) for code in FAULT_ORDER if code in found)
 
 
+@functools.lru_cache(maxsize=4096)
+def _read_once(body: str) -> tuple[ParsedSlice, tuple[tuple[str, str], ...], bool]:
+    """One body's parts, its own faults and whether it names a rule, read once per body.
+
+    One board read asks for the same body four times; with 1000 open issues
+    reading each body once saves ``dev-org status`` about 0.3 seconds (CLI-R45).
+    """
+    read, found = _read_body(body)
+    return read, tuple(found.items()), _names_rule(body)
+
+
 def parse_issue(
     body: str,
     *,
@@ -594,8 +606,9 @@ def parse_issue(
     Every fault is reported once, in the order of BOARD-R6.
     """
     labels = tuple(labels)
-    read, found = _read_body(body)
-    notes = _notes(title, read, criteria_ok="no_criteria" not in found, names_rule=_names_rule(body))
+    read, found_items, names_rule = _read_once(body)
+    found = dict(found_items)
+    notes = _notes(title, read, criteria_ok="no_criteria" not in found, names_rule=names_rule)
     faults = found | _label_faults(labels) | _board_faults(read, **board)
     return replace(read, faults=_in_order(faults), notes=_in_order(notes))
 
