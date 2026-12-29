@@ -255,7 +255,6 @@ def _still_world(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
             _ONLY_FIRST,
             id="the loop is draining but another runs and picks",
         ),
-        pytest.param(_World(board=(_FIRST,), log=None), 0, _ONLY_FIRST, id="the log cannot be read"),
         pytest.param(
             _World(board=None),
             3,

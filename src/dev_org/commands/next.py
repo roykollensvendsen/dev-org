@@ -330,6 +330,33 @@ def _other_lines(
     return ["", f"the other {count} open issue{plural}", *_causes(issues, chosen, running)]
 
 
+#: The source ``next`` names when the durable log cannot be read, in the words of ``status``.
+_LOG_LOST = "the durable log cannot be read"
+
+#: What the banner says of the answer below it when the log is down.
+_LOG_LOST_NOTE = "the checks that need the log read unknown below; the pick comes from the board alone"
+
+
+def _log_down_lines(answer: list[str], now: datetime) -> list[str]:
+    """The answer opened as ``status`` opens it when the log cannot be read (CLI-R18).
+
+    Line 1 carries the alarm of CLI-R9, the read line is followed by the
+    log's header lines of CLI-R17 and the degraded banner, and the check
+    the log alone can answer, overlap with a running delivery, reads
+    ``unknown since HH:MM`` rather than passing silently (BOX-R6).
+    """
+    head, read, *rest = answer
+    lost = cli_view.Source(name="log", state=cli_view.SourceState.UNREACHABLE, since=now, reason=_LOG_LOST)
+    return [
+        dict(cli_view.ALARMS)["log down"] + head,
+        read,
+        *cli_view.source_lines(lost, now=now),
+        *cli_view.degraded_log_banner(note=_LOG_LOST_NOTE),
+        *rest,
+        f"  overlap with a running delivery: {cli_view.unknown(now)}",
+    ]
+
+
 def next_cmd(args: argparse.Namespace) -> int:
     """Name what would be picked next, and why (CLI-R21).
 
@@ -338,20 +365,25 @@ def next_cmd(args: argparse.Namespace) -> int:
     ``when:`` saying when. Every other open issue is counted once, on the
     line of its cause. When nothing is ready it says so and names the
     waiting issue whose blocker is furthest on; with no open issue at all
-    it says ``no open issues``. It changes nothing and exits 0.
+    it says ``no open issues``. It changes nothing and exits 0; when the
+    durable log cannot be read it still answers from the board, opens with
+    the alarm ``status`` shows, and exits 3 (CLI-R18).
     """
     now = _now()
     repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
     board = _read_board(repo)
     issues = board.issues
-    running = _with_open_prs(issues, _in_flight(issues, _store()))
+    store = _store()
+    running = _with_open_prs(issues, _in_flight(issues, store))
     candidates = _ready_candidates(issues, running)
     chosen = _choose(issues, running, candidates)
     read = _source_line(repo, board, now)
     answer = _chosen_lines(chosen, candidates, read) if chosen else _nothing_ready_lines(issues, read)
+    if store is None:
+        answer = _log_down_lines(answer, now)
     for line in [*answer, *_other_lines(issues, chosen, running)]:
         cli_shell.result(line)
-    return 0
+    return 3 if store is None else 0
 
 
 __all__ = ["next_cmd"]
