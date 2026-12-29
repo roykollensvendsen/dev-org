@@ -15,6 +15,7 @@ import argparse
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+import conftest
 import pytest
 
 from dev_org import cli, loop_control
@@ -124,3 +125,48 @@ def test_each_asker_is_named_on_the_loop_stopped_line(
     assert stopped.looks <= 1
     assert stopped.record().text == words
     assert words in stopped.line()
+
+
+@pytest.mark.parametrize(
+    "marker_text",
+    [
+        pytest.param("", id="empty"),
+        pytest.param("a stop, but not a JSON line\n", id="not-json"),
+        pytest.param('{"pid": 4242, "at": "2026-12-29T08:59:00+00:00"}\n', id="no-asker-field"),
+    ],
+)
+def test_a_request_that_names_no_asker_still_stops_and_reads_unknown(
+    marker_text: str, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A request with no asker is obeyed; its record says unknown, never the operator."""
+    monkeypatch.delenv(UNDER_TEST)  # outside a test, so the asker is not filled in as a test
+    loop_control.STOP_MARKER.parent.mkdir(parents=True, exist_ok=True)
+    loop_control.STOP_MARKER.write_text(marker_text, encoding="utf-8")
+
+    stopped = _stop_on_the_request(tmp_path)
+
+    assert stopped.looks <= 1
+    assert stopped.record().text == "unknown asker"
+    assert "unknown asker" in stopped.line()
+    assert "operator" not in stopped.line()
+    assert loop_control.stop_requester()["asker"] == "unknown"
+
+
+def test_a_stop_stays_in_the_tests_own_state_folder_and_log(
+    the_operators_loop_is_left_alone: pathlib.Path,
+    tmp_path: pathlib.Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The request and the log lie in the test's own folders, and the live-state guards see nothing."""
+    assert cli.main(["stop"]) == 0
+    capsys.readouterr()
+    assert loop_control.STOP_MARKER.is_relative_to(the_operators_loop_is_left_alone)
+
+    stopped = _stop_on_the_request(tmp_path)
+
+    assert stopped.record().text == "a test asked"
+    assert stopped.log_dir.is_relative_to(tmp_path)
+    assert not conftest.in_operator_folder(loop_control.STOP_MARKER)
+    assert not conftest.in_operator_folder(stopped.log_dir)
+    assert conftest.OPERATOR_WRITES == []
+    assert conftest.OPERATOR_READS == []
