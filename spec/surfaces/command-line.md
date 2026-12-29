@@ -45,9 +45,9 @@ dev-org <command> [<issue>] ["<text>"] [options]
 | Admin | `dev-org merge`, `sandbox`, `issue-check`, `update`, `restart`, and six more | keep dev-org and its projects running (CLI-R34) | same; `update` and `restart` new |
 | Serve | `dev-org api serve`, `mcp serve` | let clients reach the hub (CLI-R40) | new |
 
-Every command must take `--help`. Every command that reads or changes something must also take `--json`; `attach` and `completion` do not. The See commands must take `--narrow`. `start`, `stop`, `deliver`, `say`, `answer` and `approve` must take `--dry-run`. `deliver` and `start` take `--node <node>` and `--model <model>`. Options of one command only: `log --follow`, `log --since <time>`, `log --until <time>`, `transcript --all`, `transcript --attempt <n>`, `deliver --wait`, `start --once`, `flow --since <time>`, `login --revoke` and `work --max-concurrent <n>`. Today's `--repo`, `--workspace`, `--interval` and `--max-cycles` keep their meaning.
+Every command must take `--help`. Every command that reads or changes something must also take `--json`; `attach` and `completion` do not. The See commands must take `--narrow`. `start`, `stop`, `deliver`, `say`, `answer` and `approve` must take `--dry-run`. `deliver` and `start` take `--node <node>` and `--model <model>`. Options of one command only: `log --follow`, `log --since <time>`, `log --until <time>`, `transcript --all`, `transcript --attempt <n>`, `deliver --wait`, `start --once`, `flow --since <time>`, `login --revoke`, `login --days <n>` and `work --max-concurrent <n>`. Today's `--repo`, `--workspace`, `--interval` and `--max-cycles` keep their meaning.
 
-`attach` is shown on the tmux page (TMUX-E11). `dev-org login <client>` gives a client its token, and `--revoke` takes it back; CLI-E14 and the voice page show it. `send`, `inbox` and `thread` keep today's output until a page shows them; none does yet (CLI-R34).
+`attach` is shown on the tmux page (TMUX-E11). `dev-org login <client>` gives a client its token, `--days <n>` ends it after that many days (CLI-R41), and `--revoke` takes it back; CLI-E14 and the voice page show it. `send`, `inbox` and `thread` keep today's output until a page shows them; none does yet (CLI-R34).
 
 All examples use the reference story: the web shop `example/shop` at 09:31, unless the caption names a variant. A line that starts with `$` is what the operator types. `[exit 3]` under a command's output is its exit code; without it the code is 0. A line `...` stands for lines left out; where the caption names an example, that example shows them. stdout is a command's normal output. stderr is a second stream, for errors and hints, which a program reading the result ignores. Lines that start with `error:`, `warning:` or `hint:` go to stderr, and so do the `why:` and `next:` lines under an `error:` line.
 
@@ -548,7 +548,8 @@ Today: `session` and `steer` take four typed identity options, and the code mark
 Today: there is no way through the hub, so a client would need the store's address and password.
 
 **CLI-R41** `target` A token given by `dev-org login` may carry an end time. After that time it is refused like a token taken back, with exit code 4.
-Today: `login --revoke` takes a token back, but a token never runs out.
+Today: `dev-org login voice --days <n>` sets the end time, and the voice tools refuse the token after it. No command on another machine reads such a token yet, so none exits with code 4 for it.
+Proof: `tests/test_login_end_time.py::test_a_voice_tool_answers_not_allowed_once_the_days_have_passed`.
 
 **CLI-R4** `target` No command waits for typed input: the command is the confirmation. A dry run makes every check the real command makes (DEL-R34). It changes nothing, and exits as the real command would. Its last line is `nothing was` and the command's own word: `started`, `stopped`, `sent`, `answered`, `approved`. See CLI-E9 and CLI-E10.
 Today: only `deliver` and `work` take `--dry-run`.
