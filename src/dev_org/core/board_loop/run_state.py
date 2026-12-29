@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.board import AttemptText, BoardIssue
     from dev_org.core.board_loop.engine_lanes import EngineLanes
+    from dev_org.core.same_check_failure import AttemptEnd
 
 
 class RunState:
@@ -157,6 +158,9 @@ class RunState:
         #: The issues counted in the running checks streak, in order (issue #4791):
         #: each gets its failed attempt back when the streak pauses the loop.
         self._checks_streak_issues: list[str] = []
+        #: How the latest deliveries in a row failed their local checks, oldest
+        #: first: ``same_check_failure`` reads the shared fault in it (issue #5601).
+        self._checks_ends: list[AttemptEnd] = []
         #: The monotonic time after which a checks-broken pause lifts on its
         #: own (t-GH-846), or None while the loop is not paused on broken
         #: checks. Set to ``now + CHECKS_BROKEN_RECOVERY_S`` when two issues
