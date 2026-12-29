@@ -11,10 +11,11 @@ name, because each view says it in its own words.
 
 The two commands take everything else they read of the core here too
 (issue #4038): the selector's rules for one issue, the loop's process
-lines and its unexpected death, the FLOW figures, the work view, the events that are no sign of
-life (issue #5494) and the stalls the stall watch remembers (issue
-#5549). Each is handed on unchanged, so the commands no longer know which
-core module holds it.
+lines, its unexpected death and the pause it stands on (issue #5664), the
+FLOW figures, the work view, the events that are no sign of life (issue
+#5494) and the stalls the stall watch remembers (issue #5549). Each is
+handed on unchanged, so the commands no longer know which core module holds
+it.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from typing import TYPE_CHECKING, Protocol
 from dev_org.core import board as _board
 from dev_org.core import board_files as _board_files
 from dev_org.core import loop_handover as _loop_handover
+from dev_org.core import loop_pause as _loop_pause
 from dev_org.core import stall_memory as _stall_memory
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow import rate as _flow_rate
@@ -58,6 +60,7 @@ __all__ = [
     "priority_of",
     "remembered_stalls",
     "select",
+    "standing_pause",
 ]
 
 
@@ -94,6 +97,11 @@ def loop_lines() -> list[str]:
 def dead_picker(trace: Path) -> _loop_handover.DeadPicker | None:
     """The loop that died while it picked work, or None; ``trace`` dates its last event."""
     return _loop_handover.dead_picker(trace)
+
+
+def standing_pause(trace: Path) -> _loop_pause.StandingPause | None:
+    """The pause the loop now stands on, read from ``trace``, or None (issue #5664)."""
+    return _loop_pause.standing_pause(trace, _loop_handover.picking_since())
 
 
 def flow_lines(trace: Path, now: datetime | None = None) -> list[str]:

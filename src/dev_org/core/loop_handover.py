@@ -114,6 +114,14 @@ def holder(root: Path | None = None) -> int | None:
     return int(str(raw["pid"]))
 
 
+def picking_since(root: Path | None = None) -> datetime | None:
+    """When the live loop that holds the picking lease took it, or None when none does."""
+    raw = _read(_folder(root) / "picker.json")
+    if raw is None or not _alive(raw):
+        return None
+    return _moment(raw.get("started_at"))
+
+
 def dead_picker(trace: Path, root: Path | None = None) -> DeadPicker | None:
     """The loop that died holding the picking lease, or None when none did.
 
