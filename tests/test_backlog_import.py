@@ -37,9 +37,9 @@ def _graph() -> InMemoryStore:
     return store
 
 
-def _without_time(document: dict[str, Any]) -> dict[str, Any]:
-    """The export document without the moment it was taken, which always differs."""
-    return {key: value for key, value in document.items() if key != "exported_at"}
+def _comparable(document: dict[str, Any]) -> dict[str, Any]:
+    """The document without its time, which always differs, and its changes, not read back yet."""
+    return {key: value for key, value in document.items() if key not in {"exported_at", "changes"}}
 
 
 @pytest.fixture
@@ -55,16 +55,16 @@ def _state(store: InMemoryStore) -> tuple[list[dict[str, Any]], int]:
     return [task.model_dump(mode="json") for task in store.all_backlog_tasks()], len(store.backlog_changes())
 
 
-def test_import_into_an_empty_store_writes_every_task_and_exports_identically(
+def test_import_into_an_empty_store_writes_every_task_and_exports_the_same_tasks(
     target: InMemoryStore, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Every task, its state and its dependencies arrive, and a second export equals the first."""
+    """Every task, its state and its dependencies arrive, and a second export holds the same tasks."""
     source = _graph()
     path = backlog_export.write_export(source, tmp_path / "backlog-export.json")
     assert cli.main(["backlog", "import", "--file", str(path)]) == 0
     assert "imported 3 tasks" in capsys.readouterr().out
     first = backlog_export.read_export(path)
-    assert _without_time(backlog_export.export(target)) == _without_time(first)
+    assert _comparable(backlog_export.export(target)) == _comparable(first)
     stored = {task.id: task for task in target.all_backlog_tasks()}
     assert stored["t-GH-2"].dependencies == ["t-GH-1"]
     assert stored["t-GH-3"].status == "closed"

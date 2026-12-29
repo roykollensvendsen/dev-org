@@ -3,8 +3,9 @@
 The export reads the tasks through the store's narrow task contract, so it
 holds every task the store does, closed ones too: each task's own ID, title,
 text, priority, status, labels, dependencies, author and one number per
-tracker. It never reads the settings, so a planted key in the settings cannot
-appear in the file. The layout is pinned so a change to it fails the suite.
+tracker. It also holds every kept change to a task. It never reads the
+settings, so a planted key in the settings cannot appear in the file. The
+layout is pinned so a change to it fails the suite.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from dev_org.gateway.migration import (
     read_work_v1,
     write_work_v2,
 )
-from dev_org.state.models import BacklogTask
+from dev_org.state.models import BacklogChange, BacklogTask
 from dev_org.state.store import InMemoryStore
 
 if TYPE_CHECKING:
@@ -95,13 +96,16 @@ def test_the_export_holds_every_task_closed_ones_too() -> None:
 
 
 def test_the_export_reads_through_the_stores_narrow_task_contract() -> None:
-    """The export asks the store only for its tasks, never the whole store."""
+    """The export asks the store only for its tasks and their changes, never the whole store."""
 
     class OnlyTasks:
-        """A stand-in store that offers nothing but the task list."""
+        """A stand-in store that offers nothing but the tasks and their changes."""
 
         def all_backlog_tasks(self) -> list[BacklogTask]:
             return [_task("t-1", text="Only the tasks, please.")]
+
+        def backlog_changes(self) -> list[BacklogChange]:
+            return []
 
     exported = export_work_v2(cast("BacklogStore", OnlyTasks()))
 
@@ -207,8 +211,15 @@ def test_the_v2_layout_is_pinned() -> None:
         "author": "owner",
         "tracker_numbers": {"github": 7},
     }
-    # The envelope holds only the three fields of the format.
-    assert set(exported) == {"schema", "exported_at", "tasks"}
+    (change,) = exported["changes"]
+    assert change == {
+        "task_id": "t-1",
+        "changed_at": "2026-12-25T12:00:00Z",
+        "changed_by": "owner",
+        "changed": row,
+    }
+    # The envelope holds only the four fields of the format.
+    assert set(exported) == {"schema", "exported_at", "tasks", "changes"}
     assert set(row) == {
         "id",
         "title",
