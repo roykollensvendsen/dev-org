@@ -118,7 +118,9 @@ def test_a_session_past_its_time_is_cut_with_every_check_it_started(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pid_file = _fake_claude(
-        tmp_path, monkeypatch, f"sleep 300 & echo $! > {tmp_path}/leftover.pid\nsleep 300"
+        tmp_path,
+        monkeypatch,
+        f"sleep 300 > /dev/null 2>&1 & echo $! > {tmp_path}/leftover.pid\nexec sleep 300",
     )
 
     assert diagnosis_engine.run_session("p", tmp_path, 2) == ""
