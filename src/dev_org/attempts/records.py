@@ -3,8 +3,9 @@
 A seamed attempt runs as separate steps, each one picking up where the last
 stopped. Between steps its state lives in the state folder: ``attempts.json``
 holds the attempts in flight (loaded and saved by :mod:`dev_org.attempt_records`),
-``created.jsonl`` proves what dev-org created (DEL-R36), and the delivery
-branch of each issue is named the GIT-R1 way. These are the GEN-R44 seams: one
+``created.jsonl`` proves what dev-org created (DEL-R36, kept by
+:mod:`dev_org.state.created_things`), and the delivery branch of each issue is
+named the GIT-R1 way. These are the GEN-R44 seams: one
 look with the board folder, the scripted engine, the GitHub folder and the
 clock (CLI-R39, BOARD-R27).
 """
@@ -12,14 +13,12 @@ clock (CLI-R39, BOARD-R27).
 from __future__ import annotations
 
 import contextlib
-import json
 import re
 import shutil
 import subprocess
 from datetime import UTC
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org import attempt_records
 from dev_org.core.board import UNREADABLE, BoardIssue, dependency_states
 from dev_org.core.delivery_error import DeliveryError
 
@@ -85,60 +84,6 @@ def _branch_slug(text: str) -> str:
 
 _HYPHENS = re.compile(r"[^a-z0-9]+")
 _SHORT_NAME = re.compile(r"^Short name:\s*(.+)$", re.MULTILINE)
-
-
-#: The created-records file of DEL-R36: one line of JSON per thing dev-org
-#: created (its kind, its issue, and what identifies it). It is the proof of
-#: ownership: dev-org records each thing before it uses it, and removes a
-#: thing only when the record proves dev-org created it.
-CREATED_FILENAME = "created.jsonl"
-
-
-class _CreatedStore:
-    """The durable proof of what dev-org created (DEL-R36).
-
-    Each line of ``created.jsonl`` records one thing dev-org made before it
-    used it. ``owns`` answers whether the record proves dev-org created a
-    thing, so a clean-up removes only what its own record backs (the
-    removal table of DEL-R36), and names the rest ``left alone:``.
-    """
-
-    def __init__(self, state_dir: pathlib.Path) -> None:
-        """Bind the store to the state folder's ``created.jsonl``."""
-        self.path = state_dir / CREATED_FILENAME
-
-    def record(self, kind: str, issue: str, identifier: str) -> None:
-        """Record one created thing before it is used (DEL-R36)."""
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        line = {"kind": kind, "issue": issue, "identifier": identifier}
-        with self.path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(line, sort_keys=True, ensure_ascii=True) + "\n")
-
-    def owns(self, kind: str, issue: str, identifier: str) -> bool:
-        """Whether the record proves dev-org created this thing (DEL-R36)."""
-        try:
-            raw = self.path.read_text(encoding="utf-8")
-        except FileNotFoundError:
-            return False
-        for line in raw.splitlines():
-            if not line.strip():
-                continue
-            try:
-                item = json.loads(line)
-            except ValueError:
-                continue
-            if (
-                item.get("kind") == kind
-                and item.get("issue") == issue
-                and item.get("identifier") == identifier
-            ):
-                return True
-        return False
-
-
-def _seam_created_store() -> _CreatedStore:
-    """The state folder's created-records store for a look (DEL-R36)."""
-    return _CreatedStore(attempt_records.state_dir())
 
 
 def _delivery_branch_for(number: str, title: str, body: str) -> str:

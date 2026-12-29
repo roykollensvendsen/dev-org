@@ -27,7 +27,7 @@ in place of the real ones (GEN-R44).
 - `steps.py`: the seamed look: starts an attempt, plays the engine's due
   steps and writes each to the log. `Seams` is what the caller hands in.
 - `finish.py`: the seamed ending: push, pull request, checks, merge, clean-up.
-- `records.py`: what dev-org made, the branch name, a look's board issues.
+- `records.py`: an issue's log records, the branch name, a look's board issues.
 - `settle.py`: whether an attempt still runs, and the ending written for one
   that died; the status view calls it, neither path does.
 

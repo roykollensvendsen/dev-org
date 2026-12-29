@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from dev_org.attempt_records import duration_s
 from dev_org.attempts.steps import _git_in
 from dev_org.core.delivery_error import DeliveryError
+from dev_org.state.created_things import LOCAL_BRANCH, REMOTE_BRANCH
 
 if TYPE_CHECKING:
     import pathlib
@@ -83,7 +84,7 @@ def finish_attempt(number: str, state: dict[str, Any], look: SeamedLook, *, gith
     # DEL-R36: the branch now exists on the remote; record it before it is
     # used (the open pull request), so a clean-up may remove it later only
     # when the record proves dev-org created it.
-    look.created.record("remote-branch", number, branch)
+    look.created.record(REMOTE_BRANCH, number, branch)
     look.emit(
         "branch.pushed",
         {"branch": branch, "commit": head, "rebased_at": None},
@@ -265,14 +266,14 @@ def _clean_up(
     removed: list[dict[str, str]] = []
     left_alone: list[dict[str, str]] = []
     if look.workspace is not None and branch:
-        if look.created.owns("local-branch", number, branch):
+        if look.created.owns(LOCAL_BRANCH, number, branch):
             _git_in(look.workspace, "checkout", "main")
             if _git_in(look.workspace, "branch", "-D", branch).returncode == 0:
                 removed.append({"kind": "local_branch", "name": branch})
         else:
             left_alone.append({"kind": "local_branch", "name": branch})
     if branch:
-        if look.created.owns("remote-branch", number, branch):
+        if look.created.owns(REMOTE_BRANCH, number, branch):
             github.delete_remote_branch(branch)
             removed.append({"kind": "remote_branch", "name": branch})
         else:

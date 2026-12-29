@@ -21,17 +21,16 @@ from typing import TYPE_CHECKING, Any, Protocol, TypedDict, Unpack
 
 from dev_org.attempt_records import duration_s, load_attempts, save_attempts, state_dir
 from dev_org.attempts.records import (
-    _CreatedStore,
     _delivery_branch_for,
     _git_bin,
     _PrFinder,
-    _seam_created_store,
     _seamed_issues,
     _utc_ts,
 )
 from dev_org.core.adapter_contracts.board import BoardAdapter
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.log import FileLogStore, make_record
+from dev_org.state.created_things import LOCAL_BRANCH, CreatedThings
 
 if TYPE_CHECKING:
     import argparse
@@ -136,7 +135,7 @@ class SeamedLook:
     now: datetime
     emit: Callable[..., None]
     found: list[str]
-    created: _CreatedStore
+    created: CreatedThings
 
 
 def start_once_seamed(args: argparse.Namespace, seams: Seams, *, make_loop: MakeLookLoop) -> int:
@@ -164,7 +163,7 @@ def start_once_seamed(args: argparse.Namespace, seams: Seams, *, make_loop: Make
         log.append(make_record(event_type, project, payload, occurred_at=occurred_at, **fields))
 
     look = SeamedLook(
-        seams=seams, workspace=workspace, now=now, emit=emit, found=[], created=_seam_created_store()
+        seams=seams, workspace=workspace, now=now, emit=emit, found=[], created=CreatedThings(place)
     )
     stops: tuple[type[Exception], ...] = (*seams.stops, DeliveryError)
 
@@ -220,7 +219,7 @@ def _prepare_branch(number: str, branch: str, workspace: pathlib.Path, look: Sea
         raise DeliveryError(msg)
     # DEL-R36: record the branch before it is used, so a clean-up may remove
     # it later only when the record proves dev-org created it.
-    look.created.record("local-branch", number, branch)
+    look.created.record(LOCAL_BRANCH, number, branch)
     # GIT-R9: every commit the engine makes in this tree is authored and
     # committed by dev-org's GitHub identity, whatever the host or the repo
     # has configured. Configured repo-locally on the workspace before the
