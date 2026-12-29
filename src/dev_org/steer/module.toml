@@ -24,6 +24,7 @@ uses = [
 tests = [
     "tests/test_access_levels.py",
     "tests/test_attempt_identity.py",
+    "tests/test_cli_errors.py",
     "tests/test_cli_session.py",
     "tests/test_cli_show.py",
     "tests/test_cli_steer.py",
