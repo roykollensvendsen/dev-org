@@ -21,7 +21,7 @@ GIVE_UP_PATHS = (
     "src/dev_org/core/issue_diagnosis.py",
 )
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[5]
 
 
 class _Board:

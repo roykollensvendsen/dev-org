@@ -8,7 +8,6 @@ reads it: the next attempt's time, and the split step's request.
 from __future__ import annotations
 
 import itertools
-import json
 from typing import TYPE_CHECKING
 
 from dev_org import attempt_time
@@ -16,17 +15,10 @@ from dev_org.commands import evidence_split
 from dev_org.commands.diagnose import read_trace
 from dev_org.core import limits, split_evidence
 from dev_org.core.flow import diagnosis as flow_diagnosis
+from dev_org.core.flow.tests.attempt_trace import attempt_events
 
 if TYPE_CHECKING:
     import pathlib
-
-
-def _attempt_events(issue: int, attempt: str, start: str, end: str, *, pr: bool) -> list[str]:
-    """A started attempt and its end, as two trace lines."""
-    started = {"event_type": "delivery.started", "attempt_id": attempt, "occurred_at": start}
-    payload = {"external_id": f"GH-{issue}", "pr_opened": pr, "draft": pr}
-    ended = {"event_type": "delivery.ended", "attempt_id": attempt, "occurred_at": end, "payload": payload}
-    return [json.dumps(started), json.dumps(ended)]
 
 
 def test_the_loop_split_step_asks_to_split_issue_1786_after_two_late_runs(tmp_path: pathlib.Path) -> None:
@@ -34,8 +26,8 @@ def test_the_loop_split_step_asks_to_split_issue_1786_after_two_late_runs(tmp_pa
     trace = tmp_path / "follow.jsonl"
     first, second = "a-t-GH-1786-413aed794870", "a-t-GH-1786-d4750ae1d5eb"
     lines = [
-        *_attempt_events(1786, first, "2026-12-19T12:30:00+00:00", "2026-12-19T13:21:05+00:00", pr=False),
-        *_attempt_events(1786, second, "2026-12-19T14:00:00+00:00", "2026-12-19T14:23:46+00:00", pr=False),
+        *attempt_events(1786, first, "2026-12-19T12:30:00+00:00", "2026-12-19T13:21:05+00:00", pr=False),
+        *attempt_events(1786, second, "2026-12-19T14:00:00+00:00", "2026-12-19T14:23:46+00:00", pr=False),
     ]
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     durations = flow_diagnosis.issue_durations(read_trace(trace), 1786)
@@ -56,7 +48,7 @@ def test_the_loop_gives_issue_1946_more_time_after_it_ran_1381_s(tmp_path: pathl
     """Issue #1946 ran 1381 s of 1320 s (lesson issue #1973): twice the time next, a late rerun a split."""
     trace = tmp_path / "follow.jsonl"
     first, second = "a-t-GH-1946-766ec040f0e1", "a-t-GH-1946-0f1e2d3c4b5a"
-    lines = _attempt_events(1946, first, "2026-12-19T21:00:00+00:00", "2026-12-19T21:23:01+00:00", pr=False)
+    lines = attempt_events(1946, first, "2026-12-19T21:00:00+00:00", "2026-12-19T21:23:01+00:00", pr=False)
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     durations = flow_diagnosis.issue_durations(read_trace(trace), 1946)
     assert durations == [1381]
@@ -65,7 +57,7 @@ def test_the_loop_gives_issue_1946_more_time_after_it_ran_1381_s(tmp_path: pathl
         assert attempt_time.for_issue(base, trace, "GH-1946", read=read_trace) == 2 * base.attempt_time_s
         assert limits.time_verdict(base, durations, judged_s=flow_diagnosis.DEFAULT_BUDGET_S) == "more"
         assert evidence_split.time_split_issues(base, ["1946"], trace) == ()
-    lines += _attempt_events(1946, second, "2026-12-20T08:00:00+00:00", "2026-12-20T08:25:00+00:00", pr=False)
+    lines += attempt_events(1946, second, "2026-12-20T08:00:00+00:00", "2026-12-20T08:25:00+00:00", pr=False)
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert evidence_split.time_split_issues(limits.parse_limits(""), ["1946"], trace) == ("1946",)
 
@@ -74,7 +66,7 @@ def test_the_loop_gives_issue_1698_more_time_after_it_ran_1864_s(tmp_path: pathl
     """Issue #1698 ran 1864 s of 1320 s (lesson issue #2081): twice the time next, a late rerun a split."""
     trace = tmp_path / "follow.jsonl"
     first, second = "a-t-GH-1698-6afd8600c6f6", "a-t-GH-1698-1b2c3d4e5f60"
-    lines = _attempt_events(1698, first, "2026-12-20T05:00:00+00:00", "2026-12-20T05:31:04+00:00", pr=False)
+    lines = attempt_events(1698, first, "2026-12-20T05:00:00+00:00", "2026-12-20T05:31:04+00:00", pr=False)
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     durations = flow_diagnosis.issue_durations(read_trace(trace), 1698)
     assert durations == [1864]
@@ -83,7 +75,7 @@ def test_the_loop_gives_issue_1698_more_time_after_it_ran_1864_s(tmp_path: pathl
         assert attempt_time.for_issue(base, trace, "GH-1698", read=read_trace) == 2 * base.attempt_time_s
         assert limits.time_verdict(base, durations, judged_s=flow_diagnosis.DEFAULT_BUDGET_S) == "more"
         assert evidence_split.time_split_issues(base, ["1698"], trace) == ()
-    lines += _attempt_events(1698, second, "2026-12-20T09:00:00+00:00", "2026-12-20T09:24:00+00:00", pr=False)
+    lines += attempt_events(1698, second, "2026-12-20T09:00:00+00:00", "2026-12-20T09:24:00+00:00", pr=False)
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert evidence_split.time_split_issues(limits.parse_limits(""), ["1698"], trace) == ("1698",)
 
@@ -92,7 +84,7 @@ def test_the_loop_gives_issue_1699_more_time_after_two_late_runs(tmp_path: pathl
     """Issue #1699 ran 1243 s of 1320 s (lesson issue #2109): a second late run doubles the time."""
     trace = tmp_path / "follow.jsonl"
     first, second = "a-t-GH-1699-b0f9a241d872", "a-t-GH-1699-2c3d4e5f6071"
-    lines = _attempt_events(1699, first, "2026-12-20T06:00:00+00:00", "2026-12-20T06:20:43+00:00", pr=False)
+    lines = attempt_events(1699, first, "2026-12-20T06:00:00+00:00", "2026-12-20T06:20:43+00:00", pr=False)
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     budget = flow_diagnosis.DEFAULT_BUDGET_S
     assert flow_diagnosis.issue_durations(read_trace(trace), 1699) == [1243]
@@ -100,7 +92,7 @@ def test_the_loop_gives_issue_1699_more_time_after_two_late_runs(tmp_path: pathl
     # One run at 94 percent of its time is chance: the next attempt keeps the set time.
     for base in bases:
         assert attempt_time.for_issue(base, trace, "GH-1699", read=read_trace) == base.attempt_time_s
-    lines += _attempt_events(1699, second, "2026-12-20T10:00:00+00:00", "2026-12-20T10:20:30+00:00", pr=False)
+    lines += attempt_events(1699, second, "2026-12-20T10:00:00+00:00", "2026-12-20T10:20:30+00:00", pr=False)
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     durations = flow_diagnosis.issue_durations(read_trace(trace), 1699)
     assert durations == [1243, 1230]
@@ -111,7 +103,7 @@ def test_the_loop_gives_issue_1699_more_time_after_two_late_runs(tmp_path: pathl
         assert limits.time_verdict(base, durations, judged_s=budget) == "more"
         assert evidence_split.time_split_issues(base, ["1699"], trace) == ()
     # A third late run, with twice the time, asks the split step for a split.
-    lines += _attempt_events(
+    lines += attempt_events(
         1699, "a-t-GH-1699-3d4e5f607182", "2026-12-20T12:00:00+00:00", "2026-12-20T12:40:00+00:00", pr=False
     )
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -150,7 +142,7 @@ def test_the_loop_notices_each_issue_of_lesson_2171_and_splits_a_late_rerun(tmp_
     for n, (start, end) in enumerate(
         (("06:00:00", "06:20:43"), ("10:00:00", "10:20:30"), ("11:00:00", "11:58:28")), start=1
     ):
-        lines += _attempt_events(
+        lines += attempt_events(
             1699, f"a-t-GH-1699-b{n}", f"2026-12-20T{start}+00:00", f"2026-12-20T{end}+00:00", pr=False
         )
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -164,8 +156,8 @@ def test_the_loop_gives_issue_2181_more_time_after_it_ran_1635_s(tmp_path: pathl
     first, second = "a-t-GH-2181-802700ef52e6", "a-t-GH-2181-f08a3d305087"
     budget = flow_diagnosis.DEFAULT_BUDGET_S
     bases = (limits.parse_limits('[limits]\nattempt_time = "22m"\n'), limits.parse_limits(""))
-    lines = _attempt_events(2181, first, "2026-12-20T15:00:00+00:00", "2026-12-20T15:21:51+00:00", pr=False)
-    lines += _attempt_events(2181, second, "2026-12-20T16:00:00+00:00", "2026-12-20T16:27:15+00:00", pr=False)
+    lines = attempt_events(2181, first, "2026-12-20T15:00:00+00:00", "2026-12-20T15:21:51+00:00", pr=False)
+    lines += attempt_events(2181, second, "2026-12-20T16:00:00+00:00", "2026-12-20T16:27:15+00:00", pr=False)
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     durations = flow_diagnosis.issue_durations(read_trace(trace), 2181)
     assert durations == [1311, 1635]
@@ -176,7 +168,7 @@ def test_the_loop_gives_issue_2181_more_time_after_it_ran_1635_s(tmp_path: pathl
         assert limits.time_verdict(base, durations, judged_s=budget) == "more"
         assert evidence_split.time_split_issues(base, ["2181"], trace) == ()
     # A third late run, with twice the time, asks the split step for a split.
-    lines += _attempt_events(
+    lines += attempt_events(
         2181, "a-t-GH-2181-4e5f60718293", "2026-12-20T18:00:00+00:00", "2026-12-20T18:45:00+00:00", pr=False
     )
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")

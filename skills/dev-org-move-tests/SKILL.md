@@ -47,8 +47,12 @@ folder. These are the lessons from the first day of the work.
 - Move with `git mv`, one layer of modules per pull request. A move is
   mechanical: a command or script does it, and a model fixes only what stays
   red. One model delivery per module costs a whole CI run each time.
-- When tests move, update `testpaths` in `pyproject.toml` and the paths in
-  `.test_durations`, or the time guard turns red.
+- A module's tests are the files in its `tests/` folder. Pytest collects that
+  folder and the test choice counts it, so list it nowhere.
+- When tests move, rename their paths in `.test_durations`, or the time guard
+  turns red. Recount the `parents[...]` of any path built from `__file__`.
+- `mypy src` follows an import from a moved test into the shared `tests/`
+  folder. Move a helper it needs along with it.
 - Leave a one-line link where a specification heading stood, so old links
   still resolve.
 

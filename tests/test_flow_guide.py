@@ -33,11 +33,11 @@ def _sections(guide: str) -> dict[str, str]:
 
 
 def _unnamed_files(folder: Path) -> list[str]:
-    """Each Python file under ``folder`` that its guide's file list has no line for."""
+    """Each Python file under ``folder``, its own tests aside, that its guide's file list has no line for."""
     guide = (folder / "AGENTS.md").read_text(encoding="utf-8")
     listed = set(re.findall(r"^- `([^`]+)`:", _sections(guide)["What is here"], re.MULTILINE))
     files = sorted(path.relative_to(folder).as_posix() for path in folder.rglob("*.py"))
-    return [name for name in files if name not in listed]
+    return [name for name in files if name not in listed and not name.startswith("tests/")]
 
 
 def _complaints(folder: Path) -> list[str]:
