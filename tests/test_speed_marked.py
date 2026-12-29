@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-FOLDERS = (ROOT / "tests", ROOT / "src" / "dev_org" / "tui" / "tests")
+FOLDERS = (ROOT / "tests", *sorted((ROOT / "src" / "dev_org").rglob("tests")))
 
 #: A name that promises a time limit: "inside a", "within a", "under a" or
 #: "in under a" (which "under a" covers), followed by a span of time.

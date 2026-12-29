@@ -5,7 +5,7 @@ the runs its wrappers logged (issues #5090 and #5193). A wrapper stands ahead
 of the real program on ``PATH``, so it never sees a shell started by its full
 path (``/bin/sh``) or through ``shell=True``, ``os.system`` or
 ``asyncio.create_subprocess_shell``, which all call ``/bin/sh`` directly. This
-test fails a file under ``tests/`` or the view's ``tests/`` that does, naming
+test fails a file under ``tests/`` or a module's own ``tests/`` that does, naming
 the file and line.
 """
 
@@ -15,7 +15,7 @@ import ast
 import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-FOLDERS = (ROOT / "tests", ROOT / "src" / "dev_org" / "tui" / "tests")
+FOLDERS = (ROOT / "tests", *sorted((ROOT / "src" / "dev_org").rglob("tests")))
 SHELLS = frozenset({"sh", "bash", "dash", "zsh", "ksh"})
 #: Calls that hand a whole line to ``/bin/sh``, whatever their arguments.
 SHELL_LINE_CALLS = frozenset({"os.system", "os.popen", "asyncio.create_subprocess_shell"})
