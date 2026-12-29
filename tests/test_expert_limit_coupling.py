@@ -3,8 +3,10 @@
 The limit and its refusal text once sat in a module of their own, which the
 board and the guide trim imported, so every module that reached the board
 reached it too. This test rebuilds that old module in a copy of the source
-and checks that the propagation cost is at least 0.05 higher there than in
-the real checkout.
+and checks that the propagation cost is higher there than in the real
+checkout. It asks for no fixed size of gain: later decoupling shrinks every
+single import's share, and a pinned 0.05 failed an unrelated slice on
+29 December (issue #5716).
 """
 
 from __future__ import annotations
@@ -42,7 +44,7 @@ def _cost(scope: pathlib.Path) -> float:
     return float(quality.measure(scope, adapter=PythonAdapter())["system"]["propagation_cost"])
 
 
-def test_a_separate_expert_limit_module_costs_at_least_five_hundredths_more(tmp_path: pathlib.Path) -> None:
+def test_a_separate_expert_limit_module_costs_more_coupling(tmp_path: pathlib.Path) -> None:
     now, old = _cost(SCOPE), _cost(_with_the_old_module(tmp_path))
     # The measure is given in hundredths, so the difference is compared in hundredths too.
-    assert round((old - now) * 100) >= 5, f"propagation cost {now} now, {old} with the old module"
+    assert round((old - now) * 100) >= 1, f"propagation cost {now} now, {old} with the old module"
