@@ -6,15 +6,18 @@ of the last good read. The work command's look reads through
 backlog graph (epic #4283) and leaves the decision to
 :mod:`dev_org.core.backlog_fallback`. It sits apart from ``board_wiring`` so the
 many readers of that module do not lean on the store and the backlog rules.
+``dev-org next`` reads through :func:`read_open_issues`, the same choice, so it
+names what the loop would pick and when the stored copy was made (issue #5734).
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import board_wiring, hub_store
-from dev_org.core.backlog_fallback import stored_board
+from dev_org.core.backlog_fallback import Emit, stored_board
 from dev_org.core.backlog_graph.graph import BacklogCircleError, BacklogGraph
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.task_diff_days import last_agreed_from_trace
@@ -23,19 +26,29 @@ from dev_org.state import forms, trace_file
 if TYPE_CHECKING:
     from dev_org.core.board import BoardIssue
 
-__all__ = ["fetch_open_issues", "stored_tasks_fallback"]
+__all__ = ["BoardRead", "fetch_open_issues", "read_open_issues", "stored_tasks_fallback"]
 
 #: What an unreachable or unreadable store raises while the fallback reads it.
 _UNREADABLE_STORE: tuple[type[Exception], ...] = (*hub_store.UNREACHABLE, BacklogCircleError)
 
 
-def _stored_graph() -> tuple[BacklogGraph, float]:
-    """The stored tasks as one graph, and the seconds since the copy was last known right.
+@dataclass(frozen=True)
+class BoardRead:
+    """The open issues a look picks from, and when the stored copy they came from was made.
+
+    ``stored_at`` is None when GitHub (or the board read's own kept copy) answered.
+    """
+
+    issues: list[BoardIssue] = field(default_factory=list)
+    stored_at: datetime | None = None
+
+
+def _stored_copy() -> tuple[BacklogGraph, datetime | None]:
+    """The stored tasks as one graph, and the moment the copy was last known right.
 
     The copy was right at its newest stored change, and at the newest look
     that compared it with GitHub and found no difference (issue #5251), as a
-    quiet board writes no change. With no change kept yet the age is
-    infinite, so the copy is refused as stale.
+    quiet board writes no change. With no change kept yet the moment is None.
     """
     store = hub_store.open_hub_store(read_only=True)
     if store is None:
@@ -43,12 +56,17 @@ def _stored_graph() -> tuple[BacklogGraph, float]:
         raise OSError(message)
     changes = store.backlog_changes()
     if not changes:
-        return BacklogGraph.of([]), float("inf")
+        return BacklogGraph.of([]), None
     newest = max(change.changed_at for change in changes)
     agreed = last_agreed_from_trace()
     if agreed is not None:
         newest = max(newest, agreed)
-    return BacklogGraph.read(store), (datetime.now(UTC) - newest).total_seconds()
+    return BacklogGraph.read(store), newest
+
+
+def _age(made: datetime | None) -> float:
+    """The seconds since ``made``; infinite with no moment, so the copy is refused as stale."""
+    return float("inf") if made is None else (datetime.now(UTC) - made).total_seconds()
 
 
 def _journal(kind: str, payload: dict[str, object]) -> None:
@@ -64,22 +82,40 @@ def _journal(kind: str, payload: dict[str, object]) -> None:
     trace_file.append_record(forms.config_dir() / "follow.jsonl", record)
 
 
-def stored_tasks_fallback(error: str) -> list[BoardIssue]:
-    """The stored open tasks the look picks from when GitHub cannot be read."""
-    return stored_board(_stored_graph, error, _journal, _UNREADABLE_STORE)
+def stored_tasks_fallback(error: str, emit: Emit = _journal) -> BoardRead:
+    """The stored open tasks the look picks from when GitHub cannot be read.
+
+    Empty issues when the copy cannot be trusted. ``emit`` gets the fallback
+    record; the loop journals it, a read-only view may pass one that keeps quiet.
+    """
+    made: list[datetime | None] = []
+
+    def read() -> tuple[BacklogGraph, float]:
+        graph, moment = _stored_copy()
+        made.append(moment)
+        return graph, _age(moment)
+
+    issues = stored_board(read, error, emit, _UNREADABLE_STORE)
+    return BoardRead(issues, made[0] if issues else None)
 
 
-def fetch_open_issues(repo: str) -> list[BoardIssue]:
-    """The open issues from GitHub, or from the stored tasks when GitHub cannot be read.
+def read_open_issues(repo: str, emit: Emit = _journal) -> BoardRead:
+    """The open issues from GitHub, or from a trusted stored copy when GitHub cannot be read.
 
     The board read's own kept copy is tried first, as it knows which issues an
     open pull request holds; the stored tasks come only when it has nothing.
-    When GitHub answers the store is never read.
+    When GitHub answers the store is never read. With no trusted copy the
+    board read's error is raised again.
     """
     try:
-        return board_wiring.fetch_open_issues(repo)
+        return BoardRead(board_wiring.fetch_open_issues(repo))
     except DeliveryError as error:
-        stored = stored_tasks_fallback(str(error))
-        if not stored:
+        stored = stored_tasks_fallback(str(error), emit)
+        if not stored.issues:
             raise
         return stored
+
+
+def fetch_open_issues(repo: str) -> list[BoardIssue]:
+    """The open issues the loop's look picks from; see :func:`read_open_issues`."""
+    return read_open_issues(repo).issues
