@@ -3,9 +3,10 @@
 An agent drives dev-org through its command line, so it should learn what it
 can do without scraping ``--help``. ``dev-org commands --json`` prints one
 ``dev-org.commands.v1`` document: every command with its one-line purpose, its
-positional words, and its options (name, help text, whether required). The
-document is read from the very parser ``--help`` prints, so the two cannot
-drift apart. The parser reaches the handler through the namespace (the
+positional words, its options (name, help text, whether required), and its
+exit codes (the number and its meaning). The document is read from the very
+parser ``--help`` prints, and the exit codes from the table its help blocks
+are written from, so the two cannot drift apart. The parser reaches the handler through the namespace (the
 composition root sets ``root_parser``), so this module never imports the CLI.
 """
 
@@ -16,6 +17,7 @@ import json
 from typing import Any
 
 from dev_org import cli_shell
+from dev_org.commands.help import exit_codes
 
 #: The name of the document ``dev-org commands --json`` prints.
 FORMAT = "dev-org.commands.v1"
@@ -50,6 +52,11 @@ def _argument(action: argparse.Action) -> dict[str, Any]:
     return entry
 
 
+def _exit_codes(name: str) -> list[dict[str, Any]]:
+    """The exit codes the help of ``name`` lists, as the document names them."""
+    return [{"code": code, "meaning": meaning} for code, meaning in exit_codes(name)]
+
+
 def describe(parser: argparse.ArgumentParser) -> dict[str, Any]:
     """The whole command surface of ``parser`` as one ``dev-org.commands.v1`` document."""
     commands = []
@@ -61,6 +68,7 @@ def describe(parser: argparse.ArgumentParser) -> dict[str, Any]:
                 "purpose": purpose,
                 "arguments": [_argument(a) for a in shown if not a.option_strings],
                 "options": [_argument(a) for a in shown if a.option_strings],
+                "exit_codes": _exit_codes(name),
             }
         )
     return {"format": FORMAT, "program": parser.prog, "commands": commands}

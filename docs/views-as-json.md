@@ -29,8 +29,11 @@ An agent learns what dev-org can do without reading `--help`:
 `dev-org commands --json` prints one document in the format
 `dev-org.commands.v1`. It lists every command with its one-line purpose, its
 positional words, and its options, each option with its name, its help text,
-and whether it is required. It is read from the same parser `--help` prints,
-so the two never disagree. The first lines of the document:
+and whether it is required. Its `exit_codes` list holds each number the
+command can answer with as `code`, and what it means in words as `meaning`,
+so an agent can tell a refusal from a source it cannot reach. All of it is
+read from the same place `--help` is, so the two never disagree. The first
+lines of the document:
 
 ```console
 $ dev-org commands --json | head -n 3
