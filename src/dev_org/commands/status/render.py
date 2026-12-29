@@ -8,7 +8,9 @@ needs beyond the model it asks the model for.
 
 from __future__ import annotations
 
+import textwrap
 from dataclasses import dataclass
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_view, settings
@@ -18,6 +20,7 @@ from dev_org.commands.status.gather import AT_ONCE, ATTEMPT_BUDGET, MAX_SHOWN, E
 from dev_org.core import backlog_agreement, status_door
 from dev_org.core.labels import READY_LABEL
 from dev_org.core.views.needs import (
+    loop_need,
     merged_stalls,
     open_stalls,
     refusal_lines,
@@ -28,9 +31,9 @@ from dev_org.core.views.needs import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from datetime import datetime
 
     from dev_org.core.status_door import BoardIssue
+    from dev_org.core.views.needs import LoopNeed
     from dev_org.state.models import Attempt
 
 
@@ -270,9 +273,10 @@ def overview_lines(overview: Overview) -> list[str]:
     """The overview as a person reads it, drawn from the view model."""
     now, blocks, view = overview.now, overview.blocks, overview.view
     stalls = _open_stalls(overview)
-    provider = refusal_lines(overview.trace_records)  # the provider refused, so the loop pauses (DEL-R20)
+    paused = loop_need(overview.trace_records)  # the provider refused, and only the owner can act (DEL-R20)
+    provider = [] if paused else refusal_lines(overview.trace_records)  # a refusal that ends by itself
     short = short_disk_lines(overview.trace_records)  # a full disk pauses the loop (DEL-R50)
-    needs = len(blocks["needs_you"]) + len(stalls) + (1 if provider else 0) + len(short)
+    needs = len(blocks["needs_you"]) + len(stalls) + (1 if paused or provider else 0) + len(short)
     complete = overview.board_ok and overview.log_ok
     lines = [cli_view.alarm(needs, loop=overview.loop, sources=overview.sources, complete=complete, now=now)]
     lines.append(cli_view.read_line(overview.repo, now))
@@ -305,7 +309,31 @@ def overview_lines(overview: Overview) -> list[str]:
     # view reads (t-GH-615): after a quiet night the operator sees the cause
     # and the exact next step, not a vanished log line.
     lines.extend(_refusal_lines(view, records=overview.trace_records))
+    if paused:  # last of all: nothing else starts until it is answered (CLI-R12)
+        lines.extend(_loop_item_lines(paused, view))
     return lines
+
+
+def _loop_item_lines(paused: LoopNeed, view: _View) -> list[str]:
+    """The ``loop`` item: what the provider refused, what to do, and its command alone (CLI-R12, CLI-R13)."""
+    title = cli_view.cut(paused.title, max(view.width - 7, 1), ascii_marks=view.ascii_marks)
+    lines = [f"{cli_view.mark('needs you', ascii_marks=view.ascii_marks)} loop {title}"]
+    for words in (f"needs you: paused{_paused_age(paused, view.now)}", paused.refused, paused.fix):
+        lines.extend(
+            textwrap.wrap(
+                words, view.width, initial_indent="  ", subsequent_indent="  ", break_on_hyphens=False
+            )
+        )
+    return [*lines, f"  {paused.command}"]
+
+
+def _paused_age(paused: LoopNeed, now: datetime) -> str:
+    """How long the loop has been paused, after a space; nothing when the trace names no time."""
+    try:
+        since = datetime.fromisoformat(paused.paused_at)
+    except ValueError:
+        return ""
+    return f" {cli_view.age((now - cli_view.local(since)).total_seconds())}"
 
 
 #: The widest line the faults of ready issues may take (issue #5701).
