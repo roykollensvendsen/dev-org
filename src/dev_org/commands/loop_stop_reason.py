@@ -3,7 +3,9 @@
 The loop used to end without a word when a signal it did not handle, or a
 crash, took it down. :class:`StopReasons` routes the stop signals to a
 graceful stop and remembers which one came, and :meth:`StopReasons.run`
-writes one ``loop.stopped`` record with the reason however the run ends: a
+writes ``loop.started`` when the run begins, so a reader can tell this run's
+events from the last one's (CLI-R46), and one ``loop.stopped`` record with
+the reason however the run ends: a
 stop marker, a drain after a new rig, a signal, or a crash with the last
 lines of its traceback. :func:`exit_noted` leaves the process's exit code
 where the watch reads it before it starts the next loop.
@@ -24,6 +26,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+#: A start and its stop carry the same process id: a draining loop stops after the next one started.
+STARTED_EVENT = "loop.started"
 STOPPED_EVENT = "loop.stopped"
 
 #: The signals that ask the loop to stop at its next boundary.
@@ -104,8 +108,9 @@ class StopReasons:
         return "ran its cycles"
 
     def run(self, body: Callable[[], int]) -> int:
-        """Run the loop and write ``loop.stopped`` with its reason however it ends."""
+        """Write ``loop.started``, run the loop, and write ``loop.stopped`` however it ends."""
         started = self.clock()
+        self.emit(STARTED_EVENT, {"started_by": "dev-org", "pid": os.getpid()})
         try:
             result = body()
         except BaseException as error:
@@ -121,6 +126,7 @@ class StopReasons:
             "ran_s": int(self.clock() - started),
             "last_event_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "runs_on": [],
+            "pid": os.getpid(),
         }
         if self.requester is not None and reason in ASKED_REASONS:
             payload["requested_by"] = self.requester()
