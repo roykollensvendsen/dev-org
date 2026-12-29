@@ -21,9 +21,11 @@ from dev_org.voice.look import LookService
 from dev_org.voice.plugin import VoicePlugin
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     import pytest
 
-FIXTURE = pathlib.Path(__file__).parent.parent / "example" / "shop"
+FIXTURE = pathlib.Path(__file__).resolve().parents[4] / "example" / "shop"
 
 
 def token_env(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> tuple[pathlib.Path, pathlib.Path]:
@@ -182,10 +184,10 @@ def test_login_defaults_to_the_voice_client(tmp_path: pathlib.Path, monkeypatch:
     assert token_file.exists()
 
 
-def _plugin(tmp_path: pathlib.Path, **kwargs: object) -> VoicePlugin:
+def _plugin(tmp_path: pathlib.Path, *, token_valid: bool | Callable[[], bool]) -> VoicePlugin:
     """One plug-in over the reference fixture, with test state."""
     service = LookService(fixture_dir=FIXTURE, state_dir=tmp_path / "state", simulated=True)
-    return VoicePlugin(service, **kwargs)  # type: ignore[operator]
+    return VoicePlugin(service, token_valid=token_valid)
 
 
 def test_with_no_token_a_look_tool_answers_not_allowed_and_reads_nothing(

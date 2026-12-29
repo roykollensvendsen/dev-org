@@ -27,8 +27,9 @@ from dev_org.identity import login_voice
 from dev_org.voice import look
 from dev_org.voice.plugin import INSTRUCTIONS
 from dev_org.voice.say import SIMULATED_PREFIX, build_say, check_say
+from dev_org.voice.tests.tool_answers import answer_of, say_of
 
-ROOT = pathlib.Path(__file__).parent.parent
+ROOT = pathlib.Path(__file__).resolve().parents[4]
 MANIFEST = ROOT / "plugins" / "devorg" / "manifest.json"
 FIXTURE = ROOT / "example" / "shop"
 NOW = "2026-12-02T08:31:00Z"
@@ -99,10 +100,7 @@ async def _run_calls(
         for tool, arguments in calls:
             result = await session.call_tool(tool, arguments)
             assert result.is_error is False
-            if isinstance(result.structured_content, dict):
-                answers.append(result.structured_content)
-            else:
-                answers.append(json.loads(result.content[0].text))
+            answers.append(answer_of(result))
         return init, listed.tools, answers
 
 
@@ -131,11 +129,6 @@ def assert_say_rules(answer: dict[str, Any], *, simulated: bool) -> None:
     assert check_say(say) == [], say
     rebuilt = build_say({key: value for key, value in answer.items() if key != "say"})
     assert rebuilt == say
-
-
-def say_of(answer: dict[str, Any]) -> str:
-    """The ``say`` without its simulate prefix, as the page shows it."""
-    return answer["say"].removeprefix(SIMULATED_PREFIX)
 
 
 def copy_fixture(tmp_path: pathlib.Path) -> pathlib.Path:

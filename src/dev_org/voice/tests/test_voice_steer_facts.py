@@ -8,7 +8,7 @@ from typing import Any
 
 from dev_org.voice.steer_facts import _find, _first_need, _ready
 
-VOICE = Path(__file__).parent.parent / "src" / "dev_org" / "voice"
+VOICE = Path(__file__).resolve().parent.parent
 
 
 def _waiting(number: int, since: str | None, kind: str = "question") -> dict[str, Any]:

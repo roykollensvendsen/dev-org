@@ -36,7 +36,7 @@ from dev_org.voice.instruction import (
 )
 from dev_org.voice.plugin import INSTRUCTIONS, VoicePlugin, build_server
 
-ROOT = pathlib.Path(__file__).parent.parent
+ROOT = pathlib.Path(__file__).resolve().parents[4]
 PAGE = ROOT / "spec/surfaces/voice.md"
 
 #: The closing sentence the bridge gives for a question to confirm
@@ -60,11 +60,11 @@ QUESTIONS = {
 
 def _page_tool_rows() -> list[tuple[str, str, str, str]]:
     """The nine tool rows of the page's tool table, as (name, class, line, input)."""
-    rows = []
+    rows: list[tuple[str, str, str, str]] = []
     for line in PAGE.read_text().splitlines():
         match = re.match(r"\| `(devorg_[a-z_]+)` \| (look|steer) \| ([^|]+) \| ([^|]+) \|", line)
         if match:
-            rows.append(match.groups())
+            rows.append((match[1], match[2], match[3], match[4]))
     return rows
 
 

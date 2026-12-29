@@ -24,10 +24,11 @@ from mcp.client.session import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
 from dev_org.voice.look import LookService
-from dev_org.voice.say import SIMULATED_PREFIX, build_say, check_say
+from dev_org.voice.say import build_say, check_say
 from dev_org.voice.steer import SteerService
+from dev_org.voice.tests.tool_answers import answer_of, say_of
 
-ROOT = pathlib.Path(__file__).parent.parent
+ROOT = pathlib.Path(__file__).resolve().parents[4]
 FIXTURE = ROOT / "example" / "shop"
 MANIFEST = ROOT / "plugins" / "devorg" / "manifest.json"
 NOW = datetime(2026, 12, 2, 8, 31, tzinfo=UTC)
@@ -56,11 +57,6 @@ def fresh(
     return SteerService(service, **steer_kwargs), service, shop
 
 
-def say_of(answer: dict[str, Any]) -> str:
-    """The say without its simulate prefix, as the page shows it."""
-    return answer["say"].removeprefix(SIMULATED_PREFIX)
-
-
 def assert_rules(answer: dict[str, Any]) -> None:
     """One answer rebuilt from its fields, within every spoken limit."""
     assert answer["schema"] == "dev-org.voice.v1"
@@ -87,7 +83,8 @@ def confirm(steer: SteerService, step_one: dict[str, Any], spoken: str) -> dict[
 
 def log_events(shop: pathlib.Path) -> list[dict[str, Any]]:
     """The fixture log as it stands on disk."""
-    return json.loads((shop / "log.json").read_text())["events"]
+    events: list[dict[str, Any]] = json.loads((shop / "log.json").read_text())["events"]
+    return events
 
 
 def test_answering_a_question_reads_back_then_sends_on_a_clear_yes(tmp_path: pathlib.Path) -> None:
@@ -595,11 +592,11 @@ async def _play_dialogue(tmp_path: pathlib.Path, shop: pathlib.Path) -> list[dic
         answers: list[dict[str, Any]] = []
         first = await session.call_tool("devorg_answer", {"issue": 15, "text": ANSWER_TEXT})
         assert first.is_error is False
-        step_one = first.structured_content or json.loads(first.content[0].text)
+        step_one = answer_of(first)
         answers.append(step_one)
         second = await session.call_tool("devorg_answer", {"code": step_one["code"]})
         assert second.is_error is False
-        answers.append(second.structured_content or json.loads(second.content[0].text))
+        answers.append(answer_of(second))
         return answers
 
 

@@ -28,8 +28,9 @@ from dev_org.voice.instruction import (
     UNREACHABLE_SAY,
     words_when_no_tool_answers,
 )
+from dev_org.voice.tests.tool_answers import answer_of
 
-ROOT = pathlib.Path(__file__).parent.parent
+ROOT = pathlib.Path(__file__).resolve().parents[4]
 FIXTURE = ROOT / "example" / "shop"
 MANIFEST = ROOT / "plugins" / "devorg" / "manifest.json"
 
@@ -70,7 +71,7 @@ async def _step_one(params: StdioServerParameters) -> str:
         assert len(listed.tools) == 9  # the shipped surface reaches all nine
         result = await session.call_tool("devorg_answer", {"issue": 15, "text": ANSWER_TEXT})
         assert result.is_error is False
-        answer: dict[str, Any] = result.structured_content or json.loads(result.content[0].text)
+        answer = answer_of(result)
         assert answer["outcome"] == "needs_yes"
         return str(answer["code"])
 
@@ -81,8 +82,7 @@ async def _step_two(params: StdioServerParameters, code: str) -> dict[str, Any]:
         await session.initialize()
         result = await session.call_tool("devorg_answer", {"code": code})
         assert result.is_error is False
-        answer: dict[str, Any] = result.structured_content or json.loads(result.content[0].text)
-        return answer
+        return answer_of(result)
 
 
 def test_stopping_and_starting_the_plug_in_keeps_no_code_and_changes_no_log(tmp_path: pathlib.Path) -> None:
