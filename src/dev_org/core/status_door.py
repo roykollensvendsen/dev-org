@@ -11,7 +11,8 @@ name, because each view says it in its own words.
 
 The two commands take everything else they read of the core here too
 (issue #4038): the selector's rules for one issue, the loop's process
-lines, its unexpected death and the pause it stands on (issue #5664), the
+lines, its unexpected death and the pause it stands on (issue #5664), the ready issues
+whose text has a fault (issue #5701), the
 FLOW figures, the work view, the events that are no sign of life (issue
 #5494) and the stalls the stall watch remembers (issue #5549). Each is
 handed on unchanged, so the commands no longer know which core module holds
@@ -26,9 +27,11 @@ from dev_org.core import board as _board
 from dev_org.core import board_files as _board_files
 from dev_org.core import loop_handover as _loop_handover
 from dev_org.core import loop_pause as _loop_pause
+from dev_org.core import ready_faults as _ready_faults
 from dev_org.core import stall_memory as _stall_memory
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow import rate as _flow_rate
+from dev_org.core.ready_faults import ReadyFault
 from dev_org.core.views.issue_state import NOT_A_SIGN_OF_LIFE
 from dev_org.core.work_view import STALE_AFTER, WorkRecords, WorkView
 
@@ -45,6 +48,7 @@ __all__ = [
     "ClosedStateReads",
     "ExpertLineReads",
     "OpenIssueReads",
+    "ReadyFault",
     "WorkRecords",
     "WorkView",
     "closed_states",
@@ -58,6 +62,7 @@ __all__ = [
     "open_dependencies",
     "open_issues",
     "priority_of",
+    "ready_faults",
     "remembered_stalls",
     "select",
     "standing_pause",
@@ -77,6 +82,11 @@ def priority_of(issue: BoardIssue) -> int:
 def select(issues: list[BoardIssue], *, running_files: Iterable[frozenset[str]] = ()) -> BoardIssue | None:
     """The issue the selector would pick next, or None when nothing is ready."""
     return _board.select(issues, running_files=running_files)
+
+
+def ready_faults(issues: Iterable[BoardIssue]) -> list[ReadyFault]:
+    """Each open issue marked ready whose text has a fault, with its first fault (issue #5701)."""
+    return _ready_faults.ready_faults(issues)
 
 
 def open_dependencies(issue: BoardIssue) -> frozenset[str]:
