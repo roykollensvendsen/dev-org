@@ -26,6 +26,7 @@ This folder measures how fast work merges, finds the cause of a fall, and files 
 - `issue_flow.py`: each started issue's way through queue, work, checks, merge and main, with its moves back and their reasons (issue #1824).
 - `hourly.py`: merges and attempt ends per hour or half hour, drawn as bars.
 - `pace.py`: issues started, merges, lead time, load, lanes per hour, implied work in progress.
+- `check_gates.py`: the median and p90 of each local check gate's seconds, of the whole check, and its timeouts (issue #5862).
 - `idle_relief.py`: lets a free lane rework a sent-back PR that only a split held.
 - `last_look.py`: the rule that acts at the last look inside a limit, shared with the idle watch (issues #4725 and #4726).
 - `relief.py`: words that release as one `release-rework` action naming the PR and issue.
@@ -54,6 +55,5 @@ This folder measures how fast work merges, finds the cause of a fall, and files 
 
 ## What it may use
 Only what `uses` in `module.toml` lists (`tests/test_architecture.py`); the caller hands in trace and board.
-
 ## Skills it loads
 - [dev-org-flow-diagnosis](../../../../skills/dev-org-flow-diagnosis/SKILL.md) and [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
