@@ -265,13 +265,29 @@ def _agreement(overview: Overview) -> backlog_agreement.Agreement:
     return backlog_agreement.agreement_from_trace(settings.CONFIG_DIR / "follow.jsonl", overview.now)
 
 
+@dataclass(frozen=True)
+class TraceNeeds:
+    """What the trace says waits on the operator, beside the issues that do."""
+
+    stalls: list[dict[str, object]]
+    provider: list[str]  # the provider refused, so the loop pauses (DEL-R20)
+    short: list[str]  # a full disk pauses the loop (DEL-R50)
+
+    @classmethod
+    def read(cls, records: list[dict[str, object]], now: datetime) -> TraceNeeds:
+        """The needs that stand open in ``records`` at ``now``."""
+        return cls(open_stalls(records, now), refusal_lines(records), short_disk_lines(records))
+
+    def count_with(self, issues: int) -> int:
+        """The count of line 1: the issues that need the operator, and these needs."""
+        return issues + len(self.stalls) + (1 if self.provider else 0) + len(self.short)
+
+
 def overview_lines(overview: Overview) -> list[str]:
     """The overview as a person reads it, drawn from the view model."""
     now, blocks, view = overview.now, overview.blocks, overview.view
-    stalls = open_stalls(overview.trace_records, now)
-    provider = refusal_lines(overview.trace_records)  # the provider refused, so the loop pauses (DEL-R20)
-    short = short_disk_lines(overview.trace_records)  # a full disk pauses the loop (DEL-R50)
-    needs = len(blocks["needs_you"]) + len(stalls) + (1 if provider else 0) + len(short)
+    waits = TraceNeeds.read(overview.trace_records, now)
+    needs = waits.count_with(len(blocks["needs_you"]))
     complete = overview.board_ok and overview.log_ok
     lines = [cli_view.alarm(needs, loop=overview.loop, sources=overview.sources, complete=complete, now=now)]
     lines.append(cli_view.read_line(overview.repo, now))
@@ -296,8 +312,8 @@ def overview_lines(overview: Overview) -> list[str]:
     lines.extend(_block("TODAY", counts, blocks["today"], view))
     lines.extend([*overview.flow_lines(), backlog_agreement.agreement_line(_agreement(overview)), ""])
     lines.extend(_block("NEEDS YOU", str(needs), blocks["needs_you"], view, needs_you=True))
-    lines.extend(f"  {line}" for line in [*provider, *short])
-    lines.extend(_stall_lines(stalls))
+    lines.extend(f"  {line}" for line in [*waits.provider, *waits.short])
+    lines.extend(_stall_lines(waits.stalls))
 
     # The most recent refused delivery, read from the same trace the health
     # view reads (t-GH-615): after a quiet night the operator sees the cause

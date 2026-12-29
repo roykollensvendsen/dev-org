@@ -590,6 +590,22 @@ def _open_shortage(records: Iterable[Mapping[str, object]]) -> Mapping[str, obje
     return standing
 
 
+#: Every event the open stalls, the provider refusal and the disk shortage are
+#: read from. A reader that keeps only these finds the same needs as one that
+#: keeps the whole trace (issue #5614).
+OWNER_NEED_EVENTS = frozenset(
+    {
+        STALL_OPENS,
+        STALL_CLEARS,
+        STALL_RELIEVED,
+        "loop.paused",
+        "loop.resumed",
+        "loop.stopping",
+        "loop.started",
+    }
+)
+
+
 def _gb(value: object) -> str:
     """A byte count as gigabytes with one decimal, or a question mark when it is unknown."""
     return f"{value / 1024**3:.1f} GB" if isinstance(value, int) else "?"

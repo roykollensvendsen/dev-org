@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 from dev_org import gh_app_run, git_run, settings
 from dev_org.gateway import dependency_reads as _dependency_reads
 from dev_org.gateway.board_read import expert_reads as _expert_reads
+from dev_org.gateway.board_read import kept_copy as _kept_copy
 from dev_org.gateway.board_read import reads as _board_reads
 from dev_org.gateway.clock import Clock
 from dev_org.gateway.github import GitHubAdapter
@@ -32,6 +33,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from collections.abc import Set as AbstractSet
     from datetime import datetime
+
+    from dev_org.core.board import BoardIssue
 
     #: Of the given issue numbers, those closed as completed.
     Delivered = Callable[[frozenset[int]], frozenset[int]]
@@ -53,6 +56,7 @@ __all__ = [
     "fetch_open_issues",
     "gh",
     "install_hooks",
+    "kept_open_issues",
     "memory_journal",
     "open_prs",
     "show_board",
@@ -71,6 +75,16 @@ closed_dependency_states = functools.partial(_board_reads.closed_dependency_stat
 OpenNumbers = _board_reads.OpenNumbers
 fetch_local_issues = _board_reads.fetch_local_issues
 branch_issue_number = _board_reads.branch_issue_number
+
+
+def kept_open_issues() -> list[BoardIssue] | None:
+    """The open issues as the last good GitHub read left them, or None when that is too old (issue #5614).
+
+    The loop's look keeps a copy of each read. A view drawn every few seconds
+    reads the copy, because one live read takes several calls to GitHub.
+    """
+    kept = _kept_copy.read_copy()
+    return kept[0] if kept is not None else None
 
 
 def expert_lines_reader() -> Callable[[str, str], dict[str, int]]:
