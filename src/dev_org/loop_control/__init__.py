@@ -18,13 +18,13 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import hub_facts
-from dev_org.core import hub_checks, stop_request
+from dev_org.core import hub_checks, loop_lock, stop_request
 from dev_org.loop_control import checks_pause
-from dev_org.state import forms
+from dev_org.state import forms, generations
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterator, Sequence
 
     from dev_org.core.board import BoardIssue
     from dev_org.core.board_loop import BoardLoop
@@ -111,6 +111,21 @@ def _consume_stop_marker() -> None:
     """
     with contextlib.suppress(OSError):
         STOP_MARKER.unlink()
+
+
+@contextlib.contextmanager
+def holding_loop_lock() -> Iterator[None]:
+    """Name this process and its version in the loop lock while the loop runs (GEN-R36).
+
+    ``dev-org start`` of another generation reads the lock and refuses. The
+    lock is removed at the end only while it still names this process, so an
+    old loop that finishes its attempts leaves the new loop's lock in place.
+    """
+    loop_lock.write(generations.program_version())
+    try:
+        yield
+    finally:
+        loop_lock.clear()
 
 
 def _install_loop_stop_signals(loop: BoardLoop) -> None:
@@ -391,6 +406,7 @@ def _consume_loop_stop_request() -> None:
 __all__ = [
     "STOP_MARKER",
     "StoppedHold",
+    "holding_loop_lock",
     "show_stop_loop",
     "start_loop",
     "stop_loop",

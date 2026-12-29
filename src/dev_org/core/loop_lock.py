@@ -26,6 +26,7 @@ a delivery of the locked generation is in flight.
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import json
 import os
 from dataclasses import dataclass
@@ -38,7 +39,7 @@ from dev_org.state import forms
 from dev_org.state.generations import generation_of_version
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
 #: The schema the lock file carries, so a reader can tell the shape it reads.
 LOCK_SCHEMA = "dev-org.loop-lock.v1"
@@ -179,7 +180,6 @@ def write(
         start_ticks=_start_ticks(pid if pid is not None else os.getpid()),
     )
     path = lock_path(root)
-    path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "schema": LOCK_SCHEMA,
         "version": lock.version,
@@ -188,15 +188,33 @@ def write(
         "start_ticks": lock.start_ticks,
     }
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    with _changing(path):
+        tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(path)
     return lock
 
 
+@contextlib.contextmanager
+def _changing(path: Path) -> Iterator[None]:
+    """Let one process at a time change the lock, so a clear never removes a lock just taken over."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.with_name(f"{path.name}.guard").open("a", encoding="utf-8") as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        yield
+
+
 def clear(root: Path | None = None) -> None:
-    """Remove the lock, best-effort: a failed removal never fails the loop."""
-    with contextlib.suppress(OSError):
-        lock_path(root).unlink()
+    """Remove the lock if it names this process, best-effort.
+
+    After a restart the old loop ends while the lock already names the new
+    one; that lock stays (GEN-R36). A failed removal never fails the loop.
+    """
+    path = lock_path(root)
+    own = os.getpid()
+    with contextlib.suppress(OSError), _changing(path):
+        lock = read(root)
+        if lock is not None and (lock.pid, lock.start_ticks) == (own, _start_ticks(own)):
+            path.unlink()
 
 
 def is_live(
