@@ -42,6 +42,7 @@ from dev_org.core.adapter_contracts.engine import DeliveryPartialError
 from dev_org.core.delivery.checks import run_check
 from dev_org.core.draft_end import FAILURE_LIMIT
 from dev_org.core.epic import END_MARKER, START_MARKER, insert_progress_block
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     import urllib.request
@@ -203,11 +204,13 @@ def _answer_from_the_forge(forge: Forge, github: GitHub, monkeypatch: pytest.Mon
 
 
 @pytest.fixture
-def delivery(origin: Path, github: GitHub, monkeypatch: pytest.MonkeyPatch) -> Delivery:
+def delivery(origin: Path, github: GitHub, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Delivery:
     """The delivery with every step it is built with, against the made-up GitHub.
 
     ``origin`` comes first: it needs ``git``, which ``github`` takes off the path.
     """
+    # ``dev-org check`` names its own folder for working copies, which a test may not change.
+    monkeypatch.setenv(forms.WORKTREES_ROOT_ENV, str(tmp_path / "worktrees"))
     look, forge = Look(), Forge()
     _add_the_ready_issue(monkeypatch)
     _answer_from_the_forge(forge, github, monkeypatch)
