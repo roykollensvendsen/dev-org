@@ -67,6 +67,7 @@ from dev_org.commands.status.render import (
     overview_lines,
 )
 from dev_org.commands.status.standing_trace import StandingTrace
+from dev_org.core import refused_picks
 from dev_org.core.views import overview, windows
 from dev_org.trace_records.trace import RawTraceTail, read_trace_records
 
@@ -112,7 +113,7 @@ def status(args: argparse.Namespace) -> int:
 def _show_hint(seen: Overview) -> None:
     """Print the one hint that fits: every pick was refused (CLI-R46), or nothing is ready (CLI-R11)."""
     running = seen.loop.state == "running"
-    refusal = refusal_hint.every_pick_refused(seen.trace_records) if running else None
+    refusal = refused_picks.every_pick_refused(seen.trace_records) if running else None
     if refusal is not None:
         refusal_hint.show(refusal)
     elif not seen.blocks["running"] and seen.picked is None:
