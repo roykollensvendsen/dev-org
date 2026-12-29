@@ -26,6 +26,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
+from _main_tip import tip_of
 from tests.test_architecture_store_contracts import _line_taking_the_whole_store
 
 from dev_org.agents.quality_python import PythonAdapter
@@ -179,12 +180,17 @@ def upward_rise(base: dict[str, Any], head: dict[str, Any]) -> list[str]:
     return [f"system: upward imports {was} -> {now}, coupling grade {old} -> {new}", *fresh, UPWARD_ADVICE]
 
 
-def check_system(base: dict[str, Any], head: dict[str, Any], moved: dict[str, str] | None = None) -> None:
-    """Fail when the system got worse than ``base``: SDP, upward imports, propagation cost, complexity."""
+def check_system(
+    base: dict[str, Any],
+    head: dict[str, Any],
+    moved: dict[str, str] | None = None,
+    tip: dict[str, Any] | None = None,
+) -> None:
+    """Fail when the system got worse; the cost bar is the lower of ``base`` and ``tip`` (issue #5715)."""
     allowed = sdp_allowed(base, head)
     if allowed:
         warnings.warn("\n".join([ALLOWED_SDP, *allowed]), stacklevel=2)
-    found = sdp_rise(base, head) + upward_rise(base, head) + ratchet.cost_rise(base, head)
+    found = sdp_rise(base, head) + upward_rise(base, head) + ratchet.cost_rise(base, head, tip=tip)
     found += new_module_complexity(base, head, moved)
     assert not found, "the system got worse than on main:\n" + "\n".join(found + allowed)
 
@@ -667,11 +673,11 @@ def test_no_module_is_worse_than_on_the_main_it_started_from(
 
 
 def test_the_system_is_no_worse_than_on_the_main_it_started_from(
-    head: dict[str, Any], mainline: tuple[dict[str, Any], dict[str, str]]
+    head: dict[str, Any], mainline: tuple[dict[str, Any], dict[str, str]], tmp_path: pathlib.Path
 ) -> None:
-    """No new SDP break, and no new module with a function over complexity 10 (issue #4104)."""
+    """No new SDP break, no new module over complexity 10 (issue #4104), no cost above today's main."""
     base, moved = mainline
-    check_system(base, head, moved)
+    check_system(base, head, moved, tip_of(ROOT, lambda commit: measure_at(ROOT, commit, tmp_path)))
 
 
 def test_the_stop_command_costs_less_coupling_than_with_the_attempts_package(

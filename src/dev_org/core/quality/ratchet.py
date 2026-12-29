@@ -66,19 +66,44 @@ def coverage_falls(base: dict[str, Any], head: dict[str, Any], slack: float = 1.
     return found
 
 
-def cost_rise(base: dict[str, Any], head: dict[str, Any], slack: float = COST_SLACK) -> list[str]:
-    """The refusal of a propagation cost more than ``slack`` points above ``base``, naming the new edges.
+def cost_rise(
+    base: dict[str, Any], head: dict[str, Any], slack: float = COST_SLACK, tip: dict[str, Any] | None = None
+) -> list[str]:
+    """The refusal of a propagation cost more than ``slack`` points above its bar, naming the new edges.
 
-    Empty when either side has no cost, or the rise stays within ``slack``
+    The bar is the lower of ``base`` and ``tip``, main as it stands today, so a
+    branch cut from an older main cannot add back what decoupling took away
+    (issue #5715); without a measured ``tip`` it is ``base`` alone. Empty when
+    ``base`` or ``head`` has no cost, or the rise stays within ``slack``
     (issue #5547). The edges named are the module imports ``head`` has and
-    ``base`` has not: where the new reach came from.
+    the bar has not: where the new reach came from.
     """
     was, now = base["system"].get(propagation.COST), head["system"].get(propagation.COST)
-    if was is None or now is None or round(now - was, 2) <= slack:
+    if was is None or now is None:
         return []
-    added = sorted(_edges(head) - _edges(base))
-    head_line = f"system: propagation cost rose from {was:g}% to {now:g}%, more than {slack:g} above main"
+    bar, low = _cost_bar(base, tip)
+    if round(now - low, 2) <= slack:
+        return []
+    if bar is base:
+        head_line = f"system: propagation cost rose from {was:g}% to {now:g}%, more than {slack:g} above main"
+    else:
+        head_line = (
+            f"system: propagation cost rose to {now:g}%, more than {slack:g} above {low:g}%, the lower of"
+            f" the merge-base at {was:g}% and main's tip at {low:g}%"
+        )
+    added = sorted(_edges(head) - _edges(bar))
     return [head_line, *(f"  new import edge: {a} -> {b}" for a, b in added)]
+
+
+def _cost_bar(base: dict[str, Any], tip: dict[str, Any] | None) -> tuple[dict[str, Any], float]:
+    """The document whose propagation cost is the bar, and that cost: ``tip`` when measured and lower."""
+    was = float(base["system"][propagation.COST])
+    if tip is None:
+        return base, was
+    low = tip["system"].get(propagation.COST)
+    if low is None or low >= was:
+        return base, was
+    return tip, float(low)
 
 
 def _edges(doc: dict[str, Any]) -> set[tuple[str, str]]:
