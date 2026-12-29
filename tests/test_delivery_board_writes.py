@@ -254,8 +254,8 @@ def _gives_up(delivery: Delivery) -> None:
 @pytest.mark.parametrize(
     ("end", "label", "pulls"),
     [
-        pytest.param(_out_of_time, "needs:split", [("closed", True)], id="out of time"),
-        pytest.param(_gives_up, "stopped", [], id="gives up"),
+        pytest.param(_out_of_time, "needs:split", [("closed", True)], id="out-of-time"),
+        pytest.param(_gives_up, "stopped", [], id="gives-up"),
     ],
 )
 def test_a_partial_or_stopped_delivery_leaves_the_owners_marks_alone(
