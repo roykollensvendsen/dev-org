@@ -3,7 +3,8 @@
 An iteration is the GitHub milestone named ``Iteration <n>`` (BOARD-R26).
 ``dev-org iteration report <n>`` reads that milestone's issues from the
 board and their events from the log, builds the report the core gathers,
-and prints its text. It writes nothing: closing the iteration, with its
+and prints its text, followed by the share of deliveries that ended
+partial for two and for three criteria (BOARD-R26). It writes nothing: closing the iteration, with its
 pull request and its tag, is a later step.
 """
 
@@ -18,7 +19,9 @@ from dev_org.core.report_door import (
     IterationSources,
     LogError,
     SliceStatus,
+    build_iteration_report,
     build_report,
+    delivery_outcomes,
     render,
 )
 from dev_org.sinks.records import log_store
@@ -67,17 +70,19 @@ def iteration(args: argparse.Namespace, *, open_board: Callable[[str], Milestone
 
 
 def report_text(number: int, *, issues: Iterable[Mapping[str, object]], records: Iterable[LogRecord]) -> str:
-    """The printed report of iteration ``number`` from its issues and the log."""
+    """The printed report of iteration ``number`` from its issues and the log.
+
+    After the report comes the share of deliveries that ended partial, for
+    issues with two criteria and for those with three (BOARD-R26).
+    """
+    issues = tuple(issues)
     slices = tuple(SliceStatus(issue=int(str(item["number"])), state=slice_state(item)) for item in issues)
     wanted = {item.issue for item in slices}
     own = tuple(record for record in records if record.issue in wanted)
-    sources = IterationSources(
-        iteration=number,
-        slices=slices,
-        milestone=milestone_title(number),
-        records=own,
-    )
-    return render(build_report(sources))
+    title = milestone_title(number)
+    sources = IterationSources(iteration=number, slices=slices, milestone=title, records=own)
+    shares = build_iteration_report(delivery_outcomes(issues, own, title), title)
+    return render(build_report(sources)).rstrip("\n") + "\n\n" + shares.render()
 
 
 def slice_state(issue: Mapping[str, object]) -> str:

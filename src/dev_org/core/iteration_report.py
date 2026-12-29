@@ -24,7 +24,9 @@ from typing import TYPE_CHECKING
 from dev_org.core.split import MAX_CRITERIA, MIN_CRITERIA
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
+
+    from dev_org.core.log import LogRecord
 
 #: The criteria counts the report gives a share for (BOARD-R26).
 REPORTED_CRITERIA_COUNTS = (2, 3)
@@ -128,10 +130,53 @@ def build_iteration_report(outcomes: Iterable[DeliveryOutcome], iteration: str) 
     return IterationReport(iteration=iteration, shares=shares)
 
 
+#: The log events that end a delivery attempt: its own end, or its merge.
+_ENDING_EVENTS = frozenset({"delivery.finished", "pr.merged"})
+
+
+def delivery_outcomes(
+    issues: Iterable[Mapping[str, object]], records: Iterable[LogRecord], iteration: str
+) -> tuple[DeliveryOutcome, ...]:
+    """One outcome per ended attempt of the milestone's issues, read off the log.
+
+    An attempt is a delivery once the log holds its end or its merge, and it
+    ended ``partial`` when a ``delivery.finished`` of it says so. An issue
+    whose body holds no criteria has no count to stand in, and is left out.
+    """
+    counts: dict[int | None, int] = {_issue_number(item): _criteria_count(item) for item in issues}
+    ended: dict[tuple[int, int], bool] = {}
+    for record in records:
+        if record.event_type not in _ENDING_EVENTS or counts.get(record.issue, 0) < 1:
+            continue
+        key = (int(record.issue or 0), int(record.attempt or 0))
+        ended[key] = ended.get(key, False) or _is_partial(record)
+    return tuple(
+        DeliveryOutcome(iteration=iteration, criteria_count=counts[issue], ended_partial=partial)
+        for (issue, _attempt), partial in sorted(ended.items())
+    )
+
+
+def _issue_number(issue: Mapping[str, object]) -> int:
+    """The issue's number, as the board gave it."""
+    return int(str(issue["number"]))
+
+
+def _criteria_count(issue: Mapping[str, object]) -> int:
+    """The issue's criteria count, or 0 when the board gave none."""
+    raw = str(issue.get("criteria_count") or 0)
+    return int(raw) if raw.isdigit() else 0
+
+
+def _is_partial(record: LogRecord) -> bool:
+    """Whether the record is a delivery's end that says it ran out of time."""
+    return record.event_type == "delivery.finished" and record.payload.get("outcome") == "partial"
+
+
 __all__ = [
     "REPORTED_CRITERIA_COUNTS",
     "CriteriaShare",
     "DeliveryOutcome",
     "IterationReport",
     "build_iteration_report",
+    "delivery_outcomes",
 ]
