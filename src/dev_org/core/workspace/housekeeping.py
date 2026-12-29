@@ -9,6 +9,7 @@ GitHub pull request list, the engine owner mark) is handed in by the caller.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import pathlib
@@ -148,7 +149,7 @@ def worktree_live(path: str) -> bool:
     return False
 
 
-def remove_worktree(repo: str, path: str) -> None:
+def remove_worktree(repo: str, path: str) -> bool:
     """Remove a git worktree, keeping its folder aside first (best-effort).
 
     The worktree folder dev-org is about to remove is moved whole under the
@@ -159,7 +160,7 @@ def remove_worktree(repo: str, path: str) -> None:
     override is ever moved (DEL-R38); any other folder is somebody else's
     working copy and is left where it is with a warning that names it.
     While a test runs, a folder outside the test's state folder is refused too.
-    Best-effort and idempotent.
+    Best-effort and idempotent. True only when the folder was moved aside.
     """
     git = shutil.which("git")
     worktree = pathlib.Path(path)
@@ -170,7 +171,7 @@ def remove_worktree(repo: str, path: str) -> None:
             "work folder, legacy worktrees folder and DEVORG_WORKTREES_ROOT (DEL-R38)",
             worktree,
         )
-        return
+        return False
     if outside_test_state(worktree):
         _LOG.error(
             "refusing to move worktree folder %s: a test is running and it lies "
@@ -178,19 +179,22 @@ def remove_worktree(repo: str, path: str) -> None:
             worktree,
             state,
         )
-        return
-    if git is not None and worktree.is_dir():
-        try:
-            keep.move_folder_aside(worktree, state)
-            subprocess.run(  # noqa: S603 - git with our own arguments
-                [git, "-C", repo, "worktree", "prune"],
-                capture_output=True,
-                check=False,
-                timeout=GIT_TIMEOUT,
-            )
-            keep.purge_expired(state)
-        except OSError, subprocess.TimeoutExpired:
-            return
+        return False
+    if git is None or not worktree.is_dir():
+        return False
+    try:
+        keep.move_folder_aside(worktree, state)
+    except OSError:
+        return False
+    with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+        subprocess.run(  # noqa: S603 - git with our own arguments
+            [git, "-C", repo, "worktree", "prune"],
+            capture_output=True,
+            check=False,
+            timeout=GIT_TIMEOUT,
+        )
+        keep.purge_expired(state)
+    return True
 
 
 def remove_file(path: str | pathlib.Path) -> bool:
