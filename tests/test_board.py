@@ -29,6 +29,7 @@ from dev_org.core.board_files import (
     has_expected_files,
     overlap_partners,
 )
+from dev_org.core.board_loop import BoardLoop
 
 
 def issue(number: str, **kwargs: object) -> BoardIssue:
@@ -674,3 +675,38 @@ def test_an_edit_notice_is_written_once_and_the_attempt_keeps_its_text():
     notice = edit_notice(started, unready)
     assert notice is not None
     assert notice["next"] == "waiting: not marked ready"
+
+
+# -- a missing or doubled priority waits in the loop, never sorted last (BOARD-R10) --
+
+
+def _skips_of_one_look(*labelled: tuple[str, frozenset[str]]) -> tuple[str | None, dict[str, str]]:
+    """Run one look of the real board loop; return the pick and each skip reason by issue."""
+    board = [
+        BoardIssue(external_id=number, title=f"issue {number}", labels=labels, body=slice_body(("src/a.py",)))
+        for number, labels in labelled
+    ]
+    events: list[tuple[str, dict[str, object]]] = []
+    loop = BoardLoop(fetch=lambda: board, deliver=lambda _chosen: None, on_event=lambda *e: events.append(e))
+    chosen = loop.run_once()
+    skips = {str(p["external_id"]): str(p["reason"]) for kind, p in events if kind == "loop.skipped"}
+    return (None if chosen is None else chosen.external_id), skips
+
+
+def test_the_loop_skips_a_ready_delivery_without_a_priority_and_says_so() -> None:
+    chosen, skips = _skips_of_one_look(("50", frozenset({"ready", "type:delivery"})))
+    assert chosen is None
+    assert "not exactly one priority (found none)" in skips["50"]
+
+
+def test_the_loop_skips_a_ready_delivery_with_two_priorities_naming_both() -> None:
+    chosen, skips = _skips_of_one_look(("51", frozenset({"ready", "type:delivery", "prio:1", "prio:3"})))
+    assert chosen is None
+    assert "not exactly one priority (found prio:1, prio:3)" in skips["51"]
+
+
+def test_the_loop_reports_no_priority_fault_for_an_epic_without_one() -> None:
+    chosen, skips = _skips_of_one_look(("52", frozenset({"ready", "type:epic"})))
+    assert chosen is None
+    assert skips["52"] == "it is an epic, not a delivery"
+    assert "priority" not in skips["52"]
