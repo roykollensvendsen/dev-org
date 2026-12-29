@@ -43,14 +43,27 @@ def install(log: Path) -> None:
             _log_to(log)
         take()
         return
-    real = shutil.which("git")
+    real = real_program("git")
     if real is None:
         return
     os.environ["DEVORG_REAL_GIT"] = real
     for shell in ("sh", "bash"):
-        os.environ[f"DEVORG_REAL_{shell.upper()}"] = shutil.which(shell) or f"/bin/{shell}"
+        os.environ[f"DEVORG_REAL_{shell.upper()}"] = real_program(shell) or f"/bin/{shell}"
     _log_to(log)
     os.environ["PATH"] = os.pathsep.join((str(SHIM_DIR), os.environ.get("PATH", "")))
+
+
+def real_program(program: str) -> str | None:
+    """The real ``program`` on ``PATH``, past any wrapper folder already on it.
+
+    A pytest run in a copy of this repository finds the outer suite's wrapper
+    first; naming that wrapper as the real program would make it run itself
+    forever.
+    """
+    folders = [
+        part for part in os.environ.get("PATH", "").split(os.pathsep) if Path(part).name != SHIM_DIR.name
+    ]
+    return shutil.which(program, path=os.pathsep.join(folders))
 
 
 def shell_log(log: Path) -> Path:

@@ -52,7 +52,17 @@ def test_a_wrapped_shell_runs_as_the_real_one_and_is_logged(shell: str, tmp_path
     real = _run(os.environ[f"DEVORG_REAL_{shell.upper()}"], tmp_path)
     assert wrapped == real == (7, "hello|first\n", "oops\n")
     runs = [run for run in git_runs.take() if run.args == " ".join(_ARGS)]
-    assert [(run.test, run.cwd) for run in runs] == [(_this_test(), str(tmp_path))]
+    # The shell logs its folder's real path, where the temporary folder may lie behind a link.
+    logged = [(run.test, os.path.realpath(run.cwd)) for run in runs]
+    assert logged == [(_this_test(), os.path.realpath(tmp_path))]
+
+
+def test_the_real_shell_is_found_past_an_outer_suites_wrapper(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A pytest in a copy of the repository never takes the outer wrapper for the real shell."""
+    monkeypatch.setenv(
+        "PATH", os.pathsep.join((str(git_runs.SHIM_DIR), os.environ["DEVORG_REAL_SH"].rsplit("/", 1)[0]))
+    )
+    assert git_runs.real_program("sh") == shutil.which("sh", path=os.environ["PATH"].split(os.pathsep, 1)[1])
 
 
 @pytest.mark.parametrize("shell", ["sh", "bash"])
