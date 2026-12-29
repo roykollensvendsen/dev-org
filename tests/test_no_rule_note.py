@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+import json
+from typing import TYPE_CHECKING
+
 import pytest
 from tests.test_board_loop import make_loop, run_with
 from tests.test_not_a_slice import FakeBoard
 
+from dev_org import cli
 from dev_org.core import comments
 from dev_org.core.board import BoardIssue, read_slice, slice_reasons
 from dev_org.core.slice_parser import FAULT_ORDER, NOTE_CODES, parse_issue
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _WORDS = "names no rule it moves"
 _LABELS = ("type:delivery", "prio:2", "ready")
@@ -62,6 +69,20 @@ def test_the_parser_and_the_comments_agree_on_codes_and_notes() -> None:
     assert comments.FAULT_ORDER == FAULT_ORDER
     assert comments.NOTE_CODES == NOTE_CODES
     assert comments.FAULT_WORDS["no_rule"] == _WORDS
+
+
+def test_issue_check_shows_the_note_and_exits_zero(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    file = tmp_path / "body.md"
+    file.write_text(_body(None), encoding="utf-8")
+    assert cli.main(["issue-check", "--file", str(file)]) == 0
+    shown = capsys.readouterr().out
+    assert shown == f"dev-org issue-check: body.md follows the grammar\n  note: {_WORDS}\n"
+
+    assert cli.main(["issue-check", "--file", str(file), "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report == {"file": "body.md", "valid": True, "faults": [], "notes": [_WORDS]}
 
 
 def test_a_ready_issue_with_only_the_note_is_picked_and_left_alone() -> None:
