@@ -24,7 +24,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org.gateway.pr_shots import compose, demos
+from dev_org.gateway.pr_shots import screens as screens_mod
 from dev_org.gateway.pr_shots.base import git_line, merge_base
+from dev_org.gateway.pr_shots.text import BRANCH, COMPOSED, Comparison, comment_body, missing_body
 from dev_org.gateway.pr_shots.text import BRANCH, COMPOSED, Comparison, comment_body, missing_body, raw_url
 
 #: A pull request that changes a file under this folder gets pictures.
@@ -53,6 +55,14 @@ class ShotsHost(Protocol):
 
     def add_issue_comment(self, external_id: str, body: str) -> None:
         """Write one comment on a pull request."""
+        ...
+
+    def pr_body(self, pr: str) -> str:
+        """The pull request's description."""
+        ...
+
+    def edit_pr_body(self, *, pr: str, body: str) -> None:
+        """Replace the pull request's description."""
         ...
 
 
@@ -149,7 +159,8 @@ class AfterDelivery:
 
     The delivery's own checkout lends two throwaway checkouts, one of main
     and one of the head, which are removed again; nothing here fails the
-    delivery.
+    delivery. When the project lists its screens, the changed ones go in the
+    pull request's description instead of a comment (issue #5718).
     """
 
     host: ShotsHost
@@ -157,16 +168,35 @@ class AfterDelivery:
     checkout: Path
     trace: Trace
     run: Runner
+    screens: tuple[screens_mod.Screen, ...] = ()
 
     def __call__(self, *, pr: str, head: str) -> None:
-        """Post the pictures on ``pr`` at ``head`` when its change touches the view."""
+        """Post the pictures on ``pr`` at ``head`` when its change touches the view or a listed screen."""
         try:
             files = self.changed(pr)
         except FAILURES as exc:
             self.trace({"event": "pr_shots_failed", "pr": pr, "head": head, "reason": f"files: {exc}"})
             return
-        if not wants_shots(files):
+        listed = screens_mod.touched(self.screens, files)
+        if listed or (not self.screens and wants_shots(files)):
+            self._in_trees(pr, head, lambda main, tip: self._post(Delivery(pr, head, main, tip), listed))
+
+    def _post(self, delivery: Delivery, listed: Sequence[screens_mod.Screen]) -> None:
+        if not listed:
+            post(self.host, delivery, self.trace, self.run)
             return
+        pr, head = delivery.pr, delivery.head
+        sides = screens_mod.Sides(pr, head, delivery.main_checkout, delivery.head_checkout)
+        try:
+            shown = screens_mod.place(self.host, sides, listed, self.run, folder_for(pr, head))
+        except FAILURES as exc:
+            reason = f"{type(exc).__name__}: {exc}"
+            self.trace({"event": "pr_shots_failed", "pr": pr, "head": head, "reason": reason})
+            return
+        self.trace({"event": "pr_shots_posted", "pr": pr, "head": head, "changed": shown})
+
+    def _in_trees(self, pr: str, head: str, work: Callable[[Path, Path], None]) -> None:
+        """Run ``work`` with throwaway checkouts of main and of ``head``, removed again after."""
         # Beside the delivery's checkout, not in /tmp: there each tree's fresh
         # environment copied every package, and the SDK's large wheel filled
         # the quota; on the cache's own disk uv links them (issue #1878).
@@ -178,7 +208,7 @@ class AfterDelivery:
                 for tree, ref in ((main, base), (tip, head)):
                     self.run(["git", "worktree", "add", "--detach", str(tree), ref], self.checkout)
                     made.append(tree)
-                post(self.host, Delivery(pr, head, main, tip), self.trace, self.run)
+                work(main, tip)
             except FAILURES as exc:
                 reason = f"checkout: {exc}"
                 self.trace({"event": "pr_shots_failed", "pr": pr, "head": head, "reason": reason})
@@ -294,6 +324,15 @@ class GitHubShotsHost:
         """Write one comment on a pull request."""
         self._comment(external_id, body)
 
+    def pr_body(self, pr: str) -> str:
+        """The pull request's description, or empty when it has none."""
+        data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
+        return str(data.get("body") or "") if isinstance(data, dict) else ""
+
+    def edit_pr_body(self, *, pr: str, body: str) -> None:
+        """Replace the pull request's description."""
+        self._api("PATCH", f"/repos/{self.repo}/pulls/{pr}", body={"body": body})
+
 
 class GitHubShotsMixin:
     """Make the pictures step for this repository, mixed into ``GitHubAdapter``."""
@@ -321,10 +360,16 @@ class GitHubShotsMixin:
         host = GitHubShotsHost(self._api, self.repo, self.add_issue_comment)
         return ScreenTexts(self._authed_remote(), self._run_git, self._run_git_in, self._run_quoted, host)(pr)
 
-    def after_delivery(self, checkout: Path, trace: Trace) -> AfterDelivery:
-        """The step that posts the pictures after a delivery from ``checkout``."""
+    def after_delivery(
+        self, checkout: Path, trace: Trace, *, screens: Sequence[Mapping[str, object]] = ()
+    ) -> AfterDelivery:
+        """The step that posts the pictures after a delivery from ``checkout``.
+
+        ``screens`` is the project's list of screens from the settings (issue #5718).
+        """
         host = GitHubShotsHost(self._api, self.repo, self.add_issue_comment)
-        return AfterDelivery(host, self._pr_paths, checkout, trace, self._run_quoted)
+        listed = screens_mod.parse(screens)
+        return AfterDelivery(host, self._pr_paths, checkout, trace, self._run_quoted, listed)
 
     def _pr_paths(self, pr: str) -> list[str]:
         return [f["filename"] for f in self.pr_file_changes(pr=pr)]
