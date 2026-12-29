@@ -102,10 +102,10 @@ def trace_path() -> Path:
 
 
 def _issue_from_task(task_id: object) -> int | None:
-    """The issue number an old ``--task t-GH-13`` names, or None."""
+    """The issue number an old ``--task t-GH-13``, or a plain ``--task 13``, names, or None."""
     if not isinstance(task_id, str):
         return None
-    match = re.match(r"^t-GH-(\d+)$", task_id.strip())
+    match = re.match(r"^(?:t-GH-)?(\d+)$", task_id.strip())
     return int(match[1]) if match else None
 
 
