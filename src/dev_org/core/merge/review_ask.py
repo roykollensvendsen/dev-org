@@ -20,12 +20,14 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, REVIEW_SUPERVISOR_LABEL
+from dev_org.core.merge.conflict_resolve import in_conflict
 from dev_org.core.risk import DEFAULT_RULES_VERSION, risk_section
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, MutableMapping, Sequence
 
     from dev_org.core.merge import PullRequest
+    from dev_org.core.merge.model import MergeStatus
 
     Record = Callable[[str, dict[str, object], str], None]
 
@@ -61,6 +63,16 @@ def ask_for_review(
     elif _label(gateway, pr, reason):
         mark = LABELLED
     asked[pr.number] = f"{pr.head_sha}:{mark}"
+
+
+def review_ask_due(status: MergeStatus | None) -> bool:
+    """Whether a PR that needs a review is asked about now, with its ``needs:human`` label.
+
+    A failed check sends it to its engine first. A conflict no longer stops
+    the ask: on 29 Dec PR #5778 conflicted while held for a review, got no
+    label, and no view or stall saw it wait (issue #5786).
+    """
+    return status is None or not status.stuck or in_conflict(status)
 
 
 def mark_awaited(

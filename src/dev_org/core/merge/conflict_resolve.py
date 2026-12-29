@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
     from datetime import datetime
 
-    from dev_org.core.merge.model import PullRequest
+    from dev_org.core.merge.model import MergeStatus, PullRequest
 
     Record = Callable[[str, dict[str, object], str], None]
 
@@ -43,6 +43,15 @@ OWNER_NOTE = (
 )
 #: The note sent back when main refused the update but no hunk could be read.
 NO_HUNKS = "the update onto main was refused, but no conflicting hunk could be read; rebase onto main"
+
+
+def in_conflict(status: MergeStatus | None) -> bool:
+    """Whether GitHub says the PR of ``status`` conflicts with main.
+
+    A PR the pass holds still goes to the conflict step when this is true, so
+    whoever lifts the hold finds it up to date (issues #3798, #5786).
+    """
+    return status is not None and "conflict" in status.stuck
 
 
 def hand_back_unrebasable(gateway: object, pr: str, record: Record) -> str:
