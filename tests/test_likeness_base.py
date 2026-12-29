@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from rich.console import Console
 
 from dev_org.core import likeness_screens
-from dev_org.gateway.pr_shots import ScreenTexts
+from dev_org.gateway.pr_shots import AfterDelivery, ScreenTexts
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -99,6 +99,12 @@ class Host:
     def add_issue_comment(self, external_id: str, body: str) -> None:
         raise AssertionError((external_id, body))
 
+    def pr_body(self, pr: str) -> str:
+        raise AssertionError(pr)
+
+    def edit_pr_body(self, *, pr: str, body: str) -> None:
+        raise AssertionError((pr, body))
+
 
 class Gateway:
     """The adapter's ``screen_texts``, on the real history."""
@@ -145,3 +151,53 @@ def test_the_likeness_comment_shows_composed_pictures_and_names_the_before_commi
     assert f"![needs](https://raw.githubusercontent.com/o/r/pr-shots/{path}?sanitize=true)" in comment
     assert "```" not in comment
     assert "main's newer row" not in comment
+
+
+class CommentHost(Host):
+    """The pictures branch in memory, keeping the comments the pictures step posts."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.comments: list[str] = []
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        del external_id
+        self.comments.append(body)
+
+
+def _delivery_checkout(tmp_path: Path) -> tuple[Path, str]:
+    """A delivery's clone whose ``origin/main`` moved on after its head was cut; the clone and the head."""
+    remote, work = tmp_path / "remote.git", tmp_path / "work"
+    _git("init", "-q", "--bare", "-b", "main", str(remote))
+    _git("init", "-q", "-b", "main", str(work))
+    cut = _commit(work, SCREEN, "Needs")
+    head = _commit(work, SCREEN, "Changed")
+    _git("-C", str(work), "reset", "-q", "--hard", cut)
+    _commit(work, SCREEN, "Newer")
+    _git("-C", str(work), "push", "-q", str(remote), "HEAD:main")
+    checkout = tmp_path / "delivery" / "checkout"
+    _git("clone", "-q", str(remote), str(checkout))
+    _git("-C", str(checkout), "fetch", "-q", str(work), head)
+    return checkout, head
+
+
+def test_the_pictures_comment_draws_before_at_the_merge_base_not_today_main(tmp_path: Path) -> None:
+    checkout, head = _delivery_checkout(tmp_path)
+    host, events = CommentHost(), list[dict[str, object]]()
+    step = AfterDelivery(host, lambda _pr: ["src/dev_org/tui/view.py"], checkout, events.append, _real_runner)
+    step(pr="7", head=head)
+    before = [content for path, content in host.files.items() if "/before/" in path]
+    assert len(before) == 1, events
+    assert b"Needs" in before[0]
+    assert all(b"Newer" not in content for content in host.files.values())
+    assert len(host.comments) == 1
+
+
+def _real_runner(cmd: Sequence[str], cwd: Path) -> None:
+    """Run git for real; draw the ``needs`` picture from the checkout's screen file."""
+    if cmd[0] in {"sh", "git"}:
+        subprocess.run(list(cmd), cwd=cwd, check=True, capture_output=True)
+        return
+    out = Path(cmd[-1])
+    out.mkdir(parents=True)
+    (out / "needs.svg").write_text(_terminal((cwd / SCREEN).read_text(encoding="utf-8")), encoding="utf-8")
