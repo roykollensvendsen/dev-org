@@ -35,6 +35,7 @@ COMMAND_TESTS = {
     "tests/test_message_session_steps.py",
     "tests/test_narrow_store_show.py",
     "tests/test_session_log_unreachable.py",
+    "tests/test_session_not_allowed.py",
     "tests/test_session_three_answers.py",
     "tests/test_steer_command_steps.py",
     "tests/test_steer_unreadable.py",
