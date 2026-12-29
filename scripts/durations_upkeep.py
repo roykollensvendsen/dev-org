@@ -93,19 +93,28 @@ def _refresh_in(work: pathlib.Path, texts: pathlib.Path, gh: Gh) -> str:
     return _propose(work, texts, gh)
 
 
+def _newest_main(checkout: pathlib.Path) -> str:
+    """The remote main's newest commit, read without moving the checkout's ``origin/main``.
+
+    The loop's start guard compares its commit with ``origin/main`` in this
+    same checkout. An empty ``--refmap`` leaves that ref alone, so a look that
+    lands while a fresh loop starts never makes the guard refuse it.
+    """
+    _must(run_git(checkout, ("fetch", "-q", "--refmap=", "origin", "main")), "fetch")
+    return _must(run_git(checkout, ("rev-parse", "FETCH_HEAD")), "rev-parse").strip()
+
+
 def refresh_main(checkout: pathlib.Path = ROOT, gh: Gh = _gh) -> str:
     """Refresh main's recorded test times when due; one word or phrase for what was done.
 
     The work happens in a throwaway copy of the newest main, so the checkout
     the watch runs from is never changed.
     """
-    _must(run_git(checkout, ("fetch", "-q", "origin", "main")), "fetch")
+    main = _newest_main(checkout)
     with tempfile.TemporaryDirectory(prefix="test-times-") as tmp:
         texts = pathlib.Path(tmp)
         work = texts / "main"
-        _must(
-            run_git(checkout, ("worktree", "add", "-q", "--detach", str(work), "origin/main")), "worktree add"
-        )
+        _must(run_git(checkout, ("worktree", "add", "-q", "--detach", str(work), main)), "worktree add")
         try:
             return _refresh_in(work, texts, gh)
         finally:

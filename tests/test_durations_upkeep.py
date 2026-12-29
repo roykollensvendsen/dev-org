@@ -165,3 +165,24 @@ def test_every_round_of_the_night_watch_takes_the_step() -> None:
     assert "\n    refresh_test_times\n" in rounds
     step = (ROOT / "scripts" / "night-watch-durations.sh").read_text(encoding="utf-8")
     assert "uv run python scripts/durations_upkeep.py" in step
+
+
+def test_the_upkeep_never_moves_the_checkouts_view_of_main(tmp_path: pathlib.Path) -> None:
+    """The look reads the newest main, but the checkout's ``origin/main`` stays where it was.
+
+    On 29.12 the hourly look fetched main into the rig while a fresh loop sat at
+    its start guard; the guard then saw an ``origin/main`` newer than its own
+    commit and refused a loop that had just started on the newest code.
+    """
+    loop = _loop_checkout(tmp_path, 20)
+    seen = _git(loop, "rev-parse", "origin/main")
+    pusher = tmp_path / "pusher"
+    _git(tmp_path, "clone", "-q", str(tmp_path / "origin"), str(pusher))
+    (pusher / "later.txt").write_text("merged after the loop started\n")
+    _git(pusher, "add", ".")
+    _git(pusher, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", "later")
+    _git(pusher, "push", "-q", "origin", "main")
+    assert durations_upkeep.refresh_main(loop, _GitHub()) == "opened"
+    assert _git(loop, "rev-parse", "origin/main") == seen
+    origin, branch = tmp_path / "origin", durations_upkeep.BRANCH
+    assert _git(origin, "diff", "--name-only", "main", branch).split() == [".test_durations"]
