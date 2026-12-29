@@ -21,3 +21,7 @@ import inside one node, and the cost rose from 5.16 to 5.18 %.
 - File the slice only with that trial's before and after numbers in its
   Why, and only when the after is lower than the before. A trial that does
   not lower the cost is no slice; leave it out.
+- Ask for the gain as a check on the pull request, measured once against
+  the main it started from. Never ask for a lasting test that pins a size of
+  gain on the whole graph: later slices shrink every import's share. On
+  29 December a test pinning 0.05 from slice #5696 failed slice #5716.
