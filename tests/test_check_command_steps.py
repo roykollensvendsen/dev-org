@@ -22,7 +22,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-LINT = "uv run ruff check . && uv run ruff format --check ."
+LINT = "uv run ruff check ."
+FORMAT = "uv run ruff format --check ."
 TYPES = "uv run mypy src"
 SUITE = (
     "mkdir -p .devorg && uv run --all-extras pytest -q "
@@ -57,7 +58,7 @@ def test_the_checks_run_in_the_same_order_inside_and_outside_pytest(
     monkeypatch.setenv("DEVORG_TEST_GROUP", "2")
     monkeypatch.setenv("DEVORG_TEST_SEED", "7")
     ran = _stand_in(monkeypatch, tmp_path)
-    always = [LINT, TYPES, check.CONTRACT_GATE, *check.GENERATOR_GATES]
+    always = [LINT, FORMAT, TYPES, check.CONTRACT_GATE, *check.GENERATOR_GATES]
 
     monkeypatch.setenv("PYTEST_CURRENT_TEST", "this test")
     assert check.check(argparse.Namespace()) == 0
@@ -67,6 +68,12 @@ def test_the_checks_run_in_the_same_order_inside_and_outside_pytest(
     monkeypatch.delenv("PYTEST_CURRENT_TEST")
     assert check.check(argparse.Namespace()) == 0
     assert ran == [*always, ALONE, SUITE]
+
+
+def _without_gate_times(log: Path) -> str:
+    """The log's lines without the record of gate times each check adds at its end (issue #5862)."""
+    lines = log.read_text(encoding="utf-8").splitlines(keepends=True)
+    return "".join(line for line in lines if "check.gates_timed" not in line)
 
 
 def test_the_progress_log_is_put_back_after_success_and_failure(
@@ -90,7 +97,7 @@ def test_the_progress_log_is_put_back_after_success_and_failure(
 
     log.write_text('{"before": 1}\n', encoding="utf-8")
     assert check.check(argparse.Namespace()) == 0
-    assert log.read_text(encoding="utf-8") == kept
+    assert _without_gate_times(log) == kept
     assert not list(tmp_path.glob("follow.jsonl.check-bak.*"))
     assert capsys.readouterr().out.endswith("All checks passed!\n")
 
@@ -101,8 +108,8 @@ def test_the_progress_log_is_put_back_after_success_and_failure(
         check.check(argparse.Namespace())
     assert refused.value.why == f"the gate `{TYPES}` exited 3"
     # The gates after a failed one still run, so one report names every failure (issue #4546).
-    assert ran == [LINT, TYPES, check.CONTRACT_GATE, *check.GENERATOR_GATES]
-    assert log.read_text(encoding="utf-8") == kept
+    assert ran == [LINT, FORMAT, TYPES, check.CONTRACT_GATE, *check.GENERATOR_GATES]
+    assert _without_gate_times(log) == kept
     assert not list(tmp_path.glob("follow.jsonl.check-bak.*"))
     assert capsys.readouterr().out == f"gate failed: {TYPES}\n"
 

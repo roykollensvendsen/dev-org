@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from dev_org import board_wiring, cli_shell, settings
 from dev_org.cli_errors import CliError
 from dev_org.cli_shell import failed
-from dev_org.commands import check_workers
+from dev_org.commands import check_gates_timed, check_workers
 from dev_org.commands.check_speed import left_out_note, speed_selection
 from dev_org.core.check_extras import UV_RUN
 from dev_org.core.delivery_door import GENERATORS
@@ -68,12 +68,15 @@ def check(args: argparse.Namespace) -> int:
     """
     board_wiring.install_hooks()
     gates = _chosen_gates(args)
-    with (
-        _trace_kept(settings.CONFIG_DIR / "follow.jsonl"),
-        tempfile.TemporaryDirectory(prefix="dev-org-check-") as home,
-    ):
-        notes = _run_gates(gates, gate_environment(os.environ, pathlib.Path(home)))
-        print("\n".join([*filter(None, notes), "All checks passed!"]))  # noqa: T201
+    timer = check_gates_timed.GateTimer()
+    trace = settings.CONFIG_DIR / "follow.jsonl"
+    try:
+        with _trace_kept(trace), tempfile.TemporaryDirectory(prefix="dev-org-check-") as home:
+            notes = _run_gates(gates, gate_environment(os.environ, pathlib.Path(home)), timer)
+            print("\n".join([*filter(None, notes), "All checks passed!"]))  # noqa: T201
+    finally:
+        # Each gate's seconds, once the live trace is back in place (issue #5862).
+        check_gates_timed.journal(trace, timer, tests=os.environ.get(CHOSEN_TESTS_ENV, "").split())
     return 0
 
 
@@ -85,18 +88,20 @@ def _chosen_gates(args: argparse.Namespace) -> list[str]:
     return reverse_gates() if getattr(args, "reverse", False) else _gates()
 
 
-def _run_gates(gates: list[str], env: dict[str, str]) -> list[str]:
+def _run_gates(gates: list[str], env: dict[str, str], timer: check_gates_timed.GateTimer) -> list[str]:
     """Run every gate, even after one fails, and raise once naming each failed gate.
 
     The check once stopped at the first failed gate. A delivery's one
     hand-back then held only that gate's error, and a failing test behind it
     was seen only on the re-run, too late to fix (PR #4541, issue #4546).
+    ``timer`` keeps each gate's seconds for the check's record (issue #5862).
     """
     notes: list[str] = []
     refused: list[str] = []
     for gate in gates:
         try:
-            notes.append(_run_gate(gate, env))
+            with timer.timed(gate):
+                notes.append(_run_gate(gate, env))
         except CliError as error:
             refused.append(str(error.why))
     if not refused:
@@ -164,7 +169,8 @@ def shuffle_command(seed: int, workers: int) -> str:
 
 def fast_gates() -> list[str]:
     """Lint, types, contracts and generated pages: every gate before the tests."""
-    gates = ["uv run ruff check . && uv run ruff format --check .", "uv run mypy src"]
+    # Lint and format are two gates, so each one's time is journaled apart (issue #5862).
+    gates = ["uv run ruff check .", "uv run ruff format --check .", "uv run mypy src"]
     # A contract changed without a raised version, or a raised major a consumer
     # still names, is refused here as in CI (MOD-R4, issue #1463); the
     # consumers' contract tests run in the suite below.

@@ -51,7 +51,7 @@ def test_dev_org_check_reverse_runs_the_reverse_gates(monkeypatch: pytest.Monkey
     monkeypatch.setattr(board_wiring, "install_hooks", lambda: None)
     monkeypatch.setattr(check, "reverse_gates", lambda: ["reverse"])
     monkeypatch.setattr(check, "_gates", lambda: ["shuffled"])
-    monkeypatch.setattr(check, "_run_gates", lambda gates, _env: ran.append(gates) or [])
+    monkeypatch.setattr(check, "_run_gates", lambda gates, _env, _timer: ran.append(gates) or [])
     args = cli.build_parser().parse_args(["check", "--reverse"])
     assert check.check(args) == 0
     assert check.check(cli.build_parser().parse_args(["check"])) == 0

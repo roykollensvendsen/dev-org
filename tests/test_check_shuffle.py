@@ -111,7 +111,7 @@ def test_dev_org_check_shuffle_runs_the_shuffle_gates(monkeypatch: pytest.Monkey
     monkeypatch.setattr(board_wiring, "install_hooks", lambda: None)
     monkeypatch.setattr(check, "shuffle_gates", lambda seed: [f"shuffle {seed}"])
     monkeypatch.setattr(check, "_gates", lambda: ["plain"])
-    monkeypatch.setattr(check, "_run_gates", lambda gates, _env: ran.append(gates) or [])
+    monkeypatch.setattr(check, "_run_gates", lambda gates, _env, _timer: ran.append(gates) or [])
     for words in (["--shuffle"], ["--shuffle", "42"], []):
         assert check.check(_parsed(*words)) == 0
     assert ran == [["shuffle "], ["shuffle 42"], ["plain"]]
