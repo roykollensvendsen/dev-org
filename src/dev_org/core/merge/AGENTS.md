@@ -34,7 +34,7 @@ this folder (slice M1, issue #1637).
 - `conflict_on_main.py`: closing a conflicted PR main already carries (issue #5074).
 - `conflict_duplicate.py`: closing a conflicted diagnosis PR whose issue a merged PR delivered (issue #5277).
 - `conflict_restart.py`: closing an own PR no step could take, issue restarted.
-- `likeness_overdue.py`: naming a long likeness wait in Needs you (issue #3798).
+- `likeness_overdue.py`, `human_overdue.py`: naming a long wait for the likeness check, or for a person under needs:human, in Needs you (#3798, #5704).
 - `superseded.py`: closing an open PR another merged one delivered, branch kept (issue #3261).
 - `auto_merged.py`: the `pr.merged` of a PR GitHub's auto-merge merged (issue #4380).
 - `merged_record.py`: the one `pr.merged` and merged comment every merge leaves (issue #5544).

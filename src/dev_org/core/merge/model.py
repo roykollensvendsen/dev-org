@@ -380,6 +380,8 @@ class MergeState:
     armed_open: dict[str, str] = field(default_factory=dict)
     #: When each PR began to wait for the likeness check, and whether the owner was told (issue #3798).
     likeness_waits: dict[str, str] = field(default_factory=dict)
+    #: When each green PR held by needs:human began to wait, and whether the owner was told (issue #5704).
+    human_waits: dict[str, str] = field(default_factory=dict)
     #: The cancelled run attempts rerun for each PR, as ``<head>:<run>/<attempt>,...`` (issue #4597).
     cancelled_reruns: dict[str, str] = field(default_factory=dict)
     #: Every PR the last pass saw open, to the issue it closes, so a hand merge is seen (issue #5544).
@@ -411,6 +413,7 @@ class MergeState:
             "review_asked": self.review_asked,
             "armed_open": self.armed_open,
             "likeness_waits": self.likeness_waits,
+            "human_waits": self.human_waits,
             "cancelled_reruns": self.cancelled_reruns,
             "seen_open": self.seen_open,
         }
@@ -433,6 +436,7 @@ class MergeState:
             review_asked=_string_map(data.get("review_asked")),
             armed_open=_string_map(data.get("armed_open")),
             likeness_waits=_string_map(data.get("likeness_waits")),
+            human_waits=_string_map(data.get("human_waits")),
             cancelled_reruns=_string_map(data.get("cancelled_reruns")),
             seen_open=_string_map(data.get("seen_open")),
         )

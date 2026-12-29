@@ -41,6 +41,7 @@ from dev_org.core.merge.conflict_resolve import (
     hand_on_any,
 )
 from dev_org.core.merge.conflict_restart import restart_or_set_aside
+from dev_org.core.merge.human_overdue import forget_human_waits, note_human_wait, waits_for_human
 from dev_org.core.merge.likeness_overdue import forget_likeness_waits, note_likeness_wait
 from dev_org.core.merge.review_ask import ask_for_review
 from dev_org.core.rebase_wait import waits_for_rebase
@@ -68,6 +69,7 @@ class _Walk:
     passed_over: list[str] = field(default_factory=list)
     refused: dict[str, str] = field(default_factory=dict)
     armed: list[tuple[PullRequest, MergeDecision]] = field(default_factory=list)
+    human_waiting: set[str] = field(default_factory=set)  # green PRs held by needs:human (issue #5704)
 
     def gated_out(self, pr: PullRequest, decision: MergeDecision) -> None:
         """Name a PR the gates refused; every PR looked at is named, not only a skipped one (issue #1604)."""
@@ -129,6 +131,7 @@ class ArmEvery:
                 return shadow
         waiting_now = {pr.number for pr, _ in decisions if pr.likeness_wait}
         forget_likeness_waits(self.state.likeness_waits, waiting_now, self._record)
+        forget_human_waits(self.state.human_waits, walk.human_waiting, self._record)
         if not walk.armed:
             return self._none_armed(decisions, (waiting, stuck), walk.passed_over, walk.refused)
         return self._armed_answer(walk)
@@ -165,8 +168,7 @@ class ArmEvery:
             walk.gated_out(pr, decision)
             if decision.needs_review:
                 self._ask_review(pr, decision)
-            if pr.likeness_wait:
-                self._tend_likeness(pr, walk)
+            self._tend_held(pr, walk)
             return None
         status = self._merge_status(pr)
         if status is not None and status.stuck:
@@ -196,6 +198,14 @@ class ArmEvery:
             walk.passed_over.append(f"#{pr.number} (closed since the pass read it)")
             return
         walk.armed.append((pr, decision))
+
+    def _tend_held(self, pr: PullRequest, walk: _Walk) -> None:
+        """Time the wait of a PR held for the likeness check, or for a person under needs:human."""
+        if pr.likeness_wait:
+            self._tend_likeness(pr, walk)
+        elif pr.is_held and waits_for_human(pr, self._merge_status(pr)):  # issue #5704
+            note_human_wait(self.state.human_waits, pr, self._now(), self._record)
+            walk.human_waiting.add(pr.number)
 
     def _tend_likeness(self, pr: PullRequest, walk: _Walk) -> None:
         """Hand back the conflict of a PR held for the likeness check, and time its wait (issue #3798).
