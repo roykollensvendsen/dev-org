@@ -643,7 +643,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         _DRY_RUN,
     ),
     "steer": (_TASK, _ATTEMPT, _TEXT, *_IDENTITY),
-    "stop": (),
+    "stop": (_DRY_RUN,),
     "thread": (Option(("--thread",), "the thread id (a question's message id)", dest="thread_id"),),
     "tmux": (Option(("--apply",), "create or update real devorg- tmux sessions", action="store_true"),),
     "transcript": (

@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from dev_org import cli_shell
-from dev_org.commands import stop_continuation, stop_issue_wiring
-from dev_org.loop_control import stop_loop
+from dev_org import attempt_records, cli_shell
+from dev_org.commands import stop_continuation, stop_issue, stop_issue_wiring
+from dev_org.core.tmux import live
+from dev_org.loop_control import show_stop_loop, stop_loop
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     import argparse
+
+#: The last line of every dry run of ``stop``, a refused one too (CLI-R4).
+NOTHING_STOPPED = "nothing was stopped"
 
 
 def stop(args: argparse.Namespace) -> int:
@@ -27,11 +32,40 @@ def stop(args: argparse.Namespace) -> int:
     again only after ``dev-org deliver <issue>``. It exits 0 when an attempt
     was ended, and 1 with ``wrong_state`` when the issue has no running
     attempt.
+
+    ``--dry-run`` makes the same checks for either form, says what would be
+    stopped and exits as the real command would, but changes nothing (CLI-R4).
     """
-    raw = getattr(args, "issue", None) or ""
-    if not str(raw).strip():
+    raw = str(getattr(args, "issue", None) or "").strip()
+    number = cli_shell.issue_arg(raw, command="stop") if raw else None
+    if getattr(args, "dry_run", False):
+        return _show(number)
+    if number is None:
         return stop_loop(args)
-    number = cli_shell.issue_arg(str(raw).strip(), command="stop")
     # A hand-back continuation is running work too (issue #1377).
     stop_continuation.record_running_continuation(number)
     return stop_issue_wiring.stop_issue(args, number=number)
+
+
+def _show(number: int | None) -> int:
+    """Say what the stop would do, ending with the dry run's last line even when it is refused."""
+    try:
+        place = attempt_records.state_dir()
+        attempts = attempt_records.load_attempts(place)
+        if number is None:
+            return show_stop_loop(_running_now(attempts))
+        found = stop_continuation.with_running_continuation(number, attempts, place)
+        return stop_issue.show_stop_issue(number, found)
+    finally:
+        cli_shell.result(NOTHING_STOPPED)
+
+
+def _running_now(attempts: dict[str, dict[str, Any]]) -> list[str]:
+    """Every attempt running now, by issue: the stored ones, and those a live process claims."""
+    stored = {
+        int(number): f"attempt {entry.get('attempt') or 1} on #{number}"
+        for number, entry in attempts.items()
+        if number.isdigit() and attempt_records.is_running(entry)
+    }
+    claimed = {number: f"the attempt on #{number}" for number in live.claimed_issues(forms.claims_dir())}
+    return [name for _number, name in sorted((claimed | stored).items())]
