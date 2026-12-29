@@ -79,7 +79,7 @@ def _story() -> tuple[InMemoryStore, Attempt, Attempt, Attempt]:
         store,
         "1",
         started=NOW - timedelta(minutes=10),
-        events=[("session.started", NOW - timedelta(minutes=10)), ("tool.used", NOW - timedelta(minutes=1))],
+        events=[("session.started", NOW - timedelta(minutes=10)), ("task.tool", NOW - timedelta(minutes=1))],
     )
     # Died twenty minutes in: its session ended, but no ending was written.
     within = _running(
