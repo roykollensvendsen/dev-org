@@ -25,7 +25,7 @@ dev-org never edits a comment it wrote (BOARD-R24).
 
 The folder keeps the parts apart (issue #1588): the ``done`` comment
 stands in :mod:`.done`, the ``not-a-slice`` guidance text in
-:mod:`.guidance`, and the sentence helpers they all share in
+:mod:`.guidance`, the pull request's in :mod:`.out_of_draft`, and the sentence helpers they all share in
 :mod:`.sentences` (issue #3056), which imports nothing from here. Every
 public name stays importable from ``dev_org.core.comments`` as before.
 """

@@ -22,6 +22,9 @@ the module's, not an engine's.
   carries, naming the faults in BOARD-R6 order.
 - `inbox.py`: the answer an outside author gets when the owner accepts or
   declines their issue, written once, closing a declined one.
+- `out_of_draft.py`: the comment a pull request gets when dev-org takes it out
+  of draft (GIT-R20). Callers import it from this file, and it imports
+  nothing from the package.
 - `sentences.py`: the sentence helpers every kind is laid out with -- times,
   durations, wrapping and quotes. It imports nothing from the package.
 
