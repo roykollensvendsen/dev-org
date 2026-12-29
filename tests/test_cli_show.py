@@ -572,7 +572,7 @@ def test_transcript_redacts_every_secret(capsys: pytest.CaptureFixture[str]) -> 
     secrets = (
         "PAYMENT_KEY=sk-live-abcdefghijklmnopqrst pytest tests/test_prices.py",
         "the deploy uses password: hunter2 on the host",
-        "psql postgres://admin:s3cret@db.example:5432/shop",
+        "psql postgres://admin:s3cret@db.example:5432/shop",  # fixture-password
         "curl -H 'Authorization: Bearer ghp_abcdefghij12345678901234567890'",
         "token=abc123def456ghi789jkl012mno345",
     )

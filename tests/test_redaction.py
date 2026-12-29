@@ -77,7 +77,7 @@ def test_secrets_are_hidden_and_ordinary_text_is_unchanged() -> None:
     [
         ("push with ghp_abcdefghij1234567890 today", "push with [REDACTED] today"),
         ("password: hunter2 on the host", "password: [REDACTED] on the host"),
-        ("psql postgres://admin:s3cret@db.example/shop", "psql [REDACTED]"),
+        ("psql postgres://admin:s3cret@db.example/shop", "psql [REDACTED]"),  # fixture-password
         ("SHOP_MODE=live pytest", "SHOP_MODE=[REDACTED] pytest"),
         ("read src/shop.py and fix the test", "read src/shop.py and fix the test"),
     ],
