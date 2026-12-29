@@ -7,7 +7,7 @@ Hermes as the ``hermes-acp`` server directly.
 
 The ACP surface used here is the stable v1 client surface, verified against
 the local engines: initialize, new_session, prompt, cancel, resume_session,
-load_session, close, list_sessions. The SDK's ``spawn_agent_process`` starts
+load_session, close, list_sessions. ``process.spawn_agent_process`` starts
 the agent subprocess and returns a connection whose snake_case methods
 mirror those operations.
 """
@@ -26,12 +26,12 @@ from acp.client.connection import (  # type: ignore[attr-defined]  # SDK does no
     InitialSessionConfigOption2,
     TextContentBlock,
 )
-from acp.stdio import spawn_agent_process
 
 from dev_org.agents import engine_finish as finish
 from dev_org.agents.acp import directive, environment, process, reminder, subjects, trace, watch
 from dev_org.agents.acp.carry_on import prompt_until_done
 from dev_org.agents.acp.client import _Client
+from dev_org.agents.acp.process import spawn_agent_process
 from dev_org.agents.brief import decided_first, for_folder
 from dev_org.agents.retry_count import RetryCount
 from dev_org.agents.session_steer import SessionSteer
@@ -235,9 +235,8 @@ class AcpAdapter:
         this adapter last started (#647), and starts in that attempt's own
         scratch folder under the work folder (t-GH-823), never in ``/tmp``.
         Everything the engine starts during the session runs in one process
-        group dev-org ends when the session ends (GH-879): the SDK's own
-        shutdown stops only the engine process, leaving the checks and
-        child commands a model ran still alive to outlive the session, so
+        group dev-org ends when the session ends (GH-879): the checks and
+        child commands a model ran would otherwise outlive the session, so
         this tears down the whole group the engine led.
         """
         cwd = self._scratch
