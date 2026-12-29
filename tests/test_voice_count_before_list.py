@@ -176,7 +176,7 @@ LEFT_ALONE: dict[str, str] = {
     "step two: say": "names the one delivery the words went to",
     "step two: start": "names the one issue that is next",
     "refusal: bad_input": (
-        "asks which issue was meant; a question of choices, worded as VOICE-E9 in the specification shows"
+        "asks which issue was meant; a question of choices, worded as VOICE-E25 in the specification shows"
     ),
     "refusal: no_question": "names the one issue, and at most the one issue a question waits on",
     "refusal: changed": "names the one issue that changed",
