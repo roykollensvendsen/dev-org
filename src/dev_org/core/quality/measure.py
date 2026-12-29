@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.core.quality import functions as worst_functions
 from dev_org.core.quality import paths as layer_paths
-from dev_org.core.quality import propagation, shortcuts, stability
+from dev_org.core.quality import propagation, shortcuts, stability, unreached
 from dev_org.core.quality import upward as upward_import
 from dev_org.core.quality.profile import CLEAN, Profile
 from dev_org.core.runner import _git as runner_git
@@ -286,6 +286,7 @@ def measure(
     # stability, abstractness and SDP breaks (issue #2085); painful by changes (issue #3652)
     held = stability.measure(dict(read), graph.adjacency(), graph.edges, _blind(tallies), changes)
     doc = _document(tallies, graph, _place(known, graph.adjacency(), profile), profile, _Read(read, held))
+    doc[unreached.FIELD] = unreached.unreached((f for items in read.values() for f in items), profile.entries)
     return {**doc, "adapter": adapter.name, "profile": {"name": profile.name, "version": profile.version}}
 
 

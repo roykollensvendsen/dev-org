@@ -287,6 +287,8 @@ class Profile:
     #: How many cleanup issues from the quality measurement may be open at once:
     #: one for each of the loop's four lanes (issue #3655).
     cleanup_limit: int = 4
+    #: The files every reachable file is reached from: the command line's and the plug-in's (issue #5703).
+    entries: tuple[str, ...] = ("cli.py", "voice/plugin.py")
 
     def has_layers(self) -> bool:
         """True when the profile names any layer at all."""
