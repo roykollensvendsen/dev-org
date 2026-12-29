@@ -916,7 +916,7 @@ def test_a_refusal_before_any_engine_opens_no_window() -> None:
 
 
 def test_a_quiet_delivery_waits_for_a_sign_of_life() -> None:
-    """TMUX-E14: quiet dates from the last sign of life and offers look/say commands."""
+    """TMUX-E14: quiet dates from the last sign of life and offers the command to look with."""
     quiet_at = datetime(2026, 12, 2, 9, 41, tzinfo=CET)
     records = [
         _picked(),
@@ -942,9 +942,8 @@ def test_a_quiet_delivery_waits_for_a_sign_of_life() -> None:
     assert lines[0].startswith("‖ #13 quiet")
     assert lines[0].endswith("since 09:30")
     assert lines[6] == "next    wait for a sign of life"
-    assert lines[-3] == "look, speak to it, or wait"
-    assert lines[-2] == "  dev-org transcript 13"
-    assert lines[-1] == '  dev-org say 13 "<your words>"'
+    assert lines[-2] == "look, or wait"
+    assert lines[-1] == "  dev-org transcript 13"
     assert windows.window_options(records, 13, read_at=quiet_at) == {}
 
 

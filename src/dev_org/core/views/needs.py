@@ -179,10 +179,7 @@ def _needs_nothing(facts: _Facts, issue: int) -> _Needs:
     if facts.state in {"failed", "waiting"} and facts.finished is not None:
         sentences = _ended_sentence(facts, facts.finished)
     elif facts.state == "quiet":
-        commands = (
-            ("look, speak to it, or wait", f"dev-org transcript {issue}"),
-            (None, f'dev-org say {issue} "<your words>"'),
-        )
+        commands = (("look, or wait", f"dev-org transcript {issue}"),)
     return _Needs(bar=f"-- #{issue} needs nothing from you", sentences=sentences, commands=commands)
 
 
