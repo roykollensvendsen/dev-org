@@ -167,8 +167,8 @@ def _all_lost(snapshot: dict[str, Any]) -> bool:
 def _effective_issues(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
     """The board's issues with what a lost source knows masked out.
 
-    The log alone knows when an attempt started, its signs of life, its
-    commits and what was asked; the board alone knows titles, short
+    The log alone knows when an attempt started, how many attempts
+    failed, its signs of life, its commits and what was asked; the board alone knows titles, short
     names, priority, dependencies and pull requests; the engine alone
     knows whether a session is alive now (CLI-R18).
     """
@@ -177,6 +177,7 @@ def _effective_issues(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
     for issue in issues:
         if "log" in lost:
             issue["attempt"] = None
+            issue["failed_attempts"] = None
             issue["seen_at"] = None
             issue["seen_text"] = None
             issue["commits"] = {"count": None, "newest_at": None, "newest_subject": None, "newest_files": 0}
