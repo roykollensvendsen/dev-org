@@ -285,7 +285,9 @@ the loop's pick refuses, so a body is proven valid before it is created.
 `dev-org issue-check <n>` checks one open issue on the board, `--file <path>`
 checks a body kept in a file, and `--all` sweeps every open issue and lists
 the grammar-broken ones machine-readably. Reading is read-only and exits
-non-zero when the checked body breaks the grammar:
+non-zero when the checked body breaks the grammar. A line that starts
+`note:` is advice to the writer, such as `note: names no rule it moves`, and
+never changes the exit code:
 
 ```console
 $ dev-org issue-check --file example/issue-body.md

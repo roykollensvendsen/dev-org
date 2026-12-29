@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Iterable
 
-    from dev_org.core.slice_check_door import BoardIssue
+    from dev_org.core.slice_check_door import BoardIssue, ParsedSlice
 
 #: The GitHub repository the board commands read, the same default deliveries use.
 _REPO_DEFAULT = "roykollensvendsen/dev-org"
@@ -93,11 +93,10 @@ def _check_issue(number: str, repo: str, *, as_json: bool) -> int:
             why="the board knows no open issue with that number",
             next_step="dev-org status",
         )
-    concerns = _grammar_of_issue(target, issues)
-    _report_one(number, concerns, as_json=as_json)
+    code = _report_one(read_slice(target, issues), f"#{number}", {"external_id": number}, as_json=as_json)
     if not as_json:
         _report_size(target.body, repo)
-    return 0 if not concerns else 1
+    return code
 
 
 def _report_size(body: str, repo: str) -> None:
@@ -127,7 +126,11 @@ def _grammar_of_issue(issue: BoardIssue, peers: list[BoardIssue]) -> list[str]:
     reads, so an issue's type/priority, epic reference, dependency resolution
     and circles are judged from what is known, never guessed.
     """
-    parsed = read_slice(issue, peers)
+    return _concerns(read_slice(issue, peers))
+
+
+def _concerns(parsed: ParsedSlice) -> list[str]:
+    """What refuses a read body: its grammar faults, then the whole folders it names."""
     return [fault.words for fault in parsed.faults] + folder_faults(parsed.expected_files)
 
 
@@ -147,21 +150,8 @@ def folder_faults(entries: Iterable[str]) -> list[str]:
 
 def _check_file(path: str, *, as_json: bool) -> int:
     """Report one body kept on disk, judged by its section grammar alone."""
-    body = _read_body_file(path)
-    parsed = parse_body(body)
-    concerns = [fault.words for fault in parsed.faults] + folder_faults(parsed.expected_files)
     label = Path(path).name
-    if as_json:
-        cli_shell.json_result({"file": label, "valid": not concerns, "faults": concerns})
-        return 0 if not concerns else 1
-    cli_shell.result(
-        f"dev-org issue-check: {label} breaks the grammar:"
-        if concerns
-        else f"dev-org issue-check: {label} follows the grammar"
-    )
-    for reason in concerns:
-        cli_shell.result(f"  {reason}")
-    return 0 if not concerns else 1
+    return _report_one(parse_body(_read_body_file(path)), label, {"file": label}, as_json=as_json)
 
 
 def _read_body_file(path: str) -> str:
@@ -217,18 +207,23 @@ def _print_sweep_as_text(scanned: int, broken: list[tuple[BoardIssue, list[str]]
     cli_shell.result(f"dev-org issue-check: all {scanned} open {noun} follow the grammar")
 
 
-def _report_one(number: str, concerns: list[str], *, as_json: bool) -> None:
-    """Print one issue's grammar verdict, human-readable or as JSON."""
+def _report_one(parsed: ParsedSlice, label: str, named: dict[str, str], *, as_json: bool) -> int:
+    """Print one body's verdict and its notes, as text or JSON, and give the exit code.
+
+    Only a fault refuses the body. A note is shown to the writer, marked as
+    one, and never changes the exit code (BOARD-R6, BOARD-R45).
+    """
+    concerns = _concerns(parsed)
+    notes = [note.words for note in parsed.notes]
+    code = 1 if concerns else 0
     if as_json:
-        cli_shell.json_result({"external_id": number, "valid": not concerns, "faults": concerns})
-        return
-    cli_shell.result(
-        f"dev-org issue-check: #{number} breaks the grammar:"
-        if concerns
-        else f"dev-org issue-check: #{number} follows the grammar"
-    )
-    for reason in concerns:
-        cli_shell.result(f"  {reason}")
+        cli_shell.json_result({**named, "valid": not concerns, "faults": concerns, "notes": notes})
+        return code
+    verdict = "breaks the grammar:" if concerns else "follows the grammar"
+    cli_shell.result(f"dev-org issue-check: {label} {verdict}")
+    for line in [*concerns, *(f"note: {words}" for words in notes)]:
+        cli_shell.result(f"  {line}")
+    return code
 
 
 __all__ = ["issue_check", "issue_size"]
