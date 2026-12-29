@@ -186,7 +186,7 @@ def test_the_durable_journal_records_claims_and_releases() -> None:
 
 def test_a_password_file_keeps_the_password_off_the_command_line(state: Path) -> None:
     service = backup.BackupService(dump_bin="pg_dump", restore_bin="pg_restore")
-    dsn = "host=db port=5432 dbname=devorg user=me password=secret"
+    dsn = "host=db port=5432 dbname=devorg user=me password=secret"  # fixture-password
     assert service.pgpass_entry("host=db dbname=devorg") == ""
     assert service.write_pgpass(dsn="host=db dbname=devorg", path=state / "none") is None
     state.mkdir(parents=True)

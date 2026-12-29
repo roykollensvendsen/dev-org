@@ -40,6 +40,9 @@ PG_MODULES = (
 
 TESTS = pathlib.Path(__file__).parent
 
+#: A server nobody listens on, so provisioning fails.
+_UNREACHABLE = "host=127.0.0.1 port=1 dbname=devorg user=x password=x"  # fixture-password: made up
+
 
 def test_destructive_setup_refuses_the_operational_database() -> None:
     """A TRUNCATE / DROP against ``devorg`` (or a server DB) raises, never wipes."""
@@ -177,7 +180,7 @@ def test_provisioning_failure_raises_when_a_base_dsn_is_configured(monkeypatch) 
     local run with neither variable (the pre-existing skip path) returns None.
     Each lane is forced deterministically so CI never changes the outcome.
     """
-    bad = "host=127.0.0.1 port=1 dbname=devorg user=x password=x"
+    bad = _UNREACHABLE
 
     # The explicit-DSN lane fails visibly.
     monkeypatch.delenv("CI", raising=False)
@@ -210,6 +213,6 @@ def test_provisioning_failure_raises_when_ci_is_set(monkeypatch) -> None:
     """
     monkeypatch.delenv("DEVORG_PG_DSN", raising=False)
     monkeypatch.setenv("CI", "true")
-    monkeypatch.setattr(_pg, "base_dsn", lambda: "host=127.0.0.1 port=1 dbname=devorg user=x password=x")
+    monkeypatch.setattr(_pg, "base_dsn", lambda: _UNREACHABLE)
     with pytest.raises(_pg.ProvisioningError, match="could not be provisioned"):
         _pg.create_disposable_dsn()

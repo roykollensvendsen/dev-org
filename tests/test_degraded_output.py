@@ -38,7 +38,8 @@ from dev_org.state.models import Event
 
 def _broken_dsn(monkeypatch) -> None:
     """Point the durable-log DSN at a port nothing listens on."""
-    monkeypatch.setenv("DEVORG_PG_DSN", "host=localhost port=1 dbname=x user=x password=x")
+    dsn = "host=localhost port=1 dbname=x user=x password=x"  # fixture-password
+    monkeypatch.setenv("DEVORG_PG_DSN", dsn)
 
 
 def _trace(tmp_path, *lines: str):
