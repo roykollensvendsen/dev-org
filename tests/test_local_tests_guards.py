@@ -1,4 +1,4 @@
-"""A delivery runs the git time-limit guard and a changed module's list check locally (issue #5751)."""
+"""A delivery runs the git time-limit guard and the module list checks locally (issues #5751 and #5841)."""
 
 from __future__ import annotations
 
@@ -43,3 +43,14 @@ def test_a_module_without_a_list_test_runs_only_the_guard(tmp_path: pathlib.Path
 def test_a_file_outside_the_modules_names_no_module_list_test(tmp_path: pathlib.Path) -> None:
     root = _project(tmp_path)
     assert local_tests.module_list_tests(["docs/steer.md", "src/dev_org/cli.py"], root) == ()
+
+
+def test_a_new_test_runs_every_module_list_test_though_no_module_changed(tmp_path: pathlib.Path) -> None:
+    """PR #5817 added a test that imports the voice module, and only CI saw its list lacked it."""
+    root = _project(tmp_path)
+    voice_list = "tests/test_voice_module_tests.py"
+    (root / voice_list).write_text("", encoding="utf-8")
+    added = "tests/test_login_end_time.py"
+    (root / added).write_text("from dev_org.voice.look import LookService\n", encoding="utf-8")
+    chosen = local_tests.local_tests([added, "docs/login.md"], root)
+    assert {added, STEER_LIST, voice_list} <= set(chosen)

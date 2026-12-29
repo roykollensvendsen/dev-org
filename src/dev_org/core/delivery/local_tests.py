@@ -58,15 +58,20 @@ def local_tests(paths: Iterable[str], root: pathlib.Path) -> tuple[str, ...]:
     return tuple(sorted({*chosen, *guards, *module_list_tests(changed, root)}))
 
 
-def module_list_tests(paths: Iterable[str], root: pathlib.Path) -> tuple[str, ...]:
-    """Each changed module's own test that its list of tests is complete, where one exists.
+def module_list_tests(paths: Sequence[str], root: pathlib.Path) -> tuple[str, ...]:
+    """The tests that a module's list of tests is complete, for each list these files can break.
 
     A test that imports ``steer`` but was missing from its ``module.toml`` turned
     PR #5745 red in CI only, since no rule above chose that check (issue #5751).
+    PR #5817 did the same with a new test and no change in the module itself.
+    Any module may have to list a changed test, so such a change runs them all.
     """
+    if any(PurePosixPath(path).name.startswith("test_") for path in paths):
+        found = (root / "tests").glob("test_*_module_tests.py")
+        return tuple(sorted(test.relative_to(root).as_posix() for test in found))
     names = {_top_module(path) for path in paths} - {""}
-    found = (f"tests/test_{name}_module_tests.py" for name in names)
-    return tuple(sorted(test for test in found if (root / test).is_file()))
+    named = (f"tests/test_{name}_module_tests.py" for name in names)
+    return tuple(sorted(test for test in named if (root / test).is_file()))
 
 
 def _top_module(path: str) -> str:
