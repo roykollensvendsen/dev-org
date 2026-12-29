@@ -1,0 +1,44 @@
+"""A delivery runs the git time-limit guard and a changed module's list check locally (issue #5751)."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from dev_org.core.delivery import local_tests
+
+if TYPE_CHECKING:
+    import pathlib
+
+TIME_LIMIT = "tests/test_every_git_call_has_a_time_limit.py"
+STEER_LIST = "tests/test_steer_module_tests.py"
+
+
+def _project(root: pathlib.Path) -> pathlib.Path:
+    """A checkout with two modules, of which only ``steer`` has a module-list test."""
+    for module in ("steer", "clock"):
+        (root / "src" / "dev_org" / module).mkdir(parents=True)
+        (root / "src" / "dev_org" / module / "__init__.py").write_text("X = 1\n", encoding="utf-8")
+    (root / "tests").mkdir()
+    for name in (TIME_LIMIT, STEER_LIST):
+        (root / name).write_text("", encoding="utf-8")
+    return root
+
+
+def test_the_git_time_limit_guard_is_one_of_the_guards() -> None:
+    assert TIME_LIMIT in local_tests.GUARDS
+
+
+def test_a_steer_change_runs_its_module_list_test_and_the_time_limit_guard(tmp_path: pathlib.Path) -> None:
+    root = _project(tmp_path)
+    chosen = local_tests.local_tests(["src/dev_org/steer/__init__.py"], root)
+    assert chosen == (TIME_LIMIT, STEER_LIST)
+
+
+def test_a_module_without_a_list_test_runs_only_the_guard(tmp_path: pathlib.Path) -> None:
+    root = _project(tmp_path)
+    assert local_tests.local_tests(["src/dev_org/clock/__init__.py"], root) == (TIME_LIMIT,)
+
+
+def test_a_file_outside_the_modules_names_no_module_list_test(tmp_path: pathlib.Path) -> None:
+    root = _project(tmp_path)
+    assert local_tests.module_list_tests(["docs/steer.md", "src/dev_org/cli.py"], root) == ()
