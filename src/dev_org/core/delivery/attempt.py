@@ -34,6 +34,7 @@ from dev_org.core.delivery import check_tests, collect_first, endings, history_r
 from dev_org.core.delivery.attempt_steps import AttemptStepsMixin
 from dev_org.core.delivery.checks import ChecksMixin
 from dev_org.core.delivery.closing_report import engine_closing
+from dev_org.core.delivery.criteria_change import reread_note
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.generators import rewrite_generated
 from dev_org.core.delivery.git_steps import GitStepsMixin
@@ -360,12 +361,19 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
                 branch=run.branch, title=run.title, ids=(run.task.id, run.attempt.id, run.external_id)
             ),
             usage=tuple(self._attempt_usage(run.attempt.id)),  # what the engine claimed (DEL-R43)
+            criteria_note=self._criteria_note(run),  # the criteria as the issue reads now (BOARD-R42)
         )
         body = self._pr_body(facts, report=report, budget_s=self.engine_budget_s)
         # GIT-R13: a body failing CI's ``pr-body`` check never reaches GitHub, save as a draft (#1426).
         body = self._mended_pr_body(body, facts, task=run.task, attempt=run.attempt)
         draft = self._opens_as_draft(draft=outcome.draft)  # dev-org's own text still failed (issue #2263)
         return _Ending(outcome, draft, list(outcome.labels), body)
+
+    def _criteria_note(self, run: _Run) -> str:
+        """Read the issue again and say whether its criteria changed since the attempt started."""
+        return reread_note(
+            self.gateway, run.external_id, run.issue_text, attempt=self._attempt_number, now=self._now()
+        )
 
     def _open_pull_request(
         self, run: _Run, report: EngineReport | None, verified: _Verified, ending: _Ending
