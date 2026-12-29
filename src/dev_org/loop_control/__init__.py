@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import hub_facts
 from dev_org.core import hub_checks, loop_lock, stop_request
-from dev_org.loop_control import checks_pause
+from dev_org.loop_control import checks_pause, refusal_pause
 from dev_org.state import forms, generations
 
 if TYPE_CHECKING:
@@ -260,7 +260,13 @@ def start_loop(args: argparse.Namespace) -> int:
         return 1
     if _checks_still_broken():
         return 1
+    lifted = _lift_refusal_pause()
+    if lifted is False:
+        return 1
     if state == "running" and since is not None:
+        if lifted:
+            return 0
+
         print("dev-org start: the loop is already running")  # noqa: T201
         return 0
     _set_loop_run_state("running")
@@ -290,6 +296,19 @@ def _checks_still_broken() -> bool:
         return False
     sys.stdout.write(f"dev-org start: the loop stays paused on broken checks; {failure}\n")
     return True
+
+
+def _lift_refusal_pause() -> bool | None:
+    """Lift a running loop's pause for a provider refusal, saying so on one line (issue #5693).
+
+    True when it was lifted, False when a reset time still to come holds it,
+    and None when no running loop is paused that way.
+    """
+    answer = refusal_pause.answer_start(refusal_pause.RefusalPauseFile())
+    if answer is None:
+        return None
+    sys.stdout.write(f"dev-org start: {answer.says}\n")
+    return answer.lifted
 
 
 def _refused_start(state: str) -> bool:
