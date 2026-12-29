@@ -63,8 +63,8 @@ class MergedDelivery:
     """What the learning session is shown about one merged delivery.
 
     ``files`` maps each repository-relative skill or expert file of the
-    module to its current text; ``other_skills`` the rest of the skills, so a
-    repeat can be found.
+    module to its current text; ``other_skills`` the rest of the guides, so a
+    repeat can be found and a change to one of them is held against its text.
     """
 
     issue: str
@@ -114,6 +114,10 @@ def prompt(delivery: MergedDelivery) -> str:
     ]
     if delivery.review_comments:
         parts.append("Review comments:\n" + "\n".join(f"- {c}" for c in delivery.review_comments))
+    if delivery.other_skills:
+        parts.append(
+            "You may also read and change one of these files:\n" + "\n".join(sorted(delivery.other_skills))
+        )
     for path, text in delivery.files.items():
         parts.append(f"--- {path} ---\n{text}")
     return "\n\n".join(parts)
@@ -189,11 +193,16 @@ def _hard_to_read(added: list[str]) -> list[str]:
     return [f"a sentence has more than {MAX_SENTENCE_WORDS} words: {s[:60]}" for s in _long_sentences(added)]
 
 
+def _text_now(path: str, delivery: MergedDelivery) -> str:
+    """The guide's text before the change, whether or not the session was shown it whole."""
+    return delivery.files.get(path, delivery.other_skills.get(path, ""))
+
+
 def check(lesson: Lesson, delivery: MergedDelivery) -> list[str]:
     """Why a proposed change may not open as a learning pull request; empty when it may."""
     if not _is_guide(lesson.path):
         return [f"{lesson.path} is neither a skill nor an expert file"]
-    before = delivery.files.get(lesson.path, "")
+    before = _text_now(lesson.path, delivery)
     added = _added(before, lesson.text)
     return [
         *_too_many_changes(before, lesson.text),
@@ -215,11 +224,11 @@ def learn(
     pull request labelled ``learning``.
     """
     lesson = parse(ask(prompt(delivery)))
-    if lesson is None:
+    count = changed_lines(_text_now(lesson.path, delivery), lesson.text) if lesson else 0
+    if lesson is None or not count:
         outcome = Outcome(kind="nothing")
     else:
         reasons = tuple(check(lesson, delivery))
-        count = changed_lines(delivery.files.get(lesson.path, ""), lesson.text)
         kind = "refused" if reasons else "proposed"
         outcome = Outcome(kind=kind, lesson=lesson, reasons=reasons, changed_lines=count)
     record(

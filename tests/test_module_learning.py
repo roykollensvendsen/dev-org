@@ -91,6 +91,16 @@ def test_a_skill_past_its_limit_is_refused_with_a_request_to_split() -> None:
     assert any("split the skill" in reason for reason in reasons)
 
 
+def test_a_guide_named_but_not_shown_is_held_against_its_own_text() -> None:
+    """A short new text must not replace a long guide the session was only told the name of (issue #5798)."""
+    long_guide = "".join(f"Line {n} here.\n" for n in range(50))
+    delivery = replace(_delivery(), other_skills={OTHER: long_guide})
+    assert ml.check(ml.Lesson(OTHER, "Only this.\n"), delivery) == [
+        "the change touches 51 lines, more than 40"
+    ]
+    assert OTHER in ml.prompt(delivery)
+
+
 def test_a_change_outside_skills_and_experts_is_refused() -> None:
     lesson = ml.Lesson("src/dev_org/core/board.py", "print('x')\n")
     expected = ["src/dev_org/core/board.py is neither a skill nor an expert file"]
