@@ -20,6 +20,8 @@ from dev_org.state.pg.pg_store import PostgresStore
 # What "the hub's store cannot be reached" means: no usable DSN, a database
 # that refuses or errs, or a network that fails.
 UNREACHABLE = (ProfileError, psycopg.Error, OSError)
+# A value the database can never hold, such as a zero byte in a text: the store is up.
+REFUSED_VALUE = (psycopg.DataError,)
 
 
 class StoreRefusedError(ConnectionError):

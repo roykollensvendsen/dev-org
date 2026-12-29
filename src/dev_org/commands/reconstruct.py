@@ -9,9 +9,9 @@ from dev_org import cli_errors, service
 from dev_org.commands import privilege
 from dev_org.core.log_copy import CopyDivergedError, restore_from_copy
 from dev_org.profile import require_hub_dsn
+from dev_org.sinks.catch_up import events_that_count
 from dev_org.sinks.log_place import copy_place
 from dev_org.sinks.records import log_store
-from dev_org.state.trace_event import event_from_trace
 from dev_org.trace_records import trace as follow_trace
 
 if TYPE_CHECKING:
@@ -19,8 +19,6 @@ if TYPE_CHECKING:
     import pathlib
 
     import psycopg
-
-    from dev_org.state.models import Event
 
 
 def reconstruct(args: argparse.Namespace) -> int:
@@ -75,32 +73,12 @@ def _add_missing_events(conn: psycopg.Connection, trace: pathlib.Path) -> tuple[
     """
     try:
         store = service.PostgresStore(conn)
-        events = _events_that_count(follow_trace.read_trace_records(trace))
+        events = events_that_count(follow_trace.read_trace_records(trace))
         return store.reconstruct_events(events), len(events)
     except Exception:  # noqa: BLE001 - a reconstruction must never crash the CLI
         raise cli_errors.log_unreadable() from None
     finally:
         conn.close()
-
-
-def _events_that_count(records: list[dict[str, object]]) -> list[Event]:
-    """The events of the records that name both a task and a time.
-
-    A record with no task id or no occurrence time is a non-attempt line (an
-    observation or a test journal), so it is never mirrored into the durable
-    store. Each event keeps the run identity its record names (or is
-    task-scoped when it has none), so an attempt's history is rebuilt under
-    its own attempt (issue #193), never mixed into the whole task.
-    """
-    return [
-        event_from_trace(
-            record,
-            task_id=str(record.get("task_id") or ""),
-            attempt_id=str(record.get("attempt_id") or ""),
-        )
-        for record in records
-        if record.get("task_id") is not None and record.get("occurred_at") is not None
-    ]
 
 
 def reconstruct_from_copy() -> int:
