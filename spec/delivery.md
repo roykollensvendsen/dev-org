@@ -501,9 +501,8 @@ no change, and the loop goes on. See DEL-E10.
 **DEL-R53** `target` When the provider does not know the model, dev-org must
 end the attempt as `stopped` with the reason `model_unknown`, pause the loop,
 and ask the operator. The engine never falls back to another model (DEL-R41).
-The code `model_unknown` joins the log page's catalogue with the change that
-builds this rule. Today: the delivery ends with "model unknown" as its cause,
-but with no such reason, pause or question (#383).
+The log page's list of reason codes holds `model_unknown`. Today: the attempt
+ends, and the loop pauses and asks, as this rule says (#383).
 
 ### Who may merge
 
@@ -1324,6 +1323,7 @@ or `stopped`). A refusal carries no `attempt`, `outcome` or `kept`.
 | | | `conflict` | the branch conflicts with the main branch |
 | | `stopped` | `no_credit` | the model provider refused for lack of credit |
 | | | `no_access` | the model provider refused the key |
+| | | `model_unknown` | the model provider does not know the model (DEL-R53) |
 | | | `provider_limit` | the model provider refused for a limit that resets |
 | | | `question` | the engine asked the operator a question |
 | | | `pr_closed` | the pull request was closed without a merge |
@@ -1331,7 +1331,7 @@ or `stopped`). A refusal carries no `attempt`, `outcome` or `kept`.
 | | | `stopped_by_operator` | the operator ended the attempt with `dev-org stop <issue>` (DEL-R45) |
 | | | `ready_removed` | `ready` was taken off the issue while the attempt ran (BOARD-R42) |
 | | | `issue_closed` | the issue was closed without a merge while the attempt ran (BOARD-R42) |
-| `loop.paused` | `LOOP PAUSED` | `no_credit`, `no_access`, `provider_limit`, `github_unreachable` | the loop starts no new work |
+| `loop.paused` | `LOOP PAUSED` | `no_credit`, `no_access`, `model_unknown`, `provider_limit`, `github_unreachable` | the loop starts no new work |
 
 The log page gives the words of a `delivery.finished` line. The text is
 `attempt <n> after <duration>: ` and the reason's words. A `stopped` end

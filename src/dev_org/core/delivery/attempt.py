@@ -212,11 +212,10 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         except DeliveryPartialError as cut_short:  # not ``partial``: functools.partial is used below
             run.commit, run.cut_short = cut_short.commit, cut_short.reason
         except ModelUnknownError as error:
-            # The one cause the operator can act on by naming another model: it is reported as
-            # such, and the delivery ends here, never retrying the engine's default (DEL-R41).
+            # Only the operator can name another model: the attempt ends as stopped (DEL-R53),
+            # never retrying the engine's default (DEL-R41).
             self._emit_engine_error(error, task=task, attempt=attempt, external_id=external_id)
-            message = f"model unknown: {error}"
-            raise DeliveryError(message) from None
+            raise provider_refusal.ProviderRefusedError(provider_refusal.unknown_model(str(error))) from None
         except EngineError as error:
             self._emit_engine_error(error, task=task, attempt=attempt, external_id=external_id)
             refusal = provider_refusal.provider_refusal(str(error))

@@ -103,7 +103,7 @@ def test_an_unknown_model_journals_an_invalid_request(workspace: pathlib.Path) -
     error = ModelUnknownError("the provider does not know the model 'engy/ergo-1.0'")
     runner = _runner(workspace, FailingEngine(error), events.append)
 
-    with pytest.raises(DeliveryError, match=r"^model unknown"):
+    with pytest.raises(DeliveryError, match=r"^stopped: .*\(model_unknown\)"):
         runner.deliver(external_id="GH-78")
 
     (record,) = _engine_errors(events)

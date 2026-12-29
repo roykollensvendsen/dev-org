@@ -308,7 +308,7 @@ def test_a_failure_before_any_pr_ends_with_pull_request_none(
     git = _Git()
     runner, events = _runner(workspace, engine=_UnknownModelEngine(), git=git)
 
-    with pytest.raises(DeliveryError, match=r"^model unknown"):
+    with pytest.raises(DeliveryError, match=r"^stopped: .*\(model_unknown\)"):
         runner.deliver(external_id="GH-77")
 
     assert git.prs == {}  # no PR was opened
@@ -317,7 +317,7 @@ def test_a_failure_before_any_pr_ends_with_pull_request_none(
     payload = ended[-1]["payload"]
     assert payload["pr"] is None
     assert payload["pr_opened"] is False
-    assert "model unknown" in payload["reason"]
+    assert "model_unknown" in payload["reason"]
     assert isinstance(payload["step"], str)
     assert payload["step"]
     assert isinstance(payload["attempt"], int)

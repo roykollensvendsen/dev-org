@@ -29,6 +29,7 @@ from dev_org.attempts.dispatch import _delivery_lease
 from dev_org.core import delivery as _delivery
 from dev_org.core.delivery import DeliveryError, DeliveryRefusedError, DeliveryRunner, make_policy
 from dev_org.core.delivery_upkeep import checkout
+from dev_org.core.provider_refusal import ProviderRefusedError, unknown_model
 from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.sinks import records as sinks_records
 from dev_org.state import forms
@@ -539,8 +540,7 @@ def test_an_unknown_model_is_reported_with_model_unknown_as_the_cause(
             self, *, external_id: str, attempt_id: str | None = None, attempt_number: int | None = None
         ) -> dict[str, object]:
             del external_id, attempt_id, attempt_number
-            cause = "model unknown: the provider does not know the model 'ergo-1.0'"
-            raise DeliveryError(cause)
+            raise ProviderRefusedError(unknown_model("the provider does not know the model 'ergo-1.0'"))
 
     args, _, _ = _entry(
         monkeypatch,

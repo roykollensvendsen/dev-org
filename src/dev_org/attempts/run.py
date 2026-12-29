@@ -402,13 +402,13 @@ def _record_start(run: _Run, engine: Any, durable_sink: Any) -> str:
 
 def _report_failure(run: _Run, error: DeliveryError) -> None:
     """Print why the delivery failed, with the model step for an unknown model (CLI-R7)."""
-    cause = str(error)
-    if not cause.lower().startswith("model unknown"):
+    refusal = getattr(error, "refusal", None)
+    if refusal is None or refusal.reason != "model_unknown":
         print(f"dev-org deliver: {error}")  # noqa: T201
         return
     number = run.external_id.removeprefix("GH-")
     print(f"error: {run.external_id} was not delivered")  # noqa: T201
-    print(f"  why:  {cause}")  # noqa: T201
+    print(f"  why:  model unknown: {refusal.words}")  # noqa: T201
     print(f"  next: dev-org deliver {number} --model <a model the provider knows>")  # noqa: T201
 
 
