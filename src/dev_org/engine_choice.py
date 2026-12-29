@@ -253,6 +253,20 @@ def loop_engine_choice(  # noqa: PLR0913 - the issue's facts and the ledger's, k
     )
 
 
+def lane_model(*, issue: str, labels: Iterable[str], engine: str, ledger: pathlib.Path) -> str:
+    """The model an issue runs on in a lane of ``engine``; "" for the default or another engine.
+
+    A lane names the engine itself, so this is the model label and the
+    issue's unfinished attempts alone (issue #5859): an ``engine:claude-code``
+    label no longer drops a ``model:sonnet`` one.
+    """
+    capped = engine_registry.capped_engine()
+    if capped is None or engine != capped.name:
+        return ""
+    attempts = [e for e in _read_engine_attempts(ledger) if str(e.get("issue")) == issue]
+    return claude_model(labels, attempts, capped.name)
+
+
 def _own_caps() -> dict[str, int]:
     """Each label-routed own-login engine's attempts per day, read from its settings table."""
     return {"codex": settings.codex_daily_attempts()}

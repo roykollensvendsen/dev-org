@@ -168,18 +168,30 @@ def lane_args(
     When the configured engine is away, ``args_for`` named why, and Claude Code's
     lane runs the issue on the simple model (issue #5312).
     """
-    why, model = f"a free {engine} lane", None
-    away = str(getattr(args, "engine_away", "") or "")
-    if away:
-        choice = _choice_while_away(args, issue, away)
-        if choice.engine == engine:
-            why, model = choice.why, choice.model
-    on_event(
-        "loop.engine_chosen",
-        {"external_id": issue.external_id, "title": issue.title, "engine": engine, "why": why},
-    )
+    why, model = lane_choice(args, issue, engine)
+    named = {"external_id": issue.external_id, "title": issue.title, "engine": engine, "why": why}
+    on_event("loop.engine_chosen", {**named, "model": model})
     chosen = {"engine": engine, **({"claude_model": model} if model else {})}
     return argparse.Namespace(**{**vars(args), **chosen})
+
+
+def lane_choice(args: argparse.Namespace, issue: BoardIssue, engine: str) -> tuple[str, str]:
+    """Why the issue runs in a lane of ``engine``, and the model it runs on ("" is the default).
+
+    The issue's model label and unfinished attempts pick the model (issue #5859);
+    when the configured engine is away, the usual choice says why (issue #5312).
+    """
+    away = str(getattr(args, "engine_away", "") or "")
+    choice = _choice_while_away(args, issue, away) if away else None
+    if choice is not None and choice.engine == engine:
+        return choice.why, choice.model
+    model = engine_choice.lane_model(
+        issue=str(issue.external_id),
+        labels=issue.labels,
+        engine=engine,
+        ledger=engine_facts.engine_attempts_ledger(),
+    )
+    return f"a free {engine} lane" + (f", on {model}" if model else ""), model
 
 
 def _choice_while_away(args: argparse.Namespace, issue: BoardIssue, away: str) -> engine_choice.EngineChoice:
@@ -227,6 +239,7 @@ def with_rented(hub: EngineLanes, rented: RentedLanes) -> EngineLanes:
         suits=suits,
         hold=hub.hold,
         engine_of=engine_of,
+        model_for=hub.model_for,
     )
 
 
@@ -333,7 +346,7 @@ def from_settings(
     credit = (CreditWatch(on_event), credit_wiring.EngineErrors(trace_path))
     credit[1].start_at_end()
     if lanes is not None:
-        lanes = with_credit(replace(lanes, hold=hold), credit[0])
+        lanes = with_models(with_credit(replace(lanes, hold=hold), credit[0]), args or argparse.Namespace())
     rented = rented_lanes.from_settings(on_event, lambda: engine_facts.read_events(trace_path), seams)
     if rented is None:
         # The watch stays on without lanes: a provider refusal still pauses the loop (DEL-R20).
@@ -346,6 +359,17 @@ def from_settings(
         hold=hold,
     )
     return WiredLanes(with_rented(with_credit(hub, credit[0]), rented), assignments, rented, credit)
+
+
+def with_models(lanes: EngineLanes, args: argparse.Namespace) -> EngineLanes:
+    """``lanes`` naming the model each picked issue runs on, as its delivery will (issue #5859)."""
+
+    def model_for(issue: BoardIssue, engine: str) -> str:
+        configured = engine_facts.configured_engine(args, settings.project_settings())
+        away = {"engine_away": lanes.away_why(configured) or ""}
+        return lane_choice(argparse.Namespace(**{**vars(args), **away}), issue, engine)[1]
+
+    return replace(lanes, model_for=model_for)
 
 
 def with_credit(lanes: EngineLanes, watch: CreditWatch) -> EngineLanes:

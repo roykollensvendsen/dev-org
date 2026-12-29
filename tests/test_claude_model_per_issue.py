@@ -13,6 +13,7 @@ import argparse
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from tests.test_board_loop import issue
 from tests.test_claude_code_delivery import (
     FakeClaudeClient,
     _attempt,
@@ -22,10 +23,14 @@ from tests.test_claude_code_delivery import (
     workspace,
 )
 
-from dev_org import engine_choice
+from dev_org import engine_choice, engine_facts, settings
 from dev_org.agents import registry
 from dev_org.agents.engine_settings import claude_simple_model, record_engine_attempt
 from dev_org.attempts.run import asked_claude_model
+from dev_org.commands import engine_label, engine_lanes_wiring
+from dev_org.core.board import BoardIssue
+from dev_org.core.board_loop import BoardLoop
+from dev_org.core.board_loop.engine_lanes import EngineLanes
 
 if TYPE_CHECKING:
     import pathlib
@@ -130,3 +135,50 @@ def test_an_unfinished_small_model_attempt_climbs_one_model(tmp_path: pathlib.Pa
     assert _loop_choice(ledger, labels).model == "sonnet"
     record_engine_attempt(ledger, issue="7", engine=CLAUDE, outcome="failed", day=DAY, model="sonnet")
     assert _loop_choice(ledger, labels).model == ""
+
+
+@pytest.fixture
+def lane_ledger(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathlib.Path:
+    """The engine ledger the lane wiring reads, in a folder of its own, with OpenCode configured."""
+    ledger = tmp_path / "engine-attempts.jsonl"
+    monkeypatch.setattr(settings, "project_settings", lambda: {"engine": "opencode"})
+    monkeypatch.setattr(engine_facts, "engine_attempts_ledger", lambda: ledger)
+    return ledger
+
+
+def _pinned_lanes() -> EngineLanes:
+    """Claude Code and OpenCode lanes, an ``engine:claude-code`` label pinning the issue to Claude Code."""
+    return EngineLanes(counts={CLAUDE: 2, "opencode": 2}, engine_for=engine_label.pinned_engine)
+
+
+def _lane_model(labels: tuple[str, ...]) -> str | None:
+    """The model issue 7 runs on once it takes the Claude Code lane its engine label pins it to."""
+    issue = BoardIssue(external_id="7", title="issue 7", labels=frozenset(labels), body="")
+    chosen = engine_lanes_wiring.lane_args(argparse.Namespace(), issue, CLAUDE, lambda _k, _p: None)
+    assert chosen.engine == CLAUDE
+    return getattr(chosen, "claude_model", None)
+
+
+def test_an_engine_label_keeps_the_model_label_on_its_lane(lane_ledger: pathlib.Path) -> None:
+    """``engine:claude-code`` with ``model:sonnet`` runs on Sonnet; without it, the default (issue #5859)."""
+    assert _lane_model(("engine:claude-code", "model:sonnet")) == "sonnet"
+    assert _lane_model(("engine:claude-code",)) is None
+    record_engine_attempt(lane_ledger, issue="7", engine=CLAUDE, outcome="partial", day=DAY, model="sonnet")
+    assert _lane_model(("engine:claude-code", "model:sonnet")) is None  # lifted to the default model
+
+
+@pytest.mark.usefixtures("lane_ledger")
+def test_the_pick_names_the_model_its_lane_runs() -> None:
+    """The loop's ``loop.picked`` names the model, so a model trial reads from the journal (issue #5859)."""
+    board = [issue("7", labels=("prio:1", "engine:claude-code", "model:sonnet"), body="")]
+    events: list[tuple[str, dict[str, object]]] = []
+    loop = BoardLoop(
+        fetch=lambda: list(board),
+        deliver=lambda _chosen: None,
+        on_event=lambda kind, payload: events.append((kind, payload)),
+        max_concurrent=4,
+        engine_lanes=engine_lanes_wiring.with_models(_pinned_lanes(), argparse.Namespace()),
+    )
+    loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
+    picked = [payload for kind, payload in events if kind == "loop.picked"]
+    assert [(p["external_id"], p["model"]) for p in picked] == [("7", "sonnet")]
