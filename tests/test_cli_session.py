@@ -89,7 +89,7 @@ def test_a_caller_with_no_identity_is_denied(monkeypatch, capsys) -> None:
 
     assert refusal.value.exit == Exit.NOT_ALLOWED
     assert "you may not read the transcript" in refusal.value.message
-    assert (refusal.value.why or "").startswith("refused at the identity level")
+    assert (refusal.value.why or "").startswith("identity check")
     assert capsys.readouterr().out == ""
 
 
