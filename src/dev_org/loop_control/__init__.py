@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import hub_facts
 from dev_org.core import hub_checks, stop_request
+from dev_org.loop_control import checks_pause
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -242,6 +243,8 @@ def start_loop(args: argparse.Namespace) -> int:
     state, since = _loop_run_state()
     if not getattr(args, "force", False) and _refused_start(state):
         return 1
+    if _checks_still_broken():
+        return 1
     if state == "running" and since is not None:
         print("dev-org start: the loop is already running")  # noqa: T201
         return 0
@@ -260,6 +263,18 @@ def missing_on_the_hub() -> hub_checks.Check | None:
     ``start`` asks ``first_missing_for_the_loop`` too, so the two never disagree.
     """
     return hub_checks.first_missing_for_the_loop(hub_facts.read())
+
+
+def _checks_still_broken() -> bool:
+    """Run a broken-checks pause's check on main; say on one line when it still fails (issue #5601).
+
+    The loop resumes only once the check passes there (DEL-R64, DEL-R9).
+    """
+    failure = checks_pause.lift_after_main_checks(checks_pause.ChecksPauseFile())
+    if failure is None:
+        return False
+    sys.stdout.write(f"dev-org start: the loop stays paused on broken checks; {failure}\n")
+    return True
 
 
 def _refused_start(state: str) -> bool:
