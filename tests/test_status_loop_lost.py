@@ -150,3 +150,13 @@ def test_a_loop_that_died_after_a_stop_reads_as_stopped(
     ask()
     capsys.readouterr()  # what the stop command itself said
     assert _status(capsys)[0] == "loop stopped: 0 need you"
+
+
+def test_a_loop_that_obeyed_a_stop_reads_as_stopped(capsys: pytest.CaptureFixture[str]) -> None:
+    """The loop takes the marker away as it obeys; the stored stop stands until the next start."""
+    _stored_stop()
+    capsys.readouterr()  # what the stop command itself said
+    assert _status(capsys)[0] == "loop stopped: 0 need you"
+    assert cli.main(["start", "--force"]) == 0
+    capsys.readouterr()
+    assert _status(capsys)[0] == "0 need you"
