@@ -84,4 +84,5 @@ def refused_attempt(
         why=reason,
         next=fix,
         external_id=external_id,
+        hub_check=missing.name,
     )
