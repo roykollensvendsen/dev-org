@@ -621,6 +621,8 @@ class Overview:
     #: The issues the log says merged, failed or ended partial today, open
     #: or closed (t-GH-991); the counts of TODAY add the open blocks to these.
     endings: dict[str, set[str]] = field(default_factory=dict)
+    #: The ready issues whose text has a fault, each with its first fault (issue #5701).
+    ready_faults: list[status_door.ReadyFault] = field(default_factory=list)
 
     @property
     def board_ok(self) -> bool:
@@ -704,6 +706,7 @@ def read_overview(trace_records: list[dict[str, object]], repo: str | None = Non
         view=view,
         trace_records=trace_records,
         endings=endings,
+        ready_faults=status_door.ready_faults(issues),
     )
 
 

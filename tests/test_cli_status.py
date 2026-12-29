@@ -282,10 +282,21 @@ def test_every_open_issue_that_is_not_an_epic_stands_in_exactly_one_block(
 ) -> None:
     """Quiet in RUNNING, failed in NEXT, partial in NEEDS YOU; the epic stands nowhere."""
     lines = _run_status(capsys)
-    body = "\n".join(lines)
+    body = "\n".join(_without_ready_faults(lines))
     for number in ("11", "12", "13", "14", "15", "16", "17"):
         assert body.count(f" #{number} ") == 1, f"#{number} does not stand in exactly one block"
     assert " #10 " not in body  # the epic collects, and stands in no block
+
+
+def _without_ready_faults(lines: list[str]) -> list[str]:
+    """The overview without the ready issues whose text has a fault, which is no block (issue #5701)."""
+    starts = [at for at, line in enumerate(lines) if line.startswith("READY WITH A FAULT ")]
+    if not starts:
+        return lines
+    end = starts[0] + 1
+    while end < len(lines) and lines[end].startswith("  #"):
+        end += 1
+    return lines[: starts[0]] + lines[end:]
 
 
 def test_a_block_shows_at_most_five_issues_then_says_how_many_more(
