@@ -2,17 +2,20 @@
 
 The step itself, with its GitHub parts, is built in
 ``dev_org.loop_wiring.merge_step``. This file adds only what lives among the
-commands: after each merge pass, closed issues' worktrees go (issue #1788),
-and main's newest commit is measured once in the background (issue #1791).
+commands: after each merge pass, hard-won deliveries are asked what they taught
+(issue #5798), closed issues' worktrees go (issue #1788), and main's newest
+commit is measured once in the background (issue #1791).
 It imports no adapter.
 """
 
 from __future__ import annotations
 
+import functools
 from typing import TYPE_CHECKING, Any
 
 from dev_org import quality_refresh
-from dev_org.commands import workspace_round
+from dev_org.commands import learning_wiring, workspace_round
+from dev_org.commands.diagnosis_wiring import InOrder
 from dev_org.core.delivery_door import default_workspace
 from dev_org.core.review_retry import noting_returns
 from dev_org.loop_wiring import merge_step as _merge_step
@@ -31,9 +34,12 @@ if TYPE_CHECKING:
 __all__ = ["after_merge", "branch_update_on", "merge_step", "step_and_timer"]
 
 
-def after_merge(merge_pass: Callable[[], str], repo: str, on_event: Sink) -> Callable[[], str]:
-    """The merge pass followed by the worktree clean-up and the quality refresh."""
-    swept_merge = workspace_round.sweeping(merge_pass, repo, on_event)
+def after_merge(
+    merge_pass: Callable[[], str], repo: str, on_event: Sink, learn: Callable[[], None]
+) -> Callable[[], str]:
+    """The merge pass followed by the learning step, the worktree clean-up and the quality refresh."""
+    learned_merge = learning_wiring.after_each_merge(merge_pass, learn)
+    swept_merge = workspace_round.sweeping(learned_merge, repo, on_event)
     return quality_refresh.after_each_merge(swept_merge, quality_refresh.loop_refresher(default_workspace()))
 
 
@@ -42,12 +48,16 @@ def merge_step(
     on_event: Sink,
     board: Callable[[str], Any],
     pr_gateway: Callable[[str], object],
+    run: learning_wiring.Run = learning_wiring.run_now,
 ) -> Callable[[], object]:
     """The whole merge step, with the commands' own work after each merge pass.
 
     Each conflict it sends back is noted, so the loop's next read picks its issue (issue #5351).
+    ``run`` runs each learning session: at once, or on a thread beside the loop's merges.
     """
-    return _merge_step.merge_step(repo, noting_returns(on_event), board, pr_gateway, after_merge)
+    learn = learning_wiring.loop_step(repo, on_event, board, run)
+    after = functools.partial(after_merge, learn=learn)
+    return _merge_step.merge_step(repo, noting_returns(on_event), board, pr_gateway, after)
 
 
 def step_and_timer(
@@ -58,6 +68,7 @@ def step_and_timer(
     hold: StoppedHold | None = None,
 ) -> tuple[Callable[[], object] | None, MergeTimer | None]:
     """The step the loop's cycle runs, or the timer that runs it instead; exactly one is set."""
-    return _merge_step.step_and_timer(
-        args, merge_step(args.repo, on_event, board, pr_gateway), on_event, hold
-    )
+    looping = getattr(args, "loop", False)
+    run = InOrder("module-learning") if looping else learning_wiring.run_now
+    step = merge_step(args.repo, on_event, board, pr_gateway, run)
+    return _merge_step.step_and_timer(args, step, on_event, hold)
