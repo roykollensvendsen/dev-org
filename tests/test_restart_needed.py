@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import subprocess
+import time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -62,7 +63,13 @@ def _slice(number: str) -> BoardIssue:
 
 
 def _run_loop(repo: pathlib.Path, landed: list[tuple[str, str]]) -> tuple[upgrade.HubWatch, list[str]]:
-    """Run the loop over two slices; each delivery lands one ``(path, message)`` commit."""
+    """Run the loop over three slices; each delivery lands one ``(path, message)`` commit.
+
+    The loop runs until the code watch stops it or every slice is delivered,
+    never for a fixed number of cycles: a delivery runs on its own lane, so a
+    slow one on a busy machine used to outlast the cycles and the last slice
+    never started.
+    """
     hub = upgrade.HubWatch.for_loop(argparse.Namespace(loop=True), lambda: 0, lambda _k, _p: None, root=repo)
     finished: list[str] = []
 
@@ -76,10 +83,11 @@ def _run_loop(repo: pathlib.Path, landed: list[tuple[str, str]]) -> tuple[upgrad
         fetch=lambda: [_slice(str(n)) for n in range(1, 4) if str(n) not in finished],
         deliver=deliver,
         on_event=lambda _k, _p: None,
-        stop_requested=hub.wrap(lambda: None),
+        stop_requested=hub.wrap(lambda: "all delivered" if len(finished) == 3 else None),
         max_concurrent=1,
     )
-    loop.run(max_cycles=6, sleep=lambda _s: None, interval_s=0)
+    # The bound only keeps a broken loop from hanging the suite: about 20 seconds.
+    loop.run(max_cycles=2000, sleep=lambda _s: time.sleep(0.01), interval_s=0)
     return hub, finished
 
 
