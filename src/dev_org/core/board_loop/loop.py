@@ -283,6 +283,9 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
     review_retry: ReviewRetry | None = None  # retry a PR sent back with a review (issue #1236)
     rework_relief: Callable[..., list[BoardIssue]] | None = None  # a split never holds a rework (issue #3620)
     already_on_main: AlreadyOnMain | None = None  # stop an issue whose work is on main (issue #1801)
+    # Keeps a checks-broken pause for dev-org start, and hears it lifted (issue #5601).
+    store_checks_pause: Callable[[dict[str, object] | None], None] | None = None
+    checks_pause_lifted: Callable[[], bool] | None = None
     disk_low: Callable[[], Mapping[str, object] | None] | None = None  # a full disk: no start (issue #1882)
     hub_pause: HubPause | None = None  # a hub that lacks git or its key: no start (issue #5247)
     upkeep_poll_s: float = WATCH_POLL_S  # how often a running upkeep checks for a freed lane (issue #2542)
