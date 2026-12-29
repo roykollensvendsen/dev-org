@@ -7,8 +7,11 @@ import os
 import pathlib
 import secrets
 import shlex
+import signal
 import subprocess
 import tempfile
+import threading
+import time
 from typing import TYPE_CHECKING
 
 from dev_org import board_wiring, cli_shell, settings
@@ -213,13 +216,42 @@ def _chosen_tests() -> str:
 
 @contextlib.contextmanager
 def _trace_kept(trace: pathlib.Path) -> Iterator[None]:
-    """Copy the live progress log aside, and merge it back on every way out."""
-    backup = _backed_up(trace)
+    """Copy the live progress log aside, and merge it back on every way out.
+
+    Old copies a killed check left behind are swept first, and SIGTERM ends
+    the check through the merge rather than past it (issue #5780).
+    """
+    with contextlib.suppress(OSError):
+        trace_file.sweep_leftovers(trace, now=time.time())
+    with _ended_by_sigterm():
+        backup = _backed_up(trace)
+        try:
+            yield
+        finally:
+            if backup is not None and backup.exists():
+                trace_file.merge_back(backup, trace)
+
+
+@contextlib.contextmanager
+def _ended_by_sigterm() -> Iterator[None]:
+    """Make SIGTERM raise ``SystemExit`` here, so every ``finally`` still runs.
+
+    A delivery whose time runs out has its process group terminated; the
+    default action would end the check before its backup is merged back.
+    """
+    if threading.current_thread() is not threading.main_thread():
+        yield  # only the main thread may set a signal handler
+        return
+    previous = signal.signal(signal.SIGTERM, _exit_on_term)
     try:
         yield
     finally:
-        if backup is not None and backup.exists():
-            trace_file.merge_back(backup, trace)
+        signal.signal(signal.SIGTERM, previous)
+
+
+def _exit_on_term(signum: int, _frame: object) -> None:
+    """Raise the exit a terminated process reports: 128 plus the signal's number."""
+    raise SystemExit(128 + signum)
 
 
 def _backed_up(trace: pathlib.Path) -> pathlib.Path | None:
