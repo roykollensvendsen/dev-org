@@ -57,6 +57,20 @@ def test_a_wrapped_shell_runs_as_the_real_one_and_is_logged(shell: str, tmp_path
     assert logged == [(_this_test(), os.path.realpath(tmp_path))]
 
 
+@pytest.mark.parametrize("shell", ["sh", "bash"])
+def test_a_wrapped_shell_adds_no_output_where_path_holds_no_programs(shell: str, tmp_path: Path) -> None:
+    """The wrapper needs no other program, and still logs a script of several lines on one line."""
+    git_runs.take()
+    script = "echo one\n\techo 'a *'"
+    env = {**os.environ, "PATH": str(tmp_path)}
+    done = subprocess.run(
+        [str(git_runs.SHIM_DIR / shell), "-c", script], env=env, capture_output=True, text=True, check=False
+    )
+    assert (done.returncode, done.stdout, done.stderr) == (0, "one\na *\n", "")
+    logged = [run.args for run in git_runs.take() if run.test == _this_test()]
+    assert logged == ["-c echo one echo 'a *'"]
+
+
 def test_the_real_shell_is_found_past_an_outer_suites_wrapper(monkeypatch: pytest.MonkeyPatch) -> None:
     """A pytest in a copy of the repository never takes the outer wrapper for the real shell."""
     monkeypatch.setenv(

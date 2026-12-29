@@ -8,8 +8,17 @@
 # The log is the file DEVORG_SHELL_SHIM_LOG names. When it is unset or cannot
 # be written, the run is not logged and the shell still runs as it would.
 if [ -n "$DEVORG_SHELL_SHIM_LOG" ]; then
-    # A script given with -c often spans lines; keep the run on one line.
-    args=$(printf '%s ' "$@" | tr '\t\n' '  ')
+    # A script given with -c often spans lines; keep the run on one line. Split
+    # the words at tabs and line ends here, without another program: a test may
+    # leave none on PATH, and its error would mix with the shell's own output.
+    args=$(
+        IFS=' '
+        words="$*"
+        IFS=$(printf '\t\n.')
+        IFS="${IFS%.}"
+        set -f
+        printf '%s ' $words
+    )
     {
         printf '%s\t%s\t%s\t%s\n' "${PYTEST_CURRENT_TEST%% (*}" "$PWD" "$HOME" "${args% }" >>"$DEVORG_SHELL_SHIM_LOG"
     } 2>/dev/null
