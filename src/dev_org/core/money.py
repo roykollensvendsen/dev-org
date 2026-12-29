@@ -1,18 +1,17 @@
-"""What the sessions of an issue cost, from their ``session.usage`` records (LOG-R34).
+"""What sessions cost and how money reads, from ``session.usage`` payloads (LOG-R23, LOG-R34).
 
 This is the one cost calculation: ``dev-org show`` sums one issue with it, and
 ``dev-org flow`` the merged issues and the phases of a period. The cost of a
 record is its tokens times the prices the record itself carries, so a later
-change of price never changes an old cost.
+change of price never changes an old cost. It only adds and formats amounts,
+so it imports nothing from the journal's store (issue #5716).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal
-from typing import TYPE_CHECKING
-
-from dev_org.core.log.schema import _is_int
+from decimal import ROUND_HALF_UP, Decimal
+from typing import TYPE_CHECKING, TypeGuard
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -27,6 +26,11 @@ class CostSum:
 
     totals: dict[str, Decimal]
     unknown: int
+
+
+def _is_int(value: object) -> TypeGuard[int]:
+    """Whether a value is a whole number (a boolean is not one)."""
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _price(value: object) -> Decimal | None:
@@ -69,4 +73,18 @@ def sum_costs(payloads: Iterable[Mapping[str, object]]) -> CostSum:
     return CostSum(totals=totals, unknown=unknown)
 
 
-__all__ = ["CostSum", "record_cost", "sum_costs"]
+def format_money(totals: Mapping[str, Decimal]) -> str:
+    """The money a sum holds, one part per currency (LOG-R23).
+
+    Amounts in two currencies are never added: each currency is summed on
+    its own and the parts read ``USD 0.12 and EUR 0.05``. Each amount is
+    rounded half up to two decimals, once.
+    """
+    parts = []
+    for currency in sorted(totals):
+        amount = totals[currency].quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        parts.append(f"{currency} {amount:.2f}")
+    return " and ".join(parts)
+
+
+__all__ = ["CostSum", "format_money", "record_cost", "sum_costs"]
