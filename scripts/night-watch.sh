@@ -1124,9 +1124,9 @@ run_pin_trial() {
 . "$SCRIPT_DIR/night-watch-stale-sync.sh" 2>/dev/null || stale_sync_before_start() { return 0; }
 . "$SCRIPT_DIR/night-watch-block-lift.sh" 2>/dev/null || lift_measured_block() { return 0; }
 ensure_loop_healthy() {
+    stop_lingering_loop  # a loop alive long after its loop.stopped is ended first (issue #5731)
     if ! loop_running; then
-        # Test hook: a --health test never starts the real loop.
-        [ "${NIGHT_WATCH_NO_START:-0}" = "1" ] && return 0
+        [ "${NIGHT_WATCH_NO_START:-0}" = "1" ] && return 0  # test hook: a --health test never starts the real loop
         stale_sync_before_start && start_loop_without_stepping_on_live_delivery; return 0
     fi
     # Graceful restart when the rig code advanced past the running loop
@@ -1142,7 +1142,7 @@ ensure_loop_healthy() {
 }
 
 #: The loop's pid record, its kill and its end report (issue #2256).
-. "$SCRIPT_DIR/night-watch-loop-pid.sh" 2>/dev/null || rig_waits_for_loop() { return 1; }
+. "$SCRIPT_DIR/night-watch-loop-pid.sh" 2>/dev/null || { rig_waits_for_loop() { return 1; }; stop_lingering_loop() { return 0; }; }
 . "$SCRIPT_DIR/night-watch-loop-env.sh" 2>/dev/null || read_loop_env() { log "loop settings not read again: night-watch-loop-env.sh is missing"; }
 
 start_loop() {
