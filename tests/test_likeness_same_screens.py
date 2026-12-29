@@ -129,6 +129,10 @@ class RenderingGitHub(GitHubShotsMixin):
     def _authed_remote(self) -> str:
         return "file:///nowhere"
 
+    def _api(self, method: str, path: str, *, body: object = None) -> dict[str, object]:
+        """GitHub's API, never reached: the fake runner draws no pictures to push."""
+        raise AssertionError((method, path, body))
+
     @staticmethod
     def _run_git(*args: str) -> None:
         RenderingGitHub.git_calls.append(args)
@@ -140,6 +144,9 @@ class RenderingGitHub(GitHubShotsMixin):
     def _run_quoted(self, cmd: Sequence[str], cwd: Path) -> None:
         if self.broken:
             raise subprocess.TimeoutExpired(cmd, 300)
+        if cmd[0] == "sh":  # git merge-base or rev-parse, answered in the file after the script
+            Path(cmd[4]).write_text(f"{cmd[6] if cmd[5] == 'merge-base' else 'h'}-sha\n", encoding="utf-8")
+            return
         texts = _rendered()
         if cwd.name == "head" and self.head_texts is not None:
             texts = self.head_texts
@@ -220,7 +227,7 @@ def test_every_quality_view_is_rendered_on_the_drafts_document_on_both_sides(tmp
     assert len(set(views)) == len(QualityTab.BUILT)
     assert all(_rendered()[view].strip() for view in views)
     sides = [call[-1] for call in github.git_calls if "worktree" in call]
-    assert sides == ["origin/main", "likeness-head"]
+    assert sides == ["origin/main-sha", "likeness-head"]  # main where the head leaves it (issue #5714)
 
 
 def test_a_quality_pr_that_draws_the_same_is_labelled_naming_the_views(tmp_path: Path) -> None:
