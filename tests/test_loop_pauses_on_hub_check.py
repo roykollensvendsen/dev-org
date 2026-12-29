@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue
 
+from dev_org import hub_facts
+from dev_org.commands import work
 from dev_org.core import hub_checks
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.board_loop.hub_pause import HubPause
@@ -20,6 +22,8 @@ from dev_org.core.log import LogRecord
 from dev_org.sinks.records import log_record_for
 
 if TYPE_CHECKING:
+    import pytest
+
     from dev_org.core.board import BoardIssue
 
 _WHOLE_HUB = hub_checks.HubFacts(
@@ -159,3 +163,26 @@ def test_files_another_issue_holds_hold_only_that_issue() -> None:
     hub.look()
     assert hub.attempts == ["13"]
     assert hub.named("loop.paused") == []
+
+
+def test_a_hub_refusal_names_its_check() -> None:
+    """The refusal an attempt makes on a missing hub check carries the check's name to the loop."""
+    refusal = hub_facts.refused_attempt("GH-1", lambda _record: None, _NO_GIT, needs_model=False)
+    assert refusal is not None
+    assert refusal.hub_check == "git"
+
+
+def test_the_work_command_asks_the_refused_check_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The pause the work command wires asks the model check afresh, and lets go once it passes."""
+    hub = _Hub()
+    hub.loop.hub_pause = None
+    monkeypatch.setattr(hub_facts, "read", lambda: hub.facts)
+    work.wire_steps(hub.loop, "owner/repo")
+    pause = hub.loop.hub_pause
+    assert pause is not None
+    hub.facts = _NO_MODEL_KEY
+    pause.refused(hub_checks.Check("model", "MISSING", "the key is not set"), hub.loop.on_event)
+    assert pause.holds(hub.loop.on_event)
+    hub.facts = _WHOLE_HUB
+    assert not pause.holds(hub.loop.on_event)
+    assert [payload["check"] for payload in hub.named("loop.resumed")] == ["model"]
