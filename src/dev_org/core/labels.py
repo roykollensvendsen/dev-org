@@ -110,6 +110,27 @@ def priority_label(labels: Iterable[str]) -> str | None:
     return found[0] if len(found) == 1 else None
 
 
+def _found_words(found: Iterable[str]) -> str:
+    """The labels a fault found, sorted, or ``none``."""
+    return ", ".join(sorted(found)) or "none"
+
+
+def type_label_fault(labels: Iterable[str]) -> str | None:
+    """Why the issue's ``type:`` labels are wrong, naming them, or None with exactly one (BOARD-R10)."""
+    found = type_labels(labels)
+    if len(found) == 1:
+        return None
+    return f"not exactly one type label (found {_found_words(found)})"
+
+
+def priority_label_fault(labels: Iterable[str]) -> str | None:
+    """Why a delivery's ``prio:`` labels are wrong, naming them, or None with exactly one (BOARD-R10)."""
+    found = {label for label in labels if label in PRIORITY_LABELS}
+    if len(found) == 1:
+        return None
+    return f"not exactly one priority (found {_found_words(found)})"
+
+
 def held_for_human(labels: Collection[str]) -> bool:
     """Whether the issue waits for a human: ``needs:human`` and not yet ``ready``.
 
@@ -205,5 +226,7 @@ __all__ = [
     "label_names",
     "missing",
     "priority_label",
+    "priority_label_fault",
+    "type_label_fault",
     "type_labels",
 ]

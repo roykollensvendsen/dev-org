@@ -24,6 +24,14 @@ import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, TypedDict, Unpack
 
+from dev_org.core.labels import (
+    PRIORITY_LABELS,
+    TYPE_EPIC_LABEL,
+    TYPE_LABELS,
+    priority_label_fault,
+    type_label_fault,
+)
+
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping
 
@@ -243,12 +251,6 @@ FAULT_WORDS = {
     "circle": "a circle of dependencies",
     "no_rule": "names no rule it moves",
 }
-
-#: The two labels that say what an issue is (BOARD-R9).
-TYPE_LABELS = frozenset({"type:delivery", "type:epic"})
-
-#: The three labels that say how urgent a delivery is (BOARD-R9).
-PRIORITY_LABELS = frozenset({"prio:1", "prio:2", "prio:3"})
 
 #: BOARD-R5's first-guess counts and the title's limit in code points.
 TITLE_MAX = 60
@@ -503,15 +505,12 @@ def _read_body(body: str) -> tuple[ParsedSlice, dict[str, str]]:
 
 
 def _label_faults(labels: Iterable[str]) -> dict[str, str]:
-    """The faults of the type and priority labels; an epic needs no priority."""
-    label_set = set(labels)
-    types = label_set & TYPE_LABELS
-    found: dict[str, str] = {}
-    if len(types) != 1:
-        found["no_type"] = FAULT_WORDS["no_type"]
-    if types != {"type:epic"} and len(label_set & PRIORITY_LABELS) != 1:
-        found["no_priority"] = FAULT_WORDS["no_priority"]
-    return found
+    """The faults of the type and priority labels, naming the labels found; an epic needs no priority."""
+    labels = tuple(labels)
+    found = {"no_type": type_label_fault(labels)}
+    if set(labels) & TYPE_LABELS != {TYPE_EPIC_LABEL}:
+        found["no_priority"] = priority_label_fault(labels)
+    return {code: words for code, words in found.items() if words is not None}
 
 
 def _board_faults(
