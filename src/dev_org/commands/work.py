@@ -77,6 +77,7 @@ from dev_org.core.flow_door import rate as flow_rate
 from dev_org.loop_control.checks_pause import ChecksPauseFile
 from dev_org.loop_control.machine_room import InFlight, low_disk_check, machine_full_check, with_draining
 from dev_org.loop_control.machine_room import places as machine_places
+from dev_org.loop_control.refusal_pause import RefusalPauseFile
 from dev_org.loop_wiring import escalation as loop_escalation
 from dev_org.loop_wiring import handback as loop_handback
 from dev_org.loop_wiring import main_mend as loop_main_mend
@@ -666,6 +667,8 @@ def wire_steps(loop: BoardLoop, repo: str) -> None:
     checks_pause = ChecksPauseFile(Path.cwd())  # broken checks wait for dev-org start (issue #5601)
     loop.store_checks_pause = checks_pause.store
     loop.checks_pause_lifted = checks_pause.lifted
+    refusal_pause = RefusalPauseFile()  # a provider refusal waits for dev-org start (issue #5693)
+    loop.provider_pause.store, loop.provider_pause.lifted = refusal_pause.store, refusal_pause.lifted
     loop.stuck_prs = stuck_pr_wiring.stuck_reader(repo)  # at the open PR limit, mend one (issue #4808)
     loop.look_dump_path = forms.state_dir() / "loop-look-overdue.txt"  # an overdue look's stacks (#3274)
     quiet_wiring.watch_silences(loop, forms.config_dir() / "follow.jsonl")  # issues #5159, #5477
