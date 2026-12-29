@@ -35,8 +35,8 @@ writes each where other parts read it. An event lost here is work no screen show
   hub's credentials. `follow.jsonl.stored` marks how far the loop has filled it.
 
 `delivery_event_sink` writes to the trace first, and to the other two only when
-that worked. `loop_journal.py` never writes to the log store: `journal_loop_failed`
-writes to the trace alone, the others to the trace and the durable store.
+that worked. `loop_journal.py` writes only refusals to the log store (LOG-R28), and
+all to the trace. All but `journal_loop_failed` write to the durable store too.
 
 ## Rules for a change
 

@@ -49,15 +49,16 @@ def _task_id(external_id: object) -> str:
 
 
 def journal_loop_failed(refusal: _Refused) -> None:
-    """Journal one refused delivery to the follow trace, best-effort (t-GH-615).
+    """Journal one refused delivery to the follow trace and the log, best-effort (t-GH-615).
 
     Writes the ``loop.failed`` record the view reads back with the refusal's
     three fields (``error``, ``why``, ``next``), shaped exactly like the loop
     writer's own record so it merges into one work-view row. The one-shot
     ``dev-org deliver`` path journals here so a lone refusal is observable in
-    ``dev-org status``/``health`` after the fact.
+    ``dev-org status``/``health`` after the fact, and ``dev-org log`` prints the
+    same cause and next step (LOG-R28).
     """
-    record = {
+    record: dict[str, object] = {
         "event_type": "loop.failed",
         "task_id": _task_id(refusal.refusal.external_id),
         "title": str(refusal.refusal.external_id or ""),
@@ -73,6 +74,7 @@ def journal_loop_failed(refusal: _Refused) -> None:
             handle.write(json.dumps(record) + "\n")
     except OSError:
         return
+    _sinks.log_store_writer()(record)
 
 
 def journal_trace_record(record: dict[str, object]) -> None:
@@ -80,7 +82,8 @@ def journal_trace_record(record: dict[str, object]) -> None:
 
     The record is shaped exactly like the loop's own events (t-GH-848). The
     durable log gets the same record when it is reachable; when it is not, the
-    trace alone stays the recovery copy.
+    trace alone stays the recovery copy. A refusal also reaches the log store,
+    where ``dev-org log`` prints its cause and next step (LOG-R28).
     """
     trace = _trace()
     try:
@@ -89,6 +92,8 @@ def journal_trace_record(record: dict[str, object]) -> None:
             handle.write(json.dumps(record) + "\n")
     except OSError:
         return
+    if record.get("event_type") == "delivery.refused":
+        _sinks.log_store_writer()(record)
     durable = _sinks.durable_event_sink()
     if durable is not None:
         # A durable-log write never fails the delivery.

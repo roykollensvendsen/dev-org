@@ -92,6 +92,19 @@ CASES: dict[str, tuple[dict[str, object], dict[str, object]]] = {
             "delivery.finished", None, _finished("failed", "no_change"), claimed=["used"], word="FAILED"
         ),
     ),
+    "refused_by_the_hub_check": (
+        _event("delivery.refused", {"reason": "git: git is not installed", "detail": "install git"}),
+        _expected(
+            "delivery.refused",
+            7,
+            {
+                "reason": "not_set_up",
+                "detail": {"why": "git: git is not installed", "next": "install git"},
+            },
+            word="refused",
+            text="a check of dev-org doctor fails",
+        ),
+    ),
     "ended_pr": (
         _event("delivery.ended", {"reason": "merged", "pr": 41, "step": "checks", "attempt": 2}),
         _expected(
@@ -214,6 +227,7 @@ def test_the_builder_table_holds_every_event_the_old_branch_handled() -> None:
         "loop.failed",
         "loop.delivered",  # how much work the delivery left (issue #5621, LOG-R27)
         "delivery.ended",
+        "delivery.refused",  # the cause and the fix of a refusal (issue #5648, LOG-R28)
         "pr.opened",
         "pr.checks",
         "pr.merged",

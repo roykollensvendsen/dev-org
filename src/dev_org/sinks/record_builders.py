@@ -125,7 +125,38 @@ def _ended(event: FollowedEvent) -> LogRecord:
     )
 
 
-def _failed(event: FollowedEvent) -> LogRecord:
+def _refusal(event: FollowedEvent, why: object, next_step: object, text: str) -> LogRecord | None:
+    """One ``refused`` line with its cause and its fix, or None when either is unknown (LOG-R28).
+
+    Both stand in ``detail``, the object the catalogue already names for the
+    values that explain a reason. A refusal that names no issue, such as a
+    board nobody could read, refused no delivery and gets no line.
+    """
+    if event.issue is None or not isinstance(why, str) or not isinstance(next_step, str):
+        return None
+    return make_record(
+        "delivery.refused",
+        LOGGED_PROJECT,
+        {"reason": "not_set_up", "detail": {"why": why, "next": next_step}},
+        issue=event.issue,
+        occurred_at=event.at,
+        text=text,
+    )
+
+
+def _refused(event: FollowedEvent) -> LogRecord | None:
+    """The hub check's own refusal, whose reason is the cause and whose detail is the fix (DEL-R33)."""
+    return _refusal(
+        event, event.payload.get("reason"), event.payload.get("detail"), "a check of dev-org doctor fails"
+    )
+
+
+def _failed(event: FollowedEvent) -> LogRecord | None:
+    """A failed attempt's ``FAILED`` line, or ``refused`` when the delivery never started."""
+    if "why" in event.payload and "next" in event.payload:
+        return _refusal(
+            event, event.payload["why"], event.payload["next"], str(event.payload.get("error") or "")
+        )
     reason = event.payload.get("reason")
     if not isinstance(reason, str) or reason not in FINISHED_REASONS:
         reason = "no_change"
@@ -358,6 +389,7 @@ RECORD_BUILDERS: dict[str, Callable[[FollowedEvent], LogRecord | None]] = {
     "loop.failed": _failed,
     "loop.delivered": _work,
     "delivery.ended": _ended,
+    "delivery.refused": _refused,
     "pr.opened": _pr_opened,
     "pr.checks": _pr_checks,
     "pr.merged": _pr_merged,
