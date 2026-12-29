@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, cli_shell, cli_view, hub_repo, loop_control
+from dev_org import cli_shell, cli_view, hub_repo, loop_control, stored_board_wiring
 from dev_org.commands import durable_store
 from dev_org.core import board as board_core
 from dev_org.core import board_files, loop_handover
@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
     from dev_org.commands.status.show_gather import IssueRecords
     from dev_org.core.board import BoardIssue
+    from dev_org.stored_board_wiring import BoardRead
 
 #: The labels that mark an issue as waiting on the operator.
 NEEDS_YOU_LABELS = ("needs:human", "partial", "needs:split", "needs:decision")
@@ -33,9 +34,17 @@ def _now() -> datetime:
     return datetime.now().astimezone()
 
 
-def _board(repo: str) -> list[BoardIssue]:
-    """Every open issue, as the selector sees it."""
-    return board_wiring.fetch_open_issues(repo)
+def _keep_quiet(_kind: str, _payload: dict[str, object]) -> None:
+    """Record nothing: ``next`` changes nothing, so it leaves the loop's trace alone."""
+
+
+def _board(repo: str) -> BoardRead:
+    """Every open issue, as the loop's look reads it (BOARD-R39).
+
+    When GitHub cannot be read the loop's own choice of stored copy decides,
+    so ``next`` names what the loop would pick from that copy.
+    """
+    return stored_board_wiring.read_open_issues(repo, _keep_quiet)
 
 
 def _store() -> IssueRecords | None:
@@ -253,14 +262,22 @@ def _soonest(issues: list[BoardIssue]) -> str:
     return f"#{chosen.external_id} when #{min(board_core.open_dependencies(chosen), key=int)} is delivered"
 
 
-def _read_board(repo: str) -> list[BoardIssue]:
-    """The open issues, or the shell's error when the board cannot be read."""
+def _read_board(repo: str) -> BoardRead:
+    """The open issues, or the shell's error when neither GitHub nor a trusted copy can be read."""
     try:
         return _board(repo)
     except Exception as error:
         raise cli_shell.unreachable(
             "the board cannot be read", why=str(error), next_step="dev-org status"
         ) from error
+
+
+def _source_line(repo: str, board: BoardRead, now: datetime) -> str:
+    """What was read and when; from a stored copy, also when that copy was made."""
+    if board.stored_at is None:
+        return cli_view.read_line(repo, now)
+    made = cli_view.moment_short(board.stored_at, now=now)
+    return cli_view.read_line(f"{repo} from the stored copy of the tasks made {made}", now)
 
 
 def _choose(
@@ -325,11 +342,12 @@ def next_cmd(args: argparse.Namespace) -> int:
     """
     now = _now()
     repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
-    issues = _read_board(repo)
+    board = _read_board(repo)
+    issues = board.issues
     running = _with_open_prs(issues, _in_flight(issues, _store()))
     candidates = _ready_candidates(issues, running)
     chosen = _choose(issues, running, candidates)
-    read = cli_view.read_line(repo, now)
+    read = _source_line(repo, board, now)
     answer = _chosen_lines(chosen, candidates, read) if chosen else _nothing_ready_lines(issues, read)
     for line in [*answer, *_other_lines(issues, chosen, running)]:
         cli_shell.result(line)

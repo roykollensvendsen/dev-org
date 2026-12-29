@@ -14,6 +14,7 @@ from dev_org import cli, loop_control
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import next as next_module
 from dev_org.core.board import BoardIssue
+from dev_org.stored_board_wiring import BoardRead
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -116,7 +117,7 @@ def test_each_answer_keeps_its_lines(
     monkeypatch.setenv("COLUMNS", "40")
     monkeypatch.setattr(loop_control, "STOP_MARKER", SimpleNamespace(exists=lambda: False))
     monkeypatch.setattr(next_module, "_now", lambda: _NOW)
-    monkeypatch.setattr(next_module, "_board", lambda _repo: board)
+    monkeypatch.setattr(next_module, "_board", lambda _repo: BoardRead(board))
     monkeypatch.setattr(next_module, "_store", lambda: None)
     in_flight = {"13": _RUNNING} if _RUNNING in board else {}
     monkeypatch.setattr(next_module, "_in_flight", lambda _issues, _store: in_flight)
