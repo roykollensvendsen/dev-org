@@ -2,7 +2,8 @@
 
 CI and a delivery's own check both choose their tests with this rule, so the
 two cannot disagree (issues #2951 and #2952). A module declares itself in a
-`module.toml`: its name, the modules it `uses`, its `tests`, and the `guards` that hold those tests. A changed
+`module.toml`: its name, the modules it `uses`, its `tests`, and the `guards` that hold those tests. The files
+in the `tests/` folder beside it are its tests too, with nothing to list (issue #5760). A changed
 file belongs to the module whose folder it lies in, and a changed test also
 to every module that names it, wherever it lies (issue #3021). The rule
 gives up and asks for the whole suite when a changed code file belongs to no
@@ -35,11 +36,13 @@ CHOSEN_TESTS_ENV = "DEVORG_CHECK_TESTS"
 #: Files that can affect running code; a change to any of them is "code".
 CODE_PATTERNS = ("src/*", "tests/*", "pyproject.toml", "uv.lock", ".github/workflows/*", "scripts/*.py")
 DECLARATION = "module.toml"
+#: The folder below a module's own that holds its tests, whether or not its `module.toml` names it.
+TESTS_FOLDER = "tests"
 
 
 @dataclass(frozen=True)
 class Module:
-    """What one `module.toml` says: the module's name, folder, uses and tests."""
+    """What one `module.toml` says: the module's name, folder, uses and tests, with its tests folder."""
 
     name: str
     folder: str
@@ -48,6 +51,18 @@ class Module:
     #: Tests elsewhere that hold the module's own tests, such as their time
     #: ceiling (issue #5226); a change to the module runs them with its tests.
     guards: tuple[str, ...] = ()
+
+    def own_tests(self) -> set[str]:
+        """The tests that lie in the module's own folder."""
+        return {test for test in self.tests if test.startswith(f"{self.folder}/")}
+
+
+def _with_folder_tests(named: Sequence[str], home: Path, folder: str) -> tuple[str, ...]:
+    """The tests a declaration names, and the module's tests folder when it holds a test."""
+    own = f"{folder}/{TESTS_FOLDER}"
+    if own in named or not any((home / TESTS_FOLDER).rglob("test_*.py")):
+        return tuple(named)
+    return (*named, own)
 
 
 def read_modules(root: Path) -> list[Module]:
@@ -58,7 +73,7 @@ def read_modules(root: Path) -> list[Module]:
         # A use may name a contract, as `dev_org.agents:engine@1`.
         uses = tuple(use.partition(":")[0] for use in declared.get("uses", []))
         folder = file.parent.relative_to(root).as_posix()
-        tests = tuple(declared.get("tests", []))
+        tests = _with_folder_tests(declared.get("tests", []), file.parent, folder)
         found.append(Module(declared["name"], folder, uses, tests, tuple(declared.get("guards", []))))
     return found
 
@@ -161,7 +176,8 @@ def plan(paths: Iterable[str], event: str, root: Path) -> dict[str, str]:
 
     Where the module rule asks for the whole suite on a pull request, the
     tests the changed files reach through their imports run instead, with the
-    guards of the modules those files lie in (issue #5758). The folders then
+    guards of the modules those files lie in (issue #5758) and the tests kept
+    in those modules' own folders (issue #5760). The folders then
     name the changed files themselves, for the lint and type checks.
     """
     changed = [path for path in paths if path]
@@ -172,14 +188,24 @@ def plan(paths: Iterable[str], event: str, root: Path) -> dict[str, str]:
     reached = _import_reach().reached_tests(changed, root)
     if not reached:
         return result
-    owners = {_owner(path, modules) for path in changed} - {None}
-    guards = {guard for module in owners if module for guard in module.guards}
     return {
         **result,
         "code": "false",
         "folders": " ".join(changed),
-        "tests": " ".join(sorted({*reached, *guards})),
+        "tests": " ".join(_with_held(reached, _held(changed, modules))),
     }
+
+
+def _held(paths: Iterable[str], modules: Sequence[Module]) -> set[str]:
+    """The tests a change to these files always runs: its modules' guards and the tests in their folders."""
+    owners = {_owner(path, modules) for path in paths}
+    return {test for module in owners if module for test in (*module.own_tests(), *module.guards)}
+
+
+def _with_held(reached: Iterable[str], held: set[str]) -> list[str]:
+    """The reached tests with the held ones, leaving out a reached test that lies in a held folder."""
+    outside = {test for test in reached if not any(test.startswith(f"{path}/") for path in held)}
+    return sorted(held | outside)
 
 
 def _import_reach() -> ModuleType:
