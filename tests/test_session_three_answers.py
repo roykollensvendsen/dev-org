@@ -4,19 +4,26 @@ CLI-R8 keeps "there is nothing", "it could not be read" and "you may not read
 it" apart: a line on stdout with exit 0, an error with exit 3, and an error
 with exit 4. The fakes stand in for the durable log's own store, one level
 below the lookup, so ``dev-org session --task`` and ``dev-org steer`` run
-their whole read path. No real engine or database is reached.
+their whole read path. One test lets the real database driver try a local port
+that refuses it. No real engine or database is reached.
 """
 
 from __future__ import annotations
 
+import socket
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
+import psycopg
 import pytest
 
 from dev_org import cli, issued_tokens, steer
 from dev_org.agents.protocol import ATTEMPT_ENV
 from dev_org.follow import watch
 from dev_org.state.models import Event
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 TASK = "t-GH-5600"
 IDENTITY = ["--actor", "roy", "--org", "o-1", "--project", "p-1"]
@@ -110,6 +117,42 @@ def test_an_unreachable_log_is_a_short_error_and_exit_3(
     """It could not be read: at most three lines whose ``why:`` names the log store, and exit 3."""
     _use_store(monkeypatch, None)
     code, out, err = _run(capsys, argv)
+    assert (code, out) == (3, "")
+    assert len(err.splitlines()) <= 3
+    assert "why:  the durable log store is unreachable" in err
+    assert engine.sent == []
+
+
+@pytest.fixture
+def refusals(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """Point the hub at a local port nobody listens on; the driver's own refusals are kept here."""
+    seen: list[str] = []
+    connect = psycopg.connect
+
+    def recording(dsn: str) -> psycopg.Connection:
+        try:
+            return connect(dsn)
+        except psycopg.OperationalError as error:
+            seen.append(str(error))
+            raise
+
+    with socket.socket() as held:
+        # Bound but never listening: the port stays ours, and every connection is refused.
+        held.bind(("127.0.0.1", 0))
+        dsn = f"host=127.0.0.1 port={held.getsockname()[1]} dbname=none user=none connect_timeout=5"
+        monkeypatch.setattr(watch, "hub_credentialed", lambda: True)
+        monkeypatch.setattr(watch, "require_hub_dsn", lambda: dsn)
+        monkeypatch.setattr(psycopg, "connect", recording)
+        yield seen
+
+
+@pytest.mark.parametrize("argv", [SESSION, STEER], ids=["session", "steer"])
+def test_a_database_that_refuses_the_connection_is_exit_3(
+    engine: _Engine, refusals: list[str], argv: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The real driver is refused by the server: the same short error, exit 3, and nothing sent."""
+    code, out, err = _run(capsys, argv)
+    assert refusals, "the command never tried to reach the database"
     assert (code, out) == (3, "")
     assert len(err.splitlines()) <= 3
     assert "why:  the durable log store is unreachable" in err
