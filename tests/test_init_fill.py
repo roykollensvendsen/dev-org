@@ -44,7 +44,7 @@ def test_write_fills_a_missing_issue_form_and_ci_workflow(
     _code, lines = _run(repo, ["init", "--write"], monkeypatch, capsys)
 
     assert (repo / FORM).read_text(encoding="utf-8") == repository_fill.template_text("issue-form.md")
-    assert (repo / WORKFLOW).read_text(encoding="utf-8") == repository_fill.template_text("ci-workflow.yml")
+    assert (repo / WORKFLOW).read_text(encoding="utf-8") == repository_fill.ci_workflow(())
     assert f"issue form: wrote {FORM}" in lines
     assert f"CI workflow: wrote {WORKFLOW}" in lines
     assert "issue form: found" in lines
