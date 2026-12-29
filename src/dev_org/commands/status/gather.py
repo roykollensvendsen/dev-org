@@ -201,12 +201,13 @@ def _last_sign(store: StatusRecords | None, attempt: Attempt | None) -> datetime
 
     The quiet record and the operator's own words are not one, so writing
     ``delivery.quiet`` never makes the attempt look alive again (DEL-R18).
+    Nor is an event of a kind this reader does not know (LOG-R33).
     """
     if store is None or attempt is None:
         return None
     newest: datetime | None = None
     for event in store.events_for_attempt(attempt.id):
-        if event.event_type in status_door.NOT_A_SIGN_OF_LIFE:
+        if not status_door.is_sign_of_life(event.event_type):
             continue
         if newest is None or event.occurred_at > newest:
             newest = event.occurred_at
@@ -224,7 +225,7 @@ def _quiet_recorded(store: StatusRecords | None, attempt: Attempt) -> bool:
     for event in sorted(events, key=lambda seen: seen.occurred_at):
         if event.event_type == "delivery.quiet":
             quiet = True
-        elif event.event_type not in status_door.NOT_A_SIGN_OF_LIFE:
+        elif status_door.is_sign_of_life(event.event_type):
             quiet = False
     return quiet
 
@@ -325,12 +326,13 @@ def _settle(store: StatusRecords | None, attempt: Attempt, *, now: datetime) -> 
 
     An attempt past its claim whose session does not answer is written as
     ended ("died, no ending recorded", GH-990). When the log cannot say (no
-    store, or no events recorded), it answers while its claim holds.
+    store, or no events recorded), it answers while its claim holds. An event
+    of a kind this reader does not know is left out (LOG-R33).
     """
     if store is None:
         return attempt, True
     try:
-        events = store.events_for_attempt(attempt.id)
+        events = [e for e in store.events_for_attempt(attempt.id) if status_door.is_known(e.event_type)]
     except Exception:  # noqa: BLE001 - an unreadable log keeps the historical reading
         return attempt, True
     answers = settle.attempt_answers(events, now) if events else settle.attempt_claim_live(attempt, now)

@@ -42,6 +42,33 @@ NOT_A_SIGN_OF_LIFE = frozenset(
     }
 )
 
+#: The record store's own events of a running delivery that the log
+#: catalogue does not name. With the catalogue they are every kind a store
+#: reader knows; any other kind came from a newer writer (LOG-R33).
+STORE_ONLY_EVENTS = frozenset(
+    {
+        "loop.picked",
+        "loop.delivered",
+        "loop.failed",
+        "session.started",
+        "session.create",
+        "session.prompt",
+        "session.usage",
+        "task.progress",
+        "task.tool",
+    }
+)
+
+
+def is_known(event_type: str) -> bool:
+    """Whether a reader of the record store knows this kind of event (LOG-R33)."""
+    return event_type in EVENT_TYPES or event_type in STORE_ONLY_EVENTS
+
+
+def is_sign_of_life(event_type: str) -> bool:
+    """Whether an event shows its delivery alive; an unknown kind never does (LOG-R33)."""
+    return is_known(event_type) and event_type not in NOT_A_SIGN_OF_LIFE
+
 
 def local_time(occurred_at: str, tz: tzinfo | None) -> datetime | None:
     """A record's time in the zone the page names; None when it cannot be read."""
