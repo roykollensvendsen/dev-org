@@ -26,6 +26,12 @@ if TYPE_CHECKING:
 #: The file in the shared state folder that holds an open checks-broken pause.
 PAUSE_FILE = "checks-paused.json"
 
+#: Seconds one git step may take before it counts as failed (DEL-R51).
+GIT_LIMIT_S = 120
+
+#: Seconds the check may run on main: a whole test suite takes minutes, a hung one never ends.
+CHECK_LIMIT_S = 1800
+
 
 class ChecksPauseFile:
     """The stored pause: written by the loop, read and removed by ``dev-org start``."""
@@ -34,6 +40,8 @@ class ChecksPauseFile:
         """Keep the checkout the checks ran in, and the folder the file lives in."""
         self._checkout = checkout
         self._state_dir = state_dir
+        #: Whether this process wrote the open pause; a missing file means lifted only then.
+        self._written = False
 
     @property
     def path(self) -> Path:
@@ -41,13 +49,22 @@ class ChecksPauseFile:
         return (self._state_dir or forms.state_dir()) / PAUSE_FILE
 
     def store(self, paused: dict[str, object] | None) -> None:
-        """Keep ``paused`` with the checkout it came from, or remove the file when None."""
-        if paused is None:
-            self.path.unlink(missing_ok=True)
+        """Keep ``paused`` with the checkout it came from, or remove the file when None.
+
+        A folder that cannot be written never raises into the loop: the loop
+        stays paused, and its own wait ends the pause.
+        """
+        try:
+            if paused is None:
+                self.path.unlink(missing_ok=True)
+                return
+            self._written = False
+            record = {**paused, "checkout": str(self._checkout) if self._checkout else ""}
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps(record, sort_keys=True, default=str) + "\n", encoding="utf-8")
+            self._written = True
+        except OSError:
             return
-        record = {**paused, "checkout": str(self._checkout) if self._checkout else ""}
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(record, sort_keys=True, default=str) + "\n", encoding="utf-8")
 
     def read(self) -> dict[str, object] | None:
         """The open pause, or None when there is none or it cannot be read."""
@@ -58,8 +75,22 @@ class ChecksPauseFile:
         return parsed if isinstance(parsed, dict) else None
 
     def lifted(self) -> bool:
-        """Whether the pause has been lifted: the file is gone."""
-        return not self.path.exists()
+        """Whether the pause this process wrote has been lifted: its file is gone."""
+        return self._written and not self.path.exists()
+
+
+def _passes(run: Runner, argv: list[str], folder: str, limit_s: int) -> bool:
+    """Whether a command ends well in ``folder`` within ``limit_s``; one that cannot start does not.
+
+    The output is dropped, not captured: a process the command left behind
+    would hold a captured pipe open long after the limit.
+    """
+    quiet = subprocess.DEVNULL
+    try:
+        done = run(argv, cwd=folder, stdout=quiet, stderr=quiet, check=False, timeout=limit_s)
+    except OSError, subprocess.TimeoutExpired:
+        return False
+    return done.returncode == 0
 
 
 def failed_on_main(paused: dict[str, object], run: Runner | None = None) -> str | None:
@@ -71,19 +102,17 @@ def failed_on_main(paused: dict[str, object], run: Runner | None = None) -> str 
     with tempfile.TemporaryDirectory(prefix="dev-org-main-checks-") as scratch:
         copy = str(Path(scratch) / "main")
         steps = (
-            (["git", "fetch", "--quiet", "origin", "main"], checkout),
-            (["git", "worktree", "add", "--detach", "--quiet", copy, "origin/main"], checkout),
+            ["git", "fetch", "--quiet", "origin", "main"],
+            ["git", "worktree", "add", "--detach", "--quiet", copy, "origin/main"],
         )
-        for argv, where in steps:
-            if run(argv, cwd=where, capture_output=True, text=True, check=False).returncode != 0:
-                return f"could not take a copy of main: {' '.join(argv)}"
         try:
-            done = run(shlex.split(check), cwd=copy, capture_output=True, text=True, check=False)
+            for argv in steps:
+                if not _passes(run, argv, checkout, GIT_LIMIT_S):
+                    return f"could not take a copy of main: {shlex.join(argv)}"
+            passed = _passes(run, shlex.split(check), copy, CHECK_LIMIT_S)
         finally:
-            run(
-                ["git", "worktree", "remove", "--force", copy], cwd=checkout, capture_output=True, check=False
-            )
-    return None if done.returncode == 0 else f"{check} still fails on main"
+            _passes(run, ["git", "worktree", "remove", "--force", copy], checkout, GIT_LIMIT_S)
+    return None if passed else f"{check} still fails on main"
 
 
 def lift_after_main_checks(pause: ChecksPauseFile, run: Runner | None = None) -> str | None:
