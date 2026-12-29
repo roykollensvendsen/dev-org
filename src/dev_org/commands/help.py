@@ -213,6 +213,19 @@ _SHARED_EXIT_CODES: tuple[tuple[int, str], ...] = (
     (5, "not built yet"),
 )
 
+#: The exit codes of a command that has no written help block above, where
+#: its codes differ from the shared ones (``steer`` refuses a task with no
+#: session with exit 1, CLI-R28).
+_OWN_EXIT_CODES: dict[str, tuple[tuple[int, str], ...]] = {
+    "steer": (
+        (0, "delivered"),
+        (1, "no engine session is recorded for the task or attempt"),
+        (2, "typed wrongly"),
+        (3, "the engine or the log cannot be reached"),
+        (4, "not allowed"),
+    ),
+}
+
 #: The reports and administration commands of CLI-R34, named on one line.
 REPORTS = "workload, compare, flow, knowledge, cooperate, reconstruct, node, model, roles, update, restart"
 
@@ -269,13 +282,13 @@ def exit_codes(name: str) -> tuple[tuple[int, str], ...]:
 
     A command with no codes of its own gets the ones every command shares.
     """
-    own = _COMMAND_HELP.get(name, {}).get("exit")
+    own = _COMMAND_HELP.get(name, {}).get("exit") or _OWN_EXIT_CODES.get(name)
     return cast("tuple[tuple[int, str], ...]", own) if own else _SHARED_EXIT_CODES
 
 
-def shared_exit_codes_help() -> str:
-    """The sentence that names the shared exit codes, broken to fit a help page."""
-    named = ", ".join(f"{code} {meaning}" for code, meaning in _SHARED_EXIT_CODES)
+def shared_exit_codes_help(name: str = "") -> str:
+    """The sentence that names the exit codes of ``name``, or the shared ones, broken to fit a help page."""
+    named = ", ".join(f"{code} {meaning}" for code, meaning in exit_codes(name))
     return textwrap.fill(f"Exit codes: {named}.", width=74)
 
 
