@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 
 from tests.test_delivery import FakeBoard, FakeEngine, FakeGateway, FakeGit, _git, _worktree_repo
 
+from dev_org.attempts.steps import _prepare_branch
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.state import forms
 from dev_org.state.created_things import LOCAL_BRANCH, REMOTE_BRANCH, WORKING_COPY, CreatedThings
 
 if TYPE_CHECKING:
     import pathlib
+
+    from dev_org.attempts.steps import SeamedLook
 
 
 def _rows(state_dir: pathlib.Path) -> list[dict[str, str]]:
@@ -118,3 +122,17 @@ def test_a_delivery_in_the_shared_checkout_records_its_new_branch(tmp_path: path
     branch = str(runner.deliver(external_id="GH-77")["branch"])
 
     assert [rows for _, rows in runner.seen] == [[_row(LOCAL_BRANCH, branch)]]
+
+
+def test_the_stand_in_path_claims_only_a_branch_it_makes(tmp_path: pathlib.Path) -> None:
+    """A delivery played with stand-ins follows the same rule as a real one."""
+    workspace, _ = _worktree_repo(tmp_path)
+    created = CreatedThings(forms.state_dir())
+    look = cast("SeamedLook", SimpleNamespace(created=created, seams=SimpleNamespace(identity=("d", "d@x"))))
+    _git(workspace, "branch", "devorg/12-there-before")
+
+    _prepare_branch("12", "devorg/12-there-before", workspace, look)
+    assert _rows(forms.state_dir()) == []
+
+    _prepare_branch("77", "devorg/77-new", workspace, look)
+    assert _rows(forms.state_dir()) == [_row(LOCAL_BRANCH, "devorg/77-new")]
