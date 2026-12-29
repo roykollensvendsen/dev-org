@@ -18,7 +18,7 @@ import os
 import shlex
 import shutil
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 #: The ``TMUX_TMPDIR`` the operator had before the suite replaced it.
@@ -66,16 +66,29 @@ def _words(args: object) -> list[str]:
 
 
 def _names_a_socket(words: list[str]) -> bool:
-    """Whether a tmux option before the subcommand names a socket with ``-S``."""
-    return any(word.startswith("-S") for word in words[1:])
+    """Whether the call names a socket with ``-S``, or only asks tmux its version.
+
+    ``tmux -V`` prints the version and exits without opening any socket.
+    """
+    return words[1:] == ["-V"] or any(word.startswith("-S") for word in words[1:])
 
 
-def unsafe_call(args: object) -> str | None:
-    """Return the tmux command line when it names no socket of its own with ``-S`` (TMUX-R27)."""
+def _is_stand_in(program: str, env: Mapping[str, str] | None) -> bool:
+    """Whether ``program`` is a test's own ``tmux`` under the temporary folder, not the real one."""
+    found = shutil.which(program, path=(os.environ if env is None else env).get("PATH"))
+    return found is not None and Path(found).resolve().is_relative_to(Path(tempfile.gettempdir()).resolve())
+
+
+def unsafe_call(args: object, env: Mapping[str, str] | None = None) -> str | None:
+    """Return the tmux command line when it names no socket of its own with ``-S`` (TMUX-R27).
+
+    A stand-in ``tmux`` that a test wrote under its temporary folder passes: it
+    is the test's own program, which names the socket itself.
+    """
     words = _words(args)
     if not words or Path(words[0]).name != "tmux" or _names_a_socket(words):
         return None
-    return " ".join(words)
+    return None if _is_stand_in(words[0], env) else " ".join(words)
 
 
 def current_test() -> str:
@@ -94,7 +107,8 @@ def refuse_live_tmux(event: str, hook_args: tuple[object, ...]) -> None:
     """Audit hook: raise when a started tmux call names no socket of its own (issue #5764)."""
     if event != "subprocess.Popen":
         return
-    line = unsafe_call(hook_args[1])
+    env = hook_args[3]
+    line = unsafe_call(hook_args[1], env if isinstance(env, Mapping) else None)
     if line is None:
         return
     test = current_test()

@@ -70,7 +70,17 @@ def test_a_command_line_is_judged_by_its_socket_option() -> None:
     )
     assert _tmux_guard.unsafe_call("tmux -S /tmp/x/s kill-server") is None
     assert _tmux_guard.unsafe_call(["tmux", "-S/tmp/x/s", "ls"]) is None
+    assert _tmux_guard.unsafe_call(["/usr/bin/tmux", "-V"]) is None
+    assert _tmux_guard.unsafe_call(["tmux", "-V", "kill-server"]) == "tmux -V kill-server"
     assert _tmux_guard.unsafe_call(["git", "status"]) is None
+
+
+def test_a_stand_in_tmux_under_the_tests_folder_passes(tmp_path: Path) -> None:
+    stand_in = tmp_path / "tmux"
+    stand_in.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    stand_in.chmod(0o755)
+    assert _tmux_guard.unsafe_call(["tmux", "ls"], {"PATH": str(tmp_path)}) is None
+    assert _tmux_guard.unsafe_call(["tmux", "ls"], {"PATH": "/usr/bin:/bin"}) == "tmux ls"
 
 
 def test_only_a_call_without_its_own_socket_fails_its_test(
