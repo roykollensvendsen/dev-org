@@ -140,6 +140,52 @@ def test_follow_is_the_alias_of_log_and_warns_once(tmp_path, monkeypatch, capsys
     assert "one" in captured.out
 
 
+def _follow_an_unreachable_store(tmp_path, monkeypatch, capsys, typed: list[str]) -> tuple[int, str, str]:
+    """Run ``follow`` with the log store's place a plain file, so it cannot be reached."""
+    blocked = tmp_path / "not-a-folder"
+    blocked.write_text("", encoding="utf-8")
+    monkeypatch.setenv(LOG_DIR_ENV, str(blocked))
+    capsys.readouterr()
+    code = cli.main(["follow", *typed])
+    captured = capsys.readouterr()
+    return code, captured.out, captured.err
+
+
+def _only_the_unreachable_error(out: str, err: str) -> None:
+    """Nothing on stdout, and stderr is the old-name warning and the CLI-R18 error."""
+    assert out == ""
+    lines = [line for line in err.splitlines() if not line.startswith("warning: ")]
+    assert lines == [
+        "error: the log cannot be read",
+        "  why:  the log store cannot be read",
+        "  next: dev-org doctor",
+    ]
+
+
+def test_follow_task_on_an_unreachable_log_store_exits_three(tmp_path, monkeypatch, capsys) -> None:
+    """``follow --task`` on a log store it cannot reach prints only the error and exits 3 (CLI-R18)."""
+    code, out, err = _follow_an_unreachable_store(tmp_path, monkeypatch, capsys, ["--task", "t-GH-5"])
+    assert code == 3
+    _only_the_unreachable_error(out, err)
+
+
+def test_follow_since_on_an_unreachable_log_store_exits_three(tmp_path, monkeypatch, capsys) -> None:
+    """``follow --since`` on a log store it cannot reach prints only the error and exits 3 (CLI-R18)."""
+    code, out, err = _follow_an_unreachable_store(tmp_path, monkeypatch, capsys, ["--since", "2h"])
+    assert code == 3
+    _only_the_unreachable_error(out, err)
+
+
+def test_follow_task_on_a_readable_log_without_its_events_says_so(tmp_path, monkeypatch, capsys) -> None:
+    """A log that was read and holds nothing for the issue says so in words and exits 0 (LOG-R8)."""
+    monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "log"))
+    capsys.readouterr()
+    assert cli.main(["follow", "--task", "t-GH-5"]) == 0
+    captured = capsys.readouterr()
+    assert "no events for #5 yet" in captured.out
+    assert "error:" not in captured.err
+
+
 def test_the_loop_merge_pass_reaches_the_log_store(tmp_path, monkeypatch) -> None:
     """A merge decision the loop's own pass writes reaches the log store.
 
