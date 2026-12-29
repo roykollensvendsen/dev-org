@@ -838,7 +838,7 @@ def test_a_pr_the_service_armed_is_written_down_as_exactly_one_pr_merged() -> No
         "merge_commit": _merge_commit(),
         "by": "dev-org",
         "rule": "green_complete_unprotected",
-        "approved_by": "nobody; this rule needs no approval",  # GIT-R23 (issue #5544)
+        "approved_by": "no approval needed",  # GIT-R23 (issue #5544)
     }
     assert service.state.armed_pr is None  # the merge is cleared, never rewritten
 
