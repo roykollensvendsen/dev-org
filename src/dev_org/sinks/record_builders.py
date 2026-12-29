@@ -17,6 +17,7 @@ from dev_org.core.log import (
     DeliveryDiff,
     DeliveryWork,
     LogRecord,
+    cleanup_lines,
     format_duration,
     logged_work_text,
     make_record,
@@ -285,6 +286,28 @@ def _branch_pushed(event: FollowedEvent) -> LogRecord | None:
     )
 
 
+def _named_things(entries: list[object]) -> list[dict[str, object]]:
+    """The log's ``{kind, name}`` of each thing; the reason a thing was kept goes to the lines."""
+    return [
+        {"kind": entry.get("kind"), "name": entry.get("name")} for entry in entries if isinstance(entry, dict)
+    ]
+
+
+def _cleanup_done(event: FollowedEvent) -> LogRecord | None:
+    removed, left_alone = event.payload.get("removed"), event.payload.get("left_alone")
+    if not isinstance(removed, list) or not isinstance(left_alone, list):
+        return None
+    things = {"removed": _named_things(removed), "left_alone": _named_things(left_alone)}
+    return make_record(
+        "cleanup.done",
+        LOGGED_PROJECT,
+        {**things, "created_by": event.payload.get("created_by")},
+        issue=event.issue,
+        occurred_at=event.at,
+        details=cleanup_lines(event.payload),
+    )
+
+
 _USAGE_FIELDS = ("model", "provider", "tokens_in", "tokens_out", "tokens_per_s", "latency_ms", "request_id")
 
 
@@ -416,6 +439,7 @@ RECORD_BUILDERS: dict[str, Callable[[FollowedEvent], LogRecord | None]] = {
     "pr.checks": _pr_checks,
     "pr.merged": _pr_merged,
     "branch.pushed": _branch_pushed,
+    "cleanup.done": _cleanup_done,
     "session.usage": _session_usage,
     "delivery.quiet": _quiet,
     "loop.stopped": _stopped,

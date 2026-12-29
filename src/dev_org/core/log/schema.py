@@ -235,6 +235,24 @@ def pause_words(reason: str) -> str:
     return PAUSE_WORDS.get(reason, reason)
 
 
+def _named(entry: object) -> str:
+    """One removed or kept thing's name, with its reason when it has one."""
+    if not isinstance(entry, Mapping):
+        return str(entry)
+    reason = entry.get("reason")
+    return f"{entry.get('name')} ({reason})" if reason else str(entry.get("name"))
+
+
+def cleanup_lines(payload: Mapping[str, object]) -> tuple[str, ...]:
+    """A ``cleanup.done`` record's two lines: what was removed, then ``left alone:`` (DEL-R36)."""
+    lines = []
+    for label, key in (("removed", "removed"), ("left alone", "left_alone")):
+        entries = payload.get(key)
+        names = [_named(entry) for entry in entries] if isinstance(entries, list) else []
+        lines.append(f"{label}: {', '.join(names) or 'nothing'}")
+    return tuple(lines)
+
+
 #: The stop request authors that are the operator's own commands (LOG-R26).
 _OPERATOR_ASKERS = frozenset({"operator", "dev-org stop", "dev-org interrupt"})
 
