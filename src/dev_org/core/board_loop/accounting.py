@@ -48,7 +48,8 @@ when three different issues in a row fail the local checks the same way, the
 loop writes ``loop.paused`` with the reason ``checks_broken`` and starts no
 further delivery, matching the pause DEL-R46 asks for when the engine fails.
 The same way is the same check and the same first error line, named in the
-delivery's summary (issue #4791, issue #5428), or the same test named in an exception's
+delivery's summary (issue #4791, issue #5428), the same check and first failing
+test (``same_check_failure``, issue #5602), or the same test named in an exception's
 ``failed_test`` attribute. Those failures do not count against their issues
 (DEL-R14): the caller's ``forgive_attempt`` gives each its attempt back.
 The pause ends after
@@ -79,9 +80,10 @@ from dev_org.core.board_loop.policy import (
     failure_refusal,
 )
 from dev_org.core.delivery_error import DeliveryRefusedError
+from dev_org.core.same_check_failure import AttemptEnd, same_check_failure
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from dev_org.core.already_on_main import AlreadyOnMain
     from dev_org.core.board import BoardIssue
@@ -116,6 +118,7 @@ class FailureAccounting:
     _checks_streak: dict[str, int]
     _checks_last_issue: dict[str, str]
     _checks_streak_issues: list[str]
+    _checks_ends: list[AttemptEnd]
     _checks_paused_until: float | None
     _checks_blocking_test: str | None
 
@@ -233,20 +236,27 @@ class FailureAccounting:
         A delivery whose local checks fail still opens a draft and returns its
         summary, which names the failed check, its tests (issue #4791) and its
         first error line (issue #5428). The same check failing with the same
-        first error line on different issues in a row pauses the loop; a
-        delivery whose checks passed breaks the streak.
+        first error line, or on the same first test (``same_check_failure``,
+        issue #5602), on different issues in a row pauses the loop; a delivery
+        whose checks passed breaks the streak.
         """
         failure = checks_failure_of(result)
         if failure is None:
             self._reset_checks_streak()
             return
         self._keep_only_streak(failure.name)
-        self._account_checks_broken(chosen, failure.name, failure.named())
+        self._checks_ends.append(AttemptEnd(chosen.external_id, failure.check, failure.tests, failure.error))
+        found = same_check_failure(self._checks_ends)
+        if found is None:
+            self._account_checks_broken(chosen, failure.name, failure.named())
+            return
+        self._checks_streak_issues[:] = found.issues
+        self._pause_on_broken_checks(chosen, failure.name, failure.named())
 
     def _keep_only_streak(self, key: str) -> None:
         """Clear every streak but ``key``'s, so the pause needs one failure back to back."""
         if key not in self._checks_streak:
-            self._reset_checks_streak()
+            self._clear_checks_counts()
 
     def _account_checks_broken(
         self, chosen: BoardIssue, failed_test: str, named: dict[str, object] | None = None
@@ -260,7 +270,7 @@ class FailureAccounting:
         ``loop.paused`` with the reason ``checks_broken``, the failure's name
         and ``named`` (the check and its tests), and starts no further
         delivery. The counted attempts do not count against their issues
-        (DEL-R14): :meth:`_forgive_streak` gives each issue its attempt back.
+        (DEL-R14): :meth:`_forgive` gives each issue its attempt back.
         """
         if self._checks_last_issue.get(failed_test) == chosen.external_id:
             # The same issue retried its own failure; not a second issue.
@@ -272,37 +282,44 @@ class FailureAccounting:
         self._checks_last_issue[failed_test] = chosen.external_id
         self._checks_streak_issues.append(chosen.external_id)
         if streak >= CHECKS_BROKEN_AFTER:
-            self._pause_on_broken_checks(failed_test, named or {})
+            self._pause_on_broken_checks(chosen, failed_test, named or {})
 
-    def _pause_on_broken_checks(self, failed_test: str, named: dict[str, object]) -> None:
+    def _pause_on_broken_checks(self, chosen: BoardIssue, failed_test: str, named: dict[str, object]) -> None:
         """Write ``LOOP PAUSED`` for broken checks, as DEL-R46 does for a failing engine.
 
         The pause lifts after CHECKS_BROKEN_RECOVERY_S or when the owner
-        starts the loop again.
+        starts the loop again. A delivery that was already running when the
+        loop paused, and fails the same way, gets its own attempt back and
+        writes no second record.
         """
-        self._checks_blocking_test = failed_test
-        self._checks_paused_until = self._clock() + CHECKS_BROKEN_RECOVERY_S
-        self._forgive_streak()
+        if self._checks_paused_until is not None:
+            self._forgive([chosen.external_id])
+            return
+        until = self._clock() + CHECKS_BROKEN_RECOVERY_S
+        self._forgive(self._checks_streak_issues)
         paused: dict[str, object] = {
             "reason": "checks_broken",
             "test": failed_test,
             **named,
             "issues": list(self._checks_streak_issues),
-            "resumes": self._checks_paused_until,
+            "resumes": until,
         }
-        self._emit("loop.paused", paused)
+        # Stored before the pause shows: a look on another thread reads a missing file as lifted.
         if self.store_checks_pause is not None:
             self.store_checks_pause(paused)
+        self._checks_blocking_test = failed_test
+        self._checks_paused_until = until
+        self._emit("loop.paused", paused)
 
-    def _forgive_streak(self) -> None:
-        """Give each issue in the streak back the attempt it spent on broken checks (DEL-R14).
+    def _forgive(self, issues: Sequence[str]) -> None:
+        """Give each of ``issues`` back the attempt it spent on broken checks (DEL-R14).
 
         ``forgive_attempt`` is the caller's step over the attempt ledger; it
         never raises, because a ledger that cannot be written changes nothing.
         """
         if self.forgive_attempt is None:
             return
-        for issue in self._checks_streak_issues:
+        for issue in issues:
             self.forgive_attempt(issue)
 
     def _reset_checks_streak(self) -> None:
@@ -314,6 +331,11 @@ class FailureAccounting:
         Called on every successful delivery and on every failure that is not
         the local checks naming the test being counted.
         """
+        self._clear_checks_counts()
+        self._checks_ends.clear()
+
+    def _clear_checks_counts(self) -> None:
+        """Forget the counted streak, but not how the latest attempts ended."""
         self._checks_streak.clear()
         self._checks_last_issue.clear()
         self._checks_streak_issues.clear()
@@ -390,7 +412,7 @@ class FailureAccounting:
             self._lift_checks_pause("dev-org start")
             return None
         if self._clock() >= until:
-            self._lift_checks_pause(None)
+            self._lift_checks_pause("wait_over")
             return None
         return self._checks_blocking_test
 
@@ -398,16 +420,13 @@ class FailureAccounting:
         """Whether ``dev-org start`` lifted the stored pause after the checks passed on main (DEL-R9)."""
         return self.checks_pause_lifted is not None and self.checks_pause_lifted()
 
-    def _lift_checks_pause(self, by: str | None) -> None:
-        """End the checks-broken pause; ``by`` names ``dev-org start`` when it lifted it, which is written."""
+    def _lift_checks_pause(self, by: str) -> None:
+        """End the checks-broken pause and write ``loop.resumed``; ``by`` names what ended it."""
         test, until = self._checks_blocking_test, self._checks_paused_until or 0.0
         paused_s = max(0, int(self._clock() - (until - CHECKS_BROKEN_RECOVERY_S)))
         self._checks_paused_until = None
         self._checks_blocking_test = None
         self._reset_checks_streak()
-        if by is not None:
-            self._emit(
-                "loop.resumed", {"paused_s": paused_s, "by": by, "reason": "checks_broken", "test": test}
-            )
-        elif self.store_checks_pause is not None:
+        if self.store_checks_pause is not None:
             self.store_checks_pause(None)
+        self._emit("loop.resumed", {"paused_s": paused_s, "by": by, "reason": "checks_broken", "test": test})
