@@ -496,6 +496,14 @@ def merged_pr(issue: Mapping[str, object], pull_request: Mapping[str, object] | 
     return "" if str(issue.get("state") or "").lower() == "closed" else None
 
 
+def _issue_or_open(gateway: object, external_id: str) -> Mapping[str, object]:
+    """The issue's fields, or none at all (an open issue) when the board cannot be read."""
+    try:
+        return gateway.read_issue(external_id)  # type: ignore[attr-defined,no-any-return]
+    except RuntimeError, OSError, ValueError, TimeoutError:
+        return {}
+
+
 def stop_after_merge(
     gateway: object, external_id: str, *, emit: Callable[[dict[str, object]], None], error: type[Exception]
 ) -> None:
@@ -503,8 +511,10 @@ def stop_after_merge(
 
     The branch was pushed before this check, so the work stays on it as
     ``dev-org stop`` keeps it. The stop goes to the trace with the merged PR.
+    An issue that cannot be read is taken as open, so the work still reaches
+    its pull request (issue #5816); the merged pull request is still looked up.
     """
-    issue = gateway.read_issue(external_id)  # type: ignore[attr-defined]
+    issue = _issue_or_open(gateway, external_id)
     find = getattr(getattr(gateway, "git", None), "pull_request_v1", None)
     try:
         pull_request = find(external_id) if callable(find) else None
