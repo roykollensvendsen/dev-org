@@ -1,0 +1,48 @@
+"""The expert line limit costs less coupling with the board's file rules (issue #5696).
+
+The limit and its refusal text once sat in a module of their own, which the
+board and the guide trim imported, so every module that reached the board
+reached it too. This test rebuilds that old module in a copy of the source
+and checks that the propagation cost is at least 0.05 higher there than in
+the real checkout.
+"""
+
+from __future__ import annotations
+
+import pathlib
+import shutil
+
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.quality import measure as quality
+
+ROOT = pathlib.Path(__file__).parent.parent
+SCOPE = ROOT / "src" / "dev_org"
+NEW_HOME = "from dev_org.core.board_files import EXPERT_LIMIT, full_expert_reasons\n"
+OLD_HOME = "from dev_org.core.expert_room import EXPERT_LIMIT, full_expert_reasons\n"
+#: The old module, which imported nothing of dev-org.
+OLD_MODULE = '"""The old home."""\n\nEXPERT_LIMIT = 60\n\n\ndef full_expert_reasons(lines):\n    return []\n'
+
+
+def _with_the_old_module(tree: pathlib.Path) -> pathlib.Path:
+    """A copy of the source where the board and the guide trim import a separate limit module."""
+    copy = tree / "dev_org"
+    shutil.copytree(SCOPE, copy, ignore=shutil.ignore_patterns("__pycache__"))
+    core = copy / "core"
+    (core / "expert_room.py").write_text(OLD_MODULE, encoding="utf-8")
+    board = core / "board.py"
+    board.write_text(OLD_HOME + board.read_text(encoding="utf-8"), encoding="utf-8")
+    trim = core / "guide_trim.py"
+    text = trim.read_text(encoding="utf-8")
+    assert NEW_HOME in text
+    trim.write_text(text.replace(NEW_HOME, OLD_HOME), encoding="utf-8")
+    return copy
+
+
+def _cost(scope: pathlib.Path) -> float:
+    return float(quality.measure(scope, adapter=PythonAdapter())["system"]["propagation_cost"])
+
+
+def test_a_separate_expert_limit_module_costs_at_least_five_hundredths_more(tmp_path: pathlib.Path) -> None:
+    now, old = _cost(SCOPE), _cost(_with_the_old_module(tmp_path))
+    # The measure is given in hundredths, so the difference is compared in hundredths too.
+    assert round((old - now) * 100) >= 5, f"propagation cost {now} now, {old} with the old module"
