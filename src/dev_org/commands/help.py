@@ -190,8 +190,8 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
     },
     "login": {
         "purpose": "give the voice client its token, or take it back",
-        "examples": ("dev-org login voice", "dev-org login --revoke"),
-        "exit": ((0, "done"), (4, "not allowed")),
+        "examples": ("dev-org login voice", "dev-org login voice --days 30", "dev-org login --revoke"),
+        "exit": ((0, "done"), (2, "typed wrongly"), (4, "not allowed")),
         "see_also": ("dev-org doctor",),
     },
     "init": {

@@ -362,7 +362,10 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             action="store_true",
         ),
     ),
-    "login": (Option(("--revoke",), "take the voice client's token back", action="store_true"),),
+    "login": (
+        Option(("--revoke",), "take the voice client's token back", action="store_true"),
+        Option(("--days",), "how many whole days the token works (default: until it is taken back)"),
+    ),
     "lookup": (
         Option(("--json",), "print the task as one document, as the copy stores it", action="store_true"),
     ),
