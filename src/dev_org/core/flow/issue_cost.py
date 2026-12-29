@@ -14,7 +14,7 @@ from decimal import Decimal
 from statistics import median
 from typing import TYPE_CHECKING, TypedDict
 
-from dev_org.core.log import format_money, sum_costs
+from dev_org.core.money import format_money, sum_costs
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
