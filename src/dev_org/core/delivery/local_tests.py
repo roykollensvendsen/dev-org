@@ -51,7 +51,9 @@ BROAD = ("pyproject.toml", "uv.lock", "tests/conftest.py")
 #: name what it changed. On 29.12 six of twelve deliveries chose 590 to 1,453
 #: test files through imports and ran out of their 30 minutes; CI runs the
 #: whole reach in parallel groups on the pull request anyway (issue #5851).
-WIDE_SHARE = 0.3
+#: The same evening a check of 123 test files took about 10 minutes and one of
+#: 399 ran out of time, so the share is set near 190 of the suite's files.
+WIDE_SHARE = 0.12
 
 #: Below this many test files every choice is quick, so the share is not applied.
 WIDE_FLOOR = 40
