@@ -58,11 +58,27 @@ def journal_restart_step(step: str, detail: str) -> None:
         return
 
 
-def update_engine(args: argparse.Namespace, *, live_count: Callable[[], int]) -> int:
+def _refuse_while_live(live: int, live_detail: Callable[[], str]) -> None:
+    """Refuse the update while ``live`` sessions run, naming the attempt to wait for (DEL-R54)."""
+    if live <= 0:
+        return
+    blocking = live_detail() or "the running attempt is unknown"
+    message = f"stop first: {live} session(s) running"
+    raise cli_errors.wrong_state(
+        message,
+        why=f"{blocking}; an upgrade cannot land under a live delivery engine",
+        next_step="dev-org stop && dev-org update",
+    )
+
+
+def update_engine(
+    args: argparse.Namespace, *, live_count: Callable[[], int], live_detail: Callable[[], str]
+) -> int:
     """``dev-org update``: show or apply an OpenCode upgrade, only while stopped.
 
     Refuses with a clear message while any dev-org engine session is live
-    (``stop first: N sessions running``) and exits 1, changing nothing. Once
+    (``stop first: N sessions running``) and exits 1, changing nothing. The
+    cause names the running attempt from ``live_detail`` (DEL-R54). Once
     stopped it shows the current OpenCode version and what it would upgrade
     to, and — with ``--apply`` — runs ``opencode upgrade <target>`` (the
     default ``latest``, or the pinned ``--version``), then verifies the new
@@ -74,14 +90,7 @@ def update_engine(args: argparse.Namespace, *, live_count: Callable[[], int]) ->
     interactive session.
     """
     target = str(getattr(args, "version", None) or _UPDATE_DEFAULT_TARGET).strip()
-    live = live_count()
-    if live > 0:
-        message = f"stop first: {live} session(s) running"
-        raise cli_errors.wrong_state(
-            message,
-            why="an upgrade cannot land under a live delivery engine",
-            next_step="dev-org stop && dev-org update",
-        )
+    _refuse_while_live(live_count(), live_detail)
     engine = shutil.which("opencode")
     if engine is None:
         message = "opencode is not installed (nothing to upgrade)"
@@ -217,7 +226,9 @@ def restart(
         # the update phase carries ``--apply`` (plain ``dev-org update`` only
         # reports, to keep a careless call from upgrading the live engine).
         apply_args = _copy_namespace(args, apply=True)
-        steps.append(("update", lambda: update_engine(apply_args, live_count=live_count)))
+        steps.append(
+            ("update", lambda: update_engine(apply_args, live_count=live_count, live_detail=live_detail))
+        )
     steps.append(("start", lambda: start_loop(args)))
     for name, phase in steps:
         print(f"dev-org restart: {name} ...")  # noqa: T201

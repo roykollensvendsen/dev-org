@@ -262,13 +262,14 @@ def _live_drain_detail(load: Callable[[Path], dict[str, Any]], engine: Callable[
     reconciliation removes it, so an empty process/attempt/trace means the
     drain is clean even while the view lingers. The line names the delivery
     and how old it is, for the ``not yet — <delivery> is running (attempt
-    <id>, <age>)`` report.
+    <id>, <age>)`` report. ``dev-org update`` puts the same line in its
+    refusal, and an attempt no source can name is called unknown.
     """
     with contextlib.suppress(Exception):  # an unreadable trace is no detail
         session = live_engine_session_from_trace(settings.CONFIG_DIR / "follow.jsonl")
         if session is not None:
             task = str(session.get("task_id") or "?")
-            attempt = str(session.get("attempt_id") or "?")
+            attempt = str(session.get("attempt_id") or "unknown")
             age = _restart.age_s(session.get("started_epoch"))
             return f"{task} is running (attempt {attempt}, {age})"
     with contextlib.suppress(Exception):  # an unreadable attempts folder is no detail
@@ -279,17 +280,17 @@ def _live_drain_detail(load: Callable[[Path], dict[str, Any]], engine: Callable[
         processes = engine()
         if processes:
             word = "process" if len(processes) == 1 else "processes"
-            return f"{len(processes)} engine {word} still live"
+            return f"{len(processes)} engine {word} still live (attempt unknown)"
     return ""
 
 
 def update_engine(args: argparse.Namespace, attempts: AttemptParts) -> int:
-    """``dev-org update``, with this module's count of live sessions handed in."""
-
-    def live() -> int:
-        return live_session_count(attempts.load, attempts.engine_processes)
-
-    return _restart.update_engine(args, live_count=live)
+    """``dev-org update``, with this module's live checks handed in."""
+    return _restart.update_engine(
+        args,
+        live_count=lambda: live_session_count(attempts.load, attempts.engine_processes),
+        live_detail=lambda: _live_drain_detail(attempts.load, attempts.engine_processes),
+    )
 
 
 def restart(args: argparse.Namespace, attempts: AttemptParts) -> int:
