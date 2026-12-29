@@ -8,6 +8,7 @@ package re-exports the names its callers import, so
 from __future__ import annotations
 
 from dev_org.core.board_loop.hub_pause import HubPause
+from dev_org.core.board_loop.label_writes import PendingLabelWrites, holding_label_writes
 from dev_org.core.board_loop.lanes import RESTART_WAIT_S
 from dev_org.core.board_loop.loop import (
     CHECKS_BROKEN_AFTER,
@@ -45,8 +46,10 @@ __all__ = [
     "CheckoutStaleError",
     "CheckoutStatus",
     "HubPause",
+    "PendingLabelWrites",
     "failure_engine",
     "failure_failed_test",
     "failure_reason",
+    "holding_label_writes",
     "stuck_from",
 ]

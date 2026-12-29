@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
     from dev_org.core.board_loop.engine_lanes import EngineLanes
+    from dev_org.core.board_loop.label_writes import PendingLabelWrites
     from dev_org.core.board_loop.without_pr import DeliveredPrs
 
 
@@ -62,6 +63,8 @@ class IssueSelection:
     _round: int
     _first_seen: dict[str, int]
     _retry_at: dict[str, int]
+    #: The label writes that have not reached GitHub, each holding its issue (BOARD-R39, issue #5738).
+    label_writes: PendingLabelWrites
     _delivered: DeliveredPrs
     _last_peers: list[BoardIssue]
     _running_files: list[frozenset[str]]
@@ -154,13 +157,19 @@ class IssueSelection:
         """
         if issue.external_id in self._started or issue_number(issue) in self._running_issues:
             return False  # a send-back read beside the look may free a running issue (issue #2542)
-        held_until = self._retry_at.get(issue.external_id)
-        if held_until is not None and self._round < held_until:
+        if self._held_back(issue.external_id):
             return False
         # An issue whose engine has every lane busy waits for one (issue #2498).
         # The look's copy asks each engine's gate once, whatever the candidate count (issue #4053).
         lanes = self._look_lanes or self.engine_lanes
         return lanes is None or lanes.has_lane(issue, self._lane_engines.values())
+
+    def _held_back(self, external_id: str) -> bool:
+        """Whether a retry hold or a label write not yet on GitHub keeps the issue out this look."""
+        held_until = self._retry_at.get(external_id)
+        if held_until is not None and self._round < held_until:
+            return True
+        return self.label_writes.reason(external_id) is not None
 
     def _select_candidate(self) -> tuple[list[BoardIssue] | None, BoardIssue | None]:
         """One look: fetch the board and pick one clear eligible issue, or None.
@@ -177,6 +186,7 @@ class IssueSelection:
         issues = self.fetch()
         if not self._keep_board(issues):
             return None, None
+        self.label_writes.retry(self._emit)  # BOARD-R39: a failed label write is tried at every look
         open_prs = open_pr_count(issues)  # counted before a send-back frees its issue's PR
         fetched, issues = issues, self._relieved(self._with_sent_back(issues))
         self._release_without_pr(fetched)
@@ -295,6 +305,8 @@ class IssueSelection:
             return "a lane already works on it"
         if key in held:
             return held[key]
+        if (pending := self.label_writes.reason(key)) is not None:
+            return pending
         return retry_hold_reason(self._retry_at.get(key), self._round) or self._lane_wait(issue)
 
     def _hold_diagnosed(self, issues: list[BoardIssue]) -> None:
@@ -411,6 +423,8 @@ class IssueSelection:
     def _unpicked_reason(self, issue: BoardIssue) -> str:
         """Why an issue this run started, holds for a retry or has no lane for is left out (issue #1213)."""
         key = issue.external_id
+        if (pending := self.label_writes.reason(key)) is not None:
+            return pending
         if key not in self._started:
             held = retry_hold_reason(self._retry_at.get(key), self._round)
             return held or self._lane_wait(issue) or "held before a retry"
