@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.commands import who
 from dev_org.core import maintainers
-from dev_org.core.expert_room import EXPERT_LIMIT
+from dev_org.core.board_files import EXPERT_LIMIT
 
 if TYPE_CHECKING:
     from pathlib import Path

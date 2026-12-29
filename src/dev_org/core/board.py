@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.board_files import (
     declared_files,
+    full_expert_reasons,
     has_expected_files,
     in_flight_reason,
     lane_files,
@@ -30,7 +31,6 @@ from dev_org.core.board_files import (
 )
 from dev_org.core.board_holds import in_inbox
 from dev_org.core.demo_marks import demo_faults
-from dev_org.core.expert_room import full_expert_reasons
 from dev_org.core.issue_circle import closing_circle, issue_edges
 from dev_org.core.labels import (
     NEEDS_HUMAN_LABEL,

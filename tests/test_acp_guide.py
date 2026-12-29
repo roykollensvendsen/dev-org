@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.core.expert_room import EXPERT_LIMIT
+from dev_org.core.board_files import EXPERT_LIMIT
 
 if TYPE_CHECKING:
     import pytest

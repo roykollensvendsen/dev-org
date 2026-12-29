@@ -230,3 +230,23 @@ def in_flight_reason(held: frozenset[str], path: str) -> str:
     by = f"#{holder} holds" if holder else "it holds"
     session = getattr(held, "session", "")
     return f"{IN_FLIGHT}: {by} {path}" + (f" ({session})" if session else "")
+
+
+#: The most lines an expert may hold (MOD-R8): a module's ``AGENTS.md`` under
+#: ``src/`` or a domain's ``experts/<domain>.md`` (issue #1461). The guard
+#: test and the pre-commit hook read this same line.
+EXPERT_LIMIT = 60
+
+
+def full_expert_reasons(expert_lines: collections.abc.Mapping[str, int]) -> list[str]:
+    """One reason per named expert already at or over the limit, saying what to do instead.
+
+    An issue whose criterion names a full expert can only end in a red check,
+    so the ready check refuses it (issue #2525).
+    """
+    return [
+        f"{path} already holds {lines} lines (the limit is {EXPERT_LIMIT}): put the detail "
+        "in the pull request or a design note, and leave at most one line in the expert pointing to it"
+        for path, lines in expert_lines.items()
+        if lines >= EXPERT_LIMIT
+    ]

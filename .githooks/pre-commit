@@ -33,7 +33,7 @@ set -e
 root="$(git rev-parse --show-toplevel)"
 
 # The limit is written once, in the module the guard test reads it from too.
-limit="$(sed -n 's/^EXPERT_LIMIT = \([0-9][0-9]*\)$/\1/p' "$root/src/dev_org/core/expert_room.py" 2>/dev/null || true)"
+limit="$(sed -n 's/^EXPERT_LIMIT = \([0-9][0-9]*\)$/\1/p' "$root/src/dev_org/core/board_files.py" 2>/dev/null || true)"
 if [ -n "$limit" ]; then
     # The staged text is judged, since that is what the commit will hold.
     too_long="$(git diff --cached --name-only --diff-filter=d -- 'src/**/AGENTS.md' 'experts/*.md' |
