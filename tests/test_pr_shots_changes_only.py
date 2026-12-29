@@ -2,15 +2,26 @@
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from rich.console import Console
 
 from dev_org.gateway import pr_shots
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-MAIN = {"follow": "<svg>follow</svg>", "org": "<svg>org</svg>", "places": "<svg>places</svg>"}
+
+def terminal(words: str) -> str:
+    """A picture of a terminal showing ``words``, written by Rich as the view's pictures are."""
+    console = Console(record=True, width=30, height=2, file=io.StringIO())
+    console.print(words)
+    return console.export_svg(title="screen")
+
+
+MAIN = {name: terminal(name) for name in ("follow", "org", "places")}
 
 
 class FakeGitHub:
@@ -46,10 +57,9 @@ def _post(github: FakeGitHub, tmp_path: Path, head: str, after: dict[str, str]) 
 
 def test_unchanged_screens_are_named_and_not_shown(tmp_path: Path) -> None:
     github = FakeGitHub()
-    assert _post(github, tmp_path, "a" * 40, {**MAIN, "org": "<svg>org, new</svg>"})
+    assert _post(github, tmp_path, "a" * 40, {**MAIN, "org": terminal("org, new")})
     [(_, body)] = github.comments
-    assert "![org before]" in body
-    assert "![org after]" in body
+    assert "![org compare]" in body
     assert "Unchanged: follow, places." in body
     assert "follow.svg" not in body
     assert "places.svg" not in body
@@ -58,9 +68,9 @@ def test_unchanged_screens_are_named_and_not_shown(tmp_path: Path) -> None:
 
 def test_a_new_push_adds_a_comment_for_its_head_and_keeps_the_old(tmp_path: Path) -> None:
     github = FakeGitHub()
-    _post(github, tmp_path / "1", "a" * 40, {**MAIN, "org": "<svg>org, new</svg>"})
+    _post(github, tmp_path / "1", "a" * 40, {**MAIN, "org": terminal("org, new")})
     first = list(github.comments)
-    _post(github, tmp_path / "2", "b" * 40, {**MAIN, "places": "<svg>places, new</svg>"})
+    _post(github, tmp_path / "2", "b" * 40, {**MAIN, "places": terminal("places, new")})
     assert github.comments[:1] == first
     assert len(github.comments) == 2
     assert "b" * 12 in github.comments[1][1]

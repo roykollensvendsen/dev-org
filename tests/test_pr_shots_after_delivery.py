@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import ast
+import io
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from rich.console import Console
 
 from dev_org.core import delivery_hooks
 from dev_org.gateway import pr_shots
@@ -15,6 +18,16 @@ if TYPE_CHECKING:
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
 HEAD = "b" * 40
+
+
+def terminal(words: str) -> str:
+    """A picture of a terminal showing ``words``, written by Rich as the view's pictures are."""
+    console = Console(record=True, width=30, height=2, file=io.StringIO())
+    console.print(words)
+    return console.export_svg(title="screen")
+
+
+OLD, NEW, SAME = terminal("home, old"), terminal("home, new"), terminal("help")
 
 
 class FakeHost:
@@ -54,8 +67,8 @@ class FakeRunner:
         out = Path(cmd[-1])
         out.mkdir(parents=True)
         ref = self.trees[cwd]
-        (out / "home.svg").write_text(f"<svg>{'new' if ref == HEAD else 'old'}</svg>")
-        (out / "help.svg").write_text("<svg>same</svg>")
+        (out / "home.svg").write_text(NEW if ref == HEAD else OLD)
+        (out / "help.svg").write_text(SAME)
 
 
 class FakeDelivery:
@@ -91,11 +104,12 @@ def test_a_delivery_that_changes_the_view_posts_its_pictures(tmp_path: Path) -> 
     host, runner, traced = _deliver(["src/dev_org/tui/top.py", "tests/test_top.py"], tmp_path)
     assert [pr for pr, _ in host.comments] == ["1500"]
     body = host.comments[0][1]
-    assert "| home |" in body
+    assert "#### home" in body
     assert "Unchanged: help." in body
     folder = pr_shots.folder_for("1500", HEAD)
-    assert host.files[f"{folder}/after/home.svg"] == b"<svg>new</svg>"
-    assert host.files[f"{folder}/before/home.svg"] == b"<svg>old</svg>"
+    assert host.files[f"{folder}/after/home.svg"] == NEW.encode()
+    assert host.files[f"{folder}/before/home.svg"] == OLD.encode()
+    assert b"BEFORE (main)" in host.files[f"{folder}/compare/home.svg"]
     assert sum(cmd[:3] == ["git", "worktree", "remove"] for cmd in runner.ran) == 2
     assert {"event": "pr_shots_posted", "pr": "1500", "head": HEAD, "changed": ["home"]} in traced
 
