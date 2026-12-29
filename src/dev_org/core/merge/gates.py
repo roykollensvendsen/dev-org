@@ -25,6 +25,9 @@ if TYPE_CHECKING:
 
     from dev_org.core.merge.model import MergePolicy, MergeState, PullRequest
 
+#: The skip reason of a pull request dev-org's own record did not open (GIT-R22, issue #5776).
+NOT_OPENED_BY_DEVORG = "not opened by dev-org"
+
 
 class Gates:
     """The gate checks of the merge service; the service supplies the state below."""
@@ -69,11 +72,11 @@ class Gates:
 
     def _gate_owner(self, pr: PullRequest) -> MergeDecision | None:
         """Whether dev-org opened the PR, may merge its class, and is not its author."""
-        # GIT-R22: dev-org merges only a PR its own record opened. A delivery
-        # runs on a devorg- branch; a PR on any other branch is a person's and
-        # must never be merged under dev-org's identity.
+        # GIT-R22, DEL-R10: dev-org merges only a PR its own record opened. A
+        # delivery runs on a devorg- branch; a PR on any other branch is a
+        # person's and must never be merged under dev-org's identity.
         if not pr.is_own:
-            return MergeDecision("skip", "a PR on a branch dev-org did not open is never merged", pr.number)
+            return MergeDecision("skip", NOT_OPENED_BY_DEVORG, pr.number)
         # DEL-R22: a change that touches a protected class waits for the
         # operator. It is never armed automatically; only the operator's
         # ``dev-org approve`` (or a merge by hand) releases it (t-GH-462). The

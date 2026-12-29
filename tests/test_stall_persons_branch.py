@@ -31,7 +31,9 @@ RULE, SUBJECT = STALL["payload"]["rule"], STALL["payload"]["subject"]
 NUMBER = SUBJECT.removeprefix("PR #")
 STALLED_AT = datetime.fromisoformat(STALL["occurred_at"])
 GREEN_AT = STALLED_AT - timedelta(seconds=STALL["payload"]["age_seconds"])
-NOT_OURS = f"#{NUMBER} (a PR on a branch dev-org did not open is never merged)"
+NOT_OURS = f"#{NUMBER} (not opened by dev-org)"
+#: The same skip as the recorded trace words it, before issue #5776 named the reason.
+RECORDED_NOT_OURS = f"#{NUMBER} (a PR on a branch dev-org did not open is never merged)"
 
 
 class _Clock:
@@ -117,7 +119,7 @@ def replay(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Callable[[str], R
 def test_the_replayed_trace_no_longer_breaks_the_rule(replay: Callable[[str], Replay]) -> None:
     """The gate still refuses the person's pull request, and the watch no longer names it."""
     stalled, reason = replay("docs/tui-numbers-line-up")
-    assert NOT_OURS in STALL["payload"]["reason"]
+    assert RECORDED_NOT_OURS in STALL["payload"]["reason"]
     assert NOT_OURS in reason
     assert (RULE, SUBJECT) not in stalled
 

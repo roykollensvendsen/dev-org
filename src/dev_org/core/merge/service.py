@@ -316,7 +316,7 @@ class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):
             return None, False
         previous = next((pr for pr in open_prs if pr.number == armed), None)
         merged_since = previous is None and self._tend_ended(armed)
-        if previous is not None and previous.auto_merge_armed:
+        if previous is not None and previous.auto_merge_armed and previous.is_own:
             waiting = self._tend_armed(previous)
             if waiting is not None:
                 return waiting, False
@@ -325,8 +325,12 @@ class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):
         return None, merged_since
 
     def _tend_other_armed(self, open_prs: Sequence[PullRequest], stuck: set[str]) -> MergeDecision | None:
-        """Tend every other armed PR until one waits; that one becomes the tracked PR."""
-        for armed_pr in [pr for pr in open_prs if pr.auto_merge_armed and pr.number not in stuck]:
+        """Tend every other armed own PR until one waits; that one becomes the tracked PR.
+
+        A PR a person opened and armed is theirs: it is never rebased, disarmed or merged (issue #5776).
+        """
+        tended = [pr for pr in open_prs if pr.auto_merge_armed and pr.is_own and pr.number not in stuck]
+        for armed_pr in tended:
             waiting = self._tend_armed(armed_pr)
             if waiting is not None:
                 self.state.armed_pr = armed_pr.number
