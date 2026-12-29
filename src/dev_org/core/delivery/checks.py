@@ -31,7 +31,7 @@ from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.tried import FIRST_LINES, first_lines
 from dev_org.core.delivery_error import MissingToolError
 from dev_org.core.junit_results import with_failed_cases
-from dev_org.core.module_tests import CHOSEN_TESTS_ENV
+from dev_org.core.module_tests import CHANGED_FILES_ENV, CHOSEN_TESTS_ENV
 from dev_org.core.processes import check_mark
 from dev_org.core.red_runs import MAIN_RED, known_red
 from dev_org.state import forms
@@ -412,6 +412,8 @@ class ChecksMixin:
         env = self._check_environment(attempt_id, tmpdir)
         tests = self._chosen_tests(branch, only_tests)
         env[CHOSEN_TESTS_ENV] = " ".join(tests)
+        # The check's lint, types and gates cover these files alone, as CI's module job does (issue #5864).
+        env[CHANGED_FILES_ENV] = " ".join(check_tests.changed_files(self._git, branch))
         forget_cargo_output(self._active_dir())  # a Rust run's results are this run's (issue #3171)
         try:
             results = []
