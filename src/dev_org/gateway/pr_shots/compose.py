@@ -1,17 +1,18 @@
-"""One picture per changed screen: before in red, after in green, changes boxed (issue #5713).
+"""One picture per changed screen: the whole window before and after, side by side (issue #5727).
 
-The pictures comment used to put two whole screens side by side, and a
-one-line change was hard to find. Each changed screen now becomes one SVG:
-a close-up of every changed area first, then both whole screens, each part
-under a red BEFORE or a green AFTER heading, with a red box round every
-changed run of cells. The changes come from the screens' text, cell by cell
-(:mod:`dev_org.gateway.pr_shots.cells`), so a faint label is never missed.
+A reader needs the context round a change, so a close-up is never drawn
+(section 6 of the specification). Each changed screen becomes one SVG: the
+whole before window on the left under a red BEFORE heading, the whole after
+window on the right under a green AFTER heading, 40 px apart, with a red box
+round every changed run of cells on both. The changes come from the screens'
+text, cell by cell (:mod:`dev_org.gateway.pr_shots.cells`), so a faint label
+is never missed (issue #5713).
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from dev_org.gateway.pr_shots import cells
@@ -19,20 +20,14 @@ from dev_org.gateway.pr_shots import cells
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from dev_org.gateway.pr_shots.cells import Area, Grid, Run
+    from dev_org.gateway.pr_shots.cells import Grid, Run
 
-#: The space between the parts of a composed picture, and round its edge.
+#: The space between the two windows, and round the picture's edge.
 GAP = 40
 #: How far a box stands outside the cells it marks.
 PAD = 8
-#: The height of a part's heading.
+#: The height of a window's heading.
 HEADING = 32
-#: The cells shown round a changed area in its close-up.
-MARGIN_COLUMNS, MARGIN_ROWS = 4, 1
-#: A close-up is drawn at most this many times its real size.
-ZOOM = 3.0
-#: A changed area gets a close-up only when it covers at most this share of the screen.
-SMALL = 0.25
 RED, GREEN, BACKGROUND = "#ff4d4d", "#3fb950", "#0d1117"
 BEFORE, AFTER = "BEFORE (main)", "AFTER (this pull request)"
 
@@ -42,7 +37,7 @@ _IDS = re.compile(r"terminal-(\d+)")
 
 @dataclass(frozen=True)
 class Side:
-    """One side of a screen: its picture's inside, its grid, and its heading."""
+    """One side of a screen: its picture's inside, its heading, and the heading's colour."""
 
     body: str
     heading: str
@@ -56,14 +51,7 @@ def compose(before: str, after: str) -> str | None:
     if not changed:
         return None
     sides = (Side(_body(before, "before"), BEFORE, RED), Side(_body(after, "after"), AFTER, GREEN))
-    canvas = Canvas(grid.width, _boxes(grid, changed))
-    views = [_close_up(grid, area) for area in cells.areas(changed)]
-    for view in [v for v in views if v[2] * v[3] <= grid.width * grid.height * SMALL]:
-        for side in sides:
-            canvas.draw(side, view)
-    for side in sides:
-        canvas.draw(side, (0.0, 0.0, grid.width, grid.height))
-    return canvas.svg()
+    return _side_by_side(grid, sides, _boxes(grid, changed))
 
 
 def composed(before: Mapping[str, bytes], after: Mapping[str, bytes]) -> dict[str, bytes]:
@@ -79,51 +67,24 @@ def composed(before: Mapping[str, bytes], after: Mapping[str, bytes]) -> dict[st
     return found
 
 
-#: A part of a picture to show: ``x, y, width, height`` in the picture's own units.
-View = tuple[float, float, float, float]
-
-
-@dataclass
-class Canvas:
-    """The composed picture as it grows downwards, one heading and picture at a time."""
-
-    width: float
-    boxes: str
-    y: float = GAP
-    parts: list[str] = field(default_factory=list)
-
-    def draw(self, side: Side, view: View) -> None:
-        """Draw a heading, and below it the ``view`` of ``side`` as wide as the whole screen allows."""
-        self.parts.append(
-            f'<text x="{GAP}" y="{self.y + HEADING - 6:g}" fill="{side.colour}"'
+def _side_by_side(grid: Grid, sides: tuple[Side, Side], boxes: str) -> str:
+    """Both whole windows in a row, each under its heading, with the boxes drawn on each."""
+    top = GAP + HEADING + 8
+    parts, x = [], float(GAP)
+    for side in sides:
+        parts.append(
+            f'<text x="{x:g}" y="{GAP + HEADING - 6:g}" fill="{side.colour}"'
             f' font-family="arial, sans-serif" font-size="26" font-weight="bold">{side.heading}</text>'
+            f'<svg x="{x:g}" y="{top:g}" width="{grid.width:g}" height="{grid.height:g}"'
+            f' viewBox="0 0 {grid.width:g} {grid.height:g}">{side.body}{boxes}</svg>'
         )
-        self.y += HEADING + 8
-        x, y, w, h = view
-        scale = min(ZOOM, self.width / w)
-        self.parts.append(
-            f'<svg x="{GAP}" y="{self.y:g}" width="{w * scale:g}" height="{h * scale:g}"'
-            f' viewBox="{x:g} {y:g} {w:g} {h:g}">{side.body}{self.boxes}</svg>'
-        )
-        self.y += h * scale + GAP
-
-    def svg(self) -> str:
-        """The whole composed picture."""
-        width = self.width + 2 * GAP
-        return (
-            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:g} {self.y:g}"'
-            f' width="{width:g}" height="{self.y:g}">'
-            f'<rect width="100%" height="100%" fill="{BACKGROUND}"/>' + "".join(self.parts) + "</svg>\n"
-        )
-
-
-def _close_up(grid: Grid, area: Area) -> View:
-    """The part of the picture a changed area's close-up shows, its margin and boxes included."""
-    top, left = max(area.top - MARGIN_ROWS, 0), max(area.left - MARGIN_COLUMNS, 0)
-    x, y, w, _ = grid.box(top, left, area.right + MARGIN_COLUMNS)
-    h = (area.bottom + MARGIN_ROWS - top + 1) * grid.line
-    x0, y0 = max(x - PAD, 0.0), max(y - PAD, 0.0)
-    return x0, y0, min(x + w + PAD, grid.width) - x0, min(y + h + PAD, grid.height) - y0
+        x += grid.width + GAP
+    height = top + grid.height + GAP
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {x:g} {height:g}"'
+        f' width="{x:g}" height="{height:g}">'
+        f'<rect width="100%" height="100%" fill="{BACKGROUND}"/>' + "".join(parts) + "</svg>\n"
+    )
 
 
 def _boxes(grid: Grid, changed: list[Run]) -> str:

@@ -16,8 +16,6 @@ from dataclasses import dataclass
 CHAR_ASPECT = 0.61
 #: Rich's first line starts this far below the terminal's top edge.
 LINE_TOP = 1.5
-#: Two changed runs this many cells apart, or closer, belong to one area.
-NEAR = 3
 
 _VIEW_BOX = re.compile(r'viewBox="0 0 ([0-9.]+) ([0-9.]+)"')
 _ORIGIN = re.compile(
@@ -58,16 +56,6 @@ class Run:
     last: int
 
 
-@dataclass(frozen=True)
-class Area:
-    """A rectangle of cells holding changed runs near each other."""
-
-    top: int
-    bottom: int
-    left: int
-    right: int
-
-
 def grid(svg: str) -> Grid:
     """The cell grid of a Rich picture; a ValueError when it is not one."""
     size, origin, font = _VIEW_BOX.search(svg), _ORIGIN.search(svg), _FONT.search(svg)
@@ -104,23 +92,3 @@ def runs(before: Cells, after: Cells) -> list[Run]:
         else:
             found.append(Run(row, column, column))
     return found
-
-
-def areas(changed: list[Run]) -> list[Area]:
-    """The runs gathered into areas, each run joining the first area it lies near."""
-    found: list[Area] = []
-    for run in changed:
-        index = next((i for i, area in enumerate(found) if _near(area, run)), None)
-        if index is None:
-            found.append(Area(run.row, run.row, run.first, run.last))
-            continue
-        area = found[index]
-        found[index] = Area(area.top, run.row, min(area.left, run.first), max(area.right, run.last))
-    return found
-
-
-def _near(area: Area, run: Run) -> bool:
-    """Whether ``run`` lies on the row below ``area`` or inside it, within a few columns."""
-    if run.row > area.bottom + 1:
-        return False
-    return run.first <= area.right + NEAR and run.last >= area.left - NEAR
