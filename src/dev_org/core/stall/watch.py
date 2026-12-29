@@ -24,6 +24,7 @@ from dev_org.core import ci_hold_text, green_draft, merge_pass, red_pr_sweep, st
 from dev_org.core.branches import is_own_branch
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.stall import lesson as stall_lesson
+from dev_org.core.stall import merged_open
 from dev_org.core.stall import relief as stall_relief
 from dev_org.core.stall_memory import (
     CHECKS_UNFINISHED,
@@ -32,6 +33,7 @@ from dev_org.core.stall_memory import (
     GREEN_BEHIND_BLOCKER,
     GREEN_NOT_ARMED,
     LANE_ON_CLOSED,
+    MERGED_ISSUE_OPEN,
     RED_NOT_HANDED_BACK,
     RED_READY_PR,
     RED_READY_PR_LIMIT,
@@ -55,6 +57,7 @@ LIMITS = {
     GREEN_NOT_ARMED: timedelta(minutes=10),
     RED_NOT_HANDED_BACK: timedelta(minutes=20),
     LANE_ON_CLOSED: timedelta(minutes=10),
+    MERGED_ISSUE_OPEN: timedelta(minutes=15),  # counted from the merge itself (issue #5683)
     # the draft's own last commit already measured its 30 minutes (issue #1640)
     green_draft.GREEN_DRAFT_UNCHANGED: timedelta(0),
     # the merge pass already asked the reviewer again; two hours on, the supervisor is told (issue #4965)
@@ -86,6 +89,8 @@ class Broken:
     head: str = ""
     #: What else the stall holds up, such as the files and issues behind it.
     detail: str = ""
+    #: When the fault began, for a rule that knows; else the first pass that saw it.
+    since: str = ""
 
 
 @dataclass(frozen=True)
@@ -105,6 +110,8 @@ class LiveFacts:
     delivery_running: Callable[[str], bool] | None = None
     #: The released drafts as the merge state holds them once the pass ran (issue #3707).
     released_since: Callable[[], frozenset[str]] | None = None
+    #: Each issue a merge should have closed, as ``merged_open`` reads it; None when unread (issue #5683).
+    merged: Sequence[Mapping[str, object]] | None = None
 
 
 def _released(live: LiveFacts) -> frozenset[str]:
@@ -374,6 +381,7 @@ class PassFacts:
     lanes: Sequence[Mapping[str, object]]
     skips: Mapping[str, int]
     now: datetime
+    merged: Sequence[Mapping[str, object]] = ()
 
 
 def _persons_own(snapshot: Mapping[str, object]) -> bool:
@@ -499,6 +507,20 @@ def _rule_skipped_again(facts: PassFacts) -> list[Broken]:
     return [Broken(SKIPPED_AGAIN, key, count) for key, count in facts.skips.items() if count > SKIP_LIMIT]
 
 
+def _rule_merged_open(facts: PassFacts) -> list[Broken]:
+    """Issues still open though dev-org's own complete PR for them merged (issue #5683)."""
+    left = [merge for merge in facts.merged if merged_open.left_open(merge)]
+    return [
+        Broken(
+            MERGED_ISSUE_OPEN,
+            f"issue #{merge['issue']}",
+            detail=merged_open.words(merge),
+            since=str(merge["merged_at"]),
+        )
+        for merge in left
+    ]
+
+
 #: The rule table: each checker reads one pass's facts and names what it finds broken.
 #: ``broken_rules`` runs each once per pass, in this order; a new rule is one more entry.
 RULES: tuple[Callable[[PassFacts], list[Broken]], ...] = (
@@ -511,6 +533,7 @@ RULES: tuple[Callable[[PassFacts], list[Broken]], ...] = (
     _rule_closed_lanes,
     _rule_skipped_again,
     _rule_rereview_overdue,
+    _rule_merged_open,
 )
 
 
@@ -519,9 +542,10 @@ def broken_rules(
     lanes: Sequence[Mapping[str, object]] = (),
     skips: Mapping[str, int] | None = None,
     now: datetime | None = None,
+    merged: Sequence[Mapping[str, object]] = (),
 ) -> list[Broken]:
-    """Every rule broken in this pass's snapshots, lanes and skip counts."""
-    facts = PassFacts(snapshots, lanes, skips or {}, now or datetime.now(UTC))
+    """Every rule broken in this pass's snapshots, lanes, skip counts and merges."""
+    facts = PassFacts(snapshots, lanes, skips or {}, now or datetime.now(UTC), merged)
     return [item for rule in RULES for item in rule(facts)]
 
 
@@ -548,7 +572,8 @@ def _follow_head(item: Broken, entry: dict[str, object], now: datetime) -> None:
 
 def _newly_stalled(item: Broken, memory: dict[str, dict[str, object]], now: datetime) -> timedelta | None:
     """Remember a broken rule; answer its age when it has just become a stall, else None."""
-    fresh: dict[str, object] = {"rule": item.rule, "subject": item.subject, "since": now.isoformat()}
+    since = item.since or now.isoformat()
+    fresh: dict[str, object] = {"rule": item.rule, "subject": item.subject, "since": since}
     entry = memory.setdefault(_key(item), fresh)
     if item.blocker:
         entry["blocked_by"] = item.blocker
@@ -632,11 +657,13 @@ def tend(
     return [e for e in memory.values() if e.get("stalled")]
 
 
-def _unread_lanes() -> list[Broken]:
-    """Each remembered attempt on a closed issue, kept as it is while the attempts cannot be read."""
-    remembered = stall_memory.load(stall_memory.path(None))
-    entries = [e for e in remembered.values() if e.get("rule") == LANE_ON_CLOSED]
-    return [Broken(LANE_ON_CLOSED, str(e.get("subject")), unread=True) for e in entries]
+def _unread(live: LiveFacts) -> list[Broken]:
+    """What is remembered of each rule whose facts cannot be read this pass, kept as it is."""
+    facts = {LANE_ON_CLOSED: live.lanes, MERGED_ISSUE_OPEN: live.merged}
+    unread = {rule for rule, read in facts.items() if read is None}
+    remembered = stall_memory.load(stall_memory.path(None)).values()
+    entries = [entry for entry in remembered if entry.get("rule") in unread]
+    return [Broken(str(entry["rule"]), str(entry.get("subject")), unread=True) for entry in entries]
 
 
 def watch_pass(
@@ -644,15 +671,13 @@ def watch_pass(
     reason: str,
     record: Callable[[str, dict[str, object]], None],
     now: datetime | None = None,
-    lanes: Sequence[Mapping[str, object]] | None = None,
+    live: LiveFacts | None = None,
 ) -> str:
     """The merge pass's hook: check the rules, never fail the pass, answer its reason unchanged."""
-    now = now or datetime.now(UTC)
+    now, live = now or datetime.now(UTC), live or LiveFacts()
     try:
-        broken = broken_rules(snapshots, lanes or (), now=now)
-        if lanes is None:
-            broken += _unread_lanes()
-        tend(broken, now, reason, record)
+        broken = broken_rules(snapshots, live.lanes or (), now=now, merged=live.merged or ())
+        tend([*broken, *_unread(live)], now, reason, record)
     except (OSError, ValueError, LookupError, TypeError, AttributeError, RuntimeError) as error:
         # a watch failure, or a sink that raises, never stops the merge pass
         _LOG.warning("stall watch failed: %s", error)
@@ -695,7 +720,7 @@ def watched_pass(
         if event == "flow.stalled":
             stalls.append(payload)
 
-    answer = watch_pass(still_open, merge_pass.waiting_text(reason, shaped), noting, now, live.lanes)
+    answer = watch_pass(still_open, merge_pass.waiting_text(reason, shaped), noting, now, live)
     # each new stall becomes a lesson on the board; best-effort, never fails the pass
     stall_lesson.file_lessons(stalls, adapter, sink)
     return answer

@@ -125,7 +125,7 @@ class Loop:
 
     def _note_lanes(self, monkeypatch: pytest.MonkeyPatch, real: Callable[..., str]) -> None:
         def noting(*args: object) -> str:
-            self.lanes.append(args[-1])
+            self.lanes.append(args[-1].lanes)
             return real(*args)
 
         monkeypatch.setattr(stall_watch, "watch_pass", noting)

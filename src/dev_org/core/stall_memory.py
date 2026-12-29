@@ -48,6 +48,8 @@ CHECKS_UNFINISHED = "checks-unfinished"
 CONFLICT_LEFT = "conflict-left"
 #: A fixed PR whose reviewer, asked again, has not looked for a while (issue #4965).
 REREVIEW_OVERDUE = "rereview-overdue"
+#: A complete PR of dev-org's own merged, yet its issue stays open (issue #5683).
+MERGED_ISSUE_OPEN = "merged-issue-open"
 #: How long a PR may stay in conflict before it is a stall. The merge pass sends
 #: it back to its engine up to three times, half an hour apart, then closes it;
 #: an hour named PR #3255 while that was still under way (issue #3271).

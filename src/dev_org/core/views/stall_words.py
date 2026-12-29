@@ -26,6 +26,7 @@ STALL_WHY: dict[str, str] = {
     "conflict-left": "stalled: left in conflict with main",
     "rereview-overdue": "stalled: fixed after a change request, waiting for the reviewer again",
     "green-draft-unchanged": "stalled: a green draft nobody has moved on",
+    "merged-issue-open": "stalled: its pull request merged, but the issue is still open",
 }
 
 #: Who a stall waits on when its record does not say: the owner, so it is shown.

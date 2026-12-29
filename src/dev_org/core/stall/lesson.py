@@ -47,6 +47,7 @@ _FILES: dict[str, tuple[str, ...]] = {
     "conflict-left": ("src/dev_org/core/merge/conflict_resolve.py", "tests/test_merge_hands_conflicts_on.py"),
     "green-draft-unchanged": ("src/dev_org/core/green_draft.py", "tests/test_green_draft_moves_on.py"),
     "rereview-overdue": ("src/dev_org/core/merge/review_ask.py", "tests/test_review_ask.py"),
+    "merged-issue-open": ("src/dev_org/core/merge/merged_record.py", "tests/test_merge_record.py"),
 }
 
 #: How many trace records around the stall the excerpt keeps.
