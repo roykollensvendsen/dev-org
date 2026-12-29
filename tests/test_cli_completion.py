@@ -14,9 +14,9 @@ import pytest
 
 from dev_org.cli import _HANDLER, COMMANDS, build_parser
 from dev_org.cli_shell import CliError, Exit
+from dev_org.command_options import COMMAND_OPTIONS
 from dev_org.completion import (
     COMMAND_HELP,
-    COMMAND_OPTIONS,
     _option_strings,
     bash_script,
     zsh_script,

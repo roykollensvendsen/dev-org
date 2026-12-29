@@ -22,6 +22,7 @@ from dev_org import cli_shell
 from dev_org import delivery_wiring as _delivery_wiring
 from dev_org import look_wiring as _look_wiring
 from dev_org import service as _service
+from dev_org.command_options import COMMAND_OPTIONS, Option
 from dev_org.commands import answer as _answer
 from dev_org.commands import api as _api
 from dev_org.commands import approve as _approve
@@ -96,7 +97,7 @@ from dev_org.commands import who as _who
 from dev_org.commands import wiring as _wiring
 from dev_org.commands import work as _work
 from dev_org.commands import workload as _workload
-from dev_org.completion import COMMAND_HELP, COMMAND_OPTIONS, Option
+from dev_org.completion import COMMAND_HELP
 from dev_org.policy.owner_only import COMMAND_CLASSES
 from dev_org.tui import command as _top
 

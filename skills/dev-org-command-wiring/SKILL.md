@@ -18,7 +18,8 @@ happened:
 - `COMMANDS` in cli.py lists the verb.
 - `_HANDLER` maps the verb to its module function (`_flow.flow`, not a name
   that no longer exists).
-- `COMMAND_HELP` / `COMMAND_OPTIONS` in completion.py have the entry (a
+- `COMMAND_HELP` in completion.py and `COMMAND_OPTIONS` in
+  command_options.py have the entry (a
   missing help key is a runtime `KeyError` at parser build).
 - The historical `dev_org.cli` entry point is kept for callers and tests
   (`flow = _flow.flow`).
