@@ -1,0 +1,72 @@
+---
+name: dev-org-move-tests
+description: Move a module's tests, specification part and design notes into its own folder, and change how a pull request chooses its tests, without breaking CI or the test choice. Use when working on epic #5765 or #1026, moving files out of the shared tests/ folder or the shared specification, or changing src/dev_org/core/module_tests.py or import_reach.py.
+last_reviewed: 2026-12-29 (lessons from issues #5758, #5759, #5766 and #5773, Roy 29.12)
+---
+
+# Move a module's tests and documents into its folder
+
+ADR-DEV-036 gives each module a folder with its code, its tests, its part of
+the specification, its design notes and its agent file. The work is epic
+#5765. The point is speed: a pull request should run only the tests its
+change can reach, and a worker given one module should touch only that
+folder. These are the lessons from the first day of the work.
+
+## Measure first
+
+- Check how often the test choice really narrows before and after a change.
+  On 29.12, 114 of the last 115 commits on main still ran the whole suite.
+  The module rule gave up whenever a file lay outside a declared module, or
+  a module named no tests.
+- Choosing by real imports would have picked a median of 22 % of the test
+  files. Count test files reached per commit over the last hundred commits
+  on main, and put the numbers in the pull request.
+- The push to main always runs the whole suite. A test the choice misses is
+  caught there, after the merge, so a narrow choice is safe to try.
+
+## The rules of the test choice
+
+- `src/dev_org/core/module_tests.py` is loaded by CI before the project is
+  installed, with the machine's own Python. It may import the standard
+  library alone. A test checks its import statements with `ast`. Naming the
+  package inside a function, as a first try before loading a file by path,
+  is allowed.
+- The architecture check finds a module only when its full dotted name is
+  written out as a string. Do not build the name from parts to hide it.
+- A test file that imports nothing from `dev_org` always runs, since nothing
+  shows what it needs. So a fake test file in a test must import its module,
+  or it is chosen for every change.
+- A change to `pyproject.toml`, `uv.lock`, a `conftest.py`, or any file that
+  is not Python runs the whole suite.
+
+## Moving files
+
+- Find the owners first: `dev-org tests owners --json` for test files and
+  `dev-org docs owners --json` for specification headings and design notes.
+  A file shared by two modules stays where it is until one owner is clear.
+- Move with `git mv`, one layer of modules per pull request. A move is
+  mechanical: a command or script does it, and a model fixes only what stays
+  red. One model delivery per module costs a whole CI run each time.
+- When tests move, update `testpaths` in `pyproject.toml` and the paths in
+  `.test_durations`, or the time guard turns red.
+- Leave a one-line link where a specification heading stood, so old links
+  still resolve.
+
+## Shared files that collide
+
+- Two pull requests that both add a section to the end of
+  `docs/design/module-map.md` conflict. Keep both sections when you resolve
+  it.
+- A new command must be added to a class in `src/dev_org/policy/owner_only.py`.
+  A command that only reads goes under LOOK. The merge pass holds any change
+  to that file for review, so say in the pull request that the command only
+  reads.
+
+## Guards a move must pass locally
+
+- `tests/test_every_git_call_has_a_time_limit.py`: every git or gh call has a
+  time limit.
+- `tests/test_<module>_module_tests.py`: the module's list of tests is
+  complete.
+- `tests/test_documented_commands.py`: every verb of a new command appears in
+  a worked example in the documentation.
