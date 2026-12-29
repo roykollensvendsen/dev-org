@@ -19,6 +19,7 @@ contracts in `protocol.py` and never learns which service answers.
 - `pr_ready.py`: takes a pull request out of draft and confirms it.
 - `pr_shots/__init__.py`: before and after pictures of the view on a pull request.
 - `pr_shots/text.py`: the words of the comment that shows those pictures; `pr_shots/demos.py`: the approved demo's beside them.
+- `pr_shots/compose.py`: one picture per changed screen, red before and green after, with boxes round the changes; `pr_shots/cells.py`: finds those changes in the screens' text, cell by cell.
 - `conflict_hunks.py`: finds conflicting lines by a trial rebase in a scratch clone.
 - `scenario/`: drives the scenario run's test project; `board.py` resets it, `watch.py` follows a case.
 - `ssh_host.py`: runs a script on, or copies a file to, another machine.
