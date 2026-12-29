@@ -85,6 +85,7 @@ from dev_org.commands import stats as _stats
 from dev_org.commands import status as _status
 from dev_org.commands import steer as _steer
 from dev_org.commands import stop as _stop
+from dev_org.commands import tests_owners as _tests_owners
 from dev_org.commands import thread as _thread
 from dev_org.commands import tmux as _tmux
 from dev_org.commands import transcript as _transcript
@@ -148,6 +149,7 @@ COMMANDS: tuple[str, ...] = (
     "modules",
     "move",
     "who",
+    "tests",
     "needs",
     "next",
     "node",
@@ -226,6 +228,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "modules": _modules.modules,
     "move": _move.move,
     "who": _who.who,
+    "tests": _tests_owners.tests_command,
     "needs": _needs.needs,
     "next": _next.next_cmd,
     "node": _node.node,
@@ -458,6 +461,10 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
     "who": (
         "target",
         {"nargs": "?", "default": ".", "help": "a path, or an issue whose expected files to look up"},
+    ),
+    "tests": (
+        "verb",
+        {"nargs": "?", "choices": ("owners",), "default": "owners", "help": "owners: the owner of each test"},
     ),
     "move": [
         ("source", {"nargs": "?", "help": "the module the symbol is in, as a path"}),
