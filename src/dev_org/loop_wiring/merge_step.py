@@ -39,6 +39,7 @@ from dev_org.gateway.github_ci_handback import (
 from dev_org.loop_control import StoppedHold
 from dev_org.loop_wiring import leak_watch
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
+from dev_org.loop_wiring.epic_progress import EpicProgress
 from dev_org.loop_wiring.timed_gateway import TimedGateway
 
 if TYPE_CHECKING:
@@ -86,6 +87,8 @@ def merge_step(
         delivery_running=delivery_running,
         # The backlog backup (issue #4566) and the leak watch (issue #5244), each at most once a day.
         backup=leak_watch.daily_upkeep,
+        # Each open epic's progress list; the step remembers what it read (issue #5671).
+        epics=merge_pass_clock.timed("epic_progress", EpicProgress().look),
     )
     # Drafts waiting on CI turn ready on green before the merge step (issue #1264).
     # A red delivery PR is held for the CI hand-back on start and hourly (issue #1493).

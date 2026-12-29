@@ -3,12 +3,14 @@
 The import in ``dev_org.core.backlog_import`` copies every issue, closed ones
 too, into dev-org's store. This mixin gives it what its ``HistorySource``
 asks: one page of issues at a time, oldest first, the comments on one issue,
-and how many calls are left before GitHub's limit. Each row is turned into
+and how many calls are left before GitHub's limit. The epics' progress lists
+read the issues changed since a time (issue #5671). Each row is turned into
 the plain shape that contract documents, so the core never sees GitHub's.
 """
 
 from __future__ import annotations
 
+import urllib.parse
 from typing import TYPE_CHECKING, Any
 
 from dev_org.gateway.github.client import PAGE_ROWS
@@ -76,6 +78,15 @@ class GitHubIssueHistoryMixin:
         )
         rows = self._api_list("GET", path)
         return [history_row(row) for row in rows], len(rows) < PAGE_ROWS
+
+    def issues_changed_since(self, since: str) -> list[JSON]:
+        """Each issue, open or closed, changed at or after ``since``; every issue when it is empty.
+
+        Pull requests are left out. ``since`` is a time as GitHub writes one.
+        """
+        asked = {"state": "all"} | ({"since": since} if since else {})
+        rows = self._api_pages(f"/repos/{self.repo}/issues?{urllib.parse.urlencode(asked)}")
+        return [history_row(row) for row in rows if not row.get("pull_request")]
 
     def history_comments(self, number: int) -> list[JSON]:
         """Every comment on one issue, oldest first."""

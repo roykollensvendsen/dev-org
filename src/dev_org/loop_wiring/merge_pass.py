@@ -63,6 +63,7 @@ def loop_merge_pass(
     gateway_type: Callable[..., MergeGateway],
     delivery_running: Callable[[str], bool],
     backup: Callable[[GitHubAdapter, Callable[[str, dict[str, object]], None]], object] | None = None,
+    epics: Callable[[GitHubAdapter, Callable[[str, dict[str, object]], None]], object] | None = None,
 ) -> Callable[[], str]:
     """The loop's own merge pass, wired to run one at-a-time merge per cycle.
 
@@ -96,6 +97,8 @@ def loop_merge_pass(
         sink, store = merge_event_sink(), MergeStateStore()  # a partial nobody works is freed (#1739)
         if backup is not None:
             backup(adapter, sink)  # the running loop's daily backlog backup (issue #4566)
+        if epics is not None:
+            epics(adapter, sink)  # each open epic's progress list, kept true (issue #5671)
         service = door.service(adapter, store, on_event=sink, delivery_running=delivery_running)
         try:
             snapshots = stale_review.ask_again(loop_merge_snapshots(adapter), adapter, service.on_event)
