@@ -50,6 +50,7 @@ from dev_org.commands import (
     upgrade,
 )
 from dev_org.commands.already_on_main import already_on_main
+from dev_org.commands.status.first_line import FirstLine
 from dev_org.commands.work_groom import _groom_board, idle_groom_step
 from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, HubPause
 from dev_org.core.delivery_door import (
@@ -587,7 +588,7 @@ def _build_loop(
         max_concurrent=lanes.at_once,
         engine_lanes=lanes.wired.lanes,
         measure_delivery=delivery_work_wiring.delivery_work_measure(args.repo),
-        tmux_tick=loop_tmux._tmux_tick,
+        tmux_tick=partial(loop_tmux._tmux_tick, FirstLine()),  # line 1 of status, in tmux (issue #5614)
         merge_pass=merge_step,
         blockage_check=_blockage_check(args.repo, on_event, lanes.at_once, fetch),
         propose_splits=evidence_split.both_split_steps(

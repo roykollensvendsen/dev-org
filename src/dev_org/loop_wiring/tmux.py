@@ -11,11 +11,15 @@ import os
 import pathlib
 import stat
 import sys
+from typing import TYPE_CHECKING
 
 from dev_org import tmux_view
 from dev_org.core.tmux import TmuxSessions
 from dev_org.core.tmux.claim import claim_dedicated_session
 from dev_org.core.tmux.names import DEVORG_TMUX_SERVER
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def _tmux_server_up() -> bool:
@@ -39,7 +43,7 @@ def _tmux_server_up() -> bool:
         return False
 
 
-def _tmux_tick() -> None:
+def _tmux_tick(first_line: Callable[[], str] | None = None) -> None:
     """Put the one ``devorg`` session in order while the loop runs (TMUX-R23).
 
     Asks which issues have a live attempt and so keep a delivery window, and
@@ -59,6 +63,12 @@ def _tmux_tick() -> None:
     window is opened on (issue #5155). Built without it, the tick kept the
     ``devorg`` session on the operator's default server in order and never
     saw the 1813 windows left open on dev-org's own.
+
+    ``first_line`` reads line 1 of ``dev-org status``. The session's status
+    line shows it (TMUX-R5, issue #5614). The command that runs the loop hands
+    it in, because this folder may not import a command. It is read only while
+    the session is dev-org's own, and after the windows are in order, so a
+    failing read never leaves them untidy.
     """
     if not _tmux_server_up():
         return
@@ -74,6 +84,8 @@ def _tmux_tick() -> None:
     diagnostics = claim_dedicated_session(service_bound, DEVORG_TMUX_SERVER)
     if service_bound.operator_asked():
         diagnostics.extend(service_bound.reconcile(_tmux_tick_issues())[1])
+        if first_line is not None:
+            diagnostics.extend(service_bound.install_status_line(first_line()))
     for diagnostic in diagnostics:
         print(f"dev-org tmux: {diagnostic}", file=sys.stderr)  # noqa: T201
 
