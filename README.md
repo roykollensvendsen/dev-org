@@ -624,7 +624,9 @@ events from the temporary trace into the durable log. The durable event log
 is append-only — a DELETE is refused at the storage layer (issue #154) — so
 the only way lost history comes back is by re-reading its source and
 appending; reconstruction never deletes anything and is idempotent (running
-it again never doubles an event already in the log). The honest fallback
+it again never doubles an event already in the log). After an outage the
+running loop adds the events the durable log missed by itself; the command
+is for older holes, or when no loop runs. The honest fallback
 when the durable log is unreachable is shown below (the same on every
 machine):
 

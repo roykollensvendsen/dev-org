@@ -307,7 +307,7 @@ def test_the_loop_audit_sink_feeds_the_durable_store(tmp_path, monkeypatch) -> N
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(follow_watch, "CONFIG_DIR", tmp_path)
     durable = _FakeDurable()
-    monkeypatch.setattr(sinks_records, "durable_event_sink", lambda: durable.write)
+    monkeypatch.setattr(loop_events.catch_up, "loop_store_sink", lambda _trace: durable.write)
 
     sink = loop_events.loop_event_sink()
     sink("loop.picked", {"external_id": "94", "title": "Tool registry"})

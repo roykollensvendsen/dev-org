@@ -4,9 +4,8 @@ Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
 
 ## What it is for
 
-The loop, the deliveries and the merges tell what they do as events. This
-folder turns each event into a record and writes it where other parts read it.
-An event lost here is work that no screen shows.
+The loop, the deliveries and the merges tell what they do as events. This folder
+writes each where other parts read it. An event lost here is work no screen shows.
 
 ## What is here
 
@@ -20,6 +19,8 @@ An event lost here is work that no screen shows.
   `RECORD_BUILDERS`; each makes the log page's record of that event.
 - `log_place.py`: reads the `[log] copy` setting (`copy_place`) and picks the
   plain log store or the copied one (`chosen_store`).
+- `catch_up.py`: the running loop's writer to the durable store
+  (`loop_store_sink`), which also adds the events the store missed while down.
 - `loop_journal.py`: the records of a refused delivery, a delivery that ended
   before its pull request, and a shared checkout that was made again.
 
@@ -30,13 +31,12 @@ An event lost here is work that no screen shows.
 - **The log store**, the folder `DEVORG_LOG_DIR` names or the default one: only
   events with a builder, in the closed catalogue of `dev_org.core.log`.
   `dev-org log` reads it.
-- **The durable store**, PostgreSQL: every event, but only on a machine with
-  the hub's credentials and a database that answers.
+- **The durable store**, PostgreSQL: every event, but only on a machine with the
+  hub's credentials. `follow.jsonl.stored` marks how far the loop has filled it.
 
 `delivery_event_sink` writes to the trace first, and to the other two only when
-that worked. `loop_journal.py` never writes to the log store itself:
-`journal_loop_failed` writes to the trace alone, the others to the trace and
-the durable store.
+that worked. `loop_journal.py` never writes to the log store: `journal_loop_failed`
+writes to the trace alone, the others to the trace and the durable store.
 
 ## Rules for a change
 

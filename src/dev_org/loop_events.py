@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import settings
+from dev_org.sinks import catch_up
 from dev_org.sinks import records as _sinks
 
 if TYPE_CHECKING:
@@ -27,11 +28,12 @@ def loop_event_sink(
     store (the authoritative sink) and the same ``follow.jsonl`` trace that
     ``dev-org follow`` reads keeps the loop's work observable with the
     deliveries (t-GH-619). ``durable`` is an optional already-built durable
-    appender; when omitted the sink builds its own best-effort one. The sink is
+    appender; when omitted the sink builds the one that also adds the events
+    the store missed while it was down (DEL-R29, issue #5620). The sink is
     best-effort: a trace or durable write failure never fails the loop.
     """
     trace = settings.CONFIG_DIR / "follow.jsonl"
-    durable = _sinks.durable_event_sink() if durable is None else durable
+    durable = catch_up.loop_store_sink(trace) if durable is None else durable
     log = _sinks.log_store_writer()
 
     def sink(event_type: str, payload: dict[str, object]) -> None:
@@ -58,10 +60,9 @@ def loop_event_sink(
         # The same event reaches the log store `dev-org log` reads, so the log
         # page shows the loop's live work (t-GH-726); best-effort.
         log(record)
-        if durable is not None:
-            try:
-                durable(record)
-            except Exception:  # noqa: BLE001 - a durable-log write never fails the loop
-                return
+        try:
+            durable(record)
+        except Exception:  # noqa: BLE001 - a durable-log write never fails the loop
+            return
 
     return sink
