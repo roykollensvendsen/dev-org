@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.board import BoardIssue
     from dev_org.core.board_loop.engine_lanes import EngineLanes
+    from dev_org.core.board_loop.hub_pause import HubPause
     from dev_org.core.board_loop.silent_lanes import SilenceWatch
     from dev_org.core.log import LoopLog
 
@@ -79,6 +80,7 @@ class LaneRunner:
     _running_files: list[frozenset[str]]
     _running_issues: list[int]
     _engine_resumes_at: dict[str, float]
+    hub_pause: HubPause | None
     _checks_paused_until: float | None
 
     if TYPE_CHECKING:
@@ -126,7 +128,13 @@ class LaneRunner:
         return ""
 
     def _paused(self) -> bool:
-        """An engine stop or a checks pause holds every start."""
+        """An engine stop, a checks pause or a hub pause holds every start.
+
+        A hub pause an attempt's refusal opened in this look holds the next
+        lane too, so no second issue meets the same gap (issue #5847).
+        """
+        if self.hub_pause is not None and self.hub_pause.is_open:
+            return True
         return bool(self._engine_resumes_at) or self._checks_paused_until is not None
 
     def _draining_busy(self) -> int:

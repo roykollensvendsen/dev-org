@@ -69,6 +69,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.already_on_main import on_main_reason
 from dev_org.core.attempt_count import failures_after, follow_line
+from dev_org.core.board_loop.hub_pause import refused_hub_check
 from dev_org.core.board_loop.policy import (
     CHECKS_BROKEN_AFTER,
     CHECKS_BROKEN_RECOVERY_S,
@@ -92,6 +93,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.already_on_main import AlreadyOnMain
     from dev_org.core.board import BoardIssue
+    from dev_org.core.board_loop.hub_pause import HubPause
     from dev_org.core.board_loop.provider_pause import ProviderPause
 
 
@@ -112,6 +114,7 @@ class FailureAccounting:
     #: Whether ``dev-org start`` has lifted the stored pause after the checks passed on main.
     checks_pause_lifted: Callable[[], bool] | None
     provider_pause: ProviderPause
+    hub_pause: HubPause | None
     _clock: Callable[[], float]
     _started: set[str]
     _round: int
@@ -146,7 +149,12 @@ class FailureAccounting:
         return payload
 
     def _record_failure(self, chosen: BoardIssue, error: Exception, *, lane: str | None = None) -> None:
-        """Account for one failed delivery: retry a transient one, park the rest.
+        """Account for one failed delivery; a refusal on a hub check pauses the loop instead (issue #5847)."""
+        if not self._pause_on_hub_check(chosen, error):
+            self._count_failure(chosen, error, lane=lane)
+
+    def _count_failure(self, chosen: BoardIssue, error: Exception, *, lane: str | None) -> None:
+        """Count one failed delivery against its issue: retry a transient one, park the rest.
 
         Shared by the synchronous :meth:`run_once` cycle and the parallel lane
         worker, so a failure is accounted once and the same way wherever it
@@ -206,6 +214,20 @@ class FailureAccounting:
                     {"engine": engine, "in_a_row": streak, "resumes_at": resumes_at},
                 )
         self._account_failed_test_streak(chosen, error, reason)
+
+    def _pause_on_hub_check(self, chosen: BoardIssue, error: Exception) -> bool:
+        """Pause the loop on a hub check the attempt was refused on, and give the issue back (DEL-R49).
+
+        The hub lacks it for every issue alike, so the issue is neither
+        refused nor charged an attempt: it waits for the pause to end
+        (issue #5847). Without a hub pause the failure is counted as before.
+        """
+        missing = refused_hub_check(error)
+        if missing is None or self.hub_pause is None:
+            return False
+        self.hub_pause.refused(missing, self._emit)
+        self._started.discard(chosen.external_id)
+        return True
 
     def _pause_on_refusal(self, error: Exception) -> None:
         """Pause every pick when the provider refused credit or the key (DEL-R20, issue #5443).

@@ -10,33 +10,65 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING
 
+from dev_org.core.board_loop.policy import failure_hub_check
+from dev_org.core.delivery_error import DeliveryRefusedError
+from dev_org.core.hub_checks import Check
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
-
-    from dev_org.core.hub_checks import Check
 
 
 class HubPause:
     """Asks the hub check at every look, and writes each pause and resume once."""
 
     def __init__(
-        self, first_missing: Callable[[], Check | None], clock: Callable[[], float] = time.monotonic
+        self,
+        first_missing: Callable[[], Check | None],
+        clock: Callable[[], float] = time.monotonic,
+        recheck: Callable[[str], Check | None] | None = None,
     ) -> None:
-        """Keep the question to ask; the loop starts out not paused."""
+        """Keep the questions to ask; the loop starts out not paused.
+
+        ``recheck`` asks one named check again: the one an attempt was
+        refused on, which the look's own question may not ask (issue #5847).
+        """
         self._first_missing = first_missing
         self._clock = clock
+        self._recheck = recheck
         self._missing_name: str | None = None
+        self._refused_on: str | None = None
         self._paused_at = 0.0
 
     def holds(self, emit: Callable[[str, dict[str, object]], None]) -> bool:
         """Whether the hub lacks something now, so this look must pick nothing."""
-        missing = self._first_missing()
+        missing = self._first_missing() or self._still_refused()
         if missing is None:
             self._resume(emit)
             return False
         if missing.name != self._missing_name:
             self._pause(missing, emit)
         return True
+
+    @property
+    def is_open(self) -> bool:
+        """Whether a pause is open now, so no further lane fills in this look."""
+        return self._missing_name is not None
+
+    def refused(self, missing: Check, emit: Callable[[str, dict[str, object]], None]) -> None:
+        """Open the pause on the check an attempt was refused on, asked again at each look."""
+        self._refused_on = missing.name
+        if missing.name != self._missing_name:
+            self._pause(missing, emit)
+
+    def _still_refused(self) -> Check | None:
+        """The check an attempt was refused on while it is still missing; forgotten once it holds."""
+        if self._refused_on is None or self._recheck is None:
+            self._refused_on = None
+            return None
+        missing = self._recheck(self._refused_on)
+        if missing is None:
+            self._refused_on = None
+        return missing
 
     def _pause(self, missing: Check, emit: Callable[[str, dict[str, object]], None]) -> None:
         """Write the pause; another check going missing names itself in the same pause."""
@@ -62,6 +94,16 @@ class HubPause:
         check, self._missing_name = self._missing_name, None
         paused_s = int(self._clock() - self._paused_at)
         emit("loop.resumed", {"paused_s": paused_s, "by": "hub_check", "check": check})
+
+
+def refused_hub_check(error: Exception) -> Check | None:
+    """The hub check a refused attempt failed, with what was found and the fix, or ``None``."""
+    name = failure_hub_check(error)
+    if name is None:
+        return None
+    if isinstance(error, DeliveryRefusedError):
+        return Check(name, "MISSING", error.refusal.why, fix=error.refusal.next)
+    return Check(name, "MISSING", str(error))
 
 
 class DiskPause:
@@ -114,4 +156,4 @@ class DiskPause:
         emit("loop.resumed", {"paused_s": paused_s, "by": "room_back", "folder": folder})
 
 
-__all__ = ["DiskPause", "HubPause"]
+__all__ = ["DiskPause", "HubPause", "refused_hub_check"]

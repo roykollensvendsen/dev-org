@@ -92,6 +92,17 @@ def failure_reason(error: Exception) -> str | None:
     return reason if isinstance(reason, str) and reason else None
 
 
+def failure_hub_check(error: Exception) -> str | None:
+    """The hub check a refused attempt failed, as its ``hub_check`` attribute (DEL-R49, issue #5847).
+
+    Such a check belongs to the hub, never to the issue, so the loop pauses
+    on it and charges the issue nothing. A check that belongs to one issue,
+    such as files another issue holds, names none and stays the issue's own.
+    """
+    check = getattr(error, "hub_check", None)
+    return check if isinstance(check, str) and check else None
+
+
 def failure_refusal(error: Exception) -> ProviderRefusal | None:
     """The provider's refusal a stopped delivery carries, as its ``refusal`` attribute (DEL-R20)."""
     refusal = getattr(error, "refusal", None)
