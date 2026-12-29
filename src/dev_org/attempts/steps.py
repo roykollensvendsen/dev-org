@@ -213,13 +213,15 @@ def _git_in(workspace: pathlib.Path, *words: str) -> subprocess.CompletedProcess
 
 def _prepare_branch(number: str, branch: str, workspace: pathlib.Path, look: SeamedLook) -> None:
     """Make the delivery branch and give the working copy dev-org's commit identity."""
+    # DEL-R36: record the branch before git makes it, so a clean-up may remove
+    # it later only when the record proves dev-org created it. A branch that
+    # was there before is never claimed.
+    if _git_in(workspace, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}").returncode != 0:
+        look.created.record(LOCAL_BRANCH, number, branch)
     made = _git_in(workspace, "checkout", "-b", branch, "main")
     if made.returncode != 0 and "already exists" not in made.stderr:
         msg = f"the delivery branch cannot be made: {made.stderr.strip()[-200:]}"
         raise DeliveryError(msg)
-    # DEL-R36: record the branch before it is used, so a clean-up may remove
-    # it later only when the record proves dev-org created it.
-    look.created.record(LOCAL_BRANCH, number, branch)
     # GIT-R9: every commit the engine makes in this tree is authored and
     # committed by dev-org's GitHub identity, whatever the host or the repo
     # has configured. Configured repo-locally on the workspace before the
