@@ -46,6 +46,11 @@ class GitHubPrDiffMixin:
             for item in files
         ]
 
+    def pr_commit_messages(self, *, pr: str) -> list[str]:
+        """The whole message of each commit on the pull request but merges, merged or not (issue #5798)."""
+        commits = self._api_list("GET", f"/repos/{self.repo}/pulls/{pr}/commits?per_page=100")
+        return [str(item["commit"]["message"]) for item in commits if not item.get("parents", [])[1:]]
+
     def pr_file_texts(self, *, pr: str, paths: Sequence[str]) -> dict[str, tuple[str, str]]:
         """Each named file's text before and after the pull request (issue #2975).
 

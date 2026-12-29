@@ -96,3 +96,16 @@ def test_a_text_github_does_not_show_is_refused_not_read_as_empty() -> None:
     adapter = _TextsAdapter({("a.py", "start"): _content("x = 1\n"), ("a.py", "head"): too_large})
     with pytest.raises(ValueError, match=r"does not show the text of a\.py at head"):
         adapter.pr_file_texts(pr="7", paths=["a.py"])
+
+
+def test_a_pull_requests_own_commit_messages_leave_merges_out() -> None:
+    """A merge of main into the branch is nobody's hand fix (issue #5798)."""
+    one, two = [{"sha": "a"}], [{"sha": "a"}, {"sha": "b"}]
+    adapter = _StubAdapter(
+        [
+            {"commit": {"message": "fix: Keep it\n\nAttempt: a-1"}, "parents": one},
+            {"commit": {"message": "Merge main"}, "parents": two},
+        ]
+    )
+    assert adapter.pr_commit_messages(pr="7") == ["fix: Keep it\n\nAttempt: a-1"]
+    assert adapter.paths == ["/repos/owner/repo/pulls/7/commits?per_page=100"]
