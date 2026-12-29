@@ -47,6 +47,15 @@ GUARDS = (
 #: Changed files that can affect every test, so the whole suite runs.
 BROAD = ("pyproject.toml", "uv.lock", "tests/conftest.py")
 
+#: Above this share of the test files, the delivery runs only the tests that
+#: name what it changed. On 29.12 six of twelve deliveries chose 590 to 1,453
+#: test files through imports and ran out of their 30 minutes; CI runs the
+#: whole reach in parallel groups on the pull request anyway (issue #5851).
+WIDE_SHARE = 0.3
+
+#: Below this many test files every choice is quick, so the share is not applied.
+WIDE_FLOOR = 40
+
 
 def local_tests(paths: Iterable[str], root: pathlib.Path) -> tuple[str, ...]:
     """The tests the delivery runs locally for these changed files; empty for the whole suite."""
@@ -54,6 +63,8 @@ def local_tests(paths: Iterable[str], root: pathlib.Path) -> tuple[str, ...]:
     if not changed or any(path in BROAD for path in changed):
         return ()
     chosen = check_tests.tests_for(changed, root) or touching_tests(changed, root)
+    if _too_wide(chosen, root):
+        chosen = naming_tests(changed, root)
     guards = [guard for guard in GUARDS if (root / guard).is_file()]
     return tuple(sorted({*chosen, *guards, *module_list_tests(changed, root)}))
 
@@ -115,6 +126,21 @@ def _naming(paths: Sequence[str], sources: Sequence[str], root: pathlib.Path) ->
         return set()
     tests = sorted((root / "tests").rglob("test_*.py"))
     return {test.relative_to(root).as_posix() for test in tests if _names_any(test, names)}
+
+
+def naming_tests(paths: Sequence[str], root: pathlib.Path) -> tuple[str, ...]:
+    """The changed tests, those that name a changed module or file, and those that import it themselves."""
+    changed = {path for path in paths if _is_test(path) and (root / path).is_file()}
+    sources = [path for path in paths if _module_of(path)]
+    direct = set(import_reach.direct_tests(sources, root))
+    return tuple(sorted(changed | direct | _naming(paths, sources, root)))
+
+
+def _too_wide(chosen: Sequence[str], root: pathlib.Path) -> bool:
+    """Whether the choice is most of a large suite, in ``tests/`` and in module folders."""
+    count = sum(1 for _ in root.glob("tests/**/test_*.py"))
+    count += sum(1 for _ in root.glob("src/**/tests/test_*.py"))
+    return count >= WIDE_FLOOR and len(chosen) > WIDE_SHARE * count
 
 
 def _importing(sources: Sequence[str], root: pathlib.Path) -> tuple[str, ...]:
