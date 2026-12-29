@@ -20,6 +20,7 @@ words ``--help`` adds around them, not the grammar itself.
 from __future__ import annotations
 
 import re
+import textwrap
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
@@ -33,51 +34,64 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
     "status": {
         "purpose": "what runs, what is next, what needs you",
         "examples": ("dev-org status",),
-        "exit": "0 done (again nothing is not a fault); 1 nothing to show is a fault",
+        "exit": ((0, "done (again nothing is not a fault)"), (1, "nothing to show is a fault")),
         "see_also": ("dev-org next", "dev-org flow"),
     },
     "next": {
         "purpose": "what would be picked next, and why",
         "examples": ("dev-org next",),
-        "exit": "0 named a pick or said there is none; 3 the board cannot be read",
+        "exit": ((0, "named a pick or said there is none"), (3, "the board cannot be read")),
         "see_also": ("dev-org status", "dev-org deliver"),
     },
     "graph": {
         "purpose": "the backlog's dependency graph: each open issue in order, its state and its waits",
         "examples": ("dev-org graph", "dev-org graph --json", "dev-org graph --detail 13"),
-        "exit": "0 printed; 1 no such open issue; 3 the board cannot be read",
+        "exit": ((0, "printed"), (1, "no such open issue"), (3, "the board cannot be read")),
         "see_also": ("dev-org status", "dev-org next"),
     },
     "health": {
         "purpose": "one screen answers the tilsyn's agenda",
         "examples": ("dev-org health",),
-        "exit": "0 printed, read-only, whether or not everything is well",
+        "exit": ((0, "printed, read-only, whether or not everything is well"),),
         "see_also": ("dev-org status", "dev-org next"),
     },
     "log": {
         "purpose": "what happened, newest last; --follow keeps reading",
         "examples": ("dev-org log", "dev-org log 13"),
-        "exit": "0 printed; 2 a time that cannot be read; 3 the log cannot be read",
+        "exit": ((0, "printed"), (2, "a time that cannot be read"), (3, "the log cannot be read")),
         "see_also": ("dev-org transcript", "dev-org status"),
     },
     "iteration": {
         "purpose": "print one iteration's report from the board and the log, writing nothing",
         "examples": ("dev-org iteration report 3",),
-        "exit": "0 printed; 1 no such iteration; 2 no number given; 3 the board or the log cannot be read",
+        "exit": (
+            (0, "printed"),
+            (1, "no such iteration"),
+            (2, "no number given"),
+            (3, "the board or the log cannot be read"),
+        ),
         "see_also": ("dev-org log", "dev-org needs"),
     },
     "coverage": {
         "purpose": "list each requirement of a specification with the epics that name it, uncovered last",
         "examples": ("dev-org coverage --spec spec", "dev-org coverage --spec spec --epic epic.md"),
-        "exit": "0 every requirement covered; 1 some belong to no epic, listed with their count; "
-        "2 no specification given or an epic file unreadable; 3 the board cannot be read",
+        "exit": (
+            (0, "every requirement covered"),
+            (1, "some belong to no epic, listed with their count"),
+            (2, "no specification given or an epic file unreadable"),
+            (3, "the board cannot be read"),
+        ),
         "see_also": ("dev-org project", "dev-org spec-check"),
     },
     "project": {
         "purpose": "check that every requirement of a project's specification belongs to an open epic",
         "examples": ("dev-org project requirements --spec docs/specification.md",),
-        "exit": "0 every requirement covered; 1 some belong to no epic, listed; "
-        "2 no readable specification; 3 the board cannot be read",
+        "exit": (
+            (0, "every requirement covered"),
+            (1, "some belong to no epic, listed"),
+            (2, "no readable specification"),
+            (3, "the board cannot be read"),
+        ),
         "see_also": ("dev-org issue-check", "dev-org graph"),
     },
     "issue-check": {
@@ -87,97 +101,117 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
             "dev-org issue-check --file body.md",
             "dev-org issue-check --all",
         ),
-        "exit": "0 the body follows (or none breaks with --all); 1 a body breaks it; 3 board unreadable",
+        "exit": (
+            (0, "the body follows (or none breaks with --all)"),
+            (1, "a body breaks it"),
+            (3, "board unreadable"),
+        ),
         "see_also": ("dev-org ready-check", "dev-org show"),
     },
     "issue-size": {
         "purpose": "which issue traits made deliveries end unfinished in the last 14 days",
         "examples": ("dev-org issue-size", "dev-org issue-size --json"),
-        "exit": "0 printed",
+        "exit": ((0, "printed"),),
         "see_also": ("dev-org issue-check",),
     },
     "show": {
         "purpose": "one issue: state, attempts, pull request, checks",
         "examples": ("dev-org show 13",),
-        "exit": "0 printed; 1 no such issue; 3 the board cannot be read",
+        "exit": ((0, "printed"), (1, "no such issue"), (3, "the board cannot be read")),
         "see_also": ("dev-org log", "dev-org next"),
     },
     "transcript": {
         "purpose": "what the engine said and did",
         "examples": ("dev-org transcript 13",),
-        "exit": "0 printed or there is none; 3 cannot be read",
+        "exit": ((0, "printed or there is none"), (3, "cannot be read")),
         "see_also": ("dev-org log",),
     },
     "start": {
         "purpose": "start the loop, or look once with --once",
         "examples": ("dev-org start", "dev-org start --once"),
-        "exit": "0 the state that now holds",
+        "exit": ((0, "the state that now holds"),),
         "see_also": ("dev-org stop", "dev-org status"),
     },
     "stop": {
         "purpose": "stop the loop, or end one issue's attempt now",
         "examples": ("dev-org stop", "dev-org stop 13 --dry-run", "dev-org stop 13"),
-        "exit": "0 stopped or already stopped; 1 no attempt running; 5 not built yet",
+        "exit": ((0, "stopped or already stopped"), (1, "no attempt running"), (5, "not built yet")),
         "see_also": ("dev-org start", "dev-org status"),
         "not_built": True,
     },
     "deliver": {
         "purpose": "deliver one issue now",
         "examples": ("dev-org deliver 17",),
-        "exit": "0 started; 1 refused; 3 the board cannot be read",
+        "exit": ((0, "started"), (1, "refused"), (3, "the board cannot be read")),
         "see_also": ("dev-org next", "dev-org log"),
     },
     "say": {
         "purpose": "send words into a running delivery",
         "examples": ('dev-org say 13 "Keep the currency symbol."',),
-        "exit": "0 said; 1 nothing runs; 5 not built yet",
+        "exit": ((0, "said"), (1, "nothing runs"), (5, "not built yet")),
         "see_also": ("dev-org answer", "dev-org log"),
         "not_built": True,
     },
     "answer": {
         "purpose": "answer a question that waits on you",
         "examples": ('dev-org answer 15 "Use the card provider."',),
-        "exit": "0 answered; 1 no such issue; 2 typed wrongly",
+        "exit": ((0, "answered"), (1, "no such issue"), (2, "typed wrongly")),
         "see_also": ("dev-org say",),
     },
     "approve": {
         "purpose": "say yes to what is proposed (a merge, a split)",
         "examples": ("dev-org approve 16",),
-        "exit": "0 approved; 1 nothing to approve",
+        "exit": ((0, "approved"), (1, "nothing to approve")),
         "see_also": ("dev-org show", "dev-org status"),
     },
     "attach": {
         "purpose": "go to dev-org's tmux session, or to one delivery",
         "examples": ("dev-org attach", "dev-org attach 13"),
-        "exit": "0 attached or switched; 1 no terminal; 3 tmux missing or old; 4 devorg is not ours",
+        "exit": (
+            (0, "attached or switched"),
+            (1, "no terminal"),
+            (3, "tmux missing or old"),
+            (4, "devorg is not ours"),
+        ),
         "see_also": ("dev-org status",),
     },
     "doctor": {
         "purpose": "is everything this program needs in place?",
         "examples": ("dev-org doctor",),
-        "exit": "0 all in place; 1 something a delivery needs is missing",
+        "exit": ((0, "all in place"), (1, "something a delivery needs is missing")),
         "see_also": ("dev-org init",),
     },
     "whoami": {
         "purpose": "who am I here, and what may I do",
         "examples": ("dev-org whoami",),
-        "exit": "0 printed; 5 not built yet",
+        "exit": ((0, "printed"), (5, "not built yet")),
         "see_also": ("dev-org status",),
         "not_built": True,
     },
     "login": {
         "purpose": "give the voice client its token, or take it back",
         "examples": ("dev-org login voice", "dev-org login --revoke"),
-        "exit": "0 done; 4 not allowed",
+        "exit": ((0, "done"), (4, "not allowed")),
         "see_also": ("dev-org doctor",),
     },
     "init": {
         "purpose": "map the repo, CI, board, and resources; establish project links",
         "examples": ("dev-org init",),
-        "exit": "0 nothing is missing; 1 something is missing; --hub sets one hub up",
+        "exit": ((0, "nothing is missing, or --hub set one hub up"), (1, "something is missing")),
         "see_also": ("dev-org doctor", "dev-org check"),
     },
 }  # fmt: skip
+
+#: What each exit code means on every command (CLI-R6, P7). A command with no
+#: codes of its own in the table above answers with these.
+_SHARED_EXIT_CODES: tuple[tuple[int, str], ...] = (
+    (0, "done"),
+    (1, "refused or failed"),
+    (2, "typed wrongly"),
+    (3, "cannot reach"),
+    (4, "not allowed"),
+    (5, "not built yet"),
+)
 
 #: The reports and administration commands of CLI-R34, named on one line.
 REPORTS = "workload, compare, flow, knowledge, cooperate, reconstruct, node, model, roles, update, restart"
@@ -230,6 +264,21 @@ def not_built(name: str) -> bool:
     return bool(entry and entry.get("not_built"))
 
 
+def exit_codes(name: str) -> tuple[tuple[int, str], ...]:
+    """Each exit code ``name`` can answer with and its meaning, as its help says them.
+
+    A command with no codes of its own gets the ones every command shares.
+    """
+    own = _COMMAND_HELP.get(name, {}).get("exit")
+    return cast("tuple[tuple[int, str], ...]", own) if own else _SHARED_EXIT_CODES
+
+
+def shared_exit_codes_help() -> str:
+    """The sentence that names the shared exit codes, broken to fit a help page."""
+    named = ", ".join(f"{code} {meaning}" for code, meaning in _SHARED_EXIT_CODES)
+    return textwrap.fill(f"Exit codes: {named}.", width=74)
+
+
 def command_help(name: str) -> str | None:
     """The fixed help block for one command, or None where none is written.
 
@@ -247,10 +296,9 @@ def command_help(name: str) -> str | None:
     lines.extend(f"  {example}" for example in _strings(entry.get("examples")))
     lines.append("Options")
     lines.append("  --help  show these words and exit")
-    exit_text = entry.get("exit")
-    if exit_text:
+    if entry.get("exit"):
         lines.append("Exit codes")
-        lines.append(f"  {exit_text}")
+        lines.append("  " + "; ".join(f"{code} {meaning}" for code, meaning in exit_codes(name)))
     seen = _strings(entry.get("see_also"))
     if seen:
         lines.append("See also: " + ", ".join(str(item) for item in seen))
@@ -280,4 +328,13 @@ def _strings(value: object) -> tuple[object, ...]:
     return tuple(cast("Iterable[object]", value)) if value else ()
 
 
-__all__ = ["REPORTS", "command_help", "not_built", "old_name_warning", "old_option_warning", "plain_words"]
+__all__ = [
+    "REPORTS",
+    "command_help",
+    "exit_codes",
+    "not_built",
+    "old_name_warning",
+    "old_option_warning",
+    "plain_words",
+    "shared_exit_codes_help",
+]

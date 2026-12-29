@@ -407,10 +407,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 #: The one line every help text carries about exit codes (CLI-R6, P7): each
 #: code means one thing on every command, so a script can act on it alone.
-EXIT_CODES_HELP = (
-    "Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,\n"
-    "4 not allowed, 5 not built yet."
-)
+EXIT_CODES_HELP = _help.shared_exit_codes_help()
 
 
 def _subcommand_help(name: str) -> tuple[str, str | None]:
