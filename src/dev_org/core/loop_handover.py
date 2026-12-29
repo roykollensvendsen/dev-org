@@ -42,6 +42,13 @@ DRAINED_EVENT = "loop.drained"
 #: The record field a loop sets once its start guard has passed (issue #5505).
 GUARD_PASSED = "guard_passed"
 
+#: The source name the loop's events carry in the trace.
+LOOP_SOURCE = "dev-org-loop"
+
+#: How much of the trace's end is read for the loop's last event. The loop
+#: writes several each minute, and a day's trace passes 400 MB.
+TRACE_TAIL_BYTES = 4_000_000
+
 
 @dataclass(frozen=True)
 class LoopProcess:
@@ -50,6 +57,14 @@ class LoopProcess:
     pid: int
     age_s: int
     role: str
+
+
+@dataclass(frozen=True)
+class DeadPicker:
+    """A loop that died while it held the picking lease."""
+
+    #: When it last wrote an event, or None when no such event can be read.
+    last_event_at: datetime | None
 
 
 def _folder(root: Path | None) -> Path:
@@ -97,6 +112,61 @@ def holder(root: Path | None = None) -> int | None:
     if raw is None or not _alive(raw):
         return None
     return int(str(raw["pid"]))
+
+
+def dead_picker(trace: Path, root: Path | None = None) -> DeadPicker | None:
+    """The loop that died holding the picking lease, or None when none did.
+
+    A loop that ends in order, or hands over to a new one, gives the lease up
+    first, so a lease that names a gone process is left by a loop that died
+    (DEL-R17). ``trace`` is where the time of its last event is read.
+    """
+    raw = _read(_folder(root) / "picker.json")
+    if raw is None or "pid" not in raw or _alive(raw):
+        return None
+    last = _last_loop_event(trace)
+    started = _moment(raw.get("started_at"))
+    if last is not None and started is not None and last < started:
+        last = None  # an earlier loop wrote it; this one died before its first event
+    return DeadPicker(last_event_at=last)
+
+
+def _last_loop_event(trace: Path) -> datetime | None:
+    """When a loop last wrote an event of its own, read from the trace's end."""
+    try:
+        with trace.open("rb") as handle:
+            handle.seek(max(0, handle.seek(0, os.SEEK_END) - TRACE_TAIL_BYTES))
+            lines = handle.read().splitlines()
+    except OSError:
+        return None
+    moments = (_loop_event_moment(line) for line in reversed(lines))
+    return next((moment for moment in moments if moment is not None), None)
+
+
+def _loop_event_moment(line: bytes) -> datetime | None:
+    """The time of one trace line when it is a loop's own event, else None.
+
+    Other commands write under the loop's source name too: ``status`` notes a
+    board read from the kept copy. Only the loop's ``loop.`` events count.
+    """
+    try:
+        record = json.loads(line)
+    except ValueError:
+        return None
+    if not isinstance(record, dict) or record.get("source") != LOOP_SOURCE:
+        return None
+    if not str(record.get("event_type")).startswith("loop."):
+        return None
+    return _moment(record.get("occurred_at"))
+
+
+def _moment(value: object) -> datetime | None:
+    """A recorded ISO 8601 time, in UTC when it names no zone, or None."""
+    try:
+        moment = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
 
 
 def claim(root: Path | None = None, *, pid: int | None = None) -> int | None:
@@ -227,8 +297,10 @@ __all__ = [
     "DRAINING",
     "GUARD_PASSED",
     "PICKING",
+    "DeadPicker",
     "LoopProcess",
     "claim",
+    "dead_picker",
     "drained",
     "guarded_stop",
     "holder",
