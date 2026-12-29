@@ -125,6 +125,17 @@ def _needs_whole(paths: list[str], files: dict[str, str]) -> bool:
     return not paths or any(path.rsplit("/", 1)[-1] in EVERYWHERE or path not in files for path in paths)
 
 
+def importing_tests(paths: Iterable[str], root: Path) -> tuple[str, ...]:
+    """The test files that import one of these files, directly or through others (issue #5781).
+
+    Unlike :func:`reached_tests` it never asks for the whole suite: a file the
+    rule does not read is skipped, and a test that imports nothing is left out.
+    """
+    files = _sources(root)
+    known = [path for path in paths if path in files]
+    return tuple(sorted(path for path in _reached(known, _users(files)) if _is_test(path)))
+
+
 def reached_tests(paths: Iterable[str], root: Path) -> tuple[str, ...]:
     """The test files a change of these files reaches in the checkout at ``root``; empty for all."""
     changed = [path for path in paths if path]

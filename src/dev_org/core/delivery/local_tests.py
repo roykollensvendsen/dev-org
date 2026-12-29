@@ -5,7 +5,8 @@ change needs, and asks for the whole suite whenever it is unsure. The whole
 suite under the load of several lanes took most of a delivery's 30 minutes,
 while CI runs it again on every push anyway. So where the rule asks for the
 whole suite, the delivery runs only the tests that touch what it changed:
-the changed tests, and the tests that name a changed module. To either
+the changed tests, the tests that name a changed module or file, and the
+tests that import a changed module through other modules. To either
 choice the delivery adds the fast guards CI refuses every pull request on.
 
 The whole suite still runs locally when git could not say what changed, and
@@ -19,6 +20,7 @@ import re
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
+from dev_org.core import import_reach
 from dev_org.core.delivery import check_tests
 
 if TYPE_CHECKING:
@@ -86,17 +88,38 @@ def with_red(tests: Sequence[str], red_files: Iterable[str]) -> tuple[str, ...]:
 
 
 def touching_tests(paths: Sequence[str], root: pathlib.Path) -> tuple[str, ...]:
-    """The changed test files, and every test file that names a changed module."""
+    """The changed tests, the tests that name a changed file, and those importing a changed module.
+
+    A test names a changed module by its dotted name, or a changed Python
+    file by its path, as a test that loads the file without importing it
+    does. A test also touches a module it imports through other modules
+    (issue #5781).
+    """
     changed = {path for path in paths if _is_test(path) and (root / path).is_file()}
-    modules = [name for name in map(_module_of, paths) if name]
-    if not modules:
-        return tuple(sorted(changed))
-    naming = {
-        test.relative_to(root).as_posix()
-        for test in sorted((root / "tests").rglob("test_*.py"))
-        if _names_any(test, modules)
-    }
-    return tuple(sorted(changed | naming))
+    sources = [path for path in paths if _module_of(path)]
+    return tuple(sorted(changed | _naming(paths, sources, root) | set(_importing(sources, root))))
+
+
+def _naming(paths: Sequence[str], sources: Sequence[str], root: pathlib.Path) -> set[str]:
+    """The test files that name a changed source module, or a changed Python file by its path."""
+    names = [
+        *map(_module_of, sources),
+        *(path for path in paths if path.endswith(".py") and not _is_test(path)),
+    ]
+    if not names:
+        return set()
+    tests = sorted((root / "tests").rglob("test_*.py"))
+    return {test.relative_to(root).as_posix() for test in tests if _names_any(test, names)}
+
+
+def _importing(sources: Sequence[str], root: pathlib.Path) -> tuple[str, ...]:
+    """The tests that import these source files, directly or through others; none when unreadable."""
+    if not sources:
+        return ()
+    try:
+        return import_reach.importing_tests(sources, root)
+    except OSError, UnicodeDecodeError:
+        return ()  # an unreadable file takes nothing away from the tests named above
 
 
 def _is_test(path: str) -> bool:

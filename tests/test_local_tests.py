@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
@@ -134,3 +135,53 @@ def test_a_new_import_runs_the_quality_ratchet_before_ci_does() -> None:
     root = Path(__file__).resolve().parents[1]
     changed = ["src/dev_org/attempts/finish.py", "src/dev_org/attempts/module.toml", "tests/test_seams.py"]
     assert "tests/test_quality_ratchet.py" in local_tests.local_tests(changed, root)
+
+
+def test_a_test_that_names_a_changed_file_by_its_path_is_picked(tmp_path: pathlib.Path) -> None:
+    root = _project(tmp_path)
+    (root / "tests" / "test_reads_clock.py").write_text('RULE = "src/pkg/clock.py"\n', encoding="utf-8")
+    assert "tests/test_reads_clock.py" in local_tests.touching_tests(["src/pkg/clock.py"], root)
+
+
+def test_a_change_to_the_module_rule_picks_the_test_that_loads_it_by_path() -> None:
+    root = Path(__file__).resolve().parents[1]
+    chosen = local_tests.touching_tests(["src/dev_org/core/module_tests.py"], root)
+    assert "tests/test_ci_module_tests.py" in chosen
+
+
+def test_a_test_reaching_a_changed_module_through_two_others_is_picked(tmp_path: pathlib.Path) -> None:
+    root = _project(tmp_path)
+    for name, text in {
+        "a.py": "from pkg import b\n",
+        "b.py": "from pkg import c\n",
+        "c.py": "X = 1\n",
+    }.items():
+        (root / "src" / "pkg" / name).write_text(text, encoding="utf-8")
+    (root / "tests" / "test_chain.py").write_text("from pkg import a\n", encoding="utf-8")
+    chosen = local_tests.touching_tests(["src/pkg/c.py"], root)
+    assert "tests/test_chain.py" in chosen
+    assert "tests/test_clock.py" not in chosen
+
+
+def test_pr_5769s_change_picks_both_tests_ci_was_red_on() -> None:
+    """PR #5769 passed its local check and went red in CI on two tests it never picked (issue #5781)."""
+    root = Path(__file__).resolve().parents[1]
+    changed = [
+        "scripts/ci_changes.py",
+        "src/dev_org/core/import_reach.py",
+        "src/dev_org/core/module_tests.py",
+        "tests/test_import_reach.py",
+        "tests/test_local_tests.py",
+        "tests/test_redelivery_runs_red_tests.py",
+    ]
+    chosen = local_tests.local_tests(changed, root)
+    assert {"tests/test_ci_module_tests.py", "tests/test_local_tests_guards.py"} <= set(chosen)
+
+
+def test_choosing_the_tests_of_a_one_file_change_stays_quick() -> None:
+    """Choosing must stay a small part of the minutes the local check saves (issue #3211)."""
+    root = Path(__file__).resolve().parents[1]
+    started = time.perf_counter()
+    chosen = local_tests.local_tests(["src/dev_org/core/delivery/local_tests.py"], root)
+    assert chosen
+    assert time.perf_counter() - started < 15
