@@ -350,6 +350,14 @@ def _stopped(event: FollowedEvent) -> LogRecord | None:
     return make_record("loop.stopped", LOGGED_PROJECT, payload, occurred_at=event.at, text=text)
 
 
+def _pause_text(reason: str, error: object) -> str:
+    """The reason's words, and the fault's first line after them when a look failed (DEL-R47)."""
+    fault = str(error or "").strip()
+    if reason != "look_failed" or not fault:
+        return pause_words(reason)
+    return f"{pause_words(reason)}: {fault.splitlines()[0]}"
+
+
 def _paused(event: FollowedEvent) -> LogRecord | None:
     """The loop's ``LOOP PAUSED``, with the catalogue's fields only (issue #5569)."""
     reason = event.payload.get("reason")
@@ -361,7 +369,7 @@ def _paused(event: FollowedEvent) -> LogRecord | None:
         LOGGED_PROJECT,
         {"reason": reason, "resumes": resumes if isinstance(resumes, str) else None},
         occurred_at=event.at,
-        text=pause_words(reason),
+        text=_pause_text(reason, event.payload.get("error")),
     )
 
 

@@ -596,6 +596,9 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         """
         try:
             return self._cycle_pick_pass()
+        except Exception as error:
+            self._look_pause.failed(error, self._emit)  # the look started nothing: say so once (DEL-R47)
+            raise
         finally:
             ready = {i.external_id for i in self._last_peers if "ready" in i.labels}
             free_lanes = self.max_concurrent - len(self._threads)
@@ -612,11 +615,19 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         if self._hub_cannot_deliver():
             self._empty_look = None
             return 0
+        started = self._cycle_pick_board()
+        # Another pause that still stands keeps this one open: a resume line here would hide it.
+        if started is not None and self._checks_paused_until is None:
+            self._look_pause.went_through(self._emit)
+        return started or 0
+
+    def _cycle_pick_board(self) -> int | None:
+        """Read the board and start what fits; None when the look failed closed and says nothing."""
         candidates, chosen = self._select_candidate()
         if chosen is not None or candidates is None:
             self._empty_look = None
-        if candidates is None:  # the look failed closed; leave it silent
-            return 0
+        if candidates is None:
+            return None
         if chosen is None:
             self._write_idle(candidates)
             self._emit("loop.no_eligible", no_eligible_payload(candidates))

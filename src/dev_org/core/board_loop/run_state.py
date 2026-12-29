@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.board_loop.bounded_step import BoundedStep
 from dev_org.core.board_loop.hub_pause import DiskPause
+from dev_org.core.board_loop.look_pause import LookPause
 from dev_org.core.board_loop.provider_pause import ProviderPause
 from dev_org.core.board_loop.without_pr import DeliveredPrs
 from dev_org.core.decision_hold import read_statuses
@@ -119,6 +120,8 @@ class RunState:
         self.provider_pause = ProviderPause()
         #: The pause a full disk opens, one per shortage (DEL-R50, issue #5465).
         self._disk_pause = DiskPause(self._clock)
+        #: The pause a failed look opens, until one goes through (DEL-R47, issue #5677).
+        self._look_pause = LookPause(self._clock)
         #: How many times each issue's delivery has failed this run (t-GH-752):
         #: the count decides whether a transient failure still gets its one
         #: retry, and how many attempts the ``loop.parked`` event names.

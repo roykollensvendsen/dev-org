@@ -149,6 +149,7 @@ PAUSE_WORDS: dict[str, str] = {
     "model_unknown": "the model provider does not know the model",
     "provider_limit": "the model provider's limit is reached",
     "github_unreachable": "GitHub cannot be reached",
+    "look_failed": "a look at the board failed",
     "hub_short": "the hub is short of disk room",
     "checks_broken": "the local checks fail the same way on every issue",
 }
