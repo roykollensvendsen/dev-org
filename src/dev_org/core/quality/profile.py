@@ -204,6 +204,8 @@ _CLEAN_MEMBERS = {
         "places",
         # The machines contracts and job values the providers read (issue #3502).
         "machines_door",
+        # The cost sum and money text the log and the flow views share (issue #5716).
+        "money",
     )
 }
 _CLEAN_RANKS = {

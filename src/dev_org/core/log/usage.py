@@ -15,6 +15,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
 from dev_org.core.log.schema import LogError, LogRecord, _is_int, make_record
+from dev_org.core.money import format_money
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -50,20 +51,6 @@ def format_tokens(total: int) -> str:
         return f"{thousands}k tokens"
     millions = (Decimal(total) / _TOKENS_MILLION).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
     return f"{millions}M tokens"
-
-
-def format_money(totals: Mapping[str, Decimal]) -> str:
-    """The money a sum holds, one part per currency (LOG-R23).
-
-    Amounts in two currencies are never added: each currency is summed on
-    its own and the parts read ``USD 0.12 and EUR 0.05``. Each amount is
-    rounded half up to two decimals, once.
-    """
-    parts = []
-    for currency in sorted(totals):
-        amount = totals[currency].quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        parts.append(f"{currency} {amount:.2f}")
-    return " and ".join(parts)
 
 
 def _used_int(report: Mapping[str, object], part: str) -> int | None:
