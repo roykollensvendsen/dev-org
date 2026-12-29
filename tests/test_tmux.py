@@ -666,6 +666,11 @@ def test_the_starting_line_and_the_in_place_frame() -> None:
     assert "\033[2J" not in again
 
 
+def test_a_shorter_row_erases_the_longer_one_it_replaces() -> None:
+    """Issue #5614: every row is erased before it is drawn, so no old words stay after it."""
+    assert windows.in_place_frame(["2 need you", "read"]) == "\033[H\033[K2 need you\r\n\033[Kread\033[J"
+
+
 def test_a_question_carries_its_options_until_it_is_answered() -> None:
     """TMUX-E13/R6: the ask sets ``@devorg_need`` and ``@waiting``; the answer clears both."""
     ask = _win_rec(
