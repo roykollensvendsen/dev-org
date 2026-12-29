@@ -10,6 +10,7 @@ from __future__ import annotations
 import pathlib
 import re
 import subprocess
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
@@ -64,6 +65,7 @@ class _Runner(AttemptMixin):
             "gateway": object(),
             "_git": object(),
             "_opens_as_draft": self._draft_as_given,
+            "_now": lambda: datetime(2026, 12, 2, tzinfo=UTC),
         }
         for name, double in doubles.items():
             setattr(self, name, double)
