@@ -180,11 +180,14 @@ def test_an_unreachable_session_surfaces_a_diagnostic_not_a_false_admission(monk
     assert evidence == []  # never a false admission
 
 
-def test_no_recorded_session_says_so_honestly(monkeypatch, capsys) -> None:
-    """A task with no recorded session reports that, before any gate."""
+def test_no_recorded_session_is_refused_before_any_gate(monkeypatch, capsys) -> None:
+    """A task with no recorded session is refused with exit 1 and a next step, before any gate."""
     monkeypatch.setattr(steer, "durable_events", list)
 
-    code = cli.steer(_args())
+    with pytest.raises(CliError) as refusal:
+        cli.steer(_args())
 
-    assert code == 0
-    assert "no engine session recorded" in capsys.readouterr().out
+    assert refusal.value.exit == Exit.FAILED
+    assert refusal.value.message == "no engine session is recorded for task t-GH-194"
+    assert refusal.value.next == "dev-org status"
+    assert capsys.readouterr().out == ""

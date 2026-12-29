@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import steer as _steer
-from dev_org.cli_shell import Exit, not_allowed, result, unreachable, usage
+from dev_org.cli_shell import CliError, Exit, not_allowed, result, unreachable, usage, wrong_state
 from dev_org.commands import privilege
 
 if TYPE_CHECKING:
@@ -48,6 +48,16 @@ def _send(session_id: str, text: str, task_id: str) -> str:
         ) from error
 
 
+def no_session(task_id: str, attempt_id: str) -> CliError:
+    """The refusal for a task, or one named attempt, with no recorded engine session (CLI-R28, exit 1)."""
+    what = f"attempt {attempt_id} of task {task_id}" if attempt_id else f"task {task_id}"
+    return wrong_state(
+        f"no engine session is recorded for {what}",
+        why="no delivery of it has started an engine session, so nothing was sent",
+        next_step="dev-org status",
+    )
+
+
 def steer(args: argparse.Namespace) -> int:
     """Send a prompt into a running delivery session to debug and steer (#156).
 
@@ -68,7 +78,8 @@ def steer(args: argparse.Namespace) -> int:
     and consumption evidence in the durable log, attributed to the operator,
     the session, and the task. A refusal is "not allowed" (exit 4), an
     unreachable engine or durable log is exit 3 with nothing sent, and a
-    task with no session is "there is nothing" on stdout with exit 0 (CLI-R8).
+    task with no session is refused with exit 1 and a ``next:`` line, so a
+    script never takes undelivered words for delivered ones (CLI-R28).
     """
     task_id = args.task_id or ""
     text = args.text or ""
@@ -83,9 +94,7 @@ def steer(args: argparse.Namespace) -> int:
     # store, so an empty answer below always comes from a log that was read.
     record = _steer._session_record_for_task(task_id, attempt_id or None)
     if not record or not record.get("session_id"):
-        suffix = f" attempt {attempt_id} for" if attempt_id else "for"
-        result(f"no engine session recorded {suffix} task {task_id}.")
-        return Exit.OK
+        raise no_session(task_id, attempt_id)
     # 1. every check of the caller, before any engine session write.
     scope = _permitted_scope(args, record, task_id)
     # 2. the engine session write itself.
