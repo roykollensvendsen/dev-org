@@ -88,7 +88,8 @@ def test_a_caller_with_no_identity_is_denied(monkeypatch, capsys) -> None:
         cli.session(_args(actor_id="", project_id=""))
 
     assert refusal.value.exit == Exit.NOT_ALLOWED
-    assert "you may not use session" in refusal.value.message
+    assert "you may not read the transcript" in refusal.value.message
+    assert (refusal.value.why or "").startswith("refused at the identity level")
     assert capsys.readouterr().out == ""
 
 
