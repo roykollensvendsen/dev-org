@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org import cli_shell
-from dev_org.attempt_records import duration_s, load_attempts, save_attempts, state_dir
+from dev_org.attempt_records import duration_s, is_running, load_attempts, save_attempts, state_dir
 from dev_org.core.board_states import BoardWriteError
 from dev_org.core.log import FileLogStore, LogError, LogRecord, make_record
 
@@ -63,16 +63,21 @@ def stop_issue(args: argparse.Namespace, *, number: int, seams: StopSeams) -> in
     del args
     place = state_dir()
     attempts = load_attempts(place)
-    key = str(number)
-    entry = attempts.get(key)
-    if entry is None or str(entry.get("phase") or "") in ("done", "stopped"):
+    entry = _running_entry(number, attempts)
+    return end_attempt_stopped(number=number, entry=entry, attempts=attempts, state_dir=place, seams=seams)
+
+
+def _running_entry(number: int, attempts: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """The issue's running attempt, or the ``wrong_state`` refusal when none runs (CLI-R37)."""
+    entry = attempts.get(str(number))
+    if entry is None or not is_running(entry):
         msg = f"#{number} has no attempt running"
         raise cli_shell.wrong_state(
             msg,
             why="an attempt that is running is what dev-org stop <issue> ends",
             next_step=f"dev-org show {number}",
         )
-    return end_attempt_stopped(number=number, entry=entry, attempts=attempts, state_dir=place, seams=seams)
+    return entry
 
 
 def deliver_restart_stopped(number: int) -> None:
