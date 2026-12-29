@@ -90,16 +90,17 @@ def test_changed_screens_are_pushed_and_shown_side_by_side(tmp_path: Path) -> No
     runner = _runner({delivery.main_checkout: before, delivery.head_checkout: after}, [])
     pr_shots.post(github, delivery, lambda _e: None, runner)
     folder = f"pr-1500/{'a' * 12}"
+    composed = github.files.pop(("pr-shots", f"{folder}/compare/org.svg"))
+    assert b"BEFORE (main)" in composed
+    assert b"AFTER (this pull request)" in composed
     assert github.files == {
         ("pr-shots", f"{folder}/before/org.svg"): before["org"].encode(),
         ("pr-shots", f"{folder}/after/org.svg"): after["org"].encode(),
     }
     [(pr, body)] = github.comments
     assert pr == "1500"
-    assert "| Screen | Before | After |" in body
     raw = "https://raw.githubusercontent.com/owner/repo/pr-shots"
-    assert f"![org before]({raw}/{folder}/before/org.svg?sanitize=true)" in body
-    assert f"![org after]({raw}/{folder}/after/org.svg?sanitize=true)" in body
+    assert f"![org compare]({raw}/{folder}/compare/org.svg?sanitize=true)" in body
 
 
 def test_unchanged_screens_are_named_not_shown(tmp_path: Path) -> None:
@@ -183,22 +184,18 @@ def test_a_changed_quality_view_is_shown_beside_the_demos_picture(tmp_path: Path
     runner = _runner({delivery.main_checkout: before, delivery.head_checkout: after}, [])
     assert pr_shots.post(github, delivery, lambda _e: None, runner)
     folder = f"pr-1500/{'a' * 12}"
-    assert github.files == {
-        ("pr-shots", f"{folder}/before/{view}.svg"): before[view].encode(),
-        ("pr-shots", f"{folder}/after/{view}.svg"): after[view].encode(),
-        ("pr-shots", f"{folder}/demo/{view}.svg"): before[f"demo-{view}"].encode(),
-    }
+    assert ("pr-shots", f"{folder}/compare/{view}.svg") in github.files
+    assert github.files[("pr-shots", f"{folder}/demo/{view}.svg")] == before[f"demo-{view}"].encode()
     [(_, body)] = github.comments
-    assert "| Screen | Before | After | Demo |" in body
+    assert f"![{view} compare]({RAW}/{folder}/compare/{view}.svg?sanitize=true)" in body
     assert f"![{view} demo]({RAW}/{folder}/demo/{view}.svg?sanitize=true)" in body
-    assert "the approved demo's picture of the same view" in body
+    assert "The approved demo's picture of the same view" in body
 
 
-def test_a_screen_the_demo_lacks_gets_an_empty_demo_cell() -> None:
+def test_a_screen_the_demo_lacks_shows_no_demo_picture() -> None:
     comparison = Comparison(("org", "quality-summary"), (), ("quality-summary",))
     body = comment_body("owner/repo", "pr-1/abc", "abc", comparison)
-    [org] = [line for line in body.splitlines() if line.startswith("| org |")]
-    assert org.endswith("|  |")
+    assert "org demo" not in body
     assert "quality-summary demo" in body
 
 

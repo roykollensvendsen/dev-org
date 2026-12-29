@@ -32,10 +32,12 @@ def test_the_picture_comment_is_pinned_word_for_word() -> None:
     assert body == (
         "### Pictures of the view at 0123456789ab\n"
         "\n"
-        "| Screen | Before | After |\n"
-        "| --- | --- | --- |\n"
-        f"| home | ![home before]({pictures}/before/home.svg?sanitize=true)"
-        f" | ![home after]({pictures}/after/home.svg?sanitize=true) |\n"
+        "Each changed screen is one picture: the red BEFORE is main, the green AFTER is this pull request,"
+        " and a red box marks each change. A close-up of a small change comes first.\n"
+        "\n"
+        "#### home\n"
+        "\n"
+        f"![home compare]({pictures}/compare/home.svg?sanitize=true)\n"
         "\n"
         "Unchanged: flow.\n"
     )

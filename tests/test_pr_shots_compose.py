@@ -4,11 +4,18 @@ from __future__ import annotations
 
 import io
 import re
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from rich.console import Console
 
+from dev_org.gateway import pr_shots
 from dev_org.gateway.pr_shots import cells, compose
+from dev_org.gateway.pr_shots.text import raw_url
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 #: A chart with a faint label under it, as the Stats tab draws one.
 CHART = ["[bold]Merges per hour[/]", " 2.1 |   ..::", " 0.0 |..::  ", "[#444444]label: merged today[/]"]
@@ -90,3 +97,53 @@ def test_a_screen_both_sides_draw_alike_or_only_one_side_draws_is_left_out() -> 
     made = compose.composed({"stats": before, "org": before}, {"stats": after, "org": before, "new": after})
     assert list(made) == ["stats"]
     assert b"BEFORE (main)" in made["stats"]
+
+
+class FakeGitHub:
+    """A forge that keeps files on the pictures branch and comments in memory."""
+
+    repo = "owner/repo"
+
+    def __init__(self) -> None:
+        self.files: dict[str, bytes] = {}
+        self.comments: list[str] = []
+
+    def put_file(self, *, branch: str, path: str, content: bytes, message: str) -> None:
+        assert branch == "pr-shots"
+        assert message
+        self.files[path] = content
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        assert external_id == "1500"
+        self.comments.append(body)
+
+
+def test_the_comment_shows_the_composed_picture_with_headings_and_a_box_per_change(tmp_path: Path) -> None:
+    lines = ["top left word", "", "", "", "", "                        bottom right"]
+    drawn = {
+        tmp_path / "main": {"org": terminal(lines), "help": terminal(["help"])},
+        tmp_path / "head": {
+            "org": terminal(["top LEFT word", *lines[1:5], "                        bottom RIGHT"]),
+            "help": terminal(["help"]),
+        },
+    }
+
+    def run(cmd: Sequence[str], cwd: Path) -> None:
+        out = Path(cmd[-1])
+        out.mkdir(parents=True)
+        for name, svg in drawn[cwd].items():
+            (out / f"{name}.svg").write_text(svg)
+
+    github = FakeGitHub()
+    delivery = pr_shots.Delivery("1500", "a" * 40, tmp_path / "main", tmp_path / "head")
+    assert pr_shots.post(github, delivery, lambda _e: None, run)
+    folder = f"pr-1500/{'a' * 12}"
+    [body] = github.comments
+    assert f"![org compare]({raw_url('owner/repo', f'{folder}/compare/org.svg')})" in body
+    assert "Unchanged: help." in body
+    picture = github.files[f"{folder}/compare/org.svg"].decode()
+    headings = re.findall(r'font-weight="bold">([^<]+)</text>', picture)
+    # Two close-ups, one for each change far apart, then both whole screens.
+    assert headings == [compose.BEFORE, compose.AFTER] * 3
+    # Each of the six pictures carries a box round each of the two changes.
+    assert len(_boxes(picture)) == 2 * 6
