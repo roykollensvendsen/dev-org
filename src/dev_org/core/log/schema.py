@@ -149,6 +149,7 @@ PAUSE_WORDS: dict[str, str] = {
     "provider_limit": "the model provider's limit is reached",
     "github_unreachable": "GitHub cannot be reached",
     "hub_short": "the hub is short of disk room",
+    "checks_broken": "the local checks fail the same way on every issue",
 }
 
 
