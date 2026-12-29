@@ -18,6 +18,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+from dev_org.core.slice_parser import parse_slice
 from dev_org.gateway.migration import WORK_V1
 
 #: The local states that count as a closed issue, in lower case.
@@ -157,13 +158,15 @@ class LocalBoardAdapter:
 
         A milestone is kept as its title or as ``gh``'s ``{"title": ...}``;
         an issue in ``Done`` or ``closed`` is closed, every other one open.
-        ``number`` is the issue's own id, as its file names it.
+        ``number`` is the issue's own id, as its file names it, and
+        ``criteria_count`` the acceptance criteria its body holds.
         """
         return [
             {
                 "number": issue["external_id"],
                 "state": "closed" if str(issue.get("state", "")).lower() in _CLOSED else "open",
                 "state_reason": str(issue.get("state_reason") or ""),
+                "criteria_count": len(parse_slice(str(issue.get("body") or "")).criteria),
             }
             for issue in self.board.list_issues()
             if _milestone_title(issue.get("milestone")) == title
