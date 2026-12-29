@@ -55,6 +55,18 @@ def test_a_changed_test_chooses_itself(tmp_path: Path) -> None:
     assert chosen == ("tests/test_guard.py", "tests/test_other.py")
 
 
+def test_a_choice_of_most_tests_in_a_large_suite_takes_the_whole_suite(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    for number in range(import_reach.WHOLE_FLOOR):
+        many = root / f"tests/test_many_{number}.py"
+        many.write_text("from dev_org.core import alone\n", encoding="utf-8")
+    assert import_reach.reached_tests(["src/dev_org/core/alone.py"], root) == ()
+    assert import_reach.reached_tests(["src/dev_org/core/unused.py"], root) == (
+        "tests/test_guard.py",
+        "tests/test_other.py",
+    )
+
+
 def test_a_change_to_conftest_chooses_the_whole_suite(tmp_path: Path) -> None:
     assert module_tests.chosen_tests(["tests/conftest.py"], _tree(tmp_path)) == ()
 
