@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 import _live_folders_guard as guard
 import child_process_starts
+import git_runs
 import live_state_writes
 from _child_process_guard import end_process_group
 
@@ -40,9 +41,10 @@ def test_a_child_inherits_the_name_of_the_test_that_started_it(request: pytest.F
 
 
 def _fresh(tmp_path: Path) -> tuple[Path, dict[str, guard.Stamp]]:
-    """A throwaway copy of the folders, and no start noted before it."""
+    """A throwaway copy of the folders, and no start or wrapped run noted before it."""
     child_process_starts.take()
     child_process_starts.take_commands()
+    git_runs.take()
     stand_in = tmp_path / "operator-state"
     stand_in.mkdir()
     return stand_in, guard.snapshot((str(stand_in),))
@@ -66,12 +68,14 @@ def _live_writer(stand_in: Path) -> Iterator[subprocess.Popen[bytes]]:
 
     The shell runs in a session of its own, and the whole group is ended, so
     the sleep never outlives the test even where ``sh`` forks it instead of
-    ``exec``ing it (issue #5378, issue #5421).
+    ``exec``ing it (issue #5378, issue #5421). It works in ``/`` with ``/`` as
+    its home, so the shell run log, which names a run's test for changes under
+    its folder or home, leaves the leak to the stamp (issue #5568).
     """
     leak = stand_in / "leaked"
-    env = {**os.environ, child_process_starts.CURRENT_TEST_ENV: _WRITER}
+    env = {**os.environ, child_process_starts.CURRENT_TEST_ENV: _WRITER, "HOME": "/"}
     command = ["sh", "-c", f"echo leak > '{leak}'; exec sleep 30"]
-    child = subprocess.Popen(command, env=env, start_new_session=True)
+    child = subprocess.Popen(command, cwd="/", env=env, start_new_session=True)
     try:
         deadline = time.monotonic() + 10
         while not leak.exists() and time.monotonic() < deadline:
