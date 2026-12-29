@@ -8,12 +8,11 @@ themselves, and read the bottom row a person attached to the session sees.
 from __future__ import annotations
 
 import os
-import shlex
 import shutil
 import subprocess
+import tempfile
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -27,6 +26,7 @@ from dev_org.loop_wiring import tmux as loop_tmux
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+    from pathlib import Path
 
 #: How long a pane or a client may take to draw what it was given.
 _PATIENCE_S = 10.0
@@ -85,13 +85,24 @@ class _Server:
 
 
 @pytest.fixture
-def server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[_Server]:
+def socket_folder() -> Iterator[str]:
+    """A short folder for the socket, whose path holds at most 107 bytes.
+
+    A delivery's checks run in a deep scratch folder, where tmux refused to
+    start and every test here was skipped.
+    """
+    with tempfile.TemporaryDirectory(prefix="dt-", dir="/tmp") as folder:
+        yield folder
+
+
+@pytest.fixture
+def server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, socket_folder: str) -> Iterator[_Server]:
     """A private server with the operator's session ``mine`` and dev-org's ``devorg``."""
     if shutil.which("tmux") is None:
         pytest.skip("tmux is not installed")
     env = {k: v for k, v in os.environ.items() if k not in {"TMUX", "TMUX_PANE"}}
-    env |= {"TMUX_TMPDIR": str(tmp_path), "TERM": "screen", "LC_ALL": "C.UTF-8"}
-    one = _Server(socket=os.path.relpath(tmp_path / "s"), env=env, screen=tmp_path / "screen")
+    env |= {"TMUX_TMPDIR": socket_folder, "TERM": "screen", "LC_ALL": "C.UTF-8"}
+    one = _Server(socket=f"{socket_folder}/s", env=env, screen=tmp_path / "screen")
     one.screen.write_text("", encoding="utf-8")
     code, out = one.tmux("-f", "/dev/null", "new-session", "-d", "-x", "100", "-y", "20", "-s", "mine")
     if code != 0:
@@ -134,10 +145,7 @@ def test_the_bottom_row_shows_line_one_of_dev_org_status(
     assert server.read("show-options", "-v", "-t", "devorg", "@devorg_head") == f"{rows[0]}\n"
 
     # A client inside the operator's pane is the terminal a person would look at.
-    # Its socket is named from the test's own folder, as a full path may be too long for one.
-    attach = (
-        f"cd {shlex.quote(str(Path.cwd()))} && exec env -u TMUX tmux -S {server.socket} attach -t =devorg"
-    )
+    attach = f"exec env -u TMUX tmux -S {server.socket} attach -t =devorg"
     server.read("set-option", "-t", "mine", "status", "off")
     server.read("respawn-pane", "-k", "-t", "mine:", attach)
     shown = rows[0] + " "
