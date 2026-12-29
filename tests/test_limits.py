@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import itertools
-import json
 import threading
 from typing import TYPE_CHECKING
 
@@ -34,6 +33,7 @@ from dev_org.core import limits, split_evidence
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.core.flow import diagnosis as flow_diagnosis
+from dev_org.core.flow.tests.attempt_trace import attempt_events as _attempt_events
 from dev_org.gateway.service import OperationJournal
 from dev_org.runtime.capacity import Machine, count_places, minimums_from
 from dev_org.sinks import records as sinks_records
@@ -318,14 +318,6 @@ def test_an_issue_that_keeps_running_to_its_time_gets_more_time() -> None:
 
 
 # -- issue #1539: issue #1512 ran to its time three times, unnoticed ----------
-
-
-def _attempt_events(issue: int, attempt: str, start: str, end: str, *, pr: bool) -> list[str]:
-    """A started attempt and its end, as two trace lines."""
-    started = {"event_type": "delivery.started", "attempt_id": attempt, "occurred_at": start}
-    payload = {"external_id": f"GH-{issue}", "pr_opened": pr, "draft": pr}
-    ended = {"event_type": "delivery.ended", "attempt_id": attempt, "occurred_at": end, "payload": payload}
-    return [json.dumps(started), json.dumps(ended)]
 
 
 def test_the_delivery_start_gives_an_issue_that_keeps_running_out_more_time(tmp_path: pathlib.Path) -> None:
