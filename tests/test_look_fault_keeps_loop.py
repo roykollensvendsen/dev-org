@@ -9,10 +9,13 @@ These tests make each raise in one look and check that the loop writes one
 
 from __future__ import annotations
 
+import threading
+import time
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
+from tests.loop_lanes import LANE_PREFIX
 
 from dev_org import settings
 from dev_org.core import stale_review
@@ -22,6 +25,8 @@ from dev_org.loop_wiring import merge_pass, stall_facts
 
 #: The words every fault in these tests carries.
 BOOM = "boom"
+#: How long a look waits for the last delivery's lane before reading the board anyway.
+WAIT_DEADLINE_S = 10.0
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -57,6 +62,19 @@ def _first_call_raises(error: BaseException) -> Callable[[], str]:
     return step
 
 
+def _no_lane_running() -> bool:
+    """True when no delivery lane thread of the loop is still alive."""
+    lanes = [thread for thread in threading.enumerate() if thread.name.startswith(LANE_PREFIX)]
+    return not any(thread.is_alive() for thread in lanes)
+
+
+def _wait_until(condition: Callable[[], bool], deadline_s: float = WAIT_DEADLINE_S) -> None:
+    """Poll ``condition`` until it holds or ``deadline_s`` has passed."""
+    deadline = time.monotonic() + deadline_s
+    while not condition() and time.monotonic() < deadline:
+        time.sleep(0.01)
+
+
 class _Run:
     """A loop over a board that gains one issue per look, its events and its board reads."""
 
@@ -71,6 +89,9 @@ class _Run:
         )
 
     def _fetch(self) -> list[BoardIssue]:
+        # The next look waits for the last delivery's lane to end, or it reads that issue's
+        # file as still in flight and starts nothing (issues #5818, #5824).
+        _wait_until(_no_lane_running)
         self.reads += 1
         return [_slice(str(self.reads))]
 
