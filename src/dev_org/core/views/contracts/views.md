@@ -11,7 +11,8 @@ delivery's tmux window. It is carried by:
   `first_line`, `fold`, `fold_key`, `live_line`, `day_line`, `issue_width`
   and the column widths.
 - `dev_org.core.views.issue_state`: `issue_state`, `issue_mark`, `MARKS`,
-  `needs_you_count`, `alarm` and `local_time`.
+  `needs_you_count`, `alarm`, `local_time`, `is_known` and
+  `is_sign_of_life`.
 - `dev_org.core.views.needs`: `needs_kind`, `window_options`, and the rows
   the delivery window draws from a delivery's facts.
 - `dev_org.core.views.text`: `clean_text`, `moment_short` and `record_text`.
@@ -38,3 +39,6 @@ Version 1.2 records that the log page has only its address inside the views
 module; the names this contract offers are unchanged (issue #2248).
 Version 1.3 adds `dev_org.core.views.idle_need`, new names that break no
 consumer (issue #3831).
+Version 1.4 adds `is_known` and `is_sign_of_life`, so every reader of the
+record store skips an event it does not know the same way (LOG-R33,
+issue #5771); they break no consumer.

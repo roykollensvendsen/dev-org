@@ -32,7 +32,7 @@ from dev_org.core import stall_memory as _stall_memory
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow import rate as _flow_rate
 from dev_org.core.ready_faults import ReadyFault
-from dev_org.core.views.issue_state import NOT_A_SIGN_OF_LIFE
+from dev_org.core.views.issue_state import NOT_A_SIGN_OF_LIFE, is_known, is_sign_of_life
 from dev_org.core.work_view import STALE_AFTER, WorkRecords, WorkView
 
 if TYPE_CHECKING:
@@ -58,6 +58,8 @@ __all__ = [
     "expert_lines",
     "flow_document",
     "flow_lines",
+    "is_known",
+    "is_sign_of_life",
     "loop_lines",
     "open_dependencies",
     "open_issues",
