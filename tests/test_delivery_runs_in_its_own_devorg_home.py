@@ -25,6 +25,7 @@ from tests.test_delivery import _make_runner
 from dev_org.agents.acp import OWNER_ENV, OpenCodeApcAdapter
 from dev_org.core.delivery import run_check
 from dev_org.state import forms
+from dev_org.state.created_things import CREATED_FILENAME
 
 
 def _git(cwd: pathlib.Path, *args: str) -> str:
@@ -68,6 +69,18 @@ def operator(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> pathlib
 def _files_under(folder: pathlib.Path) -> list[pathlib.Path]:
     """Every file below ``folder``, for a clear failure message."""
     return sorted(path for path in folder.rglob("*") if path.is_file())
+
+
+def _written_by_checks(operator: pathlib.Path) -> list[pathlib.Path]:
+    """Every file in the operator's home that the delivery itself did not keep.
+
+    The delivering process records the working copy and branch it is about to
+    make in its own state folder's ``created.jsonl`` (DEL-R36, issue #5813);
+    on the rig that is the operator's state folder, which is right. Only what
+    a check wrote must never be here, so that one record is left out.
+    """
+    own_record = operator / ".local" / "state" / "dev-org" / CREATED_FILENAME
+    return [path for path in _files_under(operator) if path != own_record]
 
 
 def test_the_dev_org_overrides_win_over_xdg(operator: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -136,7 +149,7 @@ def test_a_delivery_attempts_checks_write_only_inside_its_sandbox(
 
     body = git.bodies[next(iter(git.bodies))]
     assert "FAILED" not in body, body
-    assert _files_under(operator) == []
+    assert _written_by_checks(operator) == []
     sandboxes = [path for path in workspace.parent.rglob(forms.SANDBOX_DIRNAME) if path.is_dir()]
     assert len(sandboxes) == 1
     sandbox = sandboxes[0]
@@ -258,7 +271,7 @@ def test_the_checks_of_an_old_branch_stay_in_the_sandbox_too(
 
     body = git.bodies[next(iter(git.bodies))]
     assert "FAILED" not in body, body
-    assert _files_under(operator) == []
+    assert _written_by_checks(operator) == []
     sandbox = next(path for path in workspace.parent.rglob(forms.SANDBOX_DIRNAME) if path.is_dir())
     assert (sandbox / "xdg" / "config" / "dev-org" / "follow.jsonl").is_file()
     assert (sandbox / "xdg" / "state" / "dev-org" / "loop-stop").is_file()
