@@ -49,6 +49,7 @@ Over time the code should get easier to read and easier to change. The owner set
 - Use the [skill for running a hub on another machine](skills/dev-org-hub-deploy/SKILL.md) to set up, upgrade, restart or check a hub that runs somewhere other than your own machine, until `dev-org deploy` and `dev-org upgrade` do it.
 - Use the [skill for starting a project](skills/dev-org-start-project/SKILL.md) when somebody has an idea for a new project, or a paused start must carry on: one question in each message, an early draft, a specification whose every requirement belongs to an epic, and a trial delivery before the loop starts.
 - Use the [skill for walking through the terminal view](skills/dev-org-tui-walkthrough/SKILL.md) after a view change lands or when the view confuses its reader: use it in a real terminal, look at pictures of the screen, and file what misleads as `ux-walk` issues whose PRs wait for the owner.
+- Use the [skill for pull request pictures](skills/dev-org-pr-pictures/SKILL.md) when a pull request changes what a screen, web page or program window shows: take before and after pictures of whole windows, mark what changed, and keep them where they outlive the branch.
 
 ## Issues, commits and pull requests
 
