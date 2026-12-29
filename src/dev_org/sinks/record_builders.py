@@ -217,17 +217,31 @@ def _pr_number(pr: object) -> object:
 
 
 def _pr_merged(event: FollowedEvent) -> LogRecord | None:
+    """The merge as the event names it: a hand merge says the operator (GIT-R23, issue #5740).
+
+    An event that names no merger or rule is an older one dev-org armed.
+    """
     pr = _pr_number(event.payload.get("pr"))
     commit = event.payload.get("merge_commit")
     if not isinstance(pr, int) or not isinstance(commit, str):
         return None
+    by = str(event.payload.get("by") or "dev-org")
+    rule = str(event.payload.get("rule") or "green_complete_unprotected")
     return make_record(
         "pr.merged",
         LOGGED_PROJECT,
-        {"pr": pr, "merge_commit": commit, "by": "dev-org", "rule": "green_complete_unprotected"},
-        issue=event.issue,
+        {"pr": pr, "merge_commit": commit, "by": by, "rule": rule},
+        issue=_merged_issue(event),
         occurred_at=event.at,
     )
+
+
+def _merged_issue(event: FollowedEvent) -> int | None:
+    """The merge's issue: the task's, else the one the merge pass read from the pull request's body."""
+    if event.issue is not None:
+        return event.issue
+    issue = _pr_number(event.payload.get("issue"))
+    return issue if isinstance(issue, int) else None
 
 
 def _work(event: FollowedEvent) -> LogRecord | None:
