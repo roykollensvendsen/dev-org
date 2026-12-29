@@ -23,8 +23,6 @@ the delivery runner (`core/delivery/`) and the loop's clean-up call it.
   delivery error that names a git call which ran past it (DEL-R51).
 - `housekeeping.py`: lists and removes leftover worktrees, branches and engine
   processes when the loop starts, only those dev-org marked or recorded as its own.
-- `cleanup_record.py`: removes a leftover copy or branch only when dev-org's
-  record proves it made it, and writes what it removed and left alone.
 - `module.toml`: the module's name, what it may import, and this guide.
 
 ## What it may use
