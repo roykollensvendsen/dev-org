@@ -17,11 +17,11 @@ from typing import TYPE_CHECKING
 from dev_org import board_wiring, cli_shell, settings
 from dev_org.cli_errors import CliError
 from dev_org.cli_shell import failed
-from dev_org.commands import check_gates_timed, check_workers
+from dev_org.commands import check_gates_timed, check_plan, check_workers
 from dev_org.commands.check_speed import left_out_note, speed_selection
 from dev_org.core.check_extras import UV_RUN
 from dev_org.core.delivery_door import GENERATORS
-from dev_org.core.module_tests import CHOSEN_TESTS_ENV
+from dev_org.core.module_tests import CHANGED_FILES_ENV, CHOSEN_TESTS_ENV, plan
 from dev_org.state import forms, trace_file
 
 if TYPE_CHECKING:
@@ -41,15 +41,8 @@ _REAL_ENGINES_ENV = "DEVORG_REAL_ENGINES"
 #: `.devorg`) still passes.
 _JUNIT_XML = ".devorg/junit.xml"
 
-#: Compare this branch's contracts with main's; skipped where main is not fetched.
-#: The unpacked copy of main is removed on every way out, a failed check too:
-#: left behind, one per run, they filled the file slots of /tmp (issue #4703).
-CONTRACT_GATE = (
-    "if git rev-parse -q --verify origin/main >/dev/null; then "
-    "base=$(mktemp -d) && trap 'rm -rf \"$base\"' EXIT && "
-    'git archive origin/main src | tar -x -C "$base" && '
-    'git diff --name-only origin/main...HEAD | uv run python scripts/contract_check.py "$base"; fi'
-)
+#: The contract gate, now kept beside the plan's other gates (issue #5864).
+CONTRACT_GATE = check_plan.CONTRACT_GATE
 
 #: Refuse a page whose generated block is out of date, naming the rewrite. The
 #: list is the delivery's own (issue #2164), so a new generated block needs one line.
@@ -168,16 +161,14 @@ def shuffle_command(seed: int, workers: int) -> str:
 
 
 def fast_gates() -> list[str]:
-    """Lint, types, contracts and generated pages: every gate before the tests."""
-    # Lint and format are two gates, so each one's time is journaled apart (issue #5862).
-    gates = ["uv run ruff check .", "uv run ruff format --check .", "uv run mypy src"]
-    # A contract changed without a raised version, or a raised major a consumer
-    # still names, is refused here as in CI (MOD-R4, issue #1463); the
-    # consumers' contract tests run in the suite below.
-    gates.append(CONTRACT_GATE)
-    # A block a delivery keeps current is refused here when stale (issue #2164).
-    gates.extend(GENERATOR_GATES)
-    return gates
+    """Lint, types, contracts and generated pages: the gates the plan names, before the tests.
+
+    A delivery names the files it changed, and the gates then cover those
+    alone, chosen by the same plan as CI's module job (issue #5864); with
+    none named every gate runs over the whole tree.
+    """
+    changed = os.environ.get(CHANGED_FILES_ENV, "").split()
+    return check_plan.planned_gates(plan(changed, "pull_request", pathlib.Path.cwd()))
 
 
 def _gates() -> list[str]:
@@ -328,7 +319,8 @@ def gate_environment(base: Mapping[str, str], home: pathlib.Path) -> dict[str, s
     one. The real-engine opt-in is dropped as before (t-GH-384), and so is a
     delivery's choice of tests, which is for this check and not for its tests.
     """
-    env = {key: value for key, value in base.items() if key not in {_REAL_ENGINES_ENV, CHOSEN_TESTS_ENV}}
+    dropped = {_REAL_ENGINES_ENV, CHOSEN_TESTS_ENV, CHANGED_FILES_ENV}
+    env = {key: value for key, value in base.items() if key not in dropped}
     env.update(forms.check_sandbox(home))
     return env
 

@@ -229,6 +229,11 @@ jobs:
       # and runs these tests. Both are empty when the groups run.
       folders: ${{ steps.changed.outputs.folders }}
       tests: ${{ steps.changed.outputs.tests }}
+      # The files to lint and to type and the gates to run, from the same plan
+      # a delivery's own check uses (issue #5864).
+      lint: ${{ steps.changed.outputs.lint }}
+      typed: ${{ steps.changed.outputs.typed }}
+      gates: ${{ steps.changed.outputs.gates }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -632,24 +637,21 @@ jobs:
           fi
           echo "DEVORG_PG_CONTAINER=$name" >> "$GITHUB_ENV"
       - name: The affected modules' own checks and tests pass
-        # The two lists are space-separated paths from the committed
-        # module.toml files, so the shell splits them on purpose. They pass
-        # through env, not into the script's text.
+        # The plan's lists pass through env, not into the script's text. The
+        # gates are the very lines `dev-org check` runs for the same plan
+        # (issue #5864); the tests are space-separated paths the shell splits.
         env:
-          MODULE_FOLDERS: ${{ needs.changes.outputs.folders }}
+          PLANNED_LINT: ${{ needs.changes.outputs.lint }}
+          PLANNED_TYPED: ${{ needs.changes.outputs.typed }}
+          PLANNED_GATES: ${{ needs.changes.outputs.gates }}
           MODULE_TESTS: ${{ needs.changes.outputs.tests }}
           DEVORG_TEST_PG_DSN: host=localhost port=5432 dbname=devorg user=postgres password=devorg
         run: |
-          uv run ruff check $MODULE_FOLDERS
-          uv run ruff format --check $MODULE_FOLDERS
-          # The whole check types src/ alone, so the narrow one does too: since
-          # the import rule (issue #5758) the list can hold changed test files,
-          # which are never type-checked strictly (issue #5810).
-          typed=""
-          for path in $MODULE_FOLDERS; do
-            case "$path" in src/*) typed="$typed $path" ;; esac
-          done
-          if [ -n "$typed" ]; then uv run mypy $typed; fi
+          uv run python -m dev_org.commands.check_plan > "$RUNNER_TEMP/gates.txt"
+          while IFS= read -r gate; do
+            echo "gate: $gate"
+            bash -c "$gate" < /dev/null
+          done < "$RUNNER_TEMP/gates.txt"
           uv run pytest -q -p no:cacheprovider -n 4 $MODULE_TESTS
 
   # The aggregate gate: branch protection and the night watch wait on this one
