@@ -24,6 +24,7 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
+import _tmux_guard
 import conftest
 import pytest
 
@@ -70,16 +71,22 @@ def _point_proc_at(monkeypatch: pytest.MonkeyPatch, fake: _FakeProc) -> None:
         ["/usr/bin/pkill", "-KILL", "tmux"],
     ],
 )
-def test_a_shared_tmux_server_kill_is_refused_in_process(command: list[str]) -> None:
+def test_a_shared_tmux_server_kill_is_refused_in_process(
+    command: list[str], request: pytest.FixtureRequest
+) -> None:
     """The audit hook refuses ``tmux kill-server``/``pkill tmux`` at spawn time.
 
     ``subprocess.Popen`` fires the ``subprocess.Popen`` audit event in this
     process; the hook raises a ``PermissionError`` before any child starts, so
     the shared server is never reached even when the caller would swallow an
-    error.
+    error. A ``tmux`` call without ``-S`` is refused first by the socket guard
+    of issue #5764, whose record this test takes so the refusal is its point.
     """
-    with pytest.raises(PermissionError):
+    with pytest.raises((PermissionError, RuntimeError)):
         subprocess.Popen(command)
+    assert _tmux_guard.take_refusals(request.node.nodeid) == (
+        [" ".join(command)] if command[0] == "tmux" else []
+    )
 
 
 @pytest.mark.parametrize(
