@@ -128,7 +128,8 @@ def _merge_lines(merge: MergePass | None, now: datetime, style: _Style) -> list[
         return []
     if merge.last_ts is None:
         return ["merge  no pass heartbeat yet"]
-    when = cli_view.date(datetime.fromtimestamp(merge.last_ts, tz=now.tzinfo))
+    # Local HH:MM, with the day named only when it is another day (CLI-R16).
+    when = cli_view.moment_short(datetime.fromtimestamp(merge.last_ts, tz=now.tzinfo), now=now)
     face = "red" if merge.silent else "green"
     lines = [f"merge  last pass {cli_view.paint(when, face, enabled=style.colour)}"]
     if merge.silent:
@@ -172,7 +173,7 @@ def _alarm(*, loop_running: bool, blocked: bool, holds: int, broken: int, merge_
 
 
 def render(facts: HealthFacts) -> list[str]:
-    """The whole one-screen report, in the five rows the tilsyn asks."""
+    """The whole one-screen report, in the five rows the supervisor asks."""
     style = facts.style
     holds = holding_claims(facts.issues, facts.live)
     chain = chain_status(facts.issues, facts.live, loop_running=facts.loop_running)
@@ -214,7 +215,7 @@ def render(facts: HealthFacts) -> list[str]:
     lines.append("")
 
     # 4b. The watch's merge pass: when it last ran, and whether it is silent.
-    # This is the answer to the tilsyn's "when did the watch's merge pass last
+    # This is the answer to the supervisor's "when did the watch's merge pass last
     # run?" from one command (issue #580 AC3). A silent pass with work to merge
     # is the fault the watch itself restarts on; the longest bounded child call
     # names the hung call that would otherwise stall the cycle invisibly (AC4).

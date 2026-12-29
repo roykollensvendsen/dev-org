@@ -15,7 +15,7 @@ holds  1 open claim(s) with no live process
 
 chain  no open priority:1 chain
 
-merge  last pass 10 Dec 2026
+merge  last pass 12:40
        no pass in >15m 00s with open PRs; longest call gh pr list (40s)
 
 last   every session's newest real event:
