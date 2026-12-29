@@ -3,7 +3,8 @@
 Reads the trace and prints each cause with its stops, the hours the work
 stood still, the change since the 14 days before, and one example message.
 ``--json`` prints the same sum that the loop records daily as ``flow.losses``,
-with each fixed cause's stops before and after its fix (issue #4502).
+with each fixed cause's stops before and after its fix (issue #4502), as one
+``dev-org.losses.v1`` object.
 """
 
 from __future__ import annotations
@@ -24,6 +25,8 @@ if TYPE_CHECKING:
 
 #: The trace file under the configuration folder.
 _TRACE = "follow.jsonl"
+#: The name of the printed shape (CLI-R35); the ``flow.losses`` record does not carry it.
+SCHEMA = "dev-org.losses.v1"
 
 
 def lines(summed: flow_losses.Losses) -> list[str]:
@@ -45,7 +48,7 @@ def as_json(trace: Path, now: datetime | None = None) -> dict[str, object]:
     """The sum as JSON, with the fixed causes and how many of the last fixes helped."""
     records = losses_daily.read_records(trace)
     found = flow_losses.losses(records, now or datetime.now(UTC))
-    return {**found.as_dict(), "fixed": fix_effect.summary(records)}
+    return {"schema": SCHEMA, **found.as_dict(), "fixed": fix_effect.summary(records)}
 
 
 def losses(args: argparse.Namespace) -> int:
