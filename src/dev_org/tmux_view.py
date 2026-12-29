@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions, live
 from dev_org.sinks import records as _sinks
 from dev_org.state import forms
+from dev_org.state.trace_file import append_record
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -352,9 +353,7 @@ def record_session_start(
         },
     }
     try:
-        trace.parent.mkdir(parents=True, exist_ok=True)
-        with trace.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record) + "\n")
+        append_record(trace, record)
     except OSError:
         return
     if durable is not None:

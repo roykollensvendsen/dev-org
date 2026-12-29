@@ -12,7 +12,6 @@ public, so callers and tests reach them without a private-access exception
 
 from __future__ import annotations
 
-import json
 import pathlib
 import shutil
 import subprocess
@@ -46,6 +45,7 @@ from dev_org.reconcilers import (
     WorktreeWithoutDeliveryReconciler,
 )
 from dev_org.sinks import records as _sinks
+from dev_org.state.trace_file import append_record
 
 #: The stage a look's ``loop.cycle_failed`` names when the stall watch's part of the pass raised.
 STALL_WATCH = "stall_watch"
@@ -278,9 +278,7 @@ def merge_event_sink() -> Callable[[str, dict[str, object]], None]:
             "payload": payload,
         }
         try:
-            trace.parent.mkdir(parents=True, exist_ok=True)
-            with trace.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps(record) + "\n")
+            append_record(trace, record)
         except OSError:
             return
         # The same decision reaches the log store `dev-org log` reads

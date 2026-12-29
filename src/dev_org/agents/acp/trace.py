@@ -8,12 +8,13 @@ records go, never the adapter itself.
 
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess as sp
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
+
+from dev_org.state.trace_file import append_record
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -173,8 +174,7 @@ def record_event(target: TraceTarget, record: dict[str, object]) -> None:
 def append_trace(path: Path, record: dict[str, object]) -> None:
     """Append one JSON line to the trace file, creating it if needed."""
     try:
-        with path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record) + "\n")
+        append_record(path, record)
     except OSError:
         # The trace is best-effort observability: a write failure must
         # never fail the delivery it is only reporting on.

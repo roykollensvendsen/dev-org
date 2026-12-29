@@ -8,7 +8,6 @@ so it hands its own two checks in, and this module never imports it.
 
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
 import time
@@ -17,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_errors, settings
 from dev_org.loop_control import start_loop, stop_loop
+from dev_org.state.trace_file import append_record
 
 if TYPE_CHECKING:
     import argparse
@@ -39,21 +39,15 @@ def journal_restart_step(step: str, detail: str) -> None:
     night is observable, and it is shaped like the delivery events so the
     work view assigns it no task.
     """
-    trace = settings.CONFIG_DIR / "follow.jsonl"
+    record: dict[str, object] = {
+        "event_type": f"restart.{step}",
+        "task_id": "",
+        "source": "dev-org-restart",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": {"detail": detail},
+    }
     try:
-        with trace.open("a", encoding="utf-8") as handle:
-            handle.write(
-                json.dumps(
-                    {
-                        "event_type": f"restart.{step}",
-                        "task_id": "",
-                        "source": "dev-org-restart",
-                        "occurred_at": datetime.now(UTC).isoformat(),
-                        "payload": {"detail": detail},
-                    }
-                )
-                + "\n"
-            )
+        append_record(settings.CONFIG_DIR / "follow.jsonl", record)
     except OSError:
         return
 

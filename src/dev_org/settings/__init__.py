@@ -8,7 +8,6 @@ service and the commands import these; choosing an engine stays with them.
 
 from __future__ import annotations
 
-import json
 import pathlib
 import re
 import tomllib
@@ -18,6 +17,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.limits import Limits, LimitsError, parse_limits
 from dev_org.state import forms
+from dev_org.state.trace_file import append_record
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -154,7 +154,6 @@ def journal_pin_event(event_type: str, payload: dict[str, object]) -> None:
     Like every observation write (A28), a write failure never raises: the
     pin's own files are the source of truth, the trace only reports them.
     """
-    trace = CONFIG_DIR / "follow.jsonl"
     record: dict[str, object] = {
         "event_type": event_type,
         "task_id": "",
@@ -164,8 +163,7 @@ def journal_pin_event(event_type: str, payload: dict[str, object]) -> None:
         "payload": payload,
     }
     try:
-        with trace.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record) + "\n")
+        append_record(CONFIG_DIR / "follow.jsonl", record)
     except OSError:
         return
 

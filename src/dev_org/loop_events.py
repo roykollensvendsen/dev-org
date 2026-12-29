@@ -7,13 +7,13 @@ sinks, so a caller gets it without the loop's merge pass (issue #4488).
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import settings
 from dev_org.sinks import catch_up
 from dev_org.sinks import records as _sinks
+from dev_org.state.trace_file import append_record
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -53,8 +53,7 @@ def loop_event_sink(
         if payload.get("attempt_id"):  # an attempt's own event, such as its quiet, joins its history
             record["attempt_id"] = str(payload["attempt_id"])
         try:
-            with trace.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps(record) + "\n")
+            append_record(trace, record)
         except OSError:
             return
         # The same event reaches the log store `dev-org log` reads, so the log

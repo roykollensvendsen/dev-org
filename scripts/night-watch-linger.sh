@@ -26,7 +26,7 @@ last_stopped_loop() {
 journal_loop_linger() {
     local at
     at=$(date -u '+%Y-%m-%dT%H:%M:%S+00:00')
-    printf '{"event_type": "loop.linger", "task_id": "", "title": "", "source": "night-watch", "occurred_at": "%s", "payload": {"pid": %s, "since_stopped_s": %s}}\n' \
+    printf '{"schema": "dev-org.event.v1", "event_type": "loop.linger", "task_id": "", "title": "", "source": "night-watch", "occurred_at": "%s", "payload": {"pid": %s, "since_stopped_s": %s}}\n' \
         "$at" "$1" "$2" >>"$LOOP_EVENTS" 2>/dev/null || true
 }
 

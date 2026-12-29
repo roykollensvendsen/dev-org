@@ -29,6 +29,7 @@ from dev_org.core.escalation import (
 )
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.sinks import records as _sinks
+from dev_org.state.trace_file import append_record
 from dev_org.trace_records.trace import read_trace_records
 
 if TYPE_CHECKING:
@@ -114,8 +115,7 @@ def escalation_start_session(mandate: str) -> object:
     delivery drives the Claude Code adapter with the mandate in dev-org's own
     working copy. Best-effort: a journal failure never fails the loop.
     """
-    trace = settings.CONFIG_DIR / "follow.jsonl"
-    record = {
+    record: dict[str, object] = {
         "event_type": "escalation.started",
         "task_id": "",
         "title": "stuck-repair",
@@ -124,8 +124,7 @@ def escalation_start_session(mandate: str) -> object:
         "payload": {"mandate": mandate},
     }
     try:
-        with trace.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record) + "\n")
+        append_record(settings.CONFIG_DIR / "follow.jsonl", record)
     except OSError:
         return None
     return None

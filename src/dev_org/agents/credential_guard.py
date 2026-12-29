@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Final
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
 from dev_org.core.adapter_contracts.engine import EngineError
+from dev_org.state.trace_file import append_record
 
 if TYPE_CHECKING:
     import pathlib
@@ -93,7 +94,7 @@ class RefusalCounter:
         """Append the refusal to the trace as one line; a write failure is ignored."""
         if self.trace_path is None:
             return
-        record = {
+        record: dict[str, object] = {
             "event_type": "task.progress",
             "task_id": self.task_id,
             "attempt_id": self.attempt_id,
@@ -107,8 +108,7 @@ class RefusalCounter:
             },
         }
         try:
-            with self.trace_path.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps(record) + "\n")
+            append_record(self.trace_path, record)
         except OSError:
             return
 

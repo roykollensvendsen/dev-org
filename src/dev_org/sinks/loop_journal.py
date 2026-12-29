@@ -10,12 +10,12 @@ failed journal write never changes the refusal or the delivery.
 from __future__ import annotations
 
 import contextlib
-import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org import settings
 from dev_org.sinks import records as _sinks
+from dev_org.state.trace_file import append_record
 
 if TYPE_CHECKING:
     import pathlib
@@ -70,8 +70,7 @@ def journal_loop_failed(refusal: _Refused) -> None:
         },
     }
     try:
-        with _trace().open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record) + "\n")
+        append_record(_trace(), record)
     except OSError:
         return
     _sinks.log_store_writer()(record)
@@ -85,11 +84,8 @@ def journal_trace_record(record: dict[str, object]) -> None:
     trace alone stays the recovery copy. A refusal also reaches the log store,
     where ``dev-org log`` prints its cause and next step (LOG-R28).
     """
-    trace = _trace()
     try:
-        trace.parent.mkdir(parents=True, exist_ok=True)
-        with trace.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record) + "\n")
+        append_record(_trace(), record)
     except OSError:
         return
     if record.get("event_type") == "delivery.refused":
