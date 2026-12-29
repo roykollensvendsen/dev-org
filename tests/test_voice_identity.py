@@ -12,7 +12,7 @@ import hashlib
 import json
 import pathlib
 import stat
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 from dev_org import cli
@@ -97,6 +97,54 @@ def test_a_replaced_token_does_not_match_the_login_record(
     token_file.write_text("a token nobody was given\n")
     token_file.chmod(0o600)
     assert voice_token_valid() is False
+
+
+def test_a_token_is_accepted_before_its_end_time_and_refused_from_it(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The end time itself is already too late, and the plug-in then answers as after --revoke."""
+    token_env(tmp_path, monkeypatch)
+    end = datetime(2027, 1, 15, 12, 0, tzinfo=UTC)
+    login_voice(ends_at=end)
+    clock = [end - timedelta(seconds=1)]
+    plugin = _plugin(tmp_path, token_valid=lambda: voice_token_valid(now=clock[0]))
+    assert plugin.needs_me()["outcome"] == "ok"
+
+    refusals = []
+    for moment in (end, end + timedelta(days=1)):
+        clock[0] = moment
+        refusals.append(plugin.needs_me())
+    revoke_voice()
+    taken_back = plugin.needs_me()
+    assert taken_back["reason"] == "no_token"
+    assert refusals == [taken_back, taken_back]
+
+
+def test_the_check_uses_the_real_clock_when_none_is_given(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The running plug-in passes no time, so the check must read the clock itself."""
+    token_env(tmp_path, monkeypatch)
+    login_voice(ends_at=datetime.now(UTC) + timedelta(hours=1))
+    assert voice_token_valid() is True
+    login_voice(ends_at=datetime.now(UTC) - timedelta(seconds=1))
+    assert voice_token_valid() is False
+
+
+def test_an_old_record_is_accepted_and_an_unreadable_end_time_refuses(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A record from before end times still works; a broken end time never opens the door."""
+    _token_file, logins = token_env(tmp_path, monkeypatch)
+    login_voice()
+    record = json.loads(logins.read_text())
+    del record["ends_at"]
+    logins.write_text(json.dumps(record) + "\n")
+    assert voice_token_valid() is True
+
+    for broken in ("", "next week", 4102444800, False, "2999-01-01T00:00:00"):
+        logins.write_text(json.dumps({**record, "ends_at": broken}) + "\n")
+        assert voice_token_valid() is False, broken
 
 
 def test_the_login_command_signs_in_without_printing_the_token(
