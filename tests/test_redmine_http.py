@@ -15,6 +15,7 @@ import json
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
@@ -124,7 +125,11 @@ class QuietServer(ThreadingHTTPServer):
 
     Issue #5744: a client that timed out leaves, and writing the late answer
     raises a broken pipe that socketserver would print into a later test.
+    Closing the server waits for every handler thread, so none outlives it.
     """
+
+    daemon_threads = False
+    block_on_close = True
 
     def handle_error(self, request: object, client_address: object) -> None:
         if isinstance(sys.exception(), (BrokenPipeError, ConnectionResetError)):
@@ -132,15 +137,29 @@ class QuietServer(ThreadingHTTPServer):
         super().handle_error(request, client_address)  # type: ignore[arg-type]
 
 
-@pytest.fixture
-def redmine() -> Iterator[tuple[FakeRedmine, str]]:
-    fake = FakeRedmine()
+@contextmanager
+def _serving(fake: FakeRedmine) -> Iterator[str]:
+    """Serve the fake on a free port; on leaving, wait for every thread it started."""
     server = QuietServer(("127.0.0.1", 0), type("Bound", (Handler,), {"fake": fake}))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    yield fake, f"http://127.0.0.1:{server.server_address[1]}"
-    server.shutdown()
-    server.server_close()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+def _handler_threads() -> list[threading.Thread]:
+    return [t for t in threading.enumerate() if "process_request_thread" in t.name]
+
+
+@pytest.fixture
+def redmine() -> Iterator[tuple[FakeRedmine, str]]:
+    fake = FakeRedmine()
+    with _serving(fake) as url:
+        yield fake, url
 
 
 def _adapter(url: str, key: str = PLANTED) -> RedmineAdapter:
@@ -268,6 +287,28 @@ def test_a_client_that_already_left_is_not_reported(gone, capsys):
         server.server_close()
 
     assert capsys.readouterr().err == ""
+
+
+def test_no_handler_thread_outlives_the_server():
+    fake = FakeRedmine()
+    fake.mode = "slow"
+    with _serving(fake) as url:
+        with pytest.raises(RedmineError):
+            _adapter(url).fetch_changes()
+        assert _handler_threads(), "the slow answer should still be on its way"
+
+    assert _handler_threads() == []
+
+
+def test_a_slow_answer_to_a_client_that_gave_up_prints_nothing(capfd):
+    fake = FakeRedmine()
+    fake.mode = "slow"
+    started = time.monotonic()
+    with _serving(fake) as url, pytest.raises(RedmineError, match="did not answer"):
+        _adapter(url).fetch_changes()
+
+    time.sleep(max(0.0, 2.0 - (time.monotonic() - started)))
+    assert capfd.readouterr().err == ""
 
 
 def test_the_server_settings_never_show_the_key():
