@@ -6,7 +6,8 @@ CLI-R38, how the work is flowing: the rows ``now``, ``lead time``,
 in that order, today from local midnight or from ``--since <time>``. Line 1
 counts what merged in the period and gives the lead time; the
 ``delivery work`` row names how much each delivered PR actually did
-(t-GH-501). ``--stages`` shows one row per stage of CLI-R50 — the median
+(t-GH-501), and two cost rows give the median cost of a merged issue and the
+cost of each phase (LOG-R34). ``--stages`` shows one row per stage of CLI-R50 — the median
 time an issue spent in it over the period, how many are in it now, and the
 oldest — so the operator sees where the work piles up. A measure with
 nothing to measure reads ``unknown``, never 0, so an empty history is not
@@ -20,12 +21,12 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from dev_org import cli_errors, cli_shell, cli_view, settings
 from dev_org.commands import durable_store, flow_hourly, flow_pace
 from dev_org.commands.log import parse_time
-from dev_org.core.flow_door import FlowView
+from dev_org.core.flow_door import FlowView, issue_cost
 from dev_org.core.limits import LimitsError, lanes_line, load_line
 from dev_org.loop_control import machine_room
 
@@ -86,7 +87,7 @@ def flow(args: argparse.Namespace) -> int:
     if as_stages:
         _print_stages(report, read_at=read_at)
         return int(cli_shell.Exit.OK)
-    for line in _six_rows(report):
+    for line in (*_six_rows(report), *issue_cost.rows(cast("issue_cost.FlowCost", report["cost"]))):
         cli_shell.result(line)
     cli_shell.result(f"lanes: {report['lanes']}")
     cli_shell.result(f"load: {report['load']}")

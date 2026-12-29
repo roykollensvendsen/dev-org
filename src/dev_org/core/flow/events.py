@@ -20,6 +20,8 @@ from datetime import UTC, datetime
 from statistics import median
 from typing import TYPE_CHECKING, Protocol, TypedDict
 
+from dev_org.core.flow import issue_cost
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -203,6 +205,7 @@ class FlowView:
             "stuck": self._stuck(conditions),
             "delivery": self._delivery_work(events),
             "merged": self._merged(events, since),
+            "cost": issue_cost.measure(events, since, self._now),
             "basis": (
                 "stored tasks, attempts, wait conditions, and the append-only event "
                 "log; a measure with no data is unknown, never zero"
