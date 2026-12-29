@@ -21,6 +21,7 @@ from dev_org.commands import next as next_module
 from dev_org.commands import status as status_module
 from dev_org.loop_wiring import merge_gateway
 from dev_org.state.forms import CONFIG_DIR_ENV
+from dev_org.stored_board_wiring import BoardRead
 
 if TYPE_CHECKING:
     import pathlib
@@ -42,7 +43,11 @@ def boards_read(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> list
         seen.append(repo)
         return []
 
-    monkeypatch.setattr(next_module, "_board", board)
+    def next_board(repo: str) -> BoardRead:
+        seen.append(repo)
+        return BoardRead([])
+
+    monkeypatch.setattr(next_module, "_board", next_board)
     monkeypatch.setattr(next_module, "_store", lambda: None)
     monkeypatch.setattr(status_module, "_board", board)
     monkeypatch.setattr(status_module, "_store", lambda: None)
