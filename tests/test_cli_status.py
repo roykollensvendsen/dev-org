@@ -36,6 +36,7 @@ from dev_org.gateway.local import LocalBoard
 if TYPE_CHECKING:
     import pathlib
 from dev_org.state.models import Attempt, Task
+from dev_org.stored_board_wiring import BoardRead
 
 #: The moment the reference story is read: 2026-12-02, 09:31 UTC.
 NOW = datetime(2026, 12, 2, 9, 31, tzinfo=UTC).astimezone()
@@ -139,7 +140,7 @@ def story_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(status_module, "_now", lambda: NOW)
     monkeypatch.setattr(next_cmd_module, "_now", lambda: NOW)
     monkeypatch.setattr(status_module, "_board", lambda _repo: list(STORY))
-    monkeypatch.setattr(next_cmd_module, "_board", lambda _repo: list(STORY_NEXT))
+    monkeypatch.setattr(next_cmd_module, "_board", lambda _repo: BoardRead(list(STORY_NEXT)))
     monkeypatch.setattr(status_module, "_store", object)
     monkeypatch.setattr(next_cmd_module, "_store", lambda: None)
     monkeypatch.setattr(status_module, "_attempt_of", _attempt_of)
@@ -402,7 +403,7 @@ def test_next_with_several_ready_names_what_decided(
     extra = _issue(
         "18", "Invoices use their own page", labels=("ready", "prio:2"), body=_files("src/shop/invoice.py")
     )
-    monkeypatch.setattr(next_cmd_module, "_board", lambda _repo: [*STORY_NEXT, extra])
+    monkeypatch.setattr(next_cmd_module, "_board", lambda _repo: BoardRead([*STORY_NEXT, extra]))
     lines = _run_next(capsys)
     assert lines[0] == "next is #18"
     assert "  why: highest priority 2 of 2 ready issues" in lines
@@ -454,7 +455,9 @@ def test_next_when_nothing_is_ready_says_soonest_and_exits_zero(
     monkeypatch.setattr(
         next_cmd_module,
         "_board",
-        lambda _repo: [_issue("14", "Checkout keeps the cart", labels=("ready", "prio:3"), blocked=("12",))],
+        lambda _repo: BoardRead(
+            [_issue("14", "Checkout keeps the cart", labels=("ready", "prio:3"), blocked=("12",))]
+        ),
     )
     assert cli.main(["next"]) == 0
     lines = capsys.readouterr().out.splitlines()
@@ -466,7 +469,7 @@ def test_next_with_no_open_issues_says_so(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """With no open issue at all, the block of causes is ``no open issues``."""
-    monkeypatch.setattr(next_cmd_module, "_board", lambda _repo: [])
+    monkeypatch.setattr(next_cmd_module, "_board", lambda _repo: BoardRead([]))
     assert cli.main(["next"]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert "no open issues" in lines
