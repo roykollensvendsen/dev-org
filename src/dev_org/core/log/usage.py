@@ -396,6 +396,33 @@ def delivery_work_line(work: DeliveryWork | None) -> str:
     return ", ".join(parts) or "work unknown"
 
 
+def logged_work_text(work: DeliveryWork, pr: int) -> str:
+    """The text of the log's ``work`` line (LOG-R27).
+
+    Reads, for example, ``2 commits, 5 files, +120 -30 lines on PR #41``. A
+    figure GitHub did not give is named as unknown, never left out and never 0;
+    when it gave none, the line reads ``size unknown on PR #41``.
+    """
+    diff = work.diff or DeliveryDiff(files=None, additions=None, deletions=None)
+    if {work.commits, diff.files, diff.additions, diff.deletions} == {None}:
+        return f"size unknown on PR #{pr}"
+    figures = (_figure(work.commits, "commit"), _figure(diff.files, "file"), _line_figures(diff))
+    return f"{', '.join(figures)} on PR #{pr}"
+
+
+def _figure(count: int | None, noun: str) -> str:
+    """One count with its noun, such as ``2 commits``, or ``commits unknown``."""
+    return "".join(_counted(count, noun)) or f"{noun}s unknown"
+
+
+def _line_figures(diff: DeliveryDiff) -> str:
+    """The lines added and removed, such as ``+120 -30 lines``, or ``lines unknown``."""
+    if diff.additions is None and diff.deletions is None:
+        return "lines unknown"
+    added, removed = ("unknown" if part is None else part for part in (diff.additions, diff.deletions))
+    return f"+{added} -{removed} lines"
+
+
 def _counted(count: int | None, noun: str) -> list[str]:
     """One count with its noun, such as ``2 commits``; nothing when the count is unknown."""
     if count is None:

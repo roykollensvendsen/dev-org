@@ -1042,9 +1042,9 @@ failed or retried request (#502).
 **DEL-R56** `target` The end of each attempt must say how much work it left:
 its own commits, and the files and lines changed against the main branch.
 dev-org counts these itself and records them as `delivery.work`, so they are
-never marked `(claimed)`. Edit lines and looks are not work. Today: only the
-commit count at `engine done` is shown, and no view gives files or lines
-(#501).
+never marked `(claimed)`. Edit lines and looks are not work. Today: a
+delivery the loop ran leaves the record when it opened a pull request
+(LOG-R27); an attempt that ended without one leaves none.
 
 **DEL-R44** `target` Words sent with `dev-org say` must reach the running
 session through the engine's own way to steer a session at work, never as a

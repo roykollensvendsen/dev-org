@@ -228,6 +228,7 @@ On a phone, read the Word and Text columns; the rest is for builders.
 | `checks.local` | `checks passed`, `CHECKS FAILED` | checked | `outcome`, `duration_s`, `command`, `failed` | `local checks, in <duration>`; failed: `local checks: <n> test failed (<first>), in <duration>`; out of time: `local checks did not end within <limit>` |
 | `branch.pushed` | `pushed` | checked | `branch`, `commit`, `rebased_at` | the branch; `rebased:` when the main branch had moved |
 | `pr.opened` | `PR opened` | checked | `pr`, `url`, `draft`, `labels` | `#<pr>; waits for checks; no model runs`; a draft: `#<pr>, a draft, labelled <labels>` |
+| `delivery.work` | `work` | checked | `pr`, `commits`, `files_changed`, `lines_added`, `lines_removed` | How much work the delivery did, as dev-org read it from GitHub after `PR opened` (LOG-R27): `<n> commits, <k> files, +<a> -<r> lines on PR #<pr>`; a figure GitHub did not give reads `commits unknown`, `files unknown` or `lines unknown`, and when it gave none: `size unknown on PR #<pr>` |
 | `pr.checks` | `checks passed`, `CHECKS FAILED` | checked | `pr`, `outcome`, `passed`, `total`, `duration_s`, `failed`, `commit` | `PR #<pr>: <passed> of <total>, in <duration>`; failed: `PR #<pr>: <n> test failed (<first>), in <duration>`; out of time: `PR #<pr>: the checks did not end within <limit>` |
 | `pr.merged` | `merged` | checked | `pr`, `merge_commit`, `by`, `rule` | `PR #<pr> by <by>`, where `operator` reads `the operator`; `rule:` the rule's words |
 | `pr.blocked` | `merge blocked` | checked | `pr`, `reason`, `detail` | `PR #<pr> ` and the reason's words |
@@ -248,7 +249,6 @@ The events below are wanted, and the code does not write them yet. Each row give
 
 | Not built yet | Word | Basis | Fields in `payload` | Meaning, then the text |
 |---|---|---|---|---|
-| `delivery.work` | `work` | checked | `pr`, `commits`, `files_changed`, `lines_added`, `lines_removed` | How much work the delivery did, as dev-org read it from GitHub after `PR opened` (LOG-R27): `<n> commits, <k> files, +<a> -<r> lines on PR #<pr>` |
 | `session.ended` | `engine done` | checked | adds `retries` | How many failed calls a retry made good in the turn: `; <n> retries` after the commits, left out when it is 0 |
 | `loop.parked` | `parked` | checked | `reasons`, `attempts` | The loop leaves the issue alone until it starts again, because a retry would fail the same way: `parked after <n> attempts: ` and the reasons' words |
 | `loop.engine_unhealthy` | `engine unhealthy` | checked | `engine`, `in_a_row`, `resumes_at` | Deliveries on one engine failed in a row, so nothing new starts: `<engine>: <n> deliveries in a row failed; nothing new starts`; `then: starts again when a test call passes, or at HH:MM` |
@@ -256,7 +256,7 @@ The events below are wanted, and the code does not write them yet. Each row give
 
 | Field | Type, codes and their words |
 |---|---|
-| `lines_added`, `lines_removed`, `retries`, `in_a_row`, `attempts` | integer; `null` when GitHub or the engine did not give it |
+| `retries`, `in_a_row`, `attempts` | integer; `null` when the engine did not give it |
 | `status` | string or `null`: the provider's status code, such as `400` |
 | `gave_up` | boolean: true when this failure ends the attempt |
 | `kind` | `invalid_request`: `the request was refused as invalid`. `rate_limited`: `too many requests`. `server_error`: `the provider failed`. `timeout`: `no answer in time`. `connection`: `the provider cannot be reached`. `engine_failed`: `the engine call failed`, when the error names none of the others. |
@@ -289,6 +289,7 @@ Every `payload` field has one type:
 | `version`, `title`, `subject`, `branch`, `url`, `asks`, `answer_with`, `text`, `command`, `error`, `session` | string, whole and uncut |
 | `resumes`, `next`, `read_first` | string or `null`: the command that ends a pause; the words of `then:`; the command whose output the operator reads before answering, `null` when there is none |
 | `interval_s`, `running_at_once`, `attempt_minutes`, `attempts`, `of`, `failures`, `priority`, `pr`, `passed`, `total`, `files_changed`, `commits`, `kept_events` | integer; `of` is the limit on failed attempts, 3; `failures` is how many attempts of the delivery ended `FAILED` and count against that limit when this one starts (DEL-R14), so attempt 2 after a `stopped` attempt 1 has `failures` 0 |
+| `lines_added`, `lines_removed` | integer or `null`; `null` when GitHub did not give it, as for `commits` and `files_changed` of `delivery.work` |
 | every name that ends in `_s` | integer, whole seconds |
 | every name that ends in `_at`, and `ends_by` | UTC time, `YYYY-MM-DDTHH:MM:SSZ` |
 | `started_by`, `by`, `ended_by` | `operator` or `dev-org`; `ended_by` may be `engine`. `by` of `pr.merged` is `dev-org`, also when the operator approved, and `operator` only for a merge by hand. `by` of `issue.edited` is `operator` or `other`; an edit dev-org made itself is never an `issue.edited` |
@@ -436,8 +437,7 @@ How to read it: the count of criteria met is the engine's claim, so the `PARTIAL
 
 When the engine reported none of the three, the line reads `used: unknown`, without `(claimed)`. A sum over turns or attempts where some reported a part and others did not puts `at least` before that part: `at least 41k tokens`. The sum is made from the exact numbers, and rounded once.
 
-**LOG-R27** `target` After `PR opened`, a `work` line gives the size of the delivery's work as dev-org read it from GitHub: commits, files changed, and lines added and removed. The figures are checked, never the engine's claim. A figure GitHub did not give reads `unknown`. Reading them never fails, slows or retries the delivery. `flow` sums them for its period.
-Today: the log counts the loop's looks instead of work, and one delivery wrote over 100 lines for 2 commits.
+**LOG-R27** `built` After `PR opened`, a `work` line gives the size of the delivery's work as dev-org read it from GitHub: commits, files changed, and lines added and removed. The figures are checked, never the engine's claim. A figure GitHub did not give reads `unknown`. Reading them never fails, slows or retries the delivery. `flow` sums them for its period. Proven by `tests/test_delivery_work_logged.py::test_a_delivery_leaves_one_work_record`, `tests/test_delivery_work_logged.py::test_the_log_shows_the_work_line` and `tests/test_delivery_work_logged.py::test_an_unread_size_is_unknown`.
 
 **LOG-R24** `built` One `session.usage` record per engine session carries the request's performance, so a slow or failing provider is visible and a model switch is a data decision, not a feeling (t-GH-528, serves epic #481). It carries the model and provider of `delivery.started`'s `<model>`, the provider's own token counts (`tokens_in`, `tokens_out`), the provider's request id when it sent one (`request_id`), and the performance dev-org itself measured on the call: `latency_ms` and `tokens_per_s` (whole seconds and whole tokens per second, rounded). Every field is measured or the provider's own figure, and never estimated: a part no call reported reads `unknown`, never 0, matching LOG-R23. The model, provider, token counts and request id are the provider's reply and read `(claimed)`; latency and tokens per second are dev-org's own clock, checked. Writing one record is best-effort (A28): a failure to journal it never fails, slows or delays the delivery and is never retried, and a call that reported nothing still records the session with the fields it does know. The speed of a session is the tokens it reported per second dev-org measured, so a delivery that reported no tokens has no speed and reads `unknown speed`. Proven by `tests/test_log.py::test_session_usage_is_journaled_and_measured_and_never_estimated`.
 

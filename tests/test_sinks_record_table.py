@@ -161,6 +161,23 @@ CASES: dict[str, tuple[dict[str, object], dict[str, object]]] = {
         _event("branch.pushed", {"branch": "b/7"}),
         _expected("branch.pushed", 7, {"branch": "b/7", "commit": None, "rebased_at": None}, word="pushed"),
     ),
+    "work": (
+        _event(
+            "loop.delivered",
+            {
+                "pr": "41",
+                "pr_opened": True,
+                "work": {"commits": 2, "diff": {"files": 5, "additions": 120, "deletions": 30}},
+            },
+        ),
+        _expected(
+            "delivery.work",
+            7,
+            {"pr": 41, "commits": 2, "files_changed": 5, "lines_added": 120, "lines_removed": 30},
+            word="work",
+            text="2 commits, 5 files, +120 -30 lines on PR #41",
+        ),
+    ),
     "quiet": (
         _event("delivery.quiet", {"silent_s": 660, "last_sign_at": AT}),
         _expected(
@@ -183,6 +200,8 @@ NONE_CASES: dict[str, dict[str, object]] = {
     "pr_merged_bad_text": {"event_type": "pr.merged", "payload": {"pr": "abc", "merge_commit": "c"}},
     "pr_merged_no_commit": {"event_type": "pr.merged", "payload": {"pr": 41}},
     "branch_no_branch": {"event_type": "branch.pushed", "payload": {}},
+    "delivered_no_pr": {"event_type": "loop.delivered", "payload": {"result": "1"}},
+    "delivered_on_main": {"event_type": "loop.delivered", "payload": {"pr": "41", "pr_opened": False}},
     "quiet_no_silence": {"event_type": "delivery.quiet", "payload": {"last_sign_at": AT}},
     "paused_no_reason": {"event_type": "loop.paused", "payload": {}},
     "resumed_no_time": {"event_type": "loop.resumed", "payload": {"by": "room_back"}},
@@ -193,6 +212,7 @@ def test_the_builder_table_holds_every_event_the_old_branch_handled() -> None:
     assert set(RECORD_BUILDERS) == {
         "loop.picked",
         "loop.failed",
+        "loop.delivered",  # how much work the delivery left (issue #5621, LOG-R27)
         "delivery.ended",
         "pr.opened",
         "pr.checks",
