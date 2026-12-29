@@ -400,7 +400,8 @@ attempt already running runs on to its own end. It reports the state that now
 holds and returns at once; asking for the stopped state when it already holds
 changes nothing and exits 0. `dev-org stop <issue>` ends that issue's running
 attempt now, keeping its work, and the loop picks it again only after
-`dev-org deliver <issue>` (CLI-R37):
+`dev-org deliver <issue>` (CLI-R37). Add `--dry-run` to either form to see
+what it would stop: it changes nothing and ends with `nothing was stopped`.
 
 ```console
 $ dev-org stop

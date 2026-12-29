@@ -67,6 +67,19 @@ def stop_issue(args: argparse.Namespace, *, number: int, seams: StopSeams) -> in
     return end_attempt_stopped(number=number, entry=entry, attempts=attempts, state_dir=place, seams=seams)
 
 
+def show_stop_issue(number: int, attempts: dict[str, dict[str, Any]]) -> int:
+    """``dev-org stop <issue> --dry-run``: name what the stop would end, and write nothing (CLI-R4).
+
+    ``attempts`` are the stored ones, with a running hand-back continuation added
+    by the caller. It makes the real stop's check, so an issue with nothing
+    running gets the same ``wrong_state`` refusal.
+    """
+    entry = _running_entry(number, attempts)
+    _say(f"would end attempt {entry.get('attempt') or 1} on #{number} now")
+    _say(f"  its work stays on {entry.get('branch') or 'its branch, which the records do not name'}")
+    return 0
+
+
 def _running_entry(number: int, attempts: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """The issue's running attempt, or the ``wrong_state`` refusal when none runs (CLI-R37)."""
     entry = attempts.get(str(number))

@@ -24,7 +24,7 @@ from dev_org.state import forms
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from dev_org.core.board import BoardIssue
     from dev_org.core.board_loop import BoardLoop
@@ -317,6 +317,23 @@ def stop_loop(args: argparse.Namespace, *, by: str = "dev-org stop") -> int:
     return 0
 
 
+def show_stop_loop(running: Sequence[str]) -> int:
+    """``dev-org stop --dry-run``: say whether the loop would stop and what runs on (CLI-R4).
+
+    It reads the run state as :func:`stop_loop` does and writes neither that
+    nor the marker. ``running`` names each attempt running now; the caller
+    reads them, so loop control never reaches into the attempts.
+    """
+    state, _ = _loop_run_state()
+    if state == "stopped":
+        first = "the loop is already stopped; a stop would change nothing"
+    else:
+        first = "would stop the loop; nothing new would start and nothing would merge"
+    lines = [f"  {name} would run on to its pull request or its end" for name in running]
+    sys.stdout.write("\n".join([first, *(lines or ["  no attempt is running"])]) + "\n")
+    return 0
+
+
 def write_loop_stop_request(by: str = "dev-org stop") -> None:
     """Write the shared ``loop-stop`` marker naming its author, best-effort (DEL-R28).
 
@@ -374,6 +391,7 @@ def _consume_loop_stop_request() -> None:
 __all__ = [
     "STOP_MARKER",
     "StoppedHold",
+    "show_stop_loop",
     "start_loop",
     "stop_loop",
     "stop_requester",

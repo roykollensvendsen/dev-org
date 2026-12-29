@@ -116,7 +116,7 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
     },
     "stop": {
         "purpose": "stop the loop, or end one issue's attempt now",
-        "examples": ("dev-org stop", "dev-org stop 13"),
+        "examples": ("dev-org stop", "dev-org stop 13 --dry-run", "dev-org stop 13"),
         "exit": "0 stopped or already stopped; 1 no attempt running; 5 not built yet",
         "see_also": ("dev-org start", "dev-org status"),
         "not_built": True,
