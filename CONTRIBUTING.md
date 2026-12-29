@@ -110,6 +110,18 @@ by default (`addopts = ["-p", "no:randomly"]` in `pyproject.toml`), so a plain
 on with `-p randomly` (issue #5548). `dev-org check --reverse` runs the whole
 suite once in reverse order.
 
+A test that starts a real engine carries the `real_engine` marker and is
+skipped unless asked for (GEN-R52). Once a week a second side job,
+`real-engines`, asks for them on main. Without the engine's key as a
+repository secret it says so in its log and skips, green. When it is red, it
+opens one issue naming the failing tests and the run's page, or comments on
+the one an earlier red run opened (issue #5580). To run those tests locally:
+
+<!-- not run: it starts a real engine and needs its key -->
+```
+uv run pytest -m real_engine --real-engines tests
+```
+
 To find a test that leans on another one locally, run the whole suite in a
 shuffled order. The check prints the seed it drew before the suite starts:
 
