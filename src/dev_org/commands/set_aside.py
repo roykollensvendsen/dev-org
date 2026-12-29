@@ -2,7 +2,7 @@
 
 Reads the trace and the board's open issues, and prints each cause with its
 issues: number, title, days set aside, and what brings each back. ``--json``
-prints the same report.
+prints the same report as one ``dev-org.set-aside.v1`` object.
 """
 
 from __future__ import annotations
@@ -24,6 +24,8 @@ if TYPE_CHECKING:
 
 #: The trace file under the configuration folder.
 _TRACE = "follow.jsonl"
+#: The name of the printed shape (CLI-R35).
+SCHEMA = "dev-org.set-aside.v1"
 
 
 def found(trace: Path, issues: list[BoardIssue]) -> list[set_aside_report.AsideEntry]:
@@ -42,7 +44,8 @@ def set_aside(args: argparse.Namespace) -> int:
     now = getattr(args, "now", None) or datetime.now(UTC)
     entries = found(service.CONFIG_DIR / _TRACE, issues)
     if getattr(args, "json", False):
-        sys.stdout.write(json.dumps(set_aside_report.report(entries, now), ensure_ascii=False) + "\n")
+        named = {"schema": SCHEMA, **set_aside_report.report(entries, now)}
+        sys.stdout.write(json.dumps(named, ensure_ascii=False) + "\n")
         return 0
     sys.stdout.write("\n".join(set_aside_report.lines(entries, now)) + "\n")
     return 0
