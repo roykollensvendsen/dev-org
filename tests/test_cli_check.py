@@ -37,7 +37,7 @@ def test_reverse_check_runs_the_whole_suite_in_reverse_and_prints_its_command(
     command = printed.split("reverse order: ", 1)[1].splitlines()[0]
     assert command == check.reverse_command(3)
     assert command in suite
-    assert shlex.split(command)[:3] == ["uv", "run", "pytest"]
+    assert shlex.split(command)[:4] == ["uv", "run", "--all-extras", "pytest"]
 
 
 def test_the_fast_gates_still_run_before_the_reverse_suite(monkeypatch: pytest.MonkeyPatch) -> None:

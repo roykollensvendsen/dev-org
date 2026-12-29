@@ -24,6 +24,7 @@ from dev_org import board_wiring as _board_wiring
 from dev_org import cli_errors, settings
 from dev_org.attempts import run as _run
 from dev_org.core import attempt_claim
+from dev_org.core.check_extras import UV_RUN
 from dev_org.core.delivery import (
     DeliveryError,
     DeliveryRefusedError,
@@ -195,8 +196,8 @@ def within_deliver_mandate[**P](run: Callable[P, int]) -> Callable[P, int]:
 
 
 #: The local check a delivery runs before it opens its pull request; it
-#: installs every optional extra, as continuous integration does.
-DELIVERY_VERIFY_COMMAND = "uv run --all-extras dev-org check"
+#: installs the same optional extras as continuous integration (issue #5846).
+DELIVERY_VERIFY_COMMAND = f"{UV_RUN} dev-org check"
 
 #: dev-org's lint gate, which a late delivery still runs (issue #5147); one
 #: line per fault, so the draft's body names each rule and file.
