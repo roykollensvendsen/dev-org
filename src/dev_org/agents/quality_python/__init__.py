@@ -146,6 +146,24 @@ def type_imports(tree: ast.AST, rel: Path, package: str) -> tuple[str, ...]:
     return tuple(name.removeprefix(package + ".") for node in nodes for name in _imported(node, pkg, package))
 
 
+def _loaded_name(node: ast.AST) -> str | None:
+    """The literal module name of an ``import_module("...")`` or ``__import__("...")`` call, else None."""
+    if not isinstance(node, ast.Call) or not node.args:
+        return None
+    func = node.func
+    called = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+    first = node.args[0]
+    if called not in ("import_module", "__import__") or not isinstance(first, ast.Constant):
+        return None
+    return first.value if isinstance(first.value, str) else None
+
+
+def dynamic_imports(tree: ast.AST, package: str) -> tuple[str, ...]:
+    """The names inside ``package`` loaded by a literal name at run time, prefix left off (issue #5703)."""
+    names = (_loaded_name(node) for node in ast.walk(tree))
+    return tuple(n.removeprefix(package + ".") for n in names if n and n.startswith(package + "."))
+
+
 def noqa_count(text: str) -> int:
     """The complexity rules a file switches off by hand, counted as the approved demo counts them."""
     count = 0
@@ -171,6 +189,7 @@ def facts(tree: ast.AST, rel: Path, package: str, lines: int, noqa: int | None =
         imports=tuple(name for name, _ in found),
         import_lines=tuple(line for _, line in found),
         type_imports=type_imports(tree, rel, package),
+        dynamic_imports=dynamic_imports(tree, package),
     )
 
 

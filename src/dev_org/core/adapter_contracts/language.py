@@ -66,6 +66,9 @@ class FileFacts:
     #: The dotted names imported only for type checking, which ``imports`` leaves out (issue #3095);
     #: None when not known.
     type_imports: tuple[str, ...] | None = None
+    #: The dotted names loaded by a literal name at run time, as ``importlib.import_module("pkg.x")``,
+    #: which ``imports`` leaves out (issue #5703); None when not known.
+    dynamic_imports: tuple[str, ...] | None = None
 
 
 @runtime_checkable
