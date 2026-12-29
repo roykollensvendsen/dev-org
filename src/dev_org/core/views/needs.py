@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from dev_org.core.log.schema import PAUSE_WORDS
 from dev_org.core.views.idle_spell import note_spell
 from dev_org.core.views.issue_state import local_time
 from dev_org.core.views.needs_facts import _facts, _issue_records, _last_of, _payload_str
@@ -30,6 +31,16 @@ if TYPE_CHECKING:
 
 #: A pause with one of these reasons needs the operator (TMUX-R17, TMUX-R22).
 PAUSE_NEEDS_OPERATOR = frozenset({"no_credit", "no_access", "model_unknown"})
+
+#: What the operator does about each such pause before the command that ends it.
+_PAUSE_FIXES = {
+    "no_credit": "add credit at the provider, then:",
+    "no_access": "fix the key at the provider, then:",
+    "model_unknown": "name a known model on [project] model in ~/.config/dev-org/config.toml, then:",
+}
+
+#: The command that ends a pause only the operator can end.
+_RESUME = "dev-org start"
 
 _FAILED_TEXT = re.compile(r"^attempt \d+ after [^:]+: (.*)$")
 _WHEN_MERGES = re.compile(r"when #(\d+) merges")
@@ -293,12 +304,8 @@ def _loop_needs(facts: _Facts, issue: int) -> _Needs:
     sentences = f"{first} #{issue} keeps its work and waits."
     commands: tuple[tuple[str | None, str], ...] = ()
     if reason in PAUSE_NEEDS_OPERATOR:
-        label = {
-            "no_credit": "add credit at the provider, then:",
-            "no_access": "fix the key at the provider, then:",
-            "model_unknown": "name a known model on [project] model in ~/.config/dev-org/config.toml, then:",
-        }.get(reason, "then:")
-        resume = _payload_str(pause, "resumes") or "dev-org start"
+        label = _PAUSE_FIXES.get(reason, "then:")
+        resume = _payload_str(pause, "resumes") or _RESUME
         commands = ((label, resume),)
     return _Needs(bar="-- the loop needs you: it is paused", sentences=sentences, commands=commands)
 
@@ -588,17 +595,23 @@ def open_needs(
 PROVIDER_REFUSALS = frozenset({"model_unknown", "no_credit", "no_access", "limit_reached"})
 
 
-def open_refusal(records: Iterable[Mapping[str, object]]) -> Mapping[str, object] | None:
-    """The payload of the provider refusal the loop still stands paused on in a trace, or None."""
+def _refusal_record(records: Iterable[Mapping[str, object]]) -> Mapping[str, object] | None:
+    """The trace record of the provider refusal the loop still stands paused on, or None."""
     standing: Mapping[str, object] | None = None
     for record in records:
         kind = record.get("event_type") or record.get("type")
         payload = record.get("payload")
         if kind == "loop.paused" and isinstance(payload, dict) and payload.get("reason") in PROVIDER_REFUSALS:
-            standing = payload
+            standing = record
         elif kind in {"loop.resumed", "loop.stopping", "loop.started"}:
             standing = None
     return standing
+
+
+def open_refusal(records: Iterable[Mapping[str, object]]) -> Mapping[str, object] | None:
+    """The payload of the provider refusal the loop still stands paused on in a trace, or None."""
+    record = _refusal_record(records)
+    return None if record is None else _payload_of(record)
 
 
 def _open_shortage(records: Iterable[Mapping[str, object]]) -> Mapping[str, object] | None:
@@ -640,9 +653,43 @@ def refusal_lines(records: Iterable[Mapping[str, object]]) -> list[str]:
     ]
 
 
+@dataclass(frozen=True)
+class LoopNeed:
+    """A paused loop only the owner can start again: the ``loop`` item of NEEDS YOU (CLI-R12)."""
+
+    title: str
+    refused: str
+    fix: str
+    command: str
+    paused_at: str
+
+
+def loop_need(records: Iterable[Mapping[str, object]]) -> LoopNeed | None:
+    """The ``loop`` item of a standing provider refusal, or None when no pause waits on the owner.
+
+    A refusal that names when its limit resets ends by itself, so it is no item.
+    """
+    record = _refusal_record(records)
+    if record is None or _payload_of(record).get("resumes"):
+        return None
+    payload = _payload_of(record)
+    reason = str(payload.get("reason"))
+    words = " ".join(str(payload.get("error")).split())  # an engine's error may span lines
+    title = PAUSE_WORDS.get(reason, reason.replace("_", " "))
+    return LoopNeed(
+        title=title[0].upper() + title[1:],
+        refused=clean_text(f"the model provider refused ({reason}): {words}"),
+        fix=_PAUSE_FIXES.get(reason, "raise the limit at the provider, then:"),
+        command=_RESUME,
+        paused_at=str(record.get("occurred_at") or ""),
+    )
+
+
 #: The stall words this view hands on, so the terminal view reads them through its contract.
 __all__ = [
     "STALL_WHY",
+    "LoopNeed",
+    "loop_need",
     "merged_stalls",
     "open_needs",
     "open_stalls",
