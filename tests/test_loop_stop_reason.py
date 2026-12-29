@@ -86,6 +86,15 @@ def test_a_marker_stop_and_a_drain_are_named() -> None:
     assert [p["reason"] for p in _stopped(events)] == ["stop marker", "drain after a new rig"]
 
 
+def test_a_run_writes_its_start_first_and_its_stop_names_the_same_process() -> None:
+    """A reader can tell this run's events from the last one's (CLI-R46)."""
+    events: list[tuple[str, dict[str, object]]] = []
+    loop = _loop(events)
+    loop_stop_reason.StopReasons(loop, loop.on_event).run(lambda: 0)
+    assert [name for name, _ in events] == ["loop.started", "loop.stopped"]
+    assert [payload["pid"] for _, payload in events] == [os.getpid()] * 2
+
+
 def test_a_clean_end_writes_its_exit_code(tmp_path: Path) -> None:
     exit_file = tmp_path / "loop-exit"
     assert loop_stop_reason.exit_noted(lambda: 0, exit_file) == 0
