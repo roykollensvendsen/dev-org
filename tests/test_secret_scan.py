@@ -113,3 +113,36 @@ def test_the_line_named_on_issue_2642_is_what_the_scan_flagged(tmp_path: Path) -
 
     assert _rules_that_flag(folder, "--config", str(defaults)) == [("generic-api-key", 42)]
     assert _rules_that_flag(folder, "--config", str(CONFIG)) == []
+
+
+#: The line of `src/dev_org/identity.py` that turned main and every pull request red on 29 Dec 2026.
+CODE_TAKEN_FOR_A_KEY = (
+    "    _append_login_record(records_path, token_hash, revoked_at=now or datetime.now(UTC))\n"
+)
+
+
+def test_the_login_record_code_is_allowed_by_its_exact_value() -> None:
+    """The argument the scan took for a key passes; a longer value that holds it does not."""
+    config = tomllib.loads(CONFIG.read_text(encoding="utf-8"))
+    patterns = [
+        p for entry in config["allowlists"] if entry["regexTarget"] == "secret" for p in entry["regexes"]
+    ]
+
+    sample = "revoked_at=now"
+    assert sample in CODE_TAKEN_FOR_A_KEY
+    assert any(re.search(p, sample) for p in patterns)
+    for other in (f"{sample}7", f"x{sample}"):
+        assert not any(re.search(p, other) for p in patterns), other
+
+
+@pytest.mark.skipif(NO_GITLEAKS, reason="gitleaks is not installed here")
+def test_the_login_record_code_is_what_the_scan_flagged(tmp_path: Path) -> None:
+    """Gitleaks' own rules flag the line as `generic-api-key`; our settings let it pass."""
+    folder = tmp_path / "scanned"
+    folder.mkdir()
+    (folder / "identity.py").write_text(CODE_TAKEN_FOR_A_KEY, encoding="utf-8")
+    defaults = tmp_path / "defaults.toml"
+    defaults.write_text("[extend]\nuseDefault = true\n", encoding="utf-8")
+
+    assert _rules_that_flag(folder, "--config", str(defaults)) == [("generic-api-key", 1)]
+    assert _rules_that_flag(folder, "--config", str(CONFIG)) == []

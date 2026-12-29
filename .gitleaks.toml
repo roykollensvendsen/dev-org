@@ -32,3 +32,8 @@ regexes = [
 description = "The log store's old default password, a local-only database that issue #270 took out of the source; history keeps it, and rewriting history is out of scope. CI's throwaway test database uses the same value."
 regexTarget = "match"
 regexes = ['''password=devorg\b''']
+
+[[allowlists]]
+description = "Python source, not a key: `token_hash, revoked_at=now` in src/dev_org/identity.py, where the scan takes the argument after the word token for its value. It is on main, so history keeps it."
+regexTarget = "secret"
+regexes = ['''^revoked_at=now$''']
