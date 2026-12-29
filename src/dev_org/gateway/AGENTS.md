@@ -18,6 +18,7 @@ contracts in `protocol.py` and never learns which service answers.
 - `github_ci_handback.py`: a pull request's failed checks, for the loop to act on.
 - `pr_ready.py`: takes a pull request out of draft and confirms it.
 - `pr_shots/__init__.py`: before and after pictures of the view on a pull request.
+- `pr_shots/base.py`: the commit "before" is drawn from, where a pull request's head leaves main.
 - `pr_shots/text.py`: the words of the comment that shows those pictures; `pr_shots/demos.py`: the approved demo's beside them.
 - `pr_shots/compose.py`: one picture per changed screen, red before and green after, with boxes round the changes; `pr_shots/cells.py`: finds those changes in the screens' text, cell by cell.
 - `conflict_hunks.py`: finds conflicting lines by a trial rebase in a scratch clone.

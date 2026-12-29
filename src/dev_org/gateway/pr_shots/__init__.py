@@ -24,7 +24,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org.gateway.pr_shots import compose, demos
-from dev_org.gateway.pr_shots.text import BRANCH, COMPOSED, Comparison, comment_body, missing_body
+from dev_org.gateway.pr_shots.base import git_line, merge_base
+from dev_org.gateway.pr_shots.text import BRANCH, COMPOSED, Comparison, comment_body, missing_body, raw_url
 
 #: A pull request that changes a file under this folder gets pictures.
 VIEW_FOLDER = "src/dev_org/tui/"
@@ -173,7 +174,8 @@ class AfterDelivery:
             main, tip = Path(tmp) / "main", Path(tmp) / "head"
             made: list[Path] = []
             try:
-                for tree, ref in ((main, MAIN), (tip, head)):
+                base = merge_base(self.checkout, (MAIN, head), Path(tmp) / "base.txt", self.run)
+                for tree, ref in ((main, base), (tip, head)):
                     self.run(["git", "worktree", "add", "--detach", str(tree), ref], self.checkout)
                     made.append(tree)
                 post(self.host, Delivery(pr, head, main, tip), self.trace, self.run)
@@ -211,12 +213,17 @@ class ScreenTexts:
     git: Callable[..., None]
     git_in: Callable[..., None]
     run: Runner
+    #: Where the composed pictures of the changed screens go; without one only text is compared.
+    host: ShotsHost | None = None
 
     def __call__(self, pr: str) -> dict[str, dict[str, str]]:
-        """``{"main": {screen: text}, "head": {screen: text}}`` for pull request ``pr``.
+        """``{"main": {screen: text}, "head": {screen: text}, "base": {...}, "pictures": {...}}`` for ``pr``.
 
-        Every failure, a timed-out render included, is raised as a RuntimeError,
-        which the merge pass reads as "not rendered" and keeps the hold.
+        "main" is drawn at the merge base of the head and main (issue #5714),
+        named in ``base["commit"]``; ``pictures`` links each changed screen's
+        composed picture by its name without a width. Every failure, a
+        timed-out render included, is raised as a RuntimeError, which the
+        merge pass reads as "not rendered" and keeps the hold.
         """
         try:
             return self._render(pr.removeprefix("#"))
@@ -230,12 +237,31 @@ class ScreenTexts:
             clone = str(root / "repo")
             self.git("clone", "--no-checkout", self.remote, clone)
             self.git_in(clone, "fetch", "origin", "main", f"pull/{number}/head:likeness-head")
-            sides: dict[str, dict[str, str]] = {}
-            for side, ref in (("main", "origin/main"), ("head", "likeness-head")):
-                tree = root / side
-                self.git_in(clone, "worktree", "add", "--detach", str(tree), ref)
-                sides[side] = side_texts(tree, root / f"{side}.json", self.run)
+            base = merge_base(Path(clone), (MAIN, "likeness-head"), root / "base.txt", self.run)
+            head = git_line(Path(clone), ("rev-parse", "likeness-head"), root / "head.txt", self.run)
+            sides: dict[str, dict[str, str]] = {"base": {"commit": base}}
+            trees = {}
+            for side, ref in (("main", base), ("head", "likeness-head")):
+                trees[side] = root / side
+                self.git_in(clone, "worktree", "add", "--detach", str(trees[side]), ref)
+                sides[side] = side_texts(trees[side], root / f"{side}.json", self.run)
+            if sides["main"] != sides["head"]:
+                sides["pictures"] = self._pictures(Delivery(number, head, trees["main"], trees["head"]), root)
             return sides
+
+    def _pictures(self, delivery: Delivery, root: Path) -> dict[str, str]:
+        """Push each changed screen's composed picture and return its address; none when they fail."""
+        if self.host is None:
+            return {}
+        try:
+            before, _ = demos.split(take(delivery.main_checkout, root / "before-svg", self.run))
+            after, _ = demos.split(take(delivery.head_checkout, root / "after-svg", self.run))
+            changed = compose.composed(before, after)
+            folder = f"likeness-{folder_for(delivery.pr, delivery.head)}/{COMPOSED}"
+            _push(self.host, delivery, folder, changed)
+        except FAILURES:
+            return {}
+        return {name: raw_url(self.host.repo, f"{folder}/{name}.svg") for name in changed}
 
 
 class GitHubShotsHost:
@@ -292,7 +318,8 @@ class GitHubShotsMixin:
 
     def screen_texts(self, *, pr: str) -> dict[str, dict[str, str]]:
         """The text of every screen on main and on ``pr``'s head, for the likeness gate (issue #2332)."""
-        return ScreenTexts(self._authed_remote(), self._run_git, self._run_git_in, self._run_quoted)(pr)
+        host = GitHubShotsHost(self._api, self.repo, self.add_issue_comment)
+        return ScreenTexts(self._authed_remote(), self._run_git, self._run_git_in, self._run_quoted, host)(pr)
 
     def after_delivery(self, checkout: Path, trace: Trace) -> AfterDelivery:
         """The step that posts the pictures after a delivery from ``checkout``."""
