@@ -293,6 +293,7 @@ def overview_lines(overview: Overview) -> list[str]:
     lines.extend(_block("CHECKING", str(len(blocks["checking"])), blocks["checking"], view))
     ready, waiting = overview.ready, overview.waiting
     lines.extend(_block("NEXT", f"{len(ready)} ready, {len(waiting)} waiting", blocks["next"], view))
+    lines.extend(ready_fault_lines(overview.ready_faults))
     counts = f"{today_merged} merged, {today_failed} failed, {today_partial} partial"
     lines.extend(_block("TODAY", counts, blocks["today"], view))
     lines.extend([*overview.flow_lines(), backlog_agreement.agreement_line(_agreement(overview)), ""])
@@ -304,6 +305,19 @@ def overview_lines(overview: Overview) -> list[str]:
     # view reads (t-GH-615): after a quiet night the operator sees the cause
     # and the exact next step, not a vanished log line.
     lines.extend(_refusal_lines(view, records=overview.trace_records))
+    return lines
+
+
+#: The widest line the faults of ready issues may take (issue #5701).
+FAULT_WIDTH = 80
+
+
+def ready_fault_lines(findings: list[status_door.ReadyFault]) -> list[str]:
+    """The ready issues whose text has a fault, one line each; nothing when there is none (issue #5701)."""
+    if not findings:
+        return []
+    lines = [f"READY WITH A FAULT {len(findings)}"]
+    lines.extend(f"  #{finding.number} {finding.words}"[:FAULT_WIDTH] for finding in findings)
     return lines
 
 
@@ -414,6 +428,7 @@ def overview_document(overview: Overview) -> dict[str, object]:
         "needs_you": needs_body(overview),
         "flow": overview.flow_document(),
         "backlog_agreement": backlog_agreement.agreement_document(_agreement(overview)),
+        "ready_faults": [finding.document() for finding in overview.ready_faults],
     }
     return cli_view.view_document("status", read_at=overview.now, body=body)
 
