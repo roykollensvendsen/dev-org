@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import pathlib
 import re
+import subprocess
 from typing import Self
 
 import pytest
@@ -17,11 +18,12 @@ from tests.test_engine_error import FailingEngine, _runner, workspace
 
 from dev_org.agents.acp.adapter import AcpAdapter
 from dev_org.commands.credit_wiring import EngineErrors, watching
-from dev_org.core.adapter_contracts.engine import ModelUnknownError
-from dev_org.core.attempt_count import counts_as_failure
+from dev_org.core.adapter_contracts.engine import EngineError, ModelUnknownError
+from dev_org.core.attempt_count import counts_as_failure, failed_since_success, ledger_dir
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.board_loop.out_of_credit import CreditWatch
+from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.log import PAUSE_WORDS
 from dev_org.core.provider_refusal import ProviderRefusedError, provider_refusal
 from dev_org.core.views.needs import refusal_lines
@@ -62,6 +64,34 @@ def test_an_unknown_model_ends_the_attempt_stopped_and_uncounted(workspace: path
     assert "(model_unknown)" in str(payload["reason"])
     assert words in str(payload["reason"])
     assert not counts_as_failure(str(payload["reason"]))
+
+
+def _failed_attempts(workspace: pathlib.Path) -> int:
+    """The failed attempts the workspace's own ledger holds for the issue."""
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=workspace, check=True, capture_output=True, text=True
+        ).stdout
+
+    return failed_since_success(ledger_dir(git), "GH-1")
+
+
+def test_an_unknown_model_leaves_the_count_of_failed_attempts_alone(workspace: pathlib.Path) -> None:
+    """An ordinary engine error counts one failed attempt; an unknown model after it adds none."""
+    with pytest.raises(DeliveryError):
+        _runner(workspace, FailingEngine(EngineError("broken pipe")), lambda _event: None).deliver(
+            external_id="GH-1"
+        )
+    assert _failed_attempts(workspace) == 1
+
+    unknown = _runner(workspace, FailingEngine(ModelUnknownError(WORDS)), lambda _event: None)
+    with pytest.raises(ProviderRefusedError) as ended:
+        unknown.deliver(external_id="GH-1")
+
+    assert ended.value.reason == "stopped"
+    assert ended.value.refusal.reason == "model_unknown"
+    assert _failed_attempts(workspace) == 1
 
 
 def test_the_loop_pauses_once_and_starts_no_new_attempt(
