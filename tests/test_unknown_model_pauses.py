@@ -99,7 +99,7 @@ def test_the_loop_pauses_once_and_starts_no_new_attempt(
     assert paused["resumes"] is None
     lines = refusal_lines([{"event_type": kind, "payload": payload} for kind, payload in events])
     assert "(model_unknown)" in lines[0]
-    assert "name a model the provider knows" in lines[1]
+    assert "name a model it knows on [project] model" in lines[1]
 
 
 class _RefusingConnection:
