@@ -86,6 +86,30 @@ def test_the_report_of_a_two_issue_iteration_is_printed_and_nothing_is_written(
     assert list(tmp_path.iterdir()) == []
 
 
+def test_the_report_prints_the_partial_share_for_two_and_for_three_criteria(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """BOARD-R26: one line per criteria count, with partial, all and the share (issue #5700)."""
+    board = LocalBoard(tmp_path / "board")
+    two = "## Acceptance criteria\n\n- [ ] 1. One.\n- [ ] 2. Two.\n"
+    board.save_issue("11", {"external_id": "11", "state": "Done", "milestone": "Iteration 4", "body": two})
+    board.save_issue("12", {"external_id": "12", "state": "Done", "milestone": "Iteration 4", "body": two})
+    monkeypatch.setattr(iteration_wiring, "github_board", lambda _repo: LocalBoardAdapter(board=board))
+    partial = _record(
+        "delivery.finished",
+        issue=12,
+        attempt=2,
+        occurred_at="2026-12-02T10:00:00Z",
+        payload={"outcome": "partial"},
+    )
+    monkeypatch.setattr(iteration_module, "_read_log", lambda: [*_RECORDS, partial])
+    code = cli.main(["iteration", "report", "4", "--repo", "owner/project"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "2 criteria: 1 of 3 deliveries ended partial (33%)." in out
+    assert "3 criteria: no deliveries." in out
+
+
 def test_only_the_iterations_own_events_are_counted() -> None:
     with_stranger = iteration_module.report_text(4, issues=_ISSUES, records=_RECORDS)
     without = iteration_module.report_text(4, issues=_ISSUES, records=_RECORDS[:6])
@@ -163,8 +187,8 @@ def test_the_command_reads_its_iteration_from_the_local_board_instead_of_github(
     out = capsys.readouterr().out
     assert code == 0
     issues = [
-        {"number": 11, "state": "closed", "state_reason": ""},
-        {"number": 12, "state": "closed", "state_reason": ""},
+        {"number": 11, "state": "closed", "state_reason": "", "criteria_count": 0},
+        {"number": 12, "state": "closed", "state_reason": "", "criteria_count": 0},
     ]
     assert out == iteration_module.report_text(4, issues=issues, records=_RECORDS[:6])
 

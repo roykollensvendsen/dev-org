@@ -702,7 +702,6 @@ UNWIRED_CORE: dict[str, str] = {
             "generation_lock",
             "held_out",
             "iteration",
-            "iteration_report",
             "left_out",
             "module_experts",
             "module_learning",
