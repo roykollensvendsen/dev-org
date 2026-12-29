@@ -10,6 +10,12 @@ import hashlib
 from datetime import UTC, datetime
 
 from dev_org.state.models import Event
+from dev_org.state.trace_file import EVENT_SCHEMA
+
+
+def schema_of(record: dict[str, object]) -> str:
+    """The record shape a trace line names; a line from before issue #5777 names none and is v1."""
+    return str(record.get("schema") or EVENT_SCHEMA)
 
 
 def event_from_trace(record: dict[str, object], *, task_id: str, attempt_id: str) -> Event:

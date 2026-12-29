@@ -25,6 +25,11 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 
+#: The record shape every line of the trace has (LOG-R22, issue #5777); the
+#: event store's rows name the same one in ``Event.schema_version``.
+EVENT_SCHEMA = "dev-org.event.v1"
+
+
 def lock_path(trace: pathlib.Path) -> pathlib.Path:
     """The lock file every writer of ``trace`` takes."""
     return trace.with_name(trace.name + ".lock")
@@ -43,9 +48,13 @@ def locked(trace: pathlib.Path, *, exclusive: bool) -> Iterator[None]:
 
 
 def append_record(trace: pathlib.Path, record: dict[str, object]) -> None:
-    """Append one record as a JSON line, under the shared lock."""
+    """Append one record as a JSON line, under the shared lock.
+
+    The line names its shape in ``schema``; a record that already names one keeps it.
+    """
+    line = {"schema": EVENT_SCHEMA, **record}
     with locked(trace, exclusive=False), trace.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(record) + "\n")
+        handle.write(json.dumps(line) + "\n")
 
 
 def replace_whole(trace: pathlib.Path, lines: list[str]) -> None:
@@ -126,6 +135,7 @@ def _is_prefix(copy: pathlib.Path, trace: pathlib.Path) -> bool:
 def shrank_record(*, backup_rows: int, trace_rows: int, backup: pathlib.Path) -> dict[str, object]:
     """The ``trace.shrank`` record: the trace held fewer rows than its backup."""
     return {
+        "schema": EVENT_SCHEMA,
         "event_type": "trace.shrank",
         "task_id": "",
         "source": "dev-org-check",
