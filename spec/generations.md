@@ -770,14 +770,18 @@ told apart by the identity dev-org gives both. An edit by the operator to a
 slice's body after it was marked ready is one as well (GEN-R47). The
 record counts them.
 Today: `dev-org steer` logs `steer.admitted` and `steer.consumed`, but
-cannot find the session of a real delivery, and nothing counts the events.
-A person's commit shows only as its author.
+cannot find the session of a real delivery. The report counts the words,
+answers, stops and edits the log holds, but the record does not. A
+person's commit shows only as its author.
 
 **GEN-R54** `target` Every step-in and every repair by hand in an iteration
 appears in its report. Each is named with the slice, rule or proposal that
 makes it unnecessary. A kind of repair needed a second time is a defect by
 GEN-R12.
-Today: the repairs are listed by hand, in the supervisor's notes.
+Today: the report lists each step-in the log holds, with its time, issue
+and kind. A commit by the operator is not in it. Nothing names what makes a
+step-in unnecessary, and the repairs are listed by hand, in the
+supervisor's notes.
 
 **GEN-R26** `target` The tolerance is one delivery in ten, rounded up: 3 of
 21 fewer ended as expected. It is counted from the best result on record
@@ -1224,8 +1228,9 @@ How to read it:
 `report.json` carries `"schema": "dev-org.iteration-report.v1"`. Its fields
 are `iteration`, `generation`, `written_at`, `written_from`, `say`,
 `period`, `specification`, `decisions`, `slices`, `deliveries`,
-`stopped_most`, `examples`, `blind_test`, `defects`, `proposals` and
-`needs_you`. A count is an object such as `{"value": 64, "was": 46}`.
+`stopped_most`, `step_ins`, `examples`, `blind_test`, `defects`,
+`proposals` and `needs_you`. A step-in holds `at`, `issue` and `kind`.
+A count is an object such as `{"value": 64, "was": 46}`.
 `was` is left out when the report before has no such count, and is `null`
 when it said `unknown`. A defect holds `number`, `place`, `needed`,
 `found_by` and `state`.
