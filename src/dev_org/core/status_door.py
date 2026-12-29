@@ -11,9 +11,10 @@ name, because each view says it in its own words.
 
 The two commands take everything else they read of the core here too
 (issue #4038): the selector's rules for one issue, the loop's process
-lines, the FLOW figures, the work view and the events that are no sign of
-life (issue #5494). Each is handed on unchanged, so the commands no longer
-know which core module holds it.
+lines, the FLOW figures, the work view, the events that are no sign of
+life (issue #5494) and the stalls the stall watch remembers (issue
+#5549). Each is handed on unchanged, so the commands no longer know which
+core module holds it.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from typing import TYPE_CHECKING, Protocol
 from dev_org.core import board as _board
 from dev_org.core import board_files as _board_files
 from dev_org.core import loop_handover as _loop_handover
+from dev_org.core import stall_memory as _stall_memory
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow import rate as _flow_rate
 from dev_org.core.views.issue_state import NOT_A_SIGN_OF_LIFE
@@ -53,6 +55,7 @@ __all__ = [
     "open_dependencies",
     "open_issues",
     "priority_of",
+    "remembered_stalls",
     "select",
 ]
 
@@ -95,6 +98,11 @@ def flow_lines(trace: Path, now: datetime | None = None) -> list[str]:
 def flow_document(trace: Path, now: datetime | None = None) -> dict[str, object]:
     """The FLOW figures of the status document, read from ``trace``."""
     return _flow_rate.status_document(trace, now)
+
+
+def remembered_stalls(now: datetime) -> list[dict[str, object]]:
+    """The open stalls the stall watch's own memory holds (issue #5549)."""
+    return _stall_memory.open_stalls(now)
 
 
 class OpenIssueReads(Protocol):
