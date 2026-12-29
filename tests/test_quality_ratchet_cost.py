@@ -4,15 +4,18 @@ Propagation cost is how much of the code a change can reach through imports.
 The system check refuses a head whose cost is more than ``COST_SLACK`` points
 above its base, and names the import edges the head added. On 28.12 one
 delivery took it from 4.90 to 4.97 and passed every check; it is replayed here.
+The bar is the lower of the base and main's tip today (issue #5715).
 """
 
 from __future__ import annotations
 
 import json
 import pathlib
+import subprocess
 from typing import Any
 
 import pytest
+from _main_tip import NO_TIP, tip_of
 from tests.test_quality_ratchet import check_system
 
 from dev_org.core.quality import ratchet
@@ -58,6 +61,35 @@ def test_a_side_without_a_cost_is_left_out() -> None:
     unmeasured: dict[str, Any] = {"system": {}, "module_edges": []}
     assert ratchet.cost_rise(unmeasured, _doc(9.0, [])) == []
     assert ratchet.cost_rise(_doc(1.0, []), unmeasured) == []
+
+
+def test_a_head_over_main_s_lower_tip_is_refused_naming_base_tip_and_head() -> None:
+    """PR #5692 of 29.12: 5.01 passed against a merge-base at 4.99 while main stood at 4.96 (issue #5715)."""
+    tip = _doc(4.96, BASE_EDGES)
+    head = _doc(5.01, [*BASE_EDGES, ["core.b", "core.c"]])
+    assert ratchet.cost_rise(_doc(4.99, BASE_EDGES), head) == []
+    with pytest.raises(AssertionError) as refused:
+        check_system(_doc(4.99, BASE_EDGES), head, tip=tip)
+    message = str(refused.value)
+    assert "rose to 5.01%, more than 0.03 above 4.96%" in message
+    assert "the merge-base at 4.99% and main's tip at 4.96%" in message
+    assert "new import edge: core.b -> core.c" in message
+
+
+def test_a_tip_above_the_base_leaves_the_base_as_the_bar() -> None:
+    base, head = _doc(4.9, BASE_EDGES), _doc(4.94, BASE_EDGES)
+    assert ratchet.cost_rise(base, head, tip=_doc(5.5, [])) == ratchet.cost_rise(base, head)
+    assert ratchet.cost_rise(base, _doc(4.93, []), tip=_doc(5.5, [])) == []
+
+
+def test_an_unmeasurable_tip_falls_back_to_the_base_and_says_so(tmp_path: pathlib.Path) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    with pytest.warns(UserWarning, match=NO_TIP):
+        tip = tip_of(tmp_path, lambda commit: pytest.fail(f"no tip to measure, yet {commit} was measured"))
+    assert tip is None
+    base, head = _doc(4.99, BASE_EDGES), _doc(5.01, BASE_EDGES)
+    assert ratchet.cost_rise(base, head, tip=tip) == []
+    assert ratchet.cost_rise(base, head, tip={"system": {}}) == []
 
 
 def test_the_grooming_split_of_28_12_is_refused_naming_its_new_imports() -> None:
