@@ -28,7 +28,6 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
-import os
 import re
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -40,6 +39,7 @@ from dev_org.core.labels import NEEDS_HUMAN_LABEL, label_names
 from dev_org.core.stall.lesson import FAILURES as LESSON_FAILURES
 from dev_org.core.stall.lesson import record_safely
 from dev_org.loop_wiring.flow_lesson import RULE as IDLE_RULE
+from dev_org.loop_wiring.trace_lines import TraceLines
 from dev_org.trace_records.trace import _DELIVERY_ENDS
 
 if TYPE_CHECKING:
@@ -246,30 +246,21 @@ def _moment(record: dict[str, object]) -> datetime | None:
 class RunningAttempts:
     """The attempts one trace shows as running, read again only where the file grew.
 
-    The trace is well over 100 MB and the merge pass runs every two minutes,
-    so each read takes only the lines appended since the last one.
+    Each read takes only the lines appended since the last one.
     """
 
     def __init__(self, path: Path) -> None:
         """Nothing read yet; the first :meth:`read` goes through the whole file once."""
-        self.path = path
-        self._offset = 0
+        self._lines = TraceLines(path)
         self._attempts: dict[str, Attempt] = {}
 
     def read(self, now: datetime) -> list[Attempt]:
         """The attempts started within the window that have not ended; raises when the trace is unreadable."""
         since = now - WINDOW
         dates = _dates(since, now)
-        with self.path.open("rb") as handle:
-            if os.fstat(handle.fileno()).st_size < self._offset:  # rotated or cut short
-                self._offset, self._attempts = 0, {}
-            handle.seek(self._offset)
-            for line in handle:
-                if not line.endswith(b"\n"):
-                    break  # still being written: the next read takes it whole
-                self._offset += len(line)
-                if any(date in line for date in dates):
-                    self._take(_parsed(line))
+        for line in self._lines.new(self._attempts.clear):
+            if any(date in line for date in dates):
+                self._take(_parsed(line))
         self._attempts = {key: a for key, a in self._attempts.items() if a.started_at >= since}
         return [attempt for attempt in self._attempts.values() if attempt.running]
 
