@@ -77,6 +77,11 @@ ENGINE_CHOSEN = "loop.engine_chosen"
 #: The event that says CI failed a draft it was judging.
 CI_RED = "delivery.ci_red"
 
+#: The note that a rerun head failed again, and the hand-back that gives the engine
+#: its turn on the same run; a note so answered is no stop (issue #5607).
+FAILED_AGAIN = "ci.failed_again"
+HANDBACK = "ci.handback"
+
 #: A conflict return names git's hunks, so each return keeps its own words (issue #5317).
 _MESSAGE_KEYS = (
     "reasons",
@@ -168,6 +173,23 @@ def _subject(record: Record) -> str:
     if not raw and payload.get("pr"):
         return f"pr:{str(payload['pr']).removeprefix('#')}"
     return str(raw).removeprefix("GH-").removeprefix("#")
+
+
+def _run_of(record: Record) -> str:
+    """The red run a note or hand-back names, as the hand-back's review id ``ci-<head>-<run>`` spells it."""
+    payload = _payload(record)
+    if record.get("event_type") == HANDBACK:
+        review = payload.get("review")
+        return str(review.get("id") or "") if isinstance(review, dict) else ""
+    return f"ci-{payload.get('head_sha') or ''}-{payload.get('run_id') or ''}"
+
+
+def _answers(handback: Record, note: Record) -> bool:
+    """Whether a hand-back gives the engine its turn on the run a failed-again note named."""
+    if note.get("event_type") != FAILED_AGAIN:
+        return False
+    run = _run_of(handback)
+    return not run or run == _run_of(note)
 
 
 def _left_draft(record: Record) -> bool:
@@ -284,18 +306,39 @@ class _Reader:
     raw: list[tuple[Record, datetime, str]] = field(default_factory=list)
     resumed: dict[int, datetime] = field(default_factory=dict)
     pr_issue: dict[str, str] = field(default_factory=dict)
+    answered: set[int] = field(default_factory=set)
 
     def _note(self, event: str, record: Record, subject: str, at: datetime) -> None:
         """Remember the engine that took an issue, and end the stops a resumed subject had."""
         if event == ENGINE_CHOSEN:
             payload = _payload(record)
             self.engines[subject] = (str(payload.get("engine") or ""), str(payload.get("model") or ""))
-        if event in RESUMED:
-            self._resume(subject, at)
         pr = str(_payload(record).get("pr") or "").removeprefix("#")
-        if pr and not subject.startswith("pr:"):
-            self.pr_issue[pr] = subject
+        if pr:
+            self._note_pr(event, record, subject, pr)
+        if event in RESUMED:
+            self._resume_issue(subject, at)
         if pr and event in CLOSED:
+            self._resume(f"pr:{pr}", at)
+
+    def _note_pr(self, event: str, record: Record, subject: str, pr: str) -> None:
+        """Remember the issue a pull request delivers, and take back the notes its hand-back answers."""
+        if not subject.startswith("pr:"):
+            self.pr_issue[pr] = subject
+        if event == HANDBACK:
+            self._answer(record, f"pr:{pr}")
+
+    def _answer(self, handback: Record, subject: str) -> None:
+        """Take back the failed-again notes on the run this hand-back gives the engine (issue #5607)."""
+        waiting = self.waiting.get(subject, [])
+        notes = {index for index in waiting if _answers(handback, self.raw[index][0])}
+        self.answered |= notes
+        self.waiting[subject] = [index for index in waiting if index not in notes]
+
+    def _resume_issue(self, subject: str, at: datetime) -> None:
+        """End the stops of a resumed issue and of every pull request the trace says delivers it."""
+        self._resume(subject, at)
+        for pr in [pr for pr, issue in self.pr_issue.items() if issue == subject]:
             self._resume(f"pr:{pr}", at)
 
     def _resume(self, subject: str, at: datetime) -> None:
@@ -355,6 +398,8 @@ class _Reader:
     def stops(self) -> list[Stop]:
         found: list[Stop] = []
         for index, (record, at, subject) in enumerate(self.raw):
+            if index in self.answered:
+                continue
             event, kind = str(record.get("event_type") or ""), kind_of(record)
             engine, model = self.engines.get(self._issue(subject), ("", ""))
             still = self._still(index, record, at, subject)
@@ -368,9 +413,11 @@ def read_stops(
     """Every stop in ``records``, with the hours it stood still and the engine that had its issue.
 
     A stop stands still until its issue is picked again or merged, or its pull
-    request is closed unmerged; one whose issue is no longer open on the board
-    stands still for no time, and one still waiting counts until ``now``.
-    A return repeated on one head with the same hunks is the same stop.
+    request is closed unmerged; a pull request's stop ends with its issue's,
+    once the trace has named the issue. One whose issue is no longer open on
+    the board stands still for no time, and one still waiting counts until
+    ``now``. A return repeated on one head with the same hunks is the same stop,
+    and a failed-again note that a hand-back answers on the same run is none.
     """
     reader = _Reader(now=now, open_issues=open_issues)
     timed = ((record, moment(record.get("occurred_at"))) for record in records)
