@@ -40,6 +40,7 @@ def test_a_change_runs_its_own_tests_and_the_guards_not_the_suite(tmp_path: path
         "tests/test_clock.py",
         "tests/test_dotted.py",
         "tests/test_manifest.py",
+        "tests/test_other.py",  # it reaches no source file, so the imports cannot rule it out
     )
 
 
@@ -96,9 +97,8 @@ class _Runner(ChecksMixin):
 def test_the_delivery_check_names_only_the_touching_tests(tmp_path: pathlib.Path) -> None:
     runner = _Runner(_project(tmp_path))
     verification = runner.verify()
-    assert runner.seen == [
-        "tests/test_architecture.py tests/test_clock.py tests/test_dotted.py tests/test_manifest.py"
-    ]
+    chosen = ("test_architecture", "test_clock", "test_dotted", "test_manifest", "test_other")
+    assert runner.seen == [" ".join(f"tests/{name}.py" for name in chosen)]
     assert verification["tests"] == runner.seen[0].split()
 
 
