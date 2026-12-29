@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.board_loop.bounded_step import BoundedStep
 from dev_org.core.board_loop.hub_pause import DiskPause
+from dev_org.core.board_loop.label_writes import PendingLabelWrites
 from dev_org.core.board_loop.look_pause import LookPause
 from dev_org.core.board_loop.provider_pause import ProviderPause
 from dev_org.core.board_loop.without_pr import DeliveredPrs
@@ -133,6 +134,8 @@ class RunState:
         #: (t-GH-752): while the current round is before it, the issue stays
         #: out of the candidates, so the retry waits a few looks.
         self._retry_at: dict[str, int] = {}
+        #: The label writes that failed, tried again at every look; each holds its issue (issue #5738).
+        self.label_writes = PendingLabelWrites()
         #: How each issue's last delivery this run ended, and the pull request
         #: it waits for while that one is open (issue #5186).
         self._delivered = DeliveredPrs()
