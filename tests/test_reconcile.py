@@ -356,7 +356,8 @@ def _replay_3975(tmp_path, monkeypatch, engines: dict[str, list[int]]) -> list[t
         now = closed_at + timedelta(minutes=minutes)
         merge_pass.end_closed_attempts(lanes, lambda e, p: events.append((e, p)))
         marked = merge_pass.with_working(lanes, lambda a: engines.get(a, []))
-        stall_watch.watch_pass([], "replay", lambda e, p: events.append((e, p)), now, marked)
+        live = stall_watch.LiveFacts(lanes=marked)
+        stall_watch.watch_pass([], "replay", lambda e, p: events.append((e, p)), now, live)
     return events
 
 

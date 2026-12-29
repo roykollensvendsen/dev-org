@@ -20,6 +20,8 @@ A pass that arms a pull request ends its wait behind a blocker, so that pass doe
 not name it; the wait starts afresh from there (issue #4562).
 A red pull request in conflict with main is named by the conflict rule alone,
 since only a rebase can move it (issue #3590).
+An issue still open 15 minutes after its pull request merged is named too, unless
+the pull request was partial or somebody reopened the issue (issue #5683).
 The idle watch, which names the item most waiting issues wait on when lanes
 stand idle (issue #3613), moved to `core/idle_watch/` (issue #4724).
 It moved into this folder in issue #2021 (ADR-DEV-036).
@@ -30,6 +32,7 @@ It moved into this folder in issue #2021 (ADR-DEV-036).
   import the file they need, so loading one part never loads the others.
 - `watch.py`: the rules that name a stuck pull request or issue; its memory
   and rule names live in `core/stall_memory.py` (issue #4259).
+- `merged_open.py`: says whether a merge left its issue open by mistake.
 - `relief.py`: for the next merge pass, moves the green pull requests behind
   a blocker to the front, so the pass arms them instead of waiting.
 - `lesson.py`: files one lesson issue for a stall that stayed broken, comments
