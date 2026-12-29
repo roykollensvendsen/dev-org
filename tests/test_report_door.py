@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.core import log, report, report_door
+from dev_org.core import iteration_report, log, report, report_door
 from dev_org.core.adapter_contracts import board
 from dev_org.core.report import iteration_close
 
@@ -24,6 +24,8 @@ ORIGINS = {
     "LogError": log,
     "LogRecord": log,
     "MilestoneBoard": board,
+    "build_iteration_report": iteration_report,
+    "delivery_outcomes": iteration_report,
 }
 
 
