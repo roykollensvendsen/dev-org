@@ -253,16 +253,41 @@ def voice_token(path: str | Path | None = None) -> str | None:
     return token or None
 
 
+def _has_ended(record: dict[str, Any], now: datetime) -> bool:
+    """Whether a login's end time has come (CLI-R41).
+
+    A record with no end time never ends. An end time that cannot be
+    read, or that names no time zone, counts as ended.
+    """
+    ends_at = record.get("ends_at")
+    if ends_at is None:
+        return False
+    try:
+        end = datetime.fromisoformat(ends_at)
+    except TypeError, ValueError:
+        return True
+    return end.tzinfo is None or now >= end
+
+
+def _record_accepts(record: dict[str, Any], token: str, now: datetime) -> bool:
+    """Whether the newest logins record still stands behind this token."""
+    if record.get("revoked_at") or _has_ended(record, now):
+        return False
+    return record.get("token_hash") == _token_hash(token)
+
+
 def voice_token_valid(
     path: str | Path | None = None,
     *,
     logins_path: str | Path | None = None,
+    now: datetime | None = None,
 ) -> bool:
     """Whether the voice client holds a token dev-org still accepts.
 
     The file must exist, hold a token, and be readable by the
     operator's user only. When logins records exist, the newest one
-    must not be a revocation and its hash must match the file.
+    must not be a revocation, its end time must not have come, and its
+    hash must match the file.
     """
     target = voice_token_path(path)
     if not target.exists():
@@ -274,10 +299,7 @@ def voice_token_valid(
         return False
     records = _login_records(_logins_path(logins_path))
     if records:
-        newest = records[-1]
-        if newest.get("revoked_at"):
-            return False
-        return bool(newest.get("token_hash")) and str(newest["token_hash"]) == _token_hash(token)
+        return _record_accepts(records[-1], token, now or datetime.now(UTC))
     return True
 
 
