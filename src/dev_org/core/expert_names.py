@@ -3,7 +3,7 @@
 A module expert is a module's ``AGENTS.md`` under ``src/``, and a domain
 expert is ``experts/<domain>.md``. The gateway reads the line count of each
 expert an issue names (issue #2525); the limit those counts are held to
-stays in :mod:`dev_org.core.expert_room`, which needs no parsing at all.
+stays with the board's file rules in :mod:`dev_org.core.board_files`.
 """
 
 from __future__ import annotations

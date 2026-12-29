@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.expert_room import EXPERT_LIMIT
+from dev_org.core.board_files import EXPERT_LIMIT
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "skills"

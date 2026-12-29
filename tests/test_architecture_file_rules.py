@@ -17,9 +17,11 @@ SRC = pathlib.Path(__file__).resolve().parents[1] / "src"
 FILE_RULES = frozenset(
     {
         "EXPECTED_FILES_MARKER",
+        "EXPERT_LIMIT",
         "declared_files",
         "expected_files",
         "files_overlap",
+        "full_expert_reasons",
         "has_expected_files",
         "held_files",
         "holder_of",

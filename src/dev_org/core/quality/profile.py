@@ -165,8 +165,6 @@ _CLEAN_MEMBERS = {
         "demo_marks",
         # The parse with the demo rule added, kept out of the parser (issue #5307).
         "slice_faults",
-        # The expert line limit the board's readiness reads (issue #2525).
-        "expert_room",
         # Which experts an issue names, read for the gateway's line counts (issue #5480).
         "expert_names",
         "verdicts",
