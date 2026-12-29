@@ -565,7 +565,7 @@ Proof: `tests/test_backlog_groom.py::test_an_acceptable_split_is_carried_out_and
 
 ### What dev-org never does on the board
 
-**BOARD-R38** `target` dev-org must never do any of the following. Today: tests prove part of it. One look of the loop picks the ready issue. It leaves the epics alone, changes no `type:`, `prio:` or `area:` label and no milestone, and deletes nothing. A known breach is an epic labelled `stopped`, which the loop still treats like a slice (issue #5636). No test yet covers what a delivery itself writes. See BOARD-E13.
+**BOARD-R38** `target` dev-org must never do any of the following. Today: tests prove part of it. One look of the loop picks the ready issue. It leaves the epics alone, changes no `type:`, `prio:` or `area:` label and no milestone, and deletes nothing. A known breach is an epic labelled `stopped`, which the loop still treats like a slice (issue #5636). What a delivery itself writes is covered by `tests/test_delivery_board_writes.py`, which runs `dev-org deliver` and judges every call of three endings: a complete pull request, a delivery out of time, and one that gives up. See BOARD-E13.
 
 - Close, reopen or deliver an epic, or change its title, labels or text outside the progress block.
 - Set, change or take off a `type:`, `prio:` or `area:` label or a milestone, except to copy them to the slices of an approved split.
