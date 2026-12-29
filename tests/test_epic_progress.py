@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
+
 from dev_org.core.epic import (
     CAP,
     END_MARKER,
@@ -23,6 +25,7 @@ from dev_org.core.epic import (
     counts,
     decide_epic_update,
     insert_progress_block,
+    last_change,
     marker_state,
     render_epic_done_comment,
     render_progress_block,
@@ -201,7 +204,7 @@ def _rows(*done: int) -> list[dict[str, object]]:
 
 def test_decide_writes_the_block_within_10_seconds_of_a_change():
     board = RecordingBoard(body="## Outcome\n\nx\n")
-    report = decide_epic_update(board, epic=10, rows=_rows(11), when=NOW, change="done")
+    report = decide_epic_update(board, epic=10, rows=_rows(11), when=NOW)
     assert "progress 1 of 6" in report
     assert board.updated, "the progress block must be written when a child changed"
     body = board.issues["10"]["body"]
@@ -210,12 +213,12 @@ def test_decide_writes_the_block_within_10_seconds_of_a_change():
 
 def test_decide_writes_the_epic_done_note_once_when_the_last_child_is_done():
     board = RecordingBoard(body="## Outcome\n\nx\n<!-- devorg:progress -->\nx\n<!-- /devorg:progress -->\n")
-    first = decide_epic_update(board, epic=10, rows=_rows(11, 12, 13, 14, 15, 17), when=NOW, change="done")
+    first = decide_epic_update(board, epic=10, rows=_rows(11, 12, 13, 14, 15, 17), when=NOW)
     assert "wrote epic-done" in first
     assert board.posted, "the epic-done note was written once"
     assert board.posted[0].startswith("**All 6 slices are done.** Closing epic #10 is yours.")
     # The progress line reads that the closing is the operator's.
-    second = decide_epic_update(board, epic=10, rows=_rows(11, 12, 13, 14, 15, 17), when=NOW, change="done")
+    second = decide_epic_update(board, epic=10, rows=_rows(11, 12, 13, 14, 15, 17), when=NOW)
     assert len(board.posted) == 1, "the note is written once, not again"
     assert "**6 of 6 done.** Closing the epic is yours." in board.issues["10"]["body"]
     assert "epic-done" not in second
@@ -224,7 +227,7 @@ def test_decide_writes_the_epic_done_note_once_when_the_last_child_is_done():
 def test_decide_never_closes_or_reopens_the_epic():
     board = RecordingBoard(body="## Outcome\n\nx\n")
     before = dict(board.issues["10"])
-    decide_epic_update(board, epic=10, rows=_rows(11, 12, 13, 14, 15, 17), when=NOW, change="done")
+    decide_epic_update(board, epic=10, rows=_rows(11, 12, 13, 14, 15, 17), when=NOW)
     # The state key is never written: the epic stays as the board holds it.
     for fields in board.updated:
         assert "state" not in fields
@@ -234,6 +237,50 @@ def test_decide_never_closes_or_reopens_the_epic():
 
 def test_decide_writes_nothing_when_only_one_marker_exists():
     board = RecordingBoard(body="## Outcome\n\nx\n<!-- devorg:progress -->\n")
-    report = decide_epic_update(board, epic=10, rows=_rows(11), when=NOW, change="done")
+    report = decide_epic_update(board, epic=10, rows=_rows(11), when=NOW)
     assert "broken" in report
     assert board.updated == [], "with one marker dev-org writes nothing (BOARD-R33)"
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "expected"),
+    [
+        ([_child(11, "a")], [_child(11, "a", done=True)], "#11 is done."),
+        ([_child(11, "a")], [_child(11, "a"), _child(12, "b")], "#12 was added."),
+        ([_child(11, "a", done=True)], [_child(11, "a")], "#11 was reopened."),
+        ([_child(11, "a"), _child(12, "b")], [_child(12, "b")], "#11 left the epic."),
+        ([_child(11, "a")], [_child(12, "b", done=True)], "#11 left the epic. #12 is done."),
+        ([_child(11, "a")], [_child(11, "a")], ""),
+        ([], [_child(11, "a"), _child(12, "b")], "#12 was added."),
+        ([], [], ""),
+    ],
+)
+def test_last_change_names_each_child_that_changed_since_the_block(
+    before: list[Child], after: list[Child], expected: str
+) -> None:
+    body = insert_progress_block("## Outcome\n", render_progress_block(before, when=NOW, change="x"))
+    assert last_change(body, after) == expected
+
+
+def test_a_box_outside_the_block_is_not_taken_for_a_child():
+    body = "- [x] #99 the operator's own list\n"
+    body = insert_progress_block(body, render_progress_block([_child(11, "a")], when=NOW, change="x"))
+    assert last_change(body, [_child(11, "a")]) == ""
+
+
+def test_a_failed_block_write_is_tried_again_without_a_second_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The note goes first, so a lost block write leaves the change to be seen again (BOARD-R35)."""
+    board = RecordingBoard(body="## Outcome\n")
+    rows = _rows(11, 12, 13, 14, 15, 17)
+
+    def lost(_external_id: str, _fields: dict[str, object]) -> None:
+        msg = "github api PATCH -> 502"
+        raise RuntimeError(msg)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(board, "update_issue", lost)
+        with pytest.raises(RuntimeError):
+            decide_epic_update(board, epic=10, rows=rows, when=NOW)
+    decide_epic_update(board, epic=10, rows=rows, when=NOW)
+    assert len(board.posted) == 1
+    assert "**6 of 6 done.**" in str(board.issues["10"]["body"])
