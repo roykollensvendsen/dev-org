@@ -105,14 +105,44 @@ def unknown_tests(verification: dict[str, object]) -> list[str]:
 
 
 def failed_tests_record(verification: dict[str, object]) -> dict[str, object]:
-    """The failed check and each failed test's first error line, for ``delivery.ended`` (DEL-R63)."""
+    """The failed check, its first error line and each failed test's, for ``delivery.ended`` (DEL-R63).
+
+    ``local_checks`` reads as DEL-E12 does: ``local checks: 2 tests failed``,
+    or ``local checks: <check> failed`` when no test failed, as for a linter.
+    """
     found = retry_failures.failures(verification)
-    checks = [item["name"] for item in found if item.get("kind") == "check"]
+    checks = [item for item in found if item.get("kind") == "check"]
     if not checks:
         return {}
     tests = [item for item in found if item.get("kind") == "test"]
+    check = _check_that_failed(verification, checks, tested=bool(tests))
     errors = [{"test": item["name"], "error": item.get("error", "")} for item in tests]
-    return {"failed_check": checks[0], "failing_test_errors": errors[:MOST_TESTS]}
+    return {
+        "failed_check": check["name"],
+        "first_error": check.get("error", ""),
+        "failing_test_errors": errors[:MOST_TESTS],
+        "local_checks": checks_line(check["name"], len(tests)),
+    }
+
+
+def _check_that_failed(
+    verification: dict[str, object], checks: list[dict[str, str]], *, tested: bool
+) -> dict[str, str]:
+    """The failed check the record names: the one that ran the failed tests, else the first."""
+    results = retry_failures.results_of(verification)
+    failed = [
+        result for result in results if isinstance(result, dict) and retry_failures.failed_on_tests(result)
+    ]
+    on_tests = {str(result.get("command", "")) for result in failed}
+    named = [check for check in checks if check["name"] in on_tests] if tested else []
+    return (named or checks)[0]
+
+
+def checks_line(check: str, tests: int) -> str:
+    """What the local checks' failure reads as in DEL-E12: ``local checks: 2 tests failed``."""
+    if not tests:
+        return f"local checks: {check} failed"
+    return f"local checks: {tests} {'test' if tests == 1 else 'tests'} failed"
 
 
 def checks_failure(verification: dict[str, object]) -> dict[str, object]:

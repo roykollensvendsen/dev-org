@@ -80,6 +80,12 @@ def counted_failures(results: list[object]) -> bool:
     return any(_PYTEST_COUNTED.search(line) for line in _failed_tails(results))
 
 
+def failed_on_tests(result: object) -> bool:
+    """Whether one failed check's output names a failed test or holds pytest's count of one (DEL-R63)."""
+    lines = [line.strip() for line in _failed_tails([result])]
+    return any(_FAILED_TEST.match(line) or _PYTEST_COUNTED.search(line) for line in lines)
+
+
 def located_failures(results: list[object]) -> list[dict[str, str]]:
     """The test files a counted failure's traceback names, each with its location line (issue #5567).
 
