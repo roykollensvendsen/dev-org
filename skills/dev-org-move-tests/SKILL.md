@@ -38,6 +38,9 @@ folder. These are the lessons from the first day of the work.
   or it is chosen for every change.
 - A change to `pyproject.toml`, `uv.lock`, a `conftest.py`, or any file that
   is not Python runs the whole suite.
+- The narrow CI job lints and tests the list it is given, but types only the
+  paths under `src/`, as the whole check does. Test files are never held to
+  strict typing (issue #5810).
 
 ## Moving files
 
