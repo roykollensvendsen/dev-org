@@ -101,6 +101,18 @@ def not_allowed(message: str, *, why: str | None = None, next_step: str | None =
     return CliError(message, why=why, next_step=next_step, exit_code=Exit.NOT_ALLOWED, code=Code.NOT_ALLOWED)
 
 
+def read_refused(what: str, *, level: str, reason: str, allow: str) -> CliError:
+    """A read the access check refused (CLI-R8, exit 4), told apart from nothing and unreadable.
+
+    ``level`` is the access level that refused it (the caller's identity, or
+    the project scope), named on the ``why:`` line with ``reason``; ``allow``
+    is the ``next:`` line, the one thing that would let the read through.
+    """
+    return not_allowed(
+        f"you may not read {what}", why=f"refused at the {level} level: {reason}", next_step=allow
+    )
+
+
 def engine_refused(command: str, attempt: str, *, again: str, mark: str) -> CliError:
     """A steer or decide command run inside an engine session (DEL-R23, exit 4).
 
