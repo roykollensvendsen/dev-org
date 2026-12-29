@@ -1061,3 +1061,33 @@ changes nothing:
 $ dev-org move src/dev_org/absent.py nothing src/dev_org/other.py
 moved nothing (missing): nothing is not defined at the top of src/dev_org/absent.py
 ```
+
+## Which module owns each test
+
+ADR-DEV-036 lets each module keep its tests in its own folder, but most
+still lie in the shared `tests/` folder. `dev-org tests owners` lists the
+module each of them would move to (issue #5759): the declared module the
+file imports most, or `none` when it imports no declared module. A file that
+imports more than one module is counted as shared. For each module it says
+how many files it would get, and how many of those are shared.
+
+```console
+$ dev-org tests --help
+usage: dev-org tests [-h] [--json] [{owners}]
+
+List which declared module owns each test file in tests/, the one it imports
+most.
+
+``--json`` prints every file with its owner, and each module's count of
+files and shared files, as one ``dev-org.test-owners.v1`` document.
+
+positional arguments:
+  {owners}    owners: the owner of each test
+
+options:
+  -h, --help  show this help message and exit
+  --json      print the owners as one dev-org.test-owners.v1 document
+
+Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
+4 not allowed, 5 not built yet.
+```
