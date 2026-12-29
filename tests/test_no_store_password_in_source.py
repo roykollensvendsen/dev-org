@@ -100,7 +100,8 @@ def test_no_store_password_in_source_tests_or_scripts() -> None:
 def test_the_scan_catches_both_spellings_of_a_password() -> None:
     """The guard is not blind: a URL and a key=value string are both found."""
     url = "postgresql://postgres:" + "hidden@localhost/devorg"
-    key_value = "host=localhost user=postgres " + "password=hidden"
+    # Joined at run time, so this file's own lines hold no password for the scan to find.
+    key_value = "host=localhost user=postgres " + "password" + "=hidden"
     assert carries_password(f'DSN = "{url}"')
     assert carries_password(f'DSN = "{key_value}"')
     assert carries_password(f"psql postgres+psycopg://u:{'p'}w@db/x")
@@ -108,7 +109,7 @@ def test_the_scan_catches_both_spellings_of_a_password() -> None:
 
 def test_a_marked_fixture_password_is_allowed() -> None:
     """A made-up password marked on its own line passes; the same line unmarked fails."""
-    line = 'dsn = "host=x user=u ' + 'password=made-up"'
+    line = 'dsn = "host=x user=u ' + "password" + '=made-up"'
     assert carries_password(line)
     assert not carries_password(f"{line}  # {MARKER}: made up for this test")
 
