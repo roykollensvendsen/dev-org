@@ -107,10 +107,9 @@ def read_refused(what: str, *, level: str, reason: str, allow: str) -> CliError:
     ``level`` is the access level that refused it (the caller's identity, or
     the project scope), named on the ``why:`` line with ``reason``; ``allow``
     is the ``next:`` line, the one thing that would let the read through.
+    The label is short, so the ``why:`` line keeps within 80 columns (CLI-R14).
     """
-    return not_allowed(
-        f"you may not read {what}", why=f"refused at the {level} level: {reason}", next_step=allow
-    )
+    return not_allowed(f"you may not read {what}", why=f"{level} check: {reason}", next_step=allow)
 
 
 def engine_refused(command: str, attempt: str, *, again: str, mark: str) -> CliError:
@@ -123,7 +122,7 @@ def engine_refused(command: str, attempt: str, *, again: str, mark: str) -> CliE
     """
     return not_allowed(
         f"not allowed: attempt {attempt} may not {command}",
-        why=f"{mark} is set: an engine may not steer or decide for the operator (DEL-R23).",
+        why=f"{mark} set: an engine may not steer or decide for the operator",
         next_step=f"run {again} from your own terminal",
     )
 
