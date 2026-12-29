@@ -33,20 +33,24 @@ OLD, NEW, SAME = terminal("home, old"), terminal("home, new"), terminal("help")
 
 
 class FakeHost:
-    """A forge that keeps files and comments in memory."""
+    """A forge that keeps files and descriptions in memory."""
 
     def __init__(self) -> None:
         self.repo = "owner/repo"
         self.files: dict[str, bytes] = {}
-        self.comments: list[tuple[str, str]] = []
+        #: Each description written, with its pull request.
+        self.edits: list[tuple[str, str]] = []
 
     def put_file(self, *, branch: str, path: str, content: bytes, message: str) -> None:
         assert branch == pr_shots.BRANCH
         assert message
         self.files[path] = content
 
-    def add_issue_comment(self, external_id: str, body: str) -> None:
-        self.comments.append((external_id, body))
+    def pr_body(self, pr: str) -> str:
+        return self.edits[-1][1] if self.edits else f"Intent of PR #{pr}.\n"
+
+    def edit_pr_body(self, *, pr: str, body: str) -> None:
+        self.edits.append((pr, body))
 
 
 class FakeRunner:
@@ -107,8 +111,9 @@ def _deliver(changed: Sequence[str], tmp_path: Path) -> tuple[FakeHost, FakeRunn
 
 def test_a_delivery_that_changes_the_view_posts_its_pictures(tmp_path: Path) -> None:
     host, runner, traced = _deliver(["src/dev_org/tui/top.py", "tests/test_top.py"], tmp_path)
-    assert [pr for pr, _ in host.comments] == ["1500"]
-    body = host.comments[0][1]
+    assert [pr for pr, _ in host.edits] == ["1500"]
+    body = host.edits[0][1]
+    assert body.startswith("Intent of PR #1500.\n\n<!-- before-and-after:start -->\n## Before and after\n")
     assert "#### home" in body
     assert "Unchanged: help." in body
     folder = pr_shots.folder_for("1500", HEAD)
@@ -131,7 +136,7 @@ def test_the_throwaway_checkouts_sit_beside_the_delivery_checkout(tmp_path: Path
 
 def test_a_delivery_that_leaves_the_view_alone_posts_no_pictures(tmp_path: Path) -> None:
     host, runner, _ = _deliver(["src/dev_org/core/board.py", "docs/readme.md"], tmp_path)
-    assert host.comments == []
+    assert host.edits == []
     assert host.files == {}
     assert runner.ran == []
 

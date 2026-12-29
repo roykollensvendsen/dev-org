@@ -112,32 +112,38 @@ def test_a_screen_both_sides_draw_alike_or_only_one_side_draws_is_left_out() -> 
 
 
 class FakeGitHub:
-    """A forge that keeps files on the pictures branch and comments in memory."""
+    """A forge that keeps files on the pictures branch and one pull request's description in memory."""
 
     repo = "owner/repo"
 
     def __init__(self) -> None:
         self.files: dict[str, bytes] = {}
-        self.comments: list[str] = []
+        self.description = INTENT
 
     def put_file(self, *, branch: str, path: str, content: bytes, message: str) -> None:
         assert branch == "pr-shots"
         assert message
         self.files[path] = content
 
-    def add_issue_comment(self, external_id: str, body: str) -> None:
-        assert external_id == "1500"
-        self.comments.append(body)
+    def pr_body(self, pr: str) -> str:
+        assert pr == "1500"
+        return self.description
+
+    def edit_pr_body(self, *, pr: str, body: str) -> None:
+        assert pr == "1500"
+        self.description = body
 
 
-def test_the_comment_shows_the_composed_picture_with_headings_and_a_box_per_change(tmp_path: Path) -> None:
-    lines = ["top left word", "", "", "", "", "                        bottom right"]
+#: The description a person wrote, which the pictures must leave alone.
+INTENT = "## Intent\n\nShow the merges.\n\nCloses #1.\n"
+LINES = ["top left word", "", "", "", "", "                        bottom right"]
+
+
+def _post(github: FakeGitHub, root: Path, head: str, after: list[str]) -> None:
+    """Post the pictures of one head whose ``org`` screen draws ``after``."""
     drawn = {
-        tmp_path / "main": {"org": terminal(lines), "help": terminal(["help"])},
-        tmp_path / "head": {
-            "org": terminal(["top LEFT word", *lines[1:5], "                        bottom RIGHT"]),
-            "help": terminal(["help"]),
-        },
+        root / "main": {"org": terminal(LINES), "help": terminal(["help"])},
+        root / "head": {"org": terminal(after), "help": terminal(["help"])},
     }
 
     def run(cmd: Sequence[str], cwd: Path) -> None:
@@ -146,11 +152,31 @@ def test_the_comment_shows_the_composed_picture_with_headings_and_a_box_per_chan
         for name, svg in drawn[cwd].items():
             (out / f"{name}.svg").write_text(svg)
 
+    assert pr_shots.post(github, pr_shots.Delivery("1500", head, root / "main", root / "head"), print, run)
+
+
+def test_rewriting_the_section_twice_leaves_one_section_with_the_newest_head(tmp_path: Path) -> None:
     github = FakeGitHub()
-    delivery = pr_shots.Delivery("1500", "a" * 40, tmp_path / "main", tmp_path / "head")
-    assert pr_shots.post(github, delivery, lambda _e: None, run)
+    _post(github, tmp_path / "1", "a" * 40, ["top LEFT word", *LINES[1:]])
+    _post(github, tmp_path / "2", "b" * 40, [*LINES[:5], "                        bottom RIGHT"])
+    description = github.description
+    assert description.startswith(INTENT + "\n<!-- before-and-after:start -->\n## Before and after\n")
+    assert description.count("<!-- before-and-after:start -->") == 1
+    assert description.count("<!-- before-and-after:end -->") == 1
+    assert description.count("## Before and after") == 1
+    assert "b" * 12 in description
+    assert "a" * 12 not in description
+    assert description.endswith("<!-- before-and-after:end -->\n")
+
+
+def test_the_description_shows_the_composed_picture_with_headings_and_a_box_per_change(
+    tmp_path: Path,
+) -> None:
+    github = FakeGitHub()
+    _post(github, tmp_path, "a" * 40, ["top LEFT word", *LINES[1:5], "                        bottom RIGHT"])
     folder = f"pr-1500/{'a' * 12}"
-    [body] = github.comments
+    body = github.description
+    assert body.startswith(INTENT)
     assert f"![org compare]({raw_url('owner/repo', f'{folder}/compare/org.svg')})" in body
     assert "Unchanged: help." in body
     picture = github.files[f"{folder}/compare/org.svg"].decode()

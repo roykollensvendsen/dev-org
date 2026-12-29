@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.gateway.pr_shots import compose
-from dev_org.gateway.pr_shots.text import BRANCH, COMPOSED, raw_url
+from dev_org.gateway.pr_shots.text import BRANCH, COMPOSED, framed, raw_url, with_section
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -29,9 +29,6 @@ if TYPE_CHECKING:
 
 #: Where the command writes its picture; replaced by a quoted path.
 OUT = "{out}"
-#: The marks round the section, so a new head replaces it and the rest stays.
-START, END = "<!-- before-and-after:start -->", "<!-- before-and-after:end -->"
-HEADING = "## Before and after"
 #: The size a picture is drawn at when its own cannot be read.
 FALLBACK = (800.0, 600.0)
 _PNG = b"\x89PNG\r\n\x1a\n"
@@ -40,7 +37,6 @@ _PNG_SIZE_END = 24
 SUFFIXES = {".svg", ".png"}
 _SIZE = re.compile(rb'<svg[^>]*?\bwidth="([0-9.]+)[a-z]*"[^>]*?\bheight="([0-9.]+)[a-z]*"', re.DOTALL)
 _VIEW_BOX = re.compile(rb'<svg[^>]*?\bviewBox="0 0 ([0-9.]+) ([0-9.]+)"', re.DOTALL)
-_SECTION = re.compile(re.escape(START) + ".*?" + re.escape(END) + r"\n?", re.DOTALL)
 #: What a non-terminal SVG may raise when read as a terminal's cells.
 _NOT_TERMINAL = (ValueError, TypeError, AttributeError, IndexError, ZeroDivisionError, UnicodeDecodeError)
 
@@ -158,10 +154,10 @@ def side_by_side(before: bytes, after: bytes) -> bytes:
 
 def section(repo: str, folder: str, names: Sequence[str]) -> str:
     """The description's "Before and after" section: one composed picture per changed screen."""
-    lines = [START, HEADING, "", compose_legend()]
+    lines = [compose_legend()]
     for name in names:
         lines += ["", f"### {name}", "", f"![{name}]({raw_url(repo, f'{folder}/{picture_path(name)}')})"]
-    return "\n".join([*lines, END]) + "\n"
+    return framed("\n".join(lines))
 
 
 def compose_legend() -> str:
@@ -172,12 +168,6 @@ def compose_legend() -> str:
 def picture_path(name: str) -> str:
     """Where one screen's composed picture lies in a head's folder on the pictures branch."""
     return f"{COMPOSED}/{name.replace(' ', '-')}.svg"
-
-
-def with_section(body: str, text: str) -> str:
-    """``body`` with its "Before and after" section replaced by ``text``; empty ``text`` removes it."""
-    rest = _SECTION.sub("", body).rstrip("\n")
-    return f"{rest}\n\n{text}" if text else rest + "\n"
 
 
 class ScreensHost(Protocol):
