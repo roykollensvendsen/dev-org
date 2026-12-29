@@ -105,6 +105,7 @@ def _key_refusal(run: _Run, engine_key: Any) -> Any:
             why=f"{run.model!r} has no provider, so dev-org cannot name an engine key",
             next=f"use a provider/model model, or add a key line to {keys}",
             external_id=run.external_id,
+            hub_check="model",
         )
     prefix = engine_key.name.removesuffix("_API_KEY").lower()
     return run.seams.DeliveryRefusedError(
@@ -112,6 +113,7 @@ def _key_refusal(run: _Run, engine_key: Any) -> Any:
         why=engine_key.reason or f"{engine_key.name} is not a usable key in {keys}",
         next=f"add {engine_key.name}=<sk-{prefix}-...> to {keys}, or run dev-org doctor",
         external_id=run.external_id,
+        hub_check="model",
     )
 
 
@@ -136,6 +138,7 @@ def _gate_model(run: _Run) -> None:
             why=f"[project] model is missing from {settings.PROJECT_SETTINGS_FILE}",
             next=f"add it there, or run dev-org deliver {number} --model <model>",
             external_id=run.external_id,
+            hub_check="model",
         )
         raise _Stop(seams.refuse_delivery(("error", "why", "next"), refusal))
     engine_key = settings.resolve_engine_key(run.model)
