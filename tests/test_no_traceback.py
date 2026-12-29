@@ -12,6 +12,8 @@ import contextlib
 import io
 import os
 import pathlib
+import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -59,6 +61,7 @@ def github_down(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pat
     gh = place / "gh"
     gh.write_text(_FAILING_GH, encoding="utf-8")
     gh.chmod(0o755)
+    _tmux_on_its_own_socket(place)
     monkeypatch.setenv("PATH", f"{place}:/usr/bin:/bin")
     for name, folder in _OWN_FOLDERS.items():
         (tmp_path / folder).mkdir()
@@ -74,6 +77,24 @@ def github_down(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pat
     monkeypatch.chdir(tmp_path)
     with _ends_a_new_tmux_server():
         yield place / "calls"
+
+
+def _tmux_on_its_own_socket(place: Path) -> None:
+    """Put a ``tmux`` first on the path that names the test's socket with ``-S`` (TMUX-R27).
+
+    ``attach`` and ``doctor`` run in this process and call plain ``tmux``; the
+    stand-in hands each call to the real tmux on the suite's throwaway socket.
+    """
+    real = shutil.which("tmux")
+    if real is None:
+        return
+    socket = _tmux_socket()
+    socket.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    stand_in = place / "tmux"
+    stand_in.write_text(
+        f'#!/bin/sh\nexec {shlex.quote(real)} -S {shlex.quote(str(socket))} "$@"\n', encoding="utf-8"
+    )
+    stand_in.chmod(0o755)
 
 
 def _tmux_socket() -> Path:

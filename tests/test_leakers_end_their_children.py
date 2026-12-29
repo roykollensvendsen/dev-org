@@ -62,7 +62,9 @@ def _child_env(tmp_path: pathlib.Path, short_temp: str) -> dict[str, str]:
 def _run_leakers(tmp_path: pathlib.Path, short_temp: str) -> tuple[int, str, list[str]]:
     """Run both tests in a child pytest; its exit code, its output, and what it left marked."""
     command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:randomly"]
-    command += [f"--basetemp={tmp_path / 'child-temp'}", *_LEAKERS]
+    # Inside the child's own temporary folder, so a stand-in tmux a test writes
+    # there counts as that test's own (TMUX-R27, issue #5764).
+    command += [f"--basetemp={pathlib.Path(short_temp) / 'child-temp'}", *_LEAKERS]
     child = subprocess.Popen(
         command,
         cwd=_nested_run.ROOT,
