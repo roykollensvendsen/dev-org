@@ -21,6 +21,8 @@ runs when lanes of one engine have several names (issue #4473).
 provider account, so a waiting issue's reason says so (issue #5262).
 :meth:`EngineLanes.away_why` says why an engine takes no issue at all now,
 so the caller can run its work on another engine (issue #5312).
+``model_for`` names the model an issue runs on in an engine's lane, as a
+plain word for the pick's trace; the core never reads it (issue #5859).
 
 The gate's answer depends on the engine and the moment, never on the issue,
 and it can be slow to reach. :meth:`EngineLanes.for_look` gives one look a
@@ -64,6 +66,10 @@ def _open(_engine: str) -> str | None:
     return None
 
 
+def _no_model(_issue: BoardIssue, _engine: str) -> str | None:
+    return None
+
+
 @dataclass(frozen=True)
 class EngineLanes:
     """The lane count per engine name, and the caller's choice of engine per issue."""
@@ -76,6 +82,7 @@ class EngineLanes:
     hold: Callable[[BoardIssue], str | None] = _no_hold
     engine_of: Callable[[str], str] = _own_name
     closed_why: Callable[[str], str | None] = _open
+    model_for: Callable[[BoardIssue, str], str | None] = _no_model
 
     def total(self) -> int:
         """Every engine's lanes together: the most deliveries that run at once."""
