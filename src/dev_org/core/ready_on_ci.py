@@ -12,7 +12,9 @@ overrode. On a red CI the draft stays a draft and its text names CI's
 failing checks, unless every failing test also failed on main at the
 draft's base: then the draft is brought up to date with main and keeps
 waiting, and ``ci.red_from_main`` is written instead of ``delivery.ci_red``,
-so no diagnosis starts for main's own red (issue #3356). No check is weakened: CI is already required
+so no diagnosis starts for main's own red (issue #3356). A leak finding of the
+secret scan that main's scan also reports counts the same, but the draft is
+brought up to date only once main passes that scan (issue #5680). No check is weakened: CI is already required
 before merge.
 A draft whose head moved is judged on its new head instead (issue #2925).
 
@@ -88,7 +90,7 @@ class PrHeads(Protocol):
         ...
 
 
-#: The event a look writes when a red draft failed only where main failed and was brought up to date.
+#: The event a look writes when a red draft failed only where main failed, so it keeps waiting.
 #: It is the red-CI sweep's own event (issue #2019), so no diagnosis starts for it (issue #3356).
 FROM_MAIN_EVENT = "ci.red_from_main"
 
@@ -98,7 +100,11 @@ class MainReds(Protocol):
     """What the look needs to tell a red that was main's own, and to bring the draft up to date."""
 
     def red_only_from_main(self, *, pr: str) -> bool:
-        """Whether every failing test of the pull request also failed on main at its base."""
+        """Whether every failure the pull request names was also main's, at its base or later."""
+        ...
+
+    def waits_for_main_scan(self, *, pr: str) -> bool:
+        """Whether the pull request must wait until main passes the secret scan again (issue #5680)."""
         ...
 
     def rebase_pr(self, *, pr: str) -> bool:
@@ -314,8 +320,8 @@ def _red(
     failing: tuple[str, ...],
     emit: Callable[[str, dict[str, object]], None],
 ) -> str:
-    """Judge a draft CI failed on: main's own red is brought up to date, any other is the delivery's."""
-    if _updated_from_main(gateway, draft):
+    """Judge a draft CI failed on: main's own red keeps it waiting, any other is the delivery's."""
+    if _left_to_main(gateway, draft):
         emit(FROM_MAIN_EVENT, {"pr": draft.pr, "head": draft.head, "failing": list(failing)})
         return WAITING  # the next look follows the updated head (issue #3356)
     edit = getattr(gateway, "edit_pr_body", None)
@@ -337,8 +343,11 @@ def _failure_reasons(gateway: object, pr: str) -> dict[str, list[str]]:
         return {}
 
 
-def _updated_from_main(gateway: object, draft: WaitingDraft) -> bool:
-    """Whether ``draft`` was red only from main and is now brought up to date with it (issue #3356).
+def _left_to_main(gateway: object, draft: WaitingDraft) -> bool:
+    """Whether ``draft`` was red only from main and is brought up to date with it (issue #3356).
+
+    While main still fails the secret scan the draft is left as it is: an
+    update then would only fail the scan again (issue #5680).
 
     A gateway that cannot tell, an unknown answer, or a refused update
     leaves the red the delivery's own, as before.
@@ -346,7 +355,9 @@ def _updated_from_main(gateway: object, draft: WaitingDraft) -> bool:
     if not isinstance(gateway, MainReds):
         return False
     try:
-        return gateway.red_only_from_main(pr=draft.pr) and gateway.rebase_pr(pr=draft.pr)
+        if not gateway.red_only_from_main(pr=draft.pr):
+            return False
+        return gateway.waits_for_main_scan(pr=draft.pr) or gateway.rebase_pr(pr=draft.pr)
     except RuntimeError, OSError, ValueError:
         return False
 

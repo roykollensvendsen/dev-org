@@ -170,15 +170,19 @@ def first_rerun_on(board: Callable[[], GitHubAdapter], on_event: Sink) -> Callab
 
 
 def red_from_main_on(gateway: Callable[[], GitHubAdapter]) -> Callable[[str, str], bool | str]:
-    """The sweep's question, which main runs failed every test a red PR failed (issues #2019, #3659)."""
+    """The sweep's question, which main runs had every failure a red PR names (issues #2019, #3659)."""
     return lambda _issue, pr: gateway().matching_main_run(pr=pr)
 
 
 def branch_update_on(gateway: Callable[[], GitHubAdapter]) -> Callable[[str, str], None]:
-    """The sweep's branch update; a refused one raises, so the PR is handed back (issue #2019)."""
+    """The sweep's branch update; a refused one raises, so the PR is handed back (issue #2019).
+
+    A PR red from main's own leak finding is left alone until main passes the scan (issue #5680).
+    """
 
     def update(_issue: str, pr: str) -> None:
-        if not gateway().rebase_pr(pr=pr):
+        github = gateway()
+        if not github.waits_for_main_scan(pr=pr) and not github.rebase_pr(pr=pr):
             msg = f"GitHub refused to bring PR #{pr} up to date with main"
             raise RuntimeError(msg)
 

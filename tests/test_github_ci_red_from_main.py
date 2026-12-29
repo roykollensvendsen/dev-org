@@ -6,9 +6,18 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org.core.ready_on_ci_round import WaitingDrafts
+import pytest
+
+from dev_org.core.ready_on_ci import WaitingDraft
+from dev_org.core.ready_on_ci_round import WaitingDrafts, look_round
 from dev_org.core.red_pr_sweep import FROM_MAIN_EVENT, SWEPT_EVENT, RedPrSweep
-from dev_org.gateway.github.ci import GitHubCiMixin, failed_test_names, failures_were_mains
+from dev_org.gateway.github.ci import (
+    GitHubCiMixin,
+    brief_log,
+    failed_test_names,
+    failures_were_mains,
+    leak_findings,
+)
 from dev_org.loop_wiring.merge_step import branch_update_on, red_from_main_on
 
 if TYPE_CHECKING:
@@ -126,3 +135,149 @@ def test_the_work_loop_hands_both_to_the_sweep() -> None:
     source = (ROOT / "src/dev_org/loop_wiring/merge_step.py").read_text()
     assert "from_main=red_from_main_on(" in source
     assert "update=branch_update_on(" in source
+
+
+# PR #5678 of 29 December (issue #5680): the secret scan failed on main's own finding alone.
+_STAMP = "2026-12-29T06:14:09.6561015Z "
+_MAINS_FINDING = "053d3cbd19cdeb5bf92223eac7c2d979c57a174e:src/dev_org/identity.py:generic-api-key:243"
+_OWN_FINDING = "86de82a764172e3d4fb819541ac9049237df38e6:tests/test_new.py:generic-api-key:7"
+
+
+def _scan_log(*findings: str) -> str:
+    """The secret scan's log as GitHub gives it, with one block for each finding."""
+    blocks = [
+        f"{_STAMP}Secret:      \x1b[1;3;mREDACTED\x1b[0m\n{_STAMP}Fingerprint: {name}" for name in findings
+    ]
+    end = f"{_STAMP}\x1b[33mWRN\x1b[0m \x1b[1mleaks found: {len(findings)}\x1b[0m"
+    return "\n".join([*blocks, end])
+
+
+class _ScanGitHub(GitHubCiMixin):
+    """GitHub's answers for draft PR #5678: its failed jobs' logs by check name, and main's scan."""
+
+    repo = "owner/repo"
+    host = "api.github.com"
+
+    def __init__(self, **logs: str) -> None:
+        self.logs = logs
+        self.main_passes = False
+        self.writes: list[str] = []
+        self.rebased: list[str] = []
+
+    def rebase_pr(self, *, pr: str) -> bool:
+        self.rebased.append(pr)
+        return True
+
+    def _api(self, method: str, path: str, *, body: Any = None) -> Any:
+        del body
+        if method != "GET":
+            self.writes.append(f"{method} {path}")
+            return {}
+        return self._recorded(path.removeprefix("/repos/owner/repo/"))
+
+    def _recorded(self, path: str) -> Any:
+        """The answer to one read; run 88 is main's red scan and run 99 the one after its mend."""
+        red = {"id": 88, "head_sha": "base1", "conclusion": "failure"}
+        newer = [{"id": 99, "conclusion": "success"}] if self.main_passes else []
+        checks = [
+            {"id": name, "name": name, "status": "completed", "conclusion": "failure"} for name in self.logs
+        ]
+        answers: dict[str, Any] = {
+            "pulls/5678": {"state": "open", "head": {"sha": "head1"}, "base": {"sha": "base1"}},
+            "commits/head1/check-runs": {"check_runs": checks},
+            "actions/runs/88/jobs": {"jobs": [{"id": "main", "conclusion": "failure"}]},
+            "actions/runs/5": {"workflow_id": 7},
+            "actions/runs": {"workflow_runs": [red]},
+            "actions/workflows/7/runs": {
+                "workflow_runs": [{"id": 100, "conclusion": "cancelled"}, *newer, red]
+            },
+        }
+        answers |= {f"actions/jobs/{name}": {"id": name, "run_id": 5} for name in self.logs}
+        return answers[path.partition("?")[0]]
+
+    def _required_check_names(self) -> frozenset[str]:
+        return frozenset()
+
+    def _job_log(self, job_id: str) -> str:
+        return _scan_log(_MAINS_FINDING) if job_id == "main" else self.logs[job_id]
+
+
+def _look(github: _ScanGitHub, tmp_path: Path) -> tuple[list[str], WaitingDrafts]:
+    """The events of one real round over PR #5678 waiting on CI, and the register after it."""
+    register = WaitingDrafts(tmp_path / "waiting.json")
+    register.add(WaitingDraft(pr="5678", head="head1", criteria={}, closing_line="Closes #5670"))
+    events: list[str] = []
+    look_round(github, lambda name, _: events.append(name), register)
+    return events, register
+
+
+def test_a_draft_red_from_mains_leak_finding_waits_until_main_passes(tmp_path: Path) -> None:
+    github = _ScanGitHub(secrets=_scan_log(_MAINS_FINDING))
+    for _ in range(2):  # main stays red: no look updates the draft
+        events, register = _look(github, tmp_path)
+        assert events == ["delivery.waiting_on_ci", FROM_MAIN_EVENT]
+        assert register.get("5678") is not None
+    assert (github.rebased, github.writes) == ([], [])
+
+    github.main_passes = True
+    events, register = _look(github, tmp_path)
+
+    assert events == ["delivery.waiting_on_ci", FROM_MAIN_EVENT]
+    assert register.get("5678") is not None
+    assert (github.rebased, github.writes) == (["5678"], [])
+
+
+@pytest.mark.parametrize(
+    "logs",
+    [
+        {"secrets": _scan_log(_MAINS_FINDING, _OWN_FINDING)},
+        {"secrets": _scan_log(_MAINS_FINDING, _OWN_FINDING) + "\n" + "x" * 20_000},
+        {"secrets": _scan_log(_MAINS_FINDING), "lint": "ruff: 3 errors"},
+        {"secrets": "curl: (22) The requested URL returned error: 503"},
+    ],
+    ids=["new-finding", "new-finding-early-in-a-long-log", "lint-failed-too", "nothing-named"],
+)
+def test_a_new_finding_or_a_nameless_failure_is_still_the_drafts_own(
+    logs: dict[str, str], tmp_path: Path
+) -> None:
+    github = _ScanGitHub(**logs)
+    github.main_passes = True
+
+    events, register = _look(github, tmp_path)
+
+    assert events == ["delivery.waiting_on_ci", "delivery.ci_red"]
+    assert github.rebased == []
+    assert register.get("5678") is None
+
+
+def test_a_new_finding_is_not_excused_by_a_test_main_also_failed() -> None:
+    github = _RecordedGitHub(
+        f"FAILED tests/test_x.py::test_main_broke - boom\n{_STAMP}Fingerprint: {_OWN_FINDING}"
+    )
+    assert github.red_only_from_main(pr="1990") is False
+
+
+def test_a_finding_cut_in_two_by_the_kept_tail_is_still_read() -> None:
+    line = f"{_STAMP}Fingerprint: {_OWN_FINDING}\n"
+    log = "start\n" + line + "x" * (16_000 - len(line) // 2)
+    assert leak_findings(brief_log(log)) == {_OWN_FINDING}
+
+
+def test_the_sweep_leaves_a_pr_alone_until_main_passes_the_scan(tmp_path: Path) -> None:
+    github = _ScanGitHub(secrets=_scan_log(_MAINS_FINDING))
+    gateway = cast("GitHubAdapter", github)
+    events: list[str] = []
+    sweep = RedPrSweep(
+        lambda: [("5670", "5678")],
+        lambda name, _: events.append(name),
+        WaitingDrafts(tmp_path / "w.json"),
+        every_s=0,
+        from_main=red_from_main_on(lambda: gateway),
+        update=branch_update_on(lambda: gateway),
+    )
+    assert sweep() == []
+    assert github.rebased == []
+    github.main_passes = True
+    assert sweep() == []
+    assert github.rebased == ["5678"]
+    assert events == [FROM_MAIN_EVENT] * 2

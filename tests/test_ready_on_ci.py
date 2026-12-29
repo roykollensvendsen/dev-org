@@ -104,6 +104,7 @@ class MainRedGitHub(FakeGitHub):
     def __init__(self, checks: dict[str, str], *, answer: bool | Exception) -> None:
         super().__init__(checks)
         self.answer = answer
+        self.main_scan_red = False
         self.updates: list[str] = []
 
     def red_only_from_main(self, *, pr: str) -> bool:
@@ -111,6 +112,10 @@ class MainRedGitHub(FakeGitHub):
         if isinstance(self.answer, Exception):
             raise self.answer
         return self.answer
+
+    def waits_for_main_scan(self, *, pr: str) -> bool:
+        del pr
+        return self.main_scan_red
 
     def rebase_pr(self, *, pr: str) -> bool:
         self.updates.append(pr)
@@ -128,6 +133,20 @@ def test_a_draft_red_only_from_main_is_updated_and_starts_no_diagnosis(tmp_path:
     assert [kind for kind, _ in events] == ["delivery.waiting_on_ci", "ci.red_from_main"]
     assert register.get("1300") is not None  # the next look follows the updated head
     assert register.handback_issues() == frozenset()
+
+
+def test_a_draft_waits_untouched_until_main_passes_the_secret_scan() -> None:
+    gh = MainRedGitHub({"lint": "success", "secrets": "failure"}, answer=True)
+    gh.main_scan_red = True
+    events, emit = _events()
+
+    assert [look(gh, _draft(), emit), look(gh, _draft(), emit)] == [ready_on_ci.WAITING] * 2
+    assert (gh.updates, gh.body, gh.draft) == ([], "draft text", True)
+    assert {kind for kind, _ in events} == {"ci.red_from_main"}
+
+    gh.main_scan_red = False
+    assert look(gh, _draft(), emit) == ready_on_ci.WAITING
+    assert gh.updates == ["1300"]
 
 
 #: Not all main's, or no test named in the failed jobs (both answer False), and an unknown answer.
