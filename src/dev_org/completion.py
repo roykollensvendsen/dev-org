@@ -54,6 +54,7 @@ COMMAND_HELP: dict[str, str] = {
     "deliver": "run one live delivery: a real issue to a real pull request",
     "deploy": "set up or upgrade a hub on another machine over SSH, as a user service",
     "diagnose": "find why merges fell: the flow playbook over the trace and transcripts",
+    "docs": "which module owns each specification heading and design note",
     "doctor": "is everything this program needs in place?",
     "follow": "stream the organisation's event log; look back with a filter",
     "flow": "show throughput from the durable log: how long CI checks take",
@@ -421,9 +422,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
     ),
     "interrupt": (),
-    "iteration": (
-        Option(("--repo",), "the GitHub repository whose milestone to read", default=_REPO_DEFAULT),
-    ),
+    "iteration": (Option(("--repo",), "the repository whose milestone to read", default=_REPO_DEFAULT),),
     "issue-size": (_REPO, Option(("--json",), "print the measure as JSON", action="store_true")),
     "issue": (
         _REPO,
@@ -550,6 +549,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--json",), "print what needs you as one dev-org.view.v1 document", action="store_true"),
     ),
     "modules": (Option(("--json",), "print the module graph as one JSON document", action="store_true"),),
+    "docs": (Option(("--json",), "print the owners as one JSON document", action="store_true"),),
     "move": (),
     "who": (
         _REPO,
@@ -675,9 +675,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             action="store_true",
         ),
     ),
-    "upgrade": (
-        Option(("--checkout",), "the checkout to upgrade (default: the one this program runs from)"),
-    ),
+    "upgrade": (Option(("--checkout",), "the checkout to upgrade (default: the one this runs from)"),),
     "work": (
         _REPO,
         _NODE,

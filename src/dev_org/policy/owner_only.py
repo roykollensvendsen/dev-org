@@ -35,7 +35,7 @@ class CommandClass(StrEnum):
 
 
 _LOOK = (
-    "attach", "check", "commands", "compare", "completion", "coverage", "doctor",
+    "attach", "check", "commands", "compare", "completion", "coverage", "docs", "doctor",
     "flow", "follow", "graph", "health", "issue-check", "issue-size", "iteration",
     "lessons", "log", "lookup", "losses", "model", "modules", "move", "needs",
     "next", "node", "places", "project", "quality", "ready-check", "roles",
