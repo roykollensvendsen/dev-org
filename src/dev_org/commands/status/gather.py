@@ -113,16 +113,29 @@ def _store() -> StatusRecords | None:
 def _loop_state(*, board_ok: bool) -> cli_view.Loop:
     """What the loop is doing, from what this process can see of it.
 
-    A stop request marker means the operator stopped the loop. A board that
-    cannot be reached pauses the loop (the delivery page, CLI-R9). Otherwise
-    the loop runs. A lost loop is named by the lock it writes; until the loop
-    writes one, this reader never claims one.
+    A loop that died holding its lock, with no stop asked for, is lost: that
+    alarm goes before every other (CLI-R9). A board that cannot be reached
+    pauses the loop. A stop request means the operator stopped it. Otherwise
+    the loop runs.
     """
+    dead = status_door.dead_picker(_trace())
+    asked = _stop_asked()
+    if dead is not None and not asked:
+        return cli_view.Loop(state="lost", at=dead.last_event_at)
     if not board_ok:
         return cli_view.Loop(state="paused", at=_seam("_now")(), cause="the board cannot be reached")
-    if loop_control.STOP_MARKER.exists():
+    if dead is not None or loop_control.STOP_MARKER.exists():
         return cli_view.Loop(state="stopped", at=_seam("_now")())
     return cli_view.Loop(state="running")
+
+
+def _stop_asked() -> bool:
+    """Whether somebody asked the loop to stop.
+
+    A loop takes the marker away as it obeys, while the stored run state
+    keeps the operator's stop until the next ``dev-org start``.
+    """
+    return loop_control.STOP_MARKER.exists() or loop_control._loop_run_state()[0] == "stopped"
 
 
 def _issue_number(task_id: str, external_id: str | None) -> str | None:

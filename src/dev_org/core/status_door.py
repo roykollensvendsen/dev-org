@@ -11,7 +11,7 @@ name, because each view says it in its own words.
 
 The two commands take everything else they read of the core here too
 (issue #4038): the selector's rules for one issue, the loop's process
-lines, the FLOW figures, the work view, the events that are no sign of
+lines and its unexpected death, the FLOW figures, the work view, the events that are no sign of
 life (issue #5494) and the stalls the stall watch remembers (issue
 #5549). Each is handed on unchanged, so the commands no longer know which
 core module holds it.
@@ -46,6 +46,7 @@ __all__ = [
     "WorkRecords",
     "WorkView",
     "closed_states",
+    "dead_picker",
     "eligible",
     "expected_files",
     "expert_lines",
@@ -88,6 +89,11 @@ def expected_files(body: str) -> frozenset[str]:
 def loop_lines() -> list[str]:
     """One line per loop process this machine runs."""
     return _loop_handover.status_lines()
+
+
+def dead_picker(trace: Path) -> _loop_handover.DeadPicker | None:
+    """The loop that died while it picked work, or None; ``trace`` dates its last event."""
+    return _loop_handover.dead_picker(trace)
 
 
 def flow_lines(trace: Path, now: datetime | None = None) -> list[str]:
