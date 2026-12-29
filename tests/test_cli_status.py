@@ -142,7 +142,7 @@ def story_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(status_module, "_board", lambda _repo: list(STORY))
     monkeypatch.setattr(next_cmd_module, "_board", lambda _repo: BoardRead(list(STORY_NEXT)))
     monkeypatch.setattr(status_module, "_store", object)
-    monkeypatch.setattr(next_cmd_module, "_store", lambda: None)
+    monkeypatch.setattr(next_cmd_module, "_store", object)  # a log that answers; _in_flight gives its facts
     monkeypatch.setattr(status_module, "_attempt_of", _attempt_of)
     monkeypatch.setattr(status_module, "_last_sign", lambda _store, _attempt: None)
     monkeypatch.setattr(

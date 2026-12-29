@@ -141,7 +141,7 @@ def _next_lines(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[s
     """``next`` over the story's board, issue 13 in flight, the loop not stopped."""
     monkeypatch.setattr(next_command, "_now", lambda: NOW)
     monkeypatch.setattr(next_command, "_board", lambda _repo: BoardRead(list(STORY_NEXT)))
-    monkeypatch.setattr(next_command, "_store", lambda: None)
+    monkeypatch.setattr(next_command, "_store", object)  # a log that answers; its facts come from _in_flight
     monkeypatch.setattr(
         next_command,
         "_in_flight",
