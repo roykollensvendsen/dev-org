@@ -458,7 +458,10 @@ def _guarded_fetch(repo: str, fetch: Fetch, on_event: Sink, lanes: int = 1) -> F
     mend = loop_main_mend.main_mend(adapter)
     # Main red from a known test holds no lane until waiting PRs fill them or two hours pass (issue #4492).
     room = LaneRoom(lanes, lambda: waiting_for_main(adapter.list_open_prs()))
-    return MainWatchStep(main_watch_gateway(repo), on_event, mend=mend, room=room).guard(
+    # A red from the test of an issue closed this week reopens it as flaky (issue #5827).
+    watch = MainWatchStep(main_watch_gateway(repo), on_event, mend=mend, room=room)
+    watch.repeat = adapter
+    return watch.guard(
         # A held draft that was closed or merged frees its issue (issue #1545).
         loop_handback.red_draft_hold(fetch, lambda: _groom_board(repo), on_event)
     )

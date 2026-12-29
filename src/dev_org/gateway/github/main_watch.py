@@ -11,7 +11,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.main_runs import NO_VERDICT, MainRun, Merge
+from dev_org.core.main_runs import NO_VERDICT, ClosedIssue, MainRun, Merge
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -139,6 +139,28 @@ class GitHubMainWatchMixin:
             f"/repos/{self.repo}/issues/{number}",
             body={"state": "closed", "state_reason": "completed"},
         )
+
+    def closed_main_issues(self, mark: str, since: dt.datetime) -> list[ClosedIssue]:
+        """The issues titled with ``mark`` closed after ``since``, newest first (issue #5827)."""
+        stamp = since.strftime("%Y-%m-%dT%H:%M:%SZ")
+        path = f"/repos/{self.repo}/issues?state=closed&since={stamp}&sort=updated&per_page=100"
+        found: list[ClosedIssue] = []
+        for item in self._api_list("GET", path):
+            if "pull_request" in item or not item.get("closed_at"):
+                continue
+            closed = _when(item["closed_at"])
+            if closed >= since and str(item.get("title") or "").startswith(mark):
+                found.append(ClosedIssue(str(item["number"]), str(item.get("body") or ""), closed))
+        return found
+
+    def main_issue_body(self, number: str) -> str:
+        """The body of one issue."""
+        return str(self._api("GET", f"/repos/{self.repo}/issues/{number}").get("body") or "")
+
+    def reopen_main_issue(self, number: str, *, body: str, comment: str) -> None:
+        """Replace the watch issue's body, say why on it, and reopen it."""
+        self._api("PATCH", f"/repos/{self.repo}/issues/{number}", body={"state": "open", "body": body})
+        self._api("POST", f"/repos/{self.repo}/issues/{number}/comments", body={"body": comment})
 
     def close_revert_prs(self, *, comment: str) -> list[str]:
         """Comment on every open revert the watch opened, naming the green run, and close it."""
