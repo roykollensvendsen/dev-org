@@ -9,8 +9,8 @@ the contract every writer and every view shares, and re-exports it whole:
   be written; :meth:`FileLogStore.append` refuses it again at the store gate.
 - :mod:`dev_org.core.log.usage` holds the ``used:`` and ``usage:`` lines
   (LOG-R23, LOG-R24) and the measured work of one delivery.
-- :mod:`dev_org.core.log.cost` holds the one calculation of what sessions
-  cost (LOG-R34), which ``show`` and ``flow`` share.
+- :mod:`dev_org.core.money`, outside this package, holds the one calculation
+  of what sessions cost (LOG-R34); the package re-exports it for ``show``.
 - :mod:`dev_org.core.log.store` holds :class:`FileLogStore`, which numbers
   each event as it arrives (``seq``) and reads oldest first, newest last (LOG-R4). While the store file cannot
   be written, the event is kept in the same shape in ``kept.jsonl``,
@@ -45,7 +45,6 @@ page (slice 3) builds on the same contract.
 
 from __future__ import annotations
 
-from dev_org.core.log.cost import CostSum, sum_costs
 from dev_org.core.log.loop_log import LoopLog
 from dev_org.core.log.schema import (
     CLAIMED_FIELDS,
@@ -79,7 +78,6 @@ from dev_org.core.log.usage import (
     claimed_line,
     delivery_work_line,
     format_duration,
-    format_money,
     format_tokens,
     journal_session_usage,
     logged_work_text,
@@ -87,6 +85,7 @@ from dev_org.core.log.usage import (
     usage_line,
     used_line,
 )
+from dev_org.core.money import CostSum, format_money, sum_costs
 
 __all__ = [
     "CLAIMED_FIELDS",
