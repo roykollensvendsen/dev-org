@@ -20,14 +20,14 @@ if TYPE_CHECKING:
 class RentedMachines(Protocol):
     """The rented place and its machines, as the places command asks (issue #4274).
 
-    ``name`` is the rented place's own name (for example ``"trajrl"``), and
+    ``name`` is the rented place's own name, as its adapter gives it, and
     ``open_machines`` lists the machines that place holds now from its trace's
     rents and returns.
     """
 
     @property
     def name(self) -> str:
-        """The rented place's own name, such as ``"trajrl"``."""
+        """The rented place's own name, the one its rents and returns carry."""
         ...
 
     def open_machines(
