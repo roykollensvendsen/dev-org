@@ -65,6 +65,10 @@ It raises `ClosedRefusedError`, a `RuntimeError` defined there too, when
 GitHub refuses because the pull request is closed (issue #5014), and asks for
 the arm once more when GitHub answers "Head branch is out of date", as it does
 for "Base branch was modified". Adding it raised the minor version to 1.12.
+`MilestoneBoard` also gives each issue `criteria_count`, the acceptance
+criteria its body holds, so the iteration report can give the partial share
+for two and for three criteria (BOARD-R26, issue #5700). The fields it gave
+before are unchanged. Adding it raised the minor version to 1.13.
 
 A consumer names it as `dev_org.gateway:gateway@1`. A change that breaks a
 consumer raises the major version and is a manager's issue (MOD-R3).

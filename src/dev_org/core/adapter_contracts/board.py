@@ -16,9 +16,12 @@ class MilestoneBoard(Protocol):
     """A board that lists the issues of one milestone."""
 
     def milestone_issues(self, title: str) -> list[dict[str, object]]:
-        """Each issue of the milestone ``title`` as ``number``, ``state`` and ``state_reason``.
+        """Each issue of the milestone ``title``, with its state and its criteria count.
 
-        ``state`` is ``open`` or ``closed``; an unknown title gives an empty list.
+        Each is ``number``, ``state``, ``state_reason`` and ``criteria_count``.
+        ``state`` is ``open`` or ``closed``; ``criteria_count`` is the number of
+        acceptance criteria the issue's body holds (BOARD-R26). An unknown title
+        gives an empty list.
         """
         ...
 
