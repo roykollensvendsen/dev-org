@@ -71,8 +71,8 @@ def _use_store(monkeypatch: pytest.MonkeyPatch, events: list[Event] | None) -> N
     monkeypatch.setattr(watch, "_open_event_log", lambda: (_Connection(), _Store(events)))
 
 
-def _started_in(project_id: str) -> Event:
-    """The task's ``session.started`` event, recorded in the given project."""
+def _started_in(project_id: str, engine: str = "acp") -> Event:
+    """The task's ``session.started`` event, recorded in the given project by the given engine."""
     now = datetime.now(UTC)
     return Event(
         id="ev-5600",
@@ -80,7 +80,7 @@ def _started_in(project_id: str) -> Event:
         organization_id="o-1",
         project_id=project_id,
         task_id=TASK,
-        source="acp",
+        source=engine,
         occurred_at=now,
         recorded_at=now,
         payload={"engine_session_id": "ses_5600"},
@@ -126,3 +126,14 @@ def test_a_caller_outside_the_task_scope_is_refused_with_exit_4(
     assert (code, out) == (4, "")
     assert err.startswith("error: you may not")
     assert engine.sent == []
+
+
+@pytest.mark.usefixtures("engine")
+def test_a_refused_caller_is_not_told_that_the_engine_keeps_no_transcript(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The refusal (exit 4) comes before the engine's own "cannot be read" (exit 3), and names no engine."""
+    _use_store(monkeypatch, [_started_in("p-other", engine="codex")])
+    code, out, err = _run(capsys, SESSION)
+    assert (code, out) == (4, "")
+    assert "codex" not in err

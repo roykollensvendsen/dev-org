@@ -44,8 +44,9 @@ def session(args: argparse.Namespace) -> int:
     if not record or not record.get("session_id"):
         result(nothing_recorded(task_id, attempt_id))
         return Exit.OK
-    require_transcript_surface(task_id, record)
+    # The caller is checked first, so a refused one learns nothing about the engine.
     require_task_scope(args, task_id, record)
+    require_transcript_surface(task_id, record)
     print_transcript(cast("str", record["session_id"]))
     return Exit.OK
 
