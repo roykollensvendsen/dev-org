@@ -67,18 +67,25 @@ class EpicProgress:
         self._now = now
         self._epics: dict[str, Row] = {}
         self._children: dict[str, Row] = {}
+        self._open: dict[str, str] = {}
         self._since = ""
 
-    def look(self, board: EpicSource, on_event: Sink) -> None:
-        """Update each open epic whose children changed; a failure is recorded, never raised."""
+    def look(self, board: EpicSource, on_event: Sink) -> dict[str, str] | None:
+        """Update each open epic whose children changed; a failure is recorded, never raised.
+
+        Answers the open issues this look read, so the rest of the merge pass
+        needs no read of its own (issue #5683): each number, with when it was
+        first seen reopened, or empty. None when they could not be read.
+        """
         try:
             self._read(board)
         except _FAILURES as error:
             on_event("epic.progress_failed", {"error": str(error)})
-            return
+            return None
         for number, epic in self._epics.items():
             if epic["state"] == "open":
                 self._update(board, on_event, int(number), str(epic["body"] or ""))
+        return dict(self._open)
 
     def _read(self, board: EpicSource) -> None:
         """Take in the issues changed since the last read that succeeded."""
@@ -99,6 +106,18 @@ class EpicProgress:
             self._epics[number] = kept
         elif child_issue(kept) is not None:
             self._children[number] = kept
+        self._note_open(number, row)
+
+    def _note_open(self, number: str, row: Mapping[str, object]) -> None:
+        """Keep an open issue's number and when it was reopened; forget a closed one.
+
+        GitHub's list says that an issue was reopened, not when. The change that
+        first showed it is the closest time known, and later changes keep it.
+        """
+        reopened = str(row["updated_at"]) if row.get("state_reason") == "reopened" else ""
+        known = self._open.pop(number, "")
+        if row.get("state") == "open":
+            self._open[number] = known or reopened
 
     def _update(self, board: EpicSource, on_event: Sink, epic: int, body: str) -> None:
         """Write one epic's block when its kept text no longer matches its children."""

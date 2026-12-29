@@ -35,6 +35,7 @@ from dev_org.core.review_facts import review_summary
 from dev_org.core.stall import watch as stall_watch
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.loop_wiring import stall_facts
+from dev_org.loop_wiring.merged_issues import MergedIssues
 from dev_org.reconcilers import (
     AttemptOnClosedIssueReconciler,
     BranchWithoutPrReconciler,
@@ -63,7 +64,8 @@ def loop_merge_pass(
     gateway_type: Callable[..., MergeGateway],
     delivery_running: Callable[[str], bool],
     backup: Callable[[GitHubAdapter, Callable[[str, dict[str, object]], None]], object] | None = None,
-    epics: Callable[[GitHubAdapter, Callable[[str, dict[str, object]], None]], object] | None = None,
+    epics: Callable[[GitHubAdapter, Callable[[str, dict[str, object]], None]], dict[str, str] | None]
+    | None = None,
 ) -> Callable[[], str]:
     """The loop's own merge pass, wired to run one at-a-time merge per cycle.
 
@@ -83,9 +85,12 @@ def loop_merge_pass(
     Each pass also hands the stall watch the attempts the trace shows as
     running, with their issues' states (issue #2682). The reader lives as
     long as the loop, so a pass reads only what the trace gained since. An
-    attempt whose issue has closed is ended first (issue #2760).
+    attempt whose issue has closed is ended first (issue #2760). It also gets
+    the issues the trace's merges should have closed, held against the open
+    issues the ``epics`` step has just read (issue #5683).
     """
     attempts = stall_facts.RunningAttempts(settings.CONFIG_DIR / "follow.jsonl")
+    merged = MergedIssues(settings.CONFIG_DIR / "follow.jsonl")
     asked_after_fix: set[tuple[str, str]] = set()  # each fixed head asks its reviewer once (issue #4965)
     door = loop_merge_front(gateway_type)
     kept_pulls = ClosedPulls()  # a copy of each pull request that leaves the open list (issue #5029)
@@ -97,8 +102,8 @@ def loop_merge_pass(
         sink, store = merge_event_sink(), MergeStateStore()  # a partial nobody works is freed (#1739)
         if backup is not None:
             backup(adapter, sink)  # the running loop's daily backlog backup (issue #4566)
-        if epics is not None:
-            epics(adapter, sink)  # each open epic's progress list, kept true (issue #5671)
+        # Each open epic's progress list is kept true, and the open issues it read are kept (issue #5671).
+        open_issues = epics(adapter, sink) if epics is not None else None
         service = door.service(adapter, store, on_event=sink, delivery_running=delivery_running)
         try:
             snapshots = stale_review.ask_again(loop_merge_snapshots(adapter), adapter, service.on_event)
@@ -116,7 +121,10 @@ def loop_merge_pass(
         lanes = in_stage(STALL_WATCH, lambda: stall_lanes(attempts, adapter, sink))
         # Read after the pass, which reloads the state another pass may have saved meanwhile (issue #3707).
         live = stall_watch.LiveFacts(
-            lanes=lanes, released_since=lambda: released_drafts(service), delivery_running=delivery_running
+            lanes=lanes,
+            released_since=lambda: released_drafts(service),
+            delivery_running=delivery_running,
+            merged=in_stage(STALL_WATCH, lambda: merged.rows(open_issues)),
         )
         return stall_watch.watched_pass(snapshots, adapter, run_once, record, live)
 
