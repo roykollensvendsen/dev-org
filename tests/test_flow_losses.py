@@ -289,3 +289,55 @@ def test_the_replayed_returns_no_longer_end_as_one_bare_conflict_cause() -> None
     assert all(cause.shape != "merge.conflict_returned" for cause in conflicts)
     burst = next(cause for cause in conflicts if HUNK in cause.examples)
     assert (burst.stops, burst.hours, dict(burst.engines)) == (1, 2.0, {"codex": 1})
+
+
+#: PR #4166's red run, written failed again three times on 25.12, each handed back (issue #5607).
+RUN = ("4166", "4f0c2d1", "51766201730")
+
+
+def _again(minute: int, run: str = RUN[2]) -> dict[str, object]:
+    pr, head, _ = RUN
+    payload = {"pr": pr, "check": "checks (3.14)", "head_sha": head, "run_id": run, "attempt": "2"}
+    return {
+        "event_type": "ci.failed_again",
+        "occurred_at": f"2026-12-25T{minute // 60:02}:{minute % 60:02}:00+00:00",
+        "payload": payload,
+    }
+
+
+def _handback(minute: int, run: str = RUN[2]) -> dict[str, object]:
+    pr, head, _ = RUN
+    review = {"state": "CI_FAILED", "submitted_at": "", "author": "checks (3.14)", "id": f"ci-{head}-{run}"}
+    payload = {"external_id": "GH-4150", "title": "t", "pr": pr, "review": review}
+    at = f"2026-12-25T{minute // 60:02}:{minute % 60:02}:07+00:00"
+    return {"event_type": "ci.handback", "occurred_at": at, "payload": payload}
+
+
+def test_a_failed_again_note_answered_by_a_hand_back_on_its_run_is_no_stop() -> None:
+    answered = [_again(620), _handback(620)]
+    other_run = [_again(640, run="1"), _handback(640, run="2")]
+    stops = losses.read_stops(answered + other_run, NOW)
+    assert [(stop.kind, losses.message(stop.record)) for stop in stops] == [
+        ("checks_failed_again", "checks (3.14)")
+    ]
+    assert stops[0].at == losses.read_stops(other_run, NOW)[0].at
+
+
+def test_a_pull_requests_stop_ends_when_its_issue_is_picked_again() -> None:
+    picked: dict[str, object] = {
+        "event_type": "loop.picked",
+        "occurred_at": "2026-12-25T13:00:00+00:00",
+        "payload": {"external_id": "GH-4150"},
+    }
+    records = [_handback(600), _again(620, run="1"), picked]
+    (stop,) = losses.read_stops(records, NOW)
+    assert stop.subject == "pr:4166"
+    assert round(stop.still_h, 2) == 2.67
+
+
+def test_the_replayed_red_reruns_end_as_no_checks_failed_again_stop() -> None:
+    replay = [record for minute in (620, 637, 697) for record in (_again(minute), _handback(minute))]
+    summed = losses.losses(_records() + replay, NOW)
+    again = [cause for cause in summed.causes if cause.kind == "checks_failed_again"]
+    assert not any(stop.record in replay for stop in losses.read_stops(_records() + replay, NOW))
+    assert sum(cause.stops for cause in again) == 2  # the fixture's own two, which no hand-back answered
