@@ -82,4 +82,7 @@ def test_a_voice_change_runs_only_the_voice_tests() -> None:
         "docs=false",
         "folders=src/dev_org/voice",
         f"tests={' '.join(sorted(named))}",
+        "lint=src/dev_org/voice/plugin.py",
+        "typed=src/dev_org/voice/plugin.py",
+        "gates=contract",
     ]
