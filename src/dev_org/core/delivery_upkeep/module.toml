@@ -1,0 +1,17 @@
+# The delivery's housekeeping (issue #5306): the sweeps of old worktrees, test
+# runs and scratch folders, the list of page generators, and where the shared
+# checkout lives. It stays apart from the runner in dev_org.core.delivery, so
+# the loop's door reaches it without reaching the runner (issue #5694).
+# sweep.py keeps loose work with dev_org.core.keep; the other files take their
+# folders from dev_org.state.forms. tests/test_architecture.py refuses an
+# import from this folder's code into any dev_org module not listed under uses.
+
+[module]
+name = "dev_org.core.delivery_upkeep"
+uses = [
+    "dev_org.core.keep",
+    "dev_org.state.forms",
+]
+
+[maintainers]
+module_expert = "AGENTS.md"
