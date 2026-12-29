@@ -72,7 +72,8 @@ changes.
 
 ## Related
 
-- `src/dev_org/completion.py` (the table and the generation),
+- `src/dev_org/completion.py` (the command names and the generation),
+  `src/dev_org/command_options.py` (the options, moved to a file of their own),
   `src/dev_org/cli.py` (the parser built from it).
 - `tests/test_cli_completion.py`, `tests/test_cli_help.py`,
   `tests/test_documented_commands.py` (the worked-example tax).

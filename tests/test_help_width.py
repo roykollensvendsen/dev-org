@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.cli import COMMANDS, build_parser
 from dev_org.cli_shell import HELP_WIDTH
-from dev_org.completion import COMMAND_OPTIONS
+from dev_org.command_options import COMMAND_OPTIONS
 
 if TYPE_CHECKING:
     import argparse
