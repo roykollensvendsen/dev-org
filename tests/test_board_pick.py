@@ -25,10 +25,6 @@ def test_a_clear_issue_waits_for_nothing() -> None:
 
 
 _CASES: dict[str, tuple[dict[str, Any], str]] = {
-    "policy": (
-        {"labels": frozenset({"ready", "area:policy"})},
-        "it changes policy or mandate, which needs a human decision",
-    ),
     "human": ({"labels": frozenset({"ready", "needs:human"})}, "it needs a human decision"),
     "split": ({"labels": frozenset({"ready", "needs:split"})}, "it must be split before more work runs"),
     "epic": ({"labels": frozenset({"ready", "type:epic"})}, "it is an epic, not a delivery"),
@@ -54,10 +50,9 @@ def test_an_overlapping_peer_with_a_branch_is_named() -> None:
 
 
 def test_the_rules_keep_their_reading_order() -> None:
-    labels = frozenset({"ready", "policy", "needs:human", "needs:split", "type:epic"})
+    labels = frozenset({"ready", "needs:human", "needs:split", "type:epic"})
     issue = _clear(labels=labels, body="", has_open_pr=True, has_branch=True, edited_by_other=True)
     assert wait_reasons(issue) == [
-        "it changes policy or mandate, which needs a human decision",
         "it needs a human decision",
         "it must be split before more work runs",
         "it is an epic, not a delivery",

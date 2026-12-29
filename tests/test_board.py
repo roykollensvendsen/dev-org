@@ -70,8 +70,8 @@ def test_an_issue_with_an_open_pr_is_not_eligible():
     assert "PR" in result
 
 
-def test_a_policy_change_needs_a_human_decision():
-    result = eligible(issue("3", labels=("area:policy",)))
+def test_an_issue_marked_for_a_human_decision_is_not_eligible():
+    result = eligible(issue("3", labels=("needs:human",)))
     assert result is not None
     assert "human" in result
 
