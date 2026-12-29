@@ -45,6 +45,16 @@ def test_a_change_runs_its_own_tests_and_the_guards_not_the_suite(tmp_path: path
     )
 
 
+def test_a_wide_choice_runs_only_the_tests_that_name_the_change(tmp_path: pathlib.Path) -> None:
+    root = _project(tmp_path)
+    (root / "src" / "pkg" / "hub.py").write_text("from pkg import clock\n", encoding="utf-8")
+    for number in range(local_tests.WIDE_FLOOR):
+        (root / "tests" / f"test_far_{number}.py").write_text("from pkg import hub\n", encoding="utf-8")
+    chosen = local_tests.local_tests(["src/pkg/clock.py"], root)
+    assert [test for test in chosen if "test_far_" in test] == []
+    assert {"tests/test_clock.py", "tests/test_dotted.py"} <= set(chosen)
+
+
 def test_a_changed_test_runs_itself_with_the_guards(tmp_path: pathlib.Path) -> None:
     root = _project(tmp_path)
     chosen = local_tests.local_tests(["tests/test_other.py", "docs/note.md"], root)
@@ -174,7 +184,9 @@ def test_pr_5769s_change_picks_both_tests_ci_was_red_on() -> None:
         "tests/test_local_tests.py",
         "tests/test_redelivery_runs_red_tests.py",
     ]
-    chosen = local_tests.local_tests(changed, root)
+    # The full reach finds both; the local check itself may run fewer where the
+    # reach is most of the suite, and a redelivery adds CI's red tests (#5501, #5851).
+    chosen = local_tests.touching_tests(changed, root)
     assert {"tests/test_ci_module_tests.py", "tests/test_local_tests_guards.py"} <= set(chosen)
 
 
