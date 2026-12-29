@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
     type Emit = Callable[[str, dict[str, object]], None]
     #: Keeps the open pause where ``dev-org start`` finds it, or removes it when None.
-    type Store = Callable[[dict[str, object] | None], None]
+    type KeepPause = Callable[[dict[str, object] | None], None]
 
 #: The ``loop.paused`` reasons a provider refusal writes.
 REFUSAL_REASONS = frozenset({"model_unknown", "no_credit", "no_access", "limit_reached"})
@@ -56,7 +56,7 @@ class ProviderPause:
         self._refusal: ProviderRefusal | None = None
         self._paused_at = now()
         #: Where the caller keeps the pause, and whether ``dev-org start`` lifted it there.
-        self.store: Store | None = None
+        self.store: KeepPause | None = None
         self.lifted: Callable[[], bool] | None = None
 
     def refused(self, refusal: ProviderRefusal, emit: Emit) -> None:
