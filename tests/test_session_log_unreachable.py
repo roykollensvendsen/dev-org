@@ -3,7 +3,8 @@
 ``dev-org session --task`` and ``dev-org steer`` both look up the task's engine
 session in the durable log. When that log cannot be reached they must say so
 and exit 3 (CLI-R8), and steer must send nothing; a readable log without a
-session for the task is still "nothing recorded" with exit 0.
+session for the task is still "nothing recorded" with exit 0 for ``session``,
+and a refusal with exit 1 for ``steer`` (CLI-R28, issue #5840).
 """
 
 from __future__ import annotations
@@ -70,9 +71,11 @@ def test_steer_says_the_log_cannot_be_read_and_sends_nothing(
 def test_a_readable_log_without_a_session_is_still_nothing(
     engine: _Engine, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A readable log with no session for the task is "nothing recorded", exit 0, for both commands."""
+    """A readable log with no session is "nothing recorded" for ``session`` and exit 1 for ``steer``."""
     monkeypatch.setattr(steer, "durable_events", list)
     none = f"no engine session recorded for task {TASK}.\n"
     assert _run(capsys, ["session", "--task", TASK, *IDENTITY]) == (0, none, "")
-    assert _run(capsys, ["steer", "--task", TASK, "--text", "hello", *IDENTITY]) == (0, none, "")
+    code, out, err = _run(capsys, ["steer", "--task", TASK, "--text", "hello", *IDENTITY])
+    assert (code, out) == (1, "")
+    assert err.startswith(f"error: no engine session is recorded for task {TASK}\n")
     assert engine.sent == []
