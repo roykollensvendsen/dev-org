@@ -180,11 +180,12 @@ def in_place_frame(lines: Sequence[str], *, clear: bool = False) -> str:
 
     A pane process writes this frame to its own terminal and then writes it
     again for the next drawing: the cursor returns home first, so no row
-    scrolls away and scrollback does not grow (TMUX-R11). ``clear`` wipes
-    the screen first, for the very first frame.
+    scrolls away and scrollback does not grow (TMUX-R11). Each row is erased
+    before it is drawn, so a shorter row leaves none of the longer one behind
+    (issue #5614). ``clear`` wipes the screen first, for the very first frame.
     """
     head = "\033[H\033[2J" if clear else "\033[H"
-    return head + "\r\n".join(clean_text(line) for line in lines) + "\033[J"
+    return head + "\r\n".join(f"\033[K{clean_text(line)}" for line in lines) + "\033[J"
 
 
 __all__ = [
