@@ -41,9 +41,10 @@ that lacks its identity, a model or the model's key, it starts no loop: it
 names what is missing and how to fix it, and exits 1.
 
 Upgrading OpenCode is kept to the stopped, safe window. `dev-org update`
-refuses while a dev-org engine session is live, and once stopped it reports
-the current version and what it would upgrade to; only `--apply` actually
-runs the upgrade.
+refuses while a dev-org engine session is live, and its `why:` line names the
+issue and the attempt to wait for, or says that the attempt is unknown. Once
+stopped it reports the current version and what it would upgrade to; only
+`--apply` actually runs the upgrade.
 
 ```console
 $ dev-org update
