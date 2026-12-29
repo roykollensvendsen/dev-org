@@ -126,8 +126,11 @@ class _Checks(ChecksMixin):
 def _project(folder: pathlib.Path) -> pathlib.Path:
     root = folder / "repo"
     (root / "tests").mkdir(parents=True)
+    (root / "src" / "dev_org").mkdir(parents=True)
+    (root / "src" / "dev_org" / "used.py").write_text("", encoding="utf-8")
     for name in (RED_FILE, CHANGED, "tests/test_cut.py"):
-        (root / name).write_text("def test_it():\n    pass\n", encoding="utf-8")
+        # Each test imports the source, so the import rule chooses only the changed one.
+        (root / name).write_text("from dev_org import used\n\n\ndef test_it():\n    pass\n", encoding="utf-8")
     return root
 
 

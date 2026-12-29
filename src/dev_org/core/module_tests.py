@@ -16,14 +16,16 @@ library alone and keeps to syntax that Python reads.
 
 from __future__ import annotations
 
+import importlib.util
 import tomllib
 from dataclasses import dataclass
 from fnmatch import fnmatch
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
-    from pathlib import Path
+    from types import ModuleType
 
 #: The variable a delivery names its chosen tests in, separated by spaces;
 #: ``dev-org check`` runs those alone, and the whole suite without it.
@@ -147,6 +149,45 @@ def chosen_tests(paths: Iterable[str], root: Path) -> tuple[str, ...]:
     """The tests a change of these files needs in the checkout at ``root``; empty for the whole suite.
 
     A change without code picks no tests, which also reads as the whole suite:
-    a check that ran nothing would prove nothing.
+    a check that ran nothing would prove nothing. Where the module rule gives
+    up, the imports the code really makes choose instead (issue #5758).
     """
-    return tuple(classify(paths, "pull_request", read_modules(root))["tests"].split())
+    return tuple(plan(paths, "pull_request", root)["tests"].split())
+
+
+def plan(paths: Iterable[str], event: str, root: Path) -> dict[str, str]:
+    """What CI runs for a change in the checkout at ``root``: the module rule, else the imports it reaches.
+
+    Where the module rule asks for the whole suite on a pull request, the
+    tests the changed files reach through their imports run instead, with the
+    guards of the modules those files lie in (issue #5758). The folders then
+    name the changed files themselves, for the lint and type checks.
+    """
+    changed = [path for path in paths if path]
+    modules = read_modules(root)
+    result = classify(changed, event, modules)
+    if event != "pull_request" or result["code"] != "true":
+        return result
+    reached = _import_reach().reached_tests(changed, root)
+    if not reached:
+        return result
+    owners = {_owner(path, modules) for path in changed} - {None}
+    guards = {guard for module in owners if module for guard in module.guards}
+    return {
+        **result,
+        "code": "false",
+        "folders": " ".join(changed),
+        "tests": " ".join(sorted({*reached, *guards})),
+    }
+
+
+def _import_reach() -> ModuleType:
+    """The import rule beside this file, loaded by its path as CI loads this one."""
+    file = Path(__file__).with_name("import_reach.py")
+    spec = importlib.util.spec_from_file_location("import_reach", file)
+    if spec is None or spec.loader is None:
+        message = f"cannot load {file}"
+        raise ImportError(message)
+    rule = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rule)
+    return rule

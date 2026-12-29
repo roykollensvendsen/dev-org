@@ -15,6 +15,9 @@ script prints the job's outputs, one `name=value` line each:
   every module that uses them, directly or through others. Both are empty when
   `code` is true or no code changed. A planned module's guard left out of the
   plan stops the script with the guard's name (issue #5226).
+- Where those modules would ask for the full groups on a pull request, the
+  test files the changed Python files reach through their imports are the
+  `tests` instead, and the changed files the `folders` (issue #5758).
 
 The rule itself is `src/dev_org/core/module_tests.py`, which a delivery's own
 check uses too (issue #2952). This job installs nothing, so the file is loaded
@@ -80,7 +83,7 @@ def main(argv: list[str]) -> int:
     """Read changed paths from standard input and print the job's outputs."""
     event = argv[1] if len(argv) > 1 else ""
     modules = read_modules()
-    result = classify((line.strip() for line in sys.stdin), event, modules)
+    result = _rule.plan((line.strip() for line in sys.stdin), event, ROOT)
     missing = missing_guards(result, modules)
     if missing:
         sys.stderr.write("".join(f"::error::{line}\n" for line in missing))
