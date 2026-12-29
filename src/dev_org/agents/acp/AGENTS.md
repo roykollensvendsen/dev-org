@@ -22,7 +22,8 @@ folder.
 - `directive.py`: the commit and report instructions added to every brief.
 - `environment.py`: the engine's environment variables. It keeps the operator's
   tmux, GitHub login and Python out of the engine's reach.
-- `process.py`: the engine's process group and its scratch folder.
+- `process.py`: starts the engine in a process group of its own, ends that group
+  in a stated time, and keeps the scratch folder.
 - `watch.py`: polls the working tree until the session ends or its time is out,
   and reads the session's token usage.
 - `carry_on.py`: tells the engine to go on, in the same session, when it ends its
