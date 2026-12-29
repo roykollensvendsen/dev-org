@@ -10,7 +10,6 @@
 name = "dev_org.follow"
 uses = [
     "dev_org.core.attempt_claim",
-    "dev_org.core.green_draft",
     "dev_org.core.labels",
     "dev_org.core.log",
     "dev_org.core.quality.measure",
