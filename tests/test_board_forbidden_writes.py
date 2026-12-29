@@ -8,20 +8,37 @@ and deleting a branch stay allowed.
 
 The scan reads what a call spells out. A ``DELETE`` whose path it cannot read
 fails too, so moving the path out of sight does not pass.
+
+A second proof runs one look of ``dev-org work --loop`` over a made-up GitHub
+with epics on its board, and fails on any write to an epic but its text.
 """
 
 from __future__ import annotations
 
 import ast
+import json
 import re
+import subprocess
+from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
+from dev_org import cli, delivery_wiring, gh_token, settings
+from dev_org.commands import loop_stop_reason, refill_wiring, work
+from dev_org.core import merge_pass
+from dev_org.gateway.board_read import reads
+from dev_org.gateway.github.client import GitHubClient
+
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    import argparse
+    import urllib.request
+    from collections.abc import Iterator, Sequence
+
+    from dev_org.core.board_loop import BoardLoop
+    from dev_org.core.merge_timer import MergeTimer
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "dev_org"
@@ -223,3 +240,139 @@ def test_each_forbidden_call_is_caught(call: str) -> None:
     name = "src/dev_org/gateway/planted.py"
 
     assert forbidden_calls_in(f"{ALLOWED}\n{call}\n", name) == [f"{name}:8"]
+
+
+REPO = "owner/repo"
+
+#: Text that breaks the size limits, so a step that forgot the epic label would act on the epic.
+TITLE = "Everything a customer needs from the first page to a paid and delivered order"
+BODY = (
+    "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n"
+    "- [ ] 1. One.\n- [ ] 2. Two.\n- [ ] 3. Three.\n- [ ] 4. Four.\n- [ ] 5. Five.\n\n"
+    "## Expected files\n\n- src/x.py\n\n## Depends on\n\n- nothing\n"
+)
+
+#: Two epics with labels the steps look for, and a slice of the same size. Nothing here can be
+#: picked, so the look also runs the grooming that waits for an empty one.
+EPICS = ("10", "11")
+SLICE = "21"
+BOARD = {
+    "10": ["type:epic", "prio:1", "ready"],
+    "11": ["type:epic", "prio:1", "needs:split"],
+    SLICE: ["type:delivery", "prio:2"],
+}
+
+#: The ends of the REST paths that GitHub answers with a list.
+LISTS = ("labels", "comments", "pulls", "issues", "files", "reviews")
+
+
+@dataclass(frozen=True)
+class Write:
+    """One call that may write: what it reaches, and the fields it sends."""
+
+    what: str
+    fields: frozenset[str] = frozenset()
+
+    def reaches(self, number: str) -> bool:
+        """Whether the call names this issue, by its number or by GitHub's own id for it."""
+        named = rf"issues/{number}\b|\b(issue|pr) [\w-]+ {number}\b|NODE_{number}\b"
+        return re.search(named, self.what) is not None
+
+    def is_text(self) -> bool:
+        """Whether the call only adds a comment or keeps the body, which an epic may get."""
+        return self.what.endswith("/comments") or self.fields == {"body"}
+
+
+class GitHub:
+    """A made-up GitHub that answers the loop's calls and keeps each one that may write."""
+
+    def __init__(self) -> None:
+        self.writes: list[Write] = []
+
+    def issue(self, number: str) -> dict[str, object]:
+        """One issue of the made-up board, as GitHub answers it."""
+        labels = [{"name": label} for label in BOARD[number]]
+        owner = {"login": "owner"}
+        who = {"number": int(number), "node_id": f"NODE_{number}", "author": owner, "user": owner}
+        return {**who, "title": TITLE, "body": BODY, "labels": labels, "state": "open"}
+
+    def gh(self, command: Sequence[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        """Answer one ``gh`` command."""
+        rows: list[object] = []
+        if list(command[1:3]) == ["issue", "list"]:
+            rows = [self.issue(number) for number in BOARD]
+        else:
+            self.writes.append(Write(" ".join(command[1:])))
+        return subprocess.CompletedProcess(command, 0, json.dumps(rows), "")
+
+    def rest(self, request: urllib.request.Request) -> object:
+        """Answer one REST or GraphQL call."""
+        path = request.full_url.removeprefix("https://api.github.com").partition("?")[0]
+        last = path.rpartition("/")[2]
+        if request.get_method() != "GET":
+            self._keep(request, path)
+            return [] if "/labels" in path else {}
+        if last in BOARD:
+            return self.issue(last)
+        return [] if last in LISTS else {"object": {"sha": "0" * 40}}
+
+    def _keep(self, request: urllib.request.Request, path: str) -> None:
+        """Keep one call that may write; a GraphQL call names its issue in what it sends."""
+        sent = json.loads(request.data) if isinstance(request.data, bytes) else {}
+        told = json.dumps(sent) if path == "/graphql" else ""
+        self.writes.append(Write(f"{request.get_method()} {path}{told}", frozenset(sent)))
+
+
+def _merge_then_look(args: argparse.Namespace, loop: BoardLoop, timer: MergeTimer | None) -> int:
+    """The merge pass, then the look, on one thread: the timer's own thread could outlive the test."""
+    assert timer is not None
+    timer.run_if_due()
+    return int(vars(work)["_run_loop"](args, loop))
+
+
+@pytest.fixture
+def github(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> GitHub:
+    """The made-up GitHub behind every call of the work command, with no engine to start."""
+    made_up = GitHub()
+    key = tmp_path / "app.pem"
+    key.touch()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", str(tmp_path))  # no engine and no other program is found
+    monkeypatch.setenv("GH_TOKEN", "made-up")
+    monkeypatch.setattr(settings, "PEM_FILE", key)
+    monkeypatch.setattr(settings, "read_key", lambda _name: "1")
+    monkeypatch.setattr(reads, "gh", lambda: "gh")
+    monkeypatch.setattr(gh_token, "run_gh", made_up.gh)
+    monkeypatch.setattr(GitHubClient, "_run_gh", lambda _self, args: made_up.gh(["gh", *args]).stdout)
+    monkeypatch.setattr(GitHubClient, "_call_once", staticmethod(made_up.rest))
+    monkeypatch.setattr(GitHubClient, "installation_token", lambda _self: "made-up")
+    monkeypatch.setattr(delivery_wiring, "_run_delivery", lambda *_args, **_kwargs: 0)
+    monkeypatch.setattr(refill_wiring, "in_background", lambda step: step)
+    monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness-state.json")
+    monkeypatch.setattr(loop_stop_reason.StopReasons, "install_signals", lambda _self: None)
+    monkeypatch.setattr(work, "_run_loop_merging", _merge_then_look)
+    return made_up
+
+
+def _changes_on_epics(github: GitHub) -> list[Write]:
+    """What one look of ``dev-org work --loop``, with every step it is built with, changes on the epics."""
+    args = cli.build_parser().parse_args(["work", "--repo", REPO, "--loop", "--interval", "0"])
+    args.max_cycles = 1
+    work.work(args)
+    on_epics = [write for write in github.writes if any(write.reaches(number) for number in EPICS)]
+    return [write for write in on_epics if not write.is_text()]
+
+
+def test_a_look_leaves_an_epic_alone(github: GitHub) -> None:
+    changes = _changes_on_epics(github)
+
+    assert changes == [], f"the look changed an epic (BOARD-R38): {changes}"
+    # The same look labels a slice of the same size, so it did not pass by writing nothing.
+    assert Write(f"POST /repos/{REPO}/issues/{SLICE}/labels", frozenset({"labels"})) in github.writes
+
+
+@pytest.mark.xfail(strict=True, reason="issue #5636: the groomer takes back a stopped epic like a slice")
+def test_a_look_leaves_a_stopped_epic_alone(github: GitHub, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(BOARD, "11", ["type:epic", "prio:1", "stopped"])
+
+    assert _changes_on_epics(github) == []
