@@ -53,3 +53,12 @@ class Merge:
     merged: dt.datetime
     title: str
     files: tuple[str, ...] = ()
+
+
+@dataclasses.dataclass(frozen=True)
+class ClosedIssue:
+    """A watch issue that was closed, with its body and when it was closed (issue #5827)."""
+
+    number: str
+    body: str
+    closed: dt.datetime

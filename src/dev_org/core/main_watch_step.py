@@ -16,7 +16,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core import main_watch
+from dev_org.core import main_watch, red_main_repeat
 from dev_org.core.board import BoardIssue, slice_reasons
 from dev_org.core.main_failures import FailureReader
 from dev_org.core.red_main_bound import UNKNOWN
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.main_mend import MainMend
     from dev_org.core.red_main_bound import LaneRoom
+    from dev_org.core.red_main_repeat import RepeatIssues
 
 
 class MainWatchGateway(Protocol):
@@ -105,6 +106,8 @@ class MainWatchStep:
         self.gateway = gateway
         self.mend = mend
         self.room = room
+        #: Set by the caller, so a red from a recently closed issue's test reopens it as flaky (issue #5827).
+        self.repeat: RepeatIssues | None = None
         #: The bound holding new work this look; None while the lanes keep working.
         self.bound: str | None = UNKNOWN
         self.on_event = on_event
@@ -154,11 +157,7 @@ class MainWatchStep:
             **self._held(red),
         }
         if isinstance(action, main_watch.FileIssue):
-            self.watch_issue = self.gateway.file_main_issue(
-                title=action.title, body=action.body, labels=action.labels
-            )
-            payload["filed"] = self.watch_issue
-            self.just_filed = True
+            self._file_or_reopen(action, red[-1], payload)
         elif isinstance(action, main_watch.RevertMerge):
             payload["revert"] = self.gateway.open_revert_pr(merge=action.merge, reason=action.reason)
         payload["issue"] = self.watch_issue
@@ -166,6 +165,23 @@ class MainWatchStep:
         if self.mend is not None:
             self.mend.look(red, self.on_event, since)
         return True
+
+    def _file_or_reopen(
+        self, action: main_watch.FileIssue, newest: main_watch.MainRun, payload: dict[str, object]
+    ) -> None:
+        """Reopen the recent issue of the same failing test as flaky, or file a new one (issue #5827)."""
+        self.just_filed = True
+        if self.repeat is not None:
+            self.watch_issue = red_main_repeat.reopen_for(
+                self.repeat, main_watch.TITLE_MARK, newest.failing_tests, sha=newest.sha, now=self.now()
+            )
+            if self.watch_issue is not None:
+                payload["reopened"] = self.watch_issue
+                return
+        self.watch_issue = self.gateway.file_main_issue(
+            title=action.title, body=action.body, labels=action.labels
+        )
+        payload["filed"] = self.watch_issue
 
     def _held(self, red: Sequence[main_watch.MainRun]) -> dict[str, object]:
         """Whether this red look holds new work, and the bound that holds it (issue #4492)."""
@@ -219,6 +235,8 @@ class MainWatchStep:
         number = self.watch_issue
         if number is None or last_green is None:
             return None
+        if self.repeat is not None and red_main_repeat.is_flaky(self.repeat.main_issue_body(number)):
+            return None  # a flaky test's issue waits for the merge of its fix (issue #5827)
         self.gateway.close_main_issue(number, comment=main_watch.green_note(last_green))
         self.watch_issue = None
         return number
