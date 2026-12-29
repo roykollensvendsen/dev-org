@@ -10,7 +10,7 @@ from __future__ import annotations
 import dataclasses
 from datetime import UTC, datetime
 
-from dev_org.core.comments.done import merged_comment_written, merged_marker
+from dev_org.core.comments.merged import merged_comment_written, merged_marker
 from dev_org.core.merge import MergePolicy, MergeService, MergeState, PullRequest
 
 _NOW = datetime(2026, 12, 28, 9, 20, tzinfo=UTC)
@@ -105,14 +105,14 @@ def test_a_merge_dev_org_armed_leaves_one_comment_and_one_event() -> None:
             "merge_commit": "d94b6f021",
             "by": "dev-org",
             "rule": "green_complete_unprotected",
-            "approved_by": "nobody; this rule needs no approval",
+            "approved_by": "no approval needed",
             "issue": "210",
         }
     ]
     [comment] = _merged_comments(github, "210")
     assert comment.startswith("Merged by dev-org on 28 Dec at 09:20 UTC: pull request #21 is now on main.")
-    assert "- Rule: checks green, complete, not protected." in comment
-    assert "- Approved by: nobody; this rule needs no approval." in comment
+    assert "Rule: checks green, complete, not protected." in comment
+    assert "Approved by: no approval needed." in comment
     assert comment.rstrip().endswith(merged_marker("21"))
 
 
@@ -158,7 +158,7 @@ def test_a_merge_by_hand_is_written_at_the_next_look_naming_the_operator() -> No
     ]
     [comment] = _merged_comments(github, "300")
     assert comment.startswith("Merged by the operator on 28 Dec at 09:20 UTC")
-    assert "- Rule: none. The operator merged by hand." in comment
+    assert "Rule: none. The operator merged by hand." in comment
 
 
 def test_a_pr_closed_without_merging_writes_nothing() -> None:

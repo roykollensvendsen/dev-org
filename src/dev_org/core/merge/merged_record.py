@@ -15,7 +15,7 @@ import re
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from dev_org.core.comments.done import merged_comment_written, render_merged_comment
+from dev_org.core.comments.merged import NO_APPROVAL, merged_comment_written, render_merged_comment
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -29,8 +29,8 @@ _LOG = logging.getLogger("dev_org.core.merge")
 
 #: Who approved a merge, by its rule (GIT-R23's table).
 APPROVED_BY = {
-    "green_complete_unprotected": "nobody; this rule needs no approval",
-    "status_only": "nobody; this rule needs no approval",
+    "green_complete_unprotected": NO_APPROVAL,
+    "status_only": NO_APPROVAL,
     "operator_approved": "the operator",
     "by_hand": "the operator, by merging it",
 }
@@ -73,7 +73,7 @@ def write_merge_record(
     bodies = _read(board, target)
     if bodies is not None and merged_comment_written(bodies, pr):
         return False
-    payload = {**payload, "approved_by": APPROVED_BY.get(str(payload.get("rule") or ""), "nobody")}
+    payload = {**payload, "approved_by": APPROVED_BY.get(str(payload.get("rule") or ""), NO_APPROVAL)}
     if issue:
         payload["issue"] = issue
     emit("pr.merged", payload, f"PR #{pr} merged by {payload.get('by')}")
