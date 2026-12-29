@@ -7,6 +7,7 @@ failed or partial draft whose budget is spent is still released for a split.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -32,7 +33,8 @@ def _settle(kind: str, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     ending = _Ending(AttemptOutcome(kind=kind), draft=True, labels=[], body="")
     run = SimpleNamespace(branch="feat/x")
     settle = vars(AttemptMixin)["_settle_draft"]  # the step alone, without a whole runner
-    settle(cast("Any", runner), cast("Any", run), ending, "12", _Verified({}, "abc"))
+    verified = _Verified({}, "abc", datetime(2026, 12, 2, tzinfo=UTC))
+    settle(cast("Any", runner), cast("Any", run), ending, "12", verified)
     return taken
 
 
