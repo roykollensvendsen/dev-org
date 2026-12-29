@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from dev_org.core.board import BoardIssue, eligible, open_dependencies
 from dev_org.core.branches import delivery_branch
-from dev_org.core.log import format_duration, format_money, format_tokens, used_line, word_for
+from dev_org.core.log import format_duration, format_money, format_tokens, sum_costs, used_line, word_for
 
 __all__ = [
     "BoardIssue",
@@ -23,6 +23,7 @@ __all__ = [
     "format_money",
     "format_tokens",
     "open_dependencies",
+    "sum_costs",
     "used_line",
     "word_for",
 ]
