@@ -57,7 +57,7 @@ KNOWN = {
     "merge-hold-put-back": ["src/dev_org/core/ci_hold.py", "tests/test_ci_hold_release.py"],
 }
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[5]
 
 MERGE_KINDS = (
     "merge-conflict-at-head",

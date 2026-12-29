@@ -11,13 +11,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from tests.test_limits import _attempt_events
-
 from dev_org import attempt_time
 from dev_org.commands import evidence_split
 from dev_org.commands.diagnose import read_trace
 from dev_org.core import limits, split_evidence
 from dev_org.core.flow import diagnosis as flow_diagnosis
+from dev_org.core.flow.tests.attempt_trace import attempt_events
 
 if TYPE_CHECKING:
     import pathlib
@@ -31,7 +30,7 @@ _SET_TIMES = (limits.parse_limits('[limits]\nattempt_time = "22m"\n'), limits.pa
 def _trace(tmp_path: pathlib.Path, *attempts: tuple[str, str, str]) -> pathlib.Path:
     """A trace holding the given attempts of issue #3165."""
     trace = tmp_path / "follow.jsonl"
-    lines = [line for attempt in attempts for line in _attempt_events(3165, *attempt, pr=False)]
+    lines = [line for attempt in attempts for line in attempt_events(3165, *attempt, pr=False)]
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return trace
 

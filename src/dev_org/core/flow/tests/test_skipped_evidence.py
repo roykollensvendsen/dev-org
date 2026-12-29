@@ -80,10 +80,13 @@ def test_skipped_passed_and_absent_tests_each_get_their_own_line() -> None:
 
 def test_the_retry_brief_repeats_the_skipped_line(tmp_path: Path) -> None:
     """AC2: the kept record of a failed draft carries the skip to the retry's prompt."""
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, timeout=30)
 
     def git(*args: str) -> str:
-        return subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True, text=True).stdout
+        done = subprocess.run(
+            ["git", *args], cwd=tmp_path, check=True, capture_output=True, text=True, timeout=30
+        )
+        return done.stdout
 
     retry_failures.save(git, "devorg/1647-x", {"results": []}, _outcome())
     brief = retry_failures.prompt(retry_failures.load(git, "devorg/1647-x"))

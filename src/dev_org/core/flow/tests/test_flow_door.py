@@ -8,7 +8,7 @@ import pathlib
 from dev_org.core import flow_door
 from dev_org.core.flow import diagnosis, rate
 
-SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
+SRC = pathlib.Path(__file__).resolve().parents[3]
 COMMANDS = ("diagnose", "evidence_split", "flow_hourly", "flow_lessons", "flow_pace", "flow", "groom_apply")
 DOOR = "dev_org.core.flow_door"
 # The groom command takes its ready marking through the groom door, which takes it from here (issue #3921).

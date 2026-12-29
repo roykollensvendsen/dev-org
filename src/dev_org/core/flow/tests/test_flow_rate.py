@@ -105,7 +105,11 @@ def test_a_single_low_cycle_writes_nothing() -> None:
 
 def test_a_restarted_loop_keeps_the_alarm_from_the_trace() -> None:
     now = START + timedelta(hours=26)
-    alarm = {"event_type": flow_rate.DROPPED, "occurred_at": now.isoformat(), "payload": {}}
+    alarm: dict[str, object] = {
+        "event_type": flow_rate.DROPPED,
+        "occurred_at": now.isoformat(),
+        "payload": {},
+    }
     rig = _Rig([*_steady(now - timedelta(hours=2)), alarm], now)
     rig.cycle()
     rig.cycle()
