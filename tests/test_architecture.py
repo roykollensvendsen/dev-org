@@ -737,6 +737,9 @@ UNWIRED_CORE: dict[str, str] = {
         "the ratchet runs in CI as tests/test_quality_ratchet.py, not from a "
         "command or script; it moved out of measure.py unchanged (issue #5255)"
     ),
+    "dev_org.core.same_check_failure": (
+        "only recognises the pattern; the loop's pause reads it in the next slice of epic #3611 (issue #5602)"
+    ),
 }
 
 
