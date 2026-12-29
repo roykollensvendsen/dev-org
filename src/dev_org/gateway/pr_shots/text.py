@@ -18,7 +18,7 @@ ERROR_LINE = re.compile(r"^[A-Za-z_][\w.]*(Error|Exception)\b")
 
 @dataclass(frozen=True)
 class Comparison:
-    """The screens whose pictures differ, and those that are the same."""
+    """The screens whose text differs, and those that look the same."""
 
     changed: tuple[str, ...]
     unchanged: tuple[str, ...]
@@ -31,32 +31,37 @@ def raw_url(repo: str, path: str) -> str:
     return f"https://raw.githubusercontent.com/{repo}/{BRANCH}/{path}?sanitize=true"
 
 
+#: The folder on the pictures branch that holds each changed screen's composed picture (issue #5713).
+COMPOSED = "compare"
+
+#: How to read a composed picture, said once above them.
+LEGEND = (
+    "Each changed screen is one picture: the red BEFORE is main, the green AFTER is this pull request,"
+    " and a red box marks each change. A close-up of a small change comes first."
+)
+
+
 def comment_body(repo: str, folder: str, head: str, comparison: Comparison) -> str:
-    """The comment: changed screens side by side, unchanged ones only named.
+    """The comment: one composed picture per changed screen, unchanged ones only named.
 
     When no screen changed, the comment is one line with no pictures (issue #1422).
     """
     if not comparison.changed:
         names = ", ".join(comparison.unchanged)
         return f"No screen of the view changed at {head[:12]}: {names} look the same before and after.\n"
-    sides = ("before", "after", "demo") if comparison.demos else ("before", "after")
-    titles = " | ".join(side.capitalize() for side in sides)
-    lines = [f"### Pictures of the view at {head[:12]}", ""]
-    lines += [f"| Screen | {titles} |", "| --- " * (len(sides) + 1) + "|"]
+    lines = [f"### Pictures of the view at {head[:12]}", "", LEGEND]
     for name in comparison.changed:
-        cells = [_cell(repo, folder, name, side, comparison) for side in sides]
-        lines.append(f"| {name} | {' | '.join(cells)} |")
-    if comparison.demos:
-        lines += ["", "Demo: the approved demo's picture of the same view, from `docs/design/tui-demo/`."]
+        lines += ["", f"#### {name}", "", _picture(repo, folder, name, COMPOSED)]
+        if name in comparison.demos:
+            lines += ["", "The approved demo's picture of the same view, from `docs/design/tui-demo/`:", ""]
+            lines.append(_picture(repo, folder, name, "demo"))
     if comparison.unchanged:
         lines += ["", "Unchanged: " + ", ".join(comparison.unchanged) + "."]
     return "\n".join(lines) + "\n"
 
 
-def _cell(repo: str, folder: str, name: str, side: str, comparison: Comparison) -> str:
-    """One picture of the comment's table; empty in the demo column for a screen the demo lacks."""
-    if side == "demo" and name not in comparison.demos:
-        return ""
+def _picture(repo: str, folder: str, name: str, side: str) -> str:
+    """One picture of the comment, linked from the pictures branch."""
     return f"![{name} {side}]({raw_url(repo, f'{folder}/{side}/{name}.svg')})"
 
 

@@ -3,9 +3,9 @@
 When a delivery's pull request changes the terminal view, the pictures of
 every screen from main (before) and from the pull request's head (after)
 are pushed to a branch of their own, ``pr-shots``, and a comment on the pull
-request shows them side by side. ``gh`` cannot attach an image to a comment,
-but the repository is public, so a picture on a branch is linked by its raw
-address.
+request shows one composed picture per changed screen (issue #5713). ``gh``
+cannot attach an image to a comment, but the repository is public, so a
+picture on a branch is linked by its raw address.
 
 Taking pictures never fails the delivery: a failure is written to the trace
 and the pull request is told the pictures are missing.
@@ -23,8 +23,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org.gateway.pr_shots import demos
-from dev_org.gateway.pr_shots.text import BRANCH, Comparison, comment_body, missing_body
+from dev_org.gateway.pr_shots import compose, demos
+from dev_org.gateway.pr_shots.text import BRANCH, COMPOSED, Comparison, comment_body, missing_body
 
 #: A pull request that changes a file under this folder gets pictures.
 VIEW_FOLDER = "src/dev_org/tui/"
@@ -70,11 +70,9 @@ def take(checkout: Path, out: Path, runner: Runner) -> dict[str, bytes]:
     return {p.stem: p.read_bytes() for p in sorted(out.glob("*.svg"))}
 
 
-def compare(before: Mapping[str, bytes], after: Mapping[str, bytes]) -> Comparison:
-    """Sort the screens into changed and unchanged, by their pictures' bytes."""
-    names = list(dict.fromkeys([*before, *after]))
-    changed = tuple(n for n in names if before.get(n) != after.get(n))
-    return Comparison(changed, tuple(n for n in names if n not in changed))
+def compare(names: Sequence[str], composed: Mapping[str, bytes]) -> Comparison:
+    """Sort the screens into changed and unchanged: changed when their text differs (issue #5713)."""
+    return Comparison(tuple(composed), tuple(n for n in names if n not in composed))
 
 
 def folder_for(pr: str, head: str) -> str:
@@ -106,9 +104,11 @@ def post(host: ShotsHost, delivery: Delivery, trace: Trace, runner: Runner) -> b
         if not after:
             msg = "the head drew no pictures"
             raise RuntimeError(msg)
-        comparison = demos.beside(compare(before, after), demo)
+        changed = compose.composed(before, after)
+        comparison = demos.beside(compare(list(dict.fromkeys([*before, *after])), changed), demo)
         folder = folder_for(pr, head)
-        for side, pictures in (("before", before), ("after", after), ("demo", demo)):
+        sides = (("before", before), ("after", after), ("demo", demo), (COMPOSED, changed))
+        for side, pictures in sides:
             shown = {name: pictures[name] for name in comparison.changed if name in pictures}
             _push(host, delivery, f"{folder}/{side}", shown)
         host.add_issue_comment(pr, comment_body(host.repo, folder, head, comparison))
