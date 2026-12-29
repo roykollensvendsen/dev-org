@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.core import ci_budget, ready_on_ci, ready_on_ci_round, retry_failures
 from dev_org.core.checks_handback import HEAD_NOT_CHECKED
-from dev_org.core.junit_results import JUNIT_FAILED
+from dev_org.core.junit_results import JUNIT_FAILED, UNKNOWN_TESTS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -27,8 +27,6 @@ if TYPE_CHECKING:
 
 #: The most failing tests ``delivery.ended`` names, so a broken suite does not flood it.
 MOST_TESTS = 10
-#: What ``failing_tests`` holds when a check failed on tests that no result names (DEL-R63).
-UNKNOWN_TESTS = "failing tests unknown"
 
 #: The status line of a draft whose checks failed, and the one it reads while it waits on CI.
 _CHECKS_FAILED_LINE = "Status: checks failed."

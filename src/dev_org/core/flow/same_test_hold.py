@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from dev_org.core.flow.ends import issue_of
+from dev_org.core.junit_results import named_tests
 from dev_org.core.labels import STOPPED_LABEL
 
 if TYPE_CHECKING:
@@ -145,7 +146,7 @@ def _payload(record: Mapping[str, object]) -> Mapping[str, object]:
 
 
 def _names(tests: object) -> frozenset[str]:
-    return frozenset(str(t) for t in tests) if isinstance(tests, list) else frozenset()
+    return frozenset(named_tests(tests))
 
 
 def _messages(given: object) -> dict[str, str]:
