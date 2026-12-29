@@ -168,6 +168,8 @@ def test_events_append_in_order_and_never_duplicate(store: PostgresStore) -> Non
     # A retry of the same event id must not create a second copy.
     with pytest.raises(ValueError, match="already appended"):
         store.append_event(_event(key="e1"))
+    # The refusal holds no lock that would keep another process from opening its store.
+    assert store.conn.info.transaction_status == psycopg.pq.TransactionStatus.IDLE
 
 
 def test_events_cannot_be_deleted(store: PostgresStore) -> None:
