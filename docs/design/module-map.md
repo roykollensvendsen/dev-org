@@ -1088,6 +1088,33 @@ options:
   -h, --help  show this help message and exit
   --json      print the owners as one dev-org.test-owners.v1 document
 
+## Which module owns each part of the documentation
+
+Before a module's part of the specification and its design notes move into
+its folder (epic #5765), each part needs an owner (issue #5766). `dev-org docs
+owners` counts, for every heading of `dev-org-specification.md` and every file
+in `docs/design/`, how often it names a declared module or its code folder.
+The module named most owns it when it has at least twice the runner-up's
+mentions; otherwise the part is `shared`. It prints each module with the
+headings and notes it would own; add `--json` for one document that also
+gives every part's mentions.
+
+```console
+$ dev-org docs --help
+usage: dev-org docs [-h] [--json] [{owners}]
+
+``dev-org docs owners``: print who owns each specification heading and design
+note.
+
+``--json`` prints one ``dev-org.docs-owners.v1`` document instead.
+
+positional arguments:
+  {owners}    owners (default): who owns what
+
+options:
+  -h, --help  show this help message and exit
+  --json      print the owners as one JSON document
+
 Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
 4 not allowed, 5 not built yet.
 ```

@@ -38,6 +38,7 @@ from dev_org.commands import coverage as _coverage
 from dev_org.commands import deliver as _deliver
 from dev_org.commands import deploy as _deploy
 from dev_org.commands import diagnose as _diagnose
+from dev_org.commands import docs_owners as _docs_owners
 from dev_org.commands import doctor as _doctor
 from dev_org.commands import epics_file as _epics_file
 from dev_org.commands import flow as _flow
@@ -123,6 +124,7 @@ COMMANDS: tuple[str, ...] = (
     "deliver",
     "deploy",
     "diagnose",
+    "docs",
     "doctor",
     "follow",
     "flow",
@@ -202,6 +204,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "deliver": _deliver.deliver,
     "deploy": _deploy.deploy,
     "diagnose": _diagnose.diagnose_cmd,
+    "docs": _docs_owners.docs,
     "doctor": _doctor.doctor,
     "follow": _follow.follow,
     "flow": _flow.flow,
@@ -452,6 +455,15 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
             "choices": ("bash", "zsh"),
             "default": "bash",
             "help": "the shell to print a completion script for (default bash)",
+        },
+    ),
+    "docs": (
+        "action",
+        {
+            "nargs": "?",
+            "choices": ("owners",),
+            "default": "owners",
+            "help": "owners (default): who owns what",
         },
     ),
     "modules": (
