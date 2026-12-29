@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.commands import loop_once
+from dev_org.commands import loop_once, wiring
 from dev_org.loop_control import start as loop_start
 from dev_org.loop_control import start_loop
 
@@ -27,7 +27,12 @@ def start(args: argparse.Namespace) -> int:
     then, and exits; the next call with a later clock goes on from the state it
     left. With no seams set, the real board and the real engine remain the
     default, and the look is one pass of the loop ``work`` runs.
+
+    Both refuse with exit code 1 while a loop of another generation works the
+    board (GEN-R36).
     """
     if getattr(args, "once", False):
         return loop_start.start_once(args, *loop_once.once_seams())
+    if loop_start.other_generation_runs(wiring.attempt_parts()):
+        return 1
     return start_loop(args)

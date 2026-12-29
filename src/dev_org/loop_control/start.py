@@ -58,13 +58,30 @@ class AttemptParts:
 # -- the GitHub folder and the clock (CLI-R39, BOARD-R27)
 
 
-def _refuse_start(locked: _loop_lock.Refusal) -> int:
-    """Print a GEN-R36 refusal (GEN-E8's shape) and exit with code 1.
+def other_generation_runs(attempts: AttemptParts) -> bool:
+    """Whether a start must refuse because another generation works the board, said when so.
+
+    Two loops never work the same board (GEN-R36). A start refuses while the
+    one loop lock, shared by every generation (DEL-R28), names a live loop of
+    another generation, or an attempt of it still runs. The caller exits with
+    code 1, as refusals do (GEN-E8).
+    """
+    refusal = _loop_lock.refuse(
+        generations.program_version(),
+        attempts_running=_attempts_running_line(attempts.load),
+    )
+    if refusal is None:
+        return False
+    _refuse_start(refusal)
+    return True
+
+
+def _refuse_start(locked: _loop_lock.Refusal) -> None:
+    """Print a GEN-R36 refusal in GEN-E8's shape.
 
     ``locked`` is the :class:`~dev_org.core.loop_lock.Refusal` naming the
     generation that stands in the way. The message names that generation and,
-    when a delivery is known to be in flight, the attempt. A refusal exits 1,
-    like every refusal (DEL-E8).
+    when a delivery is known to be in flight, the attempt.
     """
     print(f"error: generation {locked.generation} still has a delivery running")  # noqa: T201
     if locked.running:
@@ -75,7 +92,6 @@ def _refuse_start(locked: _loop_lock.Refusal) -> int:
             f"{locked.generation} runs the board; two loops never work the same board"
         )
     print("  next: dev-org status")  # noqa: T201
-    return 1
 
 
 def _attempts_running_line(load: Callable[[Path], dict[str, Any]]) -> Callable[[], str | None]:
@@ -127,16 +143,8 @@ def start_once(
     if getattr(args, "dry_run", False):
         print("dev-org start: dry run — the loop would look once at the board and stop.")  # noqa: T201
         return 0
-    # GEN-R36: two loops never work the same board. A start refuses while the
-    # one loop lock, shared by every generation (DEL-R28), names a live loop of
-    # another generation, or an attempt of it still runs: it names that
-    # generation and exits with code 1, as refusals do (GEN-E8).
-    refusal = _loop_lock.refuse(
-        generations.program_version(),
-        attempts_running=_attempts_running_line(attempts.load),
-    )
-    if refusal is not None:
-        return _refuse_start(refusal)
+    if other_generation_runs(attempts):
+        return 1
     board_dir = os.environ.get(BOARD_DIR_ENV, "").strip()
     if not board_dir:
         return _start_once_default(args, start_pause, deliver_run, attempts)
@@ -296,6 +304,7 @@ def restart(args: argparse.Namespace, attempts: AttemptParts) -> int:
 __all__ = [
     "AttemptParts",
     "live_session_count",
+    "other_generation_runs",
     "restart",
     "start_once",
     "update_engine",
