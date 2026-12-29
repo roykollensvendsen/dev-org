@@ -1,12 +1,14 @@
-"""``status``, ``next`` and ``show`` answer within 5 seconds from a cold start (CLI-R45, issue #5615).
+"""``status``, ``next`` and ``show`` answer within 5 seconds from a cold start (CLI-R45, issue #5792).
 
 ``dev-org status`` once took 52 seconds, and nothing would have noticed if a
 slow read had come back. Each command is started here as an operator starts
 it: a new process, with nothing kept from an earlier call, against a made-up
-board of 500 open issues in a temporary folder.
+board of 1000 open issues in a temporary folder.
 
 A stand-in ``gh`` serves the board, so the commands take their real path to
-GitHub's answers without reaching GitHub. Where a test database is set, as in
+GitHub's answers without reaching GitHub. Like ``gh issue list --limit``, it
+lists only the newest ``READ_LIMIT`` open issues, the most the board read asks
+for, while ``gh issue view`` still finds any of them. Where a test database is set, as in
 CI, the durable log also holds an attempt for every issue, since reading that
 log once for each issue is one way the time grows with the backlog.
 """
@@ -30,6 +32,7 @@ from conftest import in_operator_folder
 
 from dev_org.commands.status import gather
 from dev_org.core.board import BoardIssue
+from dev_org.gateway.board_read.reads import READ_LIMIT
 from dev_org.hub_repo import DEFAULT_REPOSITORY
 from dev_org.state.models import Attempt, Task
 from dev_org.state.pg.pg_store import PostgresStore
@@ -37,7 +40,7 @@ from dev_org.state.pg.pg_store import PostgresStore
 #: The longest a command may take, in seconds (CLI-R45).
 LIMIT_S = 5.0
 #: How many open issues the made-up board holds.
-ISSUES = 500
+ISSUES = 1000
 #: The issue ``show`` is asked about. It waits for the last issue on the board.
 SHOWN = 1
 #: A slow command gets this many starts, since a busy machine's load comes in bursts.
@@ -50,11 +53,12 @@ NEXT = ("next",)
 SHOW = ("show", str(SHOWN))
 COMMANDS = pytest.mark.parametrize("command", [STATUS, NEXT, SHOW], ids=" ".join)
 
-#: What each command prints only when it has read every issue on the board.
-#: ``show`` finds #500 open in the list of open numbers, so it waits for it.
+#: What each command prints only when it has read every issue ``gh`` lists.
+#: The shown issue is too old to be listed; ``show`` finds the last issue open
+#: in the list of open numbers, so it waits for it.
 READ_ALL = {
-    STATUS: f"NEXT {ISSUES - 1} ready, 1 waiting",
-    NEXT: f"the other {ISSUES - 1} open issues",
+    STATUS: f"NEXT {READ_LIMIT} ready, 0 waiting",
+    NEXT: f"the other {READ_LIMIT - 1} open issues",
     SHOW: f"waiting for #{ISSUES} to merge",
 }
 
@@ -137,9 +141,10 @@ def _write_json(path: Path, answer: object) -> None:
 
 def _write_board(folder: Path) -> None:
     """The answers the stand-in ``gh`` gives, and the stand-in itself."""
-    issues = [_issue(number) for number in range(1, ISSUES + 1)]
-    _write_json(folder / "board.json", issues)
-    _write_json(folder / "numbers.json", [{"number": issue["number"]} for issue in issues])
+    issues = [_issue(number) for number in range(ISSUES, 0, -1)]
+    listed = issues[:READ_LIMIT]
+    _write_json(folder / "board.json", listed)
+    _write_json(folder / "numbers.json", [{"number": issue["number"]} for issue in listed])
     for issue in issues:
         _write_json(folder / f"issue-{issue['number']}.json", issue)
     stand_in = folder / "bin" / "gh"
@@ -170,7 +175,7 @@ def _environment(folder: Path) -> dict[str, str]:
 
 @pytest.fixture
 def board(tmp_path: Path) -> Board:
-    """A board of 500 open issues, with no durable log to read."""
+    """A board of 1000 open issues, with no durable log to read."""
     (tmp_path / "home").mkdir()
     _write_board(tmp_path)
     return Board(folder=tmp_path, env=_environment(tmp_path))
@@ -256,7 +261,7 @@ def _hold_to(limit_s: float, board: Board, command: tuple[str, ...]) -> Run:
 
 
 def _assert_read_whole_board(run: Run, board: Board, command: tuple[str, ...]) -> None:
-    """The command succeeded, its answer needs all 500 issues, and it asked nothing unforeseen."""
+    """The command succeeded, its answer needs every listed issue, and it asked nothing unforeseen."""
     assert run.code == 0, run.err
     assert READ_ALL[command] in run.out, run.out
     assert board.noted("refused") == []
@@ -292,11 +297,11 @@ def test_a_slow_command_fails_with_its_name_its_seconds_and_the_number_of_issues
     said = str(failure.value)
     assert "`dev-org show 1`" in said
     assert re.search(r"took [1-9]\d*\.\d seconds|took 0\.[1-9] seconds", said)
-    assert "500 open issues" in said
+    assert f"{ISSUES} open issues" in said
 
 
 @COMMANDS
-def test_each_command_reads_the_500_issues_and_nothing_of_the_operators(
+def test_each_command_reads_the_listed_issues_and_nothing_of_the_operators(
     board: Board, command: tuple[str, ...]
 ) -> None:
     run = _run(board, command, start=WATCHED_START)
