@@ -41,6 +41,7 @@ class FakeGitHub:
         }
         self.conclusion = conclusion
         self.labels_removed: list[str] = []
+        self.comments: list[str] = []
 
     def __call__(self, req: urllib.request.Request) -> Any:
         method, url = req.get_method(), req.full_url
@@ -54,15 +55,23 @@ class FakeGitHub:
             return {}
         if "/actions/jobs/11" in url:  # the red check's job, whose log names its failure (issue #5151)
             return {"id": 11, "run_id": 5, "steps": []}
-        if "/issues/7/labels/" in url and method == "DELETE":
-            self.labels_removed.append(url.rsplit("/", 1)[-1])
-            return []
+        if "/issues/7/" in url:
+            return self._issue_write(method, url, req)
         if url.endswith("/pulls/7"):
             if method == "PATCH":
                 self.pull["body"] = json.loads(req.data or b"{}")["body"]  # type: ignore[arg-type]
             return self.pull
         msg = f"unexpected call {method} {url}"
         raise AssertionError(msg)
+
+    def _issue_write(self, method: str, url: str, req: urllib.request.Request) -> Any:
+        """A label taken off the pull request, or a comment written on it."""
+        if method == "DELETE":
+            self.labels_removed.append(url.rsplit("/", 1)[-1])
+            return []
+        assert (method, url.rsplit("/", 1)[-1]) == ("POST", "comments")
+        self.comments.append(json.loads(req.data or b"{}")["body"])  # type: ignore[arg-type]
+        return {}
 
 
 def _gateway(monkeypatch: pytest.MonkeyPatch, github: FakeGitHub) -> object:
@@ -109,6 +118,7 @@ def test_a_green_head_turns_the_draft_ready(monkeypatch: pytest.MonkeyPatch, tmp
     assert github.pull["draft"] is False
     assert "partial" in github.labels_removed
     assert "Closes #1367" in github.pull["body"]
+    assert [comment.splitlines()[-1] for comment in github.comments] == ["<!-- devorg:out-of-draft -->"]
     assert (
         ready_on_ci.READY_EVENT,
         {"pr": "7", "head": HEAD, "local_failures": ["tests/test_other.py::test_flaky"]},
