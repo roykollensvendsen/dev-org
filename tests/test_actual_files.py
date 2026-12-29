@@ -10,7 +10,12 @@ from dev_org.core import actual_files, actual_files_record, board, board_files
 from dev_org.core.board import BoardIssue, select
 from dev_org.core.board_files import expected_files, lane_files, overlap_partners
 from dev_org.core.labels import READY_LABEL
-from dev_org.core.slice_parser import ACTUAL_FILES_HEADING, read_actual_files
+from dev_org.core.slice_parser import (
+    ACTUAL_FILES_END,
+    ACTUAL_FILES_HEADING,
+    ACTUAL_FILES_START,
+    read_actual_files,
+)
 
 if TYPE_CHECKING:
     import pytest
@@ -68,7 +73,8 @@ def test_an_older_actual_files_section_is_replaced_not_repeated() -> None:
 def test_a_section_in_the_middle_is_replaced_in_place() -> None:
     body = "## Actual files\n\n- src/old.py\n\n## Expected files\n\n- src/a.py\n"
     updated = actual_files.with_actual_files(body, ["src/c.py"])
-    assert updated == "## Actual files\n\n- src/c.py\n\n## Expected files\n\n- src/a.py\n"
+    block = f"{ACTUAL_FILES_START}\n## Actual files\n\n- src/c.py\n{ACTUAL_FILES_END}\n"
+    assert updated == f"{block}\n## Expected files\n\n- src/a.py\n"
 
 
 def test_a_failed_write_is_logged_and_never_ends_the_delivery(caplog: pytest.LogCaptureFixture) -> None:
@@ -86,7 +92,7 @@ def test_a_gateway_that_cannot_rewrite_an_issue_is_skipped() -> None:
 def test_the_writer_leans_only_on_the_issue_grammar() -> None:
     source = pathlib.Path(actual_files.__file__).read_text(encoding="utf-8")  # issues #4890 and #5309
     imports = [line for line in source.splitlines() if line.startswith("from dev_org")]
-    assert imports == ["from dev_org.core.slice_parser import ACTUAL_FILES_HEADING, actual_files_span"]
+    assert imports == ["from dev_org.core import slice_parser"]
 
 
 def test_the_delivery_records_the_files_right_after_its_pull_request_opens() -> None:

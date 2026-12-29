@@ -14,7 +14,8 @@ section starts at a line that is exactly ``## <Name>``, a criterion is
 ``- [ ] <text>`` ( ``- [x]`` and ``- [X]`` are ticked) with a two-space
 continuation joining its text, a file item is ``- <path>`` (the path may sit
 in backticks), and a dependency is ``- #<number>`` followed by words for
-people, or the single ``- nothing``.
+people, or the single ``- nothing``. Dev-org's own block of changed files is
+no part of the grammar: nothing between its markers is read as an issue's text.
 """
 
 from __future__ import annotations
@@ -66,11 +67,17 @@ class SliceForm:
 
 
 def _significant_lines(body: str) -> list[str]:
-    """The body's lines with CRLF folded, trailing spaces dropped, blanks and HTML comments gone."""
-    folded = body.replace("\r\n", "\n")
+    """The body's lines with CRLF folded, trailing spaces dropped, blanks and HTML comments gone.
+
+    Dev-org's own block of changed files is gone too (BOARD-R47).
+    """
+    folded = body.replace("\r\n", "\n").splitlines()
+    block = actual_files_block(folded)
+    if block is not None:
+        del folded[slice(*block)]
     lines: list[str] = []
     in_comment = False
-    for raw in folded.splitlines():
+    for raw in folded:
         line = raw.rstrip()
         if in_comment:
             in_comment = "-->" not in line
@@ -639,37 +646,88 @@ def parse_body(body: str) -> ParsedSlice:
     )
 
 
-#: The heading of the section dev-org writes on a delivered issue: the files
-#: its branch really changed (issue #544). The grammar reads it here, so the
-#: board takes the files from the module it already reads (issue #5309).
+#: The heading over the files a delivery's branch really changed (issue #544).
+#: The grammar reads them here, so the board takes the files from the module
+#: it already reads (issue #5309).
 ACTUAL_FILES_HEADING = "## Actual files"
 
+#: The two lines around dev-org's own block of changed files (BOARD-R47).
+ACTUAL_FILES_START = "<!-- devorg:actual-files -->"
+ACTUAL_FILES_END = "<!-- /devorg:actual-files -->"
 
-def actual_files_span(lines: list[str]) -> tuple[int, int] | None:
-    """Where the ``## Actual files`` section starts and ends, or None."""
-    for start, line in enumerate(lines):
-        if line.strip().casefold() == ACTUAL_FILES_HEADING.casefold():
-            end = start + 1
-            while end < len(lines) and not lines[end].lstrip().startswith("#"):
-                end += 1
-            return start, end
+#: What may follow a section dev-org wrote: another heading, or a marker line.
+_AFTER_OLD_SECTION = ("#", "<!--")
+
+
+def actual_files_block(lines: list[str]) -> tuple[int, int] | None:
+    """Where dev-org's marked block starts and ends, markers included, or None.
+
+    A start marker with no end marker opens nothing, so a marker somebody
+    deleted never hides the rest of the body.
+    """
+    start: int | None = None
+    for index, line in enumerate(lines):
+        if line.rstrip() == ACTUAL_FILES_START:
+            start = index
+        elif start is not None and line.rstrip() == ACTUAL_FILES_END:
+            return start, index + 1
     return None
 
 
+def actual_files_span(lines: list[str]) -> tuple[int, int] | None:
+    """Where dev-org keeps the changed files: its block, else an old section, or None.
+
+    Before the block existed, dev-org wrote a plain ``## Actual files``
+    section. One in exactly the shape it wrote still counts; any other
+    section under that heading is a person's.
+    """
+    block = actual_files_block(lines)
+    if block is not None:
+        return block
+    for start, line in enumerate(lines):
+        if line.rstrip() == ACTUAL_FILES_HEADING:
+            end = _old_section_end(lines, start)
+            if end is not None:
+                return start, end
+    return None
+
+
+def _old_section_end(lines: list[str], start: int) -> int | None:
+    """The end of the old section at ``start``, or None when dev-org did not write it.
+
+    Dev-org wrote one blank line, then each path once in sorted order, and
+    nothing more before the next heading.
+    """
+    first = start + 2
+    end = first
+    while end < len(lines) and lines[end].startswith("- "):
+        end += 1
+    if end == first or lines[start + 1].strip() or not _listed_by_dev_org(lines[first:end]):
+        return None
+    after = next((line for line in lines[end:] if line.strip()), "#")
+    return end if after.startswith(_AFTER_OLD_SECTION) else None
+
+
+def _listed_by_dev_org(items: list[str]) -> bool:
+    """Whether the items are bare paths, each named once and in sorted order."""
+    names = [item[2:].rstrip() for item in items]
+    return names == sorted(set(names)) and all(len(name.split()) == 1 for name in names)
+
+
 def read_actual_files(body: str) -> frozenset[str]:
-    """The paths an issue's ``## Actual files`` section names, or empty."""
+    """The changed files dev-org wrote onto an issue, or empty."""
     lines = str(body or "").splitlines()
     span = actual_files_span(lines)
     if span is None:
         return frozenset()
-    bullets = (line.strip() for line in lines[span[0] + 1 : span[1]])
-    names = (line.lstrip("-* ").strip().strip("`") for line in bullets if line.startswith(("-", "*")))
-    return frozenset(name for name in names if name)
+    return frozenset(line[2:].strip() for line in lines[slice(*span)] if line.startswith("- "))
 
 
 __all__ = [
     "ACCEPTANCE_HEADING",
+    "ACTUAL_FILES_END",
     "ACTUAL_FILES_HEADING",
+    "ACTUAL_FILES_START",
     "BODY_FAULT_CODES",
     "FAULT_ORDER",
     "FAULT_WORDS",
@@ -683,6 +741,7 @@ __all__ = [
     "Fault",
     "ParsedSlice",
     "SliceForm",
+    "actual_files_block",
     "actual_files_span",
     "parse_body",
     "parse_issue",
