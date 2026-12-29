@@ -269,10 +269,12 @@ class FileLogStore:
         trailing newline that cannot be read — is skipped, and the store fills
         :attr:`torn_tail_dropped` so the reader can warn once and go on.
         """
-        if not path.exists():
-            return []
+        # Only a store never written is empty. A store that cannot be reached,
+        # such as a folder without read access, is unreadable, never empty (LOG-R8).
         try:
             raw = path.read_bytes()
+        except FileNotFoundError:
+            return []
         except OSError:
             _log_fail("the log store cannot be read")
         try:
