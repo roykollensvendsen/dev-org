@@ -9,7 +9,7 @@ from pathlib import Path
 
 from dev_org.gateway import pr_shots
 from dev_org.gateway.pr_shots import demos
-from dev_org.gateway.pr_shots.text import Comparison, comment_body
+from dev_org.gateway.pr_shots.text import Comparison, pictures_body
 from dev_org.tui import shots, shots_tabs
 
 
@@ -19,12 +19,14 @@ def _pictures() -> dict[str, str]:
 
 
 class FakeGitHub:
-    """A forge that keeps files per branch and comments per pull request."""
+    """A forge that keeps files per branch and one pull request's description."""
 
     def __init__(self, *, fail_put: bool = False) -> None:
         self.repo = "owner/repo"
         self.files: dict[tuple[str, str], bytes] = {}
-        self.comments: list[tuple[str, str]] = []
+        self.description = "Intent.\n"
+        #: Each description written, with its pull request.
+        self.edits: list[tuple[str, str]] = []
         self.fail_put = fail_put
 
     def put_file(self, *, branch: str, path: str, content: bytes, message: str) -> None:
@@ -34,8 +36,13 @@ class FakeGitHub:
             raise RuntimeError(msg)
         self.files[branch, path] = content
 
-    def add_issue_comment(self, external_id: str, body: str) -> None:
-        self.comments.append((external_id, body))
+    def pr_body(self, pr: str) -> str:
+        assert pr == "1500"
+        return self.description
+
+    def edit_pr_body(self, *, pr: str, body: str) -> None:
+        self.description = body
+        self.edits.append((pr, body))
 
 
 def _runner(drawn: dict[Path, dict[str, str]], ran: list[tuple[list[str], Path]]) -> pr_shots.Runner:
@@ -97,7 +104,7 @@ def test_changed_screens_are_pushed_and_shown_side_by_side(tmp_path: Path) -> No
         ("pr-shots", f"{folder}/before/org.svg"): before["org"].encode(),
         ("pr-shots", f"{folder}/after/org.svg"): after["org"].encode(),
     }
-    [(pr, body)] = github.comments
+    [(pr, body)] = github.edits
     assert pr == "1500"
     raw = "https://raw.githubusercontent.com/owner/repo/pr-shots"
     assert f"![org compare]({raw}/{folder}/compare/org.svg?sanitize=true)" in body
@@ -114,7 +121,7 @@ def test_unchanged_screens_are_named_not_shown(tmp_path: Path) -> None:
         lambda _e: None,
         _runner({delivery.main_checkout: before, delivery.head_checkout: after}, []),
     )
-    [(_, body)] = github.comments
+    [(_, body)] = github.edits
     # The pictures are read in the order of their file names, ``.svg`` included.
     kept = sorted(f"{name}.svg" for name in before if name != "org" and not name.startswith("demo-"))
     unchanged = ", ".join(name.removesuffix(".svg") for name in kept)
@@ -125,7 +132,7 @@ def test_unchanged_screens_are_named_not_shown(tmp_path: Path) -> None:
     assert not any("places" in path for _, path in github.files)
 
 
-def test_a_new_push_adds_a_new_comment_and_keeps_the_old(tmp_path: Path) -> None:
+def test_a_new_push_rewrites_the_section_and_keeps_the_old_pictures(tmp_path: Path) -> None:
     before = _pictures()
     first = {**before, "org": before["org"].replace("dev-org", "dev-0rg")}
     second = {**before, "moves": before["moves"].replace("dev-org", "dev-0rg")}
@@ -134,9 +141,10 @@ def test_a_new_push_adds_a_new_comment_and_keeps_the_old(tmp_path: Path) -> None
         delivery = _delivery(tmp_path / head[0], head)
         runner = _runner({delivery.main_checkout: before, delivery.head_checkout: after}, [])
         pr_shots.post(github, delivery, lambda _e: None, runner)
-    assert len(github.comments) == 2
-    assert "aaaaaaaaaaaa" in github.comments[0][1]
-    assert "bbbbbbbbbbbb" in github.comments[1][1]
+    assert len(github.edits) == 2
+    assert "aaaaaaaaaaaa" in github.edits[0][1]
+    assert "bbbbbbbbbbbb" in github.description
+    assert "aaaaaaaaaaaa" not in github.description
     assert ("pr-shots", f"pr-1500/{'a' * 12}/after/org.svg") in github.files
     assert ("pr-shots", f"pr-1500/{'b' * 12}/after/moves.svg") in github.files
 
@@ -151,7 +159,7 @@ def test_a_failure_is_traced_and_the_pr_says_the_pictures_are_missing(tmp_path: 
     github = FakeGitHub()
     assert pr_shots.post(github, delivery, lambda e: events.append(dict(e)), broken) is False
     assert events[0]["event"] == "pr_shots_failed"
-    [(_, body)] = github.comments
+    [(_, body)] = github.edits
     assert "missing" in body
 
 
@@ -164,7 +172,7 @@ def test_a_refused_push_is_traced_and_never_raises(tmp_path: Path) -> None:
     runner = _runner({delivery.main_checkout: before, delivery.head_checkout: after}, [])
     assert pr_shots.post(github, delivery, lambda e: events.append(dict(e)), runner) is False
     assert "contents API refused" in str(events[0]["reason"])
-    assert "missing" in github.comments[0][1]
+    assert "missing" in github.description
 
 
 def test_only_a_pr_that_changes_the_view_wants_pictures() -> None:
@@ -186,7 +194,7 @@ def test_a_changed_quality_view_is_shown_beside_the_demos_picture(tmp_path: Path
     folder = f"pr-1500/{'a' * 12}"
     assert ("pr-shots", f"{folder}/compare/{view}.svg") in github.files
     assert github.files[("pr-shots", f"{folder}/demo/{view}.svg")] == before[f"demo-{view}"].encode()
-    [(_, body)] = github.comments
+    [(_, body)] = github.edits
     assert f"![{view} compare]({RAW}/{folder}/compare/{view}.svg?sanitize=true)" in body
     assert f"![{view} demo]({RAW}/{folder}/demo/{view}.svg?sanitize=true)" in body
     assert "The approved demo's picture of the same view" in body
@@ -194,7 +202,7 @@ def test_a_changed_quality_view_is_shown_beside_the_demos_picture(tmp_path: Path
 
 def test_a_screen_the_demo_lacks_shows_no_demo_picture() -> None:
     comparison = Comparison(("org", "quality-summary"), (), ("quality-summary",))
-    body = comment_body("owner/repo", "pr-1/abc", "abc", comparison)
+    body = pictures_body("owner/repo", "pr-1/abc", "abc", comparison)
     assert "org demo" not in body
     assert "quality-summary demo" in body
 

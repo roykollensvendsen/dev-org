@@ -2,13 +2,13 @@
 
 When a delivery's pull request changes the terminal view, the pictures of
 every screen from main (before) and from the pull request's head (after)
-are pushed to a branch of their own, ``pr-shots``, and a comment on the pull
-request shows one composed picture per changed screen (issue #5713). ``gh``
-cannot attach an image to a comment, but the repository is public, so a
-picture on a branch is linked by its raw address.
+are pushed to a branch of their own, ``pr-shots``, and the "Before and after"
+section of the pull request's own description shows one composed picture per
+changed screen (issues #5713, #5727). ``gh`` cannot attach an image, but the
+repository is public, so a picture on a branch is linked by its raw address.
 
 Taking pictures never fails the delivery: a failure is written to the trace
-and the pull request is told the pictures are missing.
+and the description's section says the pictures are missing.
 """
 
 from __future__ import annotations
@@ -26,7 +26,16 @@ from typing import TYPE_CHECKING, Any, Protocol
 from dev_org.gateway.pr_shots import compose, demos
 from dev_org.gateway.pr_shots import screens as screens_mod
 from dev_org.gateway.pr_shots.base import git_line, merge_base
-from dev_org.gateway.pr_shots.text import BRANCH, COMPOSED, Comparison, comment_body, missing_body, raw_url
+from dev_org.gateway.pr_shots.text import (
+    BRANCH,
+    COMPOSED,
+    Comparison,
+    framed,
+    missing_body,
+    pictures_body,
+    raw_url,
+    with_section,
+)
 
 #: A pull request that changes a file under this folder gets pictures.
 VIEW_FOLDER = "src/dev_org/tui/"
@@ -44,16 +53,12 @@ Trace = Callable[[dict[str, object]], None]
 
 
 class ShotsHost(Protocol):
-    """What the pictures need from the forge: a file on a branch and a comment."""
+    """What the pictures need from the forge: a file on a branch and the pull request's description."""
 
     repo: str
 
     def put_file(self, *, branch: str, path: str, content: bytes, message: str) -> None:
         """Write one file on a branch, making the branch when it is missing."""
-        ...
-
-    def add_issue_comment(self, external_id: str, body: str) -> None:
-        """Write one comment on a pull request."""
         ...
 
     def pr_body(self, pr: str) -> str:
@@ -101,37 +106,49 @@ class Delivery:
 
 
 def post(host: ShotsHost, delivery: Delivery, trace: Trace, runner: Runner) -> bool:
-    """Push the pictures and comment on the pull request; never raise.
+    """Push the pictures and show them in the pull request's description; never raise.
 
-    Each head gets a folder and a comment of its own, so a new push adds a
-    new comment and the old one stays. Returns whether the pictures posted.
+    Each head gets a folder of its own on the pictures branch, and the
+    description's "Before and after" section is rewritten for the newest
+    head (issue #5727). Returns whether the pictures posted.
     """
     pr, head = delivery.pr, delivery.head
     try:
-        with tempfile.TemporaryDirectory(prefix="pr-shots-") as tmp:
-            before, _ = demos.split(take(delivery.main_checkout, Path(tmp) / "before", runner))
-            after, demo = demos.split(take(delivery.head_checkout, Path(tmp) / "after", runner))
-        if not after:
-            msg = "the head drew no pictures"
-            raise RuntimeError(msg)
-        changed = compose.composed(before, after)
-        comparison = demos.beside(compare(list(dict.fromkeys([*before, *after])), changed), demo)
-        folder = folder_for(pr, head)
-        sides = (("before", before), ("after", after), ("demo", demo), (COMPOSED, changed))
-        for side, pictures in sides:
-            shown = {name: pictures[name] for name in comparison.changed if name in pictures}
-            _push(host, delivery, f"{folder}/{side}", shown)
-        host.add_issue_comment(pr, comment_body(host.repo, folder, head, comparison))
+        comparison = _push_pictures(host, delivery, runner)
+        describe(host, pr, pictures_body(host.repo, folder_for(pr, head), head, comparison))
     except FAILURES as exc:
         reason = f"{type(exc).__name__}: {exc}"
         trace({"event": "pr_shots_failed", "pr": pr, "head": head, "reason": reason})
         try:
-            host.add_issue_comment(pr, missing_body(head, reason))
+            describe(host, pr, missing_body(head, reason))
         except FAILURES as again:
-            trace({"event": "pr_shots_failed", "pr": pr, "head": head, "reason": f"comment: {again}"})
+            trace({"event": "pr_shots_failed", "pr": pr, "head": head, "reason": f"description: {again}"})
         return False
     trace({"event": "pr_shots_posted", "pr": pr, "head": head, "changed": list(comparison.changed)})
     return True
+
+
+def describe(host: ShotsHost, pr: str, text: str) -> None:
+    """Rewrite the "Before and after" section of ``pr``'s description with ``text``, leaving the rest."""
+    number = pr.removeprefix("#")
+    host.edit_pr_body(pr=number, body=with_section(host.pr_body(number), framed(text)))
+
+
+def _push_pictures(host: ShotsHost, delivery: Delivery, runner: Runner) -> Comparison:
+    """Draw every screen on both sides and push the changed ones' pictures to the head's folder."""
+    with tempfile.TemporaryDirectory(prefix="pr-shots-") as tmp:
+        before, _ = demos.split(take(delivery.main_checkout, Path(tmp) / "before", runner))
+        after, demo = demos.split(take(delivery.head_checkout, Path(tmp) / "after", runner))
+    if not after:
+        msg = "the head drew no pictures"
+        raise RuntimeError(msg)
+    changed = compose.composed(before, after)
+    comparison = demos.beside(compare(list(dict.fromkeys([*before, *after])), changed), demo)
+    folder = folder_for(delivery.pr, delivery.head)
+    for side, pictures in (("before", before), ("after", after), ("demo", demo), (COMPOSED, changed)):
+        shown = {name: pictures[name] for name in comparison.changed if name in pictures}
+        _push(host, delivery, f"{folder}/{side}", shown)
+    return comparison
 
 
 def _push(host: ShotsHost, delivery: Delivery, folder: str, pictures: Mapping[str, bytes]) -> None:
@@ -158,8 +175,8 @@ class AfterDelivery:
 
     The delivery's own checkout lends two throwaway checkouts, one of main
     and one of the head, which are removed again; nothing here fails the
-    delivery. When the project lists its screens, the changed ones go in the
-    pull request's description instead of a comment (issue #5718).
+    delivery. Either way the pictures go in the pull request's description:
+    the project's listed screens (issue #5718), or else the view's (issue #5727).
     """
 
     host: ShotsHost
@@ -296,11 +313,10 @@ class ScreenTexts:
 class GitHubShotsHost:
     """Put a picture on the pictures branch through GitHub's contents API."""
 
-    def __init__(self, api: Callable[..., object], repo: str, comment: Callable[[str, str], None]) -> None:
-        """Bind GitHub's API call, the repository, and the comment writer."""
+    def __init__(self, api: Callable[..., object], repo: str) -> None:
+        """Bind GitHub's API call and the repository."""
         self._api = api
         self.repo = repo
-        self._comment = comment
 
     def _ensure_branch(self, branch: str) -> None:
         try:
@@ -318,10 +334,6 @@ class GitHubShotsHost:
         self._ensure_branch(branch)
         body = {"message": message, "content": base64.b64encode(content).decode(), "branch": branch}
         self._api("PUT", f"/repos/{self.repo}/contents/{path}", body=body)
-
-    def add_issue_comment(self, external_id: str, body: str) -> None:
-        """Write one comment on a pull request."""
-        self._comment(external_id, body)
 
     def pr_body(self, pr: str) -> str:
         """The pull request's description, or empty when it has none."""
@@ -342,9 +354,6 @@ class GitHubShotsMixin:
         def _api(self, method: str, path: str, *, body: dict[str, Any] | None = None) -> dict[str, Any]: ...
         @staticmethod
         def _run_shell_in(folder: str, command: str) -> None: ...
-        def add_issue_comment(self, external_id: str, body: str) -> None:
-            """Write one comment on an issue or pull request."""
-
         def pr_file_changes(self, *, pr: str) -> list[dict[str, str]]:
             """Each changed file of a pull request."""
 
@@ -356,7 +365,7 @@ class GitHubShotsMixin:
 
     def screen_texts(self, *, pr: str) -> dict[str, dict[str, str]]:
         """The text of every screen on main and on ``pr``'s head, for the likeness gate (issue #2332)."""
-        host = GitHubShotsHost(self._api, self.repo, self.add_issue_comment)
+        host = GitHubShotsHost(self._api, self.repo)
         return ScreenTexts(self._authed_remote(), self._run_git, self._run_git_in, self._run_quoted, host)(pr)
 
     def after_delivery(
@@ -366,7 +375,7 @@ class GitHubShotsMixin:
 
         ``screens`` is the project's list of screens from the settings (issue #5718).
         """
-        host = GitHubShotsHost(self._api, self.repo, self.add_issue_comment)
+        host = GitHubShotsHost(self._api, self.repo)
         listed = screens_mod.parse(screens)
         return AfterDelivery(host, self._pr_paths, checkout, trace, self._run_quoted, listed)
 

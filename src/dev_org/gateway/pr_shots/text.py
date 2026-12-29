@@ -1,7 +1,11 @@
-"""The words of the comment that shows a pull request's pictures (issue #3109).
+"""The words that show a pull request's pictures in its description (issues #3109, #5727).
+
+The pictures stand in a "Before and after" section of the pull request's own
+description, between two hidden marks, so each new head rewrites that
+section and leaves the rest of the description as it was.
 
 Plain text work: nothing here takes a picture, runs git or asks GitHub.
-The folder's ``__init__`` does that, and posts the text this module writes.
+The folder's ``__init__`` does that, and writes the text this module makes.
 """
 
 from __future__ import annotations
@@ -36,15 +40,31 @@ COMPOSED = "compare"
 
 #: How to read a composed picture, said once above them.
 LEGEND = (
-    "Each changed screen is one picture: the red BEFORE is main, the green AFTER is this pull request,"
-    " and a red box marks each change. A close-up of a small change comes first."
+    "Each changed screen is one picture: the whole window before on the left under a red BEFORE (main),"
+    " and after on the right under a green AFTER (this pull request). A red box marks each change."
 )
 
+#: The marks round the section, so a new head replaces it and the rest stays.
+START, END = "<!-- before-and-after:start -->", "<!-- before-and-after:end -->"
+HEADING = "## Before and after"
+_SECTION = re.compile(re.escape(START) + ".*?" + re.escape(END) + r"\n?", re.DOTALL)
 
-def comment_body(repo: str, folder: str, head: str, comparison: Comparison) -> str:
-    """The comment: one composed picture per changed screen, unchanged ones only named.
 
-    When no screen changed, the comment is one line with no pictures (issue #1422).
+def framed(text: str) -> str:
+    """``text`` under the "Before and after" heading, between the marks a new head rewrites."""
+    return "\n".join([START, HEADING, "", text.rstrip("\n"), END]) + "\n"
+
+
+def with_section(body: str, text: str) -> str:
+    """``body`` with its "Before and after" section replaced by ``text``; empty ``text`` removes it."""
+    rest = _SECTION.sub("", body).rstrip("\n")
+    return f"{rest}\n\n{text}" if text else rest + "\n"
+
+
+def pictures_body(repo: str, folder: str, head: str, comparison: Comparison) -> str:
+    """The section's text: one composed picture per changed screen, unchanged ones only named.
+
+    When no screen changed, the text is one line with no pictures (issue #1422).
     """
     if not comparison.changed:
         names = ", ".join(comparison.unchanged)
@@ -61,12 +81,12 @@ def comment_body(repo: str, folder: str, head: str, comparison: Comparison) -> s
 
 
 def _picture(repo: str, folder: str, name: str, side: str) -> str:
-    """One picture of the comment, linked from the pictures branch."""
+    """One picture of the section, linked from the pictures branch."""
     return f"![{name} {side}]({raw_url(repo, f'{folder}/{side}/{name}.svg')})"
 
 
 def missing_body(head: str, reason: str) -> str:
-    """The comment that says the pictures are missing, and why.
+    """The section's text that says the pictures are missing, and why.
 
     The missing piece is named in one line first, before the full reason
     with its traceback (issue #1844).

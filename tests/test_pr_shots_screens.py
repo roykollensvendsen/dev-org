@@ -18,7 +18,7 @@ from rich.console import Console
 from dev_org import settings
 from dev_org.gateway import pr_shots
 from dev_org.gateway.pr_shots import compose, screens, textshot
-from dev_org.gateway.pr_shots.text import BRANCH
+from dev_org.gateway.pr_shots.text import BRANCH, HEADING, with_section
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -140,7 +140,7 @@ def test_a_pr_touching_a_listed_file_gets_the_pair_in_its_description(tmp_path: 
     step(tmp_path, host, project, ["web/index.html"])(pr="#7", head=HEAD)
     assert project.drawn == 2
     assert host.body.startswith("## Intent\n\nA change.\n")
-    assert screens.HEADING in host.body
+    assert HEADING in host.body
     assert "### home page" in host.body
     path = f"pr-7/{HEAD[:12]}/compare/home-page.svg"
     assert path in host.files
@@ -148,7 +148,7 @@ def test_a_pr_touching_a_listed_file_gets_the_pair_in_its_description(tmp_path: 
     assert not host.comments
     # A new head replaces the section rather than adding a second one.
     step(tmp_path / "again", host, FakeProject(), ["web/index.html"])(pr="#7", head=HEAD)
-    assert host.body.count(screens.HEADING) == 1
+    assert host.body.count(HEADING) == 1
 
 
 def test_a_pr_touching_no_listed_file_gets_no_section(tmp_path: Path) -> None:
@@ -156,7 +156,7 @@ def test_a_pr_touching_no_listed_file_gets_no_section(tmp_path: Path) -> None:
     host, project = FakeHost(), FakeProject()
     step(tmp_path, host, project, ["README.md"])(pr="#7", head=HEAD)
     assert project.drawn == 0
-    assert screens.HEADING not in host.body
+    assert HEADING not in host.body
     assert not host.files
 
 
@@ -208,9 +208,9 @@ def test_a_commands_printed_text_becomes_a_terminal_picture(
 
 def test_the_section_leaves_with_no_changed_screen() -> None:
     """A head whose screens all look the same takes an earlier section out again."""
-    body = screens.with_section("## Intent\n", screens.section("o/r", "pr-1/abc", ["home"]))
-    assert screens.HEADING in body
-    assert screens.with_section(body, "") == "## Intent\n"
+    body = with_section("## Intent\n", screens.section("o/r", "pr-1/abc", ["home"]))
+    assert HEADING in body
+    assert with_section(body, "") == "## Intent\n"
 
 
 def test_dev_orgs_own_status_command_draws_through_a_real_shell(tmp_path: Path) -> None:

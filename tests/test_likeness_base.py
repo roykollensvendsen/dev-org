@@ -85,7 +85,7 @@ def _runner(cmd: Sequence[str], cwd: Path) -> None:
 
 
 class Host:
-    """The pictures branch and its comments, in memory."""
+    """The pictures branch in memory, refusing any change to the description."""
 
     repo = "o/r"
 
@@ -95,9 +95,6 @@ class Host:
     def put_file(self, *, branch: str, path: str, content: bytes, message: str) -> None:
         del branch, message
         self.files[path] = content
-
-    def add_issue_comment(self, external_id: str, body: str) -> None:
-        raise AssertionError((external_id, body))
 
     def pr_body(self, pr: str) -> str:
         raise AssertionError(pr)
@@ -153,16 +150,20 @@ def test_the_likeness_comment_shows_composed_pictures_and_names_the_before_commi
     assert "main's newer row" not in comment
 
 
-class CommentHost(Host):
-    """The pictures branch in memory, keeping the comments the pictures step posts."""
+class DescriptionHost(Host):
+    """The pictures branch in memory, keeping each description the pictures step writes."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.comments: list[str] = []
+        self.descriptions: list[str] = []
 
-    def add_issue_comment(self, external_id: str, body: str) -> None:
-        del external_id
-        self.comments.append(body)
+    def pr_body(self, pr: str) -> str:
+        del pr
+        return self.descriptions[-1] if self.descriptions else ""
+
+    def edit_pr_body(self, *, pr: str, body: str) -> None:
+        del pr
+        self.descriptions.append(body)
 
 
 def _delivery_checkout(tmp_path: Path) -> tuple[Path, str]:
@@ -181,16 +182,16 @@ def _delivery_checkout(tmp_path: Path) -> tuple[Path, str]:
     return checkout, head
 
 
-def test_the_pictures_comment_draws_before_at_the_merge_base_not_today_main(tmp_path: Path) -> None:
+def test_the_pictures_section_draws_before_at_the_merge_base_not_today_main(tmp_path: Path) -> None:
     checkout, head = _delivery_checkout(tmp_path)
-    host, events = CommentHost(), list[dict[str, object]]()
+    host, events = DescriptionHost(), list[dict[str, object]]()
     step = AfterDelivery(host, lambda _pr: ["src/dev_org/tui/view.py"], checkout, events.append, _real_runner)
     step(pr="7", head=head)
     before = [content for path, content in host.files.items() if "/before/" in path]
     assert len(before) == 1, events
     assert b"Needs" in before[0]
     assert all(b"Newer" not in content for content in host.files.values())
-    assert len(host.comments) == 1
+    assert len(host.descriptions) == 1
 
 
 def _real_runner(cmd: Sequence[str], cwd: Path) -> None:

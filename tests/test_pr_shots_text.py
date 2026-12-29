@@ -1,4 +1,4 @@
-"""The whole wording of the picture comment, word for word (issue #3109)."""
+"""The whole wording of the description's pictures section, word for word (issue #3109)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from dev_org.gateway import pr_shots
 from dev_org.gateway.pr_shots import text as pr_shots_text
 
 HEAD = "0123456789abcdef" + "0" * 24
-WORDING = {"raw_url", "comment_body", "missing_body", "missing_piece"}
+WORDING = {"raw_url", "pictures_body", "missing_body", "missing_piece", "framed", "with_section"}
 
 
 def _defined(module_file: str) -> set[str]:
@@ -21,19 +21,19 @@ def _defined(module_file: str) -> set[str]:
 def test_the_wording_is_defined_only_in_its_own_file() -> None:
     assert _defined(pr_shots_text.__file__) >= WORDING
     assert _defined(pr_shots.__file__) & WORDING == set()
-    assert pr_shots.comment_body is pr_shots_text.comment_body
+    assert pr_shots.pictures_body is pr_shots_text.pictures_body
     assert pr_shots.missing_body is pr_shots_text.missing_body
 
 
-def test_the_picture_comment_is_pinned_word_for_word() -> None:
+def test_the_pictures_section_is_pinned_word_for_word() -> None:
     comparison = pr_shots_text.Comparison(changed=("home",), unchanged=("flow",))
-    body = pr_shots_text.comment_body("owner/project", "pr-7/0123456789ab", HEAD, comparison)
+    body = pr_shots_text.pictures_body("owner/project", "pr-7/0123456789ab", HEAD, comparison)
     pictures = "https://raw.githubusercontent.com/owner/project/pr-shots/pr-7/0123456789ab"
     assert body == (
         "### Pictures of the view at 0123456789ab\n"
         "\n"
-        "Each changed screen is one picture: the red BEFORE is main, the green AFTER is this pull request,"
-        " and a red box marks each change. A close-up of a small change comes first.\n"
+        "Each changed screen is one picture: the whole window before on the left under a red BEFORE (main),"
+        " and after on the right under a green AFTER (this pull request). A red box marks each change.\n"
         "\n"
         "#### home\n"
         "\n"
@@ -43,7 +43,7 @@ def test_the_picture_comment_is_pinned_word_for_word() -> None:
     )
 
 
-def test_the_missing_pictures_comment_is_pinned_word_for_word() -> None:
+def test_the_missing_pictures_text_is_pinned_word_for_word() -> None:
     reason = "RuntimeError: it failed: Traceback:\nModuleNotFoundError: No module named 'psycopg'\nexit 1"
     assert pr_shots_text.missing_body(HEAD, reason) == (
         "### Pictures of the view at 0123456789ab are missing\n"
