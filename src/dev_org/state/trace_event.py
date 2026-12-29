@@ -10,16 +10,12 @@ import hashlib
 from datetime import UTC, datetime
 
 from dev_org.state.models import Event
-from dev_org.state.trace_file import EVENT_SCHEMA
-
-
-def schema_of(record: dict[str, object]) -> str:
-    """The record shape a trace line names; a line from before issue #5777 names none and is v1."""
-    return str(record.get("schema") or EVENT_SCHEMA)
 
 
 def event_from_trace(record: dict[str, object], *, task_id: str, attempt_id: str) -> Event:
     """The Event model for one trace record (schema dev-org.event.v1).
+
+    A line written before issue #5777 names no schema, and reads as v1 too.
 
     The id is derived deterministically from the record's identity (event
     type, task, attempt, source, occurrence time), so re-reading the same
