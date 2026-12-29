@@ -30,13 +30,16 @@ if TYPE_CHECKING:
 #: turned PR #3747 red in CI only, since no rule above chose it (issue #3634).
 #: The quality ratchet is another: it holds the whole system, so a new import
 #: that made a module less stable than those importing it turned PR #5038 red
-#: in CI only, though the ratchet takes some twenty seconds.
+#: in CI only, though the ratchet takes some twenty seconds. The git time
+#: limit guard reads every source file, so a new git call without a time limit
+#: turned PR #5735 and PR #5746 red in CI only (issue #5751).
 GUARDS = (
     "tests/test_architecture.py",
     "tests/test_manifest.py",
     "tests/test_english_only.py",
     "tests/test_durations_cover_the_suite.py",
     "tests/test_quality_ratchet.py",
+    "tests/test_every_git_call_has_a_time_limit.py",
 )
 
 #: Changed files that can affect every test, so the whole suite runs.
@@ -50,7 +53,26 @@ def local_tests(paths: Iterable[str], root: pathlib.Path) -> tuple[str, ...]:
         return ()
     chosen = check_tests.tests_for(changed, root) or touching_tests(changed, root)
     guards = [guard for guard in GUARDS if (root / guard).is_file()]
-    return tuple(sorted({*chosen, *guards}))
+    return tuple(sorted({*chosen, *guards, *module_list_tests(changed, root)}))
+
+
+def module_list_tests(paths: Iterable[str], root: pathlib.Path) -> tuple[str, ...]:
+    """Each changed module's own test that its list of tests is complete, where one exists.
+
+    A test that imports ``steer`` but was missing from its ``module.toml`` turned
+    PR #5745 red in CI only, since no rule above chose that check (issue #5751).
+    """
+    names = {_top_module(path) for path in paths} - {""}
+    found = (f"tests/test_{name}_module_tests.py" for name in names)
+    return tuple(sorted(test for test in found if (root / test).is_file()))
+
+
+def _top_module(path: str) -> str:
+    """The folder under ``src/dev_org/`` a changed file sits in; empty for any other file."""
+    parts = PurePosixPath(path).parts
+    if parts[:2] != ("src", "dev_org") or not parts[3:]:
+        return ""
+    return parts[2]
 
 
 def with_red(tests: Sequence[str], red_files: Iterable[str]) -> tuple[str, ...]:
