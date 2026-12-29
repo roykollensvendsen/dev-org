@@ -114,17 +114,26 @@ def _check_counted(event_type: str, field_name: str, value: object, parts: tuple
 
 
 def _check_removed(event_type: str, field_name: str, value: object) -> None:
-    """Check a ``removed`` or ``left_alone`` list of what was taken away."""
+    """Check a ``removed`` or ``left_alone`` list of what was taken away.
+
+    An entry names a kind and a name; a ``left_alone`` entry may also say
+    why it was kept, as a ``reason`` (issue #5853).
+    """
     if not isinstance(value, Sequence) or isinstance(value, str):
         _invalid(f"{event_type} payload field {field_name!r} must be a list")
+    allowed = {"kind", "name", "reason"} if field_name == "left_alone" else {"kind", "name"}
     for entry in value:
-        if (
-            not isinstance(entry, Mapping)
-            or set(entry) != {"kind", "name"}
-            or entry.get("kind") not in _REMOVED_KINDS
-            or not isinstance(entry.get("name"), str)
-        ):
+        if not _removed_entry_ok(entry, allowed):
             _invalid(f"{event_type} payload field {field_name!r} entries must name a kind and a name")
+
+
+def _removed_entry_ok(entry: object, allowed: set[str]) -> bool:
+    """Whether one entry names a known kind and a name, with only allowed text parts."""
+    if not isinstance(entry, Mapping) or not {"kind", "name"} <= set(entry) <= allowed:
+        return False
+    if entry.get("kind") not in _REMOVED_KINDS:
+        return False
+    return all(isinstance(entry[part], str) for part in entry)
 
 
 def _where(event_type: str, field_name: str) -> str:
