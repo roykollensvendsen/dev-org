@@ -107,7 +107,11 @@ def test_restore_saves_every_issue_entry_and_counts_them(tmp_path: Path) -> None
         json.dumps({"schema": "dev-org.work.v2", "entries": [_entry(1)]}),
         "{ not json",
         json.dumps(
-            {"schema": "dev-org.backlog-backup.v1", "entries": [{"kind": "issue", "title": "no number"}]}
+            {
+                "schema": "dev-org.backlog-backup.v1",
+                "taken": "2026-12-27",
+                "entries": [{"kind": "issue", "title": "no number"}],
+            }
         ),
     ],
     ids=["other-schema", "not-json", "broken-entry"],

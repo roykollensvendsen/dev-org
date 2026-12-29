@@ -30,6 +30,7 @@ tests = [
     "tests/test_backlog_edit.py",
     "tests/test_backlog_closed_copy.py",
     "tests/test_backlog_restore.py",
+    "tests/test_backlog_restore_age.py",
     "tests/test_join_small.py",
 ]
 

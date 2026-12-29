@@ -8,9 +8,13 @@ describes, and saves every issue entry as a stored backlog task with its
 number, title, text, state and labels. Pull request entries are not tasks
 and are passed over.
 
+A restored task's change is stamped with the day the backup was taken, not
+the time of the restore. The loop may pick from stored tasks only while the
+newest change is young (BOARD-R39), so an old backup must not look fresh.
+
 The whole file is read and checked before the store is touched: a file that
-cannot be parsed, of another schema, or with an issue entry that cannot
-become a task, raises :class:`UnreadableBackupError` naming the file, and a
+cannot be parsed, of another schema, without a readable day, or with an issue
+entry that cannot become a task, raises :class:`UnreadableBackupError` naming the file, and a
 store that already holds a task raises ``export.NotEmptyError``. Either way
 the store is left as it was. It reads no tracker.
 """
@@ -18,7 +22,7 @@ the store is left as it was. It reads no tracker.
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time
 from typing import TYPE_CHECKING, Any
 
 from dev_org.backlog import export, fill, lookup
@@ -40,21 +44,35 @@ class UnreadableBackupError(ValueError):
 def restore_file(path: Path, store: BacklogStore, *, by: str = RESTORE_BY, at: datetime | None = None) -> int:
     """Save every issue entry of the backup at ``path`` into an empty store; return how many.
 
-    Raises :class:`UnreadableBackupError` or ``export.NotEmptyError`` before
-    anything is saved, so a refused file leaves the store unchanged.
+    Each task's change is stamped ``at``, or the start of the day the backup
+    was taken when no time is given. Raises :class:`UnreadableBackupError` or
+    ``export.NotEmptyError`` before anything is saved, so a refused file
+    leaves the store unchanged.
     """
-    tasks = backup_tasks(path)
+    document = _read_document(path)
+    taken = _taken_at(path, document)
+    tasks = _backup_tasks(path, document)
     if store.all_backlog_tasks() or store.backlog_changes():
         raise export.NotEmptyError
-    moment = at or datetime.now(UTC)
     for task in tasks:
-        store.save_backlog_task(task, by=by, at=moment)
+        store.save_backlog_task(task, by=by, at=at or taken)
     return len(tasks)
 
 
-def backup_tasks(path: Path) -> list[BacklogTask]:
-    """The stored task each issue entry of the backup at ``path`` becomes."""
-    entries = _read_entries(path)
+def _taken_at(path: Path, document: dict[str, Any]) -> datetime:
+    """The start, in UTC, of the day the backup says it was taken."""
+    taken = document.get("taken")
+    try:
+        day = date.fromisoformat(str(taken))
+    except ValueError:
+        message = f"{path} does not say which day it was taken (taken {taken!r})"
+        raise UnreadableBackupError(message) from None
+    return datetime.combine(day, time.min, tzinfo=UTC)
+
+
+def _backup_tasks(path: Path, document: dict[str, Any]) -> list[BacklogTask]:
+    """The stored task each issue entry of the backup read from ``path`` becomes."""
+    entries = [entry for entry in document.get("entries") or [] if isinstance(entry, dict)]
     try:
         return [task_for_entry(entry) for entry in entries if entry.get("kind") == "issue"]
     except (KeyError, TypeError, ValueError) as error:
@@ -78,18 +96,19 @@ def task_for_entry(entry: dict[str, Any]) -> BacklogTask:
     )
 
 
-def _read_entries(path: Path) -> list[dict[str, Any]]:
-    """The entries of the backup at ``path``, or ``UnreadableBackupError`` naming the file."""
+def _read_document(path: Path) -> dict[str, Any]:
+    """The backup at ``path``, or ``UnreadableBackupError`` naming the file."""
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         message = f"{path} cannot be read as a backlog backup: {error}"
         raise UnreadableBackupError(message) from None
-    schema = document.get("schema") if isinstance(document, dict) else None
+    found: dict[str, Any] = document if isinstance(document, dict) else {}
+    schema = found.get("schema")
     if schema != lookup.SCHEMA:
         message = f"{path} is not a {lookup.SCHEMA} backup (schema {schema!r})"
         raise UnreadableBackupError(message)
-    return [entry for entry in document.get("entries") or [] if isinstance(entry, dict)]
+    return found
 
 
-__all__ = ["RESTORE_BY", "UnreadableBackupError", "backup_tasks", "restore_file", "task_for_entry"]
+__all__ = ["RESTORE_BY", "UnreadableBackupError", "restore_file", "task_for_entry"]
