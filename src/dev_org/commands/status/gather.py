@@ -15,6 +15,7 @@ from __future__ import annotations
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import cached_property
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from dev_org import board_wiring, cli_view, hub_repo, loop_control, settings
@@ -140,18 +141,42 @@ def _issue_number(task_id: str, external_id: str | None) -> str | None:
     return None
 
 
-def _attempt_of(store: StatusRecords | None, number: str) -> Attempt | None:
-    """The newest attempt of the issue's task, or None when there is none."""
-    if store is None:
+class AttemptsByIssue:
+    """The log's attempts by issue number, with the stored tasks read once.
+
+    The overview asks for the attempt of every open issue. Reading all the
+    tasks again for each one cost 13 seconds with 500 issues (issue #5615).
+    """
+
+    def __init__(self, store: StatusRecords) -> None:
+        """Look into ``store``; nothing is read before the first question."""
+        self._store = store
+
+    @cached_property
+    def _task_ids(self) -> dict[str, list[str]]:
+        """The ids of the tasks that stand for each issue number."""
+        found: dict[str, list[str]] = {}
+        for task in self._store.all_tasks():
+            number = _issue_number(task.id, task.external_id)
+            if number is not None:
+                found.setdefault(number, []).append(task.id)
+        return found
+
+    def newest(self, number: str) -> Attempt | None:
+        """The attempt of the issue that started last, or None when there is none."""
+        task_ids = self._task_ids.get(number, [])
+        return _newest_attempt(a for task_id in task_ids for a in self._store.attempts_for_task(task_id))
+
+
+def _attempt_of(log: StatusRecords | AttemptsByIssue | None, number: str) -> Attempt | None:
+    """The newest attempt of the issue's task, or None when there is none.
+
+    A caller that asks about many issues hands in one ``AttemptsByIssue``.
+    """
+    if log is None:
         return None
-    newest: Attempt | None = None
-    for task in store.all_tasks():
-        if _issue_number(task.id, task.external_id) != number:
-            continue
-        for attempt in store.attempts_for_task(task.id):
-            if newest is None or attempt.started_at > newest.started_at:
-                newest = attempt
-    return newest
+    attempts = log if isinstance(log, AttemptsByIssue) else AttemptsByIssue(log)
+    return attempts.newest(number)
 
 
 def _last_sign(store: StatusRecords | None, attempt: Attempt | None) -> datetime | None:
@@ -324,10 +349,11 @@ def _classify(
     """
     names = ("running", "checking", "next", "today", "needs_you")
     blocks: dict[str, list[Entry]] = {name: [] for name in names}
+    log = None if store is None else AttemptsByIssue(store)
     for issue in issues:
         if "type:epic" in issue.labels:
             continue
-        attempt = _seam("_attempt_of")(store, issue.external_id)
+        attempt = _seam("_attempt_of")(log, issue.external_id)
         block, entry = _place(issue, attempt, store, now)
         blocks[block].append(entry)
     return blocks
