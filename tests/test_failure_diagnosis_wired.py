@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-import subprocess
+import os
 import threading
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -145,24 +145,35 @@ def test_the_ready_check_reasons_name_a_missing_ready_label(monkeypatch: pytest.
     assert ready_check.issue_reasons("o/r", "2129") == ["no such issue"]
 
 
-def test_the_claude_code_session_gives_nothing_when_it_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("shutil.which", lambda _name: "/usr/bin/claude")
+def _claude_on_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str) -> None:
+    """Put a ``claude`` that runs ``body`` first on the path, so no real session starts.
 
-    def slow(*_args: object, **_kwargs: object) -> object:
-        command = "claude"
-        raise subprocess.TimeoutExpired(command, 1)
+    The session is started as a process of its own (issue #5839), so a
+    stand-in for ``subprocess.run`` would not be used and the real ``claude``
+    would run instead.
+    """
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    script = bin_dir / "claude"
+    script.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    script.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
 
-    monkeypatch.setattr("subprocess.run", slow)
-    assert diagnosis_engine.run_session("p", None, 1) == ""
+
+def test_the_claude_code_session_gives_nothing_when_it_times_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _claude_on_path(tmp_path, monkeypatch, "exec sleep 30")
+    assert diagnosis_engine.run_session("p", tmp_path, 1) == ""
 
 
-def test_the_claude_code_session_returns_its_final_text(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("shutil.which", lambda _name: "/usr/bin/claude")
-    monkeypatch.setattr(
-        "subprocess.run",
-        lambda *_a, **_k: subprocess.CompletedProcess([], 0, stdout=_ANSWER, stderr=""),
-    )
-    assert diagnosis_engine.run_session("p", None, 1) == _ANSWER
+def test_the_claude_code_session_returns_its_final_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answer = tmp_path / "answer.txt"
+    answer.write_text(_ANSWER, encoding="utf-8")
+    _claude_on_path(tmp_path, monkeypatch, f"cat > /dev/null\ncat {answer}")
+    assert diagnosis_engine.run_session("p", tmp_path, 30) == _ANSWER
 
 
 def test_the_loop_takes_the_daily_diagnoses_from_the_flow_settings(
