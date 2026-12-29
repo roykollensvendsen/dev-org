@@ -11,15 +11,15 @@ deliveries. The loop itself is `dev-org work --loop`; nothing here launches it.
 
 ## What is here
 
-- `__init__.py`: owns the stop marker and the run state; `start_loop` and
-  `stop_loop` are the plain `dev-org start` and `dev-org stop`. `start` checks
-  the hub as the loop's attempt does (`first_missing_for_the_loop`); a refusal
-  leaves the run state and names `dev-org start --force`.
+- `__init__.py`: the stop marker, the run state, `dev-org start` and `dev-org stop`.
+  `start` checks the hub as an attempt does (`first_missing_for_the_loop`); a
+  refusal leaves the run state and names `dev-org start --force`.
 - `start.py`: one look at the board (`start_once`), and what counts as live
   work (`live_session_count`); it hands that check to `restart.py`.
 - `restart.py`: `dev-org restart` as stop, a bounded wait (`drain_until_clean`)
   and start, and `dev-org update`, which upgrades the OpenCode engine.
 - `restart_need.py`: whether merged changes need a restart (DEL-R58).
+- `checks_pause.py`: the broken-checks pause, which `start` lifts once main passes.
 - `machine_room.py`: the machine's room for deliveries and its disk space.
 
 ## The stop marker
