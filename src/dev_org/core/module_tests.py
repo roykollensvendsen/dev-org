@@ -16,6 +16,7 @@ library alone and keeps to syntax that Python reads.
 
 from __future__ import annotations
 
+import importlib
 import importlib.util
 import tomllib
 from dataclasses import dataclass
@@ -182,7 +183,11 @@ def plan(paths: Iterable[str], event: str, root: Path) -> dict[str, str]:
 
 
 def _import_reach() -> ModuleType:
-    """The import rule beside this file, loaded by its path as CI loads this one."""
+    """The import rule beside this file: from the package when installed, else by its path as in CI."""
+    try:
+        return importlib.import_module("dev_org.core.import_reach")
+    except ImportError:
+        pass
     file = Path(__file__).with_name("import_reach.py")
     spec = importlib.util.spec_from_file_location("import_reach", file)
     if spec is None or spec.loader is None:
