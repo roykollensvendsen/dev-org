@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org.core import ready_on_ci, ready_on_ci_round, retry_failures
-from dev_org.core.ci_reason_lines import MOST_LINES
+from dev_org.core.ci_reason_lines import MOST_LINES, reasons_by_check
 
 if TYPE_CHECKING:
     import pathlib
@@ -106,3 +106,44 @@ def _found(log: str, register: ready_on_ci_round.WaitingDrafts) -> list[dict[str
     """The retry's CI failures after a red look where only the first check's log was read."""
     ready_on_ci_round.look_round(RedGitHub({"checks (3.14)": log}), lambda *_: None, register)
     return retry_failures.ci_failures("5118")
+
+
+_COMMIT = "053d3cbd19cdeb5bf92223eac7c2d979c57a174e"
+#: The secret scan's log on PR #5678 (run 52462628995), its hidden value put back to prove it is dropped.
+_SCAN_LOG = "\n".join(
+    _STAMP + line
+    for line in [
+        "Finding:     ...(records_path, token_hash, \x1b[1;3;mthe-found-value\x1b[0m or datetime.now(...",
+        "Secret:      \x1b[1;3;mthe-found-value\x1b[0m",
+        "RuleID:      generic-api-key",
+        "File:        src/dev_org/identity.py",
+        "Line:        243",
+        f"Fingerprint: {_COMMIT}:src/dev_org/identity.py:generic-api-key:243",
+        "\x1b[90m6:14AM\x1b[0m \x1b[33mWRN\x1b[0m \x1b[1mleaks found: 1\x1b[0m",
+        "##[error]Process completed with exit code 1.",
+    ]
+)
+
+
+class _RedScanGitHub(RedGitHub):
+    """CI red on the secret scan alone."""
+
+    def check_conclusions(self, *, sha: str) -> dict[str, str]:
+        del sha
+        return {"checks (3.14)": "success", "secrets": "failure"}
+
+
+def test_ci_red_names_each_leak_finding_without_its_value(register: ready_on_ci_round.WaitingDrafts) -> None:
+    events: dict[str, dict[str, object]] = {}
+
+    ready_on_ci_round.look_round(_RedScanGitHub({"secrets": _SCAN_LOG}), events.__setitem__, register)
+
+    reasons = events["delivery.ci_red"]["reasons"]
+    assert reasons == {"secrets": [f"generic-api-key at src/dev_org/identity.py:243 in commit {_COMMIT}"]}
+    assert "the-found-value" not in str(events)
+
+
+def test_every_leak_finding_is_named_past_the_cap() -> None:
+    log = "\n".join(f"Fingerprint: {_COMMIT}:src/m.py:generic-api-key:{n}" for n in range(MOST_LINES + 3))
+
+    assert len(reasons_by_check([{"name": "secrets", "log": log}])["secrets"]) == MOST_LINES + 3

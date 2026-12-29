@@ -12,6 +12,10 @@ A suite that cannot even be collected names no test. On 28.12 PR #5516 failed
 CI's ``groups`` job on one test file's ImportError, and the red was recorded
 with no reason at all. Each file pytest could not collect is now named with
 its error line (issue #5528).
+
+The secret scan names no test either. On 29.12 PR #5678 failed it alone, and
+the red was recorded with no reason. Each finding is now named by its rule,
+file, line and commit, never by the value found (issue #5680).
 """
 
 from __future__ import annotations
@@ -41,6 +45,8 @@ _LOCATION = re.compile(r"^-->\s*(\S+)")
 _COLLECTING = re.compile(r"^_+ ERROR collecting (\S+) _+$")
 #: The installed path Python adds at the end of an import error: ``(/usr/lib/.../x.py)``.
 _AT_PATH = re.compile(r" \(/[^)]*\)$")
+#: The secret scan's name for one finding: ``Fingerprint: <commit>:<file>:<rule>:<line>``.
+_FINDING = re.compile(r"^Fingerprint:\s+([0-9a-f]{40}):(.+):([^:\s]+):(\d+)$")
 
 
 def _clean(log: str) -> list[str]:
@@ -97,6 +103,12 @@ def _collection_lines(lines: list[str]) -> list[str]:
     return [f"ERROR {path}: {error}".removesuffix(": ") for path, error in collection_errors(lines).items()]
 
 
+def _finding_lines(lines: list[str]) -> list[str]:
+    """One line for each secret-scan finding: rule, file, line and commit, never the value (issue #5680)."""
+    found = [match.groups() for line in lines if (match := _FINDING.match(line))]
+    return [f"{rule} at {path}:{number} in commit {commit}" for commit, path, rule, number in found]
+
+
 def _summary_of(line: str) -> str:
     """A pytest summary line without its message: ``ERROR tests/x.py - ...`` gives ``ERROR tests/x.py``."""
     return line.partition(" - ")[0]
@@ -108,8 +120,14 @@ def collection_failures(log: str) -> list[str]:
 
 
 def reason_lines(log: str) -> list[str]:
-    """The lines of one job log that name what failed, each once, at most :data:`MOST_LINES`."""
+    """The lines of one job log that name what failed, each once, at most :data:`MOST_LINES`.
+
+    A secret scan's findings are all kept, since a new one could hide behind the known ones.
+    """
     lines = _clean(log)
+    findings = _finding_lines(lines)
+    if findings:
+        return list(dict.fromkeys(findings))
     collected = _collection_lines(lines)
     named = {line.partition(":")[0] for line in collected}  # pytest's summary names these files again
     failed_tests = [line for line in lines if _FAILED_TEST.match(line) and _summary_of(line) not in named]
