@@ -12,6 +12,7 @@ Issue #5249, one test per criterion and failure:
 from __future__ import annotations
 
 import json
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -118,10 +119,23 @@ class Handler(BaseHTTPRequestHandler):
             self._answer(204, b"")
 
 
+class QuietServer(ThreadingHTTPServer):
+    """A local server that says nothing when a client hung up before the answer.
+
+    Issue #5744: a client that timed out leaves, and writing the late answer
+    raises a broken pipe that socketserver would print into a later test.
+    """
+
+    def handle_error(self, request: object, client_address: object) -> None:
+        if isinstance(sys.exception(), (BrokenPipeError, ConnectionResetError)):
+            return
+        super().handle_error(request, client_address)  # type: ignore[arg-type]
+
+
 @pytest.fixture
 def redmine() -> Iterator[tuple[FakeRedmine, str]]:
     fake = FakeRedmine()
-    server = ThreadingHTTPServer(("127.0.0.1", 0), type("Bound", (Handler,), {"fake": fake}))
+    server = QuietServer(("127.0.0.1", 0), type("Bound", (Handler,), {"fake": fake}))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     yield fake, f"http://127.0.0.1:{server.server_address[1]}"
@@ -238,6 +252,22 @@ def test_a_refused_key_also_stops_reading_one_issue_and_an_update(redmine):
 
     assert fake.puts == []
     assert fake.issues[1]["subject"] == "task"
+
+
+# Issue #5744: the local server stays quiet ---------------------------------
+
+
+@pytest.mark.parametrize("gone", [BrokenPipeError, ConnectionResetError])
+def test_a_client_that_already_left_is_not_reported(gone, capsys):
+    server = QuietServer(("127.0.0.1", 0), Handler)
+    try:
+        raise gone
+    except OSError:
+        server.handle_error(None, ("127.0.0.1", 1))
+    finally:
+        server.server_close()
+
+    assert capsys.readouterr().err == ""
 
 
 def test_the_server_settings_never_show_the_key():
