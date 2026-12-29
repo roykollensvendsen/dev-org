@@ -822,8 +822,9 @@ error: the log cannot be read
 ```
 
 `dev-org login voice` gives the voice client its token, in a file only
-the operator's user can read; `--revoke` takes it back. The token
-itself is never printed:
+the operator's user can read; `--revoke` takes it back. With
+`--days 30` it stops working by itself after 30 days, and the command
+prints when. The token itself is never printed:
 
 ```console
 $ HOME=/tmp/dev-org-login-example dev-org login voice
