@@ -86,6 +86,10 @@ class DeliveryRefusedError(DeliveryError):
 #: same machine would only fail the same way.
 ENVIRONMENT_FAULT = "environment_fault"
 
+#: The reason code of a read of GitHub that failed or did not answer in time
+#: (BOARD-R39, DEL-R51). The loop pauses under the same code.
+GITHUB_UNREACHABLE = "github_unreachable"
+
 
 class MissingToolError(DeliveryError):
     """A tool the checks need is not on this machine; the message names it and the path searched."""
@@ -101,6 +105,7 @@ class MissingToolError(DeliveryError):
 
 __all__ = [
     "ENVIRONMENT_FAULT",
+    "GITHUB_UNREACHABLE",
     "DeliveryError",
     "DeliveryRefusal",
     "DeliveryRefusedError",
