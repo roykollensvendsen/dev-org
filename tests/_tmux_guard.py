@@ -3,17 +3,22 @@
 The operator's work and the loop's views live on one shared tmux server, and
 losing it loses every session (issue #330). ``isolate`` points the suite at a
 throwaway ``TMUX_TMPDIR`` and clears ``TMUX``, so a plain ``tmux`` call finds
-no live server. ``refuse_live_tmux`` is an audit hook that fails a ``tmux``
-call which names neither its own socket (``-S``) nor a throwaway folder.
+no live server. ``refuse_live_tmux`` is an audit hook that refuses a ``tmux``
+call which does not name its own socket with ``-S`` (TMUX-R27, issue #5764):
+the throwaway folder alone leans on the environment to stay away from the
+operator's server. Each refusal is kept with the test that made it, so the
+``_tmux_socket_guard`` plugin fails that test even when the code under test
+swallowed the error.
 """
 
 from __future__ import annotations
 
 import atexit
 import os
+import shlex
 import shutil
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 #: The ``TMUX_TMPDIR`` the operator had before the suite replaced it.
@@ -21,6 +26,9 @@ _OPERATORS: list[str | None] = [None]
 
 #: The throwaway folder the suite isolated into, so cleanup can remove it.
 _FOLDER: list[str | None] = [None]
+
+#: Each refusal as (test, command), until the test's check takes it.
+_REFUSED: list[tuple[str, str]] = []
 
 
 def isolate() -> str:
@@ -44,40 +52,55 @@ def cleanup() -> None:
 atexit.register(cleanup)
 
 
-def _is_tmux(args: object) -> bool:
+def _words(args: object) -> list[str]:
+    """The started command as words."""
     if isinstance(args, (str, bytes, os.PathLike)):
-        return Path(os.fsdecode(args).split(" ", 1)[0]).name == "tmux"
-    if not isinstance(args, Sequence) or not args:
-        return False
-    return Path(os.fsdecode(args[0])).name == "tmux"
+        line = os.fsdecode(args)
+        try:
+            return shlex.split(line)
+        except ValueError:
+            return line.split()
+    if isinstance(args, Sequence):
+        return [os.fsdecode(word) for word in args]
+    return []
 
 
-def _safe_folder(env: Mapping[str, str] | None) -> bool:
-    folder = (os.environ if env is None else env).get("TMUX_TMPDIR")
-    if not folder or folder == _OPERATORS[0]:
-        return False
-    return Path(folder).resolve().is_relative_to(Path(tempfile.gettempdir()).resolve())
+def _names_a_socket(words: list[str]) -> bool:
+    """Whether a tmux option before the subcommand names a socket with ``-S``."""
+    return any(word.startswith("-S") for word in words[1:])
 
 
-def unsafe_call(args: object, env: Mapping[str, str] | None) -> str | None:
-    """Return the tmux command line when it could reach the operator's server."""
-    if not _is_tmux(args):
-        return None
-    words = [os.fsdecode(a) for a in args] if isinstance(args, (list, tuple)) else [str(args)]
-    if "-S" in words or _safe_folder(env):
+def unsafe_call(args: object) -> str | None:
+    """Return the tmux command line when it names no socket of its own with ``-S`` (TMUX-R27)."""
+    words = _words(args)
+    if not words or Path(words[0]).name != "tmux" or _names_a_socket(words):
         return None
     return " ".join(words)
 
 
+def current_test() -> str:
+    """The node id of the test running now, as pytest names it, or empty between tests."""
+    return os.environ.get("PYTEST_CURRENT_TEST", "").rsplit(" (", 1)[0]
+
+
+def take_refusals(nodeid: str) -> list[str]:
+    """The tmux commands refused while ``nodeid`` ran, removed from the record."""
+    mine = [command for test, command in _REFUSED if test == nodeid]
+    _REFUSED[:] = [entry for entry in _REFUSED if entry[0] != nodeid]
+    return mine
+
+
 def refuse_live_tmux(event: str, hook_args: tuple[object, ...]) -> None:
-    """Audit hook: raise when a started process is a tmux call that is not the test's own."""
+    """Audit hook: raise when a started tmux call names no socket of its own (issue #5764)."""
     if event != "subprocess.Popen":
         return
-    _executable, args, _cwd, env = hook_args
-    line = unsafe_call(args, env if isinstance(env, Mapping) else None)
-    if line is not None:
-        message = (
-            f"this test ran `{line}` without a socket of its own; it could reach the "
-            "operator's tmux server. Pass -S <tmp_path socket> or a TMUX_TMPDIR under tmp_path"
-        )
-        raise RuntimeError(message)
+    line = unsafe_call(hook_args[1])
+    if line is None:
+        return
+    test = current_test()
+    _REFUSED.append((test, line))
+    message = (
+        f"{test or 'a test'} ran `{line}` without a socket of its own; it could reach the "
+        "operator's tmux server. Name a socket under tmp_path with -S in every tmux call"
+    )
+    raise RuntimeError(message)
