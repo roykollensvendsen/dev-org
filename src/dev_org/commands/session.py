@@ -71,8 +71,9 @@ def require_transcript_surface(task_id: str, record: dict[str, object]) -> None:
 def require_task_scope(args: argparse.Namespace, task_id: str, record: dict[str, object]) -> None:
     """Refuse a caller who is not verified, or whose project is not the task's own.
 
-    Each refusal names the access level that stopped it and what would let
-    the read through, so the caller knows which of the two to fix (CLI-R8).
+    Each refusal names the access level that stopped it, the role that was
+    refused, and a role that may read the session (CLI-R8). Every role may read
+    inside its own project, so ``observer``, the least of them, is enough there.
     """
     what = f"the transcript of {task_id}"
     try:
@@ -81,15 +82,15 @@ def require_task_scope(args: argparse.Namespace, task_id: str, record: dict[str,
         raise read_refused(
             what,
             level="identity",
-            reason=error.why or error.message,
-            allow="on the hub, run it as the operator with a proven --actor",
+            reason=f"role {args.role or 'operator'} is not granted, {error.why or error.message}",
+            allow="on the hub, run it as role operator with a proven --actor",
         ) from error
     if not steer._in_task_scope(scope, record):
         raise read_refused(
             what,
             level="project scope",
-            reason=f"project {scope.project_id} does not cover this task",
-            allow="pass --org and --project of the task's own project",
+            reason=f"role {scope.role} in project {scope.project_id} does not cover this task",
+            allow="use role observer or operator with --org and --project of the task's own project",
         )
 
 
