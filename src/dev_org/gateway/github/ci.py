@@ -26,7 +26,7 @@ from dev_org.gateway.github.shapes import latest_runs
 from dev_org.gateway.pr_shots import GitHubShotsMixin
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Iterator
     from http.client import HTTPMessage
 
     JSON = dict[str, Any]
@@ -43,6 +43,8 @@ _LOG_TAIL = 16_000
 #: the gateway needs nothing from the core (issue #2019).
 _FAILED_TEST = re.compile(r"(?:^|\s)(?:FAILED|ERROR) (\S+::\S+)")
 _COLOUR = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+#: The secret scan's line naming one finding by commit, file, rule and line, after GitHub's timestamp.
+_FINDING = re.compile(r"^(?:\S+Z )?Fingerprint:\s+([0-9a-f]{40}:.+:[^:\s]+:\d+)\s*$")
 
 
 def failed_test_names(logs: Iterable[str]) -> set[str]:
@@ -56,15 +58,44 @@ def failed_test_names(logs: Iterable[str]) -> set[str]:
     return names
 
 
+def leak_findings(log: str) -> set[str]:
+    """The secret scan's findings one job log names, each as commit, file, rule and line (issue #5680)."""
+    matches = (_FINDING.match(line) for line in _COLOUR.sub("", log).splitlines())
+    return {match.group(1) for match in matches if match}
+
+
+def named_failures(logs: Iterable[str]) -> set[str]:
+    """The failed tests and leak findings the logs of a PR's failed jobs name (issue #5680).
+
+    CI's gate names no test beside the test group that does, so a silent job
+    is allowed when a test is named. With findings alone, every job must name
+    one: a failed lint job beside the scan is the pull request's own.
+    """
+    logs = list(logs)
+    tests = failed_test_names(logs)
+    findings = [leak_findings(log) for log in logs]
+    if not tests and not all(findings):
+        return set()
+    return tests.union(*findings)
+
+
+def _names_failure(line: str) -> bool:
+    """Whether a log line names a failed test or a leak finding."""
+    return bool(_FAILED_TEST.search(line) or _FINDING.match(line))
+
+
 def brief_log(log: str) -> str:
-    """A job log's tail, led by the lines naming failed tests from anywhere in it (issue #4195).
+    """A job log's tail, led by the lines naming a failure from anywhere in it (issue #4195).
 
     The post-run steps after the pytest summary can push its ``FAILED``
-    lines out of the tail, so the whole log is searched for them first.
+    lines out of the tail, so the whole log is searched for them first, the
+    line the tail starts inside included (issue #5680).
     """
+    if len(log) <= _LOG_TAIL:
+        return log
     tail = log[-_LOG_TAIL:]
-    head = _COLOUR.sub("", log[:-_LOG_TAIL]) if len(log) > _LOG_TAIL else ""
-    named = [line for line in head.splitlines() if _FAILED_TEST.search(line)]
+    head = log[:-_LOG_TAIL] + tail.partition("\n")[0]
+    named = [line for line in _COLOUR.sub("", head).splitlines() if _names_failure(line)]
     return "\n".join([*named, tail])
 
 
@@ -75,6 +106,8 @@ def failures_were_mains(pr_failed: set[str], main_failed: set[str]) -> bool:
 
 def covering_runs(pr_failed: set[str], runs: Iterable[tuple[str, set[str]]]) -> str:
     """The main runs, comma-joined, whose failures together cover every PR failure, or empty (issue #3659)."""
+    if not pr_failed:
+        return ""
     seen: set[str] = set()
     ids: list[str] = []
     for run_id, tests in runs:
@@ -82,7 +115,9 @@ def covering_runs(pr_failed: set[str], runs: Iterable[tuple[str, set[str]]]) -> 
         if mine:
             ids.append(run_id)
             seen |= mine
-    return ",".join(ids) if pr_failed and seen >= pr_failed else ""
+        if seen >= pr_failed:
+            break  # an older run can add nothing, and each one costs a log read
+    return ",".join(ids) if seen >= pr_failed else ""
 
 
 def runs_since(recent: list[JSON], sha: str) -> list[JSON]:
@@ -297,16 +332,17 @@ class GitHubCiMixin(
         return self._failed_run_logs(latest.get("id"))
 
     def red_only_from_main(self, *, pr: str) -> bool:
-        """Whether every failing test of a PR's last checks also failed on main (issue #2019)."""
+        """Whether every failing test and leak finding of a PR's last checks was also main's (issue #2019)."""
         return bool(self.matching_main_run(pr=pr))
 
     def matching_main_run(self, *, pr: str) -> str:
-        """The main runs whose failures cover every failing test of a PR, comma-joined, or empty.
+        """The main runs whose failures cover every failure a PR names, comma-joined, or empty.
 
         The PR's failures are read from its head's failed jobs; main's from
         the finished push runs on the PR's base commit and every push run on
         main since (issue #3659), so a PR tested on a red main still counts
-        as main's once main is green. A PR whose failed jobs name no test (a
+        as main's once main is green. A failure is a failed test or a finding of
+        the secret scan (issue #5680). A PR whose failed jobs name neither (a
         lint job, a setup error) is never main's.
         """
         data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
@@ -314,19 +350,38 @@ class GitHubCiMixin(
         base_sha = str(base.get("sha") or "") if isinstance(base, dict) else ""
         if not base_sha:
             return ""
-        pr_failed = failed_test_names(str(job.get("log") or "") for job in self.failed_check_jobs(pr=pr))
+        pr_failed = named_failures(str(job.get("log") or "") for job in self.failed_check_jobs(pr=pr))
         if not pr_failed:
             return ""
         return covering_runs(pr_failed, self._main_failures_since(base_sha))
 
-    def _main_failures_since(self, sha: str) -> list[tuple[str, set[str]]]:
-        """Each failed main push run on ``sha`` or after it, with the tests it failed."""
+    def waits_for_main_scan(self, *, pr: str) -> bool:
+        """Whether a PR's red names a leak finding while main's newest secret scan still fails (issue #5680).
+
+        Bringing the PR up to date before main passes would only fail the scan again.
+        """
+        jobs = self.failed_check_jobs(pr=pr)
+        scans = {str(job["run_id"]) for job in jobs if leak_findings(str(job.get("log") or ""))}
+        return any(not self._main_passes_workflow_of(run_id) for run_id in scans)
+
+    def _main_passes_workflow_of(self, run_id: str) -> bool:
+        """Whether main's newest push run with a verdict, of the workflow ``run_id`` ran, passed."""
+        workflow = self._api("GET", f"/repos/{self.repo}/actions/runs/{run_id}").get("workflow_id")
+        data = self._api(
+            "GET",
+            f"/repos/{self.repo}/actions/workflows/{workflow}/runs"
+            "?branch=main&event=push&status=completed&per_page=20",
+        )
+        runs = [run for run in data.get("workflow_runs") or [] if isinstance(run, dict)]
+        verdicts = (run for run in runs if _failed(run) or run.get("conclusion") == "success")
+        return next(verdicts, {}).get("conclusion") == "success"
+
+    def _main_failures_since(self, sha: str) -> Iterator[tuple[str, set[str]]]:
+        """Each failed main push run on ``sha`` or after it, with the tests and leak findings it names."""
         runs = [*self._main_runs("&head_sha=" + sha), *runs_since(self._main_runs("&per_page=30"), sha)]
-        return [
-            (str(run.get("id")), failed_test_names(self._failed_run_logs(run.get("id"))))
-            for run in runs
-            if _failed(run)
-        ]
+        for run in filter(_failed, runs):
+            logs = self.main_run_logs(str(run.get("id")))
+            yield str(run.get("id")), failed_test_names(logs).union(*map(leak_findings, logs))
 
     def _main_runs(self, query: str) -> list[JSON]:
         """Main's finished push runs, newest first, narrowed by ``query``."""
