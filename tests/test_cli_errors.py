@@ -64,7 +64,7 @@ def test_a_refused_read_is_exit_4_naming_the_level_and_what_allows_it() -> None:
     )
     assert (error.exit, error.code) == (Exit.NOT_ALLOWED, Code.NOT_ALLOWED)
     assert error.message == "you may not read the log"
-    assert error.why == "refused at the project scope level: p-1 does not cover it"
+    assert error.why == "project scope check: p-1 does not cover it"
     assert error.next == "pass --project"
 
 
@@ -94,7 +94,7 @@ def test_session_task_outside_the_project_prints_three_lines_on_stderr_and_exits
     assert (code, out) == (Exit.NOT_ALLOWED, "")
     assert len(err.splitlines()) <= 3
     assert _line(err, "error:") == f"you may not read the transcript of {TASK}"
-    assert _line(err, "why:").startswith("refused at the project scope level")
+    assert _line(err, "why:").startswith("project scope check")
     assert "--project" in _line(err, "next:")
 
 
@@ -107,5 +107,5 @@ def test_session_task_with_an_unproven_actor_names_the_identity_level(
     code, out, err = _run(capsys, ARGV)
     assert (code, out) == (Exit.NOT_ALLOWED, "")
     assert len(err.splitlines()) <= 3
-    assert _line(err, "why:").startswith("refused at the identity level")
+    assert _line(err, "why:").startswith("identity check")
     assert "--actor" in _line(err, "next:")

@@ -82,15 +82,15 @@ def require_task_scope(args: argparse.Namespace, task_id: str, record: dict[str,
         raise read_refused(
             what,
             level="identity",
-            reason=f"role {args.role or 'operator'} is not granted, {error.why or error.message}",
+            reason=error.why or error.message,
             allow="on the hub, run it as role operator with a proven --actor",
         ) from error
     if not steer._in_task_scope(scope, record):
         raise read_refused(
             what,
             level="project scope",
-            reason=f"role {scope.role} in project {scope.project_id} does not cover this task",
-            allow="use role observer or operator with --org and --project of the task's own project",
+            reason=f"role {scope.role} in {scope.project_id} does not cover this task",
+            allow="use role observer or operator, with the task's own --org and --project",
         )
 
 
