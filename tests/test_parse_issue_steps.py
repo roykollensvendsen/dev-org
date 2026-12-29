@@ -39,21 +39,21 @@ _CASES: dict[str, tuple[str, dict[str, Any], list[tuple[str, str]], list[tuple[s
     "two types": (
         _CLEAN,
         {"labels": ("type:epic", "type:delivery", "prio:1")},
-        [("no_type", "not exactly one type label")],
+        [("no_type", "not exactly one type label (found type:delivery, type:epic)")],
         [],
     ),
     "two priorities": (
         _CLEAN,
         {"labels": (*_LABELS, "prio:2")},
-        [("no_priority", "not exactly one priority")],
+        [("no_priority", "not exactly one priority (found prio:1, prio:2)")],
         [],
     ),
     "everything wrong": (
         _ALL_WRONG,
         {"title": "x" * 61, "labels": (), "epic_numbers": set(), "known_issues": set(), "self_number": 99},
         [
-            ("no_type", "not exactly one type label"),
-            ("no_priority", "not exactly one priority"),
+            ("no_type", "not exactly one type label (found none)"),
+            ("no_priority", "not exactly one priority (found none)"),
             ("bad_epic", "#10 is not an epic"),
             ("twice", "a section stands twice"),
             ("no_why", "does not say why"),

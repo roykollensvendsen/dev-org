@@ -56,8 +56,8 @@ A customer cannot see the total.
 """
 
 BODY_FAULTS = [
-    "not exactly one type label",
-    "not exactly one priority",
+    "not exactly one type label (found none)",
+    "not exactly one priority (found none)",
     "#11 is not an epic",
     "a section stands twice",
     "does not say why",
