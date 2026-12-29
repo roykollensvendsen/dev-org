@@ -3,7 +3,7 @@
 The fakes stand in for the durable log's own store, one level below the
 lookup ``steer`` calls, so the whole read path of the command runs: a store
 whose read fails must give exit 3 with nothing sent (CLI-R8), and a store that
-answers without a session for the task keeps its line and exit 0. No real
+answers without a session for the task is refused with exit 1 (CLI-R28). No real
 engine or provider is reached; the engine is a double that records each send.
 """
 
@@ -96,10 +96,24 @@ def test_an_unreadable_store_exits_3_naming_the_log_and_sends_nothing(
     assert connection.closed
 
 
-def test_a_store_without_a_session_keeps_its_line_and_exit_0(
+def test_a_store_without_a_session_is_refused_with_exit_1(
     engine: _Engine, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A store that answers with no session for the task prints the present line and exits 0."""
+    """A store that answers with no session for the task is refused with exit 1, unlike an unreadable one."""
     _use_store(monkeypatch, _EmptyStore())
-    assert _run(capsys) == (0, f"no engine session recorded for task {TASK}.\n", "")
+    code, out, err = _run(capsys)
+    assert (code, out) == (1, "")
+    assert err.startswith(f"error: no engine session is recorded for task {TASK}\n")
     assert engine.sent == []
+
+
+def test_the_steer_help_names_exit_1_for_no_session_and_exit_3_for_an_unreadable_log(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """``dev-org steer --help`` tells a script what exit 1 and exit 3 mean for this command."""
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args(["steer", "--help"])
+    shown = " ".join(capsys.readouterr().out.split())
+
+    assert "1 no engine session is recorded for the task or attempt" in shown
+    assert "3 the engine or the log cannot be reached" in shown
