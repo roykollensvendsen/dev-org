@@ -349,10 +349,12 @@ def project_check_commands(repo: str) -> tuple[str, ...]:
 
 #: dev-org's own repository, whose screens are listed below when the settings name none.
 OWN_REPO = "roykollensvendsen/dev-org"
+#: The module that draws a command's printed text; named whole so the wiring check sees it is used.
+TEXTSHOT_MODULE = "dev_org.gateway.pr_shots.textshot"
 #: Draw what ``dev-org <command>`` prints as a terminal picture at ``{out}``.
 _TEXTSHOT = (
     "uv run --all-extras dev-org {0} 2>&1"
-    " | uv run --all-extras python -m dev_org.gateway.pr_shots.textshot {{out}} 'dev-org {0}'"
+    " | uv run --all-extras python -m " + TEXTSHOT_MODULE + " {{out}} 'dev-org {0}'"
 )
 #: The screens dev-org's own users see (issue #5718): the terminal view and two commands' text.
 OWN_SCREENS: tuple[dict[str, object], ...] = (

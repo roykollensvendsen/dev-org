@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import base64
 import io
+import shlex
 import struct
+import subprocess
+import sys
 import tomllib
 import zlib
 from pathlib import Path
@@ -208,3 +211,19 @@ def test_the_section_leaves_with_no_changed_screen() -> None:
     body = screens.with_section("## Intent\n", screens.section("o/r", "pr-1/abc", ["home"]))
     assert screens.HEADING in body
     assert screens.with_section(body, "") == "## Intent\n"
+
+
+def test_dev_orgs_own_status_command_draws_through_a_real_shell(tmp_path: Path) -> None:
+    """The settings' own command runs the picture module by name in a shell and writes a terminal SVG."""
+    own = {s.name: s for s in screens.parse(settings.project_screens(settings.OWN_REPO))}
+    module = settings.TEXTSHOT_MODULE
+    assert f"python -m {module} " in own["dev-org status"].command
+    # The real command runs ``dev-org status``; a printed line stands in, the picture module is real.
+    command = f"printf 'Queue: 3 open\\n' | {shlex.quote(sys.executable)} -m {module} {{out}} t"
+    screen = screens.Screen("dev-org status", ("src/dev_org/commands/status/",), command)
+
+    def shell(cmd: Sequence[str], cwd: Path) -> None:
+        subprocess.run(list(cmd), cwd=cwd, check=True, timeout=60)
+
+    drawn = screens.draw(screen, tmp_path, tmp_path / "out" / "after.svg", shell)
+    assert b"rich-terminal" in drawn["dev-org status"]
