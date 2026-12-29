@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import engine_choice, engine_facts, service
+from dev_org.backlog.join_small import join_small_issues
 from dev_org.commands.groom_apply import holder, standing_applier, whole_keeper
 from dev_org.core.groom_door import FailedProposals, close_repeats, file_guide_trims
 from dev_org.loop_wiring import merge_gateway
@@ -55,6 +56,8 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
     propose.trim = lambda issues, emit: file_guide_trims(issues, _groom_board(repo), emit)  # type: ignore[attr-defined]
     # A newer issue that repeats an older one under its epic is closed (issue #4083).
     propose.repeats = lambda issues, emit: close_repeats(issues, _groom_board(repo), emit)  # type: ignore[attr-defined]
+    # Two or three small ready issues of one module become one delivery (issue #5775).
+    propose.joins = lambda issues, emit: join_small_issues(issues, _groom_board(repo), emit)  # type: ignore[attr-defined]
     # A kept partial whose named tests pass on main opens as a PR, not a split (issue #3927).
     propose.kept = GitKeptPartial(lambda: _groom_board(repo), Path.cwd())  # type: ignore[attr-defined]
     # A stopped issue goes back to the groomer, not to the owner (issue #4109), for one

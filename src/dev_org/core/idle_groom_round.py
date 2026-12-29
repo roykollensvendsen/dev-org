@@ -55,6 +55,7 @@ def groom_after_empty_look(
     """
     _file_trims(candidates, propose, emit)
     _close_repeats(candidates, propose, emit)
+    _join_small(candidates, propose, emit)
     _draft_coupling(candidates, propose, emit)
     regroom_stopped(candidates, propose, emit)
     reason = _why_not(candidates, propose, lane_free=lane_free)
@@ -111,6 +112,20 @@ def _close_repeats(candidates: Sequence[BoardIssue], propose: Propose | None, em
         repeats(candidates, emit)
     except (RuntimeError, OSError, ValueError) as error:  # a failed close must not stop the loop
         emit("groom.repeat_failed", {"error": str(error)})
+
+
+def _join_small(candidates: Sequence[BoardIssue], propose: Propose | None, emit: Emit) -> None:
+    """Join two or three small ready issues of one module into one delivery (issue #5775).
+
+    The step's ``joins`` callable decides and writes them; a failing one is journaled and the round goes on.
+    """
+    joins: Trim | None = getattr(propose, "joins", None)
+    if joins is None:
+        return
+    try:
+        joins(candidates, emit)
+    except (RuntimeError, OSError, ValueError) as error:  # a failed join must not stop the loop
+        emit("groom.join_failed", {"error": str(error)})
 
 
 def _draft_coupling(candidates: Sequence[BoardIssue], propose: Propose | None, emit: Emit) -> None:
