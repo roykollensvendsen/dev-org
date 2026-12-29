@@ -93,6 +93,7 @@ COMMAND_HELP: dict[str, str] = {
     "modules": "the module graph: each module, the contracts it provides, each use",
     "move": "move a function or class to another module and rewrite its imports",
     "who": "whom to ask: the modules a path or an issue touches, with their experts and owner",
+    "tests": "which module owns each test file in tests/: the module it imports most",
     "places": "where work runs: each place, lanes busy, spend against the cap",
     "epics-file": "show a new project's epics, and file them once on the board after --yes",
     "project": "check that every requirement of a project's specification belongs to an epic",
@@ -554,6 +555,9 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         _REPO,
         Option(("--json",), "print the modules as one dev-org.who.v1 document", action="store_true"),
     ),
+    "tests": (
+        Option(("--json",), "print the owners as one dev-org.test-owners.v1 document", action="store_true"),
+    ),
     "places": (Option(("--json",), "print the places as one dev-org.view.v1 document", action="store_true"),),
     "epics-file": (
         Option(("--yes",), "file the epics; without it the command only shows them", action="store_true"),
@@ -704,11 +708,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
     ),
     "workload": (
-        Option(
-            ("--json",),
-            "print the report as one dev-org.workload.v1 object",
-            action="store_true",
-        ),
+        Option(("--json",), "print the report as one dev-org.workload.v1 object", action="store_true"),
     ),
 }
 

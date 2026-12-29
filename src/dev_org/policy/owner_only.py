@@ -39,8 +39,8 @@ _LOOK = (
     "flow", "follow", "graph", "health", "issue-check", "issue-size", "iteration",
     "lessons", "log", "lookup", "losses", "model", "modules", "move", "needs",
     "next", "node", "places", "project", "quality", "ready-check", "roles",
-    "session", "set-aside", "show", "spec-check", "stats", "status", "top",
-    "transcript", "who", "workload",
+    "session", "set-aside", "show", "spec-check", "stats", "status", "tests",
+    "top", "transcript", "who", "workload",
 )  # fmt: skip
 _TALK = ("cooperate", "inbox", "knowledge", "message", "send", "thread")
 _STEER = (
