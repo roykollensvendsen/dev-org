@@ -44,7 +44,8 @@ def _tmux_tick() -> None:
 
     Asks which issues have a live attempt and so keep a delivery window, and
     reconciles the one ``devorg`` session — opening what is missing and
-    closing every window whose delivery has ended. It never starts a tmux
+    closing every window whose delivery has ended. Then the session's status
+    line shows what needs the operator (TMUX-R5). It never starts a tmux
     server itself (TMUX-R1, TMUX-R23): when none is up it leaves the session
     alone, and a tmux refusal is a diagnostic, never an error.
 
@@ -74,6 +75,7 @@ def _tmux_tick() -> None:
     diagnostics = claim_dedicated_session(service_bound, DEVORG_TMUX_SERVER)
     if service_bound.operator_asked():
         diagnostics.extend(service_bound.reconcile(_tmux_tick_issues())[1])
+        diagnostics.extend(service_bound.show_line_one())
     for diagnostic in diagnostics:
         print(f"dev-org tmux: {diagnostic}", file=sys.stderr)  # noqa: T201
 
