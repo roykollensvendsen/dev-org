@@ -9,8 +9,10 @@ last, and every state said with its state word.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
+from dev_org.voice.look import LookService
 from dev_org.voice.say import (
     SIMULATED_PREFIX,
     ago_words,
@@ -256,3 +258,45 @@ def test_a_long_needs_list_never_loses_its_count() -> None:
     assert "and 3 more" in say
     assert say.count("issue 100,") == 1
     assert "issue 103" not in say
+
+
+#: The reference records the voice plug-in reads when simulated.
+_SHOP = Path(__file__).parent.parent / "example" / "shop"
+
+
+def _status_answer(variant: str | None) -> dict[str, Any]:
+    """One ``devorg_status`` answer with its ``say``, as the plug-in builds it."""
+    answer = LookService(fixture_dir=_SHOP, variant=variant).call("devorg_status", {})
+    answer["say"] = build_say(answer)
+    return answer
+
+
+def _log_counts(data: dict[str, Any]) -> list[object]:
+    """The counts in a status that only the log knows (VOICE-R13)."""
+    counts: list[object] = [data["today"]["failed"], data["today"]["partial"]]
+    for group in ("running", "checking", "next"):
+        for issue in data[group]["issues"]:
+            counts.extend([issue["attempt"], issue["failed_attempts"]])
+    return counts
+
+
+def test_status_with_the_log_down_says_i_do_not_know_instead_of_zero() -> None:
+    """Log up: the counts are numbers. Log down: each is null, and the say names the log."""
+    up = _status_answer(None)
+    assert up["outcome"] == "ok"
+    assert up["data"]["today"]["failed"] == 0
+    assert up["data"]["running"]["issues"][0]["failed_attempts"] == 0
+    assert "I do not know" not in up["say"]
+    assert "log" not in up["say"]
+    assert check_say(up["say"]) == [], up["say"]
+
+    down = _status_answer("log-down")
+    assert down["outcome"] == "unreachable"
+    assert down["reason"] == "log"
+    assert set(_log_counts(down["data"])) == {None}
+    assert down["data"]["count_is_complete"] is False
+    assert down["say"].startswith(
+        "I cannot read dev-org's log: the connection has been refused for 3 minutes."
+    )
+    assert "So I do not know what else has happened." in down["say"]
+    assert check_say(down["say"]) == [], down["say"]
