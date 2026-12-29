@@ -116,7 +116,8 @@ def _loop_state(*, board_ok: bool) -> cli_view.Loop:
     A loop that died holding its lock, with no stop asked for, is lost: that
     alarm goes before every other (CLI-R9). A board that cannot be reached
     pauses the loop. A stop asked for means the operator stopped it, also
-    once the loop has obeyed. Otherwise the loop runs.
+    when the loop had paused itself before that. A pause the loop wrote and
+    nothing has ended still stands. Otherwise the loop runs.
     """
     dead = status_door.dead_picker(_trace())
     asked = _stop_asked()
@@ -126,6 +127,9 @@ def _loop_state(*, board_ok: bool) -> cli_view.Loop:
         return cli_view.Loop(state="paused", at=_seam("_now")(), cause="the board cannot be reached")
     if asked:
         return cli_view.Loop(state="stopped", at=_seam("_now")())
+    pause = status_door.standing_pause(_trace())
+    if pause is not None:
+        return cli_view.Loop(state="paused", at=pause.since, cause=pause.cause)
     return cli_view.Loop(state="running")
 
 
