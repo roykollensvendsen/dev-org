@@ -1,7 +1,7 @@
 # Attempts (slice S9, issues #2011 and #2014, docs/design/module-map.md): the
 # seamed delivery attempts, run as separate steps that each pick up where the
-# last one stopped. It holds the attempts' stored records, the created-records
-# proof and the branch naming, the steps that start an attempt and move it
+# last one stopped. It holds the attempts' stored records and the branch
+# naming, the steps that start an attempt and move it
 # along, and the steps that finish it, wait for its checks, merge and clean up
 # (issue #2049). dev_org.service builds the concrete adapters and hands those
 # steps in as steps of the seams.
@@ -37,6 +37,7 @@ uses = [
     "dev_org.core.delivery_error",
     "dev_org.core.log",
     "dev_org.runtime.check_box",
+    "dev_org.state.created_things",
     "dev_org.state.forms",
     "dev_org.state.models",
 ]
