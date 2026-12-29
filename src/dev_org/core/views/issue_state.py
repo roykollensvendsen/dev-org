@@ -131,8 +131,7 @@ def _state_of_the_course(records: Sequence[LogRecord], *, read_at: datetime) -> 
 def _state_of_the_end(records: Sequence[LogRecord]) -> str:
     """The state an ended delivery leaves: waiting, failed, running or ready."""
     outcome = _newest_outcome(records)
-    refused = any(record.event_type == "delivery.refused" for record in records)
-    if outcome == "stopped" or refused:
+    if outcome == "stopped" or _refused_last(records):
         return "waiting"
     if outcome == "failed":
         return "failed"
@@ -140,6 +139,16 @@ def _state_of_the_end(records: Sequence[LogRecord]) -> str:
         # Picked, and the attempt is about to start: in flight.
         return "running"
     return "ready"
+
+
+def _refused_last(records: Sequence[LogRecord]) -> bool:
+    """Whether the newest end is a refusal; a later attempt's own end counts instead."""
+    ends = [
+        record.event_type
+        for record in records
+        if record.event_type in {"delivery.refused", "delivery.finished"}
+    ]
+    return ends[-1:] == ["delivery.refused"]
 
 
 def _open_asks(records: Sequence[LogRecord]) -> list[LogRecord]:
