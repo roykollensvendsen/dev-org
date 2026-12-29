@@ -17,7 +17,6 @@ import shutil
 import subprocess
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from decimal import Decimal
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org import cli_shell, cli_view, gh_app_run
@@ -275,44 +274,6 @@ def _ended_from_status(attempt: Attempt) -> str | None:
     return None
 
 
-def _as_int(value: object) -> int | None:
-    """One integer from a payload, ``None`` when it did not carry one."""
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
-
-
-def _as_decimal(value: object) -> Decimal | None:
-    """One price as a Decimal, ``None`` when it did not carry one."""
-    if isinstance(value, str):
-        try:
-            return Decimal(value)
-        except ArithmeticError:
-            return None
-    if isinstance(value, int) and not isinstance(value, bool):
-        return Decimal(value)
-    return None
-
-
-def _record_cost(payload: dict[str, object]) -> tuple[str, Decimal] | None:
-    """The money one usage record cost, or None when the cost is unknown.
-
-    LOG-R34: the cost of a record is its tokens times the price per million
-    that held for its model at that moment. A record with no tokens or no
-    price has an unknown cost, never 0, so its money is None and the sum
-    reports it as at least the known part.
-    """
-    tokens_in = _as_int(payload.get("tokens_in"))
-    tokens_out = _as_int(payload.get("tokens_out"))
-    price_in = _as_decimal(payload.get("price_per_million_in"))
-    price_out = _as_decimal(payload.get("price_per_million_out"))
-    if tokens_in is None or tokens_out is None or price_in is None or price_out is None:
-        return None
-    currency = payload.get("price_currency")
-    if not isinstance(currency, str) or not currency:
-        currency = "USD"
-    cost = (Decimal(tokens_in) * price_in + Decimal(tokens_out) * price_out) / Decimal(1_000_000)
-    return currency, cost
-
-
 def _issue_cost_line(events: list[Event]) -> str | None:
     """The issue's cost summed over every session and phase (LOG-R34).
 
@@ -330,19 +291,11 @@ def _issue_cost_line(events: list[Event]) -> str | None:
     ]
     if not usage:
         return None
-    totals: dict[str, Decimal] = {}
-    known = 0
-    for payload in usage:
-        cost = _record_cost(payload)
-        if cost is None:
-            continue
-        currency, amount = cost
-        totals[currency] = totals.get(currency, Decimal(0)) + amount
-        known += 1
-    if not totals:
+    cost = show_door.sum_costs(usage)
+    if not cost.totals:
         return "unknown"
-    line = show_door.format_money(totals)
-    return line if known == len(usage) else f"at least {line}"
+    line = show_door.format_money(cost.totals)
+    return f"at least {line}" if cost.unknown else line
 
 
 def _sign_facts(events: list[Event]) -> tuple[str | None, datetime | None]:

@@ -51,6 +51,7 @@ def test_the_door_hands_on_the_cores_own_objects() -> None:
     assert show_door.delivery_branch is branches.delivery_branch
     assert show_door.used_line is log.used_line
     assert show_door.format_money is log.format_money
+    assert show_door.sum_costs is log.sum_costs
     assert show_door.word_for is log.word_for
 
 
