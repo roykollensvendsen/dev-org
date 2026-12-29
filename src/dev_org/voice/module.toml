@@ -32,6 +32,7 @@ tests = [
     "tests/test_voice_steer.py",
     "tests/test_voice_steer_facts.py",
     "tests/test_voice_words_lane.py",
+    "tests/test_readers_skip_unknown_events.py",
 ]
 # What the voice module offers others (MOD-R9); written down under contracts/.
 provides = [
