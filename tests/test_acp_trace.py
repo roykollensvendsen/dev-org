@@ -31,6 +31,7 @@ def _task() -> Task:
 
 def _expected(source: str, event_type: str, payload: dict[str, object]) -> str:
     record = {
+        "schema": "dev-org.event.v1",
         "event_type": event_type,
         "task_id": "t-1",
         "title": "Lift the trace",

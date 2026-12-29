@@ -36,6 +36,7 @@ from dev_org.commands import durable_store, work_import
 from dev_org.profile import ProfileError, hide_store_password, hub_credentialed, require_hub_dsn
 from dev_org.state import MAX_DUMP_AGE_DAYS, BackupCheck, BackupError, BackupService, CheckResult, forms
 from dev_org.state.models import Event
+from dev_org.state.trace_file import append_record
 
 if TYPE_CHECKING:
     import argparse
@@ -303,10 +304,8 @@ def _report_failure(error: BaseException) -> None:
 
 def _append_trace(record: dict[str, object]) -> None:
     """Append one record to the ``follow.jsonl`` trace, best effort."""
-    trace = settings.CONFIG_DIR / "follow.jsonl"
     try:
-        with trace.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record) + "\n")
+        append_record(settings.CONFIG_DIR / "follow.jsonl", record)
     except OSError:
         return
 

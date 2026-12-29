@@ -24,6 +24,7 @@ uses = [
     "dev_org.settings",
     "dev_org.state.forms",
     "dev_org.state.generations",
+    "dev_org.state.trace_file",
 ]
 
 # Who looks after loop control: read by dev-org who and the delivery brief.

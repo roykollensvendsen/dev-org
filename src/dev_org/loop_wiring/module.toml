@@ -91,6 +91,7 @@ uses = [
     "dev_org.sinks",
     "dev_org.state.forms",
     "dev_org.state.store",
+    "dev_org.state.trace_file",
     "dev_org.tmux_view",
     "dev_org.workspace_wiring",
 ]

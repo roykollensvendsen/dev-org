@@ -10,6 +10,7 @@ name = "dev_org.settings"
 uses = [
     "dev_org.core.limits",
     "dev_org.state.forms",
+    "dev_org.state.trace_file",
 ]
 
 # Who looks after the settings reads: read by dev-org who and the delivery brief.

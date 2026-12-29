@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, cast
 
@@ -21,6 +20,7 @@ from dev_org.core.merge_door import (
     waiting_text,
 )
 from dev_org.loop_wiring import merge_gateway
+from dev_org.state.trace_file import append_record
 
 if TYPE_CHECKING:
     import argparse
@@ -122,21 +122,15 @@ def _merge_event_sink() -> Callable[[str, dict[str, object]], None]:
     trace = service.CONFIG_DIR / "follow.jsonl"
 
     def sink(event_type: str, payload: dict[str, object]) -> None:
+        record: dict[str, object] = {
+            "event_type": event_type,
+            "task_id": "",
+            "source": "dev-org-merge",
+            "occurred_at": datetime.now(UTC).isoformat(),
+            "payload": payload,
+        }
         try:
-            trace.parent.mkdir(parents=True, exist_ok=True)
-            with trace.open("a", encoding="utf-8") as handle:
-                handle.write(
-                    json.dumps(
-                        {
-                            "event_type": event_type,
-                            "task_id": "",
-                            "source": "dev-org-merge",
-                            "occurred_at": datetime.now(UTC).isoformat(),
-                            "payload": payload,
-                        }
-                    )
-                    + "\n"
-                )
+            append_record(trace, record)
         except OSError:
             return
 

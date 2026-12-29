@@ -25,6 +25,7 @@ uses = [
     "dev_org.redaction",
     "dev_org.state.forms",
     "dev_org.state.models",
+    "dev_org.state.trace_file",
 ]
 provides = [
     { contract = "engine", version = 1, form = "protocol", names = ["dev_org.core.adapter_contracts.engine"], file = "contracts/engine.md" },

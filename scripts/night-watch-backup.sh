@@ -29,7 +29,7 @@ _BACKUP_DATE_REPORTED=""
 _journal_backup_missed() {
     local reason="$1" at
     at=$(date -u '+%Y-%m-%dT%H:%M:%S+00:00')
-    printf '{"event_type": "store.backup_missed", "task_id": "", "title": "", "source": "night-watch", "occurred_at": "%s", "payload": {"reason": "%s"}}\n' \
+    printf '{"schema": "dev-org.event.v1", "event_type": "store.backup_missed", "task_id": "", "title": "", "source": "night-watch", "occurred_at": "%s", "payload": {"reason": "%s"}}\n' \
         "$at" "$reason" >>"$BACKUP_TRACE" 2>/dev/null || true
 }
 
