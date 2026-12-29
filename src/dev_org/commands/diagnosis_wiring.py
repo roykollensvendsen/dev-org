@@ -71,8 +71,9 @@ def trace_records(path: Path) -> Iterator[dict[str, object]]:
 class InOrder:
     """One daemon thread that runs the jobs it is given, one after another."""
 
-    def __init__(self) -> None:
-        """Start with no thread; the first job starts it."""
+    def __init__(self, name: str = "failure-diagnosis") -> None:
+        """Start with no thread; the first job starts it, under ``name``."""
+        self._name = name
         self._jobs: queue.Queue[Callable[[], None]] = queue.Queue()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
@@ -82,7 +83,7 @@ class InOrder:
         self._jobs.put(job)
         with self._lock:
             if self._thread is None:
-                self._thread = threading.Thread(target=self._work, name="failure-diagnosis", daemon=True)
+                self._thread = threading.Thread(target=self._work, name=self._name, daemon=True)
                 self._thread.start()
 
     def _work(self) -> None:
