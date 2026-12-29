@@ -35,4 +35,4 @@ def test_the_section_twice_body_repeats_only_an_optional_section() -> None:
 def test_the_section_twice_body_earns_only_that_fault() -> None:
     read = parse_body(_case().body)
     assert [fault.words for fault in read.faults] == ["a section stands twice"]
-    assert not read.notes
+    assert [note.code for note in read.notes] == ["no_rule"]

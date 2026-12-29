@@ -184,9 +184,10 @@ def test_no_note_for_an_epic_or_for_notes_only():
     assert epic.reason == "epic"
 
     board.seed(17, body=NO_FILES_BODY, labels=("type:delivery", "prio:3", "ready"))
-    notes_only = maybe_write_not_a_slice(board, 17, [fault("long_title", "title over 60 characters")])
-    assert not notes_only.posted
-    assert notes_only.reason == "no_faults"
+    for note in (fault("long_title", "title over 60 characters"), fault("no_rule", "names no rule it moves")):
+        notes_only = maybe_write_not_a_slice(board, 17, [note])
+        assert not notes_only.posted
+        assert notes_only.reason == "no_faults"
     assert board.comments[17] == []
 
 

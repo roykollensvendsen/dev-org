@@ -117,11 +117,12 @@ FAULT_ORDER = (
     "no_depends",
     "bad_depends",
     "circle",
+    "no_rule",
 )
 
 #: Codes that are notes, not faults (BOARD-R6): shown elsewhere, and
 #: never a reason to write a ``not-a-slice`` note.
-NOTE_CODES = frozenset({"long_title", "criteria_count", "too_many_files"})
+NOTE_CODES = frozenset({"long_title", "criteria_count", "too_many_files", "no_rule"})
 
 #: The words of each fault code where a fault carries no words of its
 #: own (BOARD-R6's table; the parser's words win when it gives any).
@@ -140,6 +141,7 @@ FAULT_WORDS: dict[str, str] = {
     "no_depends": "no Depends on list",
     "bad_depends": "is not an issue here",
     "circle": "a circle of dependencies",
+    "no_rule": "names no rule it moves",
 }
 
 #: The template's section headings, in template order (BOARD-R4).
