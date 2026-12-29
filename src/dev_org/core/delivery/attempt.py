@@ -29,6 +29,7 @@ from dev_org.core.actual_files_record import record as record_actual_files
 from dev_org.core.adapter_contracts.engine import DeliveryPartialError, EngineError, ModelUnknownError
 from dev_org.core.checks_handback import Room, hand_back_red_checks, red_check_decision, room_at_red
 from dev_org.core.ci_handback import stop_after_merge
+from dev_org.core.comments.out_of_draft import ChecksRun
 from dev_org.core.delivery import check_tests, collect_first, endings, history_rewrite, late_checks, on_main
 from dev_org.core.delivery.attempt_steps import AttemptStepsMixin
 from dev_org.core.delivery.checks import ChecksMixin
@@ -37,7 +38,7 @@ from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.generators import rewrite_generated
 from dev_org.core.delivery.git_steps import GitStepsMixin
 from dev_org.core.delivery.open_pr import Opening, open_reviewed_pr
-from dev_org.core.delivery.pr_body import PrBodyMixin, PrFacts
+from dev_org.core.delivery.pr_body import PrBodyMixin, PrFacts, _checks_passed
 from dev_org.core.delivery.workspace import DEV_ORG_ACTOR, WorkspaceStepsMixin
 from dev_org.core.draft_promote import require_ready
 from dev_org.core.lifecycle import OUTCOME_COMPLETE, OUTCOME_PARTIAL, attempt_outcome
@@ -73,6 +74,13 @@ def _checks_failure(verification: dict[str, object]) -> dict[str, object]:
     return draft_body.checks_failure(verification)
 
 
+def _local_checks_run(verification: dict[str, object], at: datetime) -> ChecksRun:
+    """The local checks as the ``out-of-draft`` comment names them (GIT-R20)."""
+    if waits_for_main(verification):
+        return ChecksRun("Local checks", at, "failed only on tests that fail on main too")
+    return ChecksRun("Local checks", at, "passed" if _checks_passed(verification) else "not all run")
+
+
 @dataclass
 class _Run:
     """What one attempt knows about itself, filled in as its steps run."""
@@ -96,10 +104,11 @@ class _Run:
 
 @dataclass
 class _Verified:
-    """The local checks' result and the head they ran on."""
+    """The local checks' result, the head they ran on and when they ended."""
 
     verification: dict[str, object]
     head: str
+    at: datetime
 
 
 @dataclass
@@ -297,7 +306,7 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
             republish=republish,
             reverify=partial(verify, only_tests=room.narrowed_to),
         )
-        verified = _Verified(verification, self._head(branch=branch))
+        verified = _Verified(verification, self._head(branch=branch), self._now())
         self._record_checks_measured(
             task=task, attempt=attempt, external_id=run.external_id, verification=verification
         )
@@ -385,7 +394,9 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         )
         record_actual_files(self.gateway, external_id, self._changed_paths(branch))  # issue #544
         # A passing retry turns its kept draft ready before ``pr.opened``, or ends here (issue #1158).
-        require_ready(self.gateway, None if draft else self._continued_pr and pr_number, body, DeliveryError)
+        checks = _local_checks_run(verified.verification, verified.at)
+        kept = None if draft else self._continued_pr and pr_number
+        require_ready(self.gateway, kept, body, DeliveryError, checks)
         self._ended_facts = self._draft_facts(run, report, verified, ending, pr_number)
         draft_body.refresh(self.gateway, pr=pr_number, body=body, draft=draft)  # after the reason (#1272)
         return pr_number
