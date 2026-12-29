@@ -19,6 +19,8 @@ concurrency:
 
 permissions:
   contents: read
+  # A red run opens, or comments on, one issue (issue #5580).
+  issues: write
 
 jobs:
   real-engines:
@@ -56,4 +58,16 @@ jobs:
         env:
           DEVORG_REAL_ENGINES: "1"
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: uv run pytest -q -p no:cacheprovider -m real_engine tests
+        run: uv run pytest -q -p no:cacheprovider --real-engines --junitxml=.devorg/real-engines.xml -m real_engine tests
+      # A red run opens one issue naming the failing tests and this run's page,
+      # or comments on the one an earlier red run opened (issue #5580).
+      - name: Report a red run on the board
+        # `!cancelled()` lets this step run after the tests went red.
+        if: steps.key.outputs.set == 'true' && !cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: >-
+          uv run python scripts/red_run_issue.py --junit .devorg/real-engines.xml
+          --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+

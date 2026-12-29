@@ -75,6 +75,15 @@ def test_every_step_after_the_key_check_waits_for_the_key() -> None:
         assert "if: steps.key.outputs.set == 'true'" in step, step
 
 
+def test_a_red_run_is_reported_on_the_board_after_the_tests() -> None:
+    """The step after the tests runs the red-run script on their report, even when they failed."""
+    last = _steps()[-1]
+    assert "uv run python scripts/red_run_issue.py --junit .devorg/real-engines.xml" in last
+    assert "&& !cancelled()" in last
+    assert "--junitxml=.devorg/real-engines.xml" in _steps()[-2]
+    assert "  issues: write\n" in _text().partition("\njobs:\n")[0]
+
+
 @pytest.mark.skipif(shutil.which("bash") is None, reason="the key check is a bash script")
 def test_a_missing_key_ends_green_with_one_line_naming_the_secret(tmp_path: Path) -> None:
     """The key check, run with an empty key, exits 0 and says which secret is missing."""
