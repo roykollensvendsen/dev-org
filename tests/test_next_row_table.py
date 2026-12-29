@@ -120,10 +120,7 @@ _WAIT_CASES: list[tuple[str, _Facts, list[_Record], str]] = [
 ]
 
 _NOTHING = _Needs(bar="-- #7 needs nothing from you")
-_LOOK = (
-    ("look, speak to it, or wait", "dev-org transcript 7"),
-    (None, 'dev-org say 7 "<your words>"'),
-)
+_LOOK = (("look, or wait", "dev-org transcript 7"),)
 _CREDIT = (("add credit at the provider, then:", "dev-org start"),)
 _ACCESS = (("fix the key at the provider, then:", "resume it"),)
 _PAUSE_BAR = "-- the loop needs you: it is paused"
