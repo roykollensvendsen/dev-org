@@ -51,7 +51,7 @@ from dev_org.commands import (
 )
 from dev_org.commands.already_on_main import already_on_main
 from dev_org.commands.work_groom import _groom_board, idle_groom_step
-from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, HubPause
+from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, HubPause, holding_label_writes
 from dev_org.core.delivery_door import (
     DEFAULT_OPEN_PR_LIMIT,
     CopyRecorder,
@@ -697,7 +697,9 @@ def wire_steps(loop: BoardLoop, repo: str) -> None:
     loop.rework_relief = rework_relief()  # a split pending never holds a rework (issue #3620)
     loop.open_pr_limit = _open_pr_limit()  # at the limit a lane only mends a PR (issue #4671)
     # An issue whose branch adds nothing to main stops being picked (issue #1801).
-    loop.already_on_main = already_on_main(merge_gateway.board_adapter(repo))
+    # Its label write, when it fails, holds the issue until a look lands it (issue #5738).
+    stop = already_on_main(merge_gateway.board_adapter(repo))
+    loop.already_on_main = holding_label_writes(stop, loop.label_writes)
 
 
 def _run_loop_merging(args: argparse.Namespace, loop: BoardLoop, timer: MergeTimer | None) -> int:
