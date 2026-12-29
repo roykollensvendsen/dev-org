@@ -6,7 +6,8 @@
 # imports the whole stored backlog graph as one versioned document, which
 # also carries each task's history of changes (issue #5690), keeps
 # each closed issue and pull request as its own record (issue #4681), and
-# edits one task on the board and in the store (issue #4667).
+# edits one task on the board and in the store (issue #4667), and joins
+# small ready issues of one module into one (issue #5775).
 # tests/test_architecture.py refuses an import from this folder's code into any
 # dev_org module not listed under uses.
 
@@ -29,6 +30,7 @@ tests = [
     "tests/test_backlog_edit.py",
     "tests/test_backlog_closed_copy.py",
     "tests/test_backlog_restore.py",
+    "tests/test_join_small.py",
 ]
 
 # Who looks after the backlog module: read by dev-org who and the delivery brief.
