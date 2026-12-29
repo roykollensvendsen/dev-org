@@ -314,8 +314,8 @@ EXPECTED: dict[str, str] = {
     ),
     "no-such-answer": "There is no issue 99 in this project. Nothing was sent. No question is waiting.",
     "no-such-say-running": (
-        "There is no issue 99 in this project. Nothing was sent. Running now: issue 7, night watch "
-        "and issue 8, board sync."
+        "There is no issue 99 in this project. Nothing was sent. 2 deliveries are running now: "
+        "issue 7, night watch and issue 8, board sync."
     ),
     "no-such-say": "There is no issue 99 in this project. Nothing was sent. No delivery is running.",
     "no-question-waiting": (

@@ -246,13 +246,28 @@ def _status_running_sentences(data: dict[str, Any], now: datetime, state: object
     """What runs (or waits for a paused loop), before the counts of the rest."""
     running = data.get("running", {}).get("issues", []) if isinstance(data.get("running"), dict) else []
     if running:
-        prefix = "Running after the stop" if state == "stopped" else "Running"
-        clauses = [_running_clause(issue, now) for issue in running]
-        return [f"{prefix}: {'; '.join(clauses)}."]
+        clauses = "; ".join(_running_clause(issue, now) for issue in running)
+        return [f"{_running_prefix(len(running), state)}: {clauses}."]
     waiting = data.get("waiting_for_loop") or []
+    if len(waiting) > 1:
+        return [f"{len(waiting)} issues are waiting for the loop: {_join(_names(waiting))}."]
     if waiting:
-        return [f"{_capitalised(issue_phrase(issue))}, is waiting: for the loop." for issue in waiting]
+        return [f"{_capitalised(issue_phrase(waiting[0]))}, is waiting: for the loop."]
     return []
+
+
+def _running_prefix(count: int, state: object) -> str:
+    """What opens the running list; a count first where the opening gave none (VOICE-R6)."""
+    if state == "stopped":
+        return f"{count} deliveries run after the stop" if count > 1 else "Running after the stop"
+    if state in ("running", "paused") or count == 1:
+        return "Running"
+    return f"{count} deliveries run"
+
+
+def _names(issues: list[dict[str, Any]]) -> list[str]:
+    """Each issue by its number and short name, in order."""
+    return [issue_phrase(issue) for issue in issues]
 
 
 def _status_unknown_sentences(data: dict[str, Any], now: datetime) -> list[str]:
@@ -283,26 +298,51 @@ def _status_lost_loop_say(data: dict[str, Any], now: datetime, opts: _Opts) -> s
         "You can start it again by voice.",
         _needs_phrase(data.get("needs_you_count")),
     ]
-    sentences.extend(
-        f"{_capitalised(issue_phrase(issue))}, was running when the loop ended; "
-        "I do not know how it stands now."
-        for issue in (data.get("was_running") or [])[: opts.max_needs]
-    )
+    sentences.extend(_was_running_sentences(data.get("was_running") or [], opts))
     needs_sentence = _status_needs(data, opts)
     if needs_sentence:
         sentences.append(needs_sentence)
     return " ".join(sentences)
 
 
+def _more_tail(count: int, opts: _Opts) -> str:
+    """``, and 2 more`` when a list names fewer than it counts (VOICE-R6)."""
+    return f", and {count - opts.max_needs} more" if count > opts.max_needs else ""
+
+
+def _was_running_sentences(issues: list[dict[str, Any]], opts: _Opts) -> list[str]:
+    """What ran when the loop ended: one named alone, more counted first (VOICE-R6)."""
+    if len(issues) == 1:
+        phrase = _capitalised(issue_phrase(issues[0]))
+        return [f"{phrase}, was running when the loop ended; I do not know how it stands now."]
+    if not issues:
+        return []
+    names = _join(_names(issues[: opts.max_needs])) + _more_tail(len(issues), opts)
+    return [
+        f"{len(issues)} issues were running when the loop ended: {names}.",
+        "I do not know how they stand now.",
+    ]
+
+
+def _engine_shows_sentences(issues: list[dict[str, Any]], opts: _Opts) -> list[str]:
+    """What the engine still shows: one named alone, more counted first (VOICE-R6)."""
+    if len(issues) == 1:
+        shows = f"{issue_phrase(issues[0])}, {issues[0].get('state')}"
+        return [f"The engine still shows {shows}; I do not know when it last moved."]
+    if not issues:
+        return []
+    shown = "; ".join(f"{issue_phrase(issue)}, {issue.get('state')}" for issue in issues[: opts.max_needs])
+    return [
+        f"The engine still shows {len(issues)} issues: {shown}{_more_tail(len(issues), opts)}.",
+        "I do not know when they last moved.",
+    ]
+
+
 def _status_log_down_say(data: dict[str, Any], now: datetime, opts: _Opts) -> str:
     """The log cannot be read (VOICE-E18): named, aged, then what still shows."""
     lost = _lost_details(data)[0]
     sentences = [_lost_sentence(lost, now), "So I do not know what else has happened."]
-    sentences.extend(
-        f"The engine still shows {issue_phrase(issue)}, {issue.get('state')}; "
-        "I do not know when it last moved."
-        for issue in (data.get("running", {}).get("issues") or [])[: opts.max_needs]
-    )
+    sentences.extend(_engine_shows_sentences(data.get("running", {}).get("issues") or [], opts))
     sentences.append("At a terminal: dev-org doctor.")
     sentences.append(_board_marks_sentence(data, opts))
     return " ".join(sentences)
