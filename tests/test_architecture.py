@@ -704,7 +704,6 @@ UNWIRED_CORE: dict[str, str] = {
             "iteration",
             "left_out",
             "module_experts",
-            "module_learning",
             "partial_end",
             "scorecard",
             "slice_merge",

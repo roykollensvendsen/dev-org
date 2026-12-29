@@ -284,6 +284,11 @@ def workspace_sweep_lock_file(root: Path | str | None = None) -> Path:
     return _root(root) / "workspace-sweep.lock"
 
 
+def learning_lock_file(root: Path | str | None = None) -> Path:
+    """The lock a loop holds while it picks merges to learn from, so two never ask twice (issue #5798)."""
+    return _root(root) / "learning.lock"
+
+
 def diagnosis_lock_file(root: Path | str | None = None) -> Path:
     """The lock a failure diagnosis session holds, so one runs on the machine at a time (issue #2055)."""
     return _root(root) / "failure-diagnosis.lock"
