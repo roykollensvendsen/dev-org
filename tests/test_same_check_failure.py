@@ -32,6 +32,12 @@ def test_different_first_failing_tests_are_not_the_pattern() -> None:
     assert same_check_failure(ends) is None
 
 
+def test_the_same_test_under_another_check_is_not_the_pattern() -> None:
+    other = AttemptEnd(issue="12", check="coverage", tests=("tests/test_cli.py::test_start",), error=ERROR)
+
+    assert same_check_failure([_failed("11"), other, _failed("13")]) is None
+
+
 def test_two_attempts_on_one_issue_count_as_one_issue() -> None:
     ends = [_failed("11"), _failed("11"), _failed("12")]
 
@@ -46,6 +52,13 @@ def test_the_finding_names_check_test_error_and_issues_in_del_e12_words() -> Non
         "local checks: 2 tests failed in pytest "
         f"(tests/test_cli.py::test_start: {ERROR}), seen on #11, #12, #13"
     )
+
+
+def test_a_failure_without_an_error_line_names_the_test_alone() -> None:
+    found = same_check_failure([_failed(issue, error="") for issue in ("11", "12", "13")])
+
+    assert found is not None
+    assert "(tests/test_cli.py::test_start), seen on" in found.line()
 
 
 def test_one_failing_test_reads_in_the_singular() -> None:

@@ -60,7 +60,8 @@ class SameCheckFailure:
         noun = "test" if self.failed_tests == 1 else "tests"
         seen = ", ".join(f"#{issue.lstrip('#')}" for issue in self.issues)
         head = f"local checks: {self.failed_tests} {noun} failed"
-        return f"{head} in {self.check} ({self.test}: {self.error}), seen on {seen}"
+        cause = f"{self.test}: {self.error}" if self.error else self.test
+        return f"{head} in {self.check} ({cause}), seen on {seen}"
 
 
 def _trailing_run(ends: Sequence[AttemptEnd]) -> list[AttemptEnd]:
