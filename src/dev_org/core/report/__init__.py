@@ -10,8 +10,8 @@ The document's shape is fixed by the page: ``schema`` is
 ``dev-org.iteration-report.v1``, and its fields are ``iteration``,
 ``generation``, ``written_at``, ``written_from``, ``say``, ``period``,
 ``specification``, ``decisions``, ``slices``, ``deliveries``,
-``stopped_most``, ``examples``, ``blind_test``, ``defects``, ``proposals``
-and ``needs_you``. A count is an object such as ``{"value": 64, "was": 46}``:
+``stopped_most``, ``step_ins``, ``examples``, ``blind_test``, ``defects``,
+``proposals`` and ``needs_you``. A count is an object such as ``{"value": 64, "was": 46}``:
 ``was`` is left out when the report before has no such count, and is
 ``null`` when it said ``unknown``.
 

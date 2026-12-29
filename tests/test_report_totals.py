@@ -6,8 +6,11 @@ change to how each event is counted shows up here as a changed number.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from dev_org.core.log import LogRecord
 from dev_org.core.report.model import Count, Deliveries, StoppedMost
+from dev_org.core.report.step_in_rows import StepInRow
 from dev_org.core.report.totals import DeliveryTotals, delivery_totals
 
 
@@ -70,6 +73,11 @@ def test_a_fixed_trace_gives_the_same_totals_in_every_field():
             cost="0.75",
         ),
         stopped_most=StoppedMost(cause="a pull request was closed without a merge", value=1, of=2),
+        step_ins=(
+            StepInRow(at=datetime(2026, 12, 20, 10, 8, tzinfo=UTC), issue=8, kind="said"),
+            StepInRow(at=datetime(2026, 12, 20, 10, 9, tzinfo=UTC), issue=9, kind="edited"),
+            StepInRow(at=datetime(2026, 12, 20, 10, 9, tzinfo=UTC), issue=9, kind="answered"),
+        ),
     )
 
 
