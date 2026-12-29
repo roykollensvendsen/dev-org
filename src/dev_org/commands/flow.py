@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, cast
 from dev_org import cli_errors, cli_shell, cli_view, settings
 from dev_org.commands import durable_store, flow_hourly, flow_pace
 from dev_org.commands.log import parse_time
-from dev_org.core.flow_door import FlowView, issue_cost
+from dev_org.core.flow_door import FlowView, check_gates, issue_cost, rate
 from dev_org.core.limits import LimitsError, lanes_line, load_line
 from dev_org.loop_control import machine_room
 
@@ -82,6 +82,7 @@ def flow(args: argparse.Namespace) -> int:
     if as_stages:
         report["stages"] = view.stages(since)
     if as_json:
+        report["check_gates"] = check_gates_summary(since)
         cli_shell.json_result(report)
         return 0
     if as_stages:
@@ -92,6 +93,12 @@ def flow(args: argparse.Namespace) -> int:
     cli_shell.result(f"lanes: {report['lanes']}")
     cli_shell.result(f"load: {report['load']}")
     return int(cli_shell.Exit.OK)
+
+
+def check_gates_summary(since: datetime) -> dict[str, object]:
+    """Each local check gate's median and p90 from ``since``, read from the trace (issue #5862)."""
+    records = rate.read_flow_records(settings.CONFIG_DIR / "follow.jsonl", check_gates.EVENTS)
+    return check_gates.summary(records, since=since)
 
 
 def _load() -> str:
