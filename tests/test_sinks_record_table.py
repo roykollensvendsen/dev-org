@@ -174,6 +174,27 @@ CASES: dict[str, tuple[dict[str, object], dict[str, object]]] = {
         _event("branch.pushed", {"branch": "b/7"}),
         _expected("branch.pushed", 7, {"branch": "b/7", "commit": None, "rebased_at": None}, word="pushed"),
     ),
+    "cleanup_done": (
+        _event(
+            "cleanup.done",
+            {
+                "removed": [{"kind": "worktree", "name": "/w/7"}],
+                "left_alone": [{"kind": "worktree", "name": "/w/8", "reason": "no record"}],
+                "created_by": "@devorg",
+            },
+        ),
+        _expected(
+            "cleanup.done",
+            7,
+            {
+                "removed": [{"kind": "worktree", "name": "/w/7"}],
+                "left_alone": [{"kind": "worktree", "name": "/w/8"}],
+                "created_by": "@devorg",
+            },
+            word="cleaned up",
+            details=["removed: /w/7", "left alone: /w/8 (no record)"],
+        ),
+    ),
     "work": (
         _event(
             "loop.delivered",
@@ -213,6 +234,7 @@ NONE_CASES: dict[str, dict[str, object]] = {
     "pr_merged_bad_text": {"event_type": "pr.merged", "payload": {"pr": "abc", "merge_commit": "c"}},
     "pr_merged_no_commit": {"event_type": "pr.merged", "payload": {"pr": 41}},
     "branch_no_branch": {"event_type": "branch.pushed", "payload": {}},
+    "cleanup_no_lists": {"event_type": "cleanup.done", "payload": {"created_by": "@devorg"}},
     "delivered_no_pr": {"event_type": "loop.delivered", "payload": {"result": "1"}},
     "delivered_on_main": {"event_type": "loop.delivered", "payload": {"pr": "41", "pr_opened": False}},
     "quiet_no_silence": {"event_type": "delivery.quiet", "payload": {"last_sign_at": AT}},
@@ -232,6 +254,7 @@ def test_the_builder_table_holds_every_event_the_old_branch_handled() -> None:
         "pr.checks",
         "pr.merged",
         "branch.pushed",
+        "cleanup.done",  # what a clean-up removed and left alone (issue #5832, DEL-R36)
         "session.usage",
         "delivery.quiet",
         "loop.stopped",  # who asked for the stop (issue #5553, LOG-R26)
