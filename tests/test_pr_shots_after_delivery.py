@@ -18,6 +18,8 @@ if TYPE_CHECKING:
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
 HEAD = "b" * 40
+#: Where the head leaves main: "before" is drawn here, never at today's main (issue #5714).
+BASE = "c" * 40
 
 
 def terminal(words: str) -> str:
@@ -63,6 +65,9 @@ class FakeRunner:
             self.trees[tree] = cmd[-1]
             return
         if cmd[:3] == ["git", "worktree", "remove"]:
+            return
+        if cmd[0] == "sh":  # git merge-base, its answer written to the file named after the script
+            Path(cmd[4]).write_text(BASE + "\n")
             return
         out = Path(cmd[-1])
         out.mkdir(parents=True)
@@ -111,6 +116,7 @@ def test_a_delivery_that_changes_the_view_posts_its_pictures(tmp_path: Path) -> 
     assert host.files[f"{folder}/before/home.svg"] == OLD.encode()
     assert b"BEFORE (main)" in host.files[f"{folder}/compare/home.svg"]
     assert sum(cmd[:3] == ["git", "worktree", "remove"] for cmd in runner.ran) == 2
+    assert sorted(runner.trees.values()) == [HEAD, BASE]
     assert {"event": "pr_shots_posted", "pr": "1500", "head": HEAD, "changed": ["home"]} in traced
 
 

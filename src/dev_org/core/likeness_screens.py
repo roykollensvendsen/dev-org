@@ -14,6 +14,11 @@ any other, and every hold gets a comment naming the screens to look at.
 On 25.12 PR #3974, a pure move of a Quality view, waited two and a half
 hours (issue #4022). Each Quality view is now rendered on the approved
 draft's numbers and compared, so its files no longer hold a PR unasked.
+
+On 28.12 PR #4232, which changed only a test, was held because main had
+changed two screens since its head was cut (issue #5714). "Main" is now
+drawn where the head leaves main, the comment names that commit, and it
+shows each changed screen's composed picture rather than its text.
 """
 
 from __future__ import annotations
@@ -120,14 +125,22 @@ def compare(gateway: object, number: str) -> tuple[bool, str] | None:
     main, head = _side(shots, "main"), _side(shots, "head")
     if main is None or head is None or not main:
         return None
+    before = _before_line((_side(shots, "base") or {}).get("commit", ""))
     if main == head:
-        return True, _same_comment(main)
-    return False, _differ_comment(main, head)
+        return True, _same_comment(main, before)
+    return False, _differ_comment(main, head, before, _side(shots, "pictures") or {})
 
 
-def _same_comment(main: Mapping[str, str]) -> str:
+def _before_line(commit: str) -> str:
+    """Which commit "main" was drawn at: where the PR's head leaves main (issue #5714)."""
+    if not commit:
+        return ""
+    return f"\n\nBefore is main at `{commit[:12]}`, where this PR's head leaves main."
+
+
+def _same_comment(main: Mapping[str, str], before: str = "") -> str:
     """The comment on a PR that draws the same: every screen, and the Quality views by name (issue #4022)."""
-    opening = f"{OWN_MARK}\n{SAME_TEXT} ({', '.join(sorted(main))}); no likeness wait is needed."
+    opening = f"{OWN_MARK}\n{SAME_TEXT} ({', '.join(sorted(main))}); no likeness wait is needed.{before}"
     views = sorted(name for name in main if name.startswith(QUALITY_PREFIX))
     if not views:
         return opening
@@ -143,14 +156,25 @@ def _side(shots: object, name: str) -> dict[str, str] | None:
     return {str(key): str(value) for key, value in side.items()}
 
 
-def _differ_comment(main: Mapping[str, str], head: Mapping[str, str]) -> str:
+def _differ_comment(
+    main: Mapping[str, str], head: Mapping[str, str], before: str, shown: Mapping[str, str]
+) -> str:
+    """The comment on a held PR: each changed screen's composed picture, else its text (issue #5714)."""
     changed = [name for name in sorted(set(main) | set(head)) if main.get(name, "") != head.get(name, "")]
-    opening = f"{OWN_MARK}\n{DIFFER_TEXT}: {', '.join(changed)}. {_ANSWER_TEXT}"
-    pictures = [_both_sides(name, main.get(name, ""), head.get(name, "")) for name in changed]
-    whole = "\n".join([opening, *pictures])
+    opening = f"{OWN_MARK}\n{DIFFER_TEXT}: {', '.join(changed)}. {_ANSWER_TEXT}{before}"
+    pictured = list(dict.fromkeys(_picture_name(name) for name in changed if _picture_name(name) in shown))
+    texts = [name for name in changed if _picture_name(name) not in shown]
+    parts = [f"\n### {name}\n\n![{name}]({shown[name]})" for name in pictured]
+    parts += [_both_sides(name, main.get(name, ""), head.get(name, "")) for name in texts]
+    whole = "\n".join([opening, *parts])
     if len(whole) > _COMMENT_LIMIT:
         return f"{opening}\n\nTheir text is too long to show here."
     return whole
+
+
+def _picture_name(screen: str) -> str:
+    """A screen's picture name: the text's ``needs@80`` is the picture ``needs``."""
+    return screen.split("@", 1)[0]
 
 
 def _both_sides(screen: str, before: str, after: str) -> str:
