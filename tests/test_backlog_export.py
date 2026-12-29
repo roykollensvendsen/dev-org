@@ -104,10 +104,10 @@ def test_the_board_migrations_v2_file_imports_equal_into_an_empty_store(tmp_path
     assert _dumped(target) == _dumped(source)
 
 
-def test_the_document_holds_the_three_fields_of_the_format_only() -> None:
+def test_the_document_holds_the_four_fields_of_the_format_only() -> None:
     """The envelope is the pinned v2 layout, so no second shape of the format exists."""
     store, _ids = _graph()
-    assert set(backlog_export.export(store)) == {"schema", "exported_at", "tasks"}
+    assert set(backlog_export.export(store)) == {"schema", "exported_at", "tasks", "changes"}
 
 
 def test_import_refuses_an_unknown_schema_and_leaves_the_store_empty() -> None:

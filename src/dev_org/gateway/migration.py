@@ -102,12 +102,25 @@ class ExportedTask(TypedDict, total=False):
     tracker_numbers: dict[str, int]
 
 
+class ExportedChange(TypedDict):
+    """One kept change to a task in the dev-org.work.v2 export format."""
+
+    task_id: str
+    changed_at: str
+    changed_by: str
+    changed: dict[str, object]
+
+
 class WorkExportV2(TypedDict, total=False):
-    """The dev-org.work.v2 export format (docs/design/own-backlog.md)."""
+    """The dev-org.work.v2 export format (docs/design/own-backlog.md).
+
+    A file written before the export carried history has no ``changes``.
+    """
 
     schema: str
     exported_at: str
     tasks: list[ExportedTask]
+    changes: list[ExportedChange]
 
 
 @dataclass
@@ -139,13 +152,15 @@ def export_work_v2(store: BacklogStore) -> WorkExportV2:
 
     Reads the tasks through the store's narrow task contract
     (:meth:`BacklogStore.all_backlog_tasks`), so every task the store holds is
-    exported, closed ones too. The export carries only what a task itself says:
-    its own ID, title, text, priority, status, labels, dependencies, author and
-    one number per tracker. It never reads the settings, so a key, token or
-    password cannot leak into the file. The document is the backlog module's
-    own export, which :func:`dev_org.backlog.export.import_backlog` reads
-    back into an empty store (issue #4661), as :func:`read_work_v2` and
-    :func:`import_work_v2` do here (issue #4328).
+    exported, closed ones too. The export carries what a task itself says: its
+    own ID, title, text, priority, status, labels, dependencies, author and
+    one number per tracker. It also carries every kept change to a task, in
+    stored order (:meth:`BacklogStore.backlog_changes`). It never reads the
+    settings, so a key, token or password cannot leak into the file. The
+    document is the backlog module's own export, which
+    :func:`dev_org.backlog.export.import_backlog` reads back into an empty
+    store (issue #4661), as :func:`read_work_v2` and :func:`import_work_v2` do
+    here (issue #4328). Neither reads the changes back yet.
     """
     return cast("WorkExportV2", backlog_export.export(store))
 
@@ -329,6 +344,7 @@ __all__ = [
     "WORK_V1",
     "WORK_V2",
     "BoardMigration",
+    "ExportedChange",
     "ExportedIssue",
     "ExportedTask",
     "ImportRefusedError",

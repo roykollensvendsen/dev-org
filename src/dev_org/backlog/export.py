@@ -3,9 +3,10 @@
 Epic #4283 asks that every task can be exported and imported into an empty
 dev-org, so the backlog survives the loss of a tracker or a machine
 (docs/design/own-backlog.md, step 7). This module writes every task in the
-stored backlog, with its dependencies and state, to one JSON document in the
-versioned format ``dev-org.work.v2``, and imports such a document back into
-an empty store.
+stored backlog, with its dependencies and state, and every kept change to
+them, to one JSON document in the versioned format ``dev-org.work.v2``. It
+imports the tasks of such a document back into an empty store; the changes
+are not read back yet, and a file without them is still imported.
 
 The import refuses a store that is not empty and changes nothing then, so a
 document is never written over the tasks a live dev-org already holds. It
@@ -31,7 +32,7 @@ if TYPE_CHECKING:
 
 #: The versioned format an export carries (docs/design/own-backlog.md). It
 #: adds to today's ``dev-org.work.v1`` what that lacks: the dependencies and
-#: the state of every stored task, closed ones too.
+#: the state of every stored task, closed ones too, and the tasks' history.
 SCHEMA = "dev-org.work.v2"
 #: The author a task imported back is attributed to, since the import saves
 #: each task as it stands rather than rewriting the original change rows.
@@ -52,18 +53,20 @@ class NotEmptyError(ValueError):
 
 
 def export(store: BacklogStore) -> dict[str, Any]:
-    """Every task in the backlog graph, with dependencies and state, as one document.
+    """Every task in the backlog graph, and every change to one, as one document.
 
     The document carries the versioned schema, when it was taken, and the whole
     tasks (each with its ``dependencies`` and ``status``), so it is a copy to
-    keep and a move to another dev-org. It holds those three fields only, the
-    layout ``tests/test_work_export_v2.py`` pins, and asks the store for its
-    tasks alone.
+    keep and a move to another dev-org. ``changes`` holds every kept change in
+    stored order: its task, the fields it set, who made it and when. The
+    document holds those four fields only, the layout
+    ``tests/test_work_export_v2.py`` pins.
     """
     return {
         "schema": SCHEMA,
         "exported_at": datetime.now(UTC).isoformat(),
         "tasks": [task.model_dump(mode="json") for task in store.all_backlog_tasks()],
+        "changes": [change.model_dump(mode="json") for change in store.backlog_changes()],
     }
 
 
