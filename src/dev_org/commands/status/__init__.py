@@ -22,6 +22,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, settings
+from dev_org.commands.status import refusal_hint
 from dev_org.commands.status.gather import AT_ONCE as AT_ONCE
 from dev_org.commands.status.gather import ATTEMPT_BUDGET as ATTEMPT_BUDGET
 from dev_org.commands.status.gather import MAX_SHOWN as MAX_SHOWN
@@ -100,24 +101,22 @@ def status(args: argparse.Namespace) -> int:
         cli_shell.result(json.dumps(overview_document(overview)))
         return 0
     records = read_trace_records(settings.CONFIG_DIR / "follow.jsonl")
-    lines, show_hint = _overview_lines(records, getattr(args, "repo", ""))
-    if show_hint:
-        cli_shell.hint("nothing runs and nothing is ready: mark an issue ready on the board")
+    seen = read_overview(records, getattr(args, "repo", ""))
+    lines = overview_lines(seen)
+    _show_hint(seen)
     for line in lines:
         cli_shell.result(line)
     return 0
 
 
-def _overview_lines(trace_records: list[dict[str, object]], repo: str = "") -> tuple[list[str], bool]:
-    """The status rows and whether to hint that nothing runs and nothing is ready.
-
-    Shared by the one-shot command and the ``--watch`` loop, so both draw the
-    same screen. ``trace_records`` is the trace the caller already read — whole
-    for a one-shot, only what still counts for a refresh — so the expensive
-    147k-line trace read is the caller's choice (t-GH-769).
-    """
-    overview = read_overview(trace_records, repo)
-    return overview_lines(overview), (not overview.blocks["running"] and overview.picked is None)
+def _show_hint(seen: Overview) -> None:
+    """Print the one hint that fits: every pick was refused (CLI-R46), or nothing is ready (CLI-R11)."""
+    running = seen.loop.state == "running"
+    refusal = refusal_hint.every_pick_refused(seen.trace_records) if running else None
+    if refusal is not None:
+        refusal_hint.show(refusal)
+    elif not seen.blocks["running"] and seen.picked is None:
+        cli_shell.hint("nothing runs and nothing is ready: mark an issue ready on the board")
 
 
 def _watch() -> int:
@@ -134,7 +133,8 @@ def _watch() -> int:
 
     def refresh() -> bool:
         nonlocal first
-        lines, _show_hint = _overview_lines(trace.read())
+        # Only what still counts is kept, never the whole long trace again (t-GH-769).
+        lines = overview_lines(read_overview(trace.read(), ""))
         try:
             size = os.get_terminal_size(sys.stdout.fileno())
         except OSError:
