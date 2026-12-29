@@ -69,6 +69,7 @@ class PrFacts:
     closing: str = ""  # the engine's last message, carried as its closing report (issue #3760)
     fix_proof: str = ""  # whether a fix's new tests fail without it; empty for no fix (issue #4482)
     usage: tuple[Mapping[str, object], ...] = ()  # the attempt's session.usage payloads (DEL-R43)
+    criteria_note: str = ""  # the criteria changed or could not be compared since the start (BOARD-R42)
 
 
 class PrBodyMixin:
@@ -321,7 +322,7 @@ class PrBodyMixin:
         parts.extend(self._intent_part(report=report, title=title))
         parts.extend(self._changed_part(report=report, touched=self._changed_paths(branch)))
         parts.extend(closing_part(facts.closing))  # the engine's measured result (issue #3760)
-        parts.extend(self._criteria_part(outcome))
+        parts.extend(self._criteria_part(outcome, facts.criteria_note))
         parts.extend(self._reviewer_part(report=report, outcome=outcome, external_id=external_id))
         parts.extend(["## How it was checked", _checked_text(verification, verified_head)])
         parts.extend([facts.fix_proof, ""] if facts.fix_proof else [""])
@@ -377,11 +378,16 @@ class PrBodyMixin:
             "",
         ]
 
-    def _criteria_part(self, outcome: AttemptOutcome) -> list[str]:
-        """The ``## Acceptance criteria`` part: each criterion with its evidence line."""
+    def _criteria_part(self, outcome: AttemptOutcome, note: str = "") -> list[str]:
+        """The ``## Acceptance criteria`` part: each criterion with its evidence line.
+
+        ``note`` opens the part when the issue's criteria changed after the attempt started,
+        or could not be compared (BOARD-R42).
+        """
+        opening = ["## Acceptance criteria", *([note] if note else [])]
         if not outcome.evidence:
-            return ["## Acceptance criteria", "The issue names no acceptance criteria.", ""]
-        parts = ["## Acceptance criteria", ""]
+            return [*opening, "The issue names no acceptance criteria.", ""]
+        parts = [*opening, ""]
         for item in outcome.evidence:
             box = "x" if item.ticked else " "
             parts.append(f"- [{box}] {item.n}. {_whole_sentence(_unnumbered(item.text))}")
