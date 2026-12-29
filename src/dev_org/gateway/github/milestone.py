@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from dev_org.core.slice_parser import parse_slice
+
 if TYPE_CHECKING:
     JSON = dict[str, Any]
 
@@ -25,8 +27,9 @@ class GitHubMilestoneMixin:
     def milestone_issues(self, title: str) -> list[dict[str, object]]:
         """Every issue of the milestone titled ``title``, open and closed.
 
-        Each issue is ``number``, ``state`` (``open`` or ``closed``) and
-        ``state_reason``. A title no milestone carries gives an empty list,
+        Each issue is ``number``, ``state`` (``open`` or ``closed``),
+        ``state_reason`` and ``criteria_count``, the acceptance criteria its
+        body holds (BOARD-R26). A title no milestone carries gives an empty list,
         the same answer as a milestone that holds nothing. Pull requests
         filed under the milestone are left out: they are not slices.
         """
@@ -43,6 +46,7 @@ class GitHubMilestoneMixin:
                 "number": int(issue["number"]),
                 "state": str(issue.get("state") or ""),
                 "state_reason": str(issue.get("state_reason") or ""),
+                "criteria_count": len(parse_slice(str(issue.get("body") or "")).criteria),
             }
             for issue in issues
             if "pull_request" not in issue
