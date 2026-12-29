@@ -78,6 +78,51 @@ def back_up(trace: pathlib.Path) -> pathlib.Path:
     return pathlib.Path(name)
 
 
+#: A backup older than this belongs to no running check (issue #5780).
+LEFTOVER_AGE_SECONDS = 3600
+
+
+def sweep_leftovers(
+    trace: pathlib.Path, *, now: float, older_than: float = LEFTOVER_AGE_SECONDS
+) -> list[pathlib.Path]:
+    """Remove old check backups that hold nothing the live trace lacks, and name them.
+
+    A check killed outright never merges its backup back, and each one is a
+    whole copy of the trace (issue #5780). A backup older than ``older_than``
+    seconds whose bytes all begin the live trace is removed; any other is kept.
+    """
+    if not trace.exists():
+        return []
+    removed: list[pathlib.Path] = []
+    with locked(trace, exclusive=False):
+        for copy in sorted(trace.parent.glob(trace.name + ".check-bak.*")):
+            if _is_old(copy, now - older_than) and _is_prefix(copy, trace):
+                with contextlib.suppress(OSError):
+                    copy.unlink()
+                    removed.append(copy)
+    return removed
+
+
+def _is_old(copy: pathlib.Path, cutoff: float) -> bool:
+    """Whether ``copy`` was last written before ``cutoff``."""
+    try:
+        return copy.stat().st_mtime < cutoff
+    except OSError:
+        return False
+
+
+def _is_prefix(copy: pathlib.Path, trace: pathlib.Path) -> bool:
+    """Whether every byte of ``copy`` begins ``trace``, read a piece at a time."""
+    try:
+        with copy.open("rb") as start, trace.open("rb") as whole:
+            while chunk := start.read(1 << 20):
+                if whole.read(len(chunk)) != chunk:
+                    return False
+    except OSError:
+        return False
+    return True
+
+
 def shrank_record(*, backup_rows: int, trace_rows: int, backup: pathlib.Path) -> dict[str, object]:
     """The ``trace.shrank`` record: the trace held fewer rows than its backup."""
     return {
