@@ -56,10 +56,8 @@ def _steer_runs_on(data: dict[str, Any]) -> str:
         return (
             f"{_capitalised(issue_phrase(running[0]))}, runs on after the stop, until its pull request opens."
         )
-    names = [_again_phrase(item) for item in running]
-    return (
-        f"{_join(names, final=' and ').capitalize()}, run on after the stop, until their pull requests open."
-    )
+    names = _join([_again_phrase(item) for item in running], final=" and ")
+    return f"{len(running)} deliveries run on after the stop, until their pull requests open: {names}."
 
 
 # --------------------------------------------------------------------------
@@ -368,6 +366,8 @@ def _waiting_tail(data: dict[str, Any]) -> str:
 def _running_tail(data: dict[str, Any]) -> str:
     """What runs now, or that nothing does."""
     running = _steer_running_phrases(data)
+    if len(running) > 1:
+        return f"{len(running)} deliveries are running now: {_join(running)}."
     return f"Running now: {_join(running)}." if running else "No delivery is running."
 
 
