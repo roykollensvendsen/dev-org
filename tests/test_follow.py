@@ -186,6 +186,38 @@ def test_follow_task_on_a_readable_log_without_its_events_says_so(tmp_path, monk
     assert "error:" not in captured.err
 
 
+def test_follow_task_and_since_on_a_readable_empty_log_say_so_and_exit_zero(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    """A log that was read and holds nothing is one stdout line and exit 0, both ways (CLI-R8)."""
+    monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "log"))
+    for typed, line in ((["--task", "5"], "no events for #5 yet"), (["--since", "2h"], "no events yet")):
+        capsys.readouterr()
+        assert cli.main(["follow", *typed]) == 0
+        captured = capsys.readouterr()
+        assert captured.out.splitlines()[-1] == line
+        assert "error:" not in captured.err
+
+
+def test_follow_task_takes_the_plain_issue_number(tmp_path, monkeypatch, capsys) -> None:
+    """``follow --task 5`` shows issue 5 alone, never the whole log's events (issue #5790)."""
+    monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "log"))
+    log_core.FileLogStore(tmp_path / "log").append(
+        log_core.make_record(
+            "delivery.picked",
+            "roykollensvendsen/dev-org",
+            {"title": "another", "priority": 1, "reason": "highest_priority"},
+            issue=1,
+            text="another",
+        )
+    )
+    capsys.readouterr()
+    assert cli.main(["follow", "--task", "5"]) == 0
+    out = capsys.readouterr().out
+    assert "no events for #5 yet" in out
+    assert "another" not in out
+
+
 def test_the_loop_merge_pass_reaches_the_log_store(tmp_path, monkeypatch) -> None:
     """A merge decision the loop's own pass writes reaches the log store.
 
