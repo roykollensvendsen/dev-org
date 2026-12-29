@@ -5,6 +5,7 @@
 - ``frame``: the one ``devorg`` session with its fixed and delivery windows.
 - ``claim``: claiming an unmarked ``devorg`` session on dev-org's own server.
 - ``live``: which issues keep a delivery window, those with a live attempt.
+- ``status_line``: line 1 of ``dev-org status`` in the ``devorg`` session's status line.
 - ``sessions``: ``TmuxSessions``, which runs every tmux command dev-org makes.
 
 Callers import from ``dev_org.core.tmux``; this file re-exports the names

@@ -20,8 +20,8 @@ import subprocess
 import time
 from typing import TYPE_CHECKING
 
+from dev_org.core.tmux import status_line
 from dev_org.core.tmux.frame import DevorgFrame
-from dev_org.core.tmux.names import DEVORG, TmuxResult
 from dev_org.core.views import windows
 
 if TYPE_CHECKING:
@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from dev_org.core.log import LogRecord
+    from dev_org.core.tmux.names import TmuxResult
 
 
 class TmuxSessions(DevorgFrame):
@@ -232,20 +233,8 @@ class TmuxSessions(DevorgFrame):
         return diagnostics
 
     def install_status_line(self, head: str) -> list[str]:
-        """Write line 1 of ``dev-org status`` as the session's ``@devorg_head``.
-
-        The status line shows this head — word for word, never cut — followed
-        by the windows (TMUX-R5). The head is drawn with control characters as
-        ``?`` and every ``#`` doubled, because the session's own status format
-        will read it as a value and tmux must not treat it as a format escape
-        (TMUX-R7). dev-org writes only its own session's option, never a global
-        one and never the operator's. A failure is a diagnostic, never raised.
-        """
-        value = windows.doubled(windows.clean_text(head))
-        code, out = self.run(["tmux", "set-option", "-t", DEVORG, "@devorg_head", value])
-        if code != 0:
-            return [f"{DEVORG}: cannot set @devorg_head: {out.strip()}"]
-        return []
+        """Show line 1 of ``dev-org status`` in the ``devorg`` session's status line (TMUX-R5)."""
+        return status_line.install_status_line(self.run, head)
 
     def apply_delivery_needs(
         self,

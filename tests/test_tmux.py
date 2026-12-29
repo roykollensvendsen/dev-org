@@ -1437,8 +1437,8 @@ def test_the_status_head_is_doubled_and_cleaned_on_the_session() -> None:
     assert service.install_status_line("  2 need you\x1b[0m #15") == []
     head = next(command for command in sent if command[-2] == "@devorg_head")
     assert head[-2:] == ["@devorg_head", "  2 need you?[0m ##15"]
-    # The head is a session option (-t devorg), never a global one.
-    assert head[:4] == ["tmux", "set-option", "-t", "devorg"]
+    # The head is a session option of exactly `devorg`, never a global one.
+    assert head[:4] == ["tmux", "set-option", "-t", "=devorg:"]
     assert not any("-g" in command for command in sent)
     assert not any(command[1:] == ["bind-key"] for command in sent)
 

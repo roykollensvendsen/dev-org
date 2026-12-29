@@ -34,6 +34,7 @@ every session on it (AGENTS.md at the root, issue #330, t-GH-688).
 - `claim.py` - marks an unmarked `devorg` session on dev-org's own server
   as dev-org's when its windows carry dev-org's window mark.
 - `live.py` - which issues keep a delivery window: a live claim or a running session.
+- `status_line.py` - shows line 1 of `dev-org status` in the `devorg` session's status line.
 - `sessions.py` - `TmuxSessions`, the per-delivery sessions, and the runner.
 - `__init__.py` - re-exports every name callers used from the old module.
 
