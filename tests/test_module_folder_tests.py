@@ -102,7 +102,9 @@ def test_every_module_tests_folder_is_collected_by_a_plain_run() -> None:
     assert in_modules <= collected
 
 
-@pytest.mark.parametrize("name", ["rate.py", "hold_and_move_on.py", "tests/test_flow_rate.py"])
+# The rate itself reaches most of the suite, so a change to it runs the parallel
+# groups instead (issue #5819); these two reach only part of it.
+@pytest.mark.parametrize("name", ["hold_and_move_on.py", "tests/test_flow_rate.py"])
 def test_a_change_in_the_merge_rate_folder_chooses_the_moved_tests(name: str) -> None:
     """The plan CI makes for a pull request names the folder once, and no file inside it again."""
     outputs = plan([f"{FLOW_FOLDER}/{name}"], "pull_request", ROOT)
