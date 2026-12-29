@@ -420,15 +420,15 @@ EXIT_CODES_HELP = _help.shared_exit_codes_help()
 def _subcommand_help(name: str) -> tuple[str, str | None]:
     """One command's help text and fixed block, with the not-built mark (CLI-R32).
 
-    A command whose fixed block names no exit codes of its own gets the one
-    line of :data:`EXIT_CODES_HELP`, so every help says what its code means.
+    A command with no fixed block gets one line of its own exit codes, and a
+    block naming none gets :data:`EXIT_CODES_HELP`, so every help says them.
     """
     help_text = COMMAND_HELP[name]
     if _help.not_built(name):
         help_text = f"{help_text} (not built yet)"
     fixed = _help.command_help(name)
     if fixed is None:
-        return help_text, EXIT_CODES_HELP
+        return help_text, _help.shared_exit_codes_help(name)
     if "Exit codes" not in fixed:
         fixed = f"{fixed}\n{EXIT_CODES_HELP}"
     return help_text, fixed
