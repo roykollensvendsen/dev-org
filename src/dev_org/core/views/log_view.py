@@ -26,7 +26,8 @@ into the page the operator reads (LOG-R10 to LOG-R23):
   again wherever the local date changes.
 - No text is lost to the width: a title or a commit subject that does not
   fit is cut after its last whole word and ends in an ellipsis, and any
-  other text wraps at a space. A ``next:`` line is never cut or wrapped.
+  other text wraps at a space. A ``next:`` line is never cut or wrapped,
+  except under ``refused``, where it is a sentence and wraps (LOG-R28).
 - What the engine used is shown as it reported it: the ``used:`` line of
   an attempt's end and of ``closed`` is the engine's report, summed from
   the exact numbers and never estimated (LOG-R23).
@@ -445,12 +446,14 @@ def event_lines(record: LogRecord, form: EventForm) -> list[str]:
             lines.extend(f"{NARROW_INDENT}{part}" for part in parts)
         for detail in details:
             lines.extend(_detail_lines(detail, room_narrow, indent=NARROW_INDENT))
+        lines.extend(_refusal_lines(record, room_narrow, indent=NARROW_INDENT))
         return lines
     parts = _fit(text, form.room, record=record, utf8=form.utf8)
     lines = [f"{prefix}{GAP}{parts[0]}"]
     lines.extend(f"{form.indent}{part}" for part in parts[1:])
     for detail in details:
         lines.extend(_detail_lines(detail, form.room, indent=form.indent))
+    lines.extend(_refusal_lines(record, form.room, indent=form.indent))
     return lines
 
 
@@ -544,6 +547,24 @@ def _detail_lines(detail: str, room: int, *, indent: str) -> list[str]:
     if detail.startswith(NEXT_LABEL):
         return [f"{indent}{detail}"]
     return [f"{indent}{part}" for part in _wrap(detail, room)]
+
+
+def _refusal_lines(record: LogRecord, room: int, *, indent: str) -> list[str]:
+    """The cause and the fix of a refused delivery, as ``deliver`` prints them (LOG-R28).
+
+    Both come from the record's ``detail``, so an older record without them
+    prints nothing here. The fix is a sentence more often than a command, so
+    it wraps like the cause instead of running past the form's width.
+    """
+    detail = record.payload.get("detail")
+    if record.event_type != "delivery.refused" or not isinstance(detail, Mapping):
+        return []
+    lines: list[str] = []
+    for label in ("why", "next"):
+        words = detail.get(label)
+        if isinstance(words, str) and words:
+            lines.extend(f"{indent}{part}" for part in _wrap(f"{label}: {' '.join(words.split())}", room))
+    return lines
 
 
 def _claimed_text(record: LogRecord) -> str:
