@@ -39,11 +39,12 @@ from dev_org.core.merge.conflict_resolve import (
     hand_back_due,
     hand_back_unrebasable,
     hand_on_any,
+    in_conflict,
 )
 from dev_org.core.merge.conflict_restart import restart_or_set_aside
 from dev_org.core.merge.human_overdue import forget_human_waits, note_human_wait, waits_for_human
 from dev_org.core.merge.likeness_overdue import forget_likeness_waits, note_likeness_wait
-from dev_org.core.merge.review_ask import ask_for_review
+from dev_org.core.merge.review_ask import ask_for_review, review_ask_due
 from dev_org.core.rebase_wait import waits_for_rebase
 
 if TYPE_CHECKING:
@@ -166,9 +167,7 @@ class ArmEvery:
             return None
         if not decision.ok:
             walk.gated_out(pr, decision)
-            if decision.needs_review:
-                self._ask_review(pr, decision)
-            self._tend_held(pr, walk)
+            self._hold(pr, decision, walk)
             return None
         status = self._merge_status(pr)
         if status is not None and status.stuck:
@@ -199,6 +198,20 @@ class ArmEvery:
             return
         walk.armed.append((pr, decision))
 
+    def _hold(self, pr: PullRequest, decision: MergeDecision, walk: _Walk) -> None:
+        """Ask for the review a gated-out PR needs, time its wait, and hand on its conflict (issue #5786)."""
+        if decision.needs_review:
+            self._ask_review(pr, decision)
+        self._tend_held(pr, walk)
+        if decision.needs_review and not pr.likeness_wait:  # the likeness wait hands on its own
+            self._hand_on_conflict(pr, walk)
+
+    def _hand_on_conflict(self, pr: PullRequest, walk: _Walk) -> None:
+        """Send a held PR in conflict to the conflict step; it is already named as gated out."""
+        status = self._merge_status(pr)
+        if status is not None and in_conflict(status):
+            self._stuck(pr, status.stuck, walk.main_sha, walk.refused)
+
     def _tend_held(self, pr: PullRequest, walk: _Walk) -> None:
         """Time the wait of a PR held for the likeness check, or for a person under needs:human."""
         if pr.likeness_wait:
@@ -214,14 +227,11 @@ class ArmEvery:
         sat in conflict for 35 minutes because the pass skipped it.
         """
         note_likeness_wait(self.state.likeness_waits, pr, self._now(), self._record)
-        status = self._merge_status(pr)
-        if status is not None and "conflict" in status.stuck:
-            self._stuck(pr, status.stuck, walk.main_sha, walk.refused)  # already named as gated out
+        self._hand_on_conflict(pr, walk)
 
     def _ask_review(self, pr: PullRequest, decision: MergeDecision) -> None:
-        """Tell the owner that ``pr`` waits for a review, unless it could not merge anyway (issue #2679)."""
-        status = self._merge_status(pr)
-        if status is None or not status.stuck:
+        """Tell the owner ``pr`` waits for a review, unless a failed check sends it back (#2679, #5786)."""
+        if review_ask_due(self._merge_status(pr)):
             ask_for_review(self.state.review_asked, self.gateway, pr, decision.reason, self._record)
 
     def _updated(self, pr: PullRequest, walk: _Walk, *, behind: bool) -> bool:
