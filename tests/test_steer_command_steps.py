@@ -172,19 +172,43 @@ def test_steer_reports_the_same_outcome_and_evidence(
     engine.sent.clear()
     engine.evidence.clear()
 
-    # The doubled space is what the command prints today; the split changes no words.
-    none_for_attempt = f"no engine session recorded  attempt a-9 for task {TASK}.\n"
-    assert _run(capsys, attempt="a-9") == (0, none_for_attempt, "")
-    # A task with no session is told so even to a caller nobody has verified.
-    none = "no engine session recorded for task t-none.\n"
-    assert _run(capsys, task="t-none", actor="") == (0, none, "")
-
     engine.down = True
     unreachable = _refusal(
         "the engine could not be reached", "connection refused", f"dev-org session --task {TASK}"
     )
     assert _run(capsys) == (3, "", unreachable)
     assert (engine.sent, engine.evidence) == ([], [])
+
+
+NO_SESSION_WHY = "no delivery of it has started an engine session, so nothing was sent"
+
+
+@pytest.mark.parametrize(
+    ("changed", "what"),
+    [
+        ({"attempt": "a-9"}, f"attempt a-9 of task {TASK}"),
+        # Told even to a caller nobody has verified: no session is checked before the caller.
+        ({"task": "t-none", "actor": ""}, "task t-none"),
+    ],
+    ids=["named attempt", "task"],
+)
+def test_steering_with_no_session_is_refused_with_exit_1_and_sends_nothing(
+    engine: Engine, capsys: pytest.CaptureFixture[str], changed: dict[str, str], what: str
+) -> None:
+    """No recorded session is exit 1, an error on stderr with a ``next:`` line, and nothing sent or kept."""
+    refusal = _refusal(f"no engine session is recorded for {what}", NO_SESSION_WHY, "dev-org status")
+
+    assert _run(capsys, **changed) == (1, "", refusal)
+    assert (engine.sent, engine.evidence) == ([], [])
+
+
+def test_the_next_line_of_the_no_session_refusal_parses_as_printed() -> None:
+    """The ``next:`` command of the refusal is one the real parser takes as it stands."""
+    next_step = steer_command.no_session(TASK, "").next or ""
+    argv = next_step.split()[1:]
+
+    assert next_step.startswith("dev-org ")
+    assert cli.build_parser().parse_args(argv).command == argv[0]
 
 
 def test_the_steer_command_stays_in_small_steps() -> None:
