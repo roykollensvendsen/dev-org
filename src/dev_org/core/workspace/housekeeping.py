@@ -14,12 +14,14 @@ import os
 import pathlib
 import shutil
 import subprocess
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from dev_org.core import keep
-from dev_org.core.branches import is_delivery_branch
+from dev_org.core.branches import is_delivery_branch, issue_number_from_branch
 from dev_org.core.workspace.git_limit import GIT_TIMEOUT
 from dev_org.state import forms
+from dev_org.state.created_things import LOCAL_BRANCH, WORKING_COPY, CreatedThings
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -62,7 +64,7 @@ def delivery_branches(repo: str) -> list[str]:
         return []
     try:
         probe = subprocess.run(  # noqa: S603 - git with our own arguments
-            [git, "-C", repo, "branch", "--list", "devorg/*"],
+            [git, "-C", repo, "branch", "--list", "--format=%(refname:short)", "devorg/*"],
             capture_output=True,
             text=True,
             check=False,
@@ -85,20 +87,21 @@ def branch_has_pr(branch: str, list_prs: Callable[[str], str | None]) -> bool:
     return bool(listed.strip() and listed.strip() != "[]")
 
 
-def discard_branch(repo: str, branch: str) -> None:
-    """Delete a delivery branch locally; best-effort."""
+def discard_branch(repo: str, branch: str) -> bool:
+    """Delete a delivery branch locally; best-effort. True only when git deleted it."""
     git = shutil.which("git")
     if git is None:
-        return
+        return False
     try:
-        subprocess.run(  # noqa: S603 - git with our own arguments
+        done = subprocess.run(  # noqa: S603 - git with our own arguments
             [git, "-C", repo, "branch", "-D", branch],
             capture_output=True,
             check=False,
             timeout=GIT_TIMEOUT,
         )
     except OSError, subprocess.TimeoutExpired:
-        return
+        return False
+    return done.returncode == 0
 
 
 def worktree_list(repo: str) -> list[tuple[str, str]]:
@@ -272,3 +275,97 @@ def kill_process(process_id: str) -> None:
         os.kill(int(process_id), 9)
     except OSError, ValueError:
         return
+
+
+@dataclass
+class CleanupAccount:
+    """What one clean-up removed, and what it found but kept with the reason (DEL-R36, BOX-R1)."""
+
+    removed: list[dict[str, str]] = field(default_factory=list)
+    left_alone: list[dict[str, str]] = field(default_factory=list)
+
+    def took(self, kind: str, name: str) -> None:
+        """Note one thing the clean-up removed."""
+        self.removed.append({"kind": kind, "name": name})
+
+    def kept(self, kind: str, name: str, reason: str) -> None:
+        """Note one thing the clean-up found and left where it was, and why."""
+        self.left_alone.append({"kind": kind, "name": name, "reason": reason})
+
+    def payload(self) -> dict[str, object]:
+        """The ``cleanup.done`` payload the log catalogue asks for."""
+        return {"removed": list(self.removed), "left_alone": list(self.left_alone), "created_by": "@devorg"}
+
+
+@dataclass
+class OwnedSweep:
+    """The start-up clean-up of working copies and branches, removing only what dev-org made.
+
+    The record of what dev-org created (``created.jsonl``) is the only proof
+    of ownership (DEL-R36): a working copy or branch it does not name is left
+    alone as ``no record``. Every decision lands in ``account``, which the
+    caller writes as one ``cleanup.done`` record. Its methods are the sources
+    the loop's branch and worktree reconcilers take; the git and process
+    helpers behind them are handed in, so a test can replace each one.
+    """
+
+    list_worktrees: Callable[[], list[tuple[str, str]]]
+    live: Callable[[str], bool]
+    move_aside: Callable[[str], object]
+    open_pr: Callable[[str], bool]
+    delete_branch: Callable[[str], bool]
+    created: CreatedThings = field(default_factory=lambda: CreatedThings(forms.state_dir()))
+    account: CleanupAccount = field(default_factory=CleanupAccount)
+    _branches: dict[str, str] = field(default_factory=dict)
+    _held: set[str] = field(default_factory=set)
+
+    def worktrees(self) -> list[tuple[str, str]]:
+        """Every worktree in the clone, remembering each one's branch for the ownership check."""
+        found = self.list_worktrees()
+        self._branches = dict(found)
+        return found
+
+    def is_live(self, path: str) -> bool:
+        """Whether a process works in the worktree; a live one is kept as ``in use``."""
+        live = self.live(path)
+        if live:
+            self._keep_copy(path, "in use")
+        return live
+
+    def remove(self, path: str) -> None:
+        """Move a worktree aside only when the record shows dev-org made it."""
+        issue = issue_number_from_branch(self._branches.get(path, "")) or ""
+        if not self.created.owns(WORKING_COPY, issue, path):
+            self._keep_copy(path, "no record")
+            return
+        self.move_aside(path)
+        if pathlib.Path(path).exists():
+            self._keep_copy(path, "could not be moved aside")
+            return
+        self.account.took("worktree", path)
+
+    def _keep_copy(self, path: str, reason: str) -> None:
+        """Keep a working copy, and with it the branch it has checked out."""
+        self.account.kept("worktree", path, reason)
+        self._held.add(self._branches.get(path, ""))
+
+    def has_pr(self, branch: str) -> bool:
+        """Whether a branch has an open pull request; such a branch is kept."""
+        listed = self.open_pr(branch)
+        if listed:
+            self.account.kept("local_branch", branch, "open pull request")
+        return listed
+
+    def discard(self, branch: str) -> None:
+        """Delete a local branch only when the record shows dev-org made it."""
+        if branch in self._held:
+            self.account.kept("local_branch", branch, "its working copy was kept")
+            return
+        issue = issue_number_from_branch(branch) or ""
+        if not self.created.owns(LOCAL_BRANCH, issue, branch):
+            self.account.kept("local_branch", branch, "no record")
+            return
+        if self.delete_branch(branch):
+            self.account.took("local_branch", branch)
+            return
+        self.account.kept("local_branch", branch, "git refused to delete it")

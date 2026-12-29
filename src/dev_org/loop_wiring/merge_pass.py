@@ -397,12 +397,17 @@ def reconcile_hook(repo: str, store: LockRecords | None) -> Callable[[bool], lis
     affected kinds are not checked and nothing is claimed about them — a dry
     run stays deterministic without a live board (issue #254's dry-run rule).
     ``store`` is the durable store the caller opened, or None when unreachable.
+    A real run ends with one ``cleanup.done`` record: the working copies and
+    branches it removed, and those it left alone with the reason (DEL-R36).
     """
-    reconcilers = compose_reconcilers(repo, store)
 
     def reconcile(dry_run: bool) -> list[object]:  # noqa: FBT001 - matched to the loop's Callable[[bool], ...] type
-        operation = ReconcileOperation(reconcilers=reconcilers, on_event=loop_events.loop_event_sink())
+        sweep = owned_sweep(repo)
+        sink = loop_events.loop_event_sink()
+        operation = ReconcileOperation(reconcilers=compose_reconcilers(repo, store, sweep), on_event=sink)
         leftovers = operation.run(dry_run=dry_run)
+        if not dry_run:
+            record_cleanup(sweep.account, sink)
         for leftover in leftovers:
             print(  # noqa: T201
                 f"dev-org work: reconcile [{leftover.kind}] {leftover.id}: "
@@ -413,26 +418,46 @@ def reconcile_hook(repo: str, store: LockRecords | None) -> Callable[[bool], lis
     return reconcile
 
 
-def compose_reconcilers(repo: str, store: LockRecords | None) -> list[Reconciler]:
+def owned_sweep(repo: str) -> workspace.OwnedSweep:
+    """The start-up sweep of the clone's working copies and branches, on the real helpers."""
+    return workspace.OwnedSweep(
+        list_worktrees=lambda: workspace.worktree_list(repo),
+        live=workspace.worktree_live,
+        move_aside=lambda path: workspace.remove_worktree(repo, path),
+        open_pr=workspace_wiring.branch_has_pr,
+        delete_branch=lambda branch: workspace.discard_branch(repo, branch),
+    )
+
+
+def record_cleanup(account: workspace.CleanupAccount, sink: Callable[[str, dict[str, object]], None]) -> None:
+    """Write the one ``cleanup.done`` record of a start-up clean-up (DEL-R36, issue #5832)."""
+    sink("cleanup.done", account.payload())
+
+
+def compose_reconcilers(
+    repo: str, store: LockRecords | None, sweep: workspace.OwnedSweep | None = None
+) -> list[Reconciler]:
     """Wire the concrete reconcilers for the loop's startup step.
 
     Each leftover kind is one :class:`Reconciler` over a real source. A kind
     whose source is not reachable in this context yields nothing, so a dry run
     and a cold start do not invent leftovers (issue #254). ``repo`` names the
     git repository for the branch and worktree checks; ``store`` holds the
-    expired durable locks, and an unreachable one (None) holds none.
+    expired durable locks, and an unreachable one (None) holds none. ``sweep``
+    removes only the branches and working copies dev-org's record names, and
+    keeps the account the caller writes as ``cleanup.done``.
     """
+    owned = sweep if sweep is not None else owned_sweep(repo)
     reconcilers: list[Reconciler] = [
         StoreLockReconciler(store=store or NoLockRecords(), clock=lambda: datetime.now(UTC)),
+        # Working copies first: git will not delete a branch a working copy has checked out.
+        WorktreeWithoutDeliveryReconciler(
+            worktrees=owned.worktrees, is_live=owned.is_live, remove=owned.remove
+        ),
         BranchWithoutPrReconciler(
             branches=lambda: workspace.delivery_branches(repo),
-            has_pr=workspace_wiring.branch_has_pr,
-            discard=lambda branch: workspace.discard_branch(repo, branch),
-        ),
-        WorktreeWithoutDeliveryReconciler(
-            worktrees=lambda: workspace.worktree_list(repo),
-            is_live=workspace.worktree_live,
-            remove=lambda path: workspace.remove_worktree(repo, path),
+            has_pr=owned.has_pr,
+            discard=owned.discard,
         ),
         EngineWithoutOwnerReconciler(
             processes=workspace_wiring.engine_processes,

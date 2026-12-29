@@ -82,8 +82,8 @@ def test_the_loop_sets_up_its_repairs_from_a_narrow_store() -> None:
     assert kinds == [repair.kind for repair in without_store]
     assert kinds == [
         "expired_lock",
+        "worktree_without_delivery",  # before branches: git keeps a checked-out branch (issue #5832)
         "branch_without_pr",
-        "worktree_without_delivery",
         "engine_without_owner",
         "stale_stop_marker",
     ]
