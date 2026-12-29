@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 from tests.narrow_records import IssueRecordsOnly
 
-from dev_org import service
+from dev_org import cli_view, service
 from dev_org.commands import health
 from dev_org.commands.status import health_gather as gather
 from dev_org.core import model_failures, status_door
@@ -101,7 +101,7 @@ def test_completed_attempt_with_open_pr_is_checking():
 
 
 def test_failed_attempt_is_failed():
-    """A failed attempt is red (broken), the tilsyn's attention."""
+    """A failed attempt is red (broken), the supervisor's attention."""
     state = gather._session_state(proc_live=False, recent=True, row_status="failed", has_open_pr=False)  # noqa: SLF001
     assert state == "failed"
 
@@ -262,7 +262,7 @@ def style_colour() -> health._Style:
     return health._Style(width=80, ascii_marks=False, colour=True)  # noqa: SLF001
 
 
-def test_render_holds_all_five_rows_of_the_tilsyn_agenda():
+def test_render_holds_all_five_rows_of_the_supervisor_agenda():
     """One screen answers all five rows: sessions, next, holds, chain, last."""
     sessions = [sample_row("1", "live", 0.1), sample_row("2", "stale", 4)]
     issues = [issue("1", title="live one", labels=frozenset({"prio:1", "ready"}), body=free_text("src"))]
@@ -429,7 +429,7 @@ def _merge(
 
 
 def test_render_names_when_the_merge_pass_last_ran():
-    """The tilsyn's answer: one health screen says when the merge pass last ran.
+    """The supervisor's answer: one health screen says when the merge pass last ran.
 
     The silence used to be invisible — a merge pass that never ran looked
     healthy. ``dev-org health`` now answers "when did the watch's merge pass
@@ -450,8 +450,9 @@ def test_render_names_when_the_merge_pass_last_ran():
         merge=merge,
     )
     text = "\n".join(out)
-    assert "merge  last pass" in text  # the row answers the tilsyn's question
-    assert "Dec 2026" in text  # the date, in the shared vocabulary
+    assert "merge  last pass" in text  # the row answers the supervisor's question
+    # A pass of today is its local HH:MM, never a date (CLI-R16).
+    assert f"merge  last pass {cli_view.clock(NOW)}" in text
 
 
 def test_a_silent_merge_pass_turns_the_merge_row_red_and_alarms():
@@ -525,7 +526,7 @@ def test_merge_silent_yields_to_blocked_and_loop_down_in_the_alarm_order():
 
 
 def test_the_merge_pass_heartbeat_is_read_from_the_watchs_one_file(monkeypatch, tmp_path) -> None:
-    """The tilsyn's "when did the merge pass last run?" reads the watch's own file.
+    """The supervisor's "when did the merge pass last run?" reads the watch's own file.
 
     Health reads exactly the ``night-watch-heartbeat`` the watch writes after
     every merge pass, so the answer comes from one command or one file (issue
