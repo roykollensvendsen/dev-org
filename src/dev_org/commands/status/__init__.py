@@ -65,6 +65,7 @@ from dev_org.commands.status.render import (
     overview_document,
     overview_lines,
 )
+from dev_org.commands.status.standing_trace import StandingTrace
 from dev_org.core.views import overview, windows
 from dev_org.trace_records.trace import RawTraceTail, read_trace_records
 
@@ -112,8 +113,8 @@ def _overview_lines(trace_records: list[dict[str, object]], repo: str = "") -> t
 
     Shared by the one-shot command and the ``--watch`` loop, so both draw the
     same screen. ``trace_records`` is the trace the caller already read — whole
-    for a one-shot, only-new for a refresh — so the expensive 147k-line trace
-    read is the caller's choice (t-GH-769).
+    for a one-shot, only what still counts for a refresh — so the expensive
+    147k-line trace read is the caller's choice (t-GH-769).
     """
     overview = read_overview(trace_records, repo)
     return overview_lines(overview), (not overview.blocks["running"] and overview.picked is None)
@@ -128,12 +129,12 @@ def _watch() -> int:
     never starts a fresh ``dev-org status`` — each restart re-loading the whole
     program, the whole trace and the database (t-GH-769).
     """
-    tail = RawTraceTail(settings.CONFIG_DIR / "follow.jsonl")
+    trace = StandingTrace(RawTraceTail(settings.CONFIG_DIR / "follow.jsonl"))
     first = True
 
     def refresh() -> bool:
         nonlocal first
-        lines, _show_hint = _overview_lines(tail.read())
+        lines, _show_hint = _overview_lines(trace.read())
         try:
             size = os.get_terminal_size(sys.stdout.fileno())
         except OSError:
