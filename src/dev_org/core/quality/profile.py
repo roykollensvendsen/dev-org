@@ -207,6 +207,8 @@ _CLEAN_MEMBERS = {
         "machines_door",
         # The cost sum and money text the log and the flow views share (issue #5716).
         "money",
+        # The optional parts the local checks install, as CI does (issue #5846).
+        "check_extras",
     )
 }
 _CLEAN_RANKS = {

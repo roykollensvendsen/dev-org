@@ -34,7 +34,7 @@ def _run_check(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(subprocess, "run", fake_run)
     assert check.check(argparse.Namespace()) == 0
-    return [gate for gate in gates if "uv run pytest" in gate]
+    return [gate for gate in gates if "uv run --all-extras pytest" in gate]
 
 
 def test_a_local_check_leaves_out_speed_tests_and_says_how_many(

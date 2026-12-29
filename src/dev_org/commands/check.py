@@ -19,6 +19,7 @@ from dev_org.cli_errors import CliError
 from dev_org.cli_shell import failed
 from dev_org.commands import check_workers
 from dev_org.commands.check_speed import left_out_note, speed_selection
+from dev_org.core.check_extras import UV_RUN
 from dev_org.core.delivery_door import GENERATORS
 from dev_org.core.module_tests import CHOSEN_TESTS_ENV
 from dev_org.state import forms, trace_file
@@ -122,7 +123,7 @@ def reverse_gates() -> list[str]:
 
 def reverse_command(workers: int) -> str:
     """The pytest command that runs the whole suite in reverse collection order, unshuffled."""
-    return f"uv run pytest -q -p no:randomly --reverse -n {workers}"
+    return f"{UV_RUN} pytest -q -p no:randomly --reverse -n {workers}"
 
 
 def shuffle_gates(seed: str) -> list[str]:
@@ -158,7 +159,7 @@ def shuffle_seed(given: str) -> int:
 
 def shuffle_command(seed: int, workers: int) -> str:
     """The pytest command that runs the whole suite in the order ``seed`` shuffles it into."""
-    return f"uv run pytest -q -p randomly --randomly-seed={seed} -n {workers}"
+    return f"{UV_RUN} pytest -q -p randomly --randomly-seed={seed} -n {workers}"
 
 
 def fast_gates() -> list[str]:
@@ -199,9 +200,9 @@ def _gates() -> list[str]:
         # Each test file the branch changed must also pass alone, in its own
         # process, so a file leaning on another's leftover state is caught
         # before main (DEL-R66, GEN-R50, issue #5091).
-        gates.append("uv run python scripts/run_tests_alone.py")
+        gates.append(f"{UV_RUN} python scripts/run_tests_alone.py")
         gates.append(
-            "mkdir -p .devorg && uv run pytest -q "
+            f"mkdir -p .devorg && {UV_RUN} pytest -q "
             f"-n {_test_workers()} {split_args()} {speed_selection(os.environ)} --junitxml={_JUNIT_XML}"
             f"{_chosen_tests()}"
         )
@@ -415,6 +416,6 @@ def _group_replay(seed_line: str) -> str:
     seed = seed_line.split("=", 1)[1].strip()
     return (
         f"replay group {group} of {splits}: "
-        f"uv run pytest --splits {splits} --group {group} "
+        f"{UV_RUN} pytest --splits {splits} --group {group} "
         f"-p randomly --randomly-seed={seed}"
     )

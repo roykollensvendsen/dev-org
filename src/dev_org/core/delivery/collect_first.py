@@ -16,6 +16,7 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
+from dev_org.core.check_extras import UV_RUN
 from dev_org.core.ci_reason_lines import collection_failures
 from dev_org.core.delivery.errors import DeliveryError
 
@@ -27,7 +28,7 @@ if TYPE_CHECKING:
 
 #: The collection CI's ``groups`` job runs, in the environment CI and the local checks use:
 #: without the optional extras, a test that imports the store's driver fails to collect.
-COLLECT_COMMAND = "uv run --all-extras pytest --collect-only -q -p no:cacheprovider"
+COLLECT_COMMAND = f"{UV_RUN} pytest --collect-only -q -p no:cacheprovider"
 
 #: How long the collection may take; one that outruns it does not stop the push.
 COLLECT_TIMEOUT_S = 300
