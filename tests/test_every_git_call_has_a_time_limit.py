@@ -40,8 +40,8 @@ PROGRAMS = frozenset({"git", "gh"})
 #: go through a runner the caller passes in, which may set its own limit.
 KNOWN: frozenset[str] = frozenset(
     {
-        "src/dev_org/gateway/pr_shots/__init__.py:208",
-        "src/dev_org/gateway/pr_shots/__init__.py:217",
+        "src/dev_org/gateway/pr_shots/__init__.py:225",
+        "src/dev_org/gateway/pr_shots/__init__.py:234",
     }
 )
 
