@@ -469,11 +469,19 @@ def _run_claimed(run: _Run) -> int:
     task_id = _record_start(run, engine, durable_sink)
     # A stand-in forge may post no pictures (issue #1428).
     sink = _sinks.delivery_event_sink(durable=durable_sink, trace=seams.CONFIG_DIR / "follow.jsonl")
-    after = getattr(adapter, "after_delivery", delivery_hooks.no_step)(run.workspace, sink)
+    after = _after_step(adapter, run, sink)
     if run.place is None:
         return _deliver(run, runner, after, task_id)
     with trajrl_place.stopped_by_signal():
         return _deliver(run, runner, after, task_id)
+
+
+def _after_step(adapter: object, run: _Run, sink: Any) -> delivery_hooks.AfterOpened:
+    """The forge's step after a delivery, told the screens the project lists (issue #5718)."""
+    make = getattr(adapter, "after_delivery", None)
+    if make is None:
+        return delivery_hooks.no_step(run.workspace, sink)
+    return make(run.workspace, sink, screens=settings.project_screens(run.args.repo))  # type: ignore[no-any-return]
 
 
 def run_delivery(
