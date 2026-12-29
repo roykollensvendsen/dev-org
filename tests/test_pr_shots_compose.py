@@ -44,8 +44,8 @@ def test_a_faint_one_word_change_in_a_chart_label_gets_a_box() -> None:
     assert (run.row, run.first, run.last) == (3, 14, 18)
     picture = compose.compose(before, after)
     assert picture is not None
-    # A close-up and a whole screen, each before and after, every one with the box.
-    assert len(_boxes(picture)) == 4
+    # The whole window before and after, each with the box.
+    assert len(_boxes(picture)) == 2
 
 
 def test_a_screen_whose_text_is_the_same_gets_no_picture() -> None:
@@ -56,21 +56,44 @@ def test_a_screen_whose_text_is_the_same_gets_no_picture() -> None:
     assert compose.composed({"stats": before.encode()}, {"stats": recoloured.encode()}) == {}
 
 
-def test_the_picture_has_red_and_green_headings_40_px_apart_and_boxes_6_px_outside() -> None:
+#: A window of a composed picture: ``x, y, width, height`` and its viewBox.
+_WINDOW = re.compile(
+    r'<svg x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)" height="([0-9.]+)" viewBox="([^"]+)"'
+)
+
+
+def _windows(svg: str) -> list[tuple[float, float, float, float, str]]:
+    return [(float(x), float(y), float(w), float(h), box) for x, y, w, h, box in _WINDOW.findall(svg)]
+
+
+def test_a_two_change_screen_is_its_whole_before_window_left_of_its_whole_after_window() -> None:
+    lines = ["top left word", "", "", "", "", "                        bottom right"]
+    before = terminal(lines)
+    after = terminal(["top LEFT word", *lines[1:5], "                        bottom RIGHT"])
+    picture = compose.compose(before, after)
+    assert picture is not None
+    grid = cells.grid(before)
+    whole = f"0 0 {grid.width:g} {grid.height:g}"
+    # Two windows and no third: no close-up of either change.
+    [left, right] = _windows(picture)
+    assert left[4] == right[4] == whole
+    assert left[1] == right[1]
+    assert left[0] == compose.GAP
+    assert right[0] - (left[0] + left[2]) == pytest.approx(compose.GAP)
+    headings = re.findall(r'<text x="([0-9.]+)" y="[0-9.]+" fill="(#[0-9a-f]+)"[^>]*>([^<]+)</text>', picture)
+    assert headings == [
+        (f"{left[0]:g}", compose.RED, compose.BEFORE),
+        (f"{right[0]:g}", compose.GREEN, compose.AFTER),
+    ]
+    # Each window carries a box round each of the two changes.
+    assert len(_boxes(picture)) == 2 * 2
+
+
+def test_the_boxes_stand_6_px_outside_the_changed_cells() -> None:
     before = terminal(CHART)
     after = terminal([*CHART[:3], "[#444444]label: merged TODAY[/]"])
     picture = compose.compose(before, after)
     assert picture is not None
-    headings = re.findall(r'<text x="40" y="([0-9.]+)" fill="(#[0-9a-f]+)"[^>]*>([^<]+)</text>', picture)
-    assert [(colour, words) for _, colour, words in headings] == [
-        (compose.RED, compose.BEFORE),
-        (compose.GREEN, compose.AFTER),
-    ] * 2
-    tops = re.findall(r'<svg x="40" y="([0-9.]+)" width="[0-9.]+" height="([0-9.]+)"', picture)
-    for (top, height), (heading, _, _) in zip(tops, headings[1:], strict=False):
-        assert float(heading) - compose.HEADING + 6 - (float(top) + float(height)) == pytest.approx(
-            compose.GAP
-        )
     grid = cells.grid(before)
     x, y, w, h = grid.box(3, 14, 18)
     for bx, by, bw, bh in _boxes(picture):
@@ -78,17 +101,6 @@ def test_the_picture_has_red_and_green_headings_40_px_apart_and_boxes_6_px_outsi
         assert y - by >= 6
         assert bx + bw - (x + w) >= 6
         assert by + bh - (y + h) >= 6
-
-
-def test_the_close_up_comes_before_the_whole_screens() -> None:
-    before = terminal(CHART)
-    after = terminal([*CHART[:3], "[#444444]label: merged TODAY[/]"])
-    picture = compose.compose(before, after)
-    assert picture is not None
-    views = re.findall(r'viewBox="([-0-9. ]+)"', picture)[1:]
-    whole = f"0 0 {cells.grid(before).width:g} {cells.grid(before).height:g}"
-    assert views[0] != whole
-    assert views[-2:] == [whole, whole]
 
 
 def test_a_screen_both_sides_draw_alike_or_only_one_side_draws_is_left_out() -> None:
@@ -143,7 +155,5 @@ def test_the_comment_shows_the_composed_picture_with_headings_and_a_box_per_chan
     assert "Unchanged: help." in body
     picture = github.files[f"{folder}/compare/org.svg"].decode()
     headings = re.findall(r'font-weight="bold">([^<]+)</text>', picture)
-    # Two close-ups, one for each change far apart, then both whole screens.
-    assert headings == [compose.BEFORE, compose.AFTER] * 3
-    # Each of the six pictures carries a box round each of the two changes.
-    assert len(_boxes(picture)) == 2 * 6
+    assert headings == [compose.BEFORE, compose.AFTER]
+    assert len(_boxes(picture)) == 2 * 2
