@@ -99,6 +99,11 @@ class FailureAccounting:
     probe_engine: Callable[[str], bool] | None
     #: The caller's step that takes one counted failed attempt off an issue (issue #4791).
     forgive_attempt: Callable[[str], None] | None
+    #: The caller's step that keeps a checks-broken pause where ``dev-org start`` reads it, or
+    #: removes it when handed None (issue #5601).
+    store_checks_pause: Callable[[dict[str, object] | None], None] | None
+    #: Whether ``dev-org start`` has lifted the stored pause after the checks passed on main.
+    checks_pause_lifted: Callable[[], bool] | None
     provider_pause: ProviderPause
     _clock: Callable[[], float]
     _started: set[str]
@@ -278,15 +283,16 @@ class FailureAccounting:
         self._checks_blocking_test = failed_test
         self._checks_paused_until = self._clock() + CHECKS_BROKEN_RECOVERY_S
         self._forgive_streak()
-        self._emit(
-            "loop.paused",
-            {
-                "reason": "checks_broken",
-                "test": failed_test,
-                **named,
-                "resumes": self._checks_paused_until,
-            },
-        )
+        paused: dict[str, object] = {
+            "reason": "checks_broken",
+            "test": failed_test,
+            **named,
+            "issues": list(self._checks_streak_issues),
+            "resumes": self._checks_paused_until,
+        }
+        self._emit("loop.paused", paused)
+        if self.store_checks_pause is not None:
+            self.store_checks_pause(paused)
 
     def _forgive_streak(self) -> None:
         """Give each issue in the streak back the attempt it spent on broken checks (DEL-R14).
@@ -380,9 +386,28 @@ class FailureAccounting:
         until = self._checks_paused_until
         if until is None:
             return None
+        if self._lifted_by_start():
+            self._lift_checks_pause("dev-org start")
+            return None
         if self._clock() >= until:
-            self._checks_paused_until = None
-            self._checks_blocking_test = None
-            self._reset_checks_streak()
+            self._lift_checks_pause(None)
             return None
         return self._checks_blocking_test
+
+    def _lifted_by_start(self) -> bool:
+        """Whether ``dev-org start`` lifted the stored pause after the checks passed on main (DEL-R9)."""
+        return self.checks_pause_lifted is not None and self.checks_pause_lifted()
+
+    def _lift_checks_pause(self, by: str | None) -> None:
+        """End the checks-broken pause; ``by`` names ``dev-org start`` when it lifted it, which is written."""
+        test, until = self._checks_blocking_test, self._checks_paused_until or 0.0
+        paused_s = max(0, int(self._clock() - (until - CHECKS_BROKEN_RECOVERY_S)))
+        self._checks_paused_until = None
+        self._checks_blocking_test = None
+        self._reset_checks_streak()
+        if by is not None:
+            self._emit(
+                "loop.resumed", {"paused_s": paused_s, "by": by, "reason": "checks_broken", "test": test}
+            )
+        elif self.store_checks_pause is not None:
+            self.store_checks_pause(None)
