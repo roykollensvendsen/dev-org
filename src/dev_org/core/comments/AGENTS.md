@@ -18,6 +18,8 @@ the module's, not an engine's.
   `stopped` notes, the `split` format and `answered`.
 - `done.py`: the `done` comment of BOARD-E4, one verdict under each criterion,
   ticks the checked boxes, and refuses when the body or its criteria changed.
+- `merged.py`: the `merged` comment of GIT-E6 every merge leaves, naming who
+  merged, the rule and who approved in its first paragraph (issue #5833).
 - `guidance.py`: the `not-a-slice` note of BOARD-R40 and the guidance it
   carries, naming the faults in BOARD-R6 order.
 - `inbox.py`: the answer an outside author gets when the owner accepts or

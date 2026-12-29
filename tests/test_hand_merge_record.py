@@ -134,7 +134,7 @@ def test_a_hand_merge_gets_one_merged_comment_and_nothing_twice(
 
     [comment] = github.comments[_ISSUE]
     assert comment.startswith("Merged by the operator")
-    assert "- Rule: none. The operator merged by hand." in comment
+    assert "Rule: none. The operator merged by hand." in comment
     assert len(_traced_merges(tmp_path)) == 1
 
 
