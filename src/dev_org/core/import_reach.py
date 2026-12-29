@@ -156,7 +156,11 @@ def reached_tests(paths: Iterable[str], root: Path) -> tuple[str, ...]:
     source = [path for path in files if path.startswith("src/")]
     free = {path for path in files if _is_test(path)} - _reached(source, users)
     reached = {path for path in _reached(changed, users) if _is_test(path)}
-    chosen = reached | free
+    return _narrow_or_whole(reached | free, files)
+
+
+def _narrow_or_whole(chosen: set[str], files: dict[str, str]) -> tuple[str, ...]:
+    """The chosen tests, or empty for the whole suite where they are most of a large one."""
     every = [path for path in files if _is_test(path)]
     if len(every) >= WHOLE_FLOOR and len(chosen) > WHOLE_SHARE * len(every):
         return ()
