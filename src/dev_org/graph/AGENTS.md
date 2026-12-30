@@ -24,4 +24,4 @@ This folder answers questions about a directed graph.
 
 ## How to run its tests
 
-`uv run python -m pytest tests/test_graph_library.py`
+`uv run python -m pytest src/dev_org/graph/tests/test_graph_library.py`

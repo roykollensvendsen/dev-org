@@ -1,7 +1,7 @@
 # ADR-DEV-003: Use OpenCode as the first agent engine
 
-How it is enforced: `tests/test_agent_adapter_contract.py` and
-`tests/test_acp_adapter.py` hold the OpenCode engine to the adapter contract.
+How it is enforced: `src/dev_org/agents/tests/test_agent_adapter_contract.py` and
+`src/dev_org/agents/acp/tests/test_acp_adapter.py` hold the OpenCode engine to the adapter contract.
 
 ## Status
 

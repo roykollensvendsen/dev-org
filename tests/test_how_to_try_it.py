@@ -5,13 +5,13 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from tests.test_delivery import (
+
+from dev_org.core.delivery.tests.test_delivery import (
     FakeBoard,
     _git,
     _make_runner,
     _workspace_with_pr_body_check,
 )
-
 from dev_org.core.slice_parser import TRY_HEADING, parse_issue, try_command
 
 ROOT = Path(__file__).resolve().parents[1]

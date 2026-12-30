@@ -13,6 +13,7 @@ from textual.widgets import DataTable, Static
 
 from dev_org.core.quality import deliveries as quality_deliveries
 from dev_org.core.quality import measure as quality_measure
+from dev_org.follow import module_work
 from dev_org.tui.quality import coupling_trend
 from dev_org.tui.quality import coverage as quality_coverage
 from dev_org.tui.quality import trend as quality_trend
@@ -273,6 +274,10 @@ def test_the_coupling_trend_shows_each_count_per_day_from_the_kept_history(
     monkeypatch.setattr(quality_measure, "history_file", lambda: kept)
     monkeypatch.setattr(quality_measure, "latest", lambda _root, _folder=None: dict(DOC))
     monkeypatch.setattr(quality_deliveries, "recent", dict)
+    # The Quality tab also reads each module's open work from GitHub off its
+    # own thread; without a stand-in the guard catches that call when it
+    # lands before the test ends.
+    monkeypatch.setattr(module_work, "read", lambda: None)
 
     async def run() -> tuple[str, str]:
         view: Any = DevOrgTop(World())

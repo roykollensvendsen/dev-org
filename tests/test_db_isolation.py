@@ -31,9 +31,9 @@ import pytest
 #: operational database. They now all provision their owns, but a source scan
 #: keeps a stray ``dbname=devorg`` default out of their connection setup.
 PG_MODULES = (
-    "tests/test_pg_store.py",
+    "src/dev_org/state/tests/test_pg_store.py",
     "tests/test_restart_recovery.py",
-    "tests/test_backup.py",
+    "src/dev_org/state/tests/test_backup.py",
     "src/dev_org/follow/tests/test_follow_stream.py",
     "tests/test_a77_rest_mcp_equivalence.py",
 )

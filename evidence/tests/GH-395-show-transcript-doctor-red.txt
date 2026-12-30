@@ -6,15 +6,15 @@ transcript and doctor did not exist. The new tests were run against that
 state. Every test was red; the implementation was then written and all
 32 turned green.
 
-$ PYTHONPATH=src python3 -m pytest tests/test_cli_show.py -q
+$ PYTHONPATH=src python3 -m pytest src/dev_org/steer/tests/test_cli_show.py -q
 ==================================== ERRORS ====================================
-___________________ ERROR collecting tests/test_cli_show.py ______________
-tests/test_cli_show.py:109: in <module>
+___________________ ERROR collecting src/dev_org/steer/tests/test_cli_show.py ______________
+src/dev_org/steer/tests/test_cli_show.py:109: in <module>
     FACTS_13 = show_module.Facts(
                ^^^^^^^^^^^^^^^^^^
 E   AttributeError: module 'dev_org.commands.show' has no attribute 'Facts'
 =========================== short test summary info ============================
-ERROR tests/test_cli_show.py - AttributeError: module 'dev_org.commands.show'...
+ERROR src/dev_org/steer/tests/test_cli_show.py - AttributeError: module 'dev_org.commands.show'...
 !!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!
 1 error in 0.27s
 

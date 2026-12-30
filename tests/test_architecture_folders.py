@@ -147,6 +147,8 @@ def test_no_module_builds_a_dev_org_folder_itself():
         if "__pycache__" in path.parts or path == FORMS:
             continue
         rel = str(path.relative_to(SRC))
+        if "tests" in path.relative_to(SRC).parts:
+            continue  # a module's own tests are not the module (they set up their own homes)
         for lineno, name, snippet, form in _offenders(path.read_text()):
             if (rel, name) not in ALLOW_LIST:
                 offenders.append(f"{rel}:{lineno} ({name}): {snippet!r} -> use forms.{form}()")

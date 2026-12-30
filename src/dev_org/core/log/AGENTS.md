@@ -35,7 +35,7 @@ LOG-R and a number, are on [the log page](../../../../spec/surfaces/log.md).
 4. If only the engine knows a field's value, name it in `CLAIMED_FIELDS`.
 5. Build the record with `make_record`. A loop record belongs in `loop_log.py`,
    a delivery's in `RECORD_BUILDERS` in `sinks/record_builders.py`.
-6. Run `uv run pytest tests/test_log.py`: it compares the page and the catalogue.
+6. Run `uv run pytest src/dev_org/core/log/tests/test_log.py`: it compares the page and the catalogue.
 
 ## What must stay readable
 

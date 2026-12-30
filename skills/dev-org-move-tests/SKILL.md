@@ -98,3 +98,18 @@ folder. These are the lessons from the first day of the work.
   complete.
 - `tests/test_documented_commands.py`: every verb of a new command appears in
   a worked example in the documentation.
+
+## Lessons from the whole move (30.12)
+
+- Move in one go with a script, never per module by a model: 748 files moved,
+  and four cheaper-model agents fixed the 120 failures on disjoint file lists.
+- Owner: a `module.toml` listing, then the single owner, then a plurality of at
+  least 60 % of the imports. Ties and repository-wide guards stay in `tests/`.
+- Shared guards live in the root `conftest.py`; `pythonpath = [".", "tests"]`
+  keeps shared helpers importable. A child pytest with `-p conftest` needs the
+  repository root on its `PYTHONPATH`.
+- A path rewrite also changes fake paths in test data: restore those.
+- Guards that list a module's files or scan `src/` must skip `tests` folders.
+- Open pull requests still import `tests.test_x`: keep a temporary import
+  bridge (#6042), and hold other merges while the move's CI runs (#6047).
+- Compare the collected test count with main before opening the pull request.

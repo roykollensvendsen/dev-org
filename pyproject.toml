@@ -90,12 +90,13 @@ allowed-confusables = ["›"]
 "scripts/record_view_durations.py" = ["S603"]
 # The script that looks for tests coupled by their order starts pytest.
 "scripts/order_check.py" = ["S603"]
-"tests/*" = ["S101", "ANN", "D1", "PLR2004", "INP001", "S603", "S607"]
+"conftest.py" = ["S101", "ANN", "D1", "PLR2004", "INP001", "S603", "S607", "E501"]
+"tests/*" = ["S101", "ANN", "D1", "PLR2004", "INP001", "S603", "S607", "E501"]
 # The scenario modules under tests/backlog/ are test support code written by
 # the same rules as the tests they back, so they share the test ignores.
 "tests/backlog/*" = ["S101", "ANN", "D1", "PLR2004", "INP001", "S603", "S607"]
 # A module's own tests live in its folder (ADR-DEV-036) and follow the same rules.
-"src/dev_org/**/tests/*" = ["S101", "ANN", "D1", "PLR2004", "INP001", "S603", "S607"]
+"src/dev_org/**/tests/*" = ["S101", "ANN", "D1", "PLR2004", "INP001", "S603", "S607", "E501"]
 # The ACP client overrides the SDK's interface, which declares `Any` in its
 # own signatures and methods with more than five arguments; those rules fight
 # the SDK, not our code.
@@ -122,6 +123,10 @@ allowed-confusables = ["›"]
 [tool.mypy]
 python_version = "3.14"
 strict = true
+# Test files are not held to strict typing (issue #5810). The terminal view's
+# and the flow module's tests were written typed and stay checked; the tests
+# moved out of tests/ on 30.12 (epic #5765) were never typed.
+exclude = ['^src/dev_org/(?!tui/|core/flow/).*/tests/']
 warn_unused_configs = true
 
 # The moved demo screens of dev-org top keep the demo's loose typing until the
@@ -136,11 +141,68 @@ module = ["dev_org.tui.world", "dev_org.tui.widgets", "dev_org.tui.dialogs", "de
           "dev_org.tui.sections", "dev_org.tui.screens", "dev_org.tui.top"]
 ignore_errors = true
 
+# The untyped tests moved into the two typed test folders on 30.12 (epic #5765),
+# and the shared tests/ helpers they import, keep the loose typing they had.
+[[tool.mypy.overrides]]
+module = [
+    "dev_org.core.flow.tests.test_attempt_time",
+    "dev_org.core.flow.tests.test_flow_diagnosis_open_stalls",
+    "dev_org.core.flow.tests.test_flow_diagnosis_stall_lines",
+    "dev_org.core.flow.tests.test_flow_fix_effect",
+    "dev_org.core.flow.tests.test_flow_folder",
+    "dev_org.core.flow.tests.test_flow_hold_failing_split",
+    "dev_org.core.flow.tests.test_flow_hourly",
+    "dev_org.core.flow.tests.test_flow_lesson_returns",
+    "dev_org.core.flow.tests.test_flow_lift_held_split",
+    "dev_org.core.flow.tests.test_flow_losses",
+    "dev_org.core.flow.tests.test_flow_owner_blocker",
+    "dev_org.core.flow.tests.test_flow_ready_blocker_relief",
+    "dev_org.core.flow.tests.test_flow_relief",
+    "dev_org.core.flow.tests.test_flow_relief_effect",
+    "dev_org.core.flow.tests.test_flow_relief_rework",
+    "dev_org.core.flow.tests.test_flow_replay_3541",
+    "dev_org.core.flow.tests.test_flow_replay_3606",
+    "dev_org.core.flow.tests.test_flow_replay_rework_release",
+    "dev_org.core.flow.tests.test_flow_replay_waiting_stalls",
+    "dev_org.core.flow.tests.test_flow_response",
+    "dev_org.core.flow.tests.test_flow_rework_relief",
+    "dev_org.core.flow.tests.test_flow_rule_check",
+    "dev_org.core.flow.tests.test_flow_same_test_hold_wiring",
+    "dev_org.core.flow.tests.test_flow_stopped_count",
+    "dev_org.core.flow.tests.test_flow_unexplained",
+    "dev_org.core.flow.tests.test_idle_relief",
+    "dev_org.core.flow.tests.test_json_schema_names",
+    "dev_org.core.flow.tests.test_limits_lesson_4642",
+    "dev_org.core.flow.tests.test_same_test_hold",
+    "dev_org.core.flow.tests.test_same_test_moving_number",
+    "dev_org.core.flow.tests.test_set_aside_report",
+    "dev_org.core.flow.tests.test_split_proposal_bounded",
+    "dev_org.core.flow.tests.test_transcript_lookup",
+    "dev_org.tui.tests.test_likeness_picture_code",
+    "dev_org.tui.tests.test_likeness_same_screens",
+    "dev_org.tui.tests.test_needs_lists_held_prs",
+    "dev_org.tui.tests.test_needs_not_empty_while_reading",
+    "dev_org.tui.tests.test_needs_release_hold",
+    "dev_org.tui.tests.test_picture_tests_leave_tree_clean",
+    "dev_org.tui.tests.test_quality_head_charted",
+    "dev_org.tui.tests.test_quality_hotspots",
+    "dev_org.tui.tests.test_quality_measures",
+    "dev_org.tui.tests.test_shots_tabs_slow",
+    "dev_org.tui.tests.test_stats_models",
+    "dev_org.tui.tests.test_tmp_file_slots",
+    "dev_org.tui.tests.test_tui_owns_its_folder",
+    "dev_org.tui.tests.test_tui_quality_rust",
+    "tests",
+    "tests.*",
+]
+ignore_errors = true
+
 [tool.pytest.ini_options]
 # A module keeps its tests in its own folder (ADR-DEV-036), so every folder
 # named tests is collected; run one module's alone with `pytest src/dev_org/tui`.
 testpaths = ["tests", "src/dev_org/**/tests"]
-pythonpath = ["."]
+# The shared helpers in tests/ are imported by bare name from every test folder.
+pythonpath = [".", "tests"]
 # pytest-randomly is installed but off unless a run asks for it with
 # `-p randomly`, so a plain run keeps the fixed order (issue #5548).
 addopts = ["-p", "no:randomly"]

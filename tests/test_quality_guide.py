@@ -29,7 +29,11 @@ def _sections(guide: str) -> dict[str, str]:
 def _unnamed(folder: Path, guide: str) -> list[str]:
     """The folder's Python files that have no entry with a job in the guide's list of files."""
     listed = set(re.findall(r"^- `([^`]+)`: \S", _sections(guide)["What is here"], flags=re.MULTILINE))
-    files = {path.relative_to(folder).as_posix() for path in folder.rglob("*.py")}
+    files = {
+        path.relative_to(folder).as_posix()
+        for path in folder.rglob("*.py")
+        if "tests" not in path.relative_to(folder).parts
+    }
     return sorted(files - listed)
 
 
@@ -62,7 +66,7 @@ def test_the_steps_for_a_new_measure_name_code_that_exists() -> None:
     defined = set(re.findall(r"^(?:def )?(\w+)(?:\(| = )", code, flags=re.MULTILINE))
     assert {"_document", "_CLEAN_CUTS", "RATCHET_MEASURES"} <= named
     assert sorted(named - defined) == []
-    paths = re.findall(r"`((?:agents|tests)/\w+\.py)`", steps)
+    paths = re.findall(r"`((?:\w+/)*(?:agents|tests)/\w+\.py)`", steps)
     assert paths
     assert [path for path in paths if not any((top / path).is_file() for top in (ROOT, PACKAGE))] == []
 

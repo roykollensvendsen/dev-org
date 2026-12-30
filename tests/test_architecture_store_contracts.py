@@ -24,7 +24,7 @@ from typing import Protocol
 from dev_org.state import log_exporter
 from dev_org.state.store import EventStore, Store, TaskStore
 
-SRC = pathlib.Path(__file__).parent.parent / "src" / "dev_org"
+SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 
 #: The store's own files: the one that defines ``Store`` and carries it out in
 #: memory, the one that offers it by name, and the database store. Every other
@@ -71,7 +71,11 @@ def _line_taking_the_whole_store(source: str) -> int | None:
 
 def _holders(src: pathlib.Path) -> dict[str, int]:
     """Each file but the store's own that takes the whole ``Store``, with the first line that does."""
-    files = {path.relative_to(src).as_posix(): path for path in sorted(src.rglob("*.py"))}
+    files = {
+        path.relative_to(src).as_posix(): path
+        for path in sorted(src.rglob("*.py"))
+        if "tests" not in path.relative_to(src).parts
+    }
     lines = {
         name: _line_taking_the_whole_store(path.read_text())
         for name, path in files.items()
@@ -144,7 +148,11 @@ def test_a_new_user_in_the_state_folder_is_refused_too(tmp_path: pathlib.Path) -
 
 def test_every_other_file_in_the_real_state_folder_is_checked(tmp_path: pathlib.Path) -> None:
     # Copy main's state folder, then make each file but the store's own take the contract.
-    state = {path.relative_to(SRC).as_posix() for path in (SRC / "state").rglob("*.py")} - set(STORE_FILES)
+    state = {
+        path.relative_to(SRC).as_posix()
+        for path in (SRC / "state").rglob("*.py")
+        if "tests" not in path.relative_to(SRC).parts
+    } - set(STORE_FILES)
     assert "state/log_exporter.py" in state
     for name in state | set(STORE_FILES):
         _write(tmp_path, name, "from dev_org.state.store import Store\n")

@@ -62,7 +62,7 @@ def test_a_change_inside_modules_runs_their_tests_and_their_users_tests(checkout
         "docs/readme.md",
         "pyproject.toml",
         "uv.lock",
-        "tests/conftest.py",
+        "conftest.py",
         ".github/workflows/checks.yml",
         "src/app/top/module.toml",
     ],

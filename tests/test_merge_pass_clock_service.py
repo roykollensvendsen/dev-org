@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from tests.test_merge_gates import _pr
-from tests.test_merge_hands_conflicts_on import _ConflictGateway
 from tests.test_merge_pass_clock import FakeClock
 
 from dev_org.core import merge_pass_clock
 from dev_org.core.merge import MergeGateway, MergePolicy, MergeService, make_merge_policy
+from dev_org.core.merge.tests.test_merge_gates import _pr
+from dev_org.core.merge.tests.test_merge_hands_conflicts_on import _ConflictGateway
 from dev_org.core.merge_timer import MergeTimer
 from dev_org.loop_wiring import merge_pass, merge_step
 

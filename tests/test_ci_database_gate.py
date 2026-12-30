@@ -62,7 +62,7 @@ def test_the_suite_runs_shuffled_with_a_replayable_seed() -> None:
     assert "-p randomly" in job
     assert "-n auto" in job
     assert "PYTEST_ADDOPTS" in job
-    conftest = (ROOT / "tests/conftest.py").read_text()
+    conftest = (ROOT / "conftest.py").read_text()
     assert "def pytest_sessionstart(" in conftest
     assert "randomly-seed" in conftest
 

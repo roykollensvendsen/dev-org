@@ -69,7 +69,12 @@ def _file_of(target: str) -> str:
 def adapter_files(core: pathlib.Path) -> set[str]:
     """The adapter-layer files the code under ``core`` imports."""
     layers = tuple(f"dev_org.{layer}." for layer in ADAPTER_LAYERS)
-    targets = {target for path in core.rglob("*.py") for target in _targets(path)}
+    targets = {
+        target
+        for path in core.rglob("*.py")
+        if "tests" not in path.relative_to(core).parts
+        for target in _targets(path)
+    }
     return {_file_of(target) for target in targets if f"{target}.".startswith(layers)}
 
 

@@ -175,13 +175,13 @@ number, in any sentence. The draft stays open, and the issue is picked again
 to finish it (DEL-R12); `needs:split` comes only with the third failed
 attempt. Today: the draft and both labels
 are made, and
-`tests/test_delivery.py::test_a_budget_reached_delivery_opens_a_draft_pr_that_does_not_close`
+`src/dev_org/core/delivery/tests/test_delivery.py::test_a_budget_reached_delivery_opens_a_draft_pr_that_does_not_close`
 proves that much. But the draft ends "it does not close" and the issue's
 number, and GitHub's keyword rule does not read "not". See DEL-E4.
 
 **DEL-R7** `target` An attempt in which the engine changed nothing must open
 no pull request. Today: this holds in a fresh working copy, and
-`tests/test_delivery.py::test_a_delivery_with_no_engine_commit_opens_no_pr`
+`src/dev_org/core/delivery/tests/test_delivery.py::test_a_delivery_with_no_engine_commit_opens_no_pr`
 proves that much. In a working copy kept from an earlier attempt, the old
 commits are taken for new work. See DEL-E12.
 
@@ -279,7 +279,7 @@ test (DEL-R12). The commit at
 
 **DEL-R13** `built` A commit that dev-org makes for the engine must hold only
 files the engine was seen to touch, never every changed file. See DEL-E4.
-Proof: `tests/test_delivery.py::test_a_leftover_commit_stages_only_the_engine_named_files`.
+Proof: `src/dev_org/core/delivery/tests/test_delivery.py::test_a_leftover_commit_stages_only_the_engine_named_files`.
 
 **DEL-R14** `target` Work that gave up must not wait for the operator
 (OD-BOARD-14). dev-org gives up on an issue after three attempts that end as
@@ -535,7 +535,7 @@ under `.github/workflows/`, waits for the operator: the merge pass never arms
 or merges it, whatever its checks and reviews say. The pass names it as
 waiting for the operator, labels it `needs:human`, and `dev-org needs` lists
 it. Its risk is taken from its changed paths, so it is `high`. Proof:
-`tests/test_loop_holds_ci_changes.py::test_a_green_approved_workflow_change_stays_unarmed`.
+`src/dev_org/core/merge/tests/test_loop_holds_ci_changes.py::test_a_green_approved_workflow_change_stays_unarmed`.
 
 The protected classes are: the specification and its examples; rules for
 merging and autonomy; permissions and policy; secrets and identity; CI and
@@ -577,7 +577,7 @@ operator's. See DEL-E1 and DEL-E6.
 **DEL-R24** `built` A branch that dev-org pushes for a pull request must start
 from the newest main branch. dev-org rebases it first when that has moved.
 See DEL-E7. Proof:
-`tests/test_delivery.py::test_a_delivery_rebases_its_branch_onto_a_moved_main`.
+`src/dev_org/core/delivery/tests/test_delivery.py::test_a_delivery_rebases_its_branch_onto_a_moved_main`.
 
 dev-org rebases in step 6, and when an open pull request of its own has
 fallen behind at a look. After every rebase it runs the local checks again
@@ -671,7 +671,7 @@ unreachable, adds "nothing to show" and exits 0. See DEL-E14.
 
 **DEL-R30** `built` Every delivery must have a working copy of its own. Two
 deliveries never share one. See DEL-E11: #12 and #13 run side by side. Proof:
-`tests/test_delivery.py::test_two_deliveries_run_side_by_side_in_their_own_worktrees`.
+`src/dev_org/core/delivery/tests/test_delivery.py::test_two_deliveries_run_side_by_side_in_their_own_worktrees`.
 
 **The accepted risk.** The engine is a plain program that dev-org starts as
 the operator's user. There is no container. An engine session can therefore
@@ -966,8 +966,8 @@ a model of its own. Today: an OpenCode session gets the model of the
 settings, or of `--model` for one run (#151, #383), and the engine is handed
 the configured model and refuses an unknown one without falling back; a
 delivery that cannot name the model ends with that as its cause. Proof:
-`tests/test_delivery.py::test_an_unknown_model_ends_the_delivery_with_its_cause`
-and `tests/test_agent_adapter_contract.py::test_deliver_issue_sends_the_configured_model_to_new_session`.
+`src/dev_org/core/delivery/tests/test_delivery.py::test_an_unknown_model_ends_the_delivery_with_its_cause`
+and `src/dev_org/agents/tests/test_agent_adapter_contract.py::test_deliver_issue_sends_the_configured_model_to_new_session`.
 Claude Code cannot yet run a delivery (#284). See DEL-E2.
 
 **DEL-R52** `target` An engine session must use only the model provider's key

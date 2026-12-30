@@ -39,21 +39,24 @@ def _files_in(body: str) -> list[str]:
 
 KNOWN = {
     "same-test-fails": ["tests/test_tmux_views.py"],
-    "engine-stops-early": ["src/dev_org/agents/stop_guard.py", "tests/test_stop_guard.py"],
+    "engine-stops-early": ["src/dev_org/agents/stop_guard.py", "src/dev_org/agents/tests/test_stop_guard.py"],
     "ran-out-of-time": ["src/dev_org/core/limits.py", "tests/test_limits.py"],
     "repicked-with-ready-pr": ["src/dev_org/core/ready_pr_guard.py", "tests/test_ready_pr_never_repicked.py"],
     "guard-ended-delivery": [
         "src/dev_org/agents/credential_guard.py",
-        "tests/test_guard_refusal_continues.py",
+        "src/dev_org/agents/tests/test_guard_refusal_continues.py",
     ],
     "lanes-idle": ["src/dev_org/core/limits.py", "tests/test_limits.py"],
     "merge-conflict-at-head": [
         "src/dev_org/core/merge/conflict_pass.py",
         "src/dev_org/core/merge/arm_every.py",
-        "tests/test_merge_pass_no_head_of_line.py",
+        "src/dev_org/core/merge/tests/test_merge_pass_no_head_of_line.py",
     ],
     "merge-red-past-limit": ["src/dev_org/core/red_pr_sweep.py", "tests/test_red_pr_sweep.py"],
-    "merge-ready-passed-over": ["src/dev_org/core/merge/arm_every.py", "tests/test_merge_arm_every.py"],
+    "merge-ready-passed-over": [
+        "src/dev_org/core/merge/arm_every.py",
+        "src/dev_org/core/merge/tests/test_merge_arm_every.py",
+    ],
     "merge-hold-put-back": ["src/dev_org/core/ci_hold.py", "tests/test_ci_hold_release.py"],
 }
 
@@ -77,8 +80,8 @@ NO_FIXED_FILES = {
 @pytest.mark.parametrize("kind", MERGE_KINDS)
 def test_a_merge_side_lesson_names_a_source_and_a_test_file_that_exist(kind: str) -> None:
     files = expected_files(_finding(kind))
-    assert any(path.startswith("src/") for path in files)
-    assert any(path.startswith("tests/") for path in files)
+    assert any(path.startswith("src/") and "/tests/" not in path for path in files)
+    assert any(path.startswith("tests/") or "/tests/" in path for path in files)
     assert [path for path in files if not (ROOT / path).is_file()] == []
 
 

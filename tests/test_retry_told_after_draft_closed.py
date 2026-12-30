@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     import pathlib
 
 _BRANCH = "devorg/5214-the-quality-tab-draws"
-_TEST = "tests/test_durations_cover_the_suite.py::test_every_view_test_has_a_recorded_time"
+_TEST = "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py::test_every_view_test_has_a_recorded_time"
 
 
 def _git(common: pathlib.Path) -> object:

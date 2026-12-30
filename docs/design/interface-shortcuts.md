@@ -29,7 +29,7 @@ area. This note measures what those doors did once they were built.
   call `dev-org quality --json` makes. Both trees were measured with today's
   profile, so a module sits in the same layer in both.
 - Total on this checkout: 0 shortcuts.
-  `tests/test_interface_shortcuts_note.py` measures the checkout again and
+  `src/dev_org/core/quality/tests/test_interface_shortcuts_note.py` measures the checkout again and
   fails when this total, or the table of current shortcuts, differs.
 
 ## Shortcuts on this checkout

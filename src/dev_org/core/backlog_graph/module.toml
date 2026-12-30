@@ -12,7 +12,7 @@ uses = [
     "dev_org.graph",
     "dev_org.state.models",
 ]
-tests = ["tests/test_backlog_graph.py"]
+tests = ["src/dev_org/core/backlog_graph/tests/test_backlog_graph.py"]
 
 [maintainers]
 module_expert = "AGENTS.md"

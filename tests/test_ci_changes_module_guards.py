@@ -32,7 +32,10 @@ PR_5219_FILES = [
     "docs/design/tui-demo/shots/quality/draft-decoupling-rust-trial.svg",
     "src/dev_org/tui/tests/test_quality_draft_decoupling.py",
 ]
-VIEW_GUARDS = ("tests/test_durations_cover_the_suite.py", "tests/test_tui_suite_time.py")
+VIEW_GUARDS = (
+    "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py",
+    "tests/test_tui_suite_time.py",
+)
 
 
 def test_pr_5219_plans_the_two_guards_of_the_views_tests() -> None:

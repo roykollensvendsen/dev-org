@@ -19,9 +19,9 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import pytest
-from tests.test_delivery import FakeBoard, FakeGateway, FakeGit, _git, _git_out
 
 from dev_org.core.delivery import DeliveryRunner
+from dev_org.core.delivery.tests.test_delivery import FakeBoard, FakeGateway, FakeGit, _git, _git_out
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

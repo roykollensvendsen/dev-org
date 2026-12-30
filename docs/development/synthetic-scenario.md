@@ -221,5 +221,5 @@ exits 0. `--compare --json` prints the comparison as one JSON object; its
 - `dev_org.core.scenario_compare` tells what changed between the two newest
   kept runs of one scenario; `dev-org scenario run --compare` prints it.
 - `tests/test_scenario_reset.py` runs the reset against an in-memory
-  stand-in board, and `tests/test_scenario_solutions.py` proves that a
+  stand-in board, and `src/dev_org/agents/tests/test_scenario_solutions.py` proves that a
   refused reset writes nothing.

@@ -23,7 +23,7 @@ from pathlib import Path
 from xml.etree.ElementTree import Element, XMLPullParser
 
 #: A refresh is opened once this share of test files has no time, well before
-#: the 25% limit of ``tests/test_durations_cover_the_suite.py`` (issue #4425).
+#: the 25% limit of ``src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py`` (issue #4425).
 REFRESH_SHARE = 0.20
 DURATIONS = ".test_durations"
 VIEW_MODULE = "src/dev_org/tui/module.toml"

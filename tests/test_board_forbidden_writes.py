@@ -187,7 +187,7 @@ def forbidden_calls_in(text: str, name: str) -> list[str]:
 
 
 def test_no_source_deletes_or_renames_on_the_board() -> None:
-    sources = sorted(SRC.rglob("*.py"))
+    sources = sorted(path for path in SRC.rglob("*.py") if "tests" not in path.relative_to(SRC).parts)
     assert len(sources) > 500
 
     found = [

@@ -30,7 +30,7 @@ trace does not reach the follow view's other parts (issue #5510).
 - Keep an event's id the same on every read (`event_from_trace`), or a rebuilt
   log holds the event twice.
 - Import nothing from dev-org but the state layer.
-  `tests/test_trace_records_outside_follow.py` refuses the old paths under
+  `src/dev_org/trace_records/tests/test_trace_records_outside_follow.py` refuses the old paths under
   `follow`.
 
 ## What it may use

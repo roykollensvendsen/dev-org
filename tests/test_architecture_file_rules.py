@@ -58,6 +58,8 @@ def _taken_names(tree: ast.Module) -> set[str]:
 def test_no_module_takes_the_file_rules_from_the_selector() -> None:
     offenders: list[str] = []
     for path in sorted(SRC.rglob("*.py")):
+        if "tests" in path.relative_to(SRC).parts:
+            continue
         names = _taken_names(ast.parse(path.read_text(encoding="utf-8")))
         offenders.extend(f"{path.relative_to(SRC)}: {name}" for name in sorted(names))
     assert not offenders, "take these from dev_org.core.board_files instead:\n" + "\n".join(offenders)

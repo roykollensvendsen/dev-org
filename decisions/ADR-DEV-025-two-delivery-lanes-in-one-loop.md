@@ -1,7 +1,7 @@
 # ADR-DEV-025: Two delivery lanes run in parallel inside one loop
 
-How it is enforced: `tests/test_board_loop_fill_lanes.py` and
-`tests/test_restart_keeps_lanes_busy.py`.
+How it is enforced: `src/dev_org/core/board_loop/tests/test_board_loop_fill_lanes.py` and
+`src/dev_org/core/board_loop/tests/test_restart_keeps_lanes_busy.py`.
 
 ## Status
 

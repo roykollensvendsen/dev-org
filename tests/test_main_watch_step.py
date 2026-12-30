@@ -9,11 +9,10 @@ from __future__ import annotations
 
 import datetime as dt
 
-from tests.test_red_main_issue import FAILING, GREEN, MERGE, RED, RepeatGateway
-
 from dev_org.core import main_watch, red_main_repeat
 from dev_org.core.main_watch_step import MainWatchStep
 from dev_org.core.red_main_repeat import ClosedIssue
+from dev_org.gateway.github.tests.test_red_main_issue import FAILING, GREEN, MERGE, RED, RepeatGateway
 
 T0 = dt.datetime(2026, 12, 30, 0, 17, tzinfo=dt.UTC)
 CLOSED = T0 - dt.timedelta(minutes=4)

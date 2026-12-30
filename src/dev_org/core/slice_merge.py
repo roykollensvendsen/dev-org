@@ -240,7 +240,7 @@ def _named_tests(lines: Iterable[LineChange]) -> tuple[str, ...]:
     for change in lines:
         if change.new is None:
             continue
-        for token in re.findall(r"(tests/[\w./<>-]+\.py::[\w.]+)", change.new):
+        for token in re.findall(r"([\w./<>-]*tests/[\w./<>-]+\.py::[\w.]+)", change.new):
             if token not in named:
                 named.append(token)
     return tuple(named)

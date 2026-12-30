@@ -53,7 +53,7 @@ still live beside this folder in `dev_org.gateway`; until they move in,
   `_graphql`, `_run_git` or `_run_gh`; never open a second HTTP or
   subprocess path.
 - A branch delete, pull request close or force-push stays in `pulls.py` or
-  `conflicts.py`, behind its keep tag (`tests/test_nothing_lost.py` guards
+  `conflicts.py`, behind its keep tag (`src/dev_org/gateway/github/tests/test_nothing_lost.py` guards
   those files).
 - No file here passes 800 lines (`tests/test_complexity_ratchet.py`).
 - Tests: `tests/test_github_adapter.py`, `tests/test_merge_conflicts.py`

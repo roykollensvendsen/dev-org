@@ -7,7 +7,7 @@ import threading
 from typing import TYPE_CHECKING
 
 import pytest
-from tests import test_cli_show, test_trajrl_place
+from tests import test_trajrl_place
 from tests.test_board_loop import issue
 
 from dev_org import cli, delivery_wiring, engine_choice, engine_facts, settings
@@ -17,6 +17,7 @@ from dev_org.core import labels
 from dev_org.core.board import pick
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.limits import parse_limits
+from dev_org.steer.tests import test_cli_show
 
 if TYPE_CHECKING:
     from dev_org.core.board import BoardIssue

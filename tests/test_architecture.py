@@ -120,12 +120,14 @@ def _whole_store_names(path: pathlib.Path) -> list[str]:
 
 def test_core_takes_no_whole_store():
     """Each core module names only the per-record contracts it calls (issue #3164)."""
-    assert [where for path in sorted(CORE.rglob("*.py")) for where in _whole_store_names(path)] == []
+    code = [path for path in sorted(CORE.rglob("*.py")) if "tests" not in path.relative_to(CORE).parts]
+    assert [where for path in code for where in _whole_store_names(path)] == []
 
 
 def test_loop_wiring_takes_no_whole_store():
     """Each loop wiring module names only the record contracts it calls (issue #4680)."""
-    wiring = sorted((SRC / "loop_wiring").rglob("*.py"))
+    folder = SRC / "loop_wiring"
+    wiring = [path for path in sorted(folder.rglob("*.py")) if "tests" not in path.relative_to(folder).parts]
     assert [where for path in wiring for where in _whole_store_names(path)] == []
 
 
@@ -483,7 +485,7 @@ def forbidden_imports(folder: pathlib.Path, forbidden: tuple[str, ...]) -> list[
     return [
         f"{path.relative_to(folder)}: imports {target}"
         for path in sorted(folder.rglob("*.py"))
-        if "__pycache__" not in path.parts
+        if "__pycache__" not in path.parts and "tests" not in path.relative_to(folder).parts
         for target in sorted(_dev_org_targets(path))
         if _is_forbidden(target, forbidden)
     ]
@@ -732,7 +734,7 @@ UNWIRED_CORE: dict[str, str] = {
         "backlog; this text-only twin waits on epic #4310 (issue #4669)"
     ),
     "dev_org.core.quality.ratchet": (
-        "the ratchet runs in CI as tests/test_quality_ratchet.py, not from a "
+        "the ratchet runs in CI as src/dev_org/core/quality/tests/test_quality_ratchet.py, not from a "
         "command or script; it moved out of measure.py unchanged (issue #5255)"
     ),
 }

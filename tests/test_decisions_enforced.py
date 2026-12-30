@@ -16,7 +16,7 @@ import re
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DECISIONS = ROOT / "decisions"
 MARKER = "How it is enforced:"
-TEST_REF = re.compile(r"(tests/[\w/]+\.py)(?:::(\w+))?")
+TEST_REF = re.compile(r"((?:\w+/)*tests/[\w/]+\.py)(?:::(\w+))?")
 PENDING = re.compile(r"pending issue #\d+")
 
 

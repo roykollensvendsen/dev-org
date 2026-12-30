@@ -22,6 +22,7 @@ def check_deletes(source: Path) -> None:
     found = [
         where
         for path in sorted(source.rglob("*.py"))
+        if "tests" not in path.relative_to(source).parts
         for where in forbidden_calls_in(path.read_text(encoding="utf-8"), str(path.relative_to(source)))
     ]
     assert not found, f"a delete request may reach only a label on one issue, or a branch: {found}"

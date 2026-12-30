@@ -46,7 +46,7 @@ under `provides` in `module.toml` (MOD-R9).
 
 ## How to run its tests
 
-<!-- not run: tests/test_tui_owns_its_folder.py runs the module's tests itself -->
+<!-- not run: src/dev_org/tui/tests/test_tui_owns_its_folder.py runs the module's tests itself -->
 ```
 uv run pytest src/dev_org/tui
 uv run ruff check src/dev_org/tui

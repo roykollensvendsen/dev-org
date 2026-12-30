@@ -4,7 +4,7 @@
 2026-12-23T10:00:43.8814414Z   why:  the gate `mkdir -p .devorg && uv run pytest -q -n 2 --splits 4 --group 3 --randomly-seed=51303383987  --junitxml=.devorg/junit.xml` exited 1
 2026-12-23T10:00:43.8814827Z   next: read the gate's output above
 2026-12-23T10:00:43.8815184Z gate failed: mkdir -p .devorg && uv run pytest -q -n 2 --splits 4 --group 3 --randomly-seed=51303383987  --junitxml=.devorg/junit.xml
-2026-12-23T10:00:43.8816638Z FAILED tests/test_durations_cover_the_suite.py::test_the_recorded_times_cover_the_suite - AssertionError: 207 of 822 test files (25.2%) have no measured time in .test_durations, over the limit of 25%, so CI's test groups come out uneven; measure the suite again and commit the file: uv run pytest --store-durations --durations-path .test_durations
+2026-12-23T10:00:43.8816638Z FAILED src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py::test_the_recorded_times_cover_the_suite - AssertionError: 207 of 822 test files (25.2%) have no measured time in .test_durations, over the limit of 25%, so CI's test groups come out uneven; measure the suite again and commit the file: uv run pytest --store-durations --durations-path .test_durations
 2026-12-23T10:00:43.8818964Z ........................................................................ [ 23%]
 2026-12-23T10:00:43.8819491Z ........................................................................ [ 26%]
 2026-12-23T10:00:43.8819874Z ........................................................................ [ 30%]
@@ -40,7 +40,7 @@
 2026-12-23T10:00:43.8827913Z E       AssertionError: 207 of 822 test files (25.2%) have no measured time in .test_durations, over the limit of 25%, so CI's test groups come out uneven; measure the suite again and commit the file: uv run pytest --store-durations --durations-path .test_durations
 2026-12-23T10:00:43.8828805Z E       assert "207 of 822 test files (25.2%) have no measured time in .test_durations, over the limit of 25%, so CI's test groups co... uneven; measure the suite again and commit the file: uv run pytest --store-durations --durations-path .test_durations" is None
 2026-12-23T10:00:43.8829275Z 
-2026-12-23T10:00:43.8829375Z tests/test_durations_cover_the_suite.py:72: AssertionError
+2026-12-23T10:00:43.8829375Z src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py:72: AssertionError
 2026-12-23T10:00:43.8829617Z =========================== short test summary info ============================
 2026-12-23T10:00:43.8830169Z assert "207 of 822 test files (25.2%) have no measured time in .test_durations, over the limit of 25%, so CI's test groups co... uneven; measure the suite again and commit the file: uv run pytest --store-durations --durations-path .test_durations" is None
 2026-12-23T10:00:43.8830741Z 1 failed, 2131 passed, 1 skipped, 1 xfailed in 148.11s (0:02:28)

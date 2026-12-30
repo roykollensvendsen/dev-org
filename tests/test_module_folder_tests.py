@@ -54,7 +54,7 @@ def test_the_merge_rate_modules_own_tests_are_collected_from_its_folder() -> Non
 
 
 def test_the_files_in_a_tests_folder_count_besides_the_named_ones(tmp_path: Path) -> None:
-    _declare(tmp_path, "dev_org.log", 'tests = ["tests/test_log.py"]\n')
+    _declare(tmp_path, "dev_org.log", 'tests = ["src/dev_org/core/log/tests/test_log.py"]\n')
     _write(tmp_path, "src/dev_org/log/tests/test_lines.py")
     _declare(tmp_path, "dev_org.state")
     _write(tmp_path, "src/dev_org/state/tests/test_store.py")
@@ -62,7 +62,7 @@ def test_the_files_in_a_tests_folder_count_besides_the_named_ones(tmp_path: Path
     tests = {module.name: module.tests for module in read_modules(tmp_path)}
 
     assert tests == {
-        "dev_org.log": ("tests/test_log.py", "src/dev_org/log/tests"),
+        "dev_org.log": ("src/dev_org/core/log/tests/test_log.py", "src/dev_org/log/tests"),
         "dev_org.state": ("src/dev_org/state/tests",),
     }
 

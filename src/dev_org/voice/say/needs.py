@@ -2,7 +2,7 @@
 
 The status view words a stall in ``dev_org.core.views.needs``; the voice may
 not import the core, so the same words live here too, and
-``tests/test_stall_needs_you.py`` holds the two copies equal.
+``src/dev_org/voice/tests/test_stall_needs_you.py`` holds the two copies equal.
 """
 
 from __future__ import annotations

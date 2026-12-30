@@ -50,7 +50,7 @@ or an adapter; the caller hands in git, the journal and the pull request list.
 - Never discard uncommitted work: keep it, or raise `DeliveryError` saying where.
 - Never remove a worktree that is locked, dirty or the shared checkout to free a branch.
 - Test against a throwaway repository: `tests/test_workspace_worktrees.py`,
-  `tests/test_workspace_preserve.py` and `tests/test_rebase_handback.py`.
+  `src/dev_org/core/workspace/tests/test_workspace_preserve.py` and `src/dev_org/core/delivery/tests/test_rebase_handback.py`.
 
 ## Skills it loads
 

@@ -109,12 +109,14 @@ def moved_from(root: pathlib.Path, base: str, scope: str = SCOPE) -> dict[str, s
     the same file under a new name, so it is held to its old numbers rather
     than to the cap for a brand-new file.
     """
-    listed = _git(root, "diff", "-M", "--name-status", base, "--", scope).stdout.splitlines()
+    # The old path may lie outside ``scope`` (a test that moved in from tests/), so the
+    # whole tree is diffed and only the new paths are held to the scope.
+    listed = _git(root, "diff", "-M", "--name-status", base).stdout.splitlines()
     moves: dict[str, str] = {}
     for line in listed:
         parts = line.split("\t")
-        if len(parts) == 3 and parts[0].startswith("R"):  # status, old path, new path
-            moves[parts[2]] = parts[1]
+        if len(parts) == 3 and parts[0].startswith("R") and parts[2].startswith(scope + "/"):
+            moves[parts[2]] = parts[1]  # status, old path, new path
     return moves
 
 

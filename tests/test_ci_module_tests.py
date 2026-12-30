@@ -32,8 +32,8 @@ _spec.loader.exec_module(_ci_changes)
 VIEW_FILES = ["src/dev_org/tui/app.py", "src/dev_org/tui/tests/test_top_snapshots.py"]
 # The view's own tests and, between them in sorted order, its guards (issue #5226).
 VIEW_TESTS = (
-    "src/dev_org/tui/tests tests/test_durations_cover_the_suite.py"
-    " tests/test_tui_owns_its_folder.py tests/test_tui_suite_time.py"
+    "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py src/dev_org/tui/tests"
+    " src/dev_org/tui/tests/test_tui_owns_its_folder.py tests/test_tui_suite_time.py"
 )
 STATE_FILE = "src/dev_org/state/store.py"
 WHOLE_SUITE = {"code": "true", "docs": "false", "folders": "", "tests": ""}
@@ -63,9 +63,9 @@ def _module(root: Path, folder: str, uses: list[str], tests: list[str]) -> None:
 def modules(tmp_path: Path) -> list[Any]:
     """Five modules: `log` uses `state`, `report` uses `log` by contract, `log/deep` is a part of `log`."""
     _module(tmp_path, "state", [], ["tests/test_state.py"])
-    _module(tmp_path, "log", ["dev_org.state.forms"], ["tests/test_log.py"])
+    _module(tmp_path, "log", ["dev_org.state.forms"], ["src/dev_org/core/log/tests/test_log.py"])
     _module(tmp_path, "log/deep", [], ["tests/test_deep.py"])
-    _module(tmp_path, "report", ["dev_org.log:journal@1"], ["tests/test_report.py"])
+    _module(tmp_path, "report", ["dev_org.log:journal@1"], ["src/dev_org/core/report/tests/test_report.py"])
     _module(tmp_path, "tui", [], ["src/dev_org/tui/tests"])
     declared: list[Any] = _ci_changes.read_modules(tmp_path)
     return declared
@@ -91,36 +91,43 @@ def test_each_change_runs_its_modules_and_their_users_or_everything() -> None:
     assert {"dev_org.gateway", "dev_org.policy", "dev_org.tui"} <= set(users)
     chosen = set(state["tests"].split())
     assert state["code"] == "false"
-    assert "tests/test_store_contract.py" in chosen
+    assert "src/dev_org/state/tests/test_store_contract.py" in chosen
     for name, tests in users.items():
         assert tests <= chosen, name
     # core.tmux reaches the state only through core.log; core.comments never does.
-    assert "dev_org.core.tmux" in chosen
-    assert "dev_org.core.comments" not in chosen
+    by_name = {module.name: set(module.tests) for module in named}
+    assert by_name["dev_org.core.tmux"] <= chosen
+    assert not by_name["dev_org.core.comments"] & chosen
 
     assert _classify("src/dev_org/service.py", modules=named) == WHOLE_SUITE
 
 
 def test_a_module_used_through_others_runs_all_their_tests(modules: list[Any]) -> None:
     result = _classify(STATE_FILE, modules=modules)
-    assert result["tests"] == "tests/test_log.py tests/test_report.py tests/test_state.py"
+    assert (
+        result["tests"]
+        == "src/dev_org/core/log/tests/test_log.py src/dev_org/core/report/tests/test_report.py tests/test_state.py"
+    )
     assert result["folders"] == "src/dev_org/log src/dev_org/report src/dev_org/state"
 
 
 def test_a_part_of_a_module_runs_the_tests_of_the_whole_and_its_users(modules: list[Any]) -> None:
     result = _classify("src/dev_org/log/deep/x.py", modules=modules)
-    assert result["tests"] == "tests/test_deep.py tests/test_log.py tests/test_report.py"
+    assert (
+        result["tests"]
+        == "src/dev_org/core/log/tests/test_log.py src/dev_org/core/report/tests/test_report.py tests/test_deep.py"
+    )
 
 
 def test_a_module_and_its_named_test_changed_together_run_its_own_and_its_users_tests(
     modules: list[Any],
 ) -> None:
-    result = _classify("src/dev_org/log/x.py", "tests/test_log.py", modules=modules)
+    result = _classify("src/dev_org/log/x.py", "src/dev_org/core/log/tests/test_log.py", modules=modules)
     assert result == {
         "code": "false",
         "docs": "false",
         "folders": "src/dev_org/log src/dev_org/report",
-        "tests": "tests/test_log.py tests/test_report.py",
+        "tests": "src/dev_org/core/log/tests/test_log.py src/dev_org/core/report/tests/test_report.py",
     }
 
 
@@ -148,8 +155,12 @@ def test_a_changed_test_inside_one_module_also_touches_another_that_names_it(tmp
 
 def test_an_unnamed_test_or_a_push_to_main_still_runs_the_whole_suite(modules: list[Any]) -> None:
     """A name that only begins like a named test is not that test."""
-    named = ["src/dev_org/log/x.py", "tests/test_log.py"]
-    for unnamed in ("tests/test_nobody.py", "tests/test_log.pyi", "tests/test_log_more.py"):
+    named = ["src/dev_org/log/x.py", "src/dev_org/core/log/tests/test_log.py"]
+    for unnamed in (
+        "tests/test_nobody.py",
+        "src/dev_org/core/log/tests/test_log.pyi",
+        "tests/test_log_more.py",
+    ):
         assert _classify(unnamed, modules=modules) == WHOLE_SUITE
         assert _classify(*named, unnamed, modules=modules) == WHOLE_SUITE
     assert _classify(*named, event="push", modules=modules) == WHOLE_SUITE

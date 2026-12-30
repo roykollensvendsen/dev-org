@@ -20,13 +20,13 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
-from tests.test_delivery import _make_runner
 
 from dev_org import settings
 from dev_org.agents.protocol import attempt_mark
 from dev_org.core import merge_pass as core_merge_pass
 from dev_org.core import processes, stall_memory
 from dev_org.core.delivery.errors import DeliveryError
+from dev_org.core.delivery.tests.test_delivery import _make_runner
 from dev_org.core.merge import front as merge_front
 from dev_org.core.stall import watch as stall_watch
 from dev_org.loop_wiring import merge_pass, stall_facts

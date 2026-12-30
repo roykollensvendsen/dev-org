@@ -1,6 +1,6 @@
 # ADR-DEV-032: A stale partial draft is released after a no-advancement bound
 
-How it is enforced: `tests/test_merge_gates.py` and `tests/test_board_loop.py`.
+How it is enforced: `src/dev_org/core/merge/tests/test_merge_gates.py` and `tests/test_board_loop.py`.
 
 ## Status
 

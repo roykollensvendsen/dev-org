@@ -15,7 +15,7 @@ TREE = {
     "src/dev_org/core/through.py": "from .shared import alone\n",
     "src/dev_org/core/unused.py": "VALUE = 2\n",
     "tests/__init__.py": "",
-    "tests/conftest.py": "",
+    "conftest.py": "",
     "tests/helper.py": "from dev_org.core.through import alone\n",
     "tests/test_direct.py": "from dev_org.core.shared import alone\n",
     "tests/test_helped.py": "import helper\n",
@@ -68,7 +68,7 @@ def test_a_choice_of_most_tests_in_a_large_suite_takes_the_whole_suite(tmp_path:
 
 
 def test_a_change_to_conftest_chooses_the_whole_suite(tmp_path: Path) -> None:
-    assert module_tests.chosen_tests(["tests/conftest.py"], _tree(tmp_path)) == ()
+    assert module_tests.chosen_tests(["conftest.py"], _tree(tmp_path)) == ()
 
 
 def test_files_every_test_can_feel_choose_the_whole_suite(tmp_path: Path) -> None:

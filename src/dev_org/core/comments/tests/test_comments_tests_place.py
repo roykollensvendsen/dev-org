@@ -16,10 +16,10 @@ MOVED = ("test_issue_comments.py", "test_not_a_slice.py")
 #: moved yet. Each later move takes its name off this list; nothing joins it.
 NOT_YET_MOVED = frozenset(
     {
-        "tests/test_comment_sentences.py",
-        "tests/test_comment_text_helpers.py",
-        "tests/test_github_text_width.py",
-        "tests/test_inbox_comments.py",
+        "src/dev_org/core/comments/tests/test_comment_sentences.py",
+        "src/dev_org/core/comments/tests/test_comment_text_helpers.py",
+        "src/dev_org/core/comments/tests/test_github_text_width.py",
+        "src/dev_org/core/comments/tests/test_inbox_comments.py",
         "tests/test_no_rule_note.py",
     }
 )
@@ -34,7 +34,7 @@ def _shared_files_of_comments_alone() -> set[str]:
 def test_the_test_owners_list_no_moved_comments_file_in_the_shared_folder() -> None:
     paths = {entry["path"] for entry in tests_owners.report(ROOT)["files"]}
 
-    assert "tests/conftest.py" in paths
+    assert "tests/test_architecture.py" in paths
     assert not paths & {f"tests/{name}" for name in MOVED}
     assert all((HERE / name).is_file() for name in MOVED)
 

@@ -6,7 +6,7 @@ trace gave no hint of what the engine had said instead.
 
 from __future__ import annotations
 
-from tests.test_groom_proposer import CRITERIA_1824, run_idle_lane, seeded
+from dev_org.core.split.tests.test_groom_proposer import CRITERIA_1824, run_idle_lane, seeded
 
 
 def test_an_answer_that_is_not_json_logs_its_first_200_characters() -> None:

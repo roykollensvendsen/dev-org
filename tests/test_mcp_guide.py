@@ -33,7 +33,11 @@ def _steps(section: str) -> list[str]:
 def _unnamed(folder: Path, guide: str) -> list[str]:
     """The folder's Python files that have no entry in the guide's list of files."""
     listed = set(re.findall(r"^- `([^`]+)`:", _sections(guide)["What is here"], flags=re.MULTILINE))
-    files = {path.relative_to(folder).as_posix() for path in folder.rglob("*.py")}
+    files = {
+        path.relative_to(folder).as_posix()
+        for path in folder.rglob("*.py")
+        if "tests" not in path.relative_to(folder).parts
+    }
     return sorted(files - listed)
 
 

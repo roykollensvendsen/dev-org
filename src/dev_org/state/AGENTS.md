@@ -50,7 +50,7 @@ them, and its folders' paths. Every module may build on it, so a change here can
 
 No other dev-org module: `uses` in `module.toml` is empty, and `tests/test_architecture.py`
 refuses such an import. Let the caller pass in what is needed. A new store method goes in its
-record's contract and both stores; `tests/test_store_contract.py` runs the same checks on each.
+record's contract and both stores; `src/dev_org/state/tests/test_store_contract.py` runs the same checks on each.
 
 ## Skills it loads
 

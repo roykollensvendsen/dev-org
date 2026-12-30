@@ -6,17 +6,17 @@ the central label names, the selector gate and the iteration report
 existed. Collection failed, so every new test was red; the
 implementation then turned them green.
 
-$ uv run pytest tests/test_split.py tests/test_iteration_report.py -q
+$ uv run pytest src/dev_org/core/split/tests/test_split.py src/dev_org/core/split/tests/test_iteration_report.py -q
     from dev_org.core.split import (
 E   ImportError: cannot import name 'post_timeout_split_note' from 'dev_org.core.split' (/home/roy/.local/share/dev-org/worktrees/devorg-t-GH-401-fix/src/dev_org/core/split.py)
 
-tests/test_split.py:20: in <module>
+src/dev_org/core/split/tests/test_split.py:20: in <module>
     from dev_org.core.iteration_report import DeliveryOutcome, build_iteration_report
 E   ModuleNotFoundError: No module named 'dev_org.core.iteration_report'
 
-tests/test_iteration_report.py:15: in <module>
+src/dev_org/core/split/tests/test_iteration_report.py:15: in <module>
 =========================== short test summary info ============================
-ERROR tests/test_split.py
-ERROR tests/test_iteration_report.py
+ERROR src/dev_org/core/split/tests/test_split.py
+ERROR src/dev_org/core/split/tests/test_iteration_report.py
 !!!!!!!!!!!!!!!!!!! Interrupted: 2 errors during collection !!!!!!!!!!!!!!!!!!!!
 2 errors in 0.25s

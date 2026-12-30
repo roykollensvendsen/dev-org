@@ -7,7 +7,9 @@ from dev_org.core.failure_diagnosis import DIAGNOSED, FailureDiagnosis
 from dev_org.core.flow.same_test_hold import HELD_EVENT, RULE, HoldSameTest, same_test_runs
 
 #: The test PR #4090 failed in CI again and again on 25.12.
-TEST = "tests/test_tui_owns_its_folder.py::test_the_views_own_tests_run_alone_in_under_a_minute"
+TEST = (
+    "src/dev_org/tui/tests/test_tui_owns_its_folder.py::test_the_views_own_tests_run_alone_in_under_a_minute"
+)
 LEAD_IN = (
     "src/dev_org/tui/tests/test_stats_rate_lead_in.py::test_the_lead_in_never_shows_as_hours_of_the_window"
 )

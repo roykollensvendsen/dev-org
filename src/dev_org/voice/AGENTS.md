@@ -51,7 +51,7 @@ The module offers others its contract `voice-plugin@1`, written in
 
 <!-- not run: the voice tests run with the suite -->
 ```
-uv run pytest tests/test_voice_look.py tests/test_voice_say.py tests/test_voice_steer.py tests/test_voice_news.py
+uv run pytest src/dev_org/voice/tests/test_voice_look.py src/dev_org/voice/tests/test_voice_say.py src/dev_org/voice/tests/test_voice_steer.py src/dev_org/voice/tests/test_voice_news.py
 uv run ruff check src/dev_org/voice
 uv run mypy src/dev_org/voice
 ```

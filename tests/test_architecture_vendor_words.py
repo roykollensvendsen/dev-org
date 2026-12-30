@@ -30,7 +30,12 @@ EXCEPTIONS: dict[str, str] = {}
 def _source_files(src: pathlib.Path) -> Iterator[pathlib.Path]:
     """Every source file in the three folders, in a fixed order."""
     for folder in FOLDERS:
-        yield from sorted(p for p in (src / folder).rglob("*") if p.suffix in SOURCE_SUFFIXES)
+        folder_path = src / folder
+        yield from sorted(
+            p
+            for p in folder_path.rglob("*")
+            if p.suffix in SOURCE_SUFFIXES and "tests" not in p.relative_to(folder_path).parts
+        )
 
 
 def _words_in(path: pathlib.Path) -> list[tuple[int, str]]:

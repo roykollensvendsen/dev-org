@@ -11,12 +11,12 @@ import pathlib
 from typing import Any, cast
 
 import pytest
-from tests.test_draft_closes_after_three import _Gateway, _repo, _StepEngine
 
 from dev_org.agents.protocol import EngineError
 from dev_org.core import checks_handback
 from dev_org.core.comments import OPENINGS, STOPPED, marker_for
 from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
+from dev_org.core.delivery.tests.test_draft_closes_after_three import _Gateway, _repo, _StepEngine
 from dev_org.core.lifecycle import OUTCOME_COMPLETE, OUTCOME_FAILED, AttemptOutcome, CriterionEvidence
 from dev_org.gateway.service import GatewayService
 

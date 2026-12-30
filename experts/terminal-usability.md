@@ -25,7 +25,7 @@ owns and which skills it loads, and the skills hold the steps.
   role from the `why:` line, and the delivery needed another commit to bring
   it back.
 - Other tests pin the wording of a refusal, for example
-  `tests/test_cli_errors.py` and `tests/test_cli_session.py`. Before you
+  `src/dev_org/steer/tests/test_cli_errors.py` and `src/dev_org/steer/tests/test_cli_session.py`. Before you
   change the words, search `tests/` for the old phrase and change those
   tests in the same commit, so CI does not go red on a wording change.
 

@@ -9,7 +9,7 @@ free to kill a silent-trace loop that was actually busy.
 
 The regression net:
   * `test_a_silent_loop_with_an_open_session_is_busy_not_stuck` (new,
-    tests/test_delivery.py) -- the pure decision
+    src/dev_org/core/delivery/tests/test_delivery.py) -- the pure decision
     `dev_org.core.delivery.live_engine_session_from_trace` returns the open
     session (wait), red on the old code which had no trace decision at all.
   * `test_the_watch_never_kills_a_silent_loop_with_a_trace_open_session` (new,

@@ -71,7 +71,11 @@ def _lines_of(path: pathlib.Path, name: str) -> list[str]:
 
 def core_adapter_imports(core: pathlib.Path, service: pathlib.Path) -> list[str]:
     """Every adapter import under ``core`` and in ``service``, named relative to the package."""
-    files = sorted(path for path in core.rglob("*.py") if "__pycache__" not in path.parts)
+    files = sorted(
+        path
+        for path in core.rglob("*.py")
+        if "__pycache__" not in path.parts and "tests" not in path.relative_to(core).parts
+    )
     named = [(path, str(path.relative_to(core.parent))) for path in files] + [(service, service.name)]
     return [line for path, name in named for line in _lines_of(path, name)]
 

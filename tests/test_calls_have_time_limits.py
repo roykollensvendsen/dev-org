@@ -156,6 +156,8 @@ def test_a_call_that_runs_out_of_time_raises_its_modules_own_error(
 def test_every_git_and_gh_call_in_dev_org_has_a_time_limit() -> None:
     found = []
     for path in sorted(SOURCE.rglob("*.py")):
+        if "tests" in path.relative_to(SOURCE).parts:
+            continue
         name = str(path.relative_to(SOURCE.parents[1]))
         found += calls_without_limit(path.read_text(encoding="utf-8"), name)
     assert found == [], "git or gh calls without a timeout:\n" + "\n".join(found)

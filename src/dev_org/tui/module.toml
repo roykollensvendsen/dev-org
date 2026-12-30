@@ -38,11 +38,11 @@ uses = [
 # tests/test_tui_module_time.py runs this list itself, with the check's parallel
 # command, and holds the run to 60 s (issue #5057); it is not in the list, or it
 # would run itself.
-tests = ["src/dev_org/tui/tests", "tests/test_tui_owns_its_folder.py"]
+tests = ["src/dev_org/tui/tests", "src/dev_org/tui/tests/test_tui_owns_its_folder.py"]
 # The tests that hold the view's tests (issue #5226): every view test has a
 # recorded time, and their sum stays under the ceiling. A pull request inside
 # this folder runs them too; PR #5219 skipped them and turned main red.
-guards = ["tests/test_durations_cover_the_suite.py", "tests/test_tui_suite_time.py"]
+guards = ["src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py", "tests/test_tui_suite_time.py"]
 # What the view offers others (MOD-R9, issue #1462); written down under contracts/.
 provides = [
     { contract = "view", version = 1, form = "command", names = ["dev_org.tui.command", "dev_org.tui.shots"], file = "contracts/view.md" },

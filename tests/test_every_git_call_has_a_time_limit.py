@@ -73,6 +73,8 @@ def scan(root: pathlib.Path, scope: str = SCOPE) -> set[str]:
     """Every call without a limit under ``scope``, as ``path:line``."""
     found: set[str] = set()
     for path in sorted((root / scope).rglob("*.py")):
+        if "tests" in path.relative_to(root / scope).parts:
+            continue  # a module's own tests are not the product
         rel = path.relative_to(root).as_posix()
         found.update(f"{rel}:{line}" for line in calls_without_limit(path.read_text(encoding="utf-8")))
     return found

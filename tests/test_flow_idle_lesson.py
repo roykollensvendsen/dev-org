@@ -12,12 +12,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from tests.test_idle_relief_record import WAITING, LateLabeller, issue
-
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.flow.unexplained_idle import UnexplainedIdle as IdleLesson
 from dev_org.core.idle_watch.idle import IDLE_LIMIT_S, IdleWatch
+from dev_org.core.idle_watch.tests.test_idle_relief_record import WAITING, LateLabeller, issue
 from dev_org.loop_wiring.stall_facts import unexplained_idle_sink
 
 T0 = datetime(2026, 12, 24, 9, 0, tzinfo=UTC)

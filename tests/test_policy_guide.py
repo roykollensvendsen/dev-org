@@ -27,7 +27,11 @@ def _sections(guide: str) -> dict[str, str]:
 def _unnamed(folder: Path, guide: str) -> list[str]:
     """The folder's Python files that have no entry in the guide's list of files."""
     listed = set(re.findall(r"^- `([^`]+)`:", _sections(guide)["What is here"], flags=re.MULTILINE))
-    files = {path.relative_to(folder).as_posix() for path in folder.rglob("*.py")}
+    files = {
+        path.relative_to(folder).as_posix()
+        for path in folder.rglob("*.py")
+        if "tests" not in path.relative_to(folder).parts
+    }
     return sorted(files - listed)
 
 
@@ -44,7 +48,7 @@ def test_the_guide_covers_purpose_files_steps_use_and_skills() -> None:
         "Skills it loads",
     ]
     assert [heading for heading, text in sections.items() if not text.strip()] == []
-    # The order PolicyEngine.evaluate asks in, which tests/test_policy_steps.py pins.
+    # The order PolicyEngine.evaluate asks in, which src/dev_org/policy/tests/test_policy_steps.py pins.
     steps = re.findall(r"^\d\. \*\*(.+?)\*\*", sections["From a request to an answer"], flags=re.MULTILINE)
     assert steps == [
         "No rule",

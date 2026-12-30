@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 GATEWAY = ROOT / "src" / "dev_org" / "gateway"
 NOTE = ROOT / "docs" / "design" / "gateway-jobs.md"
-OWN_FOLDERS = {"github", "board_read", "contracts", "__pycache__"}
+OWN_FOLDERS = {"github", "board_read", "contracts", "tests", "__pycache__"}
 
 
 def _job_rows() -> list[str]:

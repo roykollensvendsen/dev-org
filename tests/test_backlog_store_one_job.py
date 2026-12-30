@@ -3,7 +3,7 @@
 The quality measure counted the backlog code as a twelfth job of ``state``
 while the store took the backlog task types for type checks only. A real
 import links that code to the store's job. This fast test pins the import,
-so the slow measure in ``tests/test_pg_folder_measure.py`` need not be the
+so the slow measure in ``src/dev_org/state/tests/test_pg_folder_measure.py`` need not be the
 first to notice it gone.
 """
 
@@ -30,7 +30,7 @@ def test_the_store_imports_the_backlog_types_when_it_loads() -> None:
     assert {"BacklogTask", "BacklogChange"} <= imported
 
 
-MEASURE_TEST = pathlib.Path(__file__).resolve().parent / "test_pg_folder_measure.py"
+MEASURE_TEST = STORE.parents[1] / "tests" / "test_pg_folder_measure.py"
 
 
 def test_the_extra_jobs_limit_for_state_was_not_raised_for_the_backlog() -> None:

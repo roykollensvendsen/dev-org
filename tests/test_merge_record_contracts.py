@@ -22,6 +22,17 @@ from dev_org.core.quality import history
 from dev_org.loop_wiring import merge_pass
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _moved_test(name: str) -> Path:
+    """The place of a test file: in its module's own tests folder, or in the shared one."""
+    root = Path(__file__).resolve().parents[1]
+    (path,) = (
+        p for p in (*(root / "src").rglob(name), *(root / "tests").glob(name)) if p.parent.name == "tests"
+    )
+    return path
+
+
 PACKAGE = ROOT / "src" / "dev_org"
 MERGE = PACKAGE / "core" / "merge"
 MERGE_TESTS = ("test_merge_gates.py", "test_merge_conflicts.py")
@@ -62,7 +73,7 @@ def test_merge_module_declares_only_the_state_folder_paths() -> None:
 
 
 def test_merge_tests_need_no_whole_store_double() -> None:
-    used = {name: _state_imports((ROOT / "tests" / name).read_text()) for name in MERGE_TESTS}
+    used = {name: _state_imports(_moved_test(name).read_text()) for name in MERGE_TESTS}
     assert {name: names for name, names in used.items() if names} == {}
 
 

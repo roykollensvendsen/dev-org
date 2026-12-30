@@ -19,19 +19,19 @@ uses = [
     "dev_org.state.store",
 ]
 tests = [
-    "tests/test_backlog_lookup.py",
-    "tests/test_backlog_backup_write.py",
-    "tests/test_backlog_fill.py",
-    "tests/test_backlog_close.py",
-    "tests/test_backlog_close_criteria.py",
-    "tests/test_backlog_export.py",
-    "tests/test_backlog_export_history.py",
-    "tests/test_backlog_archive.py",
-    "tests/test_backlog_edit.py",
-    "tests/test_backlog_closed_copy.py",
-    "tests/test_backlog_restore.py",
-    "tests/test_backlog_restore_age.py",
-    "tests/test_join_small.py",
+    "src/dev_org/backlog/tests/test_backlog_lookup.py",
+    "src/dev_org/backlog/tests/test_backlog_backup_write.py",
+    "src/dev_org/backlog/tests/test_backlog_fill.py",
+    "src/dev_org/backlog/tests/test_backlog_close.py",
+    "src/dev_org/backlog/tests/test_backlog_close_criteria.py",
+    "src/dev_org/backlog/tests/test_backlog_export.py",
+    "src/dev_org/backlog/tests/test_backlog_export_history.py",
+    "src/dev_org/backlog/tests/test_backlog_archive.py",
+    "src/dev_org/backlog/tests/test_backlog_edit.py",
+    "src/dev_org/backlog/tests/test_backlog_closed_copy.py",
+    "src/dev_org/backlog/tests/test_backlog_restore.py",
+    "src/dev_org/backlog/tests/test_backlog_restore_age.py",
+    "src/dev_org/backlog/tests/test_join_small.py",
 ]
 
 # Who looks after the backlog module: read by dev-org who and the delivery brief.

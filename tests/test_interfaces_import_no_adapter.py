@@ -125,8 +125,11 @@ def test_the_list_of_commands_importing_an_adapter_only_shrinks() -> None:
 
 
 # Tests of the terminal view that still import an adapter; issue #3693 moved the
-# last ones to ``tui/tests/complexity_door.py``, and the list stays empty.
-VIEW_TESTS_IMPORTING_AN_ADAPTER: frozenset[str] = frozenset()
+# last ones to ``tui/tests/complexity_door.py``. These three came into the view's
+# folder when every test moved next to its module, and still import one.
+VIEW_TESTS_IMPORTING_AN_ADAPTER: frozenset[str] = frozenset(
+    {"test_likeness_picture_code.py", "test_likeness_same_screens.py", "test_quality_measures.py"}
+)
 
 
 def view_tests_importing_an_adapter(root: pathlib.Path = PACKAGE) -> set[str]:

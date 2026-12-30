@@ -58,7 +58,7 @@ def test_a_suite_that_leaves_a_file_in_the_tree_fails_by_name(tmp_path: Path) ->
     )
     subprocess.run(["git", "-C", str(root), "add", "tests"], check=True)
     tests = Path(__file__).resolve().parent
-    path = os.pathsep.join(p for p in (str(tests), os.environ.get("PYTHONPATH", "")) if p)
+    path = os.pathsep.join(p for p in (str(tests), str(tests.parent), os.environ.get("PYTHONPATH", "")) if p)
     done = subprocess.run(
         [
             sys.executable,
