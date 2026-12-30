@@ -159,6 +159,24 @@ def _recap_data(snapshot: dict[str, Any], now: datetime, period: str) -> dict[st
     }
 
 
+def _mask_log_facts(data: dict[str, Any]) -> None:
+    """Null what only the log knows, when it cannot be read (VOICE-R13).
+
+    The worked-on issues, their states, the failures and whether the
+    loop ran all come from the log's events; an empty list would sound
+    like a quiet day.
+    """
+    data.update(
+        worked_on=None,
+        worked_on_details=[],
+        by_state=None,
+        failed=None,
+        done_details=[],
+        loop_ran=None,
+        short_names={},
+    )
+
+
 def recap_answer(snapshot: dict[str, Any], now: datetime, args: dict[str, Any]) -> Answer:
     """A day, a night or yesterday: what was worked on, by state."""
     raw = args.get("period")
@@ -166,4 +184,6 @@ def recap_answer(snapshot: dict[str, Any], now: datetime, args: dict[str, Any]) 
     if period not in PERIODS:
         return _bad_period(raw)
     data = _recap_data(snapshot, now, str(period))
+    if any(item["source"] == "log" for item in data["unreachable"]):
+        _mask_log_facts(data)
     return ("ok", None, data) if data["worked_on"] else ("nothing", None, data)
