@@ -9,11 +9,12 @@ ROOT = HERE.parents[4]
 MOVED = (
     "test_split_proposal.py",
     "test_split_proposal_rules.py",
-    "test_split_proposal_bounded.py",
     "test_split_render_fields.py",
     "test_split_carry_steps.py",
     "test_split_rewrite.py",
 )
+#: The bounded proposal test reads the board loop, so it lies with the flow tests.
+BOUNDED = HERE.parents[1] / "flow" / "tests" / "test_split_proposal_bounded.py"
 #: A test in the shared folder whose name starts so belongs in this folder.
 PREFIXES = ("test_split_proposal", "test_split_render", "test_split_carry")
 
@@ -28,6 +29,7 @@ def test_no_split_proposal_test_is_back_in_the_shared_folder() -> None:
     back = back_in_shared(ROOT / "tests")
     assert back == [], f"move these into {HERE.relative_to(ROOT)}: {back}"
     assert [name for name in MOVED if not (HERE / name).is_file()] == []
+    assert BOUNDED.is_file()
 
 
 def test_a_returned_split_test_is_named(tmp_path: Path) -> None:
