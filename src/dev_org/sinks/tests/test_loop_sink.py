@@ -26,6 +26,10 @@ if TYPE_CHECKING:
     import pytest
 
 
+def _no_durable_store(_record: dict[str, object]) -> None:
+    """A durable writer that keeps nothing, so a test never reaches the operator's hub store."""
+
+
 def _only_record_contracts(kept: InMemoryStore) -> object:
     """A stand-in over ``kept`` offering the issue, attempt and event stores, nothing else."""
     contracts = (TaskStore, AttemptStore, EventStore)
@@ -160,7 +164,7 @@ def test_the_loop_sink_writes_the_runners_task_id(
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)  # the loop sink reads the settings folder
     trace = tmp_path / "follow.jsonl"
 
-    sink = _loop_event_sink()
+    sink = _loop_event_sink(_no_durable_store)
     sink("loop.picked", {"external_id": "94", "title": "Tool registry"})
 
     record = json.loads(trace.read_text(encoding="utf-8").splitlines()[0])
@@ -175,7 +179,7 @@ def test_a_sink_event_without_an_external_id_is_harmless(
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)  # the loop sink reads the settings folder
     trace = tmp_path / "follow.jsonl"
 
-    sink = _loop_event_sink()
+    sink = _loop_event_sink(_no_durable_store)
     sink("loop.no_eligible", {"open": []})
 
     record = json.loads(trace.read_text(encoding="utf-8").splitlines()[0])
