@@ -19,7 +19,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, session_history_wiring, steer
-from dev_org.commands import durable_store
+from dev_org.commands import durable_store, transcript_journal
 from dev_org.commands.status import show_gather as _show
 from dev_org.commands.status import show_render
 from dev_org.redaction import redact_strict
@@ -103,6 +103,25 @@ def _session_of(store: _show.IssueRecords | None, number: str, attempt: Attempt)
     return attempt.engine_session_id
 
 
+def _chosen_session(
+    store: _show.IssueRecords | None,
+    number: str,
+    attempts: list[Attempt],
+    journal: list[str | None],
+    chosen: int,
+) -> str | None:
+    """The chosen attempt's engine session: the stored attempt's, else its start record's.
+
+    The start record in the journal names the engine's own session (DEL-R44),
+    so the session is found even when no attempt is stored.
+    """
+    if attempts:
+        stored = _session_of(store, number, attempts[chosen - 1])
+        if stored:
+            return stored
+    return journal[chosen - 1] if chosen <= len(journal) else None
+
+
 def _entries(session_id: str) -> list[Entry]:
     """The engine's account of the session, as entries, oldest first.
 
@@ -120,10 +139,10 @@ def _entries(session_id: str) -> list[Entry]:
 # --------------------------------------------------------------------------
 
 
-def _pick_attempt(attempts: list[Attempt], typed: str | None, number: str) -> int:
-    """The 1-based number of the attempt to read: the typed one, or the newest."""
+def _pick_attempt(count: int, typed: str | None, number: str) -> int:
+    """The 1-based number of the attempt to read, of ``count``: the typed one, or the newest."""
     if not typed:
-        return len(attempts)
+        return count
     try:
         chosen = int(str(typed))
     except ValueError:
@@ -132,8 +151,7 @@ def _pick_attempt(attempts: list[Attempt], typed: str | None, number: str) -> in
             why="an attempt is typed as its number",
             next_step=f"dev-org transcript {number} --help",
         ) from None
-    if chosen < 1 or chosen > len(attempts):
-        count = len(attempts)
+    if chosen < 1 or chosen > count:
         raise cli_shell.wrong_state(
             f"#{number} has no attempt {chosen}",
             why=f"#{number} has {count} attempt{'s' if count != 1 else ''}",
@@ -200,13 +218,14 @@ def transcript(args: argparse.Namespace) -> int:
         )
     store = _store()
     attempts = _attempts_of(store, number)
-    if not attempts:
+    journal = transcript_journal.started_sessions(int(number))
+    count = len(attempts) or len(journal)
+    if not count:
         cli_shell.result(f"no transcript for #{number}: no attempt has started")
         return 0
 
-    chosen = _pick_attempt(attempts, getattr(args, "attempt_number", None), number)
-    attempt = attempts[chosen - 1]
-    session_id = _session_of(store, number, attempt)
+    chosen = _pick_attempt(count, getattr(args, "attempt_number", None), number)
+    session_id = _chosen_session(store, number, attempts, journal, chosen)
     if not session_id:
         cli_shell.result(f"no transcript for #{number}: the attempt has no engine session")
         return 0
