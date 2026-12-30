@@ -141,6 +141,32 @@ def pr_claims(
     )
 
 
+def _changed_paths(pr: collections.abc.Mapping[str, object]) -> frozenset[str]:
+    """The paths GitHub lists under a pull request's ``files``, or none."""
+    raw = pr.get("files")
+    items = raw if isinstance(raw, list) else []
+    return frozenset(str(item.get("path")) for item in items if isinstance(item, dict) and item.get("path"))
+
+
+def files_of_open_prs(
+    prs: collections.abc.Iterable[collections.abc.Mapping[str, object]],
+    *,
+    branch_issue: collections.abc.Callable[[str], str],
+) -> dict[str, frozenset[str]]:
+    """Issue number to the files its open pull requests changed, as GitHub reports them (issue #6101).
+
+    An issue gets the files of the pull request on its branch and of every one whose body closes it,
+    so a pull request a person's session opened holds its real files too.
+    """
+    files: dict[str, frozenset[str]] = {}
+    for pr in prs:
+        paths = _changed_paths(pr)
+        numbers = {branch_issue(str(pr.get("headRefName") or ""))} | closed_by_body(str(pr.get("body") or ""))
+        for number in numbers - {""}:
+            files[number] = files.get(number, frozenset()) | paths
+    return files
+
+
 def _kept_for_retry(pr: collections.abc.Mapping[str, object]) -> bool:
     """Whether an open draft waits for its issue's retry rather than holding it.
 

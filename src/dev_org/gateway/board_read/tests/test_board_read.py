@@ -72,3 +72,24 @@ def test_the_open_board_read_runs_gh_through_the_runner_it_is_given() -> None:
         ("4", frozenset({"type:slice"}), True)
     ]
     assert [call[1] for call in calls] == ["issue", "pr"]
+
+
+def test_the_board_read_carries_the_files_github_reports_an_open_pr_changed() -> None:
+    """Issue #6101: a person's PR closing issue #4 gives that issue the files GitHub lists."""
+    files = '[{"path": "pyproject.toml"}, {"path": "src/a.py"}]'
+    answers = {
+        "issue": '[{"number": 4, "title": "Four", "labels": [], "body": ""}]',
+        "pr": f'[{{"number": 7, "headRefName": "roy/x", "body": "Closes #4", "isDraft": false, '
+        f'"labels": [], "files": {files}}}]',
+    }
+    calls: list[list[str]] = []
+
+    def run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, answers[command[1]], "")
+
+    issues = reads.fetch_open_issues("o/r", run=run)
+    assert [(i.has_open_pr, i.pr_files) for i in issues] == [
+        (True, frozenset({"pyproject.toml", "src/a.py"}))
+    ]
+    assert "files" in calls[1][-1].split(",")
