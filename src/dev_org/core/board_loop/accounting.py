@@ -19,6 +19,11 @@ bounded: after two failed attempts in one run the issue is parked for that
 run with a ``loop.parked`` event naming the attempt count and the reasons,
 and only a fresh run may try it again.
 
+Giving up on an issue for good is not decided here (DEL-R14): the delivery
+counts failed attempts across runs, and its third failure labels the issue
+``stopped``, never ``needs:human``. The board then holds the issue, so no
+later run picks it (issue #5914).
+
 A failure that a retry would only repeat parks the issue at once
 (t-GH-753): when the raised exception names ``message_table``,
 ``verify_failed`` or ``already_started`` — a commit message the message
