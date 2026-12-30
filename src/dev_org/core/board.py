@@ -651,10 +651,17 @@ def _advanceable_holder(
     picked issue #1110 for its ready PR #1112 and restarted it (issue #1116).
     """
     wanted = set(holding)
-    holders = [
-        peer for peer in peers if peer.external_id in wanted and peer.has_open_pr and not peer.has_ready_pr
-    ]
+    holders = [peer for peer in peers if peer.external_id in wanted and _continuable(peer)]
     return min(holders, key=_pick_key, default=None) if holders else None
+
+
+#: The labels that keep an issue from running again, so it is never the holder advanced (BOARD-R46).
+NO_RERUN_LABELS = frozenset({STOPPED_LABEL, NEEDS_HUMAN_LABEL})
+
+
+def _continuable(peer: BoardIssue) -> bool:
+    """Whether a holder's open draft may take its next attempt (BOARD-R46)."""
+    return peer.has_open_pr and not peer.has_ready_pr and not peer.labels & NO_RERUN_LABELS
 
 
 def _pick_key(issue: BoardIssue) -> tuple[int, int]:
