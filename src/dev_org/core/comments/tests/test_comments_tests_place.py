@@ -39,6 +39,18 @@ def test_the_test_owners_list_no_moved_comments_file_in_the_shared_folder() -> N
     assert all((HERE / name).is_file() for name in MOVED)
 
 
+def _test_names(path: Path) -> list[str]:
+    """The test functions a file defines, read from its text."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return [line for line in lines if line.startswith("def test_")]
+
+
+def test_the_moved_comment_tests_hold_their_tests_in_the_comments_folder() -> None:
+    for name in MOVED:
+        assert not (ROOT / "tests" / name).exists()
+        assert _test_names(HERE / name)
+
+
 def test_no_new_test_of_the_comments_module_alone_joins_the_shared_folder() -> None:
     assert _shared_files_of_comments_alone() <= NOT_YET_MOVED
 
