@@ -191,6 +191,7 @@ class _ScanGitHub(GitHubCiMixin):
             "actions/workflows/7/runs": {
                 "workflow_runs": [{"id": 100, "conclusion": "cancelled"}, *newer, red]
             },
+            "compare/head1...main": {"ahead_by": 0, "files": []},  # no change to the check plan (issue #6121)
         }
         answers |= {f"actions/jobs/{name}": {"id": name, "run_id": 5} for name in self.logs}
         return answers[path.partition("?")[0]]
