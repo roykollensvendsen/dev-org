@@ -40,8 +40,8 @@ GitHub's REST and GraphQL APIs, `git` and `gh`. The core never imports it
 - `ci.py`: a pull request's failed CI jobs and their rerun, with the helpers
   only it imports: `ci_checks.py` (CI's checks on a commit), `pr_diff.py`
   (a pull request's own per-file changes), `main_watch.py` (main's runs,
-  merges and the watch's revert) and `milestone.py` (the issues of one
-  milestone).
+  merges and the watch's revert), `milestone.py` (one milestone's issues)
+  and `plan_change.py` (main's changes to how a draft's checks are chosen).
 
 The sent-back mixin, and the `pr_ready` and `pr_shots` helpers `ci.py` reads,
 still live beside this folder in `dev_org.gateway`; until they move in,
