@@ -242,7 +242,10 @@ def _close_merged(
     now = look.now
     if str(board.read_issue(number).get("state") or "OPEN").upper() != "CLOSED":
         board.update_issue(number, {"state": "CLOSED"})
-    board.write_card(issue, "Done", f"✓ done: PR #{pr} merged at {now:%H:%M}")
+    # A card GitHub's own workflow already moved gets no second write (BOARD-R21).
+    # A failed write raises before ``issue.closed``, so the next look moves it again.
+    if board.card_column(issue) != "Done":
+        board.write_card(issue, "Done", f"✓ done: PR #{pr} merged at {now:%H:%M}")
     duration = duration_s(str(state.get("started_at") or ""), now)
     look.emit(
         "issue.closed",
