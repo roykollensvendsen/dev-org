@@ -164,7 +164,14 @@ def _blocked() -> str | None:
 #: per line into ``night-watch-heartbeat`` after every merge pass, the twin of
 #: ``loop-code-state``). Health and the tilsyn read the same file, so "when did
 #: the watch's merge pass last run?" is one command or one file (issue #580 AC3).
-MERGE_PASS_HEARTBEAT = settings.CONFIG_DIR / "night-watch-heartbeat"
+#: None reads it from the config folder of the moment, so a run with its own
+#: folder never reads the operator's (issue #6104); a test may name a file.
+MERGE_PASS_HEARTBEAT: Path | None = None
+
+
+def _heartbeat_path() -> Path:
+    """The heartbeat file: the one named above, else the config folder's own."""
+    return MERGE_PASS_HEARTBEAT or settings.CONFIG_DIR / "night-watch-heartbeat"
 
 
 # --------------------------------------------------------------------------
@@ -304,7 +311,7 @@ def _merge_pass_heartbeat(
     uses.
     """
     try:
-        text = MERGE_PASS_HEARTBEAT.read_text(encoding="utf-8")
+        text = _heartbeat_path().read_text(encoding="utf-8")
     except OSError:
         text = ""
     fields: dict[str, str] = {}
