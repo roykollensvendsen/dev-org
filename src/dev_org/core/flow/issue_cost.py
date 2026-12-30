@@ -25,6 +25,12 @@ if TYPE_CHECKING:
 #: The phase of a usage record that names none, so its money is not hidden.
 UNNAMED = "unnamed"
 
+#: The phases LOG-R34 names, in the order a delivery meets them; the cost row names each.
+PHASES: tuple[str, ...] = ("work", "fix", "review", "unstick")
+
+#: What the cost row says of a named phase no usage record in the period belongs to.
+NO_RECORD = "no record"
+
 
 class Money(TypedDict):
     """One currency's exact amount, written as ``dev-org show --json`` writes money."""
@@ -113,11 +119,17 @@ def _phase_costs(period: list[Event]) -> dict[str, PhaseCost]:
     for event in period:
         if event.event_type == "session.usage":
             used[str(event.payload.get("phase") or UNNAMED)].append(event.payload)
-    sums = {phase: sum_costs(used[phase]) for phase in sorted(used)}
+    sums = {phase: sum_costs(used[phase]) for phase in _in_order(used)}
     return {
         phase: {"cost": _money(spent.totals), "unknown_records": spent.unknown}
         for phase, spent in sums.items()
     }
+
+
+def _in_order(phases: Iterable[str]) -> list[str]:
+    """The named phases first, in a delivery's order, then any other phase by name."""
+    found = set(phases)
+    return [phase for phase in PHASES if phase in found] + sorted(found.difference(PHASES))
 
 
 def _money(totals: Mapping[str, Decimal]) -> list[Money] | None:
@@ -129,11 +141,19 @@ def rows(cost: FlowCost) -> list[str]:
     """The two cost rows ``dev-org flow`` prints."""
     issues = cost["merged_issue"]
     left_out = f"; {issues['unknown']} left out, cost unknown" if issues["unknown"] else ""
-    phases = ", ".join(f"{phase} {_phase_text(spent)}" for phase, spent in cost["phases"].items())
+    phases = _phases_text(cost["phases"])
     return [
         f"cost of a merged issue: median {_money_text(issues['median'])} over {issues['count']}{left_out}",
         f"cost by phase: {phases or 'unknown'}",
     ]
+
+
+def _phases_text(phases: Mapping[str, PhaseCost]) -> str:
+    """Each phase LOG-R34 names, then any other; empty when the period has no usage record."""
+    if not phases:
+        return ""
+    names = _in_order([*PHASES, *phases])
+    return ", ".join(f"{name} {_phase_text(phases[name]) if name in phases else NO_RECORD}" for name in names)
 
 
 def _phase_text(spent: PhaseCost) -> str:
