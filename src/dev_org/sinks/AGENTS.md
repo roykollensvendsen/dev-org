@@ -11,13 +11,13 @@ writes each where other parts read it. An event lost here is work no screen show
 
 - `__init__.py`: the package's one-line description; it exports nothing.
 - `records.py`: opens the log store (`log_store`), translates an event for it
-  (`log_record_for`), and builds the writers: `delivery_event_sink` for all three
-  places, `log_store_writer` and `durable_event_sink` for one each, and
-  `event_store_sink` for any `EventRecordStore`: issue, attempt, event contracts.
+  (`log_record_for`), and builds the writers: `delivery_event_sink` for all three places,
+  `log_store_writer`, `durable_event_sink` and `event_store_sink` for one each.
 - `record_builders.py`: one small builder per event name, in the table
   `RECORD_BUILDERS`; each makes the log page's record of that event.
-- `log_place.py`: reads the `[log] copy` setting (`copy_place`) and picks the
-  plain log store or the copied one (`chosen_store`).
+- `log_place.py`: picks the plain or the copied log store from `[log] copy` (`chosen_store`).
+- `tests/test_loop_sink.py`: the sinks' own tests; `uv run pytest src/dev_org/sinks` runs only them.
+- `tests/__init__.py`: makes the sinks' tests folder a package of its own.
 - `catch_up.py`: the running loop's writer to the durable store
   (`loop_store_sink`), which also adds the events the store missed while down.
 - `loop_journal.py`: a refused delivery, a delivery ended before its pull
