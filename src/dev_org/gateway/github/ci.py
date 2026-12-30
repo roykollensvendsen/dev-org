@@ -21,6 +21,7 @@ from dev_org.gateway import pr_ready
 from dev_org.gateway.github.ci_checks import GitHubCiChecksMixin
 from dev_org.gateway.github.main_watch import GitHubMainWatchMixin
 from dev_org.gateway.github.milestone import GitHubMilestoneMixin
+from dev_org.gateway.github.plan_change import GitHubPlanChangeMixin
 from dev_org.gateway.github.pr_diff import GitHubPrDiffMixin
 from dev_org.gateway.github.shapes import latest_runs
 from dev_org.gateway.pr_shots import GitHubShotsMixin
@@ -188,13 +189,19 @@ def _failed_step_names(job: JSON) -> list[str]:
 
 
 class GitHubCiMixin(
-    GitHubPrDiffMixin, GitHubMilestoneMixin, GitHubMainWatchMixin, GitHubCiChecksMixin, GitHubShotsMixin
+    GitHubPrDiffMixin,
+    GitHubMilestoneMixin,
+    GitHubMainWatchMixin,
+    GitHubCiChecksMixin,
+    GitHubShotsMixin,
+    GitHubPlanChangeMixin,
 ):
     """Failed-job reads and reruns, mixed into ``GitHubAdapter``.
 
     It carries the pull-request diff reads (issue #1260), the milestone
-    reads (issue #289), the ready-on-CI check reads (issue #1367) and the
-    pictures step (issue #1428) along, so the large adapter file does not grow.
+    reads (issue #289), the ready-on-CI check reads (issue #1367), the
+    pictures step (issue #1428) and the read of a check plan main changed
+    (issue #6121) along, so the large adapter file does not grow.
     """
 
     if TYPE_CHECKING:
