@@ -35,6 +35,7 @@ from dev_org.core.hard_won import (
     has_foreign_commit,
 )
 from dev_org.core.merge import MERGE_IDENTITY, MergeStateStore
+from dev_org.core.merge.hold import active_holder, held_text
 from dev_org.core.pr_risk import decided_risk
 from dev_org.loop_wiring import merge_gateway
 from dev_org.loop_wiring.timed_gateway import TimedGateway
@@ -288,6 +289,9 @@ def arm_lesson(adapter: merge_gateway.GitHubBoard, pr: str, path: str) -> None:
         if not state.enabled:
             msg = "automatic merging is switched off"
             raise PermissionError(msg)
+        holder = active_holder(state.merge_holds, datetime.now(UTC))
+        if holder:  # the merge pass arms the lesson once the hold is over (issue #6047)
+            raise PermissionError(held_text(holder))
         low = decided_risk([path], [module_learning.LEARNING_LABEL], "") != "high"
         merge_gateway.merge_gateway(adapter, gateway_type=TimedGateway).arm_auto_merge(
             pr=pr, actor=MERGE_IDENTITY, context={"risk_satisfied": low}

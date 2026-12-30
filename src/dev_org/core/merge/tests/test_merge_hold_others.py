@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from dev_org.commands import learning_wiring
 from dev_org.core import merge_pass, stall_memory
 from dev_org.core.labels import HOLD_OTHERS_LABEL
 from dev_org.core.merge import MergePolicy, MergeService, MergeState, MergeStateStore
@@ -183,3 +184,13 @@ def test_a_pr_held_back_is_no_stall(rig: _Rig, tmp_path: Path, monkeypatch: pyte
 
     assert rig.github.armed == [RENAME]
     assert [row for row in judged if row["event"] == "flow.stalled"] == []
+
+
+def test_a_lesson_pr_is_not_armed_past_the_hold(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A lesson arms its own pull request beside the merge pass, so it asks about the hold too."""
+    store = MergeStateStore(tmp_path / "merge-state.json")
+    store.save(MergeState(merge_holds={RENAME: datetime.now(UTC).isoformat()}))
+    monkeypatch.setattr(learning_wiring, "MergeStateStore", lambda: store)
+
+    with pytest.raises(PermissionError, match=f"PR #{RENAME}"):
+        learning_wiring.arm_lesson(object(), "7000", "AGENTS.md")  # type: ignore[arg-type]
