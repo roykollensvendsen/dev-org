@@ -40,6 +40,8 @@ SESSION_ISSUE = re.compile(r"devorg[^0-9]*(\d+)")
 #: is one step-in.
 END_EVENT = "delivery.finished"
 STOP_REASON = "stopped_by_operator"
+#: How an ending reason starts when the attempt was stopped, as a provider refusal is (DEL-R20).
+STOPPED_PREFIX = "stopped: "
 
 
 @dataclass(frozen=True)

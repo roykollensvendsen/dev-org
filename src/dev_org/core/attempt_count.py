@@ -13,17 +13,13 @@ import pathlib
 from typing import TYPE_CHECKING
 
 from dev_org.core.draft_end import FAILURE_LIMIT
-from dev_org.core.step_ins import STOP_REASON
+from dev_org.core.step_ins import STOP_REASON, STOPPED_PREFIX
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 #: The end reasons that are not failures: the attempt was stopped on purpose.
 UNCOUNTED_REASONS = frozenset({STOP_REASON, "stopped"})
-
-
-#: How an ending reason starts when the attempt was stopped, as a provider refusal is (DEL-R20).
-STOPPED_PREFIX = "stopped: "
 
 
 def counts_as_failure(reason: str | None) -> bool:

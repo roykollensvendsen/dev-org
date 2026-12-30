@@ -96,7 +96,8 @@ Emit = Callable[[str, dict[str, object]], None]
 
 #: The longest title the split pass lets through (skills/dev-org-backlog, issue #1315).
 MAX_TITLE = 60
-#: The most criteria one pickable issue may carry.
+#: The fewest and the most criteria one pickable issue may carry (BOARD-R5).
+MIN_CRITERIA = 2
 MAX_CRITERIA = 3
 #: The four sections every pickable issue has.
 REQUIRED_SECTIONS = ("Why", "Acceptance criteria", "Expected files", "Depends on")

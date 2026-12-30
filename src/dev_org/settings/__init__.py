@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.limits import Limits, LimitsError, parse_limits
+from dev_org.core.places import Limits, LimitsError, parse_limits
 from dev_org.state import forms
 from dev_org.state.trace_file import append_record
 

@@ -21,7 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.split import MAX_CRITERIA, MIN_CRITERIA
+from dev_org.core.backlog_groom import MAX_CRITERIA, MIN_CRITERIA
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
