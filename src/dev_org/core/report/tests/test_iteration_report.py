@@ -33,7 +33,7 @@ def _outcomes() -> tuple[DeliveryOutcome, ...]:
     )
 
 
-def test_the_report_gives_the_partial_share_for_two_and_for_three_criteria():
+def test_the_report_gives_the_partial_share_for_two_and_for_three_criteria() -> None:
     report = build_iteration_report(_outcomes(), "Iteration 1")
 
     two = report.share_for(2)
@@ -45,7 +45,7 @@ def test_the_report_gives_the_partial_share_for_two_and_for_three_criteria():
     assert three.share == pytest.approx(0.5)
 
 
-def test_the_rendered_report_names_each_share_and_how_the_limits_move():
+def test_the_rendered_report_names_each_share_and_how_the_limits_move() -> None:
     text = build_iteration_report(_outcomes(), "Iteration 1").render()
 
     assert "Iteration 1" in text
@@ -54,7 +54,7 @@ def test_the_rendered_report_names_each_share_and_how_the_limits_move():
     assert "change only from a report like this one" in text
 
 
-def test_an_empty_bucket_says_so_instead_of_guessing_a_share():
+def test_an_empty_bucket_says_so_instead_of_guessing_a_share() -> None:
     report = build_iteration_report(_outcomes(), "Iteration 9")
 
     assert report.share_for(2).share is None
@@ -64,18 +64,18 @@ def test_an_empty_bucket_says_so_instead_of_guessing_a_share():
     assert "3 criteria: no deliveries." in text
 
 
-def test_building_the_report_moves_no_limit():
+def test_building_the_report_moves_no_limit() -> None:
     before = (MIN_CRITERIA, MAX_CRITERIA)
     build_iteration_report(_outcomes(), "Iteration 1").render()
     assert (MIN_CRITERIA, MAX_CRITERIA) == before == (2, 3)
 
 
-def test_a_delivery_without_an_iteration_belongs_to_no_report():
+def test_a_delivery_without_an_iteration_belongs_to_no_report() -> None:
     outcomes = (DeliveryOutcome(iteration=None, criteria_count=2, ended_partial=True),)
     report = build_iteration_report(outcomes, "Iteration 1")
     assert report.share_for(2).deliveries == 0
 
 
-def test_a_criteria_count_below_one_is_refused():
+def test_a_criteria_count_below_one_is_refused() -> None:
     with pytest.raises(ValueError, match="criteria_count"):
         DeliveryOutcome(iteration="Iteration 1", criteria_count=0, ended_partial=False)

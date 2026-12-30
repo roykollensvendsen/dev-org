@@ -9,8 +9,11 @@ a defect changes no specification and opens no issue; that is proposals' job.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pytest
 
+from dev_org.core.log import LogRecord, make_record
 from dev_org.core.report.defects import (
     DEFECTS_SCHEMA,
     MISSING,
@@ -24,6 +27,9 @@ from dev_org.core.report.defects import (
     record_step_in_defects,
 )
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 
 def _baseline(store: DefectStore, seed: int = 24) -> None:
     """Save a baseline list holding defects 1..seed, as the report before carries."""
@@ -33,7 +39,7 @@ def _baseline(store: DefectStore, seed: int = 24) -> None:
     store.save(log)
 
 
-def test_a_defect_carries_exactly_the_five_parts_gen_r11_names():
+def test_a_defect_carries_exactly_the_five_parts_gen_r11_names() -> None:
     defect = Defect(number=25, place=MISSING, needed="the old source", found_by="a builder asked")
 
     assert defect.number == 25
@@ -44,7 +50,7 @@ def test_a_defect_carries_exactly_the_five_parts_gen_r11_names():
     assert defect.is_open()
 
 
-def test_a_defect_refuses_a_part_the_record_cannot_stand_with():
+def test_a_defect_refuses_a_part_the_record_cannot_stand_with() -> None:
     with pytest.raises(DefectError, match="number"):
         Defect(number=0, place=MISSING, needed="x", found_by="y")
     with pytest.raises(DefectError, match="place"):
@@ -55,13 +61,13 @@ def test_a_defect_refuses_a_part_the_record_cannot_stand_with():
         Defect(number=1, place=MISSING, needed="x", found_by="y", state="maybe")
 
 
-def test_a_state_is_open_or_fixed_in_a_version():
+def test_a_state_is_open_or_fixed_in_a_version() -> None:
     fixed = Defect(number=1, place=MISSING, needed="x", found_by="y", state="fixed in 0.43")
     assert fixed.is_open() is False
     assert Defect(number=1, place=MISSING, needed="x", found_by="y").is_open() is True
 
 
-def test_recording_numbers_on_from_the_report_before(tmp_path):
+def test_recording_numbers_on_from_the_report_before(tmp_path: Path) -> None:
     store = DefectStore(tmp_path)
     _baseline(store, 24)  # the baseline holds 1..24
 
@@ -73,7 +79,7 @@ def test_recording_numbers_on_from_the_report_before(tmp_path):
     assert second.number == 26
 
 
-def test_an_iteration_already_under_way_goes_on_where_it_stopped(tmp_path):
+def test_an_iteration_already_under_way_goes_on_where_it_stopped(tmp_path: Path) -> None:
     store = DefectStore(tmp_path)
     _baseline(store, 24)
     underway = open_defect_log(store, 1)
@@ -86,7 +92,7 @@ def test_an_iteration_already_under_way_goes_on_where_it_stopped(tmp_path):
     assert len(reopened.defects) == 2
 
 
-def test_the_continuation_base_is_the_newest_earlier_reports_highest_number(tmp_path):
+def test_the_continuation_base_is_the_newest_earlier_reports_highest_number(tmp_path: Path) -> None:
     store = DefectStore(tmp_path)
     _baseline(store, 24)  # iteration 0 holds up to 24
 
@@ -94,7 +100,7 @@ def test_the_continuation_base_is_the_newest_earlier_reports_highest_number(tmp_
     assert continuation_base(store, 5) == 24  # nothing between; still runs on from 24
 
 
-def test_mark_fixed_sets_the_state_to_the_version_that_fixed_it():
+def test_mark_fixed_sets_the_state_to_the_version_that_fixed_it() -> None:
     log = DefectLog(iteration=1)
     defect = log.record(place="section 10", needed="the limits", found_by="blind question")
 
@@ -104,13 +110,13 @@ def test_mark_fixed_sets_the_state_to_the_version_that_fixed_it():
     assert log.open_defects() == []
 
 
-def test_mark_fixed_refuses_a_number_this_iteration_does_not_hold():
+def test_mark_fixed_refuses_a_number_this_iteration_does_not_hold() -> None:
     log = DefectLog(iteration=1)
     with pytest.raises(DefectError, match="not in iteration"):
         log.mark_fixed(99, "0.43")
 
 
-def test_the_store_writes_and_reads_an_iterations_list_back(tmp_path):
+def test_the_store_writes_and_reads_an_iterations_list_back(tmp_path: Path) -> None:
     store = DefectStore(tmp_path)
     _baseline(store, 24)  # the report before holds up to 24
     log = open_defect_log(store, 1)
@@ -124,7 +130,7 @@ def test_the_store_writes_and_reads_an_iterations_list_back(tmp_path):
     assert read_back.defects[0].place == MISSING
 
 
-def test_a_defects_file_carries_its_schema_and_only_its_own_list(tmp_path):
+def test_a_defects_file_carries_its_schema_and_only_its_own_list(tmp_path: Path) -> None:
     store = DefectStore(tmp_path)
     log = open_defect_log(store, 1)
     log.record(place=MISSING, needed="x", found_by="y")
@@ -135,7 +141,7 @@ def test_a_defects_file_carries_its_schema_and_only_its_own_list(tmp_path):
     assert '"iteration": 1' in data
 
 
-def test_a_file_of_an_unknown_shape_is_refused_not_guessed(tmp_path):
+def test_a_file_of_an_unknown_shape_is_refused_not_guessed(tmp_path: Path) -> None:
     store = DefectStore(tmp_path)
     store.path_for(1).parent.mkdir(parents=True, exist_ok=True)
     store.path_for(1).write_text(
@@ -147,7 +153,7 @@ def test_a_file_of_an_unknown_shape_is_refused_not_guessed(tmp_path):
         store.load(1)
 
 
-def test_the_seven_sources_each_record_one_defect():
+def test_the_seven_sources_each_record_one_defect() -> None:
     log = DefectLog(iteration=1, carry_base=24)
     recorder = DefectRecorder(log)
 
@@ -172,7 +178,7 @@ def test_the_seven_sources_each_record_one_defect():
     assert all(defect.is_open() for defect in recorded)
 
 
-def test_the_operator_step_in_defect_names_the_issues_issue_and_attempt():
+def test_the_operator_step_in_defect_names_the_issues_issue_and_attempt() -> None:
     log = DefectLog(iteration=1)
     recorder = DefectRecorder(log)
 
@@ -182,7 +188,7 @@ def test_the_operator_step_in_defect_names_the_issues_issue_and_attempt():
     assert defect.found_by == "a question on #41, attempt 2"
 
 
-def test_a_blind_question_the_text_does_not_settle_is_missing_or_placed():
+def test_a_blind_question_the_text_does_not_settle_is_missing_or_placed() -> None:
     log = DefectLog(iteration=1)
     recorder = DefectRecorder(log)
 
@@ -193,7 +199,7 @@ def test_a_blind_question_the_text_does_not_settle_is_missing_or_placed():
     assert placed.place == "section 4"
 
 
-def test_the_rendered_block_reads_each_defect_as_gen_e6_does():
+def test_the_rendered_block_reads_each_defect_as_gen_e6_does() -> None:
     defect = Defect(
         number=22,
         place="the inside document, section 10",
@@ -210,7 +216,7 @@ def test_the_rendered_block_reads_each_defect_as_gen_e6_does():
     assert "open" in block
 
 
-def test_the_report_prints_one_line_for_each_defect():
+def test_the_report_prints_one_line_for_each_defect() -> None:
     log = DefectLog(iteration=1)
     log.record(place=MISSING, needed="a", found_by="b")
     log.record(place="section 2", needed="c", found_by="d")
@@ -220,14 +226,12 @@ def test_the_report_prints_one_line_for_each_defect():
     assert all("\n" not in line for line in lines)
 
 
-def test_an_empty_iteration_says_so_rather_than_guessing_a_list():
+def test_an_empty_iteration_says_so_rather_than_guessing_a_list() -> None:
     log = DefectLog(iteration=3)
     assert "no specification defects" in log.render()
 
 
 # == recording a played delivery into the defects file (GEN-R10) ==============
-
-from dev_org.core.log import make_record  # noqa: E402 - a delivery-shaped record for the tests
 
 
 def _delivery_record(
@@ -237,7 +241,7 @@ def _delivery_record(
     attempt: int = 1,
     text: str = "",
     **payload: object,
-):
+) -> LogRecord:
     """One log record as a scripted delivery would write it (GEN-E19's shape).
 
     The record's own ``text`` field is folded into the payload where the
@@ -266,7 +270,7 @@ def _delivery_record(
     )
 
 
-def test_a_step_in_is_recorded_as_one_defect(tmp_path):
+def test_a_step_in_is_recorded_as_one_defect(tmp_path: Path) -> None:
     """GEN-R10: the operator said something into a delivery; that is one defect."""
     store = DefectStore(tmp_path)
     log = open_defect_log(store, 1)  # a fresh iteration, the report before used nothing
@@ -285,7 +289,7 @@ def test_a_step_in_is_recorded_as_one_defect(tmp_path):
     assert defect.is_open()
 
 
-def test_the_operator_answer_and_the_old_source_are_recorded_too(tmp_path):
+def test_the_operator_answer_and_the_old_source_are_recorded_too(tmp_path: Path) -> None:
     """GEN-R10, GEN-R16: the answer and a builder's ask for the old source, numbered on."""
     store = DefectStore(tmp_path)
     log = open_defect_log(store, 1)
@@ -320,7 +324,7 @@ def test_the_operator_answer_and_the_old_source_are_recorded_too(tmp_path):
     assert log.defects[1].found_by == "a builder asked on #41, attempt 2"
 
 
-def test_an_approval_answer_records_no_defect(tmp_path):
+def test_an_approval_answer_records_no_defect(tmp_path: Path) -> None:
     """GEN-R25: an approval is not a step-in, so it records no defect."""
     store = DefectStore(tmp_path)
     log = open_defect_log(store, 1)
@@ -342,7 +346,7 @@ def test_an_approval_answer_records_no_defect(tmp_path):
     assert len(log.defects) == 1
 
 
-def test_delivery_recording_runs_on_from_the_report_before(tmp_path):
+def test_delivery_recording_runs_on_from_the_report_before(tmp_path: Path) -> None:
     """GEN-R11: a played delivery's numbering runs on from the report before, not from one."""
     store = DefectStore(tmp_path)
     _baseline(store, 24)  # the report before holds 1..24
