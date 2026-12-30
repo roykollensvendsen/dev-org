@@ -7,11 +7,10 @@ selector for one clear issue, and name why every other open issue waits.
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from dev_org.core import maintainers, stuck_work
-from dev_org.core.board import AttemptText, BoardIssue, held_reason, slice_reasons
+from dev_org.core.board import AttemptText, BoardIssue, as_stopped, held_reason, slice_reasons
 from dev_org.core.board_files import declared_files, held_by_open_prs, held_by_sessions, held_files
 from dev_org.core.board_loop.open_pr_limit import (
     StuckPr,
@@ -22,7 +21,6 @@ from dev_org.core.board_loop.open_pr_limit import (
 )
 from dev_org.core.board_loop.policy import RETRY_HOLD_LOOKS
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
-from dev_org.core.labels import STOPPED_LABEL
 from dev_org.core.limits import DEFAULT_OPEN_PR_LIMIT
 from dev_org.core.review_retry import ReviewRetry, skipped_payload
 from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
@@ -515,11 +513,6 @@ class IssueSelection:
         self._delivered.ended(chosen.external_id, result)
         if self.review_retry is not None:
             self.review_retry.spend(result, chosen.external_id, self._started)
-
-
-def as_stopped(issue: BoardIssue) -> BoardIssue:
-    """The issue as the selection sees one out of attempts: labelled ``stopped``, never advanced."""
-    return replace(issue, labels=issue.labels | {STOPPED_LABEL})
 
 
 def issue_number(issue: BoardIssue) -> int | None:
