@@ -119,8 +119,8 @@ def _whole_store_names(path: pathlib.Path) -> list[str]:
 
 
 def test_core_takes_no_whole_store():
-    """Each core module names only the record contracts it calls; its own tests are left out (issue #3164)."""
-    assert [at for p in CORE.rglob("*.py") if p.parent.name != "tests" for at in _whole_store_names(p)] == []
+    """Each core module names only the per-record contracts it calls (issue #3164)."""
+    assert [where for path in sorted(CORE.rglob("*.py")) for where in _whole_store_names(path)] == []
 
 
 def test_loop_wiring_takes_no_whole_store():
