@@ -234,6 +234,11 @@ jobs:
       lint: ${{ steps.changed.outputs.lint }}
       typed: ${{ steps.changed.outputs.typed }}
       gates: ${{ steps.changed.outputs.gates }}
+      # A pull request that changes only text (GEN-R51, issue #5901) runs the
+      # text checks alone, and `pages` names the Markdown pages whose
+      # documented commands run; scripts/change_kind.py decides both.
+      text: ${{ steps.changed.outputs.text }}
+      pages: ${{ steps.changed.outputs.pages }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -262,8 +267,9 @@ jobs:
           # request whose code all lies in declared modules; a push to main or
           # any code elsewhere (the workflow included) sets `code`. A moved
           # file counts at its old path too, hence --no-renames.
-          git diff --name-only --no-renames "$range" \
-            | python scripts/ci_changes.py "${{ github.event_name }}" >> "$GITHUB_OUTPUT"
+          git diff --name-only --no-renames "$range" > "$RUNNER_TEMP/changed.txt"
+          python scripts/ci_changes.py "${{ github.event_name }}" < "$RUNNER_TEMP/changed.txt" >> "$GITHUB_OUTPUT"
+          python scripts/change_kind.py "${{ github.event_name }}" < "$RUNNER_TEMP/changed.txt" >> "$GITHUB_OUTPUT"
 
   # A fixed list of groups goes stale as the suite grows, so the group count
   # comes from the task itself: this small job reads the committed durations,
@@ -484,9 +490,13 @@ jobs:
   # whichever files changed and whichever group the split hands them to. PR #1369
   # passed its own run and still turned main red on an undeclared import
   # (issue #1373), so these few fast tests no longer depend on the group jobs.
+  # A text-only pull request changes no import or manifest, so it skips this
+  # job and the gate below does not wait for it (issue #5901).
   architecture:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    needs: changes
+    if: needs.changes.outputs.text != 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
@@ -504,10 +514,12 @@ jobs:
   # A change to a module that provides a contract runs every consumer's
   # contract tests, and a contract file changed without a raised version, or a
   # raised major a consumer still names, is refused (MOD-R4, issue #1463).
+  # A text-only pull request changes no contract and skips it (issue #5901).
   contracts:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.text != 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -682,7 +694,9 @@ jobs:
         # skip, exactly as it is for the group jobs. The contract job runs only
         # on a pull request, so its skip on a push to main is accepted too. The
         # `changes` job must succeed: without its answer nothing below it runs.
-        if: needs.checks.result == 'failure' || needs.checks.result == 'cancelled' || needs.groups.result == 'failure' || needs.groups.result == 'cancelled' || needs.architecture.result != 'success' || needs.contracts.result == 'failure' || needs.contracts.result == 'cancelled' || needs.module-tests.result == 'failure' || needs.module-tests.result == 'cancelled' || needs.changes.result != 'success'
+        # The architecture job must pass, except on a text-only pull request,
+        # which skips it (issue #5901).
+        if: needs.checks.result == 'failure' || needs.checks.result == 'cancelled' || needs.groups.result == 'failure' || needs.groups.result == 'cancelled' || (needs.architecture.result != 'success' && needs.changes.outputs.text != 'true') || needs.contracts.result == 'failure' || needs.contracts.result == 'cancelled' || needs.module-tests.result == 'failure' || needs.module-tests.result == 'cancelled' || needs.changes.result != 'success'
         run: |
           echo "::error::the sorting of the changed files, a test group, the group planner, a module's tests or a contract test failed or was cancelled; this aggregate gate is red so the change cannot merge"
           exit 1
@@ -703,8 +717,13 @@ jobs:
       # A block scalar (|), not a plain one: a plain scalar folds each
       # backslash-newline into "\ ", so pytest got " tests/..." with a
       # leading space, found no file, and every docs-only change went red.
-      - run: |
-          uv run pytest -q -p no:cacheprovider \
+      # A text-only pull request of Markdown pages runs only those pages'
+      # documented commands, and the tests share the runner's four cores, so
+      # the text checks finish within a minute (GEN-R51, issue #5901).
+      - env:
+          DEVORG_DOCUMENTED_PAGES: ${{ needs.changes.outputs.pages }}
+        run: |
+          uv run pytest -q -p no:cacheprovider -n 4 \
             tests/test_english_only.py \
             tests/test_documented_commands.py \
             tests/test_documentation.py \
