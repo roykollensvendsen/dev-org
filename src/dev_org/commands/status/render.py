@@ -63,8 +63,9 @@ def _mark_of(state: str) -> str:
 def _issue_line(issue: BoardIssue, state: str, width: int, *, ascii_marks: bool) -> str:
     """Line one: the mark, the number and the title (CLI-R10)."""
     mark = cli_view.mark(_mark_of(state), ascii_marks=ascii_marks)
-    title = cli_view.cut(issue.title, max(width - 4, 1), ascii_marks=ascii_marks)
-    return f"{mark} #{issue.external_id} {title}"
+    prefix = f"{mark} #{issue.external_id} "
+    title = cli_view.cut(issue.title, max(width - cli_view.display_width(prefix), 1), ascii_marks=ascii_marks)
+    return f"{prefix}{title}"
 
 
 def _needs_you_commands(issue: BoardIssue, kind: str) -> list[str]:

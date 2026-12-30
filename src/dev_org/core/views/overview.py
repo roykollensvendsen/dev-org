@@ -13,6 +13,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
+from dev_org.core.views.text import cut_right, display_width
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
@@ -178,7 +180,40 @@ def _overview_pad(lines: Sequence[str], height: int) -> list[str]:
     return rows
 
 
-def render_overview(lines: Sequence[str], *, height: int, read_at: datetime | None = None) -> list[str]:
+def _cut_read_line(line: str, width: int, *, utf8: bool) -> str:
+    """The read line cut in what it read, so the time of reading stays (TMUX-R10)."""
+    what, sep, when = line.partition(", read ")
+    tail = f"{sep}{when}"
+    return cut_right(what, width - display_width(tail), utf8=utf8) + tail
+
+
+def _fit_rows(rows: Sequence[str], width: int, *, utf8: bool) -> list[str]:
+    """Every row cut at the right to ``width``, except the rows of NEEDS YOU.
+
+    No row may wrap (TMUX-R10). The needs block is left as ``dev-org status``
+    drew it: its sentences are wrapped there and its commands are never cut.
+    """
+    fitted: list[str] = []
+    in_needs = False
+    for row in rows:
+        in_needs = in_needs or row.startswith(f"{NEEDS_HEADING} ")
+        if in_needs or display_width(row) <= width:
+            fitted.append(row)
+        elif ", read " in row and display_width(row.partition(", read ")[2]) < width:
+            fitted.append(_cut_read_line(row, width, utf8=utf8))
+        else:
+            fitted.append(cut_right(row, width, utf8=utf8))
+    return fitted
+
+
+def render_overview(
+    lines: Sequence[str],
+    *,
+    height: int,
+    read_at: datetime | None = None,
+    width: int | None = None,
+    utf8: bool = True,
+) -> list[str]:
     """Fit the status lines a caller drew into exactly ``height`` rows.
 
     Window 0 shows what ``dev-org status`` prints at the pane's width, with
@@ -189,11 +224,15 @@ def render_overview(lines: Sequence[str], *, height: int, read_at: datetime | No
     shortened to let another block in. When NEEDS YOU alone is taller than
     the pane, the needs that fit stand, oldest first, and the last row reads
     ``and N more: dev-org status``. Blank rows pad the result to ``height``
-    rows, so a redraw in place leaves no stale row behind.
+    rows, so a redraw in place leaves no stale row behind. With ``width``,
+    a row outside NEEDS YOU that is wider than the pane is cut at the right
+    and ends in ``…`` (``...`` without ``utf8``), so no row wraps (TMUX-R10).
     """
     height = max(height, 1)
     if read_at is not None:
         lines = _overview_with_seconds(lines, read_at)
+    if width is not None:
+        lines = _fit_rows(lines, width, utf8=utf8)
     head, blocks, needs = _overview_sections(lines)
     blocks = _shrink_blocks(blocks, len(_overview_show(head, blocks, needs)) - height)
     if needs is not None:

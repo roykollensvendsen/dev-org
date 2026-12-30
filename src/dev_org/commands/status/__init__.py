@@ -136,7 +136,8 @@ def _watch() -> int:
     def refresh() -> bool:
         nonlocal first
         # Only what still counts is kept, never the whole long trace again (t-GH-769).
-        lines = overview_lines(read_overview(trace.read(), ""))
+        seen = read_overview(trace.read(), "")
+        lines = overview_lines(seen)
         try:
             size = os.get_terminal_size(sys.stdout.fileno())
         except OSError:
@@ -147,7 +148,13 @@ def _watch() -> int:
             for line in lines:
                 cli_shell.result(line)
             return False
-        drawn = overview.render_overview(lines, height=size.lines, read_at=datetime.now().astimezone())
+        drawn = overview.render_overview(
+            lines,
+            height=size.lines,
+            read_at=datetime.now().astimezone(),
+            width=size.columns,
+            utf8=not seen.view.ascii_marks,
+        )
         sys.stdout.write(windows.in_place_frame(drawn, clear=first))
         sys.stdout.flush()
         first = False

@@ -22,7 +22,10 @@ how to read the log or talk to tmux. That is the caller's job.
   blocker waits on the owner's own decision (issue #3831).
 - `stall_words.py`: each stall rule in the plain words every Needs you
   surface shows, and whether a stall waits on the owner (issue #5549).
-- `text.py`: how outside text and clock times are drawn on a pane.
+- `text.py`: how outside text and clock times are drawn on a pane, and how
+  a row too wide for it is cut at the right (TMUX-R10).
+- `overview.py`: window 0, the status lines fitted to the pane's height
+  and width (TMUX-R10, TMUX-R13).
 - `windows.py`: the delivery window with its layout and give-way order, the
   overview, and the status line (TMUX-R5 to TMUX-R19).
 
