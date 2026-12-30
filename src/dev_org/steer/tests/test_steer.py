@@ -15,7 +15,9 @@ ROOT = Path(steer.__file__).parent.parent
 
 def test_steer_takes_only_the_record_contracts_it_calls() -> None:
     """The daily measure lists no steer file, and the module declares no whole state layer (issue #3233)."""
-    files = sorted(Path(steer.__file__).parent.rglob("*.py"))
+    # The daily measure skips a tests folder, so its own tests are left out here too.
+    code = Path(steer.__file__).parent.rglob("*.py")
+    files = sorted(f for f in code if "tests" not in f.relative_to(ROOT).parts)
     facts = [quality_python.facts(ast.parse(f.read_text()), f.relative_to(ROOT), "dev_org", 1) for f in files]
     assert quality_history.whole_store(facts) == []
     uses = tomllib.loads((ROOT / "steer" / "module.toml").read_text())["module"]["uses"]

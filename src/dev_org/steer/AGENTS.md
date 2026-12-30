@@ -11,6 +11,7 @@ decides who may, finds the task's engine session, and records who did it.
 ## What is here
 
 - `__init__.py`: the checks, the session lookup and the steer's record.
+- `tests/`: its own tests, under the guards of the shared `tests/` folder.
 
 ## Who may steer
 
@@ -51,8 +52,7 @@ Only `uses` in [module.toml](module.toml); never a command or another adapter.
 - `dev_org.agents:session-steer@1`: the adapter that sends text into a session.
 - `dev_org.cli_errors`: the wording of a refusal.
 - `dev_org.follow.watch`: reads the durable log.
-- `dev_org.hub_store`: opens the durable store on the hub only; write only
-  through `SteerEvents`.
+- `dev_org.hub_store`: opens the hub's durable store; write only via `SteerEvents`.
 - `dev_org.identity`: the verified caller and the project comparison.
 - `dev_org.issued_tokens`: whether a token proves the actor.
 - `dev_org.state.models`: the event a steer records.
