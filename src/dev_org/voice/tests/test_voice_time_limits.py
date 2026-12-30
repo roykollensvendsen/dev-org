@@ -23,7 +23,7 @@ from dev_org.voice.plugin import VoicePlugin
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-FIXTURE = pathlib.Path(__file__).parent.parent / "example" / "shop"
+FIXTURE = pathlib.Path(__file__).resolve().parents[4] / "example" / "shop"
 
 
 @pytest.fixture

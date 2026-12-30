@@ -193,7 +193,9 @@ def test_needs_you_says_it_plainly_and_the_lesson_can_be_taken(conflicted: share
 
 # Issue #3590: PR #3562 (issue #3558) was red and in conflict with main on 24 December. It waited
 # for its rebase, which the merge pass had timed, yet red-ready-pr named it after 32 minutes.
-_RED_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_ready_in_conflict.jsonl"
+_RED_TRACE = (
+    (Path(__file__).resolve().parents[4] / "tests") / "fixtures" / "stalls" / "red_ready_in_conflict.jsonl"
+)
 _RED = {"docs": "success", "tests": "failure"}
 
 

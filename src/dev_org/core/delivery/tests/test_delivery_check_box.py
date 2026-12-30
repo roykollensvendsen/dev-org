@@ -26,7 +26,7 @@ from dev_org.core.delivery.checks import CHECK_MARGIN_S, CHECK_RESERVE_FALLBACK_
 from dev_org.core.delivery.tests.test_delivery import _make_runner
 from dev_org.runtime.check_box import BOX_FAILED, CheckBox
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 VIEW_TESTS = [
     "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py",
     "src/dev_org/tui/tests",

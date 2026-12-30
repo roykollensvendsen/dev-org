@@ -24,7 +24,7 @@ from dev_org.tui.quality.screen import QualityTab
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
 
-CRATE = Path(__file__).parent / "fixtures" / "rust_checkout"
+CRATE = (Path(__file__).resolve().parents[4] / "tests") / "fixtures" / "rust_checkout"
 
 
 def _printed(capsys: pytest.CaptureFixture[str]) -> dict[str, Any]:

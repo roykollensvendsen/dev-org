@@ -11,9 +11,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from test_unwired_followup import WIRED_REPORT, _Board
-
 from dev_org.core.delivery.tests.test_pr_body_refused import CHECKED
+from dev_org.core.delivery.tests.test_unwired_followup import WIRED_REPORT, _Board
 from dev_org.core.delivery.unwired import UNWIRED_EVENT, unimported_modules
 from dev_org.core.lifecycle import attempt_outcome
 

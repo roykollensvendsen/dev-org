@@ -12,7 +12,7 @@ from __future__ import annotations
 import pathlib
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[5] / "scripts"))
 
 import check_pr_body
 
@@ -23,7 +23,7 @@ from dev_org.core.delivery.tests.test_pr_body_refused import CHECKED, VERIFICATI
 from dev_org.core.delivery.unwired import UNWIRED_EVENT, unwired_sentences
 from dev_org.core.lifecycle import attempt_outcome
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 
 #: The report of issue #1452's delivery, as it was written on 17 December.
 UNWIRED_REPORT = EngineReport(

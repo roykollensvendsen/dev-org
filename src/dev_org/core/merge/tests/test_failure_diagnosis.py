@@ -274,7 +274,7 @@ def test_a_dead_diagnosis_claim_no_longer_blocks(tmp_path: Path) -> None:
     assert diagnosis_wiring.diagnosing(tmp_path) == {}
 
 
-_SDP = "tests/test_quality_ratchet_sdp.py"
+_SDP = "src/dev_org/core/quality/tests/test_quality_ratchet_sdp.py"
 
 
 def _slice(number: str, files: str) -> dict[str, object]:

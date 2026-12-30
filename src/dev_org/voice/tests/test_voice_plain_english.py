@@ -20,7 +20,7 @@ from dev_org.voice.say.common import ABBREVIATIONS, abbreviations_in
 from dev_org.voice.steer import SteerService
 
 #: The reference story the voice plug-in reads when simulated.
-SHOP = pathlib.Path(__file__).parent.parent / "example" / "shop"
+SHOP = pathlib.Path(__file__).resolve().parents[4] / "example" / "shop"
 VARIANTS = [None, *sorted(path.stem for path in (SHOP / "variants").glob("*.json"))]
 
 #: Every look call, with each argument the reference story names.

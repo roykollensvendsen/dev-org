@@ -6,7 +6,7 @@ import pathlib
 
 _ROOT = pathlib.Path(__file__).resolve().parents[1]
 _PAGE = _ROOT / "spec" / "surfaces" / "board-and-issues.md"
-_TEST = "tests/test_delivery_board_writes.py"
+_TEST = "src/dev_org/gateway/github/tests/test_delivery_board_writes.py"
 _BREACH = (
     "A known breach is an epic labelled `stopped`, which the loop still treats like a slice (issue #5636)."
 )

@@ -15,7 +15,7 @@ from dev_org import cli_view, text_fit
 from dev_org.core.quality.profile import CLEAN
 from dev_org.follow.steps import _fitted_lines
 
-SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
+SRC = Path(__file__).resolve().parents[4] / "src" / "dev_org"
 FOLLOW = SRC / "follow"
 
 MOVED = (

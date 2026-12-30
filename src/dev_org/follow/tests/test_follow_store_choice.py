@@ -17,7 +17,7 @@ from dev_org.core.quality import history
 from dev_org.follow import watch
 from dev_org.state.pg.pg_store import PostgresStore
 
-SRC = pathlib.Path(__file__).parent.parent / "src" / "dev_org"
+SRC = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org"
 FOLLOW = SRC / "follow"
 CONCRETE = {
     "dev_org.state.pg.pg_store",

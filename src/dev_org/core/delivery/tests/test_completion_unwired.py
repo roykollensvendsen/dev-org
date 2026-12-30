@@ -14,11 +14,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[5] / "scripts"))
 
 import check_pr_body
 import pytest
-from test_unwired_followup import WIRED_REPORT
 
 from dev_org.core.delivery.pr_body import PrFacts
 from dev_org.core.delivery.tests.test_pr_body_refused import CHECKED, VERIFICATION
 from dev_org.core.delivery.tests.test_unwired_by_imports import _DiffBoard, _tree
+from dev_org.core.delivery.tests.test_unwired_followup import WIRED_REPORT
 from dev_org.core.lifecycle import attempt_outcome
 
 #: The new module of each delivery, and the test that alone imported it.
