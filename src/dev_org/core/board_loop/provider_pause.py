@@ -92,6 +92,11 @@ class ProviderPause:
             self.store(paused)
         emit("loop.paused", {**paused, "asks": asks})
 
+    @property
+    def is_open(self) -> bool:
+        """Whether a refusal stands, read without resuming; each start asks it (issue #5949)."""
+        return self._refusal is not None
+
     def holds(self, emit: Emit) -> bool:
         """Whether a refusal holds this look; a reset time that has passed resumes the loop."""
         refusal = self._refusal
