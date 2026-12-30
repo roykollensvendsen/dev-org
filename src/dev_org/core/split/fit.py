@@ -15,6 +15,8 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from dev_org.core.backlog_groom import (
+    MAX_CRITERIA,
+    MIN_CRITERIA,
     GroomRefusedError,
     IssueKeptWholeError,
     SplitProposalRefusedError,
@@ -24,8 +26,6 @@ from dev_org.core.backlog_groom import (
 from dev_org.core.slice_faults import parse_body
 from dev_org.core.slice_parser import parse_slice
 from dev_org.core.split.proposal import (
-    MAX_CRITERIA,
-    MIN_CRITERIA,
     SplitError,
     is_one_whole_part,
     proposal_from_dict,

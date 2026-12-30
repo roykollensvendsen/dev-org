@@ -64,6 +64,7 @@ names stay importable from here.
 
 from __future__ import annotations
 
+from dev_org.core.backlog_groom import MAX_CRITERIA, MIN_CRITERIA
 from dev_org.core.comments import CommentBoard, PostResult, post_split_note
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
 from dev_org.core.slice_parser import parse_slice
@@ -80,10 +81,8 @@ from dev_org.core.split.carry_out import (
 )
 from dev_org.core.split.proposal import (
     ANSWERED_MARKER,
-    MAX_CRITERIA,
     MAX_EXPECTED_FILES,
     MAX_TITLE_CHARS,
-    MIN_CRITERIA,
     RENAMED_MARKER,
     SPLIT_MARKER,
     PartGroup,
