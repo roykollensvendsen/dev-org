@@ -260,8 +260,11 @@ def loop_merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
 
 def _protected_digest(adapter: GitHubAdapter, number: str) -> str:
     """The fingerprint of a PR's protected changes, or empty when its diff cannot be read (issue #5976)."""
+    reader = getattr(adapter, "pr_file_changes", None)
+    if not callable(reader):
+        return ""  # a gateway that cannot show the diff matches no approval
     try:
-        changes = adapter.pr_file_changes(pr=number)
+        changes = reader(pr=number)
     except RuntimeError, OSError, ValueError:  # an unread diff matches no approval, so the PR waits
         return ""
     return protected_changes_digest(changes)
