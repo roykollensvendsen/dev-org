@@ -141,14 +141,25 @@ def _why_wait(issues: Sequence[BoardIssue], drafter: CouplingDrafter) -> str:
 
 
 def top_unnamed(edges: Iterable[CostlyEdge], issues: Sequence[BoardIssue]) -> CostlyEdge | None:
-    """The largest-gain import of at least :data:`MIN_GAIN` points that no open issue names."""
+    """The largest-gain import of at least :data:`MIN_GAIN` points that no open issue names.
+
+    An import made by a wiring module is passed over: building the concrete
+    adapters is that module's job, so no split removes it (issue #6138).
+    """
     texts = [f"{issue.title}\n{issue.body}" for issue in issues]
     for edge in edges:
         if edge.gain < MIN_GAIN:
             return None
+        if is_wiring(edge.importer):
+            continue
         if not any(names_edge(text, edge) for text in texts):
             return edge
     return None
+
+
+def is_wiring(module: str) -> bool:
+    """Whether ``module`` is a wiring module: the last part of its name ends in ``_wiring``."""
+    return module.removesuffix(".__init__").rsplit(".", 1)[-1].endswith("_wiring")
 
 
 def names_edge(text: str, edge: CostlyEdge) -> bool:

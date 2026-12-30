@@ -130,6 +130,25 @@ def test_an_import_an_open_issue_names_is_passed_over() -> None:
     assert [title for title, _body, _labels in board.filed] == ["Split what service needs out of loop_wiring"]
 
 
+WIRING_EDGE = Edge(1.2, "board_wiring", "gateway", ("GitHubBoard",))
+
+
+def test_an_import_made_by_a_wiring_module_is_passed_over_for_the_next() -> None:
+    """Issue #6138: building the board adapters is board_wiring's job, so no split cuts it."""
+    board = Board()
+    draft_coupling_issue([], drafter(board, [WIRING_EDGE, LABEL_EDGE]), lambda *_: None)
+    assert [title for title, _body, _labels in board.filed] == [
+        "Move HUMAN_LABEL from core.backlog_groom to core.labels"
+    ]
+
+
+def test_a_ranking_of_only_wiring_imports_drafts_nothing() -> None:
+    board = Board()
+    nested = Edge(0.8, "commands.coupling_wiring", "gateway", ("x",))
+    assert draft_coupling_issue([], drafter(board, [WIRING_EDGE, nested]), lambda *_: None) is None
+    assert board.filed == []
+
+
 def test_enough_ready_issues_for_the_lanes_drafts_nothing() -> None:
     board, events = Board(), []
     draft_coupling_issue(
