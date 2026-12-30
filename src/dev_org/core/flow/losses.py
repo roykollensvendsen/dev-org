@@ -101,6 +101,10 @@ CLOSED = KINDS["closed_unmerged"]
 #: The returns that, repeated on one head with the same hunks, are one stop (issue #5317).
 REPEATS = frozenset(KINDS["conflict"])
 
+#: Holds the loop writes again on every look while the machine stays busy: while the
+#: issue still waits, each new one is the same wait, whatever load it read (issue #5897).
+HELD_AGAIN = frozenset({"loop.lane_held"})
+
 _NAMES = (
     (re.compile(r"https?://\S+"), "<url>"),
     (re.compile(r"`[^`]*`|\"[^\"]*\"|'[^']*'"), "<name>"),
@@ -346,13 +350,22 @@ class _Reader:
             self.resumed[index] = at
 
     def _repeated(self, record: Record, subject: str) -> bool:
-        """Whether a return repeats one its subject still waits on, on the same head with the same hunks."""
+        """Whether a return repeats one its subject still waits on, on the same head with the same hunks.
+
+        A lane hold repeats any lane hold its issue still waits on, so one wait is one stop.
+        """
         event = record.get("event_type")
+        if event in HELD_AGAIN:
+            return self._held_already(str(event), subject)
         if event not in REPEATS:
             return False
         same = (event, _payload(record).get("head"), message(record))
         earlier = (self.raw[index][0] for index in self.waiting.get(subject, []))
         return any((r.get("event_type"), _payload(r).get("head"), message(r)) == same for r in earlier)
+
+    def _held_already(self, event: str, subject: str) -> bool:
+        """Whether the subject still waits on an earlier hold of the same event."""
+        return any(self.raw[index][0].get("event_type") == event for index in self.waiting.get(subject, []))
 
     def _failed_on_ci(self, record: Record, subject: str) -> str | None:
         """The issue whose waiting draft this record says CI failed, or None.
@@ -417,7 +430,8 @@ def read_stops(
     once the trace has named the issue. One whose issue is no longer open on
     the board stands still for no time, and one still waiting counts until
     ``now``. A return repeated on one head with the same hunks is the same stop,
-    and a failed-again note that a hand-back answers on the same run is none.
+    as is a lane hold repeated while its issue still waits, and a failed-again
+    note that a hand-back answers on the same run is none.
     """
     reader = _Reader(now=now, open_issues=open_issues)
     timed = ((record, moment(record.get("occurred_at"))) for record in records)

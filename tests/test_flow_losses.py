@@ -341,3 +341,50 @@ def test_the_replayed_red_reruns_end_as_no_checks_failed_again_stop() -> None:
     again = [cause for cause in summed.causes if cause.kind == "checks_failed_again"]
     assert not any(stop.record in replay for stop in losses.read_stops(_records() + replay, NOW))
     assert sum(cause.stops for cause in again) == 2  # the fixture's own two, which no hand-back answered
+
+
+#: The words the loop wrote while the machine stayed busy, from issue #5897.
+HELD = (
+    "load 15.0 is above 12 on 12 cores",
+    "load 16.4 is above 12 on 12 cores",
+    "load 16.9 is above 12 on 12 cores",
+    "load 19.2 is above 12 on 12 cores",
+    "load 17.9 is above 12 on 12 cores",
+)
+
+
+def _held(issue: str, minute: int, reason: str) -> dict[str, object]:
+    payload = {"external_id": issue, "reason": reason, "load_1m": 25.0, "max_load": 24.0}
+    return {
+        "event_type": "loop.lane_held",
+        "occurred_at": f"2026-12-25T00:{minute:02}:00+00:00",
+        "payload": payload,
+    }
+
+
+def _picked(issue: str, minute: int) -> dict[str, object]:
+    at = f"2026-12-25T00:{minute:02}:00+00:00"
+    return {"event_type": "loop.picked", "occurred_at": at, "payload": {"external_id": issue}}
+
+
+def test_an_issue_held_on_every_look_is_one_stop_from_its_first_hold_until_it_is_picked() -> None:
+    records = [
+        _held("GH-5771", minute, reason) for minute, reason in zip((0, 3, 7, 11, 15), HELD, strict=True)
+    ]
+    (stop,) = losses.read_stops([*records, _picked("GH-5771", 30)], NOW)
+    assert (stop.kind, stop.message, stop.still_h) == ("hold", HELD[0], 0.5)
+
+
+def test_a_hold_after_the_issue_was_picked_is_a_new_stop() -> None:
+    records = [_held("GH-5883", 0, HELD[0]), _picked("GH-5883", 10), _held("GH-5883", 20, HELD[1])]
+    assert [stop.message for stop in losses.read_stops(records, NOW)] == [HELD[0], HELD[1]]
+
+
+def test_the_replayed_holds_end_as_no_hold_stop_beyond_each_issues_first() -> None:
+    replay = [
+        _held(issue, minute, reason) for issue in ("GH-5771", "GH-5883") for minute, reason in enumerate(HELD)
+    ]
+    stops = losses.read_stops(_records() + replay, NOW)
+    held = [stop for stop in stops if stop.record in replay]
+    assert [(stop.subject, stop.message) for stop in held] == [("5771", HELD[0]), ("5883", HELD[0])]
+    assert not any(stop.record in replay[1:5] + replay[6:] for stop in stops)
