@@ -33,6 +33,9 @@ import pytest
 from dev_org import cli, cli_shell
 from dev_org.cli_shell import Exit
 from dev_org.commands.commands import describe
+from dev_org.commands.doctor import checks as doctor_checks
+from dev_org.commands.status import health_gather
+from dev_org.core import maintainers
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -126,8 +129,14 @@ def clean_room(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     fixed["NO_COLOR"] = "1"
     for key, value in {**fixed, "LC_ALL": "C.UTF-8", "TZ": "UTC", "COLUMNS": "80"}.items():
         monkeypatch.setenv(key, value)
+    # These two paths are fixed at import, before the folders above are set.
+    monkeypatch.setattr(health_gather, "MERGE_PASS_HEARTBEAT", tmp_path / "config" / "night-watch-heartbeat")
+    monkeypatch.setattr(doctor_checks, "DEFAULT_WORKSPACE", forms.repos_dir() / "dev-org")
     room = tmp_path / "room"
     room.mkdir()
+    # Commands that read dev-org's own code read the empty room instead: the scan
+    # of every test file took a minute on a busy machine and proves nothing here.
+    monkeypatch.setattr(maintainers, "default_root", lambda: room)
     monkeypatch.chdir(room)
 
 
