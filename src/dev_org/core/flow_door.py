@@ -11,7 +11,7 @@ watch's own object, handed on unchanged.
 from __future__ import annotations
 
 from dev_org.core.flow import FlowView, check_gates, hourly, issue_cost, merge_side, pace, rate
-from dev_org.core.flow.diagnosis import DEFAULT_BUDGET_S, Diagnosis, Transcripts, diagnose, issue_durations
+from dev_org.core.flow.diagnosis import DEFAULT_BUDGET_S, Diagnosis, Transcripts, diagnose, issues_durations
 from dev_org.core.flow.rate import DROPPED
 from dev_org.core.flow.ready_blocker_relief import LabelBoard, ReadyMarks
 from dev_org.core.flow.response import FlowResponse
@@ -29,7 +29,7 @@ __all__ = [
     "diagnose",
     "hourly",
     "issue_cost",
-    "issue_durations",
+    "issues_durations",
     "merge_side",
     "pace",
     "rate",

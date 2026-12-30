@@ -6,8 +6,11 @@ import threading
 
 import pytest
 
+from dev_org.commands.diagnose import read_trace
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.board_loop.bounded_step import SPLIT_BOUND_S
+from dev_org.core.flow.diagnosis import issue_durations, issues_durations
+from dev_org.core.flow.tests.attempt_trace import attempt_events
 from dev_org.core.loop_cycle import SPLIT_PROPOSAL_INTERVAL_S
 
 #: How long one loop runs before a restart on new code ends it.
@@ -116,6 +119,19 @@ def test_a_split_proposal_ended_in_time_is_not_abandoned_at_the_exit() -> None:
     _run_once(_loop(lambda: "no issue needs a split", events))
     assert "loop.split_proposal" in _kinds(events)
     assert "loop.split_proposal_abandoned" not in _kinds(events)
+
+
+def test_one_reading_of_the_trace_gives_each_issue_its_own_durations(tmp_path) -> None:
+    """The evidence split reads the trace once for every open issue, with the same answer per issue."""
+    first = ("a-t-GH-2281-aacdbe894916", "2026-12-21T05:14:50+00:00", "2026-12-21T05:38:01+00:00")
+    other = ("a-t-GH-2290-0f1e2d3c4b5a", "2026-12-21T06:00:00+00:00", "2026-12-21T06:40:00+00:00")
+    lines = [*attempt_events(2281, *first, pr=True), *attempt_events(2290, *other, pr=True)]
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    records = read_trace(trace)
+    together = issues_durations(records, [2281, 2290, 7])
+    assert together == {number: issue_durations(records, number) for number in (2281, 2290, 7)}
+    assert together == {2281: [1391], 2290: [2400], 7: []}
 
 
 def test_a_split_proposal_ends_a_split_issue_within_one_loop_lifetime() -> None:

@@ -169,12 +169,25 @@ def issue_durations(records: Iterable[Mapping[str, object]], issue: int) -> list
     An attempt whose engine finished inside its own time counts 0: what made it
     long was dev-org's checks and reviews, so more time would not help it (issue #4642).
     """
+    return issues_durations(records, [issue])[issue]
+
+
+def issues_durations(records: Iterable[Mapping[str, object]], issues: Iterable[int]) -> dict[int, list[int]]:
+    """:func:`issue_durations` for many issues, reading the trace once (issue #5986).
+
+    Reading it once per issue took 5.3 seconds an issue on a trace of 1.4
+    million records, so the split step over 204 open issues outlived the loop.
+    """
     every = list(records)
-    ends = [e for r in _of(every, "delivery.ended") if (e := end_of(r)) and e.issue == issue]
+    wanted = set(issues)
+    ends = [e for r in _of(every, "delivery.ended") if (e := end_of(r)) and e.issue in wanted]
     unfinished = sorted((e for e in ends if e.outcome in {"draft", "no-pr"}), key=lambda e: e.at)
     durations = _durations(every, unfinished)
     in_time = finished_in_time(every)
-    return [0 if e.attempt in in_time else durations[e.attempt] for e in unfinished if e.attempt in durations]
+    found: dict[int, list[int]] = {issue: [] for issue in wanted}
+    for end in (e for e in unfinished if e.attempt in durations):
+        found[end.issue].append(0 if end.attempt in in_time else durations[end.attempt])
+    return found
 
 
 def _step_durations(
