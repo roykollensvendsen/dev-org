@@ -123,7 +123,7 @@ class IssueFacts:
     wait_reason: str | None = None
     priority: int | None = None
     #: What holds a ready card: ``shares files with #11``, ``2 of 2 running``,
-    #: ``loop paused`` or ``loop stopped``.
+    #: ``loop paused``, ``loop stopped`` or :func:`held_by_pr` (BOARD-R46).
     hold: str | None = None
     #: The ask of a needs-you card, and when it was asked.
     ask: str | None = None
@@ -226,6 +226,11 @@ def _when(moment: datetime | None, now: datetime) -> str:
 def _pr(number: str | None, *, missing: str) -> str:
     """``PR #N``, or ``missing`` when there is no number."""
     return f"PR #{number}" if number else missing
+
+
+def held_by_pr(number: str) -> str:
+    """The hold of a ready card whose files another issue's open pull request holds (BOARD-R46)."""
+    return f"held by {_pr(number, missing='an open pull request')}"
 
 
 def _running_line(facts: IssueFacts, now: datetime) -> tuple[str, str]:
@@ -669,6 +674,7 @@ __all__ = [
     "build_cards",
     "clock_at",
     "fit_now",
+    "held_by_pr",
     "now_of",
     "order_key",
     "plan_repairs",
