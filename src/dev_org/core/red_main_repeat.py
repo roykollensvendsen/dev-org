@@ -48,6 +48,10 @@ class RepeatIssues(Protocol):
         """Replace an issue's body, comment on it, and reopen it."""
         ...
 
+    def mark_main_issue_flaky(self, number: str, *, body: str, comment: str) -> None:
+        """Replace an open issue's body, label it flaky, and comment on it (issue #5950)."""
+        ...
+
 
 def named_tests(body: str) -> set[str]:
     """The tests a watch issue's body names under its failing-tests heading."""

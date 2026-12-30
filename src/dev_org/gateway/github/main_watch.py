@@ -162,6 +162,13 @@ class GitHubMainWatchMixin:
         self._api("PATCH", f"/repos/{self.repo}/issues/{number}", body={"state": "open", "body": body})
         self._api("POST", f"/repos/{self.repo}/issues/{number}/comments", body={"body": comment})
 
+    def mark_main_issue_flaky(self, number: str, *, body: str, comment: str) -> None:
+        """Replace the open watch issue's body, label it flaky, and say why on it (issue #5950)."""
+        issue = f"/repos/{self.repo}/issues/{number}"
+        self._api("PATCH", issue, body={"body": body})
+        self._api("POST", f"{issue}/labels", body={"labels": ["flaky"]})
+        self._api("POST", f"{issue}/comments", body={"body": comment})
+
     def close_revert_prs(self, *, comment: str) -> list[str]:
         """Comment on every open revert the watch opened, naming the green run, and close it."""
         closed: list[str] = []
