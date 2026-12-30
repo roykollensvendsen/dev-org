@@ -195,6 +195,8 @@ def claimed_line(payloads: Sequence[Mapping[str, object]]) -> str:
     ``dev-org show``; a sum only some records named reads ``at least``; and a
     figure no record named reads ``engine time unknown``, ``tokens unknown`` or
     ``money unknown``, never 0 and never an estimate from the settings' prices.
+    The model calls that failed and were retried follow when there were any
+    (DEL-R55); see :func:`retried_words`.
     """
     reports = [_session_report(payload) for payload in payloads]
     engine = _summed_ints(reports, "engine_s")
@@ -207,8 +209,23 @@ def claimed_line(payloads: Sequence[Mapping[str, object]]) -> str:
         _claimed_part(engine_word, "engine time"),
         _claimed_part(token_word, "tokens"),
         _claimed_part(money_word, "money"),
+        *retried_words(_summed_ints(payloads, "retries")),
     )
     return ", ".join(parts)
+
+
+def retried_words(retried: tuple[int, bool] | None) -> list[str]:
+    """The words for an attempt's retried model calls: ``4 failed requests, retried (claimed)`` (DEL-R55).
+
+    ``retried`` is the sum, and whether every session named its count; a sum
+    only some named reads ``at least``. An unknown count and a count of 0
+    both give no words, so nothing is estimated.
+    """
+    if retried is None or retried[0] == 0:
+        return []
+    count, whole = retried
+    text = f"{''.join(_counted(count, 'failed request'))}, retried"
+    return [_claimed_part((text, whole), "failed requests")]
 
 
 def _session_report(payload: Mapping[str, object]) -> dict[str, object]:

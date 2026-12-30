@@ -6,7 +6,8 @@ attempt's engine time, tokens and money, and writes them as the ``used`` row
 and as fields of ``dev-org.issue.v1``. Every figure is the engine's claim,
 so the text marks each one ``(claimed)``. A part no record reported reads
 ``unknown`` and is ``null`` in JSON; nothing is estimated, and the prices
-from the settings are never used for the money.
+from the settings are never used for the money. The ``used`` row also counts
+the model calls that failed and were retried, when there were any (DEL-R55).
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ class Claimed:
     tokens: int | None
     money: dict[str, Decimal] | None
     partial: frozenset[str] = frozenset()
+    retries: int | None = None
 
 
 def _whole(value: object) -> int | None:
@@ -101,6 +103,7 @@ def claimed_of(events: Iterable[Event]) -> Claimed | None:
         _sum_ints(list(map(_engine_s, payloads))),
         _sum_ints(list(map(_tokens, payloads))),
         _sum_money(list(map(_money, payloads))),
+        _sum_ints([_whole(payload.get("retries")) for payload in payloads]),
     )
 
 
@@ -125,11 +128,12 @@ def _summed(
     engine: tuple[int | None, bool],
     tokens: tuple[int | None, bool],
     money: tuple[dict[str, Decimal] | None, bool],
+    retries: tuple[int | None, bool] = (None, False),
 ) -> Claimed:
-    """One :class:`Claimed` from three sums, each with whether some value was unknown."""
-    sums = {"engine_s": engine, "tokens": tokens, "money": money}
+    """One :class:`Claimed` from its sums, each with whether some value was unknown."""
+    sums = {"engine_s": engine, "tokens": tokens, "money": money, "retries": retries}
     partial = frozenset(name for name, (total, gap) in sums.items() if gap and total is not None)
-    return Claimed(engine[0], tokens[0], money[0], partial)
+    return Claimed(engine[0], tokens[0], money[0], partial, retries[0])
 
 
 def _usage_payloads(events: Iterable[Event]) -> list[dict[str, object]]:
@@ -160,10 +164,18 @@ def tokens_and_money_text(claimed: Claimed) -> str:
     return ", ".join(parts)
 
 
+def _retried(claimed: Claimed) -> list[str]:
+    """The words for the retried model calls, in the pull request's own form; none for 0 or unknown."""
+    if claimed.retries is None:
+        return []
+    return show_door.retried_words((claimed.retries, "retries" not in claimed.partial))
+
+
 def used_text(claimed: Claimed) -> str:
-    """The ``used`` row: engine time, tokens and money, each marked ``(claimed)``."""
+    """The ``used`` row: engine time, tokens, money and any retried calls, each marked ``(claimed)``."""
     engine = None if claimed.engine_s is None else show_door.format_duration(claimed.engine_s)
-    return f"{_part(engine, 'engine_s', claimed, 'engine time unknown')}, {tokens_and_money_text(claimed)}"
+    time = _part(engine, "engine_s", claimed, "engine time unknown")
+    return ", ".join([time, tokens_and_money_text(claimed), *_retried(claimed)])
 
 
 def money_field(claimed: Claimed) -> list[dict[str, str]] | None:
