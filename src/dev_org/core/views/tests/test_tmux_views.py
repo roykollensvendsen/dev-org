@@ -250,7 +250,7 @@ def test_no_module_imports_the_old_tmux_views_place() -> None:
         r"^\s*(from\s+dev_org\.core\.tmux_views\b|from\s+dev_org\.core\s+import\s+.*\btmux_views\b|import\s+dev_org\.core\.tmux_views\b)",
         re.MULTILINE,
     )
-    root = pathlib.Path(__file__).parent.parent
+    root = pathlib.Path(__file__).parents[5]
     offenders = [
         str(path.relative_to(root))
         for folder in ("src", "tests")

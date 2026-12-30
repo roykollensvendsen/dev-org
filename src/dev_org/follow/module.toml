@@ -61,7 +61,7 @@ tests = [
     "src/dev_org/steer/tests/test_session_three_answers.py",
     "tests/test_stall_conflict_left.py",
     "tests/test_text_fit.py",
-    "tests/test_tmux_views.py",
+    "src/dev_org/core/views/tests/test_tmux_views.py",
     "tests/test_view_json.py",
 ]
 
