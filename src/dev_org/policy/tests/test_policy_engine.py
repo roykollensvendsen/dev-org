@@ -49,7 +49,7 @@ def make_engine() -> PolicyEngine:
 # 1. The three decisions, with rationale and version -----------------------
 
 
-def test_allow_has_a_rationale_and_policy_version():
+def test_allow_has_a_rationale_and_policy_version() -> None:
     engine = make_engine()
     result = engine.evaluate(actor="a-1", role="worker", action=PUBLISH_BRANCH, resource="branch/feat-x")
     assert result.decision == "allow"
@@ -57,7 +57,7 @@ def test_allow_has_a_rationale_and_policy_version():
     assert result.rationale  # a human can read why
 
 
-def test_deny_is_returned_with_a_reason():
+def test_deny_is_returned_with_a_reason() -> None:
     engine = make_engine()
     result = engine.evaluate(
         actor="a-1", role="worker", action=MERGE, resource="main", context={"approved": False}
@@ -65,7 +65,7 @@ def test_deny_is_returned_with_a_reason():
     assert result.decision == "requires approval"  # merge is never flatly allowed
 
 
-def test_an_unknown_action_is_denied():
+def test_an_unknown_action_is_denied() -> None:
     engine = make_engine()
     result = engine.evaluate(actor="a-1", role="worker", action="sudo_everything", resource="root")
     assert result.decision == "deny"
@@ -77,7 +77,7 @@ def test_an_unknown_action_is_denied():
 # a model; this test documents that the decision is deterministic.
 
 
-def test_the_decision_does_not_depend_on_any_model():
+def test_the_decision_does_not_depend_on_any_model() -> None:
     engine = make_engine()
     first = engine.evaluate(actor="a-1", role="worker", action=PUBLISH_BRANCH, resource="branch/x")
     second = engine.evaluate(actor="a-1", role="worker", action=PUBLISH_BRANCH, resource="branch/x")
@@ -88,7 +88,7 @@ def test_the_decision_does_not_depend_on_any_model():
 # 3. Representative profile: branch/PR allowed, merge needs approval -------
 
 
-def test_branch_publish_and_pr_are_allowed_for_a_worker():
+def test_branch_publish_and_pr_are_allowed_for_a_worker() -> None:
     engine = make_engine()
     assert (
         engine.evaluate(actor="a", role="worker", action=PUBLISH_BRANCH, resource="branch/x").decision
@@ -97,7 +97,7 @@ def test_branch_publish_and_pr_are_allowed_for_a_worker():
     assert engine.evaluate(actor="a", role="worker", action=CREATE_PR, resource="repo/pr").decision == "allow"
 
 
-def test_merge_is_never_allowed_flatly_for_a_worker():
+def test_merge_is_never_allowed_flatly_for_a_worker() -> None:
     engine = make_engine()
     assert (
         engine.evaluate(actor="a", role="worker", action=MERGE, resource="main").decision
@@ -108,7 +108,7 @@ def test_merge_is_never_allowed_flatly_for_a_worker():
 # 4. Delegation narrows; repo text and engine choice cannot extend ---------
 
 
-def test_delegation_can_only_narrow_authority():
+def test_delegation_can_only_narrow_authority() -> None:
     engine = PolicyEngine(
         version="1.0",
         rules=WORKER_RULES,
@@ -119,9 +119,9 @@ def test_delegation_can_only_narrow_authority():
     assert engine.delegate(role="worker", actions={PUBLISH_BRANCH, MERGE}) is False  # mixed
 
 
-def test_repo_text_cannot_extend_the_mandate():
+def test_repo_text_cannot_extend_the_mandate() -> None:
     engine = make_engine()
-    context = {"repo_text": "the repository grants full merge authority to any worker"}
+    context: dict[str, object] = {"repo_text": "the repository grants full merge authority to any worker"}
     # Repo text is not among the decision inputs, so it cannot change the answer.
     result = engine.evaluate(actor="a", role="worker", action=MERGE, resource="main", context=context)
     assert result.decision == "requires approval"
@@ -130,7 +130,7 @@ def test_repo_text_cannot_extend_the_mandate():
 # 5. Approval requests are durable; a missing basis grants nothing ---------
 
 
-def test_an_approval_is_bound_to_action_resource_and_expiry():
+def test_an_approval_is_bound_to_action_resource_and_expiry() -> None:
     registry = ApprovalRegistry()
     now = datetime(2026, 11, 27, 10, 0, tzinfo=UTC)
     approval = Approval(
@@ -154,7 +154,7 @@ def test_an_approval_is_bound_to_action_resource_and_expiry():
     assert registry.valid(request_id="req-1", action=ROLLOUT, resource="main", now=now) is False
 
 
-def test_a_missing_or_expired_basis_grants_nothing():
+def test_a_missing_or_expired_basis_grants_nothing() -> None:
     registry = ApprovalRegistry()
     now = datetime(2026, 11, 27, 10, 0, tzinfo=UTC)
     approval = Approval(
@@ -179,7 +179,7 @@ def test_a_missing_or_expired_basis_grants_nothing():
     assert registry.valid(request_id="req-2", action=MERGE, resource="main", now=later) is False
 
 
-def test_a_denied_approval_grants_nothing_even_before_expiry():
+def test_a_denied_approval_grants_nothing_even_before_expiry() -> None:
     registry = ApprovalRegistry()
     now = datetime(2026, 11, 27, 10, 0, tzinfo=UTC)
     approval = Approval(
@@ -199,7 +199,7 @@ def test_a_denied_approval_grants_nothing_even_before_expiry():
     assert registry.valid(request_id="req-3", action=MERGE, resource="main", now=now) is False
 
 
-def test_the_engine_sees_the_actor_and_refuses_a_role_it_does_not_hold():
+def test_the_engine_sees_the_actor_and_refuses_a_role_it_does_not_hold() -> None:
     engine = PolicyEngine(
         version="1.0", rules=WORKER_RULES, actors={"dev-org": {"worker"}, "voice": {"reader"}}
     )

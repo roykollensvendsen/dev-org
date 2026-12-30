@@ -44,7 +44,7 @@ def test_the_guide_covers_purpose_files_steps_use_and_skills() -> None:
         "Skills it loads",
     ]
     assert [heading for heading, text in sections.items() if not text.strip()] == []
-    # The order PolicyEngine.evaluate asks in, which tests/test_policy_steps.py pins.
+    # The order PolicyEngine.evaluate asks in, which src/dev_org/policy/tests/test_policy_steps.py pins.
     steps = re.findall(r"^\d\. \*\*(.+?)\*\*", sections["From a request to an answer"], flags=re.MULTILINE)
     assert steps == [
         "No rule",

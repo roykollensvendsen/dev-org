@@ -4,20 +4,22 @@ Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
 
 ## What it is for
 
-This folder answers whether a person or an agent may carry out an action. It
-decides from fixed rules and never asks a language model. It only answers: it
-never performs the action, and the caller must stop on a refusal. A mistake
-here can give someone too much access.
+This folder answers whether a person or an agent may carry out an action. It decides
+from fixed rules and never asks a language model. It only answers: it never performs
+the action, and the caller must stop on a refusal. A mistake can give too much access.
 
 ## What is here
 
 - `__init__.py`: the names other modules may import straight from the folder.
 - `engine.py`: the action names, the shape of a `Rule`, and `PolicyEngine`,
   which answers with an `Evaluation`. `ApprovalRegistry` keeps approvals in memory.
-- `owner_only.py`: the commands an agent may ask for but only the owner may
-  carry out, in `OWNER_ONLY_COMMANDS`, and `COMMAND_CLASSES`, which sorts
-  every command into look, talk, steer or decide. An engine session may never
-  run a steer or decide command (DEL-R23); a command missing there counts as decide.
+- `owner_only.py`: in `OWNER_ONLY_COMMANDS`, what an agent may ask for but only the
+  owner may do; `COMMAND_CLASSES` sorts each command into look, talk, steer or decide.
+  An engine session never runs steer or decide (DEL-R23); an unlisted one is decide.
+- `tests/__init__.py`: marks the folder that holds this module's own tests. Run
+  them alone with `uv run pytest src/dev_org/policy/tests`.
+- `tests/test_policy_engine.py`: the three answers, delegation, and approvals.
+- `tests/test_policy_steps.py`: which step answers each case, and its reason.
 
 ## From a request to an answer
 
@@ -42,7 +44,7 @@ does not go through the engine, and no rule can switch it off.
 ## Rules for a change
 
 - Only `allow` means go. A new caller stops on every other answer.
-- Keep the order of the steps; `tests/test_policy_steps.py` pins each reason.
+- Keep the order of the steps; `tests/test_policy_steps.py` here pins each reason.
 - The rules in use are not here: `make_policy` in `dev_org.core.delivery` and
   `make_merge_policy` in `dev_org.core.merge` build them.
 - `delegate` may only narrow what a role can do, never widen it.

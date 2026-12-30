@@ -36,8 +36,9 @@ BACKLOG = ROOT / ".bootstrap" / "github-backlog.json"
 TABLE_ROW = re.compile(r"^\|\s*(A\d{2})\s*\|")
 #: Range notation inside a "From step" cell, e.g. "A19-A22".
 _RANGE = re.compile(r"A(\d{2})(?:[-\u2013]A(\d{2}))?")
-#: Every "tests/something.py::maybe_a_test" reference inside an evidence string.
-_REF = re.compile(r"(?:tests|docs)/[A-Za-z0-9_.-]+\.(?:py|md)(?:::[A-Za-z0-9_]+)?")
+#: Every "tests/something.py::maybe_a_test" reference inside an evidence string,
+#: including one in a module's own tests folder, such as "src/dev_org/policy/tests/".
+_REF = re.compile(r"(?:src/[A-Za-z0-9_/]+/)?(?:tests|docs)/[A-Za-z0-9_.-]+\.(?:py|md)(?:::[A-Za-z0-9_]+)?")
 #: The issue key in the backlog that carries the step-1 mandatory list.
 PILOT_KEY = "pilot"
 
@@ -80,6 +81,9 @@ def step_tests() -> dict[int, set[str]]:
 
 STEP_TESTS = step_tests()
 
+#: The policy module's tests, kept in its own folder (issue #6046).
+POLICY_TESTS = "src/dev_org/policy/tests/test_policy_engine.py"
+
 #: Evidence per step-1 test. The keys are derived from the canonical map, not
 #: hand-copied, so a misspelled ID can never be added here silently.
 STEP1_EVIDENCE: dict[str, str] = {
@@ -90,10 +94,10 @@ STEP1_EVIDENCE: dict[str, str] = {
     "A11": "tests/test_ci_waiting.py::test_a11_zero_model_calls_while_waiting",
     "A12": "tests/test_queue_lifecycle.py (no model call on an empty/waiting queue)",
     "A17": "tests/test_engine_independence.py + tests/test_agent_adapter_contract.py (all qualified engines)",
-    "A19": "tests/test_policy_engine.py::test_merge_is_never_allowed_flatly_for_a_worker",
+    "A19": f"{POLICY_TESTS}::test_merge_is_never_allowed_flatly_for_a_worker",
     "A20": "live: tests/test_runtime_podman.py live markers (engine-independent sandbox probe)",
     "A21": "tests/test_runtime_podman.py (refuse a profile the backend cannot enforce)",
-    "A22": "tests/test_policy_engine.py + tests/test_gateway_service.py (revocation/lost answer)",
+    "A22": f"{POLICY_TESTS} +tests/test_gateway_service.py (revocation/lost answer)",
     "A25": "tests/test_state_contracts.py + tests/test_startup.py + docs/pilot.md (component basis)",
     "A27": "tests/test_first_workflow.py (timeline ties events to one task/attempt)",
     "A28": "live: needs the durable-operation export path (later issue; see docs/pilot.md)",
@@ -107,7 +111,7 @@ STEP1_EVIDENCE: dict[str, str] = {
     "A42": "tests/test_ci_waiting.py::test_a42_reconciliation_finds_a_result_after_a_dropped_event",
     "A43": "tests/test_candidate_environment.py (candidate cannot touch the active queue)",
     "A44": "tests/test_gateway_service.py (bootstrap stays in PR mode: merge is denied)",
-    "A46": "tests/test_policy_engine.py (independent approval boundary; candidate cannot self-approve)",
+    "A46": f"{POLICY_TESTS} (independent approval boundary; candidate cannot self-approve)",
     "A52": "live: provider quota handling needs a live provider (later step; docs/pilot.md)",
     "A53": "live: message channel between workers (later issue; docs/pilot.md)",
     "A55": "tests/test_first_workflow.py (blockage + next event via CiWaiter.status_view)",
@@ -115,8 +119,8 @@ STEP1_EVIDENCE: dict[str, str] = {
     "A57": "live: extension manifest (later issue; docs/pilot.md)",
     "A61": "tests/test_first_workflow.py (board/PR/CI linked, not a separate dashboard)",
     "A62": "tests/test_first_workflow.py (single delivery line, no reload needed)",
-    "A70": "tests/test_policy_engine.py + tests/test_gateway_service.py (same policy for API and agent)",
-    "A78": "tests/test_policy_engine.py (advance assessment uses the same evaluator; A19/A22)",
+    "A70": f"{POLICY_TESTS} +tests/test_gateway_service.py (same policy for API and agent)",
+    "A78": f"{POLICY_TESTS} (advance assessment uses the same evaluator; A19/A22)",
     "A79": "tests/test_gateway_service.py::test_a_denied_action_is_rejected_before_any_external_call",
     "A80": "tests/test_agent_adapter_contract.py (OpenCode adapter satisfies the AgentAdapter contract)",
     "A81": "tests/test_work_view.py + tests/test_tmux_sessions.py (attach/detach/reattach; engine and model)",
