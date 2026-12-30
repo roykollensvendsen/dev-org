@@ -7,12 +7,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli
+from dev_org.commands import tests_owners
 from dev_org.core.board_files import EXPERT_LIMIT
 
 if TYPE_CHECKING:
     import pytest
 
 FOLDER = Path(__file__).resolve().parents[1]
+MOVED = ("carry_on", "deliver_steps", "guide", "report_reminder")
 SECTIONS = ("What it is for", "What is here", "What it may use", "Skills it loads")
 
 
@@ -65,3 +67,20 @@ def test_a_file_the_guide_does_not_name_is_found(tmp_path: Path) -> None:
     (tmp_path / "new.py").touch()
 
     assert _unnamed_files(tmp_path) == ["new.py"]
+
+
+def test_the_test_owners_list_no_adapter_test_in_the_shared_folder() -> None:
+    """``dev-org tests owners`` no longer finds the moved tests among the shared ones (issue #6152)."""
+    listed = {entry["path"] for entry in tests_owners.report(FOLDER.parents[3])["files"]}
+    names = [f"test_acp_{name}.py" for name in MOVED]
+
+    assert [name for name in names if f"tests/{name}" in listed] == []
+    assert [name for name in names if not (FOLDER / "tests" / name).is_file()] == []
+
+
+def test_the_guide_says_where_the_tests_are_and_how_to_run_only_them() -> None:
+    """The guide names the tests folder and the command that runs it alone (issue #6152)."""
+    guide = (FOLDER / "AGENTS.md").read_text(encoding="utf-8")
+
+    assert "- `tests/`: the folder's own tests;" in guide
+    assert "`uv run pytest src/dev_org/agents/acp` runs only them" in guide
