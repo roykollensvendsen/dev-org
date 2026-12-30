@@ -80,7 +80,7 @@ def _three_ready() -> list[BoardIssue]:
 class _Hub:
     """A loop with ready issues on a hub whose facts the test changes."""
 
-    def __init__(self, ready: list[BoardIssue] | None = None) -> None:
+    def __init__(self, ready: list[BoardIssue] | None = None, *, lanes: int = 2) -> None:
         self.facts = _WHOLE_HUB
         self.now = 0.0
         self.attempts: list[str] = []
@@ -90,6 +90,7 @@ class _Hub:
             fetch=lambda: board,
             deliver=self._deliver,
             on_event=lambda kind, payload: self.events.append((kind, payload)),
+            max_concurrent=lanes,
         )
         self.loop.hub_pause = HubPause(
             lambda: hub_checks.first_missing_for_the_loop(self.facts),
@@ -125,8 +126,11 @@ def test_a_check_that_fails_at_the_next_look_pauses_and_charges_no_issue() -> No
 
 
 def test_an_attempt_refused_on_the_model_pauses_and_gives_the_issue_back() -> None:
-    """AC1: a check only the attempt asks pauses too; the issue is neither refused nor charged."""
-    hub = _Hub()
+    """AC1: a check only the attempt asks pauses too; the issue is neither refused nor charged.
+
+    One lane, so the refusal is known before the lane frees: no second issue is tried.
+    """
+    hub = _Hub(lanes=1)
     hub.facts = _NO_MODEL_KEY
     hub.look(times=3)
     assert len(hub.attempts) == 1  # the first attempt finds the gap; no second issue is tried
@@ -138,9 +142,20 @@ def test_an_attempt_refused_on_the_model_pauses_and_gives_the_issue_back() -> No
     assert not hub.loop.holds_started(hub.attempts[0])
 
 
+def test_two_lanes_refused_at_once_write_one_pause_and_charge_neither() -> None:
+    """AC1 on two lanes: both may start before either is refused; one pause, nothing charged."""
+    hub = _Hub(lanes=2)
+    hub.facts = _NO_MODEL_KEY
+    hub.look(times=3)
+    assert 1 <= len(hub.attempts) <= 2  # only the lanes of the first look, never a later one
+    assert hub.kinds() & {"loop.failed", "loop.parked", "loop.retry"} == set()
+    assert [payload["check"] for payload in hub.named("loop.paused")] == ["model"]
+    assert hub.loop.charged() == {}
+
+
 def test_the_loop_resumes_when_the_check_passes_and_logs_one_line() -> None:
     """AC2: the first look on which the check passes resumes the loop and picks again."""
-    hub = _Hub()
+    hub = _Hub(lanes=1)
     hub.facts = _NO_MODEL_KEY
     hub.look(times=2)
     hub.now = 120.0
