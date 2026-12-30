@@ -735,7 +735,11 @@ lands on the main branch as written, in order, with no merge commit. The
 trailers link the new identifiers back. Only the owner changes the
 repository's settings; `dev-org doctor` says when they allow another merge
 method. Today: the history shows rebase merges only; GitHub's settings are
-not confirmed. See GIT-E1.
+not confirmed. See GIT-E1. Proof that the merge pass asks GitHub for a
+rebase and nothing else:
+`src/dev_org/core/merge/tests/test_merge_is_rebase.py::test_merge_pass_on_a_green_pr_asks_github_for_a_rebase`
+and
+`src/dev_org/core/merge/tests/test_merge_is_rebase.py::test_no_merge_code_path_asks_for_another_method`.
 
 **GIT-R22** `target` dev-org must merge under its own identity, one pull
 request at a time, and only one its own record says it opened, when all of
