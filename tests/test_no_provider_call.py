@@ -31,8 +31,7 @@ import pytest
 
 
 def test_calls_the_provider():
-    with socket.socket() as sock:
-        sock.connect({provider!r})
+    socket.create_connection({provider!r}, timeout=1)
 
 
 def test_swallows_the_refusal():
@@ -63,8 +62,9 @@ def refusals(request: pytest.FixtureRequest) -> Iterator[None]:
 def test_a_connection_to_a_provider_is_refused_with_test_and_host(
     request: pytest.FixtureRequest,
 ) -> None:
-    with socket.socket() as sock, pytest.raises(_network_guard.RemoteConnectionError) as refused:
-        sock.connect(PROVIDER)
+    # The name is refused before it is looked up, so the test passes with no network.
+    with pytest.raises(_network_guard.RemoteConnectionError) as refused:
+        socket.create_connection(PROVIDER, timeout=1)
     assert request.node.nodeid in str(refused.value)
     assert "api.anthropic.com" in str(refused.value)
     assert _network_guard.take_refusals(request.node.nodeid) == ["api.anthropic.com"]
