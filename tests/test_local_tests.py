@@ -64,7 +64,15 @@ def test_a_changed_test_runs_itself_with_the_guards(tmp_path: pathlib.Path) -> N
 def test_a_doubt_still_runs_the_whole_suite(tmp_path: pathlib.Path) -> None:
     root = _project(tmp_path)
     assert local_tests.local_tests([], root) == ()
-    assert local_tests.local_tests(["src/pkg/clock.py", "uv.lock"], root) == ()
+
+
+def test_a_broad_change_runs_the_tests_that_name_it_not_the_whole_suite(tmp_path: pathlib.Path) -> None:
+    """The whole suite outlasts a delivery's 30 minutes; CI runs it (issue #5764)."""
+    root = _project(tmp_path)
+    chosen = local_tests.local_tests(["tests/conftest.py", "tests/test_other.py"], root)
+    assert chosen
+    assert "tests/test_other.py" in chosen
+    assert "tests/test_architecture.py" in chosen
 
 
 class _Runner(ChecksMixin):

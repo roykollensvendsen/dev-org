@@ -44,7 +44,10 @@ GUARDS = (
     "tests/test_every_git_call_has_a_time_limit.py",
 )
 
-#: Changed files that can affect every test, so the whole suite runs.
+#: Changed files that can affect every test. The whole suite does not fit in a
+#: delivery's 30 minutes here: a change to ``tests/conftest.py`` ran out of time
+#: four times on 30.12 (issue #5764). Such a change runs the tests that name what
+#: it changed and the guards; CI runs the whole suite in parallel groups.
 BROAD = ("pyproject.toml", "uv.lock", "tests/conftest.py")
 
 #: Above this share of the test files, the delivery runs only the tests that
@@ -62,9 +65,12 @@ WIDE_FLOOR = 40
 def local_tests(paths: Iterable[str], root: pathlib.Path) -> tuple[str, ...]:
     """The tests the delivery runs locally for these changed files; empty for the whole suite."""
     changed = [path for path in paths if path]
-    if not changed or any(path in BROAD for path in changed):
+    if not changed:
         return ()
-    chosen = check_tests.tests_for(changed, root) or touching_tests(changed, root)
+    if any(path in BROAD for path in changed):
+        chosen = naming_tests(changed, root)
+    else:
+        chosen = check_tests.tests_for(changed, root) or touching_tests(changed, root)
     if _too_wide(chosen, root):
         chosen = naming_tests(changed, root)
     guards = [guard for guard in GUARDS if (root / guard).is_file()]
