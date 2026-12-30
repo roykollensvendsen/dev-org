@@ -89,6 +89,7 @@ def test_the_door_offers_nothing_beyond_its_list() -> None:
             "comparing",
             "default_workspace",
             "issue_of",
+            "journalled_red",
             "lanes_line",
             "loop_handover",
             "parse_open_pr_limit",
