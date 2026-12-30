@@ -477,5 +477,18 @@ def _refusal_lines(view: _View, *, records: list[dict[str, object]]) -> list[str
     lines = [f"refused  {who}: {refusal.error}"]
     if refusal.why:
         lines.append(f"   why:  {refusal.why}")
-    lines.append(f"   next: {refusal.next}")
-    return lines
+    return [*lines, *_next_step_lines(refusal.next)]
+
+
+def _next_step_lines(step: str) -> list[str]:
+    """A refusal's next step: its words on the ``next:`` line, then its command alone (CLI-R13).
+
+    ``dev-org deliver 13`` reads ``next: run:`` with the command on the line
+    after, two spaces in, so it is copied whole; a step with no command stays
+    on its one line.
+    """
+    at = step.find("dev-org ")
+    if at < 0:
+        return [f"   next: {step}"]
+    words = step[:at].rstrip(" :") or "run"
+    return [f"   next: {words}:", f"  {step[at:]}"]
