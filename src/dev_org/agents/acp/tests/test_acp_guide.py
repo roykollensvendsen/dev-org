@@ -12,8 +12,7 @@ from dev_org.core.board_files import EXPERT_LIMIT
 if TYPE_CHECKING:
     import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-FOLDER = ROOT / "src" / "dev_org" / "agents" / "acp"
+FOLDER = Path(__file__).resolve().parents[1]
 SECTIONS = ("What it is for", "What is here", "What it may use", "Skills it loads")
 
 
