@@ -230,21 +230,21 @@ def _quiet_recorded(store: StatusRecords | None, attempt: Attempt) -> bool:
     return quiet
 
 
-#: The lifecycle markers the supervisor (the night watch) uses to decide whether
-#: a delivery is live: an *opening* marker opens a session/lane, a *closing* one
-#: puts it to rest (t-GH-607, ADR-DEV-025). Status applies the same rule, so a
-#: stale session a restart left behind is never counted as a running lane.
-_LIVE_OPEN = frozenset({"session.started", "loop.picked"})
-_LIVE_CLOSE = frozenset({"session.ended", "loop.delivered", "loop.failed", "delivery.finished"})
+#: The lifecycle markers that decide whether an attempt is in flight (CLI-R20):
+#: an *opening* marker starts it, a *closing* one puts it to rest (t-GH-607).
+#: A stale session a restart left behind is thus never counted as a running
+#: lane. ``session.ended`` closes nothing here: it ends the engine's turn, and
+#: the local checks and the push that follow still belong to the attempt.
+_LIVE_OPEN = frozenset({"delivery.started", "session.started", "loop.picked"})
+_LIVE_CLOSE = frozenset({"loop.delivered", "loop.failed", "delivery.finished", "attempt.died"})
 _LIVE_MARKERS = _LIVE_OPEN | _LIVE_CLOSE
 
 
 def _newest_lane(events: Iterable[object]) -> tuple[bool, str | None]:
-    """The supervisor's liveness of an attempt and the lane it ran in.
+    """Whether an attempt is in flight by its lifecycle markers, and the lane it ran in.
 
-    Live exactly when the newest lifecycle marker opens a session that no
-    later close has put to rest — the same rule the night watch uses. The
-    lane is the one the newest open marker carried.
+    Live exactly when the newest marker is an opening one that no later close
+    has put to rest. The lane is the one the newest marker carried.
     """
     newest: object | None = None
     newest_at: datetime | None = None
@@ -272,13 +272,11 @@ def _lane_facts(
 ) -> tuple[bool, str | None, str | None, str | None, str | None, str | None]:
     """Whether an attempt is a live lane, and its lane, agent, node, model, PR.
 
-    ``live`` is decided by the supervisor's liveness rule (t-GH-607): an
-    attempt is live exactly when its newest lifecycle marker opens a session
-    (``session.started``/``loop.picked``) that no later closing marker
-    (``session.ended``/``loop.delivered``/``loop.failed``/``delivery.finished``)
-    has put to rest. This is the same rule the night watch uses to decide the
-    loop is busy, so a stale session a restart left behind is never counted as
-    a running lane. The lane, agent, node and model come back from the same
+    ``live`` is decided by the attempt's lifecycle markers (t-GH-607): it is
+    live exactly when its newest marker is one of ``_LIVE_OPEN``, so a stale
+    session a restart left behind is never counted as a running lane. The end
+    of the engine's turn is no closing marker: the local checks and the push
+    come after it (CLI-R20). The lane, agent, node and model come back from the same
     events where the log journals them (the agent is the ``session.started``
     event's own ``source``, the engine that ran the delivery), and the pull
     request from ``pr.opened``.
@@ -399,13 +397,20 @@ def _place(
 def _place_running(
     issue: BoardIssue, attempt: Attempt, store: StatusRecords | None, now: datetime
 ) -> tuple[str, Entry]:
-    """A running attempt: running or quiet, or in NEXT when it died or went stale."""
-    attempt, answers = _settle(store, attempt, now=now)
+    """An attempt the store calls running: running or quiet while it is in flight (CLI-R20).
+
+    Once its pull request opened or its ending is logged it stands where that
+    left it; one that died or went stale waits in NEXT.
+    """
+    over = _logged_end(issue, _events_or_none(store, attempt) or [])
+    if over is not None:
+        return over[0], (issue, attempt, over[1])
+    attempt, _answers = _settle(store, attempt, now=now)
     if attempt.status != "running":
         # Past its claim with nothing alive: written as ended (GH-990).
         return "next", (issue, attempt, "died")
     live = _seam("_lane_facts")(store, attempt)[0]
-    if not live or not settle.attempt_running(attempt, now=now, answers=answers):
+    if not settle.attempt_running(attempt, now=now, answers=live):
         # A stale session a restart left behind: the newest lifecycle marker
         # closed it, so it is not a running lane (t-GH-607). It waits in NEXT
         # for a pick, never counted as running capacity.
@@ -414,6 +419,23 @@ def _place_running(
     silent = seen is not None and (now - seen) >= cli_view.QUIET_AFTER
     quiet = silent or _quiet_recorded(store, attempt)
     return "running", (issue, attempt, "quiet" if quiet else "running")
+
+
+def _logged_end(issue: BoardIssue, events: Iterable[Event]) -> tuple[str, str] | None:
+    """The block and state an attempt's own log ended it in, or None while it is in flight.
+
+    A delivery writes ``pr.opened`` when its pull request opens and
+    ``delivery.ended`` however it stops, but the stored attempt still says
+    ``running`` after both, so the log decides (CLI-R20). A stop that is
+    nobody's failure, such as no credit left, leaves the issue at its gates.
+    """
+    newest = {event.event_type: event for event in events}
+    if "pr.opened" in newest:
+        return ("checking", "checking") if issue.has_open_pr else ("next", _gate_state(issue))
+    ended = newest.get("delivery.ended")
+    if ended is None:
+        return None
+    return "next", _gate_state(issue) if ended.payload.get("outcome") == "stopped" else "failed"
 
 
 def _place_failed(

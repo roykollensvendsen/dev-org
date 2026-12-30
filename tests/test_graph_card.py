@@ -30,7 +30,12 @@ _WAITING = BoardIssue(
     body="## Depends on\n\n- #2\n- #1\n",
     dependencies={"2": "open", "1": "open"},
 )
-_RUNNING = BoardIssue(external_id="2", title="Build the wall", labels=frozenset({"ready", "prio:low"}))
+_RUNNING = BoardIssue(
+    external_id="2",
+    title="Build the wall",
+    labels=frozenset({"ready", "prio:low"}),
+    has_open_pr=True,  # the log below opened #77
+)
 _BARE = BoardIssue(external_id="1", title="Buy the bricks")
 _BOARD = [_WAITING, _RUNNING, _BARE]
 
@@ -84,7 +89,7 @@ _RUNNING_CARD = {
     "priority": "prio:low",
     "labels": "prio:low, ready",
     "state": "in work",
-    "reason": "running",
+    "reason": "checking",
     "waits for": "none",
     "delivery": "attempt a-2 (running) by worker-2, started 2026-12-17 08:30 UTC",
     "last event": "pr.checks at 2026-12-17 08:40 UTC",

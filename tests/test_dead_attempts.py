@@ -138,14 +138,16 @@ def test_an_attempt_past_its_claim_whose_session_answers_is_left_alone() -> None
     assert _status(store, attempt.id) == "running"
 
 
-def test_the_overview_counts_only_the_live_attempt_as_running() -> None:
+def test_the_overview_counts_no_dead_attempt_as_running() -> None:
     store, live, within, long_ago = _story()
     issues = [_issue("1"), _issue("2"), _issue("3")]
     blocks = status_module._classify(issues, store, now=NOW)  # noqa: SLF001 - the overview's own classification
-    running = [(issue.external_id, state) for issue, _attempt, state in blocks["running"]]
-    assert running == [("1", "running")]
+    running = {issue.external_id: state for issue, _attempt, state in blocks["running"]}
+    # The end of the engine's turn does not end the attempt: its checks may still
+    # run, so 20 silent minutes are quiet until the claim runs out (CLI-R20).
+    assert running == {"1": "running", "2": "quiet"}
     waiting = {issue.external_id: state for issue, _attempt, state in blocks["next"]}
-    assert waiting == {"2": "stale", "3": "died"}
+    assert waiting == {"3": "died"}
     # The view wrote the long-dead attempt as ended, and shows it so.
     assert _status(store, long_ago.id) == "failed"
     assert _status(store, within.id) == "running"
