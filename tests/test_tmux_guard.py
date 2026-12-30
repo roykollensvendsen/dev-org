@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import _tmux_guard
 import pytest
 
 
@@ -19,7 +20,7 @@ def test_the_suite_points_tmux_at_a_throwaway_folder() -> None:
 
 def test_a_tmux_call_without_its_own_socket_fails() -> None:
     env = {k: v for k, v in os.environ.items() if k != "TMUX_TMPDIR"}
-    with pytest.raises(RuntimeError, match="tmux list-sessions"):
+    with _tmux_guard.refused():
         subprocess.run(["tmux", "list-sessions"], env=env, check=False)
 
 

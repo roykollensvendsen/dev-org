@@ -74,6 +74,7 @@ pytest_plugins = [
     "_live_folders_guard",
     "_own_source_guard",
     "_reverse_order",
+    "_tmux_guard",
     "pytester",
 ]
 
