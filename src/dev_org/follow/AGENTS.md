@@ -17,6 +17,7 @@ back on. It writes no event, but releasing a hold takes a label off a PR.
 - `needs.py`: the Needs you rows, held pull requests and stalled work; releases a hold.
 - `steps.py`: folds repeated events into distinct steps and writes their lines.
 - `watch.py`: the durable log's new steps; only `durable_events` is called today.
+- `tests/`: the tests of the printed view, under the guards of the shared `tests/` folder.
 
 The trace readers it falls back on, `trace.py`, `trace_tail.py` and
 `recovery.py`, live in [trace_records](../trace_records/AGENTS.md), which

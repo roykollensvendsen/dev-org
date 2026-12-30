@@ -33,7 +33,7 @@ from dev_org.trace_records.trace_tail import TraceTail
 if TYPE_CHECKING:
     import pytest
 
-    from dev_org.agents.protocol import FileFacts
+    from dev_org.core.adapter_contracts.language import FileFacts
 
 
 def _picked(issue: int, title: str) -> dict[str, object]:
@@ -72,7 +72,7 @@ def _failed(issue: int, reason: str) -> dict[str, object]:
 
 
 def test_the_log_shows_start_and_end_lines_with_the_reason_and_no_progress(
-    monkeypatch, capsys, tmp_path
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     """A stand-in loop's alternating progress narrows to start and end, no progress.
 
@@ -113,7 +113,9 @@ def test_the_log_shows_start_and_end_lines_with_the_reason_and_no_progress(
     assert "src/a.py" not in out
 
 
-def test_follow_is_the_alias_of_log_and_warns_once(tmp_path, monkeypatch, capsys) -> None:
+def test_follow_is_the_alias_of_log_and_warns_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     """``dev-org follow`` runs ``log`` and first prints the CLI-R33 warning.
 
     The old name accepts the old spelling of the issue (``--task t-GH-1``) and
@@ -140,7 +142,9 @@ def test_follow_is_the_alias_of_log_and_warns_once(tmp_path, monkeypatch, capsys
     assert "one" in captured.out
 
 
-def _follow_an_unreachable_store(tmp_path, monkeypatch, capsys, typed: list[str]) -> tuple[int, str, str]:
+def _follow_an_unreachable_store(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], typed: list[str]
+) -> tuple[int, str, str]:
     """Run ``follow`` with the log store's place a plain file, so it cannot be reached."""
     blocked = tmp_path / "not-a-folder"
     blocked.write_text("", encoding="utf-8")
@@ -162,21 +166,27 @@ def _only_the_unreachable_error(out: str, err: str) -> None:
     ]
 
 
-def test_follow_task_on_an_unreachable_log_store_exits_three(tmp_path, monkeypatch, capsys) -> None:
+def test_follow_task_on_an_unreachable_log_store_exits_three(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     """``follow --task`` on a log store it cannot reach prints only the error and exits 3 (CLI-R18)."""
     code, out, err = _follow_an_unreachable_store(tmp_path, monkeypatch, capsys, ["--task", "t-GH-5"])
     assert code == 3
     _only_the_unreachable_error(out, err)
 
 
-def test_follow_since_on_an_unreachable_log_store_exits_three(tmp_path, monkeypatch, capsys) -> None:
+def test_follow_since_on_an_unreachable_log_store_exits_three(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     """``follow --since`` on a log store it cannot reach prints only the error and exits 3 (CLI-R18)."""
     code, out, err = _follow_an_unreachable_store(tmp_path, monkeypatch, capsys, ["--since", "2h"])
     assert code == 3
     _only_the_unreachable_error(out, err)
 
 
-def test_follow_task_on_a_readable_log_without_its_events_says_so(tmp_path, monkeypatch, capsys) -> None:
+def test_follow_task_on_a_readable_log_without_its_events_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     """A log that was read and holds nothing for the issue says so in words and exits 0 (LOG-R8)."""
     monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "log"))
     capsys.readouterr()
@@ -187,7 +197,7 @@ def test_follow_task_on_a_readable_log_without_its_events_says_so(tmp_path, monk
 
 
 def test_follow_task_and_since_on_a_readable_empty_log_say_so_and_exit_zero(
-    tmp_path, monkeypatch, capsys
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A log that was read and holds nothing is one stdout line and exit 0, both ways (CLI-R8)."""
     monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "log"))
@@ -199,7 +209,9 @@ def test_follow_task_and_since_on_a_readable_empty_log_say_so_and_exit_zero(
         assert "error:" not in captured.err
 
 
-def test_follow_task_takes_the_plain_issue_number(tmp_path, monkeypatch, capsys) -> None:
+def test_follow_task_takes_the_plain_issue_number(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     """``follow --task 5`` shows issue 5 alone, never the whole log's events (issue #5790)."""
     monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "log"))
     log_core.FileLogStore(tmp_path / "log").append(
@@ -218,7 +230,7 @@ def test_follow_task_takes_the_plain_issue_number(tmp_path, monkeypatch, capsys)
     assert "another" not in out
 
 
-def test_the_loop_merge_pass_reaches_the_log_store(tmp_path, monkeypatch) -> None:
+def test_the_loop_merge_pass_reaches_the_log_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A merge decision the loop's own pass writes reaches the log store.
 
     The loop runs its own merge step each round (t-GH-462); a pull request it
@@ -485,5 +497,4 @@ def test_follow_prints_the_same_on_narrow_contracts(
 
 def test_the_follow_tests_need_no_whole_store_double() -> None:
     """The follow test file runs on record contracts, never a whole store for a type (issue #4670)."""
-    test_file = Path(follow_watch.__file__).parent.parent.parent.parent / "tests" / "test_follow.py"
-    assert not _source_names(test_file) & _WHOLE_STORES
+    assert not _source_names(Path(__file__)) & _WHOLE_STORES

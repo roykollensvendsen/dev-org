@@ -20,11 +20,14 @@ from dev_org.commands import follow as follow_command
 from dev_org.core.log import LOG_DIR_ENV, FileLogStore, LogError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     import pytest
 
     from dev_org.core.log import LogRecord
 
-FIXTURES = Path(__file__).parent / "fixtures" / "follow_until"
+#: The stored logs stay in the shared folder: ``tests/test_exit_codes.py`` reads them too.
+FIXTURES = Path(__file__).resolve().parents[4] / "tests" / "fixtures" / "follow_until"
 
 #: The most independent paths one function may have.
 _LIMIT = 10
@@ -42,7 +45,9 @@ def _objects(text: str) -> list[dict[str, object]]:
     return [json.loads(line) for line in text.splitlines() if line.strip()]
 
 
-def test_a_follow_ends_with_exit_0_when_the_stored_issue_merges(monkeypatch, capsys, tmp_path) -> None:
+def test_a_follow_ends_with_exit_0_when_the_stored_issue_merges(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
     """The stored course ends in a merge: one event per line, exit code 0."""
     _log_from("merged", tmp_path / "log", monkeypatch)
     code = cli.main(["follow", "--json", "--until", "merged", "13"])
@@ -59,7 +64,9 @@ def test_a_follow_ends_with_exit_0_when_the_stored_issue_merges(monkeypatch, cap
     assert "is now" not in out.err  # a wait is not the old name's look
 
 
-def test_a_follow_ends_with_exit_1_when_the_issue_fails_instead(monkeypatch, capsys, tmp_path) -> None:
+def test_a_follow_ends_with_exit_1_when_the_issue_fails_instead(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
     """The stored course ends failed: exit code 1, code wrong_state, events still printed."""
     _log_from("failed", tmp_path / "log", monkeypatch)
     code = cli.main(["follow", "--json", "--until", "merged", "13"])
@@ -72,7 +79,9 @@ def test_a_follow_ends_with_exit_1_when_the_issue_fails_instead(monkeypatch, cap
     assert error["exit"] == 1
 
 
-def test_a_follow_keeps_waiting_until_the_merge_reaches_the_log(monkeypatch, capsys, tmp_path) -> None:
+def test_a_follow_keeps_waiting_until_the_merge_reaches_the_log(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
     """The merge arrives while the follow waits: it is printed once, then the follow ends."""
     place = _log_from("merged", tmp_path / "log", monkeypatch)
     lines = (place / "events.jsonl").read_text(encoding="utf-8").splitlines(keepends=True)
@@ -92,7 +101,9 @@ def test_a_follow_keeps_waiting_until_the_merge_reaches_the_log(monkeypatch, cap
     assert [event["seq"] for event in events] == [1, 2, 3, 4]
 
 
-def test_a_follow_prints_each_event_once_and_in_order_across_looks(monkeypatch, capsys, tmp_path) -> None:
+def test_a_follow_prints_each_event_once_and_in_order_across_looks(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
     """The course arrives one event per look, with a look that brings nothing: no event repeats."""
     place = _log_from("merged", tmp_path / "log", monkeypatch)
     lines = (place / "events.jsonl").read_text(encoding="utf-8").splitlines(keepends=True)
@@ -112,12 +123,14 @@ def test_a_follow_prints_each_event_once_and_in_order_across_looks(monkeypatch, 
     assert printed == [[1], [2], [], [3], [4]]
 
 
-def test_a_log_that_goes_away_during_the_wait_is_read_again(monkeypatch, capsys, tmp_path) -> None:
+def test_a_log_that_goes_away_during_the_wait_is_read_again(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
     """Two looks in a row find no log: the follow waits on, and the next look prints the merge."""
     place = _log_from("merged", tmp_path / "log", monkeypatch)
     whole = FileLogStore(place).read_all()
     gone = LogError("the store went away")
-    looks = iter([whole[:-1], gone, gone, whole])
+    looks: Iterator[list[LogRecord] | LogError] = iter([whole[:-1], gone, gone, whole])
     slept: list[float] = []
 
     def look(_store: FileLogStore) -> list[LogRecord]:
@@ -136,7 +149,9 @@ def test_a_log_that_goes_away_during_the_wait_is_read_again(monkeypatch, capsys,
     assert out.err == ""
 
 
-def test_a_follow_until_a_state_without_an_issue_is_typed_wrongly(monkeypatch, capsys, tmp_path) -> None:
+def test_a_follow_until_a_state_without_an_issue_is_typed_wrongly(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
     """A state belongs to one issue: no issue is exit code 2, with the way to type it."""
     _log_from("merged", tmp_path / "log", monkeypatch)
     code = cli.main(["follow", "--until", "merged"])
@@ -146,7 +161,9 @@ def test_a_follow_until_a_state_without_an_issue_is_typed_wrongly(monkeypatch, c
     assert "dev-org follow --json --until merged 13" in out.err
 
 
-def test_a_follow_until_a_time_keeps_its_old_meaning(monkeypatch, capsys, tmp_path) -> None:
+def test_a_follow_until_a_time_keeps_its_old_meaning(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
     """``--until`` with a time is still the end of the window, not a wait."""
     _log_from("merged", tmp_path / "log", monkeypatch)
     code = cli.main(["follow", "--json", "--since", "2026-12-14", "--until", "2026-12-15T09:02:00Z"])
@@ -156,7 +173,9 @@ def test_a_follow_until_a_time_keeps_its_old_meaning(monkeypatch, capsys, tmp_pa
     assert [event["seq"] for event in _objects(out.out)] == [1, 2]
 
 
-def test_a_follow_on_an_unreadable_log_exits_3(monkeypatch, capsys, tmp_path) -> None:
+def test_a_follow_on_an_unreadable_log_exits_3(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
     """A log that cannot be read at the start is exit code 3 (CLI-R6)."""
     place = _log_from("merged", tmp_path / "log", monkeypatch)
 

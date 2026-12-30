@@ -31,14 +31,14 @@ import pytest
 #: operational database. They now all provision their owns, but a source scan
 #: keeps a stray ``dbname=devorg`` default out of their connection setup.
 PG_MODULES = (
-    "test_pg_store.py",
-    "test_restart_recovery.py",
-    "test_backup.py",
-    "test_follow_stream.py",
-    "test_a77_rest_mcp_equivalence.py",
+    "tests/test_pg_store.py",
+    "tests/test_restart_recovery.py",
+    "tests/test_backup.py",
+    "src/dev_org/follow/tests/test_follow_stream.py",
+    "tests/test_a77_rest_mcp_equivalence.py",
 )
 
-TESTS = pathlib.Path(__file__).parent
+ROOT = pathlib.Path(__file__).parent.parent
 
 #: A server nobody listens on, so provisioning fails.
 _UNREACHABLE = "host=127.0.0.1 port=1 dbname=devorg user=x password=x"  # fixture-password: made up
@@ -147,7 +147,7 @@ def test_no_pg_module_defaults_to_the_operational_database() -> None:
     needle = "dbname=devorg"
     offenders = []
     for module in PG_MODULES:
-        text = (TESTS / module).read_text()
+        text = (ROOT / module).read_text()
         if needle in text:
             offenders.append(module)
     assert not offenders, (
