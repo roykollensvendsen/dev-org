@@ -7,6 +7,7 @@ after another.
 
 from __future__ import annotations
 
+import threading
 import time
 from typing import TYPE_CHECKING
 
@@ -38,6 +39,7 @@ class HubPause:
         self._missing_name: str | None = None
         self._refused_on: str | None = None
         self._paused_at = 0.0
+        self._lock = threading.Lock()
 
     def holds(self, emit: Callable[[str, dict[str, object]], None]) -> bool:
         """Whether the hub lacks something now, so this look must pick nothing."""
@@ -55,10 +57,15 @@ class HubPause:
         return self._missing_name is not None
 
     def refused(self, missing: Check, emit: Callable[[str, dict[str, object]], None]) -> None:
-        """Open the pause on the check an attempt was refused on, asked again at each look."""
-        self._refused_on = missing.name
-        if missing.name != self._missing_name:
-            self._pause(missing, emit)
+        """Open the pause on the check an attempt was refused on, asked again at each look.
+
+        Lanes run side by side, so two attempts started in the same look can
+        both be refused at once; the lock lets only the first write the pause.
+        """
+        with self._lock:
+            self._refused_on = missing.name
+            if missing.name != self._missing_name:
+                self._pause(missing, emit)
 
     def _still_refused(self) -> Check | None:
         """The check an attempt was refused on while it is still missing; forgotten once it holds."""
