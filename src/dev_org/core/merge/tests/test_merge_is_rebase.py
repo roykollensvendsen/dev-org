@@ -147,3 +147,13 @@ def test_the_scan_catches_a_squash(tmp_path: pathlib.Path) -> None:
     )
 
     assert len(_problems(bad)) == 3
+
+
+def test_the_rule_page_names_this_test_as_the_proof_of_git_r21() -> None:
+    """Criterion 3: the GIT-R21 rule on the commits and pull requests page names these tests."""
+    page = MERGE_DIR.parents[3] / "spec" / "surfaces" / "commits-and-pull-requests.md"
+    rule = page.read_text(encoding="utf-8").split("**GIT-R21**", 1)[1].split("**GIT-R22**", 1)[0]
+    here = "src/dev_org/core/merge/tests/test_merge_is_rebase.py"
+
+    assert f"{here}::{test_merge_pass_on_a_green_pr_asks_github_for_a_rebase.__name__}" in rule
+    assert f"{here}::{test_no_merge_code_path_asks_for_another_method.__name__}" in rule
