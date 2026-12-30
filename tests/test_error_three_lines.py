@@ -31,7 +31,7 @@ def _session_identity_refusal() -> CliError:
     return cli_errors.read_refused(
         f"the transcript of {TASK}",
         level="identity",
-        reason="identity is not verified; denied by default",
+        reason="role operator refused, identity is not verified",
         allow="on the hub, run it as role operator with a proven --actor",
     )
 
