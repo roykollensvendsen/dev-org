@@ -449,7 +449,8 @@ def used_line(usage: tuple[Mapping[str, object], ...]) -> str:
     """The details' ``Used`` line: the engine time, tokens and money the engine's records claim (DEL-R43).
 
     The words are those ``dev-org show`` prints, ``unknown`` where no record
-    named a figure; nothing is estimated from the settings' prices.
+    named a figure; nothing is estimated from the settings' prices. The failed
+    requests the engine retried are counted last, when there were any (DEL-R55).
     """
     return f"- Used: {claimed_line(usage)}."
 

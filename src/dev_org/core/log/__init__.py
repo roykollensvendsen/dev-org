@@ -84,6 +84,7 @@ from dev_org.core.log.usage import (
     journal_session_usage,
     logged_work_text,
     measure_delivery_work,
+    retried_words,
     usage_line,
     used_line,
 )
@@ -126,6 +127,7 @@ __all__ = [
     "measure_delivery_work",
     "operator_place",
     "pause_words",
+    "retried_words",
     "stop_words",
     "sum_costs",
     "usage_line",
