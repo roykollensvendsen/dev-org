@@ -34,7 +34,10 @@ def _entries(section: str) -> set[str]:
 def _unnamed(folder: Path, guide: str) -> list[str]:
     """The folder's Python files that have no entry with a job in the guide's list of files."""
     files = {path.relative_to(folder).as_posix() for path in folder.rglob("*.py")}
-    return sorted(files - _entries(_sections(guide)["What is here"]))
+    listed = _entries(_sections(guide)["What is here"])
+    # A listed folder, written with its slash as `tests/`, names every file inside it.
+    folders = tuple(entry for entry in listed if entry.endswith("/"))
+    return sorted(file for file in files - listed if not file.startswith(folders))
 
 
 def _roles(section: str, label: str) -> list[str]:
@@ -84,9 +87,10 @@ def test_every_steer_file_is_named_in_the_guide() -> None:
 
 
 def test_a_file_the_guide_does_not_list_is_found(tmp_path: Path) -> None:
-    for name in ("listed.py", "mentioned.py"):
+    for name in ("listed.py", "mentioned.py", "tests/test_inside.py"):
+        (tmp_path / name).parent.mkdir(exist_ok=True)
         (tmp_path / name).touch()
-    guide = "## What is here\n\n- `listed.py`: it calls `mentioned.py`.\n"
+    guide = "## What is here\n\n- `listed.py`: it calls `mentioned.py`.\n- `tests/`: its tests.\n"
     assert _unnamed(tmp_path, guide) == ["mentioned.py"]
 
 
