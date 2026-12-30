@@ -448,12 +448,15 @@ def event_lines(record: LogRecord, form: EventForm) -> list[str]:
             lines.extend(_detail_lines(detail, room_narrow, indent=NARROW_INDENT))
         lines.extend(_refusal_lines(record, room_narrow, indent=NARROW_INDENT))
         return lines
-    parts = _fit(text, form.room, record=record, utf8=form.utf8)
+    # A word wider than its column pushes the text right; the room gives
+    # way by as much, so the line still ends within 80 (LOG-R10).
+    room = max(form.room - max(len(word) - WORD_WIDTH, 0), 1)
+    parts = _fit(text, room, record=record, utf8=form.utf8)
     lines = [f"{prefix}{GAP}{parts[0]}"]
     lines.extend(f"{form.indent}{part}" for part in parts[1:])
     for detail in details:
-        lines.extend(_detail_lines(detail, form.room, indent=form.indent))
-    lines.extend(_refusal_lines(record, form.room, indent=form.indent))
+        lines.extend(_detail_lines(detail, room, indent=form.indent))
+    lines.extend(_refusal_lines(record, room, indent=form.indent))
     return lines
 
 
