@@ -59,9 +59,9 @@ def _usage(index: int, **changes: object) -> Event:
 
 
 def _work_cost(flow_text: str) -> str:
-    """The ``work`` part of the ``cost by phase`` row, which names every phase."""
-    row = next(line for line in flow_text.splitlines() if line.startswith("cost by phase: "))
-    return next(part for part in row.removeprefix("cost by phase: ").split(", ") if part.startswith("work "))
+    """The ``cost of work`` row, read as ``work <cost>``; each phase has its own row."""
+    row = next(line for line in flow_text.splitlines() if line.startswith("cost of work: "))
+    return "work " + row.removeprefix("cost of work: ")
 
 
 def _store(events: list[Event]) -> InMemoryStore:
