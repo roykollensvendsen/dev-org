@@ -21,6 +21,7 @@ alone.
 from __future__ import annotations
 
 import ast
+import re
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -159,10 +160,41 @@ def importing_tests(paths: Iterable[str], root: Path) -> tuple[str, ...]:
 
 
 def direct_tests(paths: Iterable[str], root: Path) -> tuple[str, ...]:
-    """The test files that import one of these files themselves, not through others."""
+    """The test files that import one of these files themselves, or name its folder (issue #6144)."""
+    changed = list(paths)
     files = _sources(root)
     users = _users(files)
-    return tuple(sorted(user for path in paths for user in users.get(path, ()) if _is_test(user)))
+    direct = {user for path in changed for user in users.get(path, ()) if _is_test(user)}
+    return tuple(sorted(direct | _folder_naming(changed, files)))
+
+
+def _folder_pattern(folder: str) -> re.Pattern[str]:
+    """How a test names a folder: `"core" / "board_loop"`, `"src/dev_org/core/board_loop"` or a file there."""
+    parent, _, name = folder.rpartition("/")
+    joined = rf'"{re.escape(parent.rpartition("/")[2])}"\s*/\s*"{re.escape(name)}"'
+    whole = rf'"{re.escape(folder)}(?:/[^"/]*)?"'
+    return re.compile(f"{joined}|{whole}")
+
+
+def _folder_naming(changed: Iterable[str], files: dict[str, str]) -> set[str]:
+    """The tests that name the folder of a changed source file by its path, as a module's guard does.
+
+    Such a test reads the folder instead of importing it, so the imports
+    alone pass it over: on 30.12 main turned red on one (issue #6144).
+    """
+    patterns = [_folder_pattern(folder) for folder in _source_folders(changed)]
+    tests = [path for path in files if _is_test(path)]
+    return {path for path in tests if _names_one(files[path], patterns)}
+
+
+def _source_folders(changed: Iterable[str]) -> set[str]:
+    """The folders below `src/dev_org/` that hold a changed source file which is not a test."""
+    sources = [path for path in changed if path.startswith("src/") and not _is_test(path)]
+    return {folder for folder in (path.rpartition("/")[0] for path in sources) if folder.count("/") > 1}
+
+
+def _names_one(text: str, patterns: list[re.Pattern[str]]) -> bool:
+    return any(pattern.search(text) for pattern in patterns)
 
 
 def direct_importers(paths: Iterable[str], root: Path) -> tuple[str, ...]:
@@ -178,7 +210,7 @@ def reached_tests(paths: Iterable[str], root: Path) -> tuple[str, ...]:
     if _needs_whole(changed, files):
         return ()
     users = _users(files)
-    reached = {path for path in _reached(changed, users) if _is_test(path)}
+    reached = {path for path in _reached(changed, users) if _is_test(path)} | _folder_naming(changed, files)
     return _narrow_or_whole(reached | _free(files, users), files)
 
 
@@ -201,12 +233,12 @@ def direct_choice(paths: Iterable[str], root: Path) -> tuple[str, ...]:
 
 
 def _one_hop(changed: list[str], files: dict[str, str], users: dict[str, set[str]]) -> set[str]:
-    """The changed tests, the tests that import a changed file themselves, and every contract test."""
+    """The changed tests, those that import a changed file or name its folder, and every contract test."""
     tests = {path for path in files if _is_test(path)}
     own = {path for path in changed if path in tests}
     direct = {user for path in changed for user in users.get(path, ()) if user in tests}
     contract = {path for path in tests if CONTRACT_MARK in path.rsplit("/", 1)[-1]}
-    return own | direct | contract
+    return own | direct | contract | _folder_naming(changed, files)
 
 
 def _broad(paths: list[str], files: dict[str, str]) -> bool:
