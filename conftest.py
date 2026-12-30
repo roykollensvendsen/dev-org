@@ -286,15 +286,16 @@ def the_test_runs_as_the_operator(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(ATTEMPT_ENV, raising=False)
 
 
-#: The operator's own dev-org folders, fixed before any test can move them:
-#: the state folder that holds the live loop's ``loop-stop`` marker and lock,
-#: and the config folder that holds its ``follow.jsonl`` trace and keys.
+#: The operator's own dev-org folders, fixed before any test can move them: the state folder
+#: (the loop's ``loop-stop`` marker and lock) and the config folder (its trace, settings and keys),
+#: the latter also under the account's own home when the suite runs with a borrowed one (issue #6127).
 OPERATOR_FOLDERS = tuple(
     {
         os.path.realpath(forms.state_dir()),
         os.path.realpath(service.CONFIG_DIR),
         os.path.realpath(Path("~/.local/state/dev-org").expanduser()),
         os.path.realpath(Path("~/.config/dev-org").expanduser()),
+        os.path.realpath(Path(pwd.getpwuid(os.getuid()).pw_dir) / ".config" / "dev-org"),
     }
 )
 
@@ -330,8 +331,7 @@ OPERATOR_WRITES: list[str] = []
 #: name with the file it opened, however the code under test handles errors.
 OPERATOR_READS: list[str] = []
 
-#: Whether a test is running, so the suite's own guards (which compare the
-#: operator's log before and after the run) may still read their files.
+#: Whether a test runs, so the suite's own guards may still read the operator's log around the run.
 _A_TEST_RUNS: list[bool] = [False]
 
 #: Set while the per-test log guard reads the operator's live log, so the
@@ -577,11 +577,11 @@ def the_operators_loop_is_left_alone(
         yield root
     finally:
         _A_TEST_RUNS[0] = False
-    reached = list(OPERATOR_WRITES)
+    reached, read = list(OPERATOR_WRITES), sorted(set(OPERATOR_READS))
     OPERATOR_WRITES.clear()
-    read = sorted(set(OPERATOR_READS))
     OPERATOR_READS.clear()
     if read:
+        live_state_writes.record_reads(request.node.nodeid, read)  # counted in the session report
         pytest.fail(
             f"{request.node.nodeid} read the operator's own dev-org folders, so it passes "
             "or fails by the operator's settings rather than its own (DEL-R62): " + "; ".join(read)
