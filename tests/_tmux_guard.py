@@ -2,10 +2,11 @@
 
 The operator's work and the loop's views live on one shared tmux server, and
 losing it loses every session (issue #330). ``isolate`` points the suite at a
-throwaway ``TMUX_TMPDIR`` and clears ``TMUX``, so a plain ``tmux`` call finds
-no live server. ``refuse_live_tmux`` is an audit hook that fails a ``tmux``
-call which does not name its own socket with ``-S`` under the temporary
-folder, and says which test made it (issue #5952, TMUX-R27).
+throwaway ``TMUX_TMPDIR`` and clears ``TMUX`` and ``TMUX_PANE``, so a plain
+``tmux`` call finds no live server. ``refuse_live_tmux`` is an audit hook that
+fails a ``tmux`` call which does not name its own socket with ``-S`` under the
+temporary folder (issue #5952), or which runs while ``TMUX`` or ``TMUX_PANE``
+is still set (issue #5972), and says which test made it (TMUX-R27).
 
 It is also a pytest plugin, loaded after ``conftest`` imported it, so pytest
 must not rewrite it: PYTEST_DONT_REWRITE.
@@ -17,11 +18,15 @@ import atexit
 import os
 import shutil
 import tempfile
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+
+#: The variables a shell inside tmux inherits; tmux takes its socket from
+#: ``TMUX`` before ``TMUX_TMPDIR``, so either could lead to the live server.
+SESSION_VARIABLES = ("TMUX", "TMUX_PANE")
 
 #: The ``TMUX_TMPDIR`` the operator had before the suite replaced it.
 _OPERATORS: list[str | None] = [None]
@@ -36,7 +41,8 @@ def isolate() -> str:
     folder = tempfile.mkdtemp(prefix="devorg-test-tmux-")
     _FOLDER[0] = folder
     os.environ["TMUX_TMPDIR"] = folder
-    os.environ.pop("TMUX", None)
+    for name in SESSION_VARIABLES:
+        os.environ.pop(name, None)
     return folder
 
 
@@ -125,21 +131,55 @@ def refusal(line: str) -> str:
     )
 
 
+def session_variable(args: object, env: object) -> str | None:
+    """Return the first tmux session variable set for a tmux call, or None.
+
+    A child given no environment inherits the test's own, so that one counts.
+    ``tmux -V`` talks to no server, so it passes.
+    """
+    if not _is_tmux(args) or _words(args)[1:] == ["-V"]:
+        return None
+    seen = os.environ if env is None else env
+    if not isinstance(seen, Mapping):
+        return None
+    names = {os.fsdecode(name) for name in seen}
+    return next((name for name in SESSION_VARIABLES if name in names), None)
+
+
+def variable_refusal(name: str, args: object) -> str:
+    """The message that names the test, the variable left set, and the tmux command."""
+    test = os.environ.get("PYTEST_CURRENT_TEST", "a test outside a running test").split(" (")[0]
+    return (
+        f"{test} ran `{' '.join(_words(args))}` with {name} still set; tmux takes its "
+        f"socket from {name} before TMUX_TMPDIR and could reach the operator's server. "
+        "Remove TMUX and TMUX_PANE from the environment first (TMUX-R27)"
+    )
+
+
+def _refuse(message: str) -> None:
+    REFUSED.append(message)
+    raise RuntimeError(message)
+
+
 def refuse_live_tmux(event: str, hook_args: tuple[object, ...]) -> None:
     """Audit hook: raise when a started process is a tmux call that is not the test's own."""
     if event != "subprocess.Popen":
         return
+    name = session_variable(hook_args[1], hook_args[3])
+    if name is not None:
+        _refuse(variable_refusal(name, hook_args[1]))
     line = unsafe_call(hook_args[1])
     if line is not None:
-        REFUSED.append(refusal(line))
-        raise RuntimeError(REFUSED[-1])
+        _refuse(refusal(line))
 
 
 @contextmanager
-def refused() -> Iterator[None]:
+def refused(
+    match: str = "without a socket of its own",
+) -> Iterator[pytest.ExceptionInfo[RuntimeError]]:
     """Expect the block to make a tmux call the guard refuses, as a test of the guard does."""
-    with pytest.raises(RuntimeError, match="without a socket of its own"):
-        yield
+    with pytest.raises(RuntimeError, match=match) as found:
+        yield found
     REFUSED.clear()
 
 
