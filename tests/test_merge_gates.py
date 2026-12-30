@@ -37,6 +37,13 @@ from dev_org.core.merge import (
     make_merge_policy,
     pull_request_from_mapping,
 )
+from dev_org.core.merge.protected_approval import (
+    APPROVAL_DROPPED,
+    APPROVAL_KEPT,
+    WAITS_FOR_OPERATOR,
+    record_approval,
+)
+from dev_org.core.protected_paths import protected_changes_digest
 from dev_org.gateway.service import GatewayService
 from dev_org.loop_wiring.merge_pass import loop_merge_snapshots
 
@@ -263,6 +270,68 @@ def test_a_protected_pr_is_skipped_not_placed_first_in_the_pass() -> None:
     assert "protected class" in decision.reason
     # The armable PR is the one the pass chooses; the protected one is never it.
     assert service.evaluate(plain).ok
+
+
+def _spec_change(hunk: str, line: str) -> list[dict[str, str]]:
+    """A PR's changed files: one protected spec edit at ``hunk``, one unprotected file."""
+    patch = f"{hunk}\n-Status: target\n+{line}"
+    return [
+        {"filename": "spec/delivery.md", "status": "modified", "patch": patch},
+        {"filename": "src/dev_org/cli.py", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b"},
+    ]
+
+
+def _approved_protected_pass() -> tuple[_PassGateway, MergeService]:
+    """A pass whose operator approved PR #11's protected change, the state read back from disk shape."""
+    approved = _pr(
+        protected=True, protected_digest=protected_changes_digest(_spec_change("@@ -5,2 +5,2 @@", "x"))
+    )
+    state = MergeState()
+    assert record_approval(state.protected_approvals, approved)
+    gateway = _PassGateway()
+    service = MergeService(
+        gateway=gateway,  # type: ignore[arg-type] - records the pass calls under test
+        policy=MergePolicy(require_branch_protection=False),
+        shadow_rounds=0,
+        state=MergeState.from_dict(state.to_dict()),
+    )
+    return gateway, service
+
+
+def test_a_rebase_with_the_same_protected_changes_keeps_the_approval() -> None:
+    """DEL-R22, issue #5976: a rebase onto a moved main keeps the operator's approval.
+
+    The rebase shifts the hunk's line numbers, and main changed an unprotected
+    file, but the PR's own protected change is the same, so the pass arms it
+    and the reason names that the approval held.
+    """
+    gateway, service = _approved_protected_pass()
+    rebased = _spec_change("@@ -9,2 +9,2 @@", "x")
+    rebased[1]["patch"] = "@@ -3 +3 @@\n-c\n+d"
+    pr = _pr(protected=True, head_sha="rebased", protected_digest=protected_changes_digest(rebased))
+
+    decision = service.run_once([pr])
+
+    assert decision.action == "arm"
+    assert gateway.read_calls("arm") == ["11"]
+    assert APPROVAL_KEPT in service.evaluate(pr).reason
+    assert "\n" not in service.evaluate(pr).reason
+
+
+def test_a_new_protected_change_needs_a_new_approval() -> None:
+    """DEL-R22, issue #5976: a push that edits a protected file after the approval drops it."""
+    gateway, service = _approved_protected_pass()
+    pushed = _spec_change("@@ -5,2 +5,2 @@", "y")
+    pr = _pr(protected=True, head_sha="pushed", protected_digest=protected_changes_digest(pushed))
+
+    decision = service.evaluate(pr)
+
+    assert decision.action == "skip"
+    assert decision.reason == APPROVAL_DROPPED
+    service.run_once([pr])
+    assert gateway.read_calls("arm") == []
+    # Without any approval it waits for the operator as before.
+    assert service.evaluate(_pr(number="12", protected=True)).reason == WAITS_FOR_OPERATOR
 
 
 # -- The pass: one PR per round, a BEHIND PR rebased before arming (t-GH-462) --

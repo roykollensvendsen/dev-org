@@ -146,6 +146,7 @@ class PullRequest:
     #: operator grants a class autonomous merging through
     #: DEV_ORG_AUTONOMOUS_MERGE, and the gate needs the name to honour it.
     protected_class: str | None = None
+    protected_digest: str = ""  # the fingerprint of its protected changes, which an approval holds for
     labels: frozenset[str] = frozenset()
     needs_human: bool = False
     likeness_wait: bool = False  # held only until a person compares the view with the demo
@@ -386,6 +387,8 @@ class MergeState:
     cancelled_reruns: dict[str, str] = field(default_factory=dict)
     #: Every PR the last pass saw open, to the issue it closes, so a hand merge is seen (issue #5544).
     seen_open: dict[str, str] = field(default_factory=dict)
+    #: The fingerprint of the protected changes the operator approved, for each PR (DEL-R22, issue #5976).
+    protected_approvals: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Keep the shadow budget sane."""
@@ -416,6 +419,7 @@ class MergeState:
             "human_waits": self.human_waits,
             "cancelled_reruns": self.cancelled_reruns,
             "seen_open": self.seen_open,
+            "protected_approvals": self.protected_approvals,
         }
 
     @classmethod
@@ -439,6 +443,7 @@ class MergeState:
             human_waits=_string_map(data.get("human_waits")),
             cancelled_reruns=_string_map(data.get("cancelled_reruns")),
             seen_open=_string_map(data.get("seen_open")),
+            protected_approvals=_string_map(data.get("protected_approvals")),
         )
 
 
@@ -619,6 +624,7 @@ def pull_request_from_mapping(data: Mapping[str, object]) -> PullRequest:
         partial=fields.flag(data, "partial", "is_partial"),
         protected=fields.flag(data, "protected", "is_protected"),
         protected_class=cast("str | None", fields.first(data, "protected_class", "protected_class_name")),
+        protected_digest=fields.text(data, "protected_digest"),
         labels=frozenset(labels),
         needs_human=fields.flag(data, "needs_human", "is_held"),
         likeness_wait=fields.flag(data, "likeness_wait"),
