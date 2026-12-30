@@ -7,6 +7,7 @@ reason in the pass's message as before the reasons were split into steps.
 
 from __future__ import annotations
 
+import json
 import pathlib
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, cast
@@ -505,12 +506,18 @@ def test_a_green_pr_no_pass_arms_is_still_named(
     assert named == ["PR #3894"]
 
 
+#: The trace excerpt of issue #4553, as the stall watch wrote it (reason shortened).
+EXCERPT = json.loads(
+    '{"event_type": "flow.stalled", "occurred_at": "2026-12-26T00:40:17.250553+00:00",'
+    ' "payload": {"rule": "green-not-armed", "subject": "PR #4539", "age_seconds": 870,'
+    ' "reason": "released stale partial PR #4542 for issue #3805"}}'
+)
+#: The instant of the excerpt, and when PR #4539 turned green: both read from the excerpt itself.
+EXCERPT_AT = datetime.fromisoformat(EXCERPT["occurred_at"])
+GREEN_AT = EXCERPT_AT - timedelta(seconds=EXCERPT["payload"]["age_seconds"])
 #: The two passes of 26 Dec that each released a stale partial draft, and the
 #: draft each released; the second named PR #4539 green and not armed (issue #4553).
-RELEASE_PASSES = [
-    (datetime(2026, 12, 26, 0, 40, 17, 250553, tzinfo=UTC) - timedelta(seconds=870), "4534"),
-    (datetime(2026, 12, 26, 0, 40, 17, 250553, tzinfo=UTC), "4542"),
-]
+RELEASE_PASSES = [(GREEN_AT, "4534"), (EXCERPT_AT, "4542")]
 GREEN_PRS = ("4539", "4535")
 
 
@@ -606,11 +613,6 @@ def test_the_replayed_release_passes_arm_the_green_prs_and_name_none(
     assert named == []
 
 
-#: The instant of the trace excerpt of issue #4553, and when PR #4539 turned green (870 s before).
-STALLED_AT = RELEASE_PASSES[1][0]
-GREEN_AT = STALLED_AT - timedelta(seconds=870)
-
-
 def _release_only(_snaps: object) -> MergeDecision:
     """The pass before the fix: it released the draft and armed nothing."""
     reason = "released stale partial PR #4542 for issue #3805"
@@ -635,11 +637,11 @@ def _replay_excerpt(
         gateway=cast("MergeGateway", github),
         policy=MergePolicy(require_branch_protection=False),
         state=MergeState(shadow_rounds=0, last_main_sha="main-1"),
-        now=_clock(STALLED_AT),
+        now=_clock(EXCERPT_AT),
     )
     run_once = service.run_once if fixed else _release_only
-    snapshots = [_stale_partial("4542"), green]
-    reason = watch.watched_pass(snapshots, object(), run_once, record, watch.LiveFacts(now=STALLED_AT))
+    snapshots = [{**_stale_partial("4542"), "branch": "devorg/3805-x"}, green]  # the excerpt's issue
+    reason = watch.watched_pass(snapshots, object(), run_once, record, watch.LiveFacts(now=EXCERPT_AT))
     return github.armed, named, reason
 
 
@@ -648,10 +650,12 @@ def test_the_trace_excerpt_pass_arms_pr_4539_and_relieves_green_not_armed(
 ) -> None:
     """Issue #4553: at the excerpt's instant, the pass that releases PR #4542 now arms PR #4539 too."""
     armed, named, reason = _replay_excerpt(tmp_path, monkeypatch, fixed=True)
+    stalled = EXCERPT["payload"]
+    assert stalled["rule"] == GREEN_NOT_ARMED
     assert armed == ["4539"]
-    assert reason.startswith("released stale partial PR #4542")
+    assert reason.startswith(stalled["reason"])
     assert "armed auto-merge for PR #4539" in reason
-    assert f"{GREEN_NOT_ARMED} PR #4539" not in named
+    assert f"{stalled['rule']} {stalled['subject']}" not in named
 
 
 def test_the_trace_excerpt_pass_that_only_releases_still_names_pr_4539(
