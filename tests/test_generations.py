@@ -295,6 +295,8 @@ def test_doctor_names_a_stale_checkout_in_the_program_row(capsys, monkeypatch, t
     monkeypatch.setattr(checks, "_check_github", lambda: doctor.Row("github", "ok", "ok"))
     monkeypatch.setattr(checks, "_check_main", lambda: doctor.Row("main", "ok", "ok"))
     monkeypatch.setattr(checks, "_check_leftovers", lambda: doctor.Row("leftovers", "ok", "ok"))
+    # The tmux row would ask a live server about its sessions (TMUX-R27, issue #5764).
+    monkeypatch.setattr(checks, "_check_tmux", lambda: doctor.Row("tmux", "ok", "ok"))
     assert cli.main(["doctor"]) == 1
     out = " ".join(capsys.readouterr().out.splitlines())
     assert "behind origin/main" in out
