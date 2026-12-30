@@ -60,6 +60,7 @@ _REFUSALS: tuple[tuple[str, tuple[str, ...]], ...] = (
 #: Every reason code a refusal can carry, as the loop's ``loop.paused`` writes it.
 REFUSAL_REASONS = frozenset(code for code, _markers in _REFUSALS)
 
+
 @dataclass(frozen=True)
 class ProviderRefusal:
     """A provider refusing to serve: its reason code, its own words, and when its limit resets.
