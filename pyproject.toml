@@ -206,6 +206,11 @@ pythonpath = [".", "tests"]
 # pytest-randomly is installed but off unless a run asks for it with
 # `-p randomly`, so a plain run keeps the fixed order (issue #5548).
 addopts = ["-p", "no:randomly"]
+# A test that hangs fails with its name and every thread's stack after five
+# minutes, and a CI group stops itself after 24, inside the job's limit of 30
+# that leaves room for the lint and type checks (issue #6072).
+test_time_limit = "300"
+group_time_limit = "1440"
 markers = [
     "live: requires a live rootless Podman and is not run by default CI",
     "speed: checks a wall-clock limit; CI runs it, a delivery's local check leaves it out (issue #2294)",

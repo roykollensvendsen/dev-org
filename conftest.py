@@ -65,13 +65,13 @@ _moved_test_alias.install()
 commands_wiring.hand_in(delivery_wiring)
 commands_wiring.hand_in_attempt_parts(look_wiring.ATTEMPT_PARTS)
 
-#: The guard that fails a test which touched dev-org's real folders, even by
-#: a subprocess the audit hook below cannot see (issue #4830).
-#: ``--reverse`` runs the suite in reverse collection order (issue #5279).
+#: The suite's guards: real folders touched even by a subprocess (issue #4830),
+#: ``--reverse`` order (issue #5279), a hanging test named in time (issue #6072).
 #: One name per line, sorted, so two pull requests that each add a plugin
 #: change different lines and merge without a conflict (issue #5389).
 pytest_plugins = [
     "_child_process_guard",
+    "_hang_guard",
     "_lane_guard",
     "_live_folders_guard",
     "_network_guard",
