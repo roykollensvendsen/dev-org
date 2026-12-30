@@ -21,11 +21,13 @@ and asks who owns each, or whether any change lands in a protected class.
 
 from __future__ import annotations
 
+import hashlib
 import re
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
 
 #: The ``specification`` class's paths in every repository of dev-org (GEN-R46).
 SPECIFICATION_PATHS: tuple[str, ...] = (
@@ -162,6 +164,38 @@ def any_protected(paths: Sequence[str], classes: Mapping[str, object] | None = N
     is the one a refusal names in its evidence.
     """
     return [path for path in paths if is_protected(path, classes)]
+
+
+#: A hunk header's line numbers, which a rebase onto a moved main shifts without changing the change.
+_HUNK_HEADER = re.compile(r"^@@ [^@]* @@", re.MULTILINE)
+
+
+def protected_changes_digest(changes: Sequence[object], classes: Mapping[str, object] | None = None) -> str:
+    """A fingerprint of a pull request's own changes to its protected files (DEL-R22).
+
+    ``changes`` are GitHub's changed-file entries: ``filename``, ``status`` and
+    ``patch`` (or the blob ``sha`` when no patch is shown). Hunk line numbers
+    are dropped, so a rebase that changes none of the protected changes gives
+    the same fingerprint; any edit to a protected file gives another. Empty
+    when no protected file is changed or an entry cannot be read.
+    """
+    parts: list[str] = []
+    for change in changes:
+        if not isinstance(change, Mapping):
+            return ""
+        name = str(change.get("filename") or "")
+        if is_protected(name, classes):
+            parts.append(_change_part(name, change))
+    if not parts:
+        return ""
+    return hashlib.sha256("\n\0\n".join(sorted(parts)).encode("utf-8")).hexdigest()
+
+
+def _change_part(name: str, change: Mapping[str, object]) -> str:
+    """One protected file's path, status and patch without hunk line numbers (or its blob)."""
+    patch = str(change.get("patch") or "")
+    body = _HUNK_HEADER.sub("@@", patch) if patch else f"blob {change.get('sha') or ''}"
+    return f"{name}\0{change.get('status') or ''}\0{body}"
 
 
 def kept_apart_word(*, enforced: bool) -> str:
