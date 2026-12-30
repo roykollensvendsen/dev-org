@@ -556,9 +556,9 @@ and `tests/test_tmux_sessions.py::test_a_split_failure_is_surfaced_never_raised`
 
 **TMUX-R30** `target` Every other refusal from tmux is reported the same way,
 and a missing tmux is reported once, never as an error that stops anything.
-Today: a refused rename or removal passes in silence, a delivery skips a
-missing tmux without a word, and `dev-org tmux --apply` without tmux ends in
-a Python error. See TMUX-E11.
+A session tmux refuses to remove is never counted as removed. Today: a refused
+rename or removal is reported on stderr with tmux's own words, but a delivery
+still skips a missing tmux without a word. See TMUX-E11.
 
 ## When things go wrong
 
