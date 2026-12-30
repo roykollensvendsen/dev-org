@@ -24,6 +24,7 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
+import _tmux_guard
 import conftest
 import pytest
 
@@ -62,8 +63,6 @@ def _point_proc_at(monkeypatch: pytest.MonkeyPatch, fake: _FakeProc) -> None:
 @pytest.mark.parametrize(
     "command",
     [
-        ["tmux", "kill-server"],
-        ["tmux", "-L", "default", "kill-server"],
         ["pkill", "tmux"],
         ["pkill", "-9", "tmux"],
         ["killall", "tmux"],
@@ -79,6 +78,13 @@ def test_a_shared_tmux_server_kill_is_refused_in_process(command: list[str]) -> 
     error.
     """
     with pytest.raises(PermissionError):
+        subprocess.Popen(command)
+
+
+@pytest.mark.parametrize("command", [["tmux", "kill-server"], ["tmux", "-L", "default", "kill-server"]])
+def test_a_tmux_kill_server_without_a_socket_is_refused_before_it_starts(command: list[str]) -> None:
+    """A ``tmux kill-server`` with no ``-S`` is refused first by the socket guard (issue #5952)."""
+    with _tmux_guard.refused():
         subprocess.Popen(command)
 
 
