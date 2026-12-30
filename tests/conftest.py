@@ -72,6 +72,7 @@ pytest_plugins = [
     "_child_process_guard",
     "_lane_guard",
     "_live_folders_guard",
+    "_network_guard",
     "_own_source_guard",
     "_reverse_order",
     "_tmux_guard",
