@@ -69,21 +69,23 @@ def _used_in_body(usage: tuple[Mapping[str, object], ...]) -> list[str]:
 
 def test_claimed_line_names_tokens_and_money_as_claimed() -> None:
     """AC1: the records add up and each figure is marked ``(claimed)``."""
-    assert claimed_line(_REPORTED) == "41k tokens (claimed), USD 0.12 (claimed)"
+    assert claimed_line(_REPORTED) == "engine time unknown, 41k tokens (claimed), USD 0.12 (claimed)"
 
 
 def test_claimed_line_reads_unknown_never_zero_or_an_estimate() -> None:
     """AC2: a figure no record named is ``unknown``, even with a price in the settings."""
-    assert claimed_line(_UNREPORTED) == "tokens unknown, money unknown"
-    assert claimed_line(()) == "tokens unknown, money unknown"
+    assert claimed_line(_UNREPORTED) == "engine time unknown, tokens unknown, money unknown"
+    assert claimed_line(()) == "engine time unknown, tokens unknown, money unknown"
     only_tokens = ({"tokens_in": 500, "tokens_out": 0},)
-    assert claimed_line(only_tokens) == "500 tokens (claimed), money unknown"
+    assert claimed_line(only_tokens) == "engine time unknown, 500 tokens (claimed), money unknown"
 
 
 def test_pr_details_show_a_reported_and_an_unreported_attempt() -> None:
     """AC3: the details carry the same two values, in the same words as ``dev-org show``."""
-    assert _used_in_body(_REPORTED) == ["- Used: 41k tokens (claimed), USD 0.12 (claimed)."]
-    assert _used_in_body(_UNREPORTED) == ["- Used: tokens unknown, money unknown."]
+    assert _used_in_body(_REPORTED) == [
+        "- Used: engine time unknown, 41k tokens (claimed), USD 0.12 (claimed)."
+    ]
+    assert _used_in_body(_UNREPORTED) == ["- Used: engine time unknown, tokens unknown, money unknown."]
 
 
 class _Steps(AttemptStepsMixin):
@@ -119,5 +121,5 @@ def test_the_runner_keeps_each_attempts_usage_for_its_pull_request() -> None:
     steps.end_session("a-1")
     kept = steps.kept("a-1")
     assert kept == [steps.emitted[0]["payload"]]
-    assert claimed_line(kept) == "36k tokens (claimed), money unknown"
+    assert claimed_line(kept) == "engine time unknown, 36k tokens (claimed), money unknown"
     assert steps.kept("a-2") == []

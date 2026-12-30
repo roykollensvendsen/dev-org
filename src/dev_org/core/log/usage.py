@@ -188,19 +188,45 @@ def _summed_money(reports: Sequence[Mapping[str, object]]) -> tuple[dict[str, De
 
 
 def claimed_line(payloads: Sequence[Mapping[str, object]]) -> str:
-    """The tokens and money one attempt's ``session.usage`` records claim (DEL-R43).
+    """The engine time, tokens and money one attempt's ``session.usage`` records claim (DEL-R43).
 
-    Each figure is the engine's own word, so it reads ``41k tokens (claimed)``
-    and ``USD 0.12 (claimed)``; a sum only some records named reads ``at
-    least``; and a figure no record named reads ``tokens unknown`` or ``money
-    unknown``, never 0 and never an estimate from the settings' prices.
+    Each figure is the engine's own word, so it reads ``7m 42s (claimed)``,
+    ``41k tokens (claimed)`` and ``USD 0.12 (claimed)``, the words of
+    ``dev-org show``; a sum only some records named reads ``at least``; and a
+    figure no record named reads ``engine time unknown``, ``tokens unknown`` or
+    ``money unknown``, never 0 and never an estimate from the settings' prices.
     """
-    reports = [{"tokens": _session_tokens(payload), "money": payload.get("money")} for payload in payloads]
+    reports = [_session_report(payload) for payload in payloads]
+    engine = _summed_ints(reports, "engine_s")
     tokens = _summed_ints(reports, "tokens")
     money = _summed_money(reports)
+    engine_word = None if engine is None else (format_duration(engine[0]), engine[1])
     token_word = None if tokens is None else (format_tokens(tokens[0]), tokens[1])
     money_word = None if money is None else (format_money(money[0]), money[1])
-    return f"{_claimed_part(token_word, 'tokens')}, {_claimed_part(money_word, 'money')}"
+    parts = (
+        _claimed_part(engine_word, "engine time"),
+        _claimed_part(token_word, "tokens"),
+        _claimed_part(money_word, "money"),
+    )
+    return ", ".join(parts)
+
+
+def _session_report(payload: Mapping[str, object]) -> dict[str, object]:
+    """One session's claimed engine time, tokens and money, as a ``used`` report reads them."""
+    return {
+        "engine_s": _session_seconds(payload),
+        "tokens": _session_tokens(payload),
+        "money": payload.get("money"),
+    }
+
+
+def _session_seconds(payload: Mapping[str, object]) -> int | None:
+    """The seconds one session ran: its own ``engine_s``, else its ``latency_ms``, as ``show`` reads it."""
+    seconds = _as_int(payload.get("engine_s"))
+    if seconds is not None:
+        return seconds
+    millis = _as_int(payload.get("latency_ms"))
+    return None if millis is None else round(millis / 1000)
 
 
 def _session_tokens(payload: Mapping[str, object]) -> int | None:
