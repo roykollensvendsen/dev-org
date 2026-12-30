@@ -15,11 +15,10 @@ from __future__ import annotations
 
 import ast
 import pathlib
-import re
 from typing import TYPE_CHECKING, Any, get_protocol_members
 
 from tests.test_architecture_store import new_holders
-from tests.test_architecture_store_contracts import SRC
+from tests.test_architecture_store_contracts import SRC, _line_taking_the_whole_store
 
 from dev_org.sinks import record_builders, records
 from dev_org.state.store import AttemptStore, EventStore, InMemoryStore, TaskStore
@@ -28,8 +27,6 @@ if TYPE_CHECKING:
     from types import ModuleType
 
 FOLDER = SRC / "sinks"
-#: The whole record contract; a concrete store that keeps every kind (issue #3039) is not counted.
-WHOLE_STORE = re.compile(r"\bStore\b")
 #: The per-record contracts a sink may take (epic #2917: never a whole store).
 _RECORD_CONTRACTS = ("TaskStore", "AttemptStore", "EventStore")
 #: The trace writer a sink may also take; it appends a record to the trace, not a store.
@@ -37,16 +34,16 @@ _TRACE_APPEND = "append_record"
 
 
 def _whole_store_lines(folder: pathlib.Path) -> dict[str, list[int]]:
-    """Each file of the folder with the lines naming the whole record contract."""
+    """Each file of the folder with the first line that takes the whole record contract.
+
+    The daily measure's own reading decides, so a docstring or a quoted word
+    such as a test's ``"Store" not in names`` is not counted (PR #6040).
+    """
     found: dict[str, list[int]] = {}
     for path in sorted(folder.rglob("*.py")):
-        hits = [
-            number
-            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1)
-            if WHOLE_STORE.search(line)
-        ]
-        if hits:
-            found[path.relative_to(folder).as_posix()] = hits
+        line = _line_taking_the_whole_store(path.read_text(encoding="utf-8"))
+        if line is not None:
+            found[path.relative_to(folder).as_posix()] = [line]
     return found
 
 
@@ -96,6 +93,17 @@ def test_a_new_whole_store_in_the_sinks_folder_is_found(tmp_path: pathlib.Path) 
         '"""Wide."""\n\nfrom dev_org.state.store import Store\n', encoding="utf-8"
     )
     assert _whole_store_lines(tmp_path) == {"wide.py": [3]}
+
+
+def test_a_sink_test_that_only_names_the_store_in_words_is_not_counted(tmp_path: pathlib.Path) -> None:
+    """A test in the sinks' folder that guards against ``Store`` by name does not take it (PR #6040)."""
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_guard.py").write_text(
+        '"""The sinks take no ``Store``."""\n\n\ndef test_it(names: list[str]) -> None:\n'
+        '    assert "Store" not in names\n',
+        encoding="utf-8",
+    )
+    assert _whole_store_lines(tmp_path) == {}
 
 
 #: The sinks' own files that take a record contract, each of which must stay off the whole one.
