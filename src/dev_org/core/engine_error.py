@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 #: The kinds of failure LOG-R25 names, each with the words in an error's
 #: text that identify it, checked in this order. The first that matches wins.
 _KIND_MARKERS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("rate_limited", ("rate limit", "rate_limit", "too many requests", "429")),
+    ("rate_limited", ("rate limit", "rate_limit", "too many requests", "429", "usage limit", "your limit")),
     ("invalid_request", ("invalid request", "invalid_request", "bad request", "does not know the model")),
     ("timeout", ("timed out", "timeout", "time out")),
     ("connection", ("connection", "unreachable", "could not connect", "name resolution")),
