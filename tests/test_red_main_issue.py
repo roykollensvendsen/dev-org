@@ -129,6 +129,7 @@ class RepeatGateway(FakeGateway):
         self.bodies = {issue.number: issue.body for issue in closed}
         self.reopened: list[str] = []
         self.closed_now: list[str] = []
+        self.marked: list[tuple[str, str]] = []
 
     def main_runs(self) -> list[main_watch.MainRun]:
         return self.runs
@@ -145,6 +146,10 @@ class RepeatGateway(FakeGateway):
         self.bodies[number] = body
         self.reopened.append(number)
         self.issue = number
+
+    def mark_main_issue_flaky(self, number: str, *, body: str, comment: str) -> None:
+        self.bodies[number] = body
+        self.marked.append((number, comment))
 
     def close_main_issue(self, number: str, *, comment: str) -> None:
         del comment
@@ -272,4 +277,14 @@ def test_github_reads_closed_watch_issues_and_reopens_one() -> None:
     assert host.calls[-2:] == [
         ("PATCH", "/repos/o/r/issues/5818", {"state": "open", "body": "new"}),
         ("POST", "/repos/o/r/issues/5818/comments", {"body": "again"}),
+    ]
+
+
+def test_github_marks_an_open_watch_issue_flaky() -> None:
+    host = IssuesHost()
+    host.mark_main_issue_flaky("5934", body="new", comment="green proves nothing")
+    assert host.calls[-3:] == [
+        ("PATCH", "/repos/o/r/issues/5934", {"body": "new"}),
+        ("POST", "/repos/o/r/issues/5934/labels", {"labels": ["flaky"]}),
+        ("POST", "/repos/o/r/issues/5934/comments", {"body": "green proves nothing"}),
     ]
