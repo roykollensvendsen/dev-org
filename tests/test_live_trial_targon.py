@@ -56,6 +56,7 @@ USER = "ubuntu"
 
 pytestmark = [
     pytest.mark.real_home,  # the keys file is found in the real home at import
+    pytest.mark.real_engine,  # calls a provider, so the network guard lets it out (issue #6017)
     pytest.mark.skipif(
         not go_allowed(),
         reason=f"paid trial rental needs {GO}=1 and {CAP}>0",
