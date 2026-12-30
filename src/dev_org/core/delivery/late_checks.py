@@ -31,9 +31,17 @@ SKIPPED = "skipped"
 LATE_LINT_MARK: dict[str, object] = {"late_lint": True}
 
 
-def late_at(started: float, budget_s: int) -> float:
-    """The monotonic time after which a delivery that started at ``started`` is late."""
-    return started + budget_s * LATE_SHARE
+def late_at(started: float, budget_s: int, *, cut_short_at: float | None = None, reserve_s: int = 0) -> float:
+    """The monotonic time after which a delivery that started at ``started`` is late.
+
+    An attempt cut short at its engine deadline ends past two thirds of the
+    budget, so the checks it must run (DEL-R12) were always skipped. It keeps
+    the checks' reserved ``reserve_s`` from ``cut_short_at``, when the engine stopped (issue #5910).
+    """
+    late = started + budget_s * LATE_SHARE
+    if cut_short_at is None:
+        return late
+    return max(late, cut_short_at + reserve_s)
 
 
 def is_late(deadline: float | None) -> bool:

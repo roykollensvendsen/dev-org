@@ -96,6 +96,8 @@ class _Run:
     started: float = 0.0
     commit: str = ""
     cut_short: str = ""
+    #: When the engine stopped at its deadline; None for an engine that ended in time.
+    cut_short_at: float | None = None
 
     @property
     def issue_text(self) -> str:
@@ -220,7 +222,7 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
                 workspace=str(self._active_dir()),
             )
         except DeliveryPartialError as cut_short:  # not ``partial``: functools.partial is used below
-            run.commit, run.cut_short = cut_short.commit, cut_short.reason
+            run.commit, run.cut_short, run.cut_short_at = cut_short.commit, cut_short.reason, time.monotonic()
         except ModelUnknownError as error:
             # Only the operator can name another model: the attempt ends as stopped (DEL-R53),
             # never retrying the engine's default (DEL-R41).
@@ -280,7 +282,11 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         self._push(branch=branch)
         republish = (catch_up, regenerate, partial(self._retrail, branch), partial(self._push, branch=branch))
         checks_started = time.monotonic()
-        self._late_at = late_checks.late_at(run.started, self.engine_budget_s)  # issue #3265
+        # Late after two thirds (issue #3265); a cut-short attempt keeps its checks' time (issue #5910).
+        reserve_s = self._checks_reserve_s()
+        self._late_at = late_checks.late_at(
+            run.started, self.engine_budget_s, cut_short_at=run.cut_short_at, reserve_s=reserve_s
+        )
         self._ends_at = run.started + self.engine_budget_s
         verify = partial(
             self._verify,
