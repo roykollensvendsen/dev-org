@@ -167,7 +167,7 @@ class _Door:
         return SimpleNamespace(run_once=lambda _snapshots: None, on_event=lambda _kind, _payload: None)
 
 
-def _stall_watch_raising(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Callable[[], str]:
+def stall_watch_raising(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Callable[[], str]:
     """The real merge pass of the loop, whose stall watch reading raises ``boom``."""
 
     def raising(_snapshots: object, _adapter: object) -> list[dict[str, object]]:
@@ -200,7 +200,7 @@ def test_a_raising_stall_watch_writes_one_fault_named_stall_watch_and_the_next_l
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """AC2: the stall watch raising inside the merge pass is named ``stall_watch``, not ``merge``."""
-    run = _Run(merge_pass=_stall_watch_raising(monkeypatch, tmp_path))
+    run = _Run(merge_pass=stall_watch_raising(monkeypatch, tmp_path))
 
     started = run.run()
 

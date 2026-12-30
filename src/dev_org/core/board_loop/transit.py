@@ -203,7 +203,8 @@ class TransitSteps:
             ("merge_pass", self.merge_pass, self._run_merge_pass),
             ("propose_splits", self.propose_splits, self._run_propose_splits),
             ("escalate", self.escalate, self._run_escalate),
-            ("idle_groom", self.idle_groom, self._run_idle_groom),
+            # The groom had no guard: its fault ended the upkeep as a failed look (issue #6056).
+            ("idle_groom", self.idle_groom, lambda: guarded_step("groom", self._run_idle_groom, self._emit)),
         )
         for name, wired, step in steps:
             if wired is None:  # an unwired step does nothing, so it writes nothing
