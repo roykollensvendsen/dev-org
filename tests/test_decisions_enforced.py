@@ -16,6 +16,7 @@ import re
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DECISIONS = ROOT / "decisions"
 MARKER = "How it is enforced:"
+#: A test in the shared folder, or in a module's own ``tests/`` (issue #6078).
 TEST_REF = re.compile(r"((?:\w+/)*tests/[\w/]+\.py)(?:::(\w+))?")
 PENDING = re.compile(r"pending issue #\d+")
 
@@ -79,3 +80,15 @@ def test_a_missing_line_and_a_missing_test_are_caught(tmp_path: pathlib.Path) ->
     assert problems(f"{MARKER}\n`tests/test_real.py::test_here`.\n", tmp_path) == []
     assert problems(f"{MARKER} not enforceable: it is a choice of who decides, not code.\n", tmp_path) == []
     assert problems(f"{MARKER} pending issue #1141, which adds the check.\n", tmp_path) == []
+
+
+def test_a_test_in_a_module_folder_is_found(tmp_path: pathlib.Path) -> None:
+    """A record may name a test that moved into its module's own folder (issue #6078)."""
+    home = tmp_path / "src" / "pkg" / "tests"
+    home.mkdir(parents=True)
+    (home / "test_moved.py").write_text("def test_here():\n    pass\n")
+
+    assert problems(f"{MARKER} `src/pkg/tests/test_moved.py::test_here`.\n", tmp_path) == []
+    assert problems(f"{MARKER} `src/pkg/tests/test_gone.py`.\n", tmp_path) == [
+        "src/pkg/tests/test_gone.py does not exist"
+    ]

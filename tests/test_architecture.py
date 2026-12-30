@@ -119,7 +119,11 @@ def _whole_store_names(path: pathlib.Path) -> list[str]:
 
 
 def test_core_takes_no_whole_store():
-    """Each core module names only the per-record contracts it calls (issue #3164)."""
+    """Each core module names only the per-record contracts it calls (issue #3164).
+
+    A module's own ``tests/`` are left out: a test may name the whole contract to
+    show that a double offers none of it (issue #6078).
+    """
     code = [path for path in sorted(CORE.rglob("*.py")) if "tests" not in path.relative_to(CORE).parts]
     assert [where for path in code for where in _whole_store_names(path)] == []
 
