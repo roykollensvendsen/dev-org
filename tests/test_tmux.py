@@ -108,6 +108,8 @@ def test_apply_tmux_view_is_best_effort_and_silent_on_no_trace(tmp_path, monkeyp
     """
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
+    no_server = TmuxSessions(run=lambda _command: (1, "no server running"))
+    monkeypatch.setattr(tmux_view, "TmuxSessions", lambda **_: no_server)
     tmux_view.apply_tmux_view()  # no trace -> no-op
     assert True  # reached without raising
 
@@ -143,7 +145,6 @@ def test_reconcile_removes_sessions_whose_deliveries_ended(tmp_path, monkeypatch
     the active rows and then removes every devorg- session not among them —
     so an ended delivery's session is gone, not shown forever.
     """
-    real_run = TmuxSessions().run  # the real runner, for list/kill plumbing
 
     class RecordingTmux(TmuxSessions):
         """A TmuxSessions whose runner records what was created and killed."""
@@ -173,7 +174,7 @@ def test_reconcile_removes_sessions_whose_deliveries_ended(tmp_path, monkeypatch
                     return (0, "")
                 if kind == ["tmux", "has-session"]:
                     return (0, "") if command[3] in self.sessions else (1, "no session")
-                return real_run(command)
+                return (0, "")  # never real tmux without its own socket (TMUX-R27)
 
             self.run = record
 
@@ -220,7 +221,6 @@ def test_reconcile_with_no_known_rows_does_not_kill_active_sessions(tmp_path, mo
     must leave sessions alone; the explicit manual `tmux --apply` path is
     where an operator asks to clean up.
     """
-    real_run = TmuxSessions().run
 
     class RecordingTmux(TmuxSessions):
         def __init__(self, **kwargs: object) -> None:
@@ -241,7 +241,7 @@ def test_reconcile_with_no_known_rows_does_not_kill_active_sessions(tmp_path, mo
                     return (0, "")
                 if kind == ["tmux", "has-session"]:
                     return (0, "") if command[3] in self.sessions else (1, "no session")
-                return real_run(command)
+                return (0, "")  # never real tmux without its own socket (TMUX-R27)
 
             self.run = record
 
