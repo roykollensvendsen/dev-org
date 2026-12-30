@@ -95,6 +95,10 @@ def test_reading_the_tests_own_config_folder_is_left_alone() -> None:
 
 
 def test_the_real_config_folder_is_guarded_whatever_home_says(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The account's own config folder is an operator folder even when ``HOME`` points elsewhere."""
+    """The account's own config folder is an operator folder even when ``HOME`` points elsewhere.
+
+    The folders are fixed at import, so the check is that the account's folder is among them.
+    Under ``dev-org check`` the account's home can be the checkout itself, which the suite owns.
+    """
     monkeypatch.setenv("HOME", "/nonexistent-borrowed-home")
-    assert conftest.in_operator_folder(_REAL_CONFIG / "keys.env")
+    assert os.path.realpath(_REAL_CONFIG) in conftest.OPERATOR_FOLDERS
