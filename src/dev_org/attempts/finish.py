@@ -199,12 +199,18 @@ def _merge_and_close(
     merge_commit = github.merge_pr(pr)
     look.emit(
         "pr.merged",
-        {"pr": int(pr), "merge_commit": merge_commit, "by": "dev-org", "rule": "green_complete_unprotected"},
+        {
+            "pr": int(pr),
+            "merge_commit": merge_commit,
+            "by": "dev-org",
+            "rule": "green_complete_unprotected",
+            "approved_by": "no approval needed",  # the rule needs none (GIT-R23, issue #5960)
+        },
         issue=issue,
         attempt=attempt,
         at=now,
         text=f"PR #{pr} by dev-org",
-        details=("rule: checks green, complete, not protected, not held",),
+        details=("rule: checks green, complete, not protected, not held", "approved by: no approval needed"),
     )
     board.update_issue(number, {"state": "CLOSED"})
     duration = duration_s(str(state.get("started_at") or ""), now)

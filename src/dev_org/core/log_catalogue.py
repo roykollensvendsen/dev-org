@@ -269,7 +269,8 @@ EVENT_CATALOGUE: dict[str, dict[str, object]] = json.loads(
       "pr",
       "merge_commit",
       "by",
-      "rule"
+      "rule",
+      "approved_by"
     ],
     "conditional_payload": {}
   },

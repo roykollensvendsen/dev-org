@@ -245,7 +245,9 @@ def _pr_number(pr: object) -> object:
 def _pr_merged(event: FollowedEvent) -> LogRecord | None:
     """The merge as the event names it: a hand merge says the operator (GIT-R23, issue #5740).
 
-    An event that names no merger or rule is an older one dev-org armed.
+    An event that names no merger or rule is an older one dev-org armed. The
+    approver the merge pass named is kept, and shown under the line; an older
+    event that names none keeps it null (issue #5960).
     """
     pr = _pr_number(event.payload.get("pr"))
     commit = event.payload.get("merge_commit")
@@ -253,12 +255,16 @@ def _pr_merged(event: FollowedEvent) -> LogRecord | None:
         return None
     by = str(event.payload.get("by") or "dev-org")
     rule = str(event.payload.get("rule") or "green_complete_unprotected")
+    approved = event.payload.get("approved_by")
+    approved_by = approved if isinstance(approved, str) and approved else None
+    details = (f"approved by: {approved_by}",) if approved_by else ()
     return make_record(
         "pr.merged",
         LOGGED_PROJECT,
-        {"pr": pr, "merge_commit": commit, "by": by, "rule": rule},
+        {"pr": pr, "merge_commit": commit, "by": by, "rule": rule, "approved_by": approved_by},
         issue=_merged_issue(event),
         occurred_at=event.at,
+        details=details,
     )
 
 

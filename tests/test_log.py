@@ -102,6 +102,7 @@ def _merged(**overrides):
             "merge_commit": "8c1d2e74a90b3f6d5e21c07f9ab4d3e8f6a1b2c0",
             "by": "dev-org",
             "rule": "green_complete_unprotected",
+            "approved_by": "no approval needed",
         },
         issue=11,
         attempt=1,
@@ -406,7 +407,13 @@ def test_payload_types_are_checked_against_the_page_table() -> None:
         make_record(
             "pr.merged",
             "example/shop",
-            {"pr": 21, "merge_commit": "abc", "by": "dev-org", "rule": "green_complete_unprotected"},
+            {
+                "pr": 21,
+                "merge_commit": "abc",
+                "by": "dev-org",
+                "rule": "green_complete_unprotected",
+                "approved_by": None,
+            },
             issue=11,
         )
     with pytest.raises(InvalidRecordError, match="interval_s"):
@@ -1021,6 +1028,7 @@ def _closed11():
                 "merge_commit": "8c1d2e74a90b3f6d5e21c07f9ab4d3e8f6a1b2c0",
                 "by": "dev-org",
                 "rule": "green_complete_unprotected",
+                "approved_by": "no approval needed",
             },
             issue=11,
             attempt=1,

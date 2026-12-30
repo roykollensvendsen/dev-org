@@ -376,7 +376,13 @@ def _ended11() -> list[LogRecord]:
         ),
         _win_rec(
             "pr.merged",
-            {"pr": 21, "merge_commit": "d" * 40, "by": "dev-org", "rule": "green_complete_unprotected"},
+            {
+                "pr": 21,
+                "merge_commit": "d" * 40,
+                "by": "dev-org",
+                "rule": "green_complete_unprotected",
+                "approved_by": None,
+            },
             issue=11,
             attempt=1,
             when="2026-12-02T08:20:02Z",
