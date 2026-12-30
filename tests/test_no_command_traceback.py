@@ -5,12 +5,8 @@ test runs every command in the command table (the ``dev-org.commands.v1``
 table of CLI-R49) against the faults that caused those tracebacks: an
 argument it does not accept, and a log store that refuses the connection.
 
-Each run is a clean room. The environment holds only what the test sets:
-every folder dev-org keeps points into ``tmp_path``, the log store is a
-PostgreSQL address nobody listens on, and ``PATH`` holds ``git`` and a ``gh``
-that answers as an offline machine does, so ``tmux`` and ``ssh`` are missing
-tools rather than real ones. The working folder is an empty temporary one,
-and git may not climb out of it, so no command finds a checkout.
+Each run is a clean room (``tests/clean_room.py``): temporary folders only,
+a log store nobody listens on, and no tool but ``git`` and an offline ``gh``.
 
 Every run must end with one of the six exit codes of CLI-R6, no line of
 stderr may start ``Traceback``, and the error must be at most three lines
@@ -20,8 +16,6 @@ and last lines, so the mend can be found without running the test again.
 
 from __future__ import annotations
 
-import os
-import shutil
 import signal
 import sys
 import traceback
@@ -29,21 +23,14 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
+from tests import clean_room as room
 
 from dev_org import cli, cli_shell
 from dev_org.cli_shell import Exit
-from dev_org.commands.commands import describe
-from dev_org.commands.doctor import checks as doctor_checks
-from dev_org.commands.status import health_gather
-from dev_org.core import maintainers
-from dev_org.state import forms
 
 if TYPE_CHECKING:
     from pathlib import Path
     from types import FrameType
-
-#: An address on which nothing listens: the connection is refused at once.
-_UNREACHABLE_LOG = "postgresql://devorg@127.0.0.1:1/devorg?connect_timeout=2"
 
 #: An option no command accepts.
 _UNKNOWN_OPTION = "--no-such-option-5895"
@@ -52,16 +39,6 @@ _UNKNOWN_OPTION = "--no-such-option-5895"
 _SECONDS = 60
 
 _SIX = {int(code) for code in Exit}
-
-#: A ``gh`` that answers as it does on a machine with no network.
-_OFFLINE_GH = '#!/bin/sh\necho "error connecting to api.github.com" >&2\nexit 1\n'
-
-#: What a command is given beside the fault, so it acts on temporary state.
-#: Bare, ``upgrade`` would fetch and move the checkout this test runs from.
-_AIMED_AT_THE_ROOM = {"upgrade": ["--checkout", "."]}
-
-#: The suite's own guards, kept in the clean room so they still watch the run.
-_SUITE_GUARDS = ("DEVORG_CHILD_GUARD_", "PYTHONPATH", "PYTEST_", "TMPDIR")
 
 
 @dataclass(frozen=True)
@@ -90,54 +67,10 @@ class _TooLong(BaseException):
     """The command ran past its time; a BaseException, so no handler takes it."""
 
 
-def _commands() -> list[str]:
-    """Every command name in the table behind ``dev-org --help --json``."""
-    return [entry["name"] for entry in describe(cli.build_parser())["commands"]]
-
-
 @pytest.fixture
 def clean_room(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """An environment that holds only temporary folders and an unreachable log."""
-    tools = tmp_path / "bin"
-    tools.mkdir()
-    git = shutil.which("git")
-    if git:
-        (tools / "git").symlink_to(git)
-    offline_gh = tools / "gh"
-    offline_gh.write_text(_OFFLINE_GH, encoding="utf-8")
-    offline_gh.chmod(0o755)
-    for key in list(os.environ):
-        if not key.startswith(_SUITE_GUARDS):
-            monkeypatch.delenv(key)
-    folders = {
-        "HOME": "home",
-        "XDG_STATE_HOME": "state",
-        "XDG_CONFIG_HOME": "config",
-        "XDG_CACHE_HOME": "cache",
-        "XDG_RUNTIME_DIR": "run",
-        forms.STATE_DIR_ENV: "state/dev-org",
-        forms.CONFIG_DIR_ENV: "config/dev-org",
-        forms.LOG_DIR_ENV: "log",
-        forms.WORKTREES_ROOT_ENV: "work",
-        "TMUX_TMPDIR": "tmux",
-    }
-    for key, name in folders.items():
-        (tmp_path / name).mkdir(parents=True, exist_ok=True)
-        monkeypatch.setenv(key, str(tmp_path / name))
-    # The temporary folder may lie inside a checkout; git must not climb into it.
-    fixed = {"PATH": str(tools), "DEVORG_PG_DSN": _UNREACHABLE_LOG, "GIT_CEILING_DIRECTORIES": str(tmp_path)}
-    fixed["NO_COLOR"] = "1"
-    for key, value in {**fixed, "LC_ALL": "C.UTF-8", "TZ": "UTC", "COLUMNS": "80"}.items():
-        monkeypatch.setenv(key, value)
-    # These two paths are fixed at import, before the folders above are set.
-    monkeypatch.setattr(health_gather, "MERGE_PASS_HEARTBEAT", tmp_path / "config" / "night-watch-heartbeat")
-    monkeypatch.setattr(doctor_checks, "DEFAULT_WORKSPACE", forms.repos_dir() / "dev-org")
-    room = tmp_path / "room"
-    room.mkdir()
-    # Commands that read dev-org's own code read the empty room instead: the scan
-    # of every test file took a minute on a busy machine and proves nothing here.
-    monkeypatch.setattr(maintainers, "default_root", lambda: room)
-    monkeypatch.chdir(room)
+    room.enter(monkeypatch, tmp_path)
 
 
 def _stop(_signum: int, _frame: FrameType | None) -> None:
@@ -200,7 +133,7 @@ def _check(fault: Fault, capsys: pytest.CaptureFixture[str]) -> None:
     assert not problems, f"{fault.label}: " + "; ".join(problems)
 
 
-COMMANDS = _commands()
+COMMANDS = room.commands()
 
 
 @pytest.mark.usefixtures("clean_room")
@@ -218,7 +151,7 @@ def test_a_log_store_that_cannot_be_reached_ends_without_a_traceback(
     command: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Criteria 1-3: with the log store refusing every connection, no command ends in a stack."""
-    argv = [command, *_AIMED_AT_THE_ROOM.get(command, [])]
+    argv = [command, *room.AIMED_AT_THE_ROOM.get(command, [])]
     _check(Fault(command, "a log store that refuses the connection", argv), capsys)
 
 
