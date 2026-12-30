@@ -22,6 +22,16 @@ SKIPPED_PREFIX = "skipped:"
 JUNIT_FAILED = "junit_failed"
 #: What ``failing_tests`` holds when a check failed on tests that no result names (DEL-R63).
 UNKNOWN_TESTS = "failing tests unknown"
+#: What the record says when the tests failed but their results could not be read (issue #5883).
+UNREAD_RESULTS = "the test results could not be read"
+#: Words a test step's command holds: pytest, its JUnit file, or cargo's test runner.
+_TEST_RUNNERS = ("pytest", "--junitxml", "cargo test")
+
+
+def runs_tests(result: object) -> bool:
+    """Whether one local check's result is the test step, read from its command (issue #5883)."""
+    command = str(result.get("command", "")) if isinstance(result, dict) else ""
+    return any(word in command for word in _TEST_RUNNERS)
 
 
 def named_tests(failing: object) -> tuple[str, ...]:

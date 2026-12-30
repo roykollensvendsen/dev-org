@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.core import ci_budget, ready_on_ci, ready_on_ci_round, retry_failures
 from dev_org.core.checks_handback import HEAD_NOT_CHECKED
-from dev_org.core.junit_results import JUNIT_FAILED, UNKNOWN_TESTS
+from dev_org.core.junit_results import JUNIT_FAILED, UNKNOWN_TESTS, UNREAD_RESULTS, runs_tests
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -96,12 +96,22 @@ def unknown_tests(verification: dict[str, object]) -> list[str]:
     That is pytest counting a failure, or a failed check with no readable
     JUnit file, so the record never shows an empty list for a red suite.
     """
-    results = retry_failures.results_of(verification)
-    failed = any(isinstance(result, dict) and not result.get("passed") for result in results)
-    if not failed or verification.get(HEAD_NOT_CHECKED):  # no check ran on this head (issue #5121)
+    suspects = _test_checks_failed(verification)
+    if not suspects or verification.get(HEAD_NOT_CHECKED):  # no check ran on this head (issue #5121)
         return []
     unread = JUNIT_FAILED not in verification
-    return [UNKNOWN_TESTS] if unread or retry_failures.counted_failures(results) else []
+    return [UNKNOWN_TESTS] if unread or retry_failures.counted_failures(suspects) else []
+
+
+def _test_checks_failed(verification: dict[str, object]) -> list[object]:
+    """The failed checks that may have failed on tests (issue #5883).
+
+    That is the test step when the run shows which one it is, so a failed
+    linter beside a passing test step lists no tests; else every failed check.
+    """
+    results = [result for result in retry_failures.results_of(verification) if isinstance(result, dict)]
+    steps = [result for result in results if runs_tests(result) or retry_failures.failed_on_tests(result)]
+    return [result for result in steps or results if not result.get("passed")]
 
 
 def failed_tests_record(verification: dict[str, object]) -> dict[str, object]:
@@ -109,31 +119,36 @@ def failed_tests_record(verification: dict[str, object]) -> dict[str, object]:
 
     ``local_checks`` reads as DEL-E12 does: ``local checks: 2 tests failed``,
     or ``local checks: <check> failed`` when no test failed, as for a linter.
+    Tests that failed with no readable results say so in words (issue #5883).
     """
     found = retry_failures.failures(verification)
     checks = [item for item in found if item.get("kind") == "check"]
     if not checks:
         return {}
     tests = [item for item in found if item.get("kind") == "test"]
-    check = _check_that_failed(verification, checks, tested=bool(tests))
+    unread = not tests and bool(unknown_tests(verification))
+    check = _check_that_failed(verification, checks, tested=bool(tests) or unread)
+    record: dict[str, object] = {"failed_check": check["name"], "first_error": check.get("error", "")}
+    if unread:
+        return record | {"test_results": UNREAD_RESULTS, "local_checks": unread_line(check["name"])}
     errors = [{"test": item["name"], "error": item.get("error", "")} for item in tests]
-    return {
-        "failed_check": check["name"],
-        "first_error": check.get("error", ""),
+    return record | {
         "failing_test_errors": errors[:MOST_TESTS],
         "local_checks": checks_line(check["name"], len(tests)),
     }
+
+
+def unread_line(check: str) -> str:
+    """The local checks' line when ``check`` failed on tests whose results could not be read."""
+    return f"local checks: {check} failed; {UNREAD_RESULTS}"
 
 
 def _check_that_failed(
     verification: dict[str, object], checks: list[dict[str, str]], *, tested: bool
 ) -> dict[str, str]:
     """The failed check the record names: the one that ran the failed tests, else the first."""
-    results = retry_failures.results_of(verification)
-    failed = [
-        result for result in results if isinstance(result, dict) and retry_failures.failed_on_tests(result)
-    ]
-    on_tests = {str(result.get("command", "")) for result in failed}
+    failed = _test_checks_failed(verification)
+    on_tests = {str(result.get("command", "")) for result in failed if isinstance(result, dict)}
     named = [check for check in checks if check["name"] in on_tests] if tested else []
     return (named or checks)[0]
 
