@@ -15,7 +15,8 @@ delivery's tmux window. It is carried by:
   `is_sign_of_life`.
 - `dev_org.core.views.needs`: `needs_kind`, `window_options`, and the rows
   the delivery window draws from a delivery's facts.
-- `dev_org.core.views.text`: `clean_text`, `moment_short` and `record_text`.
+- `dev_org.core.views.text`: `clean_text`, `moment_short`, `record_text`,
+  `display_width` and `cut_right`.
 - `dev_org.core.views.windows`: the delivery window (`render_delivery_window`,
   `delivery_layout`, the seen and checked rows), the status line
   (`status_line`, `StatusWindow`, `doubled`), `opens_window`,
@@ -42,3 +43,7 @@ consumer (issue #3831).
 Version 1.4 adds `is_known` and `is_sign_of_life`, so every reader of the
 record store skips an event it does not know the same way (LOG-R33,
 issue #5771); they break no consumer.
+Version 1.5 adds `display_width` and `cut_right` to the text rules, and
+lets `render_overview` take the pane's `width`, so no row of window 0
+wraps (TMUX-R10, issue #6005); a caller that leaves `width` out draws as
+before.
