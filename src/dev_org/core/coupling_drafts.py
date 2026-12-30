@@ -119,9 +119,10 @@ def draft_coupling_issue(issues: Sequence[BoardIssue], drafter: CouplingDrafter,
         return None
     ranking = drafter.rank()
     today = set(drafter.days.drafted(drafter.today()))
-    edge = top_unnamed((e for e in ranking.edges if edge_key(e) not in today), issues)
+    candidates = [e for e in ranking.edges if edge_key(e) not in today]
+    edge = top_unnamed(candidates, issues)
     if edge is None:
-        emit(SKIPPED, {"reason": f"no import gains {MIN_GAIN} points that no open issue names"})
+        emit(SKIPPED, {"reason": _why_none(candidates)})
         return None
     title, body = draft(edge, ranking)
     number = drafter.board.file_main_issue(title=title, body=body, labels=labels_for(edge, ranking))
@@ -138,6 +139,15 @@ def _why_wait(issues: Sequence[BoardIssue], drafter: CouplingDrafter) -> str:
     if len(drafter.days.drafted(drafter.today())) >= PER_DAY:
         return f"{PER_DAY} coupling issues were drafted today already"
     return ""
+
+
+def _why_none(candidates: Sequence[CostlyEdge]) -> str:
+    """Why no import was drafted, naming each wiring import that was passed over."""
+    reason = f"no import gains {MIN_GAIN} points that no open issue names"
+    wiring = [edge_key(e) for e in candidates if e.gain >= MIN_GAIN and is_wiring(e.importer)]
+    if wiring:
+        reason += f"; passed over the wiring imports {', '.join(wiring)}, which no split removes"
+    return reason
 
 
 def top_unnamed(edges: Iterable[CostlyEdge], issues: Sequence[BoardIssue]) -> CostlyEdge | None:

@@ -143,10 +143,14 @@ def test_an_import_made_by_a_wiring_module_is_passed_over_for_the_next() -> None
 
 
 def test_a_ranking_of_only_wiring_imports_drafts_nothing() -> None:
-    board = Board()
+    board, events = Board(), []
     nested = Edge(0.8, "commands.coupling_wiring", "gateway", ("x",))
-    assert draft_coupling_issue([], drafter(board, [WIRING_EDGE, nested]), lambda *_: None) is None
+    step = drafter(board, [WIRING_EDGE, nested])
+    assert draft_coupling_issue([], step, lambda k, p: events.append((k, p))) is None
     assert board.filed == []
+    [(kind, payload)] = events
+    assert kind == coupling_drafts.SKIPPED
+    assert "board_wiring -> gateway, commands.coupling_wiring -> gateway" in str(payload["reason"])
 
 
 def test_enough_ready_issues_for_the_lanes_drafts_nothing() -> None:
