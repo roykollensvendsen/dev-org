@@ -26,11 +26,10 @@ from dev_org.core.views.delivery_window import (
     DeliveryInput,
     DeliveryLayout,
     delivery_layout,
-    display_width,
     render_delivery_window,
 )
 from dev_org.core.views.needs import needs_kind, window_options
-from dev_org.core.views.text import clean_text
+from dev_org.core.views.text import clean_text, display_width
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
