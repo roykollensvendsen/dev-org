@@ -15,9 +15,11 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
+from dev_org.voice.look.limits import read_within
 from dev_org.voice.say import parse_time
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 #: The story's local time. Period boundaries are local (VOICE-R24 recap).
@@ -63,19 +65,58 @@ def _read_json(path: Path, default: dict[str, Any]) -> dict[str, Any]:
     return loaded if isinstance(loaded, dict) else copy.deepcopy(default)
 
 
-def load_snapshot(fixture_dir: Path, variant: str | None = None) -> dict[str, Any]:
+def _read_board_and_log(
+    fixture_dir: Path, limit: float | None
+) -> tuple[dict[str, Any], dict[str, Any], set[str]]:
+    """The board and the log, read at once within the limit, and the sources that were late.
+
+    A late source reads as empty here; the caller marks it lost, so
+    what only it knows becomes ``None`` (VOICE-R29).
+    """
+    defaults: dict[str, dict[str, Any]] = {
+        "board": {"project": _PROJECT, "issues": []},
+        "log": {"events": []},
+    }
+
+    def reader(name: str) -> Callable[[], dict[str, Any]]:
+        return lambda: _read_json(fixture_dir / f"{name}.json", defaults[name])
+
+    if limit is None:
+        return reader("board")(), reader("log")(), set()
+    values, late = read_within({name: reader(name) for name in defaults}, limit)
+    board = values.get("board", copy.deepcopy(defaults["board"]))
+    log = values.get("log", copy.deepcopy(defaults["log"]))
+    return board, log, late
+
+
+def _mark_late(snapshot: dict[str, Any], late: set[str]) -> None:
+    """Count each source that did not answer in time as lost (VOICE-R29)."""
+    for name in SOURCE_ORDER:
+        if name in late:
+            snapshot["sources"][name] = {
+                "state": "unreachable",
+                "since": None,
+                "why": "timeout",
+                "why_spoken": "it did not answer in time",
+            }
+
+
+def load_snapshot(
+    fixture_dir: Path, variant: str | None = None, *, limit: float | None = None
+) -> dict[str, Any]:
     """The records of one folder, with one named variant laid over them.
 
     A variant replaces the clock, merges the loop and the sources,
     replaces or patches issues by number, replaces the events or
-    appends to them. Nothing outside the folder is read.
+    appends to them. Nothing outside the folder is read. With a
+    ``limit`` in seconds, the board and the log are given up when they
+    take longer, and count as lost.
     """
     clock_path = fixture_dir / "clock.txt"
     now = parse_time(clock_path.read_text().strip()) if clock_path.exists() else None
     if now is None:
         now = datetime.now(UTC)
-    board = _read_json(fixture_dir / "board.json", {"project": _PROJECT, "issues": []})
-    log = _read_json(fixture_dir / "log.json", {"events": []})
+    board, log, late = _read_board_and_log(fixture_dir, limit)
     loop = _read_json(
         fixture_dir / "loop.json",
         {"state": "running", "since": None, "at": None, "needs_operator": False},
@@ -94,6 +135,7 @@ def load_snapshot(fixture_dir: Path, variant: str | None = None) -> dict[str, An
     }
     if variant:
         _apply_variant(snapshot, fixture_dir, variant)
+    _mark_late(snapshot, late)
     return snapshot
 
 

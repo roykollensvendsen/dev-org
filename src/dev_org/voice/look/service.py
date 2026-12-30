@@ -38,6 +38,7 @@ from dev_org.voice.look.data import (
     _timeout_data,
     _whats_new_groups,
 )
+from dev_org.voice.look.limits import source_limit
 from dev_org.voice.look.recap import recap_answer
 from dev_org.voice.look.records import (
     FIRST_COVERAGE,
@@ -183,9 +184,9 @@ class LookService:
         """The records as they stand, and the moment they are read."""
         return self._snapshot()
 
-    def _snapshot(self) -> tuple[dict[str, Any], datetime]:
-        """The records as they stand, and the moment they are read."""
-        snapshot = load_snapshot(self.fixture_dir, self.variant)
+    def _snapshot(self, limit: float | None = None) -> tuple[dict[str, Any], datetime]:
+        """The records and the moment they are read; a source over ``limit`` seconds is lost."""
+        snapshot = load_snapshot(self.fixture_dir, self.variant, limit=limit)
         self._apply_overlay(snapshot)
         now = self.clock or parse_time(snapshot.get("now")) or datetime.now(UTC)
         return snapshot, now
@@ -196,7 +197,7 @@ class LookService:
             cached = self._whats_new_cached()
             if cached is not None:
                 return cached
-        snapshot, now = self._snapshot()
+        snapshot, now = self._snapshot(source_limit(tool))
         outcome, reason, data = self._answer(tool, snapshot, now, args)
         answer: dict[str, Any] = {
             "schema": "dev-org.voice.v1",
