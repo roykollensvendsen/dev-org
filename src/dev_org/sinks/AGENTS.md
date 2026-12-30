@@ -11,10 +11,9 @@ writes each where other parts read it. An event lost here is work no screen show
 
 - `__init__.py`: the package's one-line description; it exports nothing.
 - `records.py`: opens the log store (`log_store`), translates an event for it
-  (`log_record_for`), and builds the writers: `delivery_event_sink` for all
-  three places, `log_store_writer` and `durable_event_sink` for one each.
-  `event_store_sink` writes to any store offering only the issue, attempt and
-  event contracts (`EventRecordStore`).
+  (`log_record_for`), and builds the writers: `delivery_event_sink` for all three
+  places, `log_store_writer` and `durable_event_sink` for one each, and
+  `event_store_sink` for any `EventRecordStore`: issue, attempt, event contracts.
 - `record_builders.py`: one small builder per event name, in the table
   `RECORD_BUILDERS`; each makes the log page's record of that event.
 - `log_place.py`: reads the `[log] copy` setting (`copy_place`) and picks the
@@ -37,6 +36,8 @@ writes each where other parts read it. An event lost here is work no screen show
 `delivery_event_sink` writes to the trace first, and to the other two only when
 that worked. `loop_journal.py` writes only refusals to the log store (LOG-R28), and
 all to the trace. All but `journal_loop_failed` write to the durable store too.
+`engine_refusal.py` writes the log store only: `status` counts refusals in the
+trace as refused deliveries (CLI-R46), and an engine's command is not one.
 
 ## Rules for a change
 
@@ -49,10 +50,9 @@ all to the trace. All but `journal_loop_failed` write to the durable store too.
 ## What it may use
 
 Only what `uses` in `module.toml` lists: the log's contract, the follow trace,
-the settings, and the state modules it reads: the folders, the issue and
-attempt models, the issue, attempt and event contracts, and the trace's event
-and file. Never the whole state package. Never import the loop, the deliveries or
-`dev_org.service`; they call this folder.
+the settings, and the state modules it reads: the folders, the issue and attempt
+models, the issue, attempt and event contracts, and the trace's event and file.
+Never import the whole state package, the loop, the deliveries or `dev_org.service`.
 
 ## Skills it loads
 
