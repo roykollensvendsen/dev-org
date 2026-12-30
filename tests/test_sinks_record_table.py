@@ -157,7 +157,13 @@ CASES: dict[str, tuple[dict[str, object], dict[str, object]]] = {
         _expected(
             "pr.merged",
             7,
-            {"pr": 41, "merge_commit": COMMIT, "by": "dev-org", "rule": "green_complete_unprotected"},
+            {
+                "pr": 41,
+                "merge_commit": COMMIT,
+                "by": "dev-org",
+                "rule": "green_complete_unprotected",
+                "approved_by": None,
+            },
             word="merged",
         ),
     ),
@@ -166,7 +172,13 @@ CASES: dict[str, tuple[dict[str, object], dict[str, object]]] = {
         _expected(
             "pr.merged",
             7,
-            {"pr": 41, "merge_commit": COMMIT, "by": "dev-org", "rule": "green_complete_unprotected"},
+            {
+                "pr": 41,
+                "merge_commit": COMMIT,
+                "by": "dev-org",
+                "rule": "green_complete_unprotected",
+                "approved_by": None,
+            },
             word="merged",
         ),
     ),

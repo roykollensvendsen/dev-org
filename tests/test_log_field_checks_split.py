@@ -72,7 +72,13 @@ def test_a_writer_meets_the_moved_check_and_the_same_error_classes() -> None:
     """The record a writer builds runs the moved check; both import paths give one class."""
     assert schema.InvalidRecordError is field_checks.InvalidRecordError
     assert schema.LogError is field_checks.LogError
-    payload = {"pr": "21", "merge_commit": "a" * 40, "by": "dev-org", "rule": "green_complete_unprotected"}
+    payload = {
+        "pr": "21",
+        "merge_commit": "a" * 40,
+        "by": "dev-org",
+        "rule": "green_complete_unprotected",
+        "approved_by": None,
+    }
     with pytest.raises(schema.InvalidRecordError, match="'pr' must be whole seconds or an integer"):
         schema.make_record("pr.merged", "example/shop", payload, issue=11)
 

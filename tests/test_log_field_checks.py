@@ -75,7 +75,13 @@ def test_a_field_with_no_named_kind_is_carried_as_built() -> None:
 
 def test_a_writer_meets_the_same_refusal_through_the_record_it_builds() -> None:
     """The table is the check a writer runs into when it builds a record."""
-    payload = {"pr": 21, "merge_commit": "abc", "by": "dev-org", "rule": "green_complete_unprotected"}
+    payload = {
+        "pr": 21,
+        "merge_commit": "abc",
+        "by": "dev-org",
+        "rule": "green_complete_unprotected",
+        "approved_by": None,
+    }
     with pytest.raises(InvalidRecordError) as refused:
         make_record("pr.merged", "example/shop", payload, issue=11)
     assert str(refused.value) == "pr.merged payload field 'merge_commit' must be 40 hex digits"

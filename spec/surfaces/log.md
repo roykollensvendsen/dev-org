@@ -230,7 +230,7 @@ On a phone, read the Word and Text columns; the rest is for builders.
 | `pr.opened` | `PR opened` | checked | `pr`, `url`, `draft`, `labels` | `#<pr>; waits for checks; no model runs`; a draft: `#<pr>, a draft, labelled <labels>` |
 | `delivery.work` | `work` | checked | `pr`, `commits`, `files_changed`, `lines_added`, `lines_removed` | How much work the delivery did, as dev-org read it from GitHub after `PR opened` (LOG-R27): `<n> commits, <k> files, +<a> -<r> lines on PR #<pr>`; a figure GitHub did not give reads `commits unknown`, `files unknown` or `lines unknown`, and when it gave none: `size unknown on PR #<pr>` |
 | `pr.checks` | `checks passed`, `CHECKS FAILED` | checked | `pr`, `outcome`, `passed`, `total`, `duration_s`, `failed`, `commit` | `PR #<pr>: <passed> of <total>, in <duration>`; failed: `PR #<pr>: <n> test failed (<first>), in <duration>`; out of time: `PR #<pr>: the checks did not end within <limit>` |
-| `pr.merged` | `merged` | checked | `pr`, `merge_commit`, `by`, `rule` | `PR #<pr> by <by>`, where `operator` reads `the operator`; `rule:` the rule's words |
+| `pr.merged` | `merged` | checked | `pr`, `merge_commit`, `by`, `rule`, `approved_by` | `PR #<pr> by <by>`, where `operator` reads `the operator`; `rule:` the rule's words; `approved by:` who approved, as the merged comment names it (GIT-R23) |
 | `pr.blocked` | `merge blocked` | checked | `pr`, `reason`, `detail` | `PR #<pr> ` and the reason's words |
 | `issue.closed` | `closed` | checked; `used` claimed | `pr`, `duration_s`, `attempts`, `commits`, `board_state`, `used` | `done in <duration>, <n> attempt; the board shows <state>`; `used:` for every attempt together (LOG-R23) |
 | `delivery.finished` | `PARTIAL`, `FAILED`, `stopped` | checked; `criteria` and `used` claimed | `outcome`, `reason`, `duration_s`, `used`, `kept`, `next`, and for `PARTIAL` `criteria` | `attempt <n> after <duration>: ` and the reason's words; `used:` for this attempt (LOG-R23); `kept:` on a `stopped` end that keeps anything; `then:` the words of `next` |
@@ -288,6 +288,7 @@ Every `payload` field has one type:
 |---|---|
 | `version`, `title`, `subject`, `branch`, `url`, `asks`, `answer_with`, `text`, `command`, `error`, `session` | string, whole and uncut |
 | `resumes`, `next`, `read_first` | string or `null`: the command that ends a pause; the words of `then:`; the command whose output the operator reads before answering, `null` when there is none |
+| `approved_by` | string or `null`: who approved a merge, in the words of the merged comment's `Approved by:` line, such as `no approval needed` or `the operator, by merging it`; `null` on a merge recorded before issue #5960 |
 | `interval_s`, `running_at_once`, `attempt_minutes`, `attempts`, `of`, `failures`, `priority`, `pr`, `passed`, `total`, `files_changed`, `commits`, `kept_events` | integer; `of` is the limit on failed attempts, 3; `failures` is how many attempts of the delivery ended `FAILED` and count against that limit when this one starts (DEL-R14), so attempt 2 after a `stopped` attempt 1 has `failures` 0 |
 | `lines_added`, `lines_removed` | integer or `null`; `null` when GitHub did not give it, as for `commits` and `files_changed` of `delivery.work` |
 | every name that ends in `_s` | integer, whole seconds |
@@ -748,7 +749,8 @@ How to read it:
     "pr": 21,
     "merge_commit": "8c1d2e74a90b3f6d5e21c07f9ab4d3e8f6a1b2c0",
     "by": "dev-org",
-    "rule": "green_complete_unprotected"
+    "rule": "green_complete_unprotected",
+    "approved_by": "no approval needed"
   },
   "ids": {
     "task": "t-GH-11",
@@ -757,7 +759,7 @@ How to read it:
   },
   "word": "merged",
   "text": "PR #21 by dev-org",
-  "details": ["rule: checks green, complete, not protected"]
+  "details": ["rule: checks green, complete, not protected", "approved by: no approval needed"]
 }
 ```
 
