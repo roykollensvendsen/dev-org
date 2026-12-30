@@ -23,6 +23,7 @@ from dev_org.core.attempt_count import counts_as_failure
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.board_loop.provider_pause import ProviderPause
+from dev_org.core.engine_error import failure_kind
 from dev_org.core.provider_refusal import ProviderRefusedError, provider_refusal
 from dev_org.sinks.records import log_record_for
 
@@ -162,3 +163,9 @@ def test_a_loop_paused_for_a_limit_still_merges_and_takes_answers_and_approvals(
     for command in ("answer.py", "approve.py"):
         imported = _imported(_COMMANDS / command)
         assert not any("board_loop" in name or "provider_pause" in name for name in imported), command
+
+
+def test_a_usage_limit_is_traced_as_a_rate_limit() -> None:
+    """The trace names a usage limit's failed call ``rate_limited``, never the fallback kind."""
+    assert failure_kind(CLAUDE_LIMIT, None) == "rate_limited"
+    assert failure_kind("You've hit your limit · resets 3pm (Europe/Oslo)", None) == "rate_limited"
