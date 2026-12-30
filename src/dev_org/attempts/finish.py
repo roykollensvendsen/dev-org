@@ -23,6 +23,8 @@ if TYPE_CHECKING:
     from dev_org.attempts.steps import SeamedLook, _SeamBoard
 
 _FAILED = ("FAILURE", "FAILED", "ERROR", "TIMED_OUT")
+#: The label of a partial delivery, whose issue stays open (the core's ``labels.PARTIAL_LABEL``).
+_PARTIAL = "partial"
 
 
 class _SeamGitHub(Protocol):
@@ -117,9 +119,11 @@ def finish_attempt(number: str, state: dict[str, Any], look: SeamedLook, *, gith
 def _mergeable(pr: str, github: _SeamGitHub, *, green: bool) -> bool:
     """DEL-R21: complete, every check green, not held back for a person, nothing protected."""
     record = github.read_pr(pr)
-    complete = not record.get("isDraft")
     labels = record.get("labels")
-    held_back = "needs:human" in (set(labels) if isinstance(labels, list) else set())
+    names = set(labels) if isinstance(labels, list) else set()
+    # A draft, or a partial delivery whose issue stays open, is never complete (DEL-R4).
+    complete = not record.get("isDraft") and _PARTIAL not in names
+    held_back = "needs:human" in names
     protected_paths = github.branch_protection().get("protected_paths")
     protected_names = set(protected_paths) if isinstance(protected_paths, list) else set()
     protected = bool(set(github.pr_files(pr)) & protected_names)
@@ -138,6 +142,10 @@ def advance_checking(
     pr = str(state.get("pr") or "")
     if not pr:
         state["phase"] = "done"
+        return
+    if state.get("merged"):
+        # The merge happened but its issue's close failed: try the close again (DEL-R4).
+        _close_merged(number, state, look, board=board, github=github)
         return
     checks = github.read_checks(pr)
     green = bool(checks) and all(_check_state(check) == "SUCCESS" for check in checks)
@@ -197,6 +205,7 @@ def _merge_and_close(
     pr = str(state.get("pr") or "")
     now = look.now
     merge_commit = github.merge_pr(pr)
+    state["merged"] = True
     look.emit(
         "pr.merged",
         {
@@ -212,7 +221,28 @@ def _merge_and_close(
         text=f"PR #{pr} by dev-org",
         details=("rule: checks green, complete, not protected, not held", "approved by: no approval needed"),
     )
-    board.update_issue(number, {"state": "CLOSED"})
+    _close_merged(number, state, look, board=board, github=github)
+
+
+def _close_merged(
+    number: str,
+    state: dict[str, Any],
+    look: SeamedLook,
+    *,
+    board: _SeamBoard,
+    github: _SeamGitHub,
+) -> None:
+    """Close a merged delivery's issue if still open, move it to done, then write ``issue.closed``.
+
+    A failed close raises before anything is written, so the next look tries again (DEL-R4).
+    """
+    issue = int(number)
+    attempt = int(state.get("attempt") or 1)
+    pr = str(state.get("pr") or "")
+    now = look.now
+    if str(board.read_issue(number).get("state") or "OPEN").upper() != "CLOSED":
+        board.update_issue(number, {"state": "CLOSED"})
+    board.write_card(issue, "Done", f"✓ done: PR #{pr} merged at {now:%H:%M}")
     duration = duration_s(str(state.get("started_at") or ""), now)
     look.emit(
         "issue.closed",
@@ -230,7 +260,6 @@ def _merge_and_close(
         claimed=("used",),
         text=f"done in {duration}s, 1 attempt; the board shows done",
     )
-    board.write_card(issue, "Done", f"✓ done: PR #{pr} merged at {now:%H:%M}")
     removed, left_alone = _clean_up(number, state, look, github=github)
     look.emit(
         "cleanup.done",
