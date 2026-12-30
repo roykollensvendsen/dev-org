@@ -73,7 +73,13 @@ class AttemptStepsMixin:
         and the price per million tokens in and out that held for its model, with the price's
         source (LOG-R34). What the engine did not report stays unknown, never 0. The record
         goes through the best-effort sink, so a logging failure never changes the delivery (A28).
+        The record names its session; a session already recorded is never recorded twice.
         """
+        session_id = self._usage_session_id(attempt)
+        recorded: set[str] = vars(self).setdefault("_usage_sessions", set())
+        if session_id in recorded:  # a second read of the same session (issue #6059)
+            return
+        recorded.add(session_id)
         usage = read_session_usage(self.engine)  # a usage read never fails the delivery
         self.model = session_model(usage, self.model)  # the model the session ran on (issue #1445)
         tokens_in = _usage_part(usage, "tokens_in")
@@ -90,6 +96,7 @@ class AttemptStepsMixin:
             "request_id": request_id,
             "retries": _usage_part(usage, "retries"),  # calls retried before they worked (t-GH-834)
             "phase": self.phase,
+            "session_id": session_id,
             **_price_fields(self.price),
         }
         self._attempt_usage(attempt.id).append(payload)  # the pull request's details name it (DEL-R43)
@@ -104,6 +111,17 @@ class AttemptStepsMixin:
                 "payload": payload,
             }
         )
+
+    def _usage_session_id(self, attempt: Attempt) -> str:
+        """The id of ``attempt``'s engine session: the engine's own, else the delivery's for this attempt.
+
+        An engine that names no session of its own runs one session per attempt, so the
+        delivery's session id joined to the attempt's id names it (issue #6059).
+        """
+        own = getattr(attempt, "engine_session_id", None)
+        if isinstance(own, str) and own:
+            return own
+        return f"{getattr(self, 'session_id', 'ses-unknown')}/{attempt.id}"
 
     def _attempt_usage(self, attempt_id: str) -> list[dict[str, object]]:
         """The ``session.usage`` payloads this runner journaled for one attempt, oldest first."""
