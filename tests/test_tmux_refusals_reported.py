@@ -51,3 +51,14 @@ def test_a_refused_rename_is_reported_and_the_rest_put_in_order() -> None:
     assert names == ["devorg-t-1", "devorg-t-2"]
     assert diagnostics == [f"devorg-t-1: cannot rename window: {_REFUSED}"]
     assert tmux.renamed == ["devorg-t-2:0"]
+
+
+def test_a_refused_removal_is_reported_and_not_counted() -> None:
+    """Only the session that went is counted; one line names the other and tmux's words."""
+    tmux = ScriptedTmux("devorg-t-1", "devorg-t-2", refuse=(("kill-session", "devorg-t-1"),))
+
+    removed, diagnostics = TmuxSessions(run=tmux.run).remove_stale([])
+
+    assert removed == ["devorg-t-2"]
+    assert diagnostics == [f"devorg-t-1: cannot remove session: {_REFUSED}"]
+    assert tmux.sessions == ["devorg-t-1"]

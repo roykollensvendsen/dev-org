@@ -530,7 +530,7 @@ def test_a_finished_deliverys_session_is_removed_on_reconcile() -> None:
     assert "devorg-t-GH-95" in tmux.sessions  # created while active
 
     # The delivery ended: reconcile against an empty active set.
-    removed = service.remove_stale([])
+    removed, _ = service.remove_stale([])
 
     assert "devorg-t-GH-95" in removed
     assert "devorg-t-GH-95" not in tmux.sessions  # the ended session is gone
@@ -545,7 +545,7 @@ def test_remove_stale_keeps_active_sessions_and_kills_only_ended_ones() -> None:
     assert {"devorg-t-GH-95", "devorg-t-GH-96"} <= tmux.sessions
 
     # t-GH-96 is still active; t-GH-95 ended.
-    removed = service.remove_stale(["devorg-t-GH-96"])
+    removed, _ = service.remove_stale(["devorg-t-GH-96"])
 
     assert removed == ["devorg-t-GH-95"]
     assert "devorg-t-GH-96" in tmux.sessions  # still active, kept
@@ -571,7 +571,7 @@ def test_remove_stale_never_matches_operator_sessions_by_name_prefix() -> None:
     # Only the delivery session carries the ownership marker.
     tmux.owned.add("devorg-t-GH-95")
 
-    removed = service.remove_stale([])
+    removed, _ = service.remove_stale([])
 
     # The delivery session is gone; the operator sessions are untouched.
     assert removed == ["devorg-t-GH-95"]
@@ -617,7 +617,7 @@ def test_remove_stale_reports_a_server_exit_after_removals() -> None:
     service = TmuxSessions(run=tmux.run, view_command="dev-org follow")
     service.apply([_row("t-GH-95")])
     # A full removal of every session leaves no server to list.
-    removed = service.remove_stale([])
+    removed, _ = service.remove_stale([])
 
     assert removed == ["devorg-t-GH-95", "__server_exited__"]
 

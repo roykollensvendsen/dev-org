@@ -30,10 +30,10 @@ class _Sessions:
     def __init__(self, **_options: object) -> None:
         """Accept what the command passes; nothing here reaches tmux."""
 
-    def remove_stale(self, active: list[str]) -> list[str]:
+    def remove_stale(self, active: list[str]) -> tuple[list[str], list[str]]:
         """Record which deliveries were called active, and name the ended ones."""
         self.cleaned.append(active)
-        return list(self.ended)
+        return list(self.ended), []
 
 
 @pytest.fixture(autouse=True)
