@@ -37,6 +37,9 @@ from pathlib import Path
 #: window per delivery. A generation never names another session.
 TMUX_SESSION = "devorg"
 
+#: The workflow whose runs are CI's time: from its start to the aggregate result.
+CHECKS_WORKFLOW = "checks"
+
 #: The branch form is one branch per issue (GIT-R1/GIT-R2): ``devorg/<n>-<slug>``.
 #: The slug is the issue's short form, each word joined with a hyphen. Every
 #: generation marks its delivery with this same prefix so a loop of any

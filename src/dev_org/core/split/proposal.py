@@ -17,6 +17,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from dev_org.core.backlog_groom import MAX_CRITERIA, MIN_CRITERIA
 from dev_org.core.dependency_graph import DependencyGraph
 from dev_org.core.labels import READY_LABEL
 
@@ -28,9 +29,6 @@ if TYPE_CHECKING:
     _ProposalRule = Callable[["SplitProposal", "_Check"], list[str]]
     _FieldReader = Callable[[object], object]
 
-#: A part keeps two or three criteria (BOARD-R5).
-MIN_CRITERIA = 2
-MAX_CRITERIA = 3
 
 #: The other counts of BOARD-R5 a new slice keeps.
 MAX_TITLE_CHARS = 60

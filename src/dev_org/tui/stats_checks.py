@@ -15,12 +15,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
+from dev_org.state.forms import CHECKS_WORKFLOW
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
 CHECKS_EVENT = "delivery.checks_measured"
-#: The workflow whose runs are CI's time: from its start to the aggregate result.
-CHECKS_WORKFLOW = "checks"
 FAILED = frozenset({"failure", "timed_out", "startup_failure"})
 #: Runs that never reached a result; their short time is not how long CI takes.
 UNFINISHED = frozenset({"cancelled", "skipped", "neutral", "stale"})

@@ -13,9 +13,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from dev_org.core.attempt_count import STOPPED_PREFIX
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.limit_reset import reset_time
+from dev_org.core.step_ins import STOPPED_PREFIX
 
 #: The reason code of a model the provider does not know (DEL-R53).
 MODEL_UNKNOWN = "model_unknown"

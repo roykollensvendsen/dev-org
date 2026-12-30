@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING
 
 from dev_org import gh_app_run, hub_repo
 from dev_org.state import forms
-from dev_org.tui import stats_checks
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -82,7 +81,7 @@ def ci_run_args(since: datetime, until: datetime | None = None) -> list[str]:
         "run",
         "list",
         "--workflow",
-        stats_checks.CHECKS_WORKFLOW,
+        forms.CHECKS_WORKFLOW,
         "--created",
         created,
         "--limit",
