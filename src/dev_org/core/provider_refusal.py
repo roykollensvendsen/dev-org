@@ -10,13 +10,12 @@ wiring call it with the words they have.
 
 from __future__ import annotations
 
-import re
-from contextlib import suppress
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from dev_org.core.attempt_count import STOPPED_PREFIX
 from dev_org.core.delivery_error import DeliveryError
+from dev_org.core.limit_reset import reset_time
 
 #: The reason code of a model the provider does not know (DEL-R53).
 MODEL_UNKNOWN = "model_unknown"
@@ -61,15 +60,6 @@ _REFUSALS: tuple[tuple[str, tuple[str, ...]], ...] = (
 #: Every reason code a refusal can carry, as the loop's ``loop.paused`` writes it.
 REFUSAL_REASONS = frozenset(code for code, _markers in _REFUSALS)
 
-#: A moment written out, such as ``2026-12-28T15:00:00Z``, read as UTC when it names no zone.
-_MOMENT = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?")
-#: A wait from now, such as ``try again in 20 minutes`` or ``resets in 3h``.
-_WAIT = re.compile(
-    r"(?:again|retry|resets?|after)\s+(?:in|after)?\s*(\d+)\s*(h|hours?|m|min|minutes?|s|sec|seconds?)\b"
-)
-_SECONDS = {"h": 3600, "m": 60, "s": 1}
-
-
 @dataclass(frozen=True)
 class ProviderRefusal:
     """A provider refusing to serve: its reason code, its own words, and when its limit resets.
@@ -105,7 +95,7 @@ def provider_refusal(text: str, now: datetime | None = None) -> ProviderRefusal 
         return None
     if reason == MODEL_UNKNOWN:
         return unknown_model(text)
-    resets_at = reset_time(lowered, now or datetime.now(UTC))
+    resets_at = reset_time(text, now or datetime.now(UTC))
     if reason == "limit_reached" and resets_at is None:
         return None  # a limit that names no reset is a rate limit the engine retries
     return ProviderRefusal(reason, text.strip(), resets_at)
@@ -114,19 +104,6 @@ def provider_refusal(text: str, now: datetime | None = None) -> ProviderRefusal 
 def unknown_model(words: str) -> ProviderRefusal:
     """The refusal of a model the provider does not know; no wait ends it, only another model (DEL-R53)."""
     return ProviderRefusal(MODEL_UNKNOWN, words.strip())
-
-
-def reset_time(text: str, now: datetime) -> datetime | None:
-    """The moment a refusal's limit resets, from a written moment or a wait; None when it names none."""
-    moment = _MOMENT.search(text.upper())
-    if moment is not None:
-        with suppress(ValueError):
-            found = datetime.fromisoformat(moment.group(0).replace(" ", "T"))
-            return found if found.tzinfo is not None else found.replace(tzinfo=UTC)
-    wait = _WAIT.search(text.lower())
-    if wait is None:
-        return None
-    return now + timedelta(seconds=int(wait.group(1)) * _SECONDS[wait.group(2)[0]])
 
 
 __all__ = [
