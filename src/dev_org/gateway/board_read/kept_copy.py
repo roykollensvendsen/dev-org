@@ -105,6 +105,7 @@ def _to_dict(issue: BoardIssue) -> dict[str, Any]:
     data["labels"] = sorted(issue.labels)
     data["dependencies"] = dict(issue.dependencies)
     data["expert_lines"] = dict(issue.expert_lines)
+    data["pr_files"] = sorted(issue.pr_files)
     return data
 
 
@@ -115,6 +116,7 @@ def _from_dict(data: dict[str, Any]) -> BoardIssue:
     kwargs["labels"] = frozenset(labels) if isinstance(labels, (frozenset, set, list)) else frozenset()
     kwargs["dependencies"] = dict(kwargs.get("dependencies") or {})
     kwargs["expert_lines"] = dict(kwargs.get("expert_lines") or {})
+    kwargs["pr_files"] = frozenset(kwargs.get("pr_files") or ())
     return BoardIssue(**kwargs)
 
 

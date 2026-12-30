@@ -89,6 +89,8 @@ class BoardIssue:
     expert_lines: collections.abc.Mapping[str, int] = field(default_factory=dict)
     #: Whether the pick continues the issue's own sent-back PR, whose files it already holds (issue #3569).
     continues_own_pr: bool = False
+    #: The files GitHub reports the issue's open pull requests changed, read for every PR (issue #6101).
+    pr_files: frozenset[str] = frozenset()
 
     @property
     def actual_files(self) -> frozenset[str]:

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from dev_org.core.board import BoardIssue
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.gateway.board_read import kept_copy, reads
 from dev_org.state import forms
@@ -59,6 +60,20 @@ def test_a_good_board_read_is_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     copy = kept_copy.read_copy()
     assert copy is not None
     assert copy[0] == issues
+
+
+def test_the_kept_copy_keeps_the_files_an_open_pr_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #6101: the changed files of an open pull request survive the copy."""
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
+    issue = BoardIssue(external_id="4", title="Four", has_open_pr=True, pr_files=frozenset({"a.py", "b.py"}))
+
+    kept_copy.keep([issue])
+
+    copy = kept_copy.read_copy()
+    assert copy is not None
+    assert copy[0] == [issue]
 
 
 def test_a_failed_read_picks_from_the_kept_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
