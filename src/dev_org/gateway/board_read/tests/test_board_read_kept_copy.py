@@ -56,9 +56,9 @@ def test_a_good_board_read_is_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 
     assert kept_copy.copy_path().exists()
     assert forms.state_dir() in kept_copy.copy_path().parents
-    kept, _age = kept_copy.read_copy()
-    assert kept is not None
-    assert kept == issues
+    copy = kept_copy.read_copy()
+    assert copy is not None
+    assert copy[0] == issues
 
 
 def test_a_failed_read_picks_from_the_kept_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -74,7 +74,9 @@ def test_a_failed_read_picks_from_the_kept_copy(tmp_path: Path, monkeypatch: pyt
     records = _trace(tmp_path / "config")
     read_from_copy = [r for r in records if r.get("event_type") == "board.read_from_copy"]
     assert read_from_copy, "a failed read must record board.read_from_copy"
-    recorded = read_from_copy[0]["payload"]["age_s"]
+    payload = read_from_copy[0]["payload"]
+    assert isinstance(payload, dict)
+    recorded = payload["age_s"]
     assert isinstance(recorded, (int, float))
     assert abs(recorded - copy_age) < 2.0, "the recorded age must be the copy's real age"
 
