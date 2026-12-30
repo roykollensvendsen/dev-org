@@ -28,7 +28,7 @@ from dev_org.core.loop_cycle import in_stage
 from dev_org.core.merge import MergeFront, MergeStateStore, make_merge_policy
 from dev_org.core.merge.review_ask import ask_after_fix, mark_awaited
 from dev_org.core.pr_risk import risk_facts
-from dev_org.core.protected_paths import protected_classes_for
+from dev_org.core.protected_paths import protected_changes_digest, protected_classes_for
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
 from dev_org.core.review_facts import review_summary
 from dev_org.core.stall import watch as stall_watch
@@ -247,6 +247,7 @@ def loop_merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
                 "changed_paths": paths,
                 "protected": bool(protected_classes),
                 "protected_class": protected_classes[0] if protected_classes else None,
+                "protected_digest": _protected_digest(adapter, number) if protected_classes else "",
                 "review_present": review_present,
                 "approvals": approvals,
                 "blocking_findings": blocking,
@@ -255,6 +256,15 @@ def loop_merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
             }
         )
     return [ci_hold.hold(snapshot, adapter) for snapshot in spec_label.mark(snapshots, adapter)]
+
+
+def _protected_digest(adapter: GitHubAdapter, number: str) -> str:
+    """The fingerprint of a PR's protected changes, or empty when its diff cannot be read (issue #5976)."""
+    try:
+        changes = adapter.pr_file_changes(pr=number)
+    except RuntimeError, OSError, ValueError:  # an unread diff matches no approval, so the PR waits
+        return ""
+    return protected_changes_digest(changes)
 
 
 def merge_event_sink() -> Callable[[str, dict[str, object]], None]:
