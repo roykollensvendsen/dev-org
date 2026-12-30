@@ -31,6 +31,8 @@ folder.
 - `reminder.py`: asks once more, in the same session, for a missing report.
 - `subjects.py`: rewrites the engine's commit subjects that break the rules.
 - `trace.py`: writes sessions, progress and commits to the trace and event log.
+- `tests/`: the folder's own tests;
+  `uv run pytest src/dev_org/agents/acp` runs only them.
 
 ## The order a delivery passes through
 
