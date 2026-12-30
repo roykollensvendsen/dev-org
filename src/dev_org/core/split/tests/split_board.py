@@ -47,6 +47,12 @@ class FakeBoard:
         }
         self.comments.setdefault(number, [])
 
+    def labels_of(self, number: int) -> list[str]:
+        """The labels the issue with this number carries now."""
+        labels = self.issues[number]["labels"]
+        assert isinstance(labels, list)
+        return [str(label) for label in labels]
+
     # -- SplitBoard contract ---------------------------------------------
 
     def read_issue(self, external_id: str) -> dict[str, object]:

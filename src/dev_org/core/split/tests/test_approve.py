@@ -32,7 +32,7 @@ from dev_org.core.split.tests.split_board import issue_body as _body
 from dev_org.core.split.tests.split_board import timeout_board as _timeout_board
 
 
-def test_approve_carries_out_a_timeout_split_exactly_once():
+def test_approve_carries_out_a_timeout_split_exactly_once() -> None:
     board = _timeout_board()
     result = carry_out_split(board, 16, now=NOW)
 
@@ -49,8 +49,8 @@ def test_approve_carries_out_a_timeout_split_exactly_once():
     old_form = parse_slice(str(board.issues[16]["body"]))
     assert [c.text for c in old_form.criteria] == list(CRITERIA[:2])
     assert "Criteria 3 and 4 moved to #23." in str(board.issues[16]["body"])
-    assert "needs:split" not in board.issues[16]["labels"]
-    assert "ready" in board.issues[16]["labels"]
+    assert "needs:split" not in board.labels_of(16)
+    assert "ready" in board.labels_of(16)
     answered = [c for c in board.comments[16] if "devorg:answered" in c]
     assert len(answered) == 1
     assert "new #23 takes criteria 3 and 4" in answered[0]
@@ -62,7 +62,7 @@ def test_approve_carries_out_a_timeout_split_exactly_once():
     assert len([c for c in board.comments[16] if "devorg:answered" in c]) == 1
 
 
-def test_approve_splits_an_umbrella_and_takes_ready_off():
+def test_approve_splits_an_umbrella_and_takes_ready_off() -> None:
     """No part keeps the umbrella: ready goes, and ## Split into appears."""
     board = FakeBoard()
     board.next_number = 41
@@ -99,8 +99,8 @@ def test_approve_splits_an_umbrella_and_takes_ready_off():
 
     assert result.umbrella is True
     assert result.created == ((1, 41), (2, 42), (3, 43))
-    assert "ready" not in board.issues[40]["labels"]
-    assert "needs:split" not in board.issues[40]["labels"]
+    assert "ready" not in board.labels_of(40)
+    assert "needs:split" not in board.labels_of(40)
     body = str(board.issues[40]["body"])
     assert (
         "## Split into\n\n- #41 Export exists\n- #42 One row per order line\n- #43 Header and empty order"
@@ -111,7 +111,7 @@ def test_approve_splits_an_umbrella_and_takes_ready_off():
     assert [c.text for c in parse_slice(str(board.issues[43]["body"])).criteria] == list(six[4:])
 
 
-def test_approve_goes_on_where_a_failed_run_stopped():
+def test_approve_goes_on_where_a_failed_run_stopped() -> None:
     board = _timeout_board()
     # Add a third part so the middle failure leaves a slice already made.
     board.issues[16]["body"] = _body((*CRITERIA, "A seventh thing.", "An eighth thing."), epic=None)
@@ -142,7 +142,7 @@ def test_approve_goes_on_where_a_failed_run_stopped():
     assert "Criteria 5 and 6 moved to #24." in str(board.issues[16]["body"])
 
 
-def test_a_split_never_runs_while_a_delivery_is_in_flight():
+def test_a_split_never_runs_while_a_delivery_is_in_flight() -> None:
     board = _timeout_board()
     board.prs[16] = {"number": "19", "draft": False, "labels": []}
     with pytest.raises(SplitError, match="in flight"):
@@ -151,7 +151,7 @@ def test_a_split_never_runs_while_a_delivery_is_in_flight():
     assert board.writes == []
 
 
-def test_no_proposal_changes_nothing_and_says_to_split_by_hand():
+def test_no_proposal_changes_nothing_and_says_to_split_by_hand() -> None:
     board = _timeout_board()
     board.comments[16] = []
     with pytest.raises(SplitError, match="split it by hand"):
@@ -160,7 +160,7 @@ def test_no_proposal_changes_nothing_and_says_to_split_by_hand():
     assert board.writes == []
 
 
-def test_a_no_split_proposed_note_supersedes_an_older_proposal():
+def test_a_no_split_proposed_note_supersedes_an_older_proposal() -> None:
     """The newest split note decides: it proposes nothing, so nothing runs."""
     board = _timeout_board()
     board.comments[16].append(
@@ -174,7 +174,7 @@ def test_a_no_split_proposed_note_supersedes_an_older_proposal():
     assert board.writes == []
 
 
-def test_a_proposal_that_does_not_cover_the_issue_changes_nothing():
+def test_a_proposal_that_does_not_cover_the_issue_changes_nothing() -> None:
     board = _timeout_board()
     board.issues[16]["body"] = _body((*CRITERIA, "A fifth criterion nobody placed."))
     with pytest.raises(SplitError, match="criterion 5 is in no part"):
@@ -182,7 +182,7 @@ def test_a_proposal_that_does_not_cover_the_issue_changes_nothing():
     assert board.creates == 0
 
 
-def test_a_finish_proposal_makes_no_slice_and_readies_the_pr():
+def test_a_finish_proposal_makes_no_slice_and_readies_the_pr() -> None:
     board = _timeout_board()
     proposal = SplitProposal(kind="finish", pr=19, parts=())
     board.comments[16] = [render_proposal_comment(proposal, first_paragraph="Finish it.")]
@@ -190,11 +190,11 @@ def test_a_finish_proposal_makes_no_slice_and_readies_the_pr():
     assert result.status == "carried_out"
     assert board.creates == 0
     assert board.prs_by_number()[19]["draft"] is False
-    assert "needs:split" not in board.issues[16]["labels"]
+    assert "needs:split" not in board.labels_of(16)
     assert any("approved finishing #16" in c for c in board.comments[16])
 
 
-def test_a_dry_run_writes_nothing():
+def test_a_dry_run_writes_nothing() -> None:
     board = _timeout_board()
     result = carry_out_split(board, 16, now=NOW, dry_run=True)
     assert result.status == "planned"
@@ -203,14 +203,16 @@ def test_a_dry_run_writes_nothing():
     assert board.writes == []
 
 
-def test_the_approve_command_needs_an_issue_number():
+def test_the_approve_command_needs_an_issue_number() -> None:
     with pytest.raises(CliError) as refusal:
         approve_command.approve(argparse.Namespace(issue="", repo="owner/repo", dry_run=False))
     assert refusal.value.exit == Exit.USAGE
     assert "needs an issue number" in refusal.value.message
 
 
-def test_the_approve_command_carries_out_the_split(capsys, monkeypatch):
+def test_the_approve_command_carries_out_the_split(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
     board = _timeout_board()
     monkeypatch.setattr(approve_command, "_board_for", lambda _repo: board)
     monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: False)

@@ -97,7 +97,7 @@ def run_idle_lane(
     return events
 
 
-def test_one_criterion_parts_are_joined_and_approve_dry_run_accepts_them():
+def test_one_criterion_parts_are_joined_and_approve_dry_run_accepts_them() -> None:
     criteria = (*CRITERIA_1824, "A fourth.", "A fifth.")
     board, issue = seeded(criteria)
 
@@ -113,7 +113,7 @@ def test_one_criterion_parts_are_joined_and_approve_dry_run_accepts_them():
     assert result.planned_parts == (1, 2)
 
 
-def test_issue_1824_three_criteria_in_one_part_is_kept_whole_not_refused():
+def test_issue_1824_three_criteria_in_one_part_is_kept_whole_not_refused() -> None:
     """Issue #4495: three criteria joined into one part fit one delivery, so no split is posted."""
     board, issue = seeded(CRITERIA_1824)
 
@@ -125,13 +125,13 @@ def test_issue_1824_three_criteria_in_one_part_is_kept_whole_not_refused():
     assert data["external_id"] == "1824"
 
 
-def test_a_proposal_that_already_fits_is_left_as_it_is():
+def test_a_proposal_that_already_fits_is_left_as_it_is() -> None:
     parts = (SplitPart(part=1, criteria=(1, 2)), SplitPart(part=2, criteria=(3, 4), depends_on_parts=(1,)))
     proposal = SplitProposal(kind="split", parts=parts)
     assert join_thin_parts(proposal) == proposal
 
 
-def test_a_thin_first_part_joins_the_part_after_it():
+def test_a_thin_first_part_joins_the_part_after_it() -> None:
     parts = (
         SplitPart(part=1, criteria=(1,), title="First", expected_files=("a.py",)),
         SplitPart(part=2, criteria=(2,), title="Second", depends_on_parts=(1,), expected_files=("b.py",)),
@@ -145,7 +145,7 @@ def test_a_thin_first_part_joins_the_part_after_it():
     assert joined.parts[0].expected_files == ("a.py", "b.py")
 
 
-def test_a_proposal_joined_into_one_part_keeps_a_fitting_issue_whole():
+def test_a_proposal_joined_into_one_part_keeps_a_fitting_issue_whole() -> None:
     """Issue #4495: joined into one part, the answer says the issue is one piece of work."""
     board, issue = seeded(CRITERIA_1824)
     proposer = GroomProposer(board, lambda _prompt: answer(ANSWER_1824), split=SPLIT_STEPS)
@@ -154,7 +154,7 @@ def test_a_proposal_joined_into_one_part_keeps_a_fitting_issue_whole():
     assert board.comments[1824] == []
 
 
-def test_the_proposer_does_not_import_the_split_core():
+def test_the_proposer_does_not_import_the_split_core() -> None:
     """Issue #2161: the caller hands the proposer its split steps (ADR-DEV-012)."""
     tree = ast.parse(PROPOSER.read_text(encoding="utf-8"))
     imported = [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
