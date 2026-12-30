@@ -71,8 +71,22 @@ def _crossing_name(name: str, target: str) -> str:
     return rest or path
 
 
+#: The end of a wiring module's name: a module whose job is to build adapters and hand them on.
+WIRING = "_wiring"
+
+
+def is_wiring(module: str) -> bool:
+    """True for a wiring module, whose imports of adapters are its job, never a cut (issue #6050)."""
+    return module.rsplit(".", 1)[-1].endswith(WIRING)
+
+
 def ranked(read: Mapping[str, list[FileFacts]], count: int, profile: Profile = CLEAN) -> list[Edge]:
-    """The ``count`` edges whose removal alone lowers propagation cost most, largest gain first."""
+    """The ``count`` edges whose removal alone lowers cost most, largest first; none from a wiring module.
+
+    A wiring module imports the concrete adapters it builds, so moving what it
+    takes keeps the same reach and the measured gain never comes true (issue
+    #6050): its edge is left out, and the cut is sought on the imported side.
+    """
     edges = import_edges(dict(read), profile)
     adjacency: dict[str, set[str]] = defaultdict(set)
     for a, b in edges:
@@ -81,7 +95,7 @@ def ranked(read: Mapping[str, list[FileFacts]], count: int, profile: Profile = C
     found = [
         Edge(gain, a, b, tuple(sorted(names.get((a, b), ()))))
         for (a, b), gain in gains(adjacency, read).items()
-        if gain > 0
+        if gain > 0 and not is_wiring(a)
     ]
     found.sort(key=lambda e: (-e.gain, e.importer, e.imported))
     return found[:count]

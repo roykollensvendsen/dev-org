@@ -75,6 +75,15 @@ def test_an_edge_another_path_covers_gains_nothing_and_is_left_out() -> None:
     assert ("app", "util") not in covered  # tools still brings util along
 
 
+def test_an_edge_from_a_wiring_module_is_never_proposed_as_a_cut() -> None:
+    wired = {"board_wiring": ("gateway.GitHubAdapter",), "loop": ("board_wiring.build",)} | IMPORTS
+    wired["gateway"] = ("engine.run",)
+    pairs = {(e.importer, e.imported) for e in edges.ranked(read(wired), 50)}
+    assert ("board_wiring", "gateway") not in pairs
+    assert ("loop", "board_wiring") in pairs  # an import of the wiring module is still a candidate
+    assert ("gateway", "engine") in pairs  # the cut is sought on the imported module's own edges
+
+
 def test_a_cycle_is_counted_by_search() -> None:
     looped = {"a": ("b.x",), "b": ("c.y",), "c": ("a.z", "d.w"), "d": ()}
     adjacency = {m: {n.split(".")[0] for n in names} for m, names in looped.items()}
