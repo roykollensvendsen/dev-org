@@ -116,12 +116,29 @@ _CURRENT_TEST: list[str | None] = [None]
 #: The unexplained writes each finished parallel worker counted, added up on the controller.
 _WORKER_UNEXPLAINED: list[int] = []
 
+#: The files a test read in the operator's folders, as ``(test, path)``, in the order seen (DEL-R62).
+_READS: list[tuple[str, str]] = []
+
+#: What opens the session report's line counting those reads.
+READS_LINE = "reads of the operator's dev-org folders: "
+
 
 def begin_session() -> None:
     """Clear the records for a fresh session."""
     _RECORDS.clear()
     _WORKER_UNEXPLAINED.clear()
+    _READS.clear()
     _CURRENT_TEST[0] = None
+
+
+def record_reads(test: str, paths: list[str]) -> None:
+    """Record the files one test read in the operator's folders, for the session report (DEL-R62)."""
+    _READS.extend((test, path) for path in paths)
+
+
+def read_lines() -> list[str]:
+    """The count of reads of the operator's folders, always present, then each read and its test."""
+    return [f"{READS_LINE}{len(_READS)}", *(f"  - read  {path}  (by {test})" for test, path in _READS)]
 
 
 def add_worker_unexplained(count: int) -> None:
@@ -144,8 +161,8 @@ def unexplained_count() -> int:
 
 
 def session_report(kept: str, day: date | None = None) -> str:
-    """The whole session report: the folder report, the kept count, and the unexplained writes last."""
-    return "\n".join([render(day), kept, f"{UNEXPLAINED_LINE}{unexplained_count()}"])
+    """The whole session report: the folder report, its reads, the kept count, and the unexplained writes last."""
+    return "\n".join([render(day), *read_lines(), kept, f"{UNEXPLAINED_LINE}{unexplained_count()}"])
 
 
 def set_current_test(nodeid: str | None) -> None:
