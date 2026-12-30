@@ -61,4 +61,4 @@ def test_a_draft_delivery_carries_no_closing_line_whatever_id_form_it_was_handed
     assert result["draft"] is True
     body = git.bodies[next(iter(git.bodies))]
     assert CLOSING_LINE.search(body) is None, body
-    assert body.rstrip().splitlines()[-1] == "Part of #77"
+    assert body.rstrip().splitlines()[-1] == "Part of #77, which stays open."

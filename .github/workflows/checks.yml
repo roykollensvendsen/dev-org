@@ -106,7 +106,7 @@ jobs:
           # A change to the specification names its new version (issue #1521).
           gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json files --jq '.files[].path' > changed.txt || true
           # An issue may name a command to try, which the body must show run (issue #2855).
-          issue=$(printf '%s\n' "$PR_BODY" | tr -d '\r' | sed -nE 's/^(Closes|Part of) #([0-9]+)$/\2/p' | tail -n 1)
+          issue=$(printf '%s\n' "$PR_BODY" | tr -d '\r' | sed -nE 's/^(Closes|Part of) #([0-9]+)(, which stays open\.)?$/\2/p' | tail -n 1)
           : > issue.md
           if [ -n "$issue" ]; then
             gh issue view "$issue" --repo "$GITHUB_REPOSITORY" --json body --jq .body > issue.md || true

@@ -1947,7 +1947,7 @@ def test_the_pr_body_lists_each_criterion_with_its_evidence_line(
     assert "- [ ] 3. partial and budget results are stated plainly" in section
     assert section.count("Unknown: the engine left no report.") == 3
     assert "[x]" not in section
-    assert body.rstrip().endswith("Part of #268")
+    assert body.rstrip().endswith("Part of #268, which stays open.")
     assert "which stays open." in body
 
 
@@ -2032,7 +2032,7 @@ def test_a_claimed_criterion_stays_unticked_when_the_checks_fail_as_a_whole(
     assert "- [ ] 1. the evidence test passes" in body
     assert "Claimed: `test_evidence_passes` passed; the checks did not." in body
     assert body.splitlines()[0] == "Status: checks failed."
-    assert body.rstrip().endswith("Part of #77")
+    assert body.rstrip().endswith("Part of #77, which stays open.")
     assert "which stays open." in body
     assert re.search(r"(?im)^\s*closes\b", body) is None
 
@@ -2063,7 +2063,7 @@ def test_a_delivery_is_not_complete_while_a_criterion_is_not_checked(workspace: 
     assert "- [ ] 1. the evidence test passes" in body
     assert "Not met: `test_evidence_passes` failed." in body
     assert body.splitlines()[0] == "Status: criteria not checked."
-    assert body.rstrip().endswith("Part of #77")
+    assert body.rstrip().endswith("Part of #77, which stays open.")
     assert "which stays open." in body
 
 

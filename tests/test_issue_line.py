@@ -22,7 +22,7 @@ LATE_OPEN = attempt_outcome(evidence=(CHECKED, OPEN), partial_reason=LATE)
 LATE_CHECKED = attempt_outcome(evidence=(CHECKED,), partial_reason=LATE)
 LATE_NO_CRITERIA = attempt_outcome(partial_reason=LATE)
 STOPPED = attempt_outcome(evidence=(OPEN,), stopped=True)
-ISSUE_LINES = re.compile(r"^(?:Closes|Part of) #3264$", re.MULTILINE)
+ISSUE_LINES = re.compile(r"^(?:Closes #3264|Part of #3264, which stays open\.)$", re.MULTILINE)
 
 
 class _Writer(_TitleWriter):
@@ -89,10 +89,10 @@ def _turned_ready(body: str, criteria: dict[str, str]) -> str:
     ("outcome", "line"),
     [
         (FINISHED, "Closes #3264"),
-        (CHECKS_RED, "Part of #3264"),
-        (LATE_OPEN, "Part of #3264"),
-        (LATE_CHECKED, "Part of #3264"),
-        (STOPPED, "Part of #3264"),
+        (CHECKS_RED, "Part of #3264, which stays open."),
+        (LATE_OPEN, "Part of #3264, which stays open."),
+        (LATE_CHECKED, "Part of #3264, which stays open."),
+        (STOPPED, "Part of #3264, which stays open."),
     ],
 )
 def test_a_body_carries_exactly_one_issue_line(outcome: AttemptOutcome, line: str) -> None:
@@ -146,7 +146,7 @@ def test_a_body_with_both_lines_is_mended_to_closes_only() -> None:
     """The text PR #3302 carried, with both lines and a split request, keeps only ``Closes``."""
     _, late = _body(LATE_OPEN)
     both = f"{late}\n\nCloses #3264"
-    assert ISSUE_LINES.findall(both) == ["Part of #3264", "Closes #3264"]
+    assert ISSUE_LINES.findall(both) == ["Part of #3264, which stays open.", "Closes #3264"]
     ready = _turned_ready(both, {"1": "tests/test_x.py::test_it"})
     assert ISSUE_LINES.findall(ready) == ["Closes #3264"]
     assert "split" not in ready
@@ -157,7 +157,7 @@ def test_an_adopted_late_draft_never_closes_its_issue() -> None:
     """A late draft nobody recorded criteria for keeps its split request when CI is green."""
     _, late = _body(LATE_OPEN)
     ready = _turned_ready(late, {})
-    assert ISSUE_LINES.findall(ready) == ["Part of #3264"]
+    assert ISSUE_LINES.findall(ready) == ["Part of #3264, which stays open."]
     assert "Please split GH-3264" in ready
     assert "2. It is fast." in ready
 

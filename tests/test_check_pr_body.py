@@ -135,6 +135,10 @@ def test_no_issue_with_a_reason_counts_as_the_issue_line():
     assert blocking(GOOD.replace("Closes #11", "No issue: a typo in a comment")) == []
 
 
+def test_the_part_of_line_of_git_r16_counts_as_the_issue_line():
+    assert blocking(GOOD.replace("Closes #11", "Part of #11, which stays open.")) == []
+
+
 def test_a_body_without_made_by_is_blocked():
     body = GOOD.replace("- Made by: opencode, deepseek-v4-flash, session ses-3ca366d03b1c, attempt 1\n", "")
     assert any("Made by" in x for x in blocking(body))
