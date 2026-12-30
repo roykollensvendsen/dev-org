@@ -19,6 +19,8 @@ loop behind a spoken yes. The voice bridge starts it as a plug-in.
     call at a time and keeps the whats-new mark.
   - `look/records.py`: reads a records folder into a snapshot and masks
     what a lost source knows.
+  - `look/limits.py`: how long a tool waits for its sources; a late
+    source counts as lost (VOICE-R29).
   - `look/lines.py`: line two of an issue, as the command line prints it.
   - `look/data.py`: the snapshot data builders, the fields of each answer.
 - `news.py`: the one news item a new need hands the bridge.
