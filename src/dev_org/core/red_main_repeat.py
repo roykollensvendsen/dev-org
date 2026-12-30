@@ -6,6 +6,8 @@ module is the rule for that, and only the rule: when a new red names a test
 that a watch issue closed within the last week also named, that issue is
 reopened and marked flaky, and a green run no longer closes it. Only the merge
 of its fix does, through the ``Closes`` line of the fix's pull request.
+A red on a commit older than the one that closed the issue says nothing
+about the fix, so it reopens nothing (issue #5904).
 """
 
 from __future__ import annotations
@@ -15,10 +17,12 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.main_runs import ClosedIssue
 
-__all__ = ["ClosedIssue", "RepeatIssues", "reopen_for"]
+__all__ = ["ClosedIssue", "RepeatIssues", "closing_merge", "holds_fix", "match_for", "reopen"]
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    from dev_org.core.main_runs import MainRun, Merge
 
 #: How far back a closed watch issue is reopened rather than a new one filed.
 REOPEN_WITHIN = dt.timedelta(days=7)
@@ -88,10 +92,10 @@ def reopen_note(tests: Sequence[str], sha: str) -> str:
     return f"Main is red again at {sha[:12]}: {again} failed again. The watch reopens this issue as flaky."
 
 
-def reopen_for(
-    issues: RepeatIssues, mark: str, failing: Sequence[str], *, sha: str, now: dt.datetime
-) -> str | None:
-    """Reopen the recent watch issue naming a failing test; return its number, or None.
+def match_for(
+    issues: RepeatIssues, mark: str, failing: Sequence[str], *, now: dt.datetime
+) -> ClosedIssue | None:
+    """The recent watch issue naming a failing test, or None.
 
     Only a named test counts: a run that names just its workflow says nothing
     about which test failed, so two such reds are not the same failure.
@@ -99,11 +103,32 @@ def reopen_for(
     tests = [name for name in failing if "::" in name]
     if not tests:
         return None
-    match = to_reopen(issues.closed_main_issues(mark, now - REOPEN_WITHIN), tests, now)
-    if match is None:
-        return None
-    again = sorted(named_tests(match.body) & set(tests))
+    return to_reopen(issues.closed_main_issues(mark, now - REOPEN_WITHIN), tests, now)
+
+
+def reopen(issues: RepeatIssues, match: ClosedIssue, failing: Sequence[str], *, sha: str) -> str:
+    """Reopen a matched watch issue as flaky; return its number."""
+    again = sorted(named_tests(match.body) & set(failing))
     issues.reopen_main_issue(
         match.number, body=flaky_body(match.body, again, sha), comment=reopen_note(again, sha)
     )
     return match.number
+
+
+def closing_merge(closed: ClosedIssue, merges: Sequence[Merge]) -> Merge | None:
+    """The merge that closed an issue: the last one into main at or before it closed (issue #5904)."""
+    before = [merge for merge in merges if merge.merged <= closed.closed]
+    return max(before, key=lambda merge: merge.merged, default=None)
+
+
+def holds_fix(red: MainRun, fix: Merge | None, closed: ClosedIssue, merges: Sequence[Merge]) -> bool:
+    """Whether a red run's commit contains the commit that closed the issue (issue #5904).
+
+    Main is a line of merges and its runs are made in commit order, so a red
+    commit holds the fix when it is the fix, or came onto main at or after it.
+    Without a known fix, the run must be made after the issue closed.
+    """
+    if fix is None:
+        return red.made >= closed.closed
+    landed = {merge.sha: merge.merged for merge in merges}.get(red.sha, red.made)
+    return red.sha == fix.sha or landed >= fix.merged

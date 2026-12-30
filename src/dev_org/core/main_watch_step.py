@@ -157,7 +157,7 @@ class MainWatchStep:
             **self._held(red),
         }
         if isinstance(action, main_watch.FileIssue):
-            self._file_or_reopen(action, red[-1], payload)
+            self._file_or_reopen(action, red[-1], payload, merges)
         elif isinstance(action, main_watch.RevertMerge):
             payload["revert"] = self.gateway.open_revert_pr(merge=action.merge, reason=action.reason)
         payload["issue"] = self.watch_issue
@@ -167,21 +167,48 @@ class MainWatchStep:
         return True
 
     def _file_or_reopen(
-        self, action: main_watch.FileIssue, newest: main_watch.MainRun, payload: dict[str, object]
+        self,
+        action: main_watch.FileIssue,
+        newest: main_watch.MainRun,
+        payload: dict[str, object],
+        merges: Sequence[main_watch.Merge],
     ) -> None:
         """Reopen the recent issue of the same failing test as flaky, or file a new one (issue #5827)."""
         self.just_filed = True
-        if self.repeat is not None:
-            self.watch_issue = red_main_repeat.reopen_for(
-                self.repeat, main_watch.TITLE_MARK, newest.failing_tests, sha=newest.sha, now=self.now()
-            )
-            if self.watch_issue is not None:
-                payload["reopened"] = self.watch_issue
-                return
+        if self._reopened(newest, payload, merges):
+            return
         self.watch_issue = self.gateway.file_main_issue(
             title=action.title, body=action.body, labels=action.labels
         )
         payload["filed"] = self.watch_issue
+
+    def _reopened(
+        self, newest: main_watch.MainRun, payload: dict[str, object], merges: Sequence[main_watch.Merge]
+    ) -> bool:
+        """Deal with a red that a recently closed issue already names; False when none does.
+
+        The issue is reopened only when the red commit contains the commit that
+        closed it; an older red leaves it closed and files nothing (issue #5904).
+        """
+        if self.repeat is None:
+            return False
+        match = red_main_repeat.match_for(
+            self.repeat, main_watch.TITLE_MARK, newest.failing_tests, now=self.now()
+        )
+        if match is None:
+            return False
+        fix = red_main_repeat.closing_merge(match, merges)
+        if not red_main_repeat.holds_fix(newest, fix, match, merges):
+            self.watch_issue = None
+            payload["stale"] = match.number
+            self.on_event(
+                "main.red_stale",
+                {"issue": match.number, "sha": newest.sha, "fix": None if fix is None else fix.sha},
+            )
+            return True
+        self.watch_issue = red_main_repeat.reopen(self.repeat, match, newest.failing_tests, sha=newest.sha)
+        payload["reopened"] = self.watch_issue
+        return True
 
     def _held(self, red: Sequence[main_watch.MainRun]) -> dict[str, object]:
         """Whether this red look holds new work, and the bound that holds it (issue #4492)."""
