@@ -98,9 +98,6 @@ HANDED_BACK = "red CI, handed back"
 #: What it says when the head's rerun already failed again and waits to go back (issue #3449).
 FAILED_AGAIN = "red CI, failed again after its rerun; waits to go back to its engine"
 
-#: What the merge pass said before, and still says about a draft that is not red.
-LEFT_FOR_DELIVERY = "the draft advanced inside the stale bound and is left for its delivery"
-
 
 @dataclass
 class RedPrSweep:
@@ -579,27 +576,6 @@ def _label_name(label: object) -> str:
     return str(name or "").strip().lower()
 
 
-def left_reason(pr: str, register: WaitingDrafts = WAITING) -> str:
-    """The merge pass's reason for leaving a draft that advanced inside the stale bound."""
-    if unproven_waits(pr, register):
-        return UNPROVEN_WAITS
-    return register.red_note(pr) or LEFT_FOR_DELIVERY
-
-
-#: Why a ``criteria unproven`` draft is never released as stale (issue #4675).
-UNPROVEN_WAITS = "a criteria-unproven draft waits on CI, which is green or still running; it is never stale"
-
-
-def unproven_waits(pr: str, register: WaitingDrafts = WAITING) -> bool:
-    """Whether ``pr`` is a ``criteria unproven`` draft CI still judges (issue #4675).
-
-    The ready-on-CI round forgets a draft once CI fails it, so a draft still
-    in the register has a green CI not yet turned ready, or one still running.
-    """
-    draft = register.get(pr)
-    return draft is not None and bool(draft.unproven)
-
-
 __all__ = [
     "DRAFTED_EVENT",
     "FAILED_AGAIN",
@@ -613,7 +589,6 @@ __all__ = [
     "WAITING_RERUN",
     "RedPrSweep",
     "handed_back",
-    "left_reason",
     "noting",
     "partial_release_comment",
     "rerun_running",

@@ -11,7 +11,8 @@ import pytest
 from dev_org.agents.quality_python import complexity
 from dev_org.core import junit_results, red_runs
 from dev_org.core.board import BoardIssue
-from dev_org.core.ci_handback import FAILED_AGAIN_EVENT, CiHandback, failing_tests
+from dev_org.core.ci_handback import FAILED_AGAIN_EVENT, CiHandback
+from dev_org.core.job_log import failing_tests
 from dev_org.core.red_runs import RedRun, red_run
 from dev_org.gateway.github.ci import GitHubCiMixin
 from dev_org.gateway.github_ci_handback import red_run_source

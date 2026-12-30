@@ -20,7 +20,7 @@ from dev_org.core import green_draft
 from dev_org.core.branches import issue_number_from_branch
 from dev_org.core.merge import orphaned
 from dev_org.core.merge.model import MergeDecision
-from dev_org.core.red_pr_sweep import left_reason, unproven_waits
+from dev_org.core.ready_on_ci_round import left_reason, unproven_waits
 
 if TYPE_CHECKING:
     from collections.abc import Callable

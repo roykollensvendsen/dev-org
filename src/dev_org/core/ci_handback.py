@@ -36,6 +36,7 @@ from dev_org.core.ci_unreachable import (
     stuck_comment,
     unreachable,
 )
+from dev_org.core.job_log import COLOUR, failed_tests_in, failing_tests
 from dev_org.core.red_runs import MAX_TURNS, RedRun, give_up_comment, known_red, red_run
 from dev_org.core.repeated_red import REPEAT_HELD_EVENT, RepeatedRed, failure_lines, repeat_note, signature
 from dev_org.core.sent_back import Review, SentBack
@@ -54,15 +55,6 @@ GAVE_UP_EVENT = "ci.handback_gave_up"
 
 #: How many lines of the failed job's log the engine reads.
 TAIL_LINES = 80
-
-_COLOUR = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
-
-#: A pytest summary line naming one failed test: ``FAILED tests/test_x.py::test_y - ...``.
-_FAILED_TEST = re.compile(r"(?:^|\s)(?:FAILED|ERROR) (\S+::\S+)")
-
-#: A cargo result line naming one failed test: ``test parser::tests::x ... FAILED`` (issue #3286).
-#: Cargo's indented ``failures:`` list repeats the names; it has no ``...`` and is not read.
-_CARGO_FAILED_TEST = re.compile(r"(?:^|\s)test (\S+)(?: - should panic)? \.\.\. FAILED\b")
 
 #: The events of the rerun and the main check before a hand-back (issue #1383).
 RERUN_EVENT = "ci.rerun"
@@ -87,20 +79,6 @@ def rerun_attempt(red: RedRun) -> bool:
     return red.attempt.isdigit() and int(red.attempt) > 1
 
 
-def failing_tests(log: str) -> tuple[str, ...]:
-    """The pytest or cargo test ids a job log names as failed, in order, each once.
-
-    pytest's ``FAILED <file>::<test>`` lines since issue #1383, cargo's
-    ``test <path> ... FAILED`` lines since issue #3286.
-    """
-    names: dict[str, None] = {}
-    for line in _COLOUR.sub("", log).splitlines():
-        match = _FAILED_TEST.search(line) or _CARGO_FAILED_TEST.search(line)
-        if match:
-            names[match.group(1)] = None
-    return tuple(names)
-
-
 #: A pytest summary line with its message: ``FAILED tests/test_x.py::test_y - AssertionError: ...``.
 _FAILED_MESSAGE = re.compile(r"(?:^|\s)(?:FAILED|ERROR) (\S+::\S+) - (.+)$")
 
@@ -108,16 +86,11 @@ _FAILED_MESSAGE = re.compile(r"(?:^|\s)(?:FAILED|ERROR) (\S+::\S+) - (.+)$")
 def failure_messages(log: str) -> dict[str, str]:
     """Each failed pytest test's one-line message from its summary line, the first kept (issue #4403)."""
     messages: dict[str, str] = {}
-    for line in _COLOUR.sub("", log).splitlines():
+    for line in COLOUR.sub("", log).splitlines():
         match = _FAILED_MESSAGE.search(line)
         if match:
             messages.setdefault(match.group(1), match.group(2).strip())
     return messages
-
-
-def failed_tests_in(logs: Iterable[str]) -> list[str]:
-    """The failed test ids named across several job logs, log by log (issue #1895)."""
-    return [name for log in logs for name in failing_tests(log)]
 
 
 def main_failures_from(logs: Callable[[], Iterable[str]]) -> Callable[[], list[str]]:
@@ -127,13 +100,13 @@ def main_failures_from(logs: Callable[[], Iterable[str]]) -> Callable[[], list[s
 
 def unnamed(log: str) -> bool:
     """Whether a log says ``FAILED`` yet names no failed test, so its hand-back names none (issue #4195)."""
-    clean = _COLOUR.sub("", log)
+    clean = COLOUR.sub("", log)
     return not failing_tests(clean) and _FAILED_WORD.search(clean) is not None
 
 
 def log_tail(log: str, lines: int = TAIL_LINES) -> str:
     """The last ``lines`` lines of a job log, with terminal colour codes removed."""
-    return "\n".join(_COLOUR.sub("", log).splitlines()[-lines:])
+    return "\n".join(COLOUR.sub("", log).splitlines()[-lines:])
 
 
 @dataclass
@@ -328,7 +301,7 @@ class CiHandback:
         """Whether this red attempt failed as the last one did, so the issue is now held (issue #3526)."""
         if self.repeats is None:
             return False
-        log = _COLOUR.sub("", red.log)
+        log = COLOUR.sub("", red.log)
         if not self.repeats.held_again(issue, red.pr, signature(failing_tests(log), log)):
             return False
         self.gave_up.add(red.pr)
@@ -553,7 +526,7 @@ def _brief(log: str) -> str:
     tail = log_tail(log)
     if not tail:
         return "(GitHub gave no log for this job.)"
-    clean = _COLOUR.sub("", log)
+    clean = COLOUR.sub("", log)
     tests = failure_lines(failing_tests(clean), clean)  # with each test's assertion text (issue #3526)
     named = f"Failed tests:\n{tests}\n" if tests else ""
     return f"{named}```\n{tail}\n```"
@@ -593,8 +566,6 @@ __all__ = [
     "Continuation",
     "RedRun",
     "dropping_closed_drafts",
-    "failed_tests_in",
-    "failing_tests",
     "failure_messages",
     "give_up_comment",
     "holding_red_drafts",

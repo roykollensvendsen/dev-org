@@ -22,11 +22,11 @@ from dev_org.core.ci_handback import (
     GAVE_UP_EVENT,
     CiHandback,
     RedRun,
-    failing_tests,
     log_tail,
     red_run,
     review_or_ci,
 )
+from dev_org.core.job_log import failing_tests
 from dev_org.core.labels import PARTIAL_LABEL
 from dev_org.core.review_retry import ReviewRetry
 from dev_org.core.stall import watch as stall_watch
