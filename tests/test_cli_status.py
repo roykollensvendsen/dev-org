@@ -153,9 +153,9 @@ def story_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(loop_control, "STOP_MARKER", SimpleNamespace(exists=lambda: False))
 
 
-def _run_status(capsys: pytest.CaptureFixture[str]) -> list[str]:
-    """Run ``status`` through the parser and return its stdout lines."""
-    assert cli.main(["status"]) == 0
+def _run_status(capsys: pytest.CaptureFixture[str], *, code: int = 0) -> list[str]:
+    """Run ``status`` through the parser, check its exit code, and return its stdout lines."""
+    assert cli.main(["status"]) == code
     return capsys.readouterr().out.splitlines()
 
 
@@ -203,7 +203,7 @@ def test_a_lost_board_pauses_the_loop_and_shows_it(
         raise RuntimeError(msg)
 
     monkeypatch.setattr(status_module, "_board", down)
-    lines = _run_status(capsys)
+    lines = _run_status(capsys, code=3)
     assert lines[0].startswith("LOOP PAUSED: ")
     assert lines[0].endswith("need you")
 
@@ -213,7 +213,7 @@ def test_a_lost_log_is_named_before_the_count(
 ) -> None:
     """With the loop running and the board ok, a lost log reads ``LOG DOWN:``."""
     monkeypatch.setattr(status_module, "_store", lambda: None)
-    lines = _run_status(capsys)
+    lines = _run_status(capsys, code=3)
     assert lines[0].startswith("LOG DOWN: ")
 
 
