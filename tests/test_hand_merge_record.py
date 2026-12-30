@@ -9,10 +9,12 @@ a pull request on GitHub between two looks. The follow trace, the log store
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast
 
 from dev_org import settings
 from dev_org.core.merge import MergeStateStore
+from dev_org.core.views import log_view
 from dev_org.loop_wiring import merge_pass
 from dev_org.loop_wiring.timed_gateway import TimedGateway
 from dev_org.sinks import records
@@ -27,6 +29,7 @@ if TYPE_CHECKING:
 _PR = "61"
 _ISSUE = "610"
 _COMMIT = "5740" + "a" * 36
+_READ_AT = datetime(2026, 12, 30, 9, 0, tzinfo=UTC)
 
 
 class FakeGitHub:
@@ -136,6 +139,38 @@ def test_a_hand_merge_gets_one_merged_comment_and_nothing_twice(
     assert comment.startswith("Merged by the operator")
     assert "Rule: none. The operator merged by hand." in comment
     assert len(_traced_merges(tmp_path)) == 1
+
+
+def test_the_log_keeps_and_shows_who_merged_the_rule_and_who_approved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #5960: the stored ``pr.merged`` holds all three facts; the log page prints the approver."""
+    _looks_around_a_hand_merge(tmp_path, monkeypatch)
+
+    [record] = [record for record in records.log_store().read_all() if record.event_type == "pr.merged"]
+    assert {key: record.payload[key] for key in ("by", "rule", "approved_by")} == {
+        "by": "operator",
+        "rule": "by_hand",
+        "approved_by": "the operator, by merging it",
+    }
+    page = log_view.render([record], log_view.LogView(project=record.project, read_at=_READ_AT))
+    assert any(line.strip() == "approved by: the operator, by merging it" for line in page)
+
+
+def test_a_restarted_loop_writes_a_hand_merge_only_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #5960: the loop stops between the merge and its next look; the restart writes it once."""
+    github = _looks_around_a_hand_merge(tmp_path, monkeypatch)
+    state = tmp_path / "merge-state.json"
+    saved = json.loads(state.read_text(encoding="utf-8"))
+    saved["seen_open"] = {_PR: _ISSUE}  # a restart that came back with the state from before the merge
+    state.write_text(json.dumps(saved), encoding="utf-8")
+
+    _look(github, state)
+
+    assert len(_traced_merges(tmp_path)) == 1
+    assert len(github.comments[_ISSUE]) == 1
 
 
 def test_an_older_merge_event_without_a_merger_still_reads_as_dev_org() -> None:
