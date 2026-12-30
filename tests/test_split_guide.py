@@ -28,7 +28,9 @@ def _unnamed(folder: Path, guide: str) -> list[str]:
     """The folder's Python files that have no entry in the guide's list of files."""
     listed = set(re.findall(r"^- `([^`]+)`:", _sections(guide)["What is here"], flags=re.MULTILINE))
     files = {path.relative_to(folder).as_posix() for path in folder.rglob("*.py")}
-    return sorted(files - listed)
+    # A listed folder, written with its slash as `tests/`, names every file inside it.
+    folders = tuple(entry for entry in listed if entry.endswith("/"))
+    return sorted(file for file in files - listed if not file.startswith(folders))
 
 
 def test_the_guide_covers_purpose_files_order_use_and_skills() -> None:
@@ -59,8 +61,18 @@ def test_every_python_file_in_the_folder_is_named_in_the_guide() -> None:
     assert missing == [], f"src/dev_org/core/split/AGENTS.md does not name {', '.join(missing)}"
 
 
+def test_the_guide_names_the_tests_folder_and_how_to_run_it() -> None:
+    """A delivery on the splitter finds its own tests and runs only them (issue #6078)."""
+    here = _sections(GUIDE.read_text(encoding="utf-8"))["What is here"]
+    assert re.search(r"^- `tests/`: ", here, flags=re.MULTILINE)
+    assert "`uv run pytest src/dev_org/core/split/tests`" in here
+    assert (FOLDER / "tests").is_dir()
+
+
 def test_a_file_the_guide_does_not_list_is_found(tmp_path: Path) -> None:
-    for name in ("listed.py", "mentioned.py"):
+    (tmp_path / "tests").mkdir()
+    for name in ("listed.py", "mentioned.py", "tests/test_inside.py"):
         (tmp_path / name).touch()
     guide = "## What is here\n\n- `listed.py`: it calls `mentioned.py`.\n"
-    assert _unnamed(tmp_path, guide) == ["mentioned.py"]
+    assert _unnamed(tmp_path, guide) == ["mentioned.py", "tests/test_inside.py"]
+    assert _unnamed(tmp_path, guide + "- `tests/`: its tests.\n") == ["mentioned.py"]
