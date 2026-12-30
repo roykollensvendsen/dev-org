@@ -130,9 +130,13 @@ class RepeatGateway(FakeGateway):
         self.reopened: list[str] = []
         self.closed_now: list[str] = []
         self.marked: list[tuple[str, str]] = []
+        self.merges = [MERGE]
 
     def main_runs(self) -> list[main_watch.MainRun]:
         return self.runs
+
+    def main_merges(self) -> list[main_watch.Merge]:
+        return self.merges
 
     def closed_main_issues(self, mark: str, since: dt.datetime) -> list[ClosedIssue]:
         del mark
@@ -221,6 +225,9 @@ def test_plain_watch_issue_is_still_closed_by_a_green_run() -> None:
     step = _step(gateway, [])
     assert step.look()
     gateway.bodies["1802"] = gateway.filed[-1].body
+    # The green commit changed the failing test's module, so green may close it (issue #5950).
+    fix = main_watch.Merge(1803, "d" * 40, T0 + dt.timedelta(minutes=10), "fix: lanes", MERGE.files)
+    gateway.merges = [MERGE, fix]
 
     gateway.runs = [GREEN, RED, main_watch.MainRun("d" * 40, T0 + dt.timedelta(minutes=20), green=True)]
     assert not step.look()

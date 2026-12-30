@@ -11,7 +11,7 @@ import datetime as dt
 
 from tests.test_red_main_issue import FAILING, GREEN, MERGE, RED, RepeatGateway
 
-from dev_org.core import main_watch
+from dev_org.core import main_watch, red_main_repeat
 from dev_org.core.main_watch_step import MainWatchStep
 from dev_org.core.red_main_repeat import ClosedIssue
 
@@ -67,3 +67,54 @@ def test_red_after_the_fix_still_reopens() -> None:
     assert gateway.reopened == ["5890"]
     red_events = [data for name, data in events if name == "main.red"]
     assert red_events[-1]["reopened"] == "5890"
+
+
+# The shape of 30.12 (issue #5950): issue #5934 closed at a green rerun while its test stayed flaky.
+GREEN_AT = RED.finished + dt.timedelta(minutes=20)
+GREEN_SHA = "e" * 40
+
+
+def _green_after(files: tuple[str, ...]) -> tuple[RepeatGateway, list[tuple[str, dict[str, object]]]]:
+    """Main red with issue #5934 open, then green on a merge that changed ``files``."""
+    gateway = RepeatGateway([], [GREEN, RED, main_watch.MainRun(GREEN_SHA, GREEN_AT, green=True)])
+    gateway.issue = "5934"
+    gateway.bodies["5934"] = main_watch.issue_for([RED], [MERGE]).body
+    gateway.merges = [MERGE, main_watch.Merge(5940, GREEN_SHA, GREEN_AT, "feat: other", files)]
+    events: list[tuple[str, dict[str, object]]] = []
+    step = MainWatchStep(gateway, lambda name, data: events.append((name, data)), now=lambda: GREEN_AT)
+    step.repeat = gateway
+    step.red = True
+    assert not step.look()
+    return gateway, events
+
+
+def test_green_keeps_the_issue_open_as_flaky_when_its_test_did_not_change() -> None:
+    gateway, events = _green_after(("src/dev_org/core/unrelated.py",))
+
+    assert gateway.closed_now == []
+    assert gateway.issue == "5934"
+    assert red_main_repeat.is_flaky(gateway.bodies["5934"])
+    [(number, comment)] = gateway.marked
+    assert number == "5934"
+    assert "Green alone does not fix" in comment
+    assert [data for name, data in events if name == "main.green_flaky"] == [
+        {"issue": "5934", "tests": list(FAILING), "sha": GREEN_SHA}
+    ]
+
+
+def test_a_second_green_marks_the_flaky_issue_only_once() -> None:
+    gateway, _ = _green_after(("src/dev_org/core/unrelated.py",))
+    step = MainWatchStep(gateway, lambda *_: None, now=lambda: GREEN_AT)
+    step.repeat = gateway
+
+    assert not step.look()
+    assert len(gateway.marked) == 1
+    assert gateway.closed_now == []
+
+
+def test_green_closes_the_issue_when_a_merge_changed_its_test() -> None:
+    gateway, events = _green_after((FAILING[0].split("::")[0],))
+
+    assert gateway.closed_now == ["5934"]
+    assert gateway.marked == []
+    assert not [name for name, _ in events if name == "main.green_flaky"]

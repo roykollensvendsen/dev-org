@@ -137,7 +137,7 @@ class MainWatchStep:
             return self._still_held()
         was_red, self.red = self.red, bool(red)
         if not red:
-            return self._green(last_green, was_red=was_red)
+            return self._green(last_green, runs, was_red=was_red)
         # Only a red main needs the merges, a read of half a minute a look waits for (issue #2542).
         merges = list(self.gateway.main_merges())
         action = main_watch.decide(
@@ -221,9 +221,11 @@ class MainWatchStep:
             "idle": "main is red: no new delivery starts but the watch's own issue",
         }
 
-    def _green(self, last_green: main_watch.MainRun | None, *, was_red: bool) -> bool:
+    def _green(
+        self, last_green: main_watch.MainRun | None, runs: Sequence[main_watch.MainRun], *, was_red: bool
+    ) -> bool:
         """Close what a green main makes needless, free the mend, and say main is not red."""
-        closed = self._close_issue(last_green)
+        closed = self._close_issue(last_green, runs)
         reverts = self._close_reverts(last_green)
         if was_red or closed or reverts:
             extra = {"reverts_closed": reverts} if reverts else {}
@@ -257,16 +259,47 @@ class MainWatchStep:
         )
         return True
 
-    def _close_issue(self, last_green: main_watch.MainRun | None) -> str | None:
+    def _close_issue(
+        self, last_green: main_watch.MainRun | None, runs: Sequence[main_watch.MainRun]
+    ) -> str | None:
         """Close the watch's open issue once a green run proves main green (t-GH-1324)."""
         number = self.watch_issue
         if number is None or last_green is None:
             return None
-        if self.repeat is not None and red_main_repeat.is_flaky(self.repeat.main_issue_body(number)):
-            return None  # a flaky test's issue waits for the merge of its fix (issue #5827)
+        if self.repeat is not None and self._kept_flaky(self.repeat, number, last_green, runs):
+            return None  # a flaky test's issue waits for the merge of its fix (issues #5827, #5950)
         self.gateway.close_main_issue(number, comment=main_watch.green_note(last_green))
         self.watch_issue = None
         return number
+
+    def _kept_flaky(
+        self,
+        repeat: RepeatIssues,
+        number: str,
+        green: main_watch.MainRun,
+        runs: Sequence[main_watch.MainRun],
+    ) -> bool:
+        """Whether the issue stays open at green: flaky already, or its test unchanged since the red run.
+
+        A green run on commits that never touched the failing test proves nothing
+        about a test that fails only sometimes, so the issue is marked flaky (issue #5950).
+        """
+        body = repeat.main_issue_body(number)
+        if red_main_repeat.is_flaky(body):
+            return True
+        tests = sorted(test for test in red_main_repeat.named_tests(body) if "::" in test)
+        red = red_main_repeat.last_red_before(runs, green)
+        if not tests or red is None:
+            return False
+        if red_main_repeat.changed_since(red, green, list(self.gateway.main_merges()), tests):
+            return False
+        repeat.mark_main_issue_flaky(
+            number,
+            body=red_main_repeat.green_flaky_body(body, tests, green.sha),
+            comment=red_main_repeat.green_flaky_note(tests, green.sha),
+        )
+        self.on_event("main.green_flaky", {"issue": number, "tests": tests, "sha": green.sha})
+        return True
 
     def _close_reverts(self, last_green: main_watch.MainRun | None) -> list[str]:
         """Close the watch's open reverts once a green run proves them needless (issue #3640)."""
