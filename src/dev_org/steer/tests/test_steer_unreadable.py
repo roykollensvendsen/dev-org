@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import cli, issued_tokens, steer
-from dev_org.agents.protocol import ATTEMPT_ENV
+from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
 from dev_org.follow import watch
 
 if TYPE_CHECKING:
