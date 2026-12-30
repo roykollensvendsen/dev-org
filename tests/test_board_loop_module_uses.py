@@ -54,8 +54,8 @@ def test_the_board_loop_lists_exactly_the_modules_it_imports(tmp_path: pathlib.P
 
     declared = _sample(tmp_path) / DECLARED_USES
     text = declared.read_text()
-    declared.write_text(text.replace("uses = [\n", 'uses = [\n    "dev_org.core.labels",\n'))
-    assert unused_uses(module_map.read_module(declared)) == ["dev_org.core.labels"]
+    declared.write_text(text.replace("uses = [\n", 'uses = [\n    "dev_org.core.money",\n'))
+    assert unused_uses(module_map.read_module(declared)) == ["dev_org.core.money"]
     declared.write_text(text.replace('    "dev_org.core.limits",\n', ""))
     missing = undeclared_imports(declared.parent, modules)
     assert missing, "an import whose entry was taken off the list is not refused"
