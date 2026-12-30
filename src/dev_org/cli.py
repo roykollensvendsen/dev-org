@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import os
 import re
 import shlex
 import sys
@@ -98,7 +99,9 @@ from dev_org.commands import wiring as _wiring
 from dev_org.commands import work as _work
 from dev_org.commands import workload as _workload
 from dev_org.completion import COMMAND_HELP
+from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
 from dev_org.policy.owner_only import COMMAND_CLASSES
+from dev_org.sinks.engine_refusal import journal_engine_refusal
 from dev_org.tui import command as _top
 
 if TYPE_CHECKING:
@@ -346,6 +349,17 @@ _wiring.hand_in(_delivery_wiring)
 _wiring.hand_in_attempt_parts(_look_wiring.ATTEMPT_PARTS)
 
 
+def _refuse_inside_engine(command: str, *, again: str | None = None, reads_only: bool = False) -> None:
+    """Refuse a steer or decide command an engine runs, and log the refusal (DEL-R23, LOG-R28)."""
+    try:
+        cli_shell.refuse_inside_engine(command, again=again, reads_only=reads_only)
+    except cli_shell.CliError as error:
+        journal_engine_refusal(
+            os.environ.get(ATTEMPT_ENV, ""), why=error.why or "", next_step=error.next or ""
+        )
+        raise
+
+
 class _Parser(argparse.ArgumentParser):
     """argparse that speaks the shell's error shape (CLI-R7) and exit code 2.
 
@@ -362,7 +376,7 @@ class _Parser(argparse.ArgumentParser):
             typed = match.group(1)
             if typed in COMMAND_CLASSES:
                 # A classed command not built yet, such as `say`, still refuses an engine (exit 4).
-                cli_shell.refuse_inside_engine(typed)
+                _refuse_inside_engine(typed)
             nearest = difflib.get_close_matches(typed, COMMANDS, n=1)
             said = f'there is no command "{typed}"'
             why = f'the nearest command is "{nearest[0]}"' if nearest else None
@@ -696,7 +710,7 @@ def main(argv: list[str] | None = None) -> int:
         if handler is None:
             raise cli_shell.not_built(args.command)
         # An engine never decides for the operator (issue #1252); `merge --status` only reads.
-        cli_shell.refuse_inside_engine(
+        _refuse_inside_engine(
             args.command,
             again=shlex.join(["dev-org", *(sys.argv[1:] if argv is None else argv)]),
             reads_only=args.command == "merge" and args.status is True,

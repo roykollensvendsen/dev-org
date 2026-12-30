@@ -23,14 +23,14 @@ writes each where other parts read it. An event lost here is work no screen show
   (`loop_store_sink`), which also adds the events the store missed while down.
 - `loop_journal.py`: a refused delivery, a delivery ended before its pull
   request, a remade checkout, and a dead loop's stop (`lost_loop_stop`).
+- `engine_refusal.py`: the log store's `refused` line for a command an engine ran.
 
 ## Where a record is written
 
 - **The follow trace**, `follow.jsonl` in the config folder: every event, as it
   came. `dev-org follow`, `status` and `health` read it.
 - **The log store**, the folder `DEVORG_LOG_DIR` names or the default one: only
-  events with a builder, in the closed catalogue of `dev_org.core.log`.
-  `dev-org log` reads it.
+  events with a builder, in the catalogue of `dev_org.core.log`; `dev-org log` reads it.
 - **The durable store**, PostgreSQL: every event, but only on a machine with the
   hub's credentials. `follow.jsonl.stored` marks how far the loop has filled it.
 
