@@ -7,10 +7,11 @@ selector for one clear issue, and name why every other open issue waits.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from dev_org.core import maintainers, stuck_work
-from dev_org.core.board import AttemptText, BoardIssue, as_stopped, held_reason, slice_reasons
+from dev_org.core.board import AttemptText, BoardIssue, held_reason, slice_reasons
 from dev_org.core.board_files import declared_files, held_by_open_prs, held_by_sessions, held_files
 from dev_org.core.board_loop.open_pr_limit import (
     StuckPr,
@@ -21,6 +22,7 @@ from dev_org.core.board_loop.open_pr_limit import (
 )
 from dev_org.core.board_loop.policy import RETRY_HOLD_LOOKS
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
+from dev_org.core.labels import STOPPED_LABEL
 from dev_org.core.limits import DEFAULT_OPEN_PR_LIMIT
 from dev_org.core.review_retry import ReviewRetry, skipped_payload
 from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
@@ -270,7 +272,7 @@ class IssueSelection:
         """
         peers = [issue for issue in issues if issue.external_id not in held]
         kept = [issue for issue in peers if self._is_peer(issue)]
-        return [as_stopped(issue) if self._parked(issue) else issue for issue in kept]
+        return [_as_stopped(issue) if self._parked(issue) else issue for issue in kept]
 
     def _is_peer(self, issue: BoardIssue) -> bool:
         """Whether the issue is judged as a holder: not started this run, or parked out of attempts."""
@@ -521,6 +523,11 @@ def issue_number(issue: BoardIssue) -> int | None:
         return int(issue.external_id)
     except ValueError:
         return None
+
+
+def _as_stopped(issue: BoardIssue) -> BoardIssue:
+    """The issue as a holder that may not run again: labelled ``stopped``, never advanced (BOARD-R46)."""
+    return replace(issue, labels=issue.labels | {STOPPED_LABEL})
 
 
 __all__ = ["IssueSelection", "issue_number"]

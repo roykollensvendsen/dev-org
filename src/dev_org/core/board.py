@@ -17,7 +17,7 @@ does not use priority labels still works.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from dev_org.core.board_files import (
@@ -666,11 +666,6 @@ def _continuable(peer: BoardIssue) -> bool:
     return peer.has_open_pr and not peer.has_ready_pr and not peer.labels & NO_RERUN_LABELS
 
 
-def as_stopped(issue: BoardIssue) -> BoardIssue:
-    """The issue as a holder that may not run again: labelled ``stopped``, never advanced (BOARD-R46)."""
-    return replace(issue, labels=issue.labels | {STOPPED_LABEL})
-
-
 def _pick_key(issue: BoardIssue) -> tuple[int, int]:
     """Priority band then issue number: the order of BOARD-R15."""
     label = priority_label(issue.labels)
@@ -713,7 +708,6 @@ __all__ = [
     "UNREADABLE",
     "AttemptText",
     "BoardIssue",
-    "as_stopped",
     "dependency_states",
     "edit_notice",
     "effective_priority",
