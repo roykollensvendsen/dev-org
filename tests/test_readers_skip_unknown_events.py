@@ -10,6 +10,7 @@ same story twice, once with a made-up event between known ones, and compares.
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -33,6 +34,8 @@ UNKNOWN = "task.handover_planned"
 #: The moment every view is read at: 2026-12-15, 14:00 UTC.
 NOW = datetime(2026, 12, 15, 14, 0, tzinfo=UTC).astimezone()
 MINUTE = timedelta(minutes=1)
+#: The clock ``dev-org follow`` stamps on its header when it reads; two reads may fall a minute apart.
+_READ_AT = re.compile(r", read \d{2}:\d{2}\b")
 
 
 def _event(event_type: str, ago: timedelta, number: int, payload: dict[str, object] | None = None) -> Event:
@@ -163,7 +166,7 @@ def _follow_output(
     monkeypatch.setenv("DEVORG_LOG_DIR", str(place))
     monkeypatch.setenv("NO_COLOR", "1")
     assert cli.main(["follow"]) == 0
-    return capsys.readouterr().out.splitlines()
+    return [_READ_AT.sub(", read <clock>", line) for line in capsys.readouterr().out.splitlines()]
 
 
 def test_dev_org_follow_prints_the_same_with_an_unknown_event(
@@ -196,7 +199,7 @@ def _voice_says(place: Path, events: list[dict[str, object]]) -> dict[str, objec
     (place / "clock.txt").write_text("2026-12-15T14:00:00Z\n", encoding="utf-8")
     (place / "log.json").write_text(json.dumps({"events": events}), encoding="utf-8")
     service = LookService(fixture_dir=place, last_asked=datetime(2026, 12, 15, 12, 0, tzinfo=UTC))
-    calls = [(tool, {}) for tool in sorted(LOOK_TOOLS)]
+    calls: list[tuple[str, dict[str, object]]] = [(tool, {}) for tool in sorted(LOOK_TOOLS)]
     calls += [("devorg_recap", {"period": period}) for period in ("today", "yesterday")]
     calls += [("devorg_delivery", {"issue": 11})]
     return {f"{tool} {args}": build_say(service.call(tool, args)) for tool, args in calls}
