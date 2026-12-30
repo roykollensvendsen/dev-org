@@ -30,6 +30,7 @@ from dev_org.core.delivery.closing_report import closing_part
 from dev_org.core.delivery.completion import unwired_complete, unwired_refs_line, unwired_state_line
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.file_drift import drift_lines, issue_expected_files, untouched_named_line
+from dev_org.core.delivery.scope_mismatch import untouched_lines
 from dev_org.core.delivery.title_words import fits_intent, title_in_details
 from dev_org.core.delivery.tried import split_results, tried_block
 from dev_org.core.delivery.unwired import (
@@ -334,6 +335,7 @@ class PrBodyMixin:
         # The details end on a blank line; the files the change and the issue's
         # expected list disagree on are named just before it (issue #668).
         details[-1:-1] = drift_lines(issue_expected_files(issue_body), self._changed_paths(branch))
+        details[-1:-1] = self._untouched_lines(report, branch)  # GIT-R34, issue #6136
         details[-1:-1] = title_in_details(title, report)  # kept out of the intent (issue #2263)
         parts.extend(details)
         if unwired:
@@ -348,6 +350,15 @@ class PrBodyMixin:
         else:
             parts.append(issue_line.last_lines(number, issue_line.NOT_FINISHED))
         return "\n".join(parts).rstrip()
+
+    def _untouched_lines(self, report: EngineReport | None, branch: str) -> list[str]:
+        """The details lines for the repository paths What changed names but the branch left alone."""
+        if report is None or not report.changed:
+            return []
+        root = self._active_dir()
+        return untouched_lines(
+            report.changed, self._changed_paths(branch), lambda path: (root / path).exists()
+        )
 
     def _intent_part(self, *, report: EngineReport | None, title: str) -> list[str]:
         """The ``## Intent`` part: the engine's report words, or the title.
