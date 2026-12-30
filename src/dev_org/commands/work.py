@@ -74,6 +74,7 @@ from dev_org.core.delivery_door import (
     waiting_for_main,
 )
 from dev_org.core.flow import rate as flow_rate
+from dev_org.loop_control import install_copy
 from dev_org.loop_control.checks_pause import ChecksPauseFile
 from dev_org.loop_control.machine_room import InFlight, low_disk_check, machine_full_check, with_draining
 from dev_org.loop_control.machine_room import places as machine_places
@@ -729,9 +730,11 @@ def _run_loop(args: argparse.Namespace, loop: BoardLoop) -> int:
     """
     # Every end of the run writes ``loop.stopped`` with its reason (issue #1826).
     # A loop that ended without a stop gets its stop first, cause lost (issue #5888).
+    # The start names the copy it runs from, installed or a checkout (DEL-R35, issue #6114).
     reasons = loop_stop_reason.StopReasons(
         loop, loop.on_event, requester=loop_control.stop_requester, lost=loop_journal.lost_loop_stop
     )
+    reasons.install = install_copy.install_facts
     reasons.install_signals()
     # The loop names the delivery version it starts with (t-GH-852, AC1): the
     # pinned known-good commit, or the running checkout's HEAD when unpinned,

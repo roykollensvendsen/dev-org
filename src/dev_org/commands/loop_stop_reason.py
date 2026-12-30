@@ -85,6 +85,8 @@ class StopReasons:
         self.clock = clock
         self.requester = requester
         self.lost = lost
+        #: Reads which copy of dev-org runs, for the ``loop.started`` record (DEL-R35); the caller sets it.
+        self.install: Callable[[], dict[str, object]] | None = None
         self.signal_name: str | None = None
 
     def install_signals(self) -> None:
@@ -119,7 +121,7 @@ class StopReasons:
         """Write ``loop.started``, run the loop, and write ``loop.stopped`` however it ends."""
         started = self.clock()
         self._close_lost()
-        self.emit(STARTED_EVENT, {"started_by": "dev-org", "pid": os.getpid()})
+        self.emit(STARTED_EVENT, self._started_payload())
         try:
             result = body()
         except BaseException as error:
@@ -127,6 +129,13 @@ class StopReasons:
             raise
         self._stopped(self.reason(), started)
         return result
+
+    def _started_payload(self) -> dict[str, object]:
+        """The start's payload, with the copy it runs from when a reader was given."""
+        payload: dict[str, object] = {"started_by": "dev-org", "pid": os.getpid()}
+        if self.install is not None:
+            payload.update(self.install())
+        return payload
 
     def _close_lost(self) -> None:
         """Write the stop a lost loop never wrote; a failed read writes nothing."""
