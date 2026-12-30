@@ -84,6 +84,11 @@ def _line(text: str, start: str) -> str:
     return next(line for line in text.splitlines() if line.startswith(start))
 
 
+def _phase_lines(text: str) -> list[str]:
+    """The rows after the merged issue's cost row that name a phase, in printed order."""
+    return [line for line in text.splitlines() if line.startswith("cost ") and "merged issue" not in line]
+
+
 def test_flow_gives_the_median_cost_of_a_merged_issue(run_flow: RunFlow) -> None:
     """Every attempt counts, also one before the period; an issue merged outside it does not."""
     events = [
@@ -113,9 +118,12 @@ def test_flow_gives_the_cost_of_each_phase_in_text_and_json(run_flow: RunFlow) -
         _used(2, None, phase="review"),
         _used(1, "70.00", at=BEFORE),
     ]
-    assert _line(run_flow(events), "cost by phase") == (
-        "cost by phase: work USD 3.25, fix at least USD 0.40, review unknown, unstick no record"
-    )
+    assert _phase_lines(run_flow(events)) == [
+        "cost of work: USD 3.25",
+        "cost of fix: at least USD 0.40",
+        "cost of review: unknown",
+        "cost of unstick: no record",
+    ]
     report: dict[str, Any] = json.loads(run_flow(events, "--json"))
     assert report["schema"] == "dev-org.flow.v1"
     assert report["cost"]["phases"] == {
@@ -146,17 +154,18 @@ def test_a_record_without_tokens_is_unknown_too(run_flow: RunFlow) -> None:
     silent.payload["tokens_in"] = None
     text = run_flow([silent, _merged(1)])
     assert "median unknown over 0; 1 left out, cost unknown" in text
-    assert _line(text, "cost by phase") == (
-        "cost by phase: work unknown, fix no record, review no record, unstick no record"
-    )
+    assert _phase_lines(text) == ["cost of work: unknown", "cost of fix, review, unstick: no record"]
 
 
 def test_every_named_phase_comes_first_in_a_delivery_s_order(run_flow: RunFlow) -> None:
     """The four phases of LOG-R34 keep their place, and a phase they do not name follows them."""
     events = [_used(1, "1.00", phase="unstick"), _used(1, "2.00", phase=""), _used(2, "3.00", phase="review")]
-    assert _line(run_flow(events), "cost by phase") == (
-        "cost by phase: work no record, fix no record, review USD 3.00, unstick USD 1.00, unnamed USD 2.00"
-    )
+    assert _phase_lines(run_flow(events)) == [
+        "cost of review: USD 3.00",
+        "cost of unstick: USD 1.00",
+        "cost of unnamed: USD 2.00",
+        "cost of work, fix: no record",
+    ]
 
 
 def test_a_period_with_nothing_in_it_reads_unknown(run_flow: RunFlow) -> None:
