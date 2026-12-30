@@ -146,8 +146,8 @@ class TmuxSessions(StatusLine):
             names.append(name)
         return names, diagnostics
 
-    def remove_stale(self, active_names: list[str]) -> list[str]:
-        """Kill dev-org-owned sessions that are no longer active; return removed names.
+    def remove_stale(self, active_names: list[str]) -> tuple[list[str], list[str]]:
+        """Kill dev-org-owned sessions no longer active; return ``(removed, diagnostics)``.
 
         A finished delivery leaves its tmux session behind, so the next
         reconcile would show it as "in flight" even though its delivery has
@@ -157,21 +157,25 @@ class TmuxSessions(StatusLine):
         (t-GH-688: on 2026-12-11 a prefix match killed an operator's
         ``devorg-work`` session, and the server exit took every other session
         with it). On the dedicated server this is also structurally safe: the
-        operator's server is a different socket. Best-effort and silent on
-        failure, matching the reconciler's contract: a tmux problem never
-        fails the delivery. After a removal the server is re-checked, so a
+        operator's server is a different socket. A session tmux refuses to
+        remove is not among the removed ones; a diagnostic names it and tmux's
+        own words, and the pass goes on (TMUX-R30). After a removal the server is re-checked, so a
         removal that took the whole (dev-org) server down is visible.
         """
         active = set(active_names)
         removed: list[str] = []
+        diagnostics: list[str] = []
         code, out = self.run(["tmux", "list-sessions", "-F", "#{session_name} #{@devorg_owned}"])
         if code != 0:
-            return removed  # cannot list; leave sessions alone
+            return removed, diagnostics  # cannot list; leave sessions alone
         for line in out.splitlines():
             name, _, owned = line.partition(" ")
             if owned == "1" and name not in active:
-                self.run(["tmux", "kill-session", "-t", name])
-                removed.append(name)
+                code, out = self.run(["tmux", "kill-session", "-t", name])
+                if code == 0:
+                    removed.append(name)
+                else:
+                    diagnostics.append(f"{name}: cannot remove session: {out.strip()}")
         if removed:
             # The server must survive a removal pass (AC t-GH-688): if the
             # last dev-org session was the last on this server, the server
@@ -180,7 +184,7 @@ class TmuxSessions(StatusLine):
             code, _ = self.run(["tmux", "list-sessions", "-F", "#{session_name}"])
             if code != 0:
                 removed.append("__server_exited__")
-        return removed
+        return removed, diagnostics
 
     def remove_ended(self, name: str) -> str | None:
         """Remove one ended delivery's own session; return why it stayed, or ``None``.

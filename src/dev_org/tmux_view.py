@@ -137,7 +137,8 @@ def reconcile_tmux(
     # would drop an active delivery's session (observed live on #217). So the
     # guard is `rows` truthy, not the reconciled names.
     if rows:
-        stale = service.remove_stale(names)
+        stale, refusals = service.remove_stale(names)
+        diagnostics.extend(refusals)
         for name in stale:
             if name == "__server_exited__":
                 diagnostics.append(

@@ -45,15 +45,23 @@ def _nothing_in_flight() -> int:
     return 0
 
 
+def _print_diagnostics(diagnostics: list[str]) -> None:
+    """Print what tmux refused or repaired, one line each, on stderr."""
+    for diagnostic in diagnostics:
+        print(f"dev-org tmux: {diagnostic}", file=sys.stderr)  # noqa: T201
+
+
 def _apply_without_trace() -> int:
     """Remove leftover devorg- sessions when there is no trace at all.
 
     Sessions from finished deliveries must go, or they would look "in
-    flight" forever (issue #216).
+    flight" forever (issue #216). A session tmux refuses to remove is named
+    on stderr and never counted as removed (TMUX-R30).
     """
-    removed = service.TmuxSessions(
+    removed, refusals = service.TmuxSessions(
         view_command=tmux_view.tmux_view_command, server=service.DEVORG_TMUX_SERVER
     ).remove_stale([])
+    _print_diagnostics(refusals)
     if not removed:
         return _nothing_in_flight()
     print(f"dev-org tmux: removed {len(removed)} ended delivery session(s).")  # noqa: T201
@@ -63,8 +71,7 @@ def _apply_without_trace() -> int:
 def _update_sessions(rows: list[dict[str, object]]) -> int:
     """Give each delivery its tmux session, and say what was done and what went wrong."""
     names, diagnostics = tmux_view.reconcile_tmux(rows)
-    for diagnostic in diagnostics:
-        print(f"dev-org tmux: {diagnostic}", file=sys.stderr)  # noqa: T201
+    _print_diagnostics(diagnostics)
     print(f"dev-org tmux: created/updated {len(names)} session(s): {', '.join(names)}")  # noqa: T201
     return 0
 
