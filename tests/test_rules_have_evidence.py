@@ -33,6 +33,8 @@ def marked_rules() -> set[str]:
     """Every rule the source marks, by the words the marker gives it."""
     found = set()
     for source in sorted((ROOT / "src").rglob("*.py")):
+        if "tests" in source.relative_to(ROOT / "src").parts:
+            continue
         for line in source.read_text().splitlines():
             match = MARKER.search(line)
             if match:
@@ -53,7 +55,8 @@ def defined_test_names() -> set[str]:
     assert.
     """
     found = set()
-    for module in sorted((ROOT / "tests").rglob("test_*.py")):
+    modules = [*(ROOT / "tests").rglob("test_*.py"), *(ROOT / "src").rglob("test_*.py")]
+    for module in sorted(modules):
         found.update(re.findall(r"^(?:async )?def (test_\w+)", module.read_text(), re.MULTILINE))
     return found
 

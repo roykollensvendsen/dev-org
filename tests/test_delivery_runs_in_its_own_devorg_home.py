@@ -20,10 +20,10 @@ import sys
 import time
 
 import pytest
-from tests.test_delivery import _make_runner
 
 from dev_org.agents.acp import OWNER_ENV, OpenCodeApcAdapter
 from dev_org.core.delivery import run_check
+from dev_org.core.delivery.tests.test_delivery import _make_runner
 from dev_org.state import forms
 from dev_org.state.created_things import CREATED_FILENAME
 

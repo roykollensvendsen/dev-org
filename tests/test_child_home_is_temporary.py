@@ -1,6 +1,6 @@
 """A shell or git child of a test writes into the test's own home (issue #5028, DEL-R38).
 
-The throwaway home is set up in ``tests/conftest.py`` (issue #4916); these
+The throwaway home is set up in ``conftest.py`` (issue #4916); these
 tests prove the cases the issue names: a shell touching the config folder,
 and git finding an identity of its own with no hooks from the operator.
 """

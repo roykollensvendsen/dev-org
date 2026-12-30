@@ -68,7 +68,7 @@ The prefix names the page: `CLI` for the command line, `DEL` for a delivery.
 ```markdown
 **DEL-R30** `built` Every delivery must have a working copy of its own. Two
 deliveries never share one. See DEL-E11: #12 and #13 run side by side. Proof:
-`tests/test_delivery.py::test_two_deliveries_run_side_by_side_in_their_own_worktrees`.
+`src/dev_org/core/delivery/tests/test_delivery.py::test_two_deliveries_run_side_by_side_in_their_own_worktrees`.
 ```
 
 The identifier comes first, then the status, then the requirement. "Must"

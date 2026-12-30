@@ -29,7 +29,7 @@ import. Callers pass in git runners and board questions (ADR-DEV-012).
 
 ## Running its tests
 
-`uv run pytest tests/test_workspace_sweep.py tests/test_pytest_sweep.py tests/test_delivery_scratch.py tests/test_delivery_generators.py tests/test_delivery_upkeep_guide.py`
+`uv run pytest src/dev_org/core/delivery_upkeep/tests/test_workspace_sweep.py src/dev_org/core/delivery_upkeep/tests/test_pytest_sweep.py src/dev_org/core/delivery_upkeep/tests/test_delivery_scratch.py tests/test_delivery_generators.py tests/test_delivery_upkeep_guide.py`
 
 ## Rules
 

@@ -84,31 +84,31 @@ STEP_TESTS = step_tests()
 #: Evidence per step-1 test. The keys are derived from the canonical map, not
 #: hand-copied, so a misspelled ID can never be added here silently.
 STEP1_EVIDENCE: dict[str, str] = {
-    "A01": "tests/test_first_workflow.py + tests/test_gateway_service.py (re-find the same PR once)",
+    "A01": "tests/test_first_workflow.py + src/dev_org/policy/tests/test_gateway_service.py (re-find the same PR once)",
     "A02": "tests/test_ci_waiting.py + tests/test_first_workflow.py (duplicate event wakes at most once)",
-    "A05": "tests/test_queue_lifecycle.py + tests/test_node_lease.py (lease expiry; active owner only)",
-    "A10": "tests/test_gateway_service.py + tests/test_redmine.py (priority preserved; both board adapters)",
+    "A05": "src/dev_org/state/tests/test_queue_lifecycle.py + src/dev_org/state/tests/test_node_lease.py (lease expiry; active owner only)",
+    "A10": "src/dev_org/policy/tests/test_gateway_service.py + src/dev_org/gateway/tests/test_redmine.py (priority preserved; both board adapters)",
     "A11": "tests/test_ci_waiting.py::test_a11_zero_model_calls_while_waiting",
-    "A12": "tests/test_queue_lifecycle.py (no model call on an empty/waiting queue)",
-    "A17": "tests/test_engine_independence.py + tests/test_agent_adapter_contract.py (all qualified engines)",
-    "A19": "tests/test_policy_engine.py::test_merge_is_never_allowed_flatly_for_a_worker",
-    "A20": "live: tests/test_runtime_podman.py live markers (engine-independent sandbox probe)",
-    "A21": "tests/test_runtime_podman.py (refuse a profile the backend cannot enforce)",
-    "A22": "tests/test_policy_engine.py + tests/test_gateway_service.py (revocation/lost answer)",
-    "A25": "tests/test_state_contracts.py + tests/test_startup.py + docs/pilot.md (component basis)",
+    "A12": "src/dev_org/state/tests/test_queue_lifecycle.py (no model call on an empty/waiting queue)",
+    "A17": "tests/test_engine_independence.py + src/dev_org/agents/tests/test_agent_adapter_contract.py (all qualified engines)",
+    "A19": "src/dev_org/policy/tests/test_policy_engine.py::test_merge_is_never_allowed_flatly_for_a_worker",
+    "A20": "live: src/dev_org/runtime/tests/test_runtime_podman.py live markers (engine-independent sandbox probe)",
+    "A21": "src/dev_org/runtime/tests/test_runtime_podman.py (refuse a profile the backend cannot enforce)",
+    "A22": "src/dev_org/policy/tests/test_policy_engine.py + src/dev_org/policy/tests/test_gateway_service.py (revocation/lost answer)",
+    "A25": "src/dev_org/state/tests/test_state_contracts.py + tests/test_startup.py + docs/pilot.md (component basis)",
     "A27": "tests/test_first_workflow.py (timeline ties events to one task/attempt)",
     "A28": "live: needs the durable-operation export path (later issue; see docs/pilot.md)",
-    "A32": "tests/test_queue_lifecycle.py::test_a_stale_owner_cannot_publish_after_lease_expiry",
+    "A32": "src/dev_org/state/tests/test_queue_lifecycle.py::test_a_stale_owner_cannot_publish_after_lease_expiry",
     "A33": "tests/test_first_workflow.py (queue ordering; blockage + next event)",
-    "A37": "tests/test_gateway_service.py::test_a_lost_answer_finds_the_existing_pr_instead_of_a_duplicate",
-    "A38": "tests/test_gateway_service.py (identical retry, one effect)",
+    "A37": "src/dev_org/policy/tests/test_gateway_service.py::test_a_lost_answer_finds_the_existing_pr_instead_of_a_duplicate",
+    "A38": "src/dev_org/policy/tests/test_gateway_service.py (identical retry, one effect)",
     "A39": "live: needs the durable adapter (db stop between work and push; docs/pilot.md)",
-    "A40": "live: tests/test_runtime_podman.py live markers (sandbox boundary probe)",
-    "A41": "live: tests/test_live_pilot.py (read-only real issue); A01/A19/A22 cover determinism",
+    "A40": "live: src/dev_org/runtime/tests/test_runtime_podman.py live markers (sandbox boundary probe)",
+    "A41": "live: src/dev_org/state/tests/test_live_pilot.py (read-only real issue); A01/A19/A22 cover determinism",
     "A42": "tests/test_ci_waiting.py::test_a42_reconciliation_finds_a_result_after_a_dropped_event",
-    "A43": "tests/test_candidate_environment.py (candidate cannot touch the active queue)",
-    "A44": "tests/test_gateway_service.py (bootstrap stays in PR mode: merge is denied)",
-    "A46": "tests/test_policy_engine.py (independent approval boundary; candidate cannot self-approve)",
+    "A43": "src/dev_org/state/tests/test_candidate_environment.py (candidate cannot touch the active queue)",
+    "A44": "src/dev_org/policy/tests/test_gateway_service.py (bootstrap stays in PR mode: merge is denied)",
+    "A46": "src/dev_org/policy/tests/test_policy_engine.py (independent approval boundary; candidate cannot self-approve)",
     "A52": "live: provider quota handling needs a live provider (later step; docs/pilot.md)",
     "A53": "live: message channel between workers (later issue; docs/pilot.md)",
     "A55": "tests/test_first_workflow.py (blockage + next event via CiWaiter.status_view)",
@@ -116,16 +116,16 @@ STEP1_EVIDENCE: dict[str, str] = {
     "A57": "live: extension manifest (later issue; docs/pilot.md)",
     "A61": "tests/test_first_workflow.py (board/PR/CI linked, not a separate dashboard)",
     "A62": "tests/test_first_workflow.py (single delivery line, no reload needed)",
-    "A70": "tests/test_policy_engine.py + tests/test_gateway_service.py (same policy for API and agent)",
-    "A78": "tests/test_policy_engine.py (advance assessment uses the same evaluator; A19/A22)",
-    "A79": "tests/test_gateway_service.py::test_a_denied_action_is_rejected_before_any_external_call",
-    "A80": "tests/test_agent_adapter_contract.py (OpenCode adapter satisfies the AgentAdapter contract)",
-    "A81": "tests/test_work_view.py + tests/test_tmux_sessions.py (attach/detach/reattach; engine and model)",
+    "A70": "src/dev_org/policy/tests/test_policy_engine.py + src/dev_org/policy/tests/test_gateway_service.py (same policy for API and agent)",
+    "A78": "src/dev_org/policy/tests/test_policy_engine.py (advance assessment uses the same evaluator; A19/A22)",
+    "A79": "src/dev_org/policy/tests/test_gateway_service.py::test_a_denied_action_is_rejected_before_any_external_call",
+    "A80": "src/dev_org/agents/tests/test_agent_adapter_contract.py (OpenCode adapter satisfies the AgentAdapter contract)",
+    "A81": "src/dev_org/state/tests/test_work_view.py + src/dev_org/core/tmux/tests/test_tmux_sessions.py (attach/detach/reattach; engine and model)",
     "A82": (
         "src/dev_org/follow/tests/test_follow_stream.py + tests/test_restart_recovery.py "
         "(zero-worker history; restart)"
     ),
-    "A83": "tests/test_session_history.py + tests/test_session_steer.py (transcript read-only; admission)",
+    "A83": "src/dev_org/agents/tests/test_session_history.py + src/dev_org/agents/tests/test_session_steer.py (transcript read-only; admission)",
     "A84": (
         "tests/test_generation_gate.py (build from the recorded spec version; refuse a next "
         "generation that cannot be built or loses a mandatory invariant)"
@@ -147,43 +147,43 @@ STEP1_EVIDENCE: dict[str, str] = {
 #: #13 delivers handover and message delivery). The keys come from the
 #: spec's "From step | 2 |" row, like step 1.
 STEP2_EVIDENCE: dict[str, str] = {
-    "A18": "tests/test_handover.py (engine switch from the checkpoint, no build)",
-    "A23": "tests/test_handover.py (duplicate delivery is one logical processing)",
-    "A34": "tests/test_engine_independence.py + tests/test_agent_adapter_contract.py (capabilities)",
-    "A35": "tests/test_handover.py (an old approval answer after a restart grants nothing)",
-    "A36": "tests/test_handover.py + tests/test_gateway_service.py (journal reconciles a lost answer)",
-    "A51": "tests/test_agent_adapter_contract.py (unmodified CLI, native login, no API key)",
+    "A18": "src/dev_org/state/tests/test_handover.py (engine switch from the checkpoint, no build)",
+    "A23": "src/dev_org/state/tests/test_handover.py (duplicate delivery is one logical processing)",
+    "A34": "tests/test_engine_independence.py + src/dev_org/agents/tests/test_agent_adapter_contract.py (capabilities)",
+    "A35": "src/dev_org/state/tests/test_handover.py (an old approval answer after a restart grants nothing)",
+    "A36": "src/dev_org/state/tests/test_handover.py + src/dev_org/policy/tests/test_gateway_service.py (journal reconciles a lost answer)",
+    "A51": "src/dev_org/agents/tests/test_agent_adapter_contract.py (unmodified CLI, native login, no API key)",
     "A52": "live: provider quota handling needs a live provider (later step; docs/pilot.md)",
-    "A54": "tests/test_handover.py (messages queued without a competing session)",
+    "A54": "src/dev_org/state/tests/test_handover.py (messages queued without a competing session)",
 }
 
 #: Evidence per step-3 test delivered so far (issue #35 scheduler, #36
 #: candidate, #37 activation). The keys come from the spec's "From step |
 #: 3 |" row, like the other steps.
 STEP3_EVIDENCE: dict[str, str] = {
-    "A03": "tests/test_scheduler.py (production before improvement; priority)",
-    "A14": "tests/test_activation.py (upgrade and rollback while an issue waits on CI)",
-    "A16": "tests/test_scheduler.py (idle with no work and no candidate)",
-    "A29": "tests/test_evaluation.py (replay compares candidate with baseline)",
-    "A43": "tests/test_candidate_environment.py (candidate cannot touch the active queue)",
-    "A45": "tests/test_activation.py (qualified before active; rollback without double continuations)",
-    "A47": "tests/test_evaluation.py (baseline and two candidates on the same task set)",
-    "A48": "tests/test_scheduler.py (candidate budget throttled before reserved capacity)",
-    "A49": "tests/test_activation.py (candidate failure keeps the active version)",
-    "A59": "tests/test_change_frame.py (frame-in changes approved; out-of-frame to owner)",
-    "A60": "tests/test_change_frame.py (unknown risk quarantined; outside frame rejected)",
+    "A03": "src/dev_org/state/tests/test_scheduler.py (production before improvement; priority)",
+    "A14": "src/dev_org/state/tests/test_activation.py (upgrade and rollback while an issue waits on CI)",
+    "A16": "src/dev_org/state/tests/test_scheduler.py (idle with no work and no candidate)",
+    "A29": "src/dev_org/state/tests/test_evaluation.py (replay compares candidate with baseline)",
+    "A43": "src/dev_org/state/tests/test_candidate_environment.py (candidate cannot touch the active queue)",
+    "A45": "src/dev_org/state/tests/test_activation.py (qualified before active; rollback without double continuations)",
+    "A47": "src/dev_org/state/tests/test_evaluation.py (baseline and two candidates on the same task set)",
+    "A48": "src/dev_org/state/tests/test_scheduler.py (candidate budget throttled before reserved capacity)",
+    "A49": "src/dev_org/state/tests/test_activation.py (candidate failure keeps the active version)",
+    "A59": "src/dev_org/policy/tests/test_change_frame.py (frame-in changes approved; out-of-frame to owner)",
+    "A60": "src/dev_org/policy/tests/test_change_frame.py (unknown risk quarantined; outside frame rejected)",
 }
 
 #: Evidence per step-4 test. All "From step | 4 |" tests are now covered
 #: (issues #49-#53).
 STEP4_EVIDENCE: dict[str, str] = {
-    "A04": "tests/test_parallel.py (a third issue completes; an answer wakes only its issue)",
-    "A08": "tests/test_snapshot.py (move preserves secured code, PR, wait, issue id)",
-    "A24": "tests/test_node_status.py (recovery cannot re-introduce revoked rights)",
-    "A26": "tests/test_parallel.py (shared contract: one responsibility point, transition plan)",
-    "A63": "tests/test_nodes.py + tests/test_node_lease.py + tests/test_parallel.py",
-    "A64": "tests/test_nodes.py + tests/test_node_status.py (fresh qualified nodes only; status visible)",
-    "A65": "tests/test_node_lease.py (one active owner; old process cannot publish)",
+    "A04": "src/dev_org/state/tests/test_parallel.py (a third issue completes; an answer wakes only its issue)",
+    "A08": "src/dev_org/state/tests/test_snapshot.py (move preserves secured code, PR, wait, issue id)",
+    "A24": "src/dev_org/agents/tests/test_node_status.py (recovery cannot re-introduce revoked rights)",
+    "A26": "src/dev_org/state/tests/test_parallel.py (shared contract: one responsibility point, transition plan)",
+    "A63": "src/dev_org/agents/tests/test_nodes.py + src/dev_org/state/tests/test_node_lease.py + src/dev_org/state/tests/test_parallel.py",
+    "A64": "src/dev_org/agents/tests/test_nodes.py + src/dev_org/agents/tests/test_node_status.py (fresh qualified nodes only; status visible)",
+    "A65": "src/dev_org/state/tests/test_node_lease.py (one active owner; old process cannot publish)",
 }
 
 #: Evidence per step-5 test delivered so far (Codex in #31, Redmine in
@@ -192,16 +192,16 @@ STEP4_EVIDENCE: dict[str, str] = {
 STEP5_EVIDENCE: dict[str, str] = {
     "A06": "tests/test_test_planner.py (identical orders share one run; priority builds nothing)",
     "A07": "tests/test_test_planner.py (shared header mutation covers both sides)",
-    "A09": "tests/test_redmine.py (move from Redmine preserves mapping and priority)",
+    "A09": "src/dev_org/gateway/tests/test_redmine.py (move from Redmine preserves mapping and priority)",
     "A13": "tests/test_test_planner.py (CI cost counted once with two consumers)",
     "A15": "tests/test_startup.py (rerunnable, engine-independent, preserves customizations)",
-    "A50": "tests/test_agent_adapter_contract.py (unmodified CLI, ChatGPT login, no API key)",
-    "A58": "tests/test_extensions.py (lifecycle statuses; deputy take-over; deprecation notifies)",
-    "A66": "tests/test_providers.py (pool idempotent; orphan reconciled; dollar/lifetime cap; orgs separate)",
-    "A67": "tests/test_providers.py (one profile two backends; missing capability blocks; checkpoint move)",
-    "A68": "tests/test_providers.py (direct without k8s/terraform; k8s/iac when qualified; secrets stay out)",
-    "A69": "tests/test_providers.py (failover after 2 failures; result verified; confidential refused)",
-    "A71": "tests/test_extensions.py (A2A Agent Card; unknown identity rejected; no authority change)",
+    "A50": "src/dev_org/agents/tests/test_agent_adapter_contract.py (unmodified CLI, ChatGPT login, no API key)",
+    "A58": "src/dev_org/gateway/tests/test_extensions.py (lifecycle statuses; deputy take-over; deprecation notifies)",
+    "A66": "src/dev_org/providers/tests/test_providers.py (pool idempotent; orphan reconciled; dollar/lifetime cap; orgs separate)",
+    "A67": "src/dev_org/providers/tests/test_providers.py (one profile two backends; missing capability blocks; checkpoint move)",
+    "A68": "src/dev_org/providers/tests/test_providers.py (direct without k8s/terraform; k8s/iac when qualified; secrets stay out)",
+    "A69": "src/dev_org/providers/tests/test_providers.py (failover after 2 failures; result verified; confidential refused)",
+    "A71": "src/dev_org/gateway/tests/test_extensions.py (A2A Agent Card; unknown identity rejected; no authority change)",
 }
 
 #: Every evidence map, keyed by the step it covers.

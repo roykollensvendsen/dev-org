@@ -97,7 +97,10 @@ def test_a_speed_named_test_on_the_real_clock_still_needs_the_marker(call: str) 
 
 def test_every_speed_named_test_carries_the_speed_marker() -> None:
     found = speed_named_tests()
-    assert "tests/test_tui_owns_its_folder.py::test_the_views_own_tests_run_alone_in_under_a_minute" in found
+    assert (
+        "src/dev_org/tui/tests/test_tui_owns_its_folder.py::test_the_views_own_tests_run_alone_in_under_a_minute"
+        in found
+    )
     unmarked = sorted(key for key, marked in found.items() if not marked)
     assert not unmarked, (
         f"add @pytest.mark.speed to: {unmarked}, or, if it checks no wall clock, "

@@ -11,7 +11,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from tests.test_quality_ratchet import (
+
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.quality import measure as quality
+from dev_org.core.quality.tests.test_quality_ratchet import (
     ALLOWED_SDP,
     ROOT,
     SCOPE,
@@ -26,9 +29,6 @@ from tests.test_quality_ratchet import (
     sdp_allowed,
     sdp_rise,
 )
-
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as quality
 
 if TYPE_CHECKING:
     import pathlib

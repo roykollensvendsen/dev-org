@@ -57,7 +57,8 @@ def test_the_code_lives_in_the_folder_and_its_callers_import_it_there() -> None:
     step = _imported(SRC / "loop_wiring" / "refill_step.py")
     assert {"dev_org.agents.groom.proposer", "dev_org.agents.groom.refill"} <= step
     old = {f"dev_org.agents.{name}" for name in MOVED}
-    assert [str(path) for path in SRC.rglob("*.py") if _imported(path) & old] == []
+    sources = [path for path in SRC.rglob("*.py") if "tests" not in path.relative_to(SRC).parts]
+    assert [str(path) for path in sources if _imported(path) & old] == []
 
 
 def test_the_proposer_still_does_not_import_the_split_core() -> None:

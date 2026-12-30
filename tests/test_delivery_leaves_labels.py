@@ -18,11 +18,11 @@ import subprocess
 from typing import TYPE_CHECKING, Any, cast
 
 import pytest
-from tests.test_draft_closes_after_three import _Gateway, _repo
 
 from dev_org.agents.scripted_engine import ScriptedEngine
 from dev_org.core import checks_handback
 from dev_org.core.delivery import DeliveryRunner
+from dev_org.core.delivery.tests.test_draft_closes_after_three import _Gateway, _repo
 from dev_org.core.epic import END_MARKER, START_MARKER
 from dev_org.core.lifecycle import OUTCOME_COMPLETE, AttemptOutcome, CriterionEvidence
 from dev_org.gateway.board_dir import WRITES_FILENAME, BoardDirAdapter

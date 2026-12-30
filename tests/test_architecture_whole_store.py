@@ -27,10 +27,12 @@ STORE_MODULE = "dev_org.state.store"
 
 
 def _sources() -> dict[str, str]:
-    """Every Python file of the two folders, by its path under ``src/dev_org``."""
+    """Every Python file of the two folders (their own tests left out), by its path under ``src/dev_org``."""
     found: dict[str, str] = {}
     for name, folder in FOLDERS.items():
         for path in sorted(folder.rglob("*.py")):
+            if "tests" in path.relative_to(folder).parts:
+                continue  # the folder's own tests are checked on their own below
             found[f"{name}/{path.relative_to(folder).as_posix()}"] = path.read_text(encoding="utf-8")
     return found
 

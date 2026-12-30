@@ -16,7 +16,12 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue
-from tests.test_delivery import (
+
+from dev_org.core import ready_pr_guard
+from dev_org.core.board import pick
+from dev_org.core.board_loop import BoardLoop
+from dev_org.core.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.delivery.tests.test_delivery import (
     FakeBoard,
     FakeGateway,
     FakeGit,
@@ -24,11 +29,6 @@ from tests.test_delivery import (
     _conflicted_branch_repo,
     _git_out,
 )
-
-from dev_org.core import ready_pr_guard
-from dev_org.core.board import pick
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
 from dev_org.core.merge.conflict_give_up import DELIVERY_LIMIT
 from dev_org.core.ready_pr_guard import ready_withheld
 from dev_org.core.review_retry import CONFLICT_EVENT, ReviewRetry, skipped_payload

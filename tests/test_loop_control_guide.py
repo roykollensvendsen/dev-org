@@ -25,7 +25,11 @@ def _sections(guide: str) -> dict[str, str]:
 def _check_files(folder: Path, guide: str) -> None:
     """Fail, naming the file, when a Python file has no entry in the guide's list."""
     listed = set(re.findall(r"^- `([^`]+)`:", _sections(guide)["What is here"], flags=re.MULTILINE))
-    files = {path.relative_to(folder).as_posix() for path in folder.rglob("*.py")}
+    files = {
+        path.relative_to(folder).as_posix()
+        for path in folder.rglob("*.py")
+        if "tests" not in path.relative_to(folder).parts
+    }
     missing = sorted(files - listed)
     if missing:
         pytest.fail(f"src/dev_org/loop_control/AGENTS.md does not name {', '.join(missing)}")

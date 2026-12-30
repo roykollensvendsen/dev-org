@@ -64,7 +64,7 @@ MENTION = re.compile(r"\b(OD-[A-Z]{2,6}-\d+|[A-Z]{2,6}-[RE]\d+)\b")
 LINK = re.compile(r"\[[^\]]+\]\(([^)#\s]+)(?:#[^)]*)?\)")
 DECLARED_WIDTH = re.compile(r"\b(\d{2,3}) columns\b")
 #: A named proof: the file a test is in and the test's name.
-PROOF = re.compile(r"(tests/[\w./-]+\.py)::(test_\w+)")
+PROOF = re.compile(r"([\w./-]*tests/[\w./-]+\.py)::(test_\w+)")
 COUNTS_START = "<!-- counts:start -->"
 COUNTS_END = "<!-- counts:end -->"
 STANDARD_WIDTH = 80

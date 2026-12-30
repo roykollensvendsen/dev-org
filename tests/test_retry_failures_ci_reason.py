@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 _STAMP = "2026-12-27T09:49:12.0000000Z "
 _F401 = [
-    "tests/test_merge_pass_timer.py:10:29: F401 [*] `dev_org.service` imported but unused",
+    "src/dev_org/core/board_loop/tests/test_merge_pass_timer.py:10:29: F401 [*] `dev_org.service` imported but unused",
     "tests/test_merge_pass_pick.py:9:29: F401 [*] `dev_org.service` imported but unused",
     "tests/test_merge_pass_gate.py:11:29: F401 [*] `dev_org.service` imported but unused",
     "tests/test_merge_pass_watch.py:8:29: F401 [*] `dev_org.service` imported but unused",
@@ -77,7 +77,7 @@ def test_retry_names_the_ruff_rule_and_file_of_a_red_lint_gate(
 
     assert "## What failed last time" in text
     assert "F401" in text
-    assert "tests/test_merge_pass_timer.py" in text
+    assert "src/dev_org/core/board_loop/tests/test_merge_pass_timer.py" in text
     assert "gate failed" not in text  # the gate's own line says nothing the check name does not
 
 

@@ -23,7 +23,7 @@ def core_imports_of(package: str) -> list[str]:
     return [
         f"{path.relative_to(CORE)}: imports {target}"
         for path in sorted(CORE.rglob("*.py"))
-        if "__pycache__" not in path.parts
+        if "__pycache__" not in path.parts and "tests" not in path.relative_to(CORE).parts
         for target in sorted(_dev_org_targets(path))
         if _within(target, package)
     ]

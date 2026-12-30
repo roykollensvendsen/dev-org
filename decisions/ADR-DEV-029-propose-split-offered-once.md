@@ -1,6 +1,6 @@
 # ADR-DEV-029: dev-org offers a split itself, once, never again after the operator keeps it whole
 
-How it is enforced: `tests/test_split_proposal.py`.
+How it is enforced: `src/dev_org/core/split/tests/test_split_proposal.py`.
 
 ## Status
 

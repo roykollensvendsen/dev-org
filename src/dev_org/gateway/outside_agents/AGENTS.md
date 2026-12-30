@@ -22,4 +22,4 @@ Only the shape of the stored records, `dev_org.state.models`, as its
 
 ## Its tests
 
-`uv run pytest tests/test_extensions.py tests/test_gateway_jobs_note.py`
+`uv run pytest src/dev_org/gateway/tests/test_extensions.py tests/test_gateway_jobs_note.py`

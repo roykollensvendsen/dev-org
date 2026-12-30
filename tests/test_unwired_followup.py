@@ -15,11 +15,11 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
 
 import check_pr_body
-from test_pr_body_refused import CHECKED, VERIFICATION, _Writer
 
 from dev_org.agents.report_shape import REPORT_REMINDER, REPORT_SHAPE, WIRED_RULE
 from dev_org.core.delivery.engine_report import EngineReport
 from dev_org.core.delivery.pr_body import PrFacts
+from dev_org.core.delivery.tests.test_pr_body_refused import CHECKED, VERIFICATION, _Writer
 from dev_org.core.delivery.unwired import UNWIRED_EVENT, unwired_sentences
 from dev_org.core.lifecycle import attempt_outcome
 

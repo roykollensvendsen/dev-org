@@ -45,7 +45,10 @@ DEFAULT_SECONDS = 3.0
 # added a test that draws two projects, 3.5 s on a loaded laptop, and merged with
 # no recorded time, so main went red; 589.6 s with it, rounded up. The supervisor
 # raised it rather than drop a test the owner asked for.
-CEILING_SECONDS = 590.0
+# 30 December: nine view test files moved from tests/ into the view's own folder
+# when every module took its tests in, so their 72 s now count here (654.0 s in
+# all), rounded up. The tests did not get slower; the folder holds more of them.
+CEILING_SECONDS = 655.0
 # This test runs the other view tests again in a process of its own, so its time
 # is theirs counted twice; the sum leaves it out.
 TWO_SLOWEST_WALKS = (
@@ -53,7 +56,9 @@ TWO_SLOWEST_WALKS = (
     "src/dev_org/tui/tests/test_tui_quality_modules.py::test_switching_to_the_modules_view_and_moving_its_rows_stays_inside_a_tenth_of_a_second",
 )
 TWO_WALKS_SECONDS = 40.0
-NESTED_RUN = "tests/test_tui_owns_its_folder.py::test_the_views_own_tests_run_alone_in_under_a_minute"
+NESTED_RUN = (
+    "src/dev_org/tui/tests/test_tui_owns_its_folder.py::test_the_views_own_tests_run_alone_in_under_a_minute"
+)
 # The command a failure names: it measures the untimed view tests into the file.
 RECORD_COMMAND = "uv run python scripts/record_view_durations.py"
 
@@ -79,7 +84,12 @@ def counted_view_durations(durations: dict[str, float] | None = None) -> tuple[d
     """Every view test's time, a guess for those without one, and the tests that were guessed."""
     known = recorded_view_durations() if durations is None else durations
     known = {name: seconds for name, seconds in known.items() if name != NESTED_RUN}
-    ids = [test_id for test_id in view_test_ids(ROOT, view_test_folders()) if test_id != NESTED_RUN]
+    # A file the module lists twice (the folder and the file itself) is read once.
+    ids = list(
+        dict.fromkeys(
+            test_id for test_id in view_test_ids(ROOT, view_test_folders()) if test_id != NESTED_RUN
+        )
+    )
     return counted_durations(known, ids, DEFAULT_SECONDS)
 
 
@@ -121,7 +131,7 @@ def over_limit_message(
 
 def test_the_module_file_lists_the_views_own_tests() -> None:
     named = view_test_folders()
-    assert named == ["src/dev_org/tui/tests", "tests/test_tui_owns_its_folder.py"]
+    assert named == ["src/dev_org/tui/tests", "src/dev_org/tui/tests/test_tui_owns_its_folder.py"]
     for path in named:
         assert (ROOT / path).exists(), path
 
@@ -180,7 +190,12 @@ def test_filling_in_the_missing_times_cannot_turn_the_ceiling_red() -> None:
     """
     recorded = recorded_view_durations()
     counted, untimed = counted_view_durations()
-    quick = {name for name, seconds in recorded.items() if seconds <= DEFAULT_SECONDS and "[" not in name}
+    defined = set(view_test_ids(ROOT, view_test_folders()))
+    quick = {
+        name
+        for name, seconds in recorded.items()
+        if seconds <= DEFAULT_SECONDS and "[" not in name and name in defined
+    }
     before, guessed = counted_view_durations({n: s for n, s in recorded.items() if n not in quick})
     assert len(guessed) == len(untimed) + len(quick - {NESTED_RUN})
     after, still_guessed = counted_view_durations({**recorded, **dict.fromkeys(untimed, 113.7 / 99)})

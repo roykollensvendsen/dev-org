@@ -60,7 +60,7 @@ def export(store: BacklogStore) -> dict[str, Any]:
     keep and a move to another dev-org. ``changes`` holds every kept change in
     stored order: its task, the fields it set, who made it and when. The
     document holds those four fields only, the layout
-    ``tests/test_work_export_v2.py`` pins.
+    ``src/dev_org/gateway/tests/test_work_export_v2.py`` pins.
     """
     return {
         "schema": SCHEMA,

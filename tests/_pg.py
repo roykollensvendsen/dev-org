@@ -10,7 +10,7 @@ append-only delete trigger. Verification must never be able to destroy the
 history it is meant to prove.
 
 This module is the single source for that isolation, shared by the five
-modules and the ``tests/conftest.py`` teardown:
+modules and the ``conftest.py`` teardown:
 
 - ``create_disposable_dsn()`` provisions one disposable database per worker
   process (created from the base DSN with the database swapped for a fresh

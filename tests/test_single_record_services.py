@@ -14,9 +14,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from tests.test_comm_record_contracts import _KnowledgeOnly
-from tests.test_node_lease import FakeClock
-from tests.test_single_record_contracts import OnlyEvents, OnlySessions, OnlyTasks
 
 from dev_org.core import LeaseRefusedError, NodeLeaseService, TaskLifecycle
 from dev_org.core.activation import ActivationEvents, ActivationService
@@ -26,6 +23,9 @@ from dev_org.knowledge import KnowledgeMemory, KnowledgeProposal
 from dev_org.knowledge.memory import KnowledgeRecords
 from dev_org.state.models import Reservation, Task
 from dev_org.state.store import InMemoryStore, ReservationStore
+from dev_org.state.tests.test_comm_record_contracts import _KnowledgeOnly
+from dev_org.state.tests.test_node_lease import FakeClock
+from dev_org.state.tests.test_single_record_contracts import OnlyEvents, OnlySessions, OnlyTasks
 
 if TYPE_CHECKING:
     from collections.abc import Callable

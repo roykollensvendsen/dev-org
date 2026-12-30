@@ -45,7 +45,7 @@ trace as refused deliveries (CLI-R46), and an engine's command is not one.
 - A builder leaves a field the event did not carry as null, and never guesses.
   It returns `None` when the event lacks what its log line needs.
 - An event without a builder is silently left out of the log. To show a new
-  one, add its builder and a case in `tests/test_sinks_record_table.py`.
+  one, add its builder and a case in `src/dev_org/sinks/tests/test_sinks_record_table.py`.
 
 ## What it may use
 

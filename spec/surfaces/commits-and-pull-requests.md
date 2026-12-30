@@ -680,7 +680,7 @@ out-of-draft:
 
 **GIT-R18** `built` An attempt that runs out of time must open its pull
 request as a draft labelled `partial` and `needs:split`. Proof:
-`tests/test_delivery.py::test_a_budget_reached_delivery_opens_a_draft_pr_that_does_not_close`.
+`src/dev_org/core/delivery/tests/test_delivery.py::test_a_budget_reached_delivery_opens_a_draft_pr_that_does_not_close`.
 
 **GIT-R19** `target` Every end of an attempt must leave GitHub in exactly one
 of the states below. A pull request that waits on the operator carries the

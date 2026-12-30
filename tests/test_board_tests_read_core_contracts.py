@@ -10,7 +10,7 @@ from __future__ import annotations
 import ast
 import pathlib
 
-TESTS = pathlib.Path(__file__).parent
+ROOT = pathlib.Path(__file__).resolve().parents[1]
 MOVED = (
     "test_already_on_main.py",
     "test_github_adapter.py",
@@ -21,8 +21,16 @@ OLD = "dev_org.gateway.protocol"
 CORE = "dev_org.core.adapter_contracts."
 
 
+def _moved_test(name: str) -> pathlib.Path:
+    """The place of a test file, in its module's own tests folder or the shared one."""
+    (path,) = (
+        p for p in (*(ROOT / "src").rglob(name), *(ROOT / "tests").glob(name)) if p.parent.name == "tests"
+    )
+    return path
+
+
 def _imported(name: str) -> set[str]:
-    tree = ast.parse((TESTS / name).read_text(encoding="utf-8"))
+    tree = ast.parse(_moved_test(name).read_text(encoding="utf-8"))
     modules = {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):

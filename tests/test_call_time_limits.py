@@ -87,6 +87,8 @@ def list_untimed(root: pathlib.Path, scope: str = SCOPE) -> list[str]:
     """Every untimed git or gh call under ``scope``, as ``path:line``."""
     found: list[str] = []
     for path in sorted((root / scope).rglob("*.py")):
+        if "tests" in path.relative_to(root / scope).parts:
+            continue  # a module's own tests are not the product
         rel = path.relative_to(root).as_posix()
         found.extend(f"{rel}:{line}" for line in untimed_calls(path.read_text(encoding="utf-8")))
     return found
@@ -107,14 +109,18 @@ def base_of(root: pathlib.Path, mainline: tuple[str, ...] = MAINLINES) -> str | 
 
 
 def _changed(root: pathlib.Path, base: str, scope: str) -> dict[str, str]:
-    """Each changed source file under ``scope``, mapped to its path on ``base``."""
+    """Each changed source file (a module's own tests left out) under ``scope``, mapped to its path on ``base``."""
     listed = _git(root, "diff", "-M", "--name-status", base, "--", scope).stdout.splitlines()
     untracked = _git(root, "ls-files", "--others", "--exclude-standard", "--", scope).stdout.split()
     changed = {path: path for path in untracked}
     for line in listed:
         parts = line.split("\t")
         changed[parts[-1]] = parts[1]
-    return {new: old for new, old in changed.items() if new.endswith(".py") and (root / new).is_file()}
+    return {
+        new: old
+        for new, old in changed.items()
+        if new.endswith(".py") and "tests" not in pathlib.PurePosixPath(new).parts and (root / new).is_file()
+    }
 
 
 def _count_on_base(root: pathlib.Path, base: str, path: str) -> int:

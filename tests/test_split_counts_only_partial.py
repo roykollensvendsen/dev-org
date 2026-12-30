@@ -11,16 +11,15 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from tests.test_split_on_evidence import EvidenceBoard, _issue
-
 from dev_org.commands import evidence_split
+from dev_org.core.split.tests.test_split_on_evidence import EvidenceBoard, _issue
 from dev_org.core.split_evidence import flag_split_on_evidence, own_failures, split_unfinished_reasons
 
 if TYPE_CHECKING:
     import pathlib
 
 #: The test main was red on while issue #4295's second attempt ran.
-DURATIONS = "tests/test_durations_cover_the_suite.py::test_the_recorded_times_cover_the_suite"
+DURATIONS = "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py::test_the_recorded_times_cover_the_suite"
 
 
 def _trace(tmp_path: pathlib.Path, *records: dict[str, object]) -> pathlib.Path:

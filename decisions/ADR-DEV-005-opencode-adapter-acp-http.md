@@ -1,6 +1,6 @@
 # ADR-DEV-005: OpenCode adapter over ACP with an HTTP fallback
 
-How it is enforced: `tests/test_acp_adapter.py` drives the adapter over ACP.
+How it is enforced: `src/dev_org/agents/acp/tests/test_acp_adapter.py` drives the adapter over ACP.
 
 ## Status
 

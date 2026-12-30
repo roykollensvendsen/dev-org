@@ -1,6 +1,6 @@
 # ADR-DEV-020: Parallel delivery — one worktree per delivery, independent by file set
 
-How it is enforced: `tests/test_parallel.py` and `tests/test_check_parallel.py`.
+How it is enforced: `src/dev_org/state/tests/test_parallel.py` and `tests/test_check_parallel.py`.
 
 ## Status
 

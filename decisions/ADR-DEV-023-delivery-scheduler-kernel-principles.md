@@ -1,7 +1,7 @@
 # ADR-DEV-023: The delivery scheduler borrows the kernel scheduler's principles, not its mechanics
 
-How it is enforced: `tests/test_scheduler.py` and
-`tests/test_board_loop_fill_lanes.py`.
+How it is enforced: `src/dev_org/state/tests/test_scheduler.py` and
+`src/dev_org/core/board_loop/tests/test_board_loop_fill_lanes.py`.
 
 ## Status
 

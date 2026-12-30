@@ -12,9 +12,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from tests.test_draft_closes_after_three import _Gateway, _git, _repo, _runner, _StepEngine
 
 from dev_org.core import attempt_count, checks_handback, ci_budget
+from dev_org.core.delivery.tests.test_draft_closes_after_three import (
+    _Gateway,
+    _git,
+    _repo,
+    _runner,
+    _StepEngine,
+)
 from dev_org.core.lifecycle import OUTCOME_FAILED, AttemptOutcome, CriterionEvidence
 
 if TYPE_CHECKING:

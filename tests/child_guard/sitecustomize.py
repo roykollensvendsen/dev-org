@@ -1,6 +1,6 @@
 """The write guard a Python child of a test carries (DEL-R38, issue #4866).
 
-The audit hook in ``tests/conftest.py`` refuses a write to the operator's
+The audit hook in ``conftest.py`` refuses a write to the operator's
 dev-org folders, but only inside the test process. The suite puts this folder
 on ``PYTHONPATH``, and Python loads ``sitecustomize`` at start, so every Python
 child a test starts installs the same refusal here. The child stops at the

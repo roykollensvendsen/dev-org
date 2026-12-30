@@ -9,7 +9,7 @@ A new `dev-org answer <n> "<your answer>"` command is the front end an operator 
 ## Acceptance criteria
 
 - The suggested command for a question works as printed: `dev-org answer` exists as a real CLI verb, and the suite that runs every documented command executes the command-reference example (`dev-org answer 15 "<your answer>"` is refused as a placeholder with exit 2). A rename breaks that test, not the operator.
-- Answering works end to end for a needs:human issue: `tests/test_cli_answer.py` proves the reply is recorded on the issue's timeline as a `task.answer` message event, that the delivery's session receives it through the channel's sink, and that the operator sees the read-back and the remaining count.
+- Answering works end to end for a needs:human issue: `src/dev_org/state/tests/test_cli_answer.py` proves the reply is recorded on the issue's timeline as a `task.answer` message event, that the delivery's session receives it through the channel's sink, and that the operator sees the read-back and the remaining count.
 
 ## What a reviewer should push on
 
@@ -19,7 +19,7 @@ A new `dev-org answer <n> "<your answer>"` command is the front end an operator 
 
 ## How it was checked
 
-- `tests/test_cli_answer.py`: 7 tests, all green. The first answer threads to the newest still-open question; a later question skips an already-answered one; no question waiting says so and changes nothing; `--dry-run` writes nothing; a placeholder is refused with exit 2; `--json` returns the result object; an issue with no recorded task is refused.
+- `src/dev_org/state/tests/test_cli_answer.py`: 7 tests, all green. The first answer threads to the newest still-open question; a later question skips an already-answered one; no question waiting says so and changes nothing; `--dry-run` writes nothing; a placeholder is refused with exit 2; `--json` returns the result object; an issue with no recorded task is refused.
 - The runnable command-reference example for `answer` passes the documented-commands suite.
 - `ruff check`, `ruff format --check` and `mypy` are clean on the touched modules, and the CLI, completion, help and spec-surface suites pass.
 

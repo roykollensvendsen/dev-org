@@ -7,7 +7,7 @@
 [module]
 name = "dev_org.graph"
 uses = []
-tests = ["tests/test_graph_library.py"]
+tests = ["src/dev_org/graph/tests/test_graph_library.py"]
 # What it offers others (MOD-R9): the graph type and its two errors.
 provides = [
     { contract = "graph", version = 1, form = "python", names = ["dev_org.graph.Digraph", "dev_org.graph.CycleError", "dev_org.graph.UnknownNodeError"], file = "contracts/graph.md" },

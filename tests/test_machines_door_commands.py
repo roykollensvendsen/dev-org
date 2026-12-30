@@ -15,7 +15,6 @@ from typing import Any
 
 import pytest
 from tests import test_architecture as rules
-from tests import test_sandbox_job as sandbox_tests
 
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.agents.ssh import NodeLanes
@@ -23,6 +22,7 @@ from dev_org.commands import node_work, node_work_wiring
 from dev_org.commands import sandbox as sandbox_cmd
 from dev_org.core.quality import measure
 from dev_org.core.quality import profile as quality_profile
+from dev_org.providers.tests import test_sandbox_job as sandbox_tests
 
 COMMANDS = rules.SRC / "commands"
 #: The machines a command may only reach through the door: the rented-room

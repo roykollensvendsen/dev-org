@@ -1,6 +1,6 @@
 # ADR-DEV-027: Delivered work is measured per delivery from the PR, in the loop's caller
 
-How it is enforced: `tests/test_flow.py` and `tests/test_delivery.py`.
+How it is enforced: `tests/test_flow.py` and `src/dev_org/core/delivery/tests/test_delivery.py`.
 
 ## Status
 

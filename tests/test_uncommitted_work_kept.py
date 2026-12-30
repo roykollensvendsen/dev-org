@@ -15,7 +15,6 @@ import subprocess
 from typing import TYPE_CHECKING, Any, cast
 
 import pytest
-from tests.test_draft_closes_after_three import _Gateway, _repo
 from tests.test_scenario_uncommitted import ISSUE, _case, _hold_solution
 
 from dev_org.agents.scripted_engine import ScriptedEngine
@@ -24,6 +23,7 @@ from dev_org.core.adapter_contracts.engine import EngineError
 from dev_org.core.board_files import expected_files
 from dev_org.core.delivery import DeliveryError, DeliveryRunner
 from dev_org.core.delivery.claim import CLAIMED_REASON
+from dev_org.core.delivery.tests.test_draft_closes_after_three import _Gateway, _repo
 
 if TYPE_CHECKING:
     from dev_org.state.models import Attempt, Task

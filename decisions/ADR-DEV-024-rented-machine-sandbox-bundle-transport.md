@@ -1,6 +1,6 @@
 # ADR-DEV-024: Work in a rented machine goes in and out as a git bundle, and trust stays on the hub
 
-How it is enforced: `tests/test_sandbox_io.py` and `tests/test_sandbox_run.py`.
+How it is enforced: `src/dev_org/providers/tests/test_sandbox_io.py` and `src/dev_org/providers/tests/test_sandbox_run.py`.
 
 ## Status
 

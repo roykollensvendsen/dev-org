@@ -20,7 +20,7 @@ holds the imports and the commands that use it.
 - Commit: `e26c3390c` on main, 24 December 2026.
 - How: `dev-org quality --json` on that commit, read from its `system`
   record and every module's `shortcut_lines`.
-- Total: 0 shortcuts. `tests/test_command_shortcuts_note.py` measures main
+- Total: 0 shortcuts. `src/dev_org/core/quality/tests/test_command_shortcuts_note.py` measures main
   again and fails when the table below and the measure differ.
 
 ## Shortcut lines

@@ -37,6 +37,8 @@ def _unnamed(folder: Path, guide: str) -> list[str]:
     named = set(re.findall(r"`([A-Za-z_][A-Za-z0-9_]*)`", guide))
     found: set[str] = set()
     for path in folder.rglob("*.py"):
+        if "tests" in path.relative_to(folder).parts:
+            continue  # the module's own tests are not part of what its guide names
         found |= _public_functions(path.read_text(encoding="utf-8"))
     return sorted(found - named)
 

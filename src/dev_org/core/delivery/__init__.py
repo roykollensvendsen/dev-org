@@ -170,7 +170,7 @@ ENGINE_BUDGET_S = 30 * 60
 #: old fixed 600 s bound was already below the suite it was meant to gate.
 #: ``30 * 60`` (1800 s) covers that measurement with margin and gives the next
 #: suites room to grow. Tests mirror this derivation: the constant must never
-#: fall below the recorded baseline (see tests/test_delivery.py) and a check
+#: fall below the recorded baseline (see src/dev_org/core/delivery/tests/test_delivery.py) and a check
 #: that outgrows a stricter bound still passes (t-GH-633).
 VERIFY_BUDGET_S = 30 * 60
 

@@ -28,9 +28,16 @@ MODULE = ROOT / "src" / "dev_org" / "tui" / "module.toml"
 # limit the check is a strict expected failure; when it passes, take the mark off.
 LIMIT_SECONDS = 60.0
 MEASURED_ON_MAIN_SECONDS = 230.8
+# The child gets five times the goal. After the test move of 30.12 the view's
+# folder held many more tests, and a 900 s wait used half of a CI group's
+# 30 minutes, so group 4 of PR #6032 was cancelled twice. Running out of time
+# is a failure of this strict expected failure, as a slow run is.
+CHILD_SECONDS = 5 * LIMIT_SECONDS
 # This test of the older folder check runs the view's tests again itself; left
 # in, the measured run would time the view's tests twice.
-NESTED_RUN = "tests/test_tui_owns_its_folder.py::test_the_views_own_tests_run_alone_in_under_a_minute"
+NESTED_RUN = (
+    "src/dev_org/tui/tests/test_tui_owns_its_folder.py::test_the_views_own_tests_run_alone_in_under_a_minute"
+)
 
 
 def module_tests(module_file: Path = MODULE) -> list[str]:
@@ -78,7 +85,7 @@ def test_the_measured_run_takes_the_module_files_tests_and_the_checks_command(tm
     command = check_command(3, junit, module_tests())
     assert command[1:6] == ["-m", "pytest", "-q", "-n", "3"]
     assert "src/dev_org/tui/tests" in command
-    assert "tests/test_tui_owns_its_folder.py" in command
+    assert "src/dev_org/tui/tests/test_tui_owns_its_folder.py" in command
 
 
 @pytest.mark.speed
@@ -92,7 +99,7 @@ def test_the_views_module_tests_finish_within_a_minute(tmp_path):
     command = [*check_command(workers, junit, module_tests()), "--deselect", NESTED_RUN]
     started = time.monotonic()
     done = subprocess.run(
-        command, cwd=ROOT, env=plain_env(), capture_output=True, text=True, check=False, timeout=900
+        command, cwd=ROOT, env=plain_env(), capture_output=True, text=True, check=False, timeout=CHILD_SECONDS
     )
     elapsed = time.monotonic() - started
     assert junit.is_file(), done.stdout[-2000:] + done.stderr[-2000:]

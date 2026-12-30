@@ -16,7 +16,6 @@ from concurrent.futures import ThreadPoolExecutor
 import _process_guard
 import pytest
 from tests.podman_needed import CONTAINER_MARK, needs_podman, podman_missing
-from tests.test_delivery import _make_runner
 
 from dev_org import delivery_wiring
 from dev_org.attempts import run as attempt_run
@@ -24,13 +23,14 @@ from dev_org.commands import check
 from dev_org.core import processes
 from dev_org.core.delivery import attempt
 from dev_org.core.delivery.checks import CHECK_MARGIN_S, CHECK_RESERVE_FALLBACK_S, last_check_time_from
+from dev_org.core.delivery.tests.test_delivery import _make_runner
 from dev_org.runtime.check_box import BOX_FAILED, CheckBox
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 VIEW_TESTS = [
+    "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py",
     "src/dev_org/tui/tests",
-    "tests/test_durations_cover_the_suite.py",
-    "tests/test_tui_owns_its_folder.py",
+    "src/dev_org/tui/tests/test_tui_owns_its_folder.py",
     "tests/test_tui_suite_time.py",
 ]
 
@@ -270,7 +270,7 @@ def test_a_module_and_its_named_test_changed_together_check_the_same_tests_as_ci
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The view names a test in the shared folder; CI's own script and the box agree on it (issue #3021)."""
-    changed = ["src/dev_org/tui/app.py", "tests/test_tui_owns_its_folder.py"]
+    changed = ["src/dev_org/tui/app.py", "src/dev_org/tui/tests/test_tui_owns_its_folder.py"]
     tree = _delivered(tmp_path, *changed)
     in_ci = subprocess.run(
         [sys.executable, str(ROOT / "scripts/ci_changes.py"), "pull_request"],
@@ -328,8 +328,8 @@ def _engine_start(
     tree = _delivered(tmp_path, "src/dev_org/tui/app.py")
     measured = {
         "src/dev_org/tui/tests/test_a.py::test_a": 10,
-        "tests/test_tui_owns_its_folder.py::test_b": 4,
-        "tests/test_durations_cover_the_suite.py::test_d": 3,
+        "src/dev_org/tui/tests/test_tui_owns_its_folder.py::test_b": 4,
+        "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py::test_d": 3,
         "tests/test_tui_suite_time.py::test_e": 3,
         "tests/test_other.py::test_c": 80,
     }

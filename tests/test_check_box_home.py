@@ -14,8 +14,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-from tests.test_delivery import _make_runner
-
+from dev_org.core.delivery.tests.test_delivery import _make_runner
 from dev_org.runtime.check_box import CheckBox
 from dev_org.state import forms
 

@@ -11,12 +11,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from tests.test_loop_gives_up_after_three_failures import _kinds, _run_loop
 from tests.test_scenario_stopped import HopelessBoard
 from tests.test_stopped_note_posted import _Rig
 
 from dev_org.agents.protocol import DeliveryPartialError
 from dev_org.agents.scripted_engine import ScriptedEngine
+from dev_org.agents.tests.test_loop_gives_up_after_three_failures import _kinds, _run_loop
 from dev_org.core import checks_handback
 from dev_org.core.delivery.stopped_note import NOTED
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL, STOPPED_LABEL
@@ -24,7 +24,7 @@ from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL, STOPPED_LA
 if TYPE_CHECKING:
     import pathlib
 
-    from tests.test_draft_closes_after_three import _StepEngine
+    from dev_org.core.delivery.tests.test_draft_closes_after_three import _StepEngine
 
     Events = list[tuple[str, dict[str, object]]]
 

@@ -48,7 +48,7 @@ contracts in `protocol.py` and never learns which service answers.
   policy first. Opening and arming a merge also check ownership and are journaled.
 - A changed contract changes every adapter that offers it, stand-ins included.
 - Take the `gh` runner as an argument (`GhRunner`); never import credentials.
-- Keep a branch's head under a tag before deleting it (`tests/test_nothing_lost.py`).
+- Keep a branch's head under a tag before deleting it (`src/dev_org/gateway/github/tests/test_nothing_lost.py`).
 
 ## What it may use
 

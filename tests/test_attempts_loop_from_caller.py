@@ -11,7 +11,6 @@ import argparse
 from typing import TYPE_CHECKING
 
 from tests.test_architecture_service_adapters import SRC
-from tests.test_seams import seam
 
 from dev_org import look_wiring
 from dev_org.agents.quality_python import PythonAdapter
@@ -19,6 +18,7 @@ from dev_org.attempts.steps import start_once_seamed
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.quality.diagram import edges_of
 from dev_org.gateway.clock import Clock
+from dev_org.gateway.tests.test_seams import seam
 
 if TYPE_CHECKING:
     import types

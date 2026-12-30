@@ -12,7 +12,9 @@ from __future__ import annotations
 import pathlib
 from typing import TYPE_CHECKING, Any
 
-from tests.test_delivery import (
+from dev_org.core.branches import delivery_branch
+from dev_org.core.delivery import DeliveryRunner
+from dev_org.core.delivery.tests.test_delivery import (
     FakeBoard,
     FakeEngine,
     FakeGateway,
@@ -23,9 +25,6 @@ from tests.test_delivery import (
     _git_out,
     _worktree_repo,
 )
-
-from dev_org.core.branches import delivery_branch
-from dev_org.core.delivery import DeliveryRunner
 from dev_org.core.workspace import rebase
 
 if TYPE_CHECKING:

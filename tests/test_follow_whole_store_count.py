@@ -18,7 +18,7 @@ ROOT = Path(quality_history.__file__).parents[2]
 
 def _facts(folder: Path) -> list:
     """The measured facts of every Python file under one folder."""
-    files = sorted(folder.rglob("*.py"))
+    files = sorted(f for f in folder.rglob("*.py") if "tests" not in f.relative_to(folder).parts)
     return [quality_python.facts(ast.parse(f.read_text()), f.relative_to(ROOT), "dev_org", 1) for f in files]
 
 

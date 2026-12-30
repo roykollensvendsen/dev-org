@@ -39,16 +39,16 @@ GUARDS = (
     "tests/test_architecture.py",
     "tests/test_manifest.py",
     "tests/test_english_only.py",
-    "tests/test_durations_cover_the_suite.py",
-    "tests/test_quality_ratchet.py",
+    "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py",
+    "src/dev_org/core/quality/tests/test_quality_ratchet.py",
     "tests/test_every_git_call_has_a_time_limit.py",
 )
 
 #: Changed files that can affect every test. The whole suite does not fit in a
-#: delivery's 30 minutes here: a change to ``tests/conftest.py`` ran out of time
+#: delivery's 30 minutes here: a change to ``conftest.py`` ran out of time
 #: four times on 30.12 (issue #5764). Such a change runs the tests that name what
 #: it changed and the guards; CI runs the whole suite in parallel groups.
-BROAD = ("pyproject.toml", "uv.lock", "tests/conftest.py")
+BROAD = ("pyproject.toml", "uv.lock", "conftest.py")
 
 #: Above this share of the test files, the delivery runs only the tests that
 #: name what it changed. On 29.12 six of twelve deliveries chose 590 to 1,453
@@ -86,10 +86,19 @@ def module_list_tests(paths: Sequence[str], root: pathlib.Path) -> tuple[str, ..
     Any module may have to list a changed test, so such a change runs them all.
     """
     if any(PurePosixPath(path).name.startswith("test_") for path in paths):
-        found = (root / "tests").glob("test_*_module_tests.py")
+        shared = (root / "tests").glob("test_*_module_tests.py")
+        found = [*shared, *(root / "src").rglob("test_*_module_tests.py")]
         return tuple(sorted(test.relative_to(root).as_posix() for test in found))
     names = {_top_module(path) for path in paths} - {""}
-    named = (f"tests/test_{name}_module_tests.py" for name in names)
+    # A module's list test lies in tests/ or, since epic #5765, in the module's own tests/ folder.
+    named = (
+        place
+        for name in names
+        for place in (
+            f"tests/test_{name}_module_tests.py",
+            f"src/dev_org/{name}/tests/test_{name}_module_tests.py",
+        )
+    )
     return tuple(sorted(test for test in named if (root / test).is_file()))
 
 

@@ -20,8 +20,10 @@ from _nested_run import plain_env
 from dev_org.core.log import STORE_FILENAME
 from dev_org.state import forms
 
-#: The tests folder, put on the child's import path so it loads ``conftest``.
+#: The repository root (``conftest.py``) and the shared tests folder (its helpers),
+#: put on the child's import path so it loads ``conftest``.
 _TESTS = Path(__file__).resolve().parent
+_ROOT = _TESTS.parent
 
 #: What the loop guard says when a test changed the operator's folders.
 _LOOP_REFUSAL = (
@@ -67,7 +69,7 @@ def _live_state(tmp_path: Path) -> Path:
 def _child_env(tmp_path: Path, state: Path) -> dict[str, str]:
     """An environment whose home, state and config folders all lie in ``tmp_path``."""
     env = {k: v for k, v in plain_env().items() if not k.startswith(("XDG_", "DEVORG_"))}
-    path = os.pathsep.join(p for p in (str(_TESTS), env.get("PYTHONPATH", "")) if p)
+    path = os.pathsep.join(p for p in (str(_ROOT), str(_TESTS), env.get("PYTHONPATH", "")) if p)
     home = tmp_path / "home"
     home.mkdir()
     return {**env, "HOME": str(home), forms.STATE_DIR_ENV: str(state), "PYTHONPATH": path}

@@ -124,21 +124,24 @@ _FALLBACK = (
 #: takes no issue without an "Expected files" section.
 _FILES: dict[str, tuple[str, ...]] = {
     "same-test-fails": (),  # the failing test's own file, read from the evidence
-    "engine-stops-early": ("src/dev_org/agents/stop_guard.py", "tests/test_stop_guard.py"),
+    "engine-stops-early": ("src/dev_org/agents/stop_guard.py", "src/dev_org/agents/tests/test_stop_guard.py"),
     "ran-out-of-time": ("src/dev_org/core/limits.py", "tests/test_limits.py"),
     "repicked-with-ready-pr": ("src/dev_org/core/ready_pr_guard.py", "tests/test_ready_pr_never_repicked.py"),
     "guard-ended-delivery": (
         "src/dev_org/agents/credential_guard.py",
-        "tests/test_guard_refusal_continues.py",
+        "src/dev_org/agents/tests/test_guard_refusal_continues.py",
     ),
     "lanes-idle": ("src/dev_org/core/limits.py", "tests/test_limits.py"),
     "merge-conflict-at-head": (
         "src/dev_org/core/merge/conflict_pass.py",
         "src/dev_org/core/merge/arm_every.py",
-        "tests/test_merge_pass_no_head_of_line.py",
+        "src/dev_org/core/merge/tests/test_merge_pass_no_head_of_line.py",
     ),
     "merge-red-past-limit": ("src/dev_org/core/red_pr_sweep.py", "tests/test_red_pr_sweep.py"),
-    "merge-ready-passed-over": ("src/dev_org/core/merge/arm_every.py", "tests/test_merge_arm_every.py"),
+    "merge-ready-passed-over": (
+        "src/dev_org/core/merge/arm_every.py",
+        "src/dev_org/core/merge/tests/test_merge_arm_every.py",
+    ),
     "merge-hold-put-back": ("src/dev_org/core/ci_hold.py", "tests/test_ci_hold_release.py"),
 }
 

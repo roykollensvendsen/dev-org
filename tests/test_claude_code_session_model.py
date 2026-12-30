@@ -13,16 +13,22 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 from claude_agent_sdk import ResultMessage
-from tests.test_claude_code_delivery import FakeClaudeClient, _attempt, _commit_work, _task, workspace
-from tests.test_engine_error import FailingEngine, _runner
-from tests.test_engine_error import workspace as runner_workspace
-from tests.test_pr_body_criteria_numbers import _Writer
 
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.agents.claude_model import reported_model
 from dev_org.agents.protocol import EngineError, SessionUsage
+from dev_org.agents.tests.test_claude_code_delivery import (
+    FakeClaudeClient,
+    _attempt,
+    _commit_work,
+    _task,
+    workspace,
+)
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.delivery.session_model import read_session_usage, session_model
+from dev_org.core.delivery.tests.test_engine_error import FailingEngine, _runner
+from dev_org.core.delivery.tests.test_engine_error import workspace as runner_workspace
+from dev_org.core.delivery.tests.test_pr_body_criteria_numbers import _Writer
 
 if TYPE_CHECKING:
     import pathlib

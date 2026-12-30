@@ -21,11 +21,10 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from tests.test_delivery import FakeBoard, FakeGateway, FakeGit, _git
-
 from dev_org.agents.acp import AcpAdapter
 from dev_org.agents.acp.process import END_LIMIT_S
 from dev_org.core.delivery import DeliveryRunner
+from dev_org.core.delivery.tests.test_delivery import FakeBoard, FakeGateway, FakeGit, _git
 
 if TYPE_CHECKING:
     import pytest

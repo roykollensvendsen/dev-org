@@ -19,7 +19,6 @@ from typing import cast
 
 import pytest
 from tests import test_cli_status
-from tests.test_json_schema_names import NOW, _losses_trace
 
 from dev_org import cli, settings
 from dev_org.commands import losses as losses_command
@@ -27,6 +26,7 @@ from dev_org.commands import set_aside as set_aside_command
 from dev_org.commands import who as who_command
 from dev_org.commands.status import show_object
 from dev_org.core.board import BoardIssue
+from dev_org.core.flow.tests.test_json_schema_names import NOW, _losses_trace
 from dev_org.core.set_aside import SET_ASIDE_EVENT
 from dev_org.follow import needs as follow_needs
 from dev_org.gateway.local import LocalBoard

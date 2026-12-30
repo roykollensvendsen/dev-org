@@ -16,12 +16,12 @@ from typing import Any, cast
 
 import pytest
 from _nested_run import plain_env
-from tests.test_draft_closes_after_three import _Gateway, _repo
 
 from dev_org.agents.scripted_engine import ScriptedEngine, scripted_mode
 from dev_org.core.adapter_contracts.engine import EngineError
 from dev_org.core.board_files import expected_files
 from dev_org.core.delivery import DeliveryRunner
+from dev_org.core.delivery.tests.test_draft_closes_after_three import _Gateway, _repo
 from dev_org.core.scenario import ScenarioCase, load_scenario
 from dev_org.core.slice_parser import parse_body
 from dev_org.state.models import Attempt, Task

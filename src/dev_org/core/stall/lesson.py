@@ -37,17 +37,32 @@ LABEL = "prio:1"
 #: The files a fix for each stall rule is expected to touch (issue #2657): the
 #: loop takes no issue without them. A rule missing here waits for the operator.
 _FILES: dict[str, tuple[str, ...]] = {
-    "green-not-armed": ("src/dev_org/core/merge/arm_every.py", "tests/test_merge_arm_every.py"),
+    "green-not-armed": (
+        "src/dev_org/core/merge/arm_every.py",
+        "src/dev_org/core/merge/tests/test_merge_arm_every.py",
+    ),
     "red-not-handed-back": ("src/dev_org/core/red_pr_sweep.py", "tests/test_red_pr_sweep.py"),
     "skipped-again": ("src/dev_org/core/repeat_guard.py", "tests/test_repeat_guard.py"),
     "lane-on-closed-issue": ("src/dev_org/core/reconcile.py", "tests/test_reconcile.py"),
-    "green-behind-blocker": ("src/dev_org/core/stall/relief.py", "tests/test_stall_relief.py"),
+    "green-behind-blocker": (
+        "src/dev_org/core/stall/relief.py",
+        "src/dev_org/core/stall/tests/test_stall_relief.py",
+    ),
     "red-ready-pr": ("src/dev_org/core/ci_handback.py", "tests/test_ci_handback.py"),
     "checks-unfinished": ("src/dev_org/core/ci_rerun.py", "tests/test_ci_rerun.py"),
-    "conflict-left": ("src/dev_org/core/merge/conflict_resolve.py", "tests/test_merge_hands_conflicts_on.py"),
+    "conflict-left": (
+        "src/dev_org/core/merge/conflict_resolve.py",
+        "src/dev_org/core/merge/tests/test_merge_hands_conflicts_on.py",
+    ),
     "green-draft-unchanged": ("src/dev_org/core/green_draft.py", "tests/test_green_draft_moves_on.py"),
-    "rereview-overdue": ("src/dev_org/core/merge/review_ask.py", "tests/test_review_ask.py"),
-    "merged-issue-open": ("src/dev_org/core/merge/merged_record.py", "tests/test_merge_record.py"),
+    "rereview-overdue": (
+        "src/dev_org/core/merge/review_ask.py",
+        "src/dev_org/core/merge/tests/test_review_ask.py",
+    ),
+    "merged-issue-open": (
+        "src/dev_org/core/merge/merged_record.py",
+        "src/dev_org/core/merge/tests/test_merge_record.py",
+    ),
 }
 
 #: How many trace records around the stall the excerpt keeps.

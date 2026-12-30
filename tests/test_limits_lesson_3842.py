@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING
 
 from tests.test_limits import _attempt_events
 from tests.test_limits_lesson_3426 import _write, budgets
-from tests.test_split_evidence_steps import _Board
 
 from dev_org import delivery_wiring
 from dev_org.attempts import run
@@ -24,6 +23,7 @@ from dev_org.commands.diagnose import read_trace
 from dev_org.core import limits, split_evidence
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow import diagnosis as flow_diagnosis
+from dev_org.core.split.tests.test_split_evidence_steps import _Board
 
 if TYPE_CHECKING:
     import pathlib

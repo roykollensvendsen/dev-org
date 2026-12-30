@@ -69,11 +69,13 @@ def _has_cycle(graph: dict[str, list[str]]) -> list[str]:
 
 
 def _large_files() -> set[str]:
-    """Return the source files over 800 lines in this checkout."""
+    """Return the source files over 800 lines in this checkout (a module's own tests left out)."""
+    package = ROOT / "src" / "dev_org"
     return {
         str(p.relative_to(ROOT))
-        for p in (ROOT / "src" / "dev_org").rglob("*.py")
-        if len(p.read_text(encoding="utf-8").splitlines()) > 800
+        for p in package.rglob("*.py")
+        if "tests" not in p.relative_to(package).parts
+        and len(p.read_text(encoding="utf-8").splitlines()) > 800
     }
 
 

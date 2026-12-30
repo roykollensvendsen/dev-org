@@ -15,16 +15,16 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue
-from tests.test_delivery import (
-    FakeBoard,
-    FakeGateway,
-    FakeGit,
-)
 
 from dev_org.core.board import BoardIssue, pick
 from dev_org.core.board_holds import pr_claims
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.ci_handback import CiHandback
+from dev_org.core.delivery.tests.test_delivery import (
+    FakeBoard,
+    FakeGateway,
+    FakeGit,
+)
 from dev_org.core.flow.diagnosis import diagnose
 from dev_org.core.ready_pr_guard import (
     holds_ready_pr,

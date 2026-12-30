@@ -27,7 +27,11 @@ def _unnamed_files(folder: Path) -> list[str]:
     """Each Python file under ``folder`` that its guide's file list has no entry for."""
     guide = (folder / "AGENTS.md").read_text(encoding="utf-8")
     listed = set(re.findall(r"^- `([^`]+)`:", _sections(guide)["What is here"], re.MULTILINE))
-    files = sorted(path.relative_to(folder).as_posix() for path in folder.rglob("*.py"))
+    files = sorted(
+        path.relative_to(folder).as_posix()
+        for path in folder.rglob("*.py")
+        if "tests" not in path.relative_to(folder).parts
+    )
     return [name for name in files if name not in listed]
 
 

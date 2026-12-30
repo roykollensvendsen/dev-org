@@ -379,7 +379,7 @@ jobs:
       # lint / type / test steps below would find no ruff, mypy or pytest.
       - run: uv sync --locked --all-extras
       - name: Let the backup tests use the service's own pg_dump
-        # tests/test_backup.py runs pg_dump/pg_restore inside the database
+        # src/dev_org/state/tests/test_backup.py runs pg_dump/pg_restore inside the database
         # container so the tools match the server version. The service
         # container is the only postgres:16 container on this runner; without
         # its name the backup tests would skip even though the database is up.
@@ -625,7 +625,7 @@ jobs:
           version: "0.12.13"
       - run: uv sync --locked --all-extras
       - name: Let the backup tests use the service's own pg_dump
-        # tests/test_backup.py runs pg_dump/pg_restore inside the database
+        # src/dev_org/state/tests/test_backup.py runs pg_dump/pg_restore inside the database
         # container so the tools match the server version. The service
         # container is the only postgres:16 container on this runner; without
         # its name the backup tests would skip even though the database is up.

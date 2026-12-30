@@ -20,7 +20,7 @@ def test_no_source_file_claims_one_pr_at_a_time() -> None:
     stale = [
         str(path.relative_to(SOURCE))
         for path in sorted(SOURCE.rglob("*.py"))
-        if STALE in path.read_text(encoding="utf-8")
+        if "tests" not in path.relative_to(SOURCE).parts and STALE in path.read_text(encoding="utf-8")
     ]
     assert stale == []
 

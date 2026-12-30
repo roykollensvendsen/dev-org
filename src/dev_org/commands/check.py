@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Iterator, Mapping
 
-#: The opt-in that lets a test start a real engine (tests/conftest.py). The
+#: The opt-in that lets a test start a real engine (conftest.py). The
 #: gates are never that opt-in: a check must start no engine and spend no
 #: provider money even in a shell where the operator enabled it for a manual
 #: run (t-GH-384, DEL-R38).

@@ -180,8 +180,8 @@ def test_a_read_of_the_operators_folder_fails_the_suite_by_name(
 
     The child is written into the test's own temporary folder, never under
     ``tests/``, because a nested check in another worker walks the tree and
-    fails on a stray file (t-GH-1122). The project's conftest is loaded as a
-    plugin, with the tests folder on the import path. The child points the
+    fails on a stray file (t-GH-1122). The project's root conftest is loaded as a
+    plugin, with the repository root and the tests folder on the import path. The child points the
     operator folders at a stand-in so it never reads the real ones, and the
     failure must name both the child test and the file it read (DEL-R62).
     """
@@ -200,7 +200,8 @@ def test_a_read_of_the_operators_folder_fails_the_suite_by_name(
     child = suite / f"_operator_read_proof_{uuid.uuid4().hex}_tmp.py"
     settings = _write_a_settings_file(tmp_path / "operator-read-stand-in")
     child.write_text("\n".join(reader).replace("__CONFIG__", str(settings.parent)), encoding="utf-8")
-    path = os.pathsep.join(p for p in (str(tests), os.environ.get("PYTHONPATH", "")) if p)
+    root = tests.parent  # the project's conftest.py sits here; the shared helpers it imports sit in ``tests``
+    path = os.pathsep.join(p for p in (str(root), str(tests), os.environ.get("PYTHONPATH", "")) if p)
     done = subprocess.run(
         [
             sys.executable,

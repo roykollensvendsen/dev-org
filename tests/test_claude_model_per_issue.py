@@ -14,7 +14,11 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 from tests.test_board_loop import issue
-from tests.test_claude_code_delivery import (
+
+from dev_org import engine_choice, engine_facts, settings
+from dev_org.agents import registry
+from dev_org.agents.engine_settings import claude_simple_model, record_engine_attempt
+from dev_org.agents.tests.test_claude_code_delivery import (
     FakeClaudeClient,
     _attempt,
     _commit_work,
@@ -22,10 +26,6 @@ from tests.test_claude_code_delivery import (
     _task,
     workspace,
 )
-
-from dev_org import engine_choice, engine_facts, settings
-from dev_org.agents import registry
-from dev_org.agents.engine_settings import claude_simple_model, record_engine_attempt
 from dev_org.attempts.run import asked_claude_model
 from dev_org.commands import engine_label, engine_lanes_wiring
 from dev_org.core.board import BoardIssue

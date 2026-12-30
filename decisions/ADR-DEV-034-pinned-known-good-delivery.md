@@ -1,6 +1,6 @@
 # ADR-DEV-034: Deliveries run a pinned known-good dev-org
 
-How it is enforced: `tests/test_delivery_pin.py`.
+How it is enforced: `src/dev_org/settings/tests/test_delivery_pin.py`.
 
 ## Status
 

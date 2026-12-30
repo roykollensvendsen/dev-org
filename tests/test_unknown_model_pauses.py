@@ -15,7 +15,6 @@ import threading
 from typing import Self
 
 import pytest
-from tests.test_engine_error import FailingEngine, _runner, workspace
 
 from dev_org.agents.acp.adapter import AcpAdapter
 from dev_org.commands.credit_wiring import EngineErrors, watching
@@ -24,6 +23,7 @@ from dev_org.core.attempt_count import counts_as_failure, failed_since_success, 
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.board_loop.out_of_credit import CreditWatch
+from dev_org.core.delivery.tests.test_engine_error import FailingEngine, _runner, workspace
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.log import PAUSE_WORDS
 from dev_org.core.provider_refusal import ProviderRefusedError, provider_refusal

@@ -8,6 +8,7 @@ and in a nested suite run by parallel workers with the repository's conftest.
 
 from __future__ import annotations
 
+import os
 import socket
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 _TESTS_DIR = Path(__file__).resolve().parent
+_ROOT = _TESTS_DIR.parent
 
 #: A model provider's address; the guard refuses it before any packet leaves.
 PROVIDER = ("api.anthropic.com", 443)
@@ -91,12 +93,12 @@ def _nested_suite(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) ->
     (home / ".local" / "state" / "dev-org" / "log").mkdir(parents=True)
     (home / ".config" / "dev-org").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("PYTHONPATH", str(_TESTS_DIR))
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join((str(_ROOT), str(_TESTS_DIR))))
     names = ("XDG_STATE_HOME", "XDG_CONFIG_HOME", "DEVORG_STATE_DIR", "DEVORG_CONFIG_DIR")
     for name in (*names, "DEVORG_LOG_DIR"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("DEVORG_REAL_ENGINES", "1")
-    pytester.makeconftest((_TESTS_DIR / "conftest.py").read_text(encoding="utf-8"))
+    pytester.makeconftest((_ROOT / "conftest.py").read_text(encoding="utf-8"))
     pytester.makepyfile(test_nested=_NESTED_TESTS.format(provider=PROVIDER))
 
 

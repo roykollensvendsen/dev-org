@@ -10,10 +10,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from tests.test_board_inbox import _payload, _read, _skips
-
 from dev_org.core.board import slice_reasons
 from dev_org.core.board_holds import INBOX_REASON
+from dev_org.state.tests.test_board_inbox import _payload, _read, _skips
 
 if TYPE_CHECKING:
     import pytest

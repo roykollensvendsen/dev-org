@@ -234,9 +234,9 @@ with the issue that delivered it, and `open` for one still to come.
 | Slice | Moves | Files | Waits for | Issue |
 |---|---|---|---|---|
 | S0 | Branch names and generated-file names into core-common | core/branches.py (new), core/delivery.py, core/merge.py, gateway/github.py | none | done: issue #1053 |
-| S1 | Settings, keys, pin and limits out of the service | settings/, service.py, tests/conftest.py | none | done: issue #1038 |
+| S1 | Settings, keys, pin and limits out of the service | settings/, service.py, conftest.py | none | done: issue #1038 |
 | S2 | Engine choice into the registry | agents/registry.py, service.py | S1 | done: issue #1020 |
-| S3 | Loop run state, stop marker and restart | loop_control/, service.py, tests/conftest.py | S1 | done: issue #1040 |
+| S3 | Loop run state, stop marker and restart | loop_control/, service.py, conftest.py | S1 | done: issue #1040 |
 | S4 | The follow command | follow/, service.py | S3 | done: issue #1039 |
 | S5 | Steer checks and session scope | steer/, service.py | S4 | done: issue #1586 |
 | S6 | Board reads of the loop | gateway/board_read/, service.py, tests patching `_fetch_open_issues` | S5 | done: issue #1867 |
@@ -312,7 +312,7 @@ What became of the issues that existed when the map was drawn:
 - **Issue #1040** (loop state): keep, but change `loop_state.py` to the
   folder `loop_control/`, add the drain and `update_engine` functions that
   belong to the restart, and depend on issue #1038, because both edit
-  `tests/conftest.py`.
+  `conftest.py`.
 - **Issue #1041** (pull request body): keep, but change its expected file
   from `core/pr_body.py` to `core/delivery/pr_body.py`, so the runner
   becomes the folder it will keep growing into; depend on the issue for S0.
@@ -326,7 +326,7 @@ What became of the issues that existed when the map was drawn:
 - **src/dev_org/service.py**: S1 to S11 all edit it, including the import
   block at its top. They run one at a time, which is why they form one chain
   above. The loop already refuses two issues with overlapping expected files.
-- **tests/conftest.py**: it patches `CONFIG_DIR`, `STOP_MARKER`,
+- **conftest.py**: it patches `CONFIG_DIR`, `STOP_MARKER`,
   `PROJECT_SETTINGS_FILE`, `KEYS_FILE` and `DEFAULT_HUB_DSN` on the service,
   and refuses machine-changing service functions by name. S1 and S3 both
   move names it patches, so S3 waits for S1; any later slice that moves a
@@ -973,7 +973,7 @@ change, as when splitting a big module raised the stability breaks from 55 to
 60; if these three improve, the decoupling work paid off.
 
 The quality ratchet (issue #1651, acceptance A87) holds every module to its
-own numbers on the main a branch started from. `tests/test_quality_ratchet.py`
+own numbers on the main a branch started from. `src/dev_org/core/quality/tests/test_quality_ratchet.py`
 measures `src/dev_org` on the checkout and at the merge-base with `main`
 with the same `dev_org.core.quality.measure`, and fails when a module's
 `over_10`, `over_20`, `files_over_800`, `upward_imports`, `in_cycle` or

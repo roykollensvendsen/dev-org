@@ -11,7 +11,7 @@ from __future__ import annotations
 import pathlib
 import re
 
-SRC = pathlib.Path(__file__).parent.parent / "src" / "dev_org"
+SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 AGENTS = SRC / "agents"
 OLD_ADDRESS = re.compile(
     r"^\s*(?:from dev_org\.agents\.protocol import"
@@ -21,9 +21,22 @@ OLD_ADDRESS = re.compile(
 )
 
 
+def _source_files() -> list[pathlib.Path]:
+    """Every Python file of the source tree, leaving out the tests that sit in module folders."""
+    return [path for path in SRC.rglob("*.py") if "tests" not in path.relative_to(SRC).parts]
+
+
+def _moved_test(name: str) -> pathlib.Path:
+    """The place of a test file in its module's own tests folder."""
+    (path,) = (
+        p for p in (*SRC.rglob(name), *(SRC.parents[1] / "tests").glob(name)) if p.parent.name == "tests"
+    )
+    return path
+
+
 def _readers_of_the_old_address() -> list[str]:
     """Every source file outside the agents package that imports the old address."""
-    outside = (path for path in SRC.rglob("*.py") if AGENTS not in path.parents)
+    outside = (path for path in _source_files() if AGENTS not in path.parents)
     return sorted(str(path.relative_to(SRC)) for path in outside if OLD_ADDRESS.search(path.read_text()))
 
 
@@ -34,7 +47,7 @@ def test_only_the_agents_package_reads_the_old_engine_contract_address():
 
 def _adapters_reading_the_old_address() -> list[str]:
     """Every file in the agents package, but the re-export, that imports the old address."""
-    inside = (path for path in AGENTS.rglob("*.py") if path != AGENTS / "protocol.py")
+    inside = (path for path in _source_files() if AGENTS in path.parents and path != AGENTS / "protocol.py")
     return sorted(str(path.relative_to(SRC)) for path in inside if OLD_ADDRESS.search(path.read_text()))
 
 
@@ -58,8 +71,7 @@ MOVED_ENGINE_TESTS = (
 
 def test_the_engine_tests_read_the_contract_from_the_core() -> None:
     """These tests take the engine names from the core, so the re-export can go (issue #3784)."""
-    tests = pathlib.Path(__file__).parent
-    readers = [name for name in MOVED_ENGINE_TESTS if OLD_ADDRESS.search((tests / name).read_text())]
+    readers = [name for name in MOVED_ENGINE_TESTS if OLD_ADDRESS.search(_moved_test(name).read_text())]
     assert readers == []
 
 
@@ -68,8 +80,7 @@ CORE_ADDRESS = re.compile(r"^from dev_org\.core\.adapter_contracts\.(?:engine|la
 
 def test_each_engine_test_takes_its_contract_names_from_the_core() -> None:
     """Each moved test still imports the names, now from the core address (issue #3784)."""
-    tests = pathlib.Path(__file__).parent
-    missing = [name for name in MOVED_ENGINE_TESTS if not CORE_ADDRESS.search((tests / name).read_text())]
+    missing = [name for name in MOVED_ENGINE_TESTS if not CORE_ADDRESS.search(_moved_test(name).read_text())]
     assert missing == []
 
 

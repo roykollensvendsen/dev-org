@@ -127,7 +127,10 @@ def board_reads_in(text: str, name: str) -> list[str]:
 def _sources() -> list[Path]:
     """Every Python file of the deciding modules."""
     return [
-        file for place in DECIDING for file in ([place] if place.is_file() else sorted(place.rglob("*.py")))
+        file
+        for place in DECIDING
+        for file in ([place] if place.is_file() else sorted(place.rglob("*.py")))
+        if "tests" not in file.relative_to(SRC).parts
     ]
 
 

@@ -42,7 +42,7 @@ does not go through the engine, and no rule can switch it off.
 ## Rules for a change
 
 - Only `allow` means go. A new caller stops on every other answer.
-- Keep the order of the steps; `tests/test_policy_steps.py` pins each reason.
+- Keep the order of the steps; `src/dev_org/policy/tests/test_policy_steps.py` pins each reason.
 - The rules in use are not here: `make_policy` in `dev_org.core.delivery` and
   `make_merge_policy` in `dev_org.core.merge` build them.
 - `delegate` may only narrow what a role can do, never widen it.

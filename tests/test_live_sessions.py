@@ -94,7 +94,10 @@ def test_every_caller_takes_the_live_session_reader_from_its_new_place() -> None
     """The delivery package no longer offers the reader, and each import of it names the new file."""
     reader = live_sessions.live_engine_session_from_trace.__name__
     assert not hasattr(delivery_runner, reader)
-    callers = [*ROOT.glob("src/**/*.py"), *ROOT.glob("scripts/*.sh"), *ROOT.glob("scripts/*.py")]
+    sources = [
+        path for path in ROOT.glob("src/**/*.py") if "tests" not in path.relative_to(ROOT / "src").parts
+    ]
+    callers = [*sources, *ROOT.glob("scripts/*.sh"), *ROOT.glob("scripts/*.py")]
     pattern = re.compile(rf"^\s*from (\S+) import .*\b{reader}\b", re.MULTILINE)
     named = {
         path.relative_to(ROOT).as_posix(): pattern.findall(path.read_text(encoding="utf-8"))
