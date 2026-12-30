@@ -106,6 +106,7 @@ def _provider_ready() -> bool:
 
 pytestmark = [
     pytest.mark.real_home,  # the keys file is found in the real home at import
+    pytest.mark.real_engine,  # calls a provider, so the network guard lets it out (issue #6017)
     pytest.mark.skipif(
         not _provider_ready(),
         reason=(
