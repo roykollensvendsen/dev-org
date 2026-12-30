@@ -117,9 +117,10 @@ def _json_show(args: argparse.Namespace) -> int:
         return 1
     if from_graph or board_wiring.show_pull_requests() is None:
         obj["pull_request"], obj["pull_request_read"] = show_kept_pull.kept_member(int(number))
-    obj.update(show_object.claimed_fields(number))
+    fields, log_lost = show_object.log_fields(number)
+    obj.update(fields)
     print(json.dumps(show_render.as_view(obj)))  # noqa: T201
-    return 0
+    return 3 if log_lost else 0
 
 
 def show(args: argparse.Namespace) -> int:
@@ -130,7 +131,9 @@ def show(args: argparse.Namespace) -> int:
     last, waits while it waits, ready before the first attempt, the
     attempt's own rows from the first attempt, and latest while it runs
     or is quiet. A row with no answer yet says so in words. It changes
-    nothing; an unknown issue is the error of CLI-E13 with exit 1.
+    nothing; an unknown issue is the error of CLI-E13 with exit 1. When the
+    durable log cannot be read it still prints what the board gives, under
+    the banner ``status`` shows, and exits 3 (CLI-R18).
     ``--json`` prints the issue as ``dev-org.issue.v1`` (BOARD-R41).
     """
     if getattr(args, "json", False):
@@ -143,7 +146,7 @@ def show(args: argparse.Namespace) -> int:
     shown = show_gather.gather(number, narrow=bool(getattr(args, "narrow", False)))
     for line in show_render.render(shown):
         cli_shell.result(line)
-    return 0
+    return 3 if shown.log_lost else 0
 
 
 __all__ = ["show"]

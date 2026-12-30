@@ -292,6 +292,40 @@ def _attempt_rows(issue: BoardIssue, facts: Facts, width: int) -> list[str]:
     return [line for label, text in rows for line in _row(label, text, width)]
 
 
+def _lost_attempt_line(issue: BoardIssue, since: datetime) -> str:
+    """The ``attempt`` row while the log is lost: the board's floor, the rest unknown (CLI-R18).
+
+    An open pull request means at least one attempt ran; the count is never
+    read as 0, and who ran it and how it ended only the log knows.
+    """
+    unknown = cli_view.unknown(since)
+    if issue.has_open_pr:
+        return f"{cli_view.at_least(1)}; who runs it and how it ended {unknown}"
+    return unknown
+
+
+def _log_lost_rows(shown: Shown) -> list[str]:
+    """The rows while the log cannot be read: the board's own, and the log's as unknown.
+
+    The ``ready`` row and the pull request come from the board; each row
+    only the log knows reads ``unknown since HH:MM``, never 0 or blank.
+    """
+    issue, state, page = shown.issue, shown.state, shown.page
+    unknown = cli_view.unknown(page.now)
+    rows = (
+        ("ready", _ready_line(issue)),
+        ("attempt", _lost_attempt_line(issue, page.now)),
+        ("used", unknown),
+        ("cost", unknown),
+        ("PR", "open" if issue.has_open_pr else "none yet"),
+        ("latest", unknown),
+    )
+    lines = [line for label, text in rows for line in _row(label, text, page.width)]
+    if state in ("partial", "needs you"):
+        return lines + _you_rows(issue, shown.facts, state, page)
+    return lines + _row("you", unknown, page.width)
+
+
 def _rows(shown: Shown) -> list[str]:
     """Every row in the order the page fixes, each in the page's words."""
     issue, facts, state, page = shown.issue, shown.facts, shown.state, shown.page
@@ -300,6 +334,8 @@ def _rows(shown: Shown) -> list[str]:
         lines.extend(_waits_rows(shown.blocker, page))
     if facts.engine_hold:
         lines.extend(_row("engine", facts.engine_hold, page.width))
+    if shown.log_lost:
+        return lines + _log_lost_rows(shown)
     if facts.attempts:
         lines.extend(_attempt_rows(issue, facts, page.width))
     else:
@@ -310,11 +346,37 @@ def _rows(shown: Shown) -> list[str]:
     return lines
 
 
+#: The source ``show`` names when the durable log cannot be read, in the words of ``status``.
+_LOG_LOST = "the durable log cannot be read"
+
+#: What the banner says of the rows below it when the log is down.
+_LOG_LOST_NOTE = "the rows only the log knows read unknown below; the rest comes from the board"
+
+
+def _log_lost_head(page: Page) -> list[str]:
+    """The log's header lines of CLI-R17 and the degraded banner, as ``status`` shows them."""
+    lost = cli_view.Source(
+        name="log", state=cli_view.SourceState.UNREACHABLE, since=page.now, reason=_LOG_LOST
+    )
+    return [
+        *cli_view.source_lines(lost, now=page.now),
+        *cli_view.degraded_log_banner(note=_LOG_LOST_NOTE),
+    ]
+
+
 def render(shown: Shown) -> list[str]:
-    """The whole page: the title, the read line, a blank line, then the rows."""
+    """The whole page: the title, the read line, a blank line, then the rows.
+
+    When the log cannot be read, line 1 carries the alarm of CLI-R9 and the
+    read line is followed by the log's header lines and the banner (CLI-R18).
+    """
     page = shown.page
     lines = _title_lines(shown.issue, shown.state, page)
+    if shown.log_lost:
+        lines[0] = dict(cli_view.ALARMS)["log down"] + lines[0]
     lines.extend(cli_view.wrap(cli_view.read_line(page.repo, page.now), page.width))
+    if shown.log_lost:
+        lines.extend(_log_lost_head(page))
     lines.append("")
     lines.extend(_rows(shown))
     return lines
