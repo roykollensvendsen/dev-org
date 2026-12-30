@@ -18,8 +18,8 @@ responsibility at a time out of `__init__.py` into a small file of its own.
   expunge (GIT-R25), the trailer pass and the hand-back of a refused message.
 - `pr_body.py`, `pr_review.py`, `self_review.py`, `self_review_step.py`, `open_pr.py`, `closing_report.py`: the body, its review, the code's self-review, opening, the last message.
 - `claim.py`, `git_auth.py`, `publish_check.py`, `criteria_change.py`: the claim, sign-in, push check, changed criteria.
-- `engine_report.py`, `session_model.py`, `unwired.py`, `file_drift.py`,
-  `errors.py`: reading what the engine reports and what it left out.
+- `engine_report.py`, `session_model.py`, `unwired.py`, `file_drift.py`, `scope_mismatch.py`,
+  `errors.py`: reading what the engine reports, what it left out, and what it claimed.
 - `checks.py`, `check_tests.py`, `local_tests.py`, `red_tests.py`, `late_checks.py`,
   `check_load.py`: the local checks, their tests, those CI is red on, time, late skips, load.
 - `workspace.py`: the runner's own worktree and branch steps
