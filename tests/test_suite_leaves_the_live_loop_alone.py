@@ -209,7 +209,7 @@ def test_a_read_of_the_operators_folder_fails_the_suite_by_name(
             "pytest",
             "-q",
             *("-p", "no:cacheprovider", "-p", "no:randomly", "-p", "conftest"),
-            *("--rootdir", str(suite), str(child)),
+            *("--rootdir", str(suite), "--confcutdir", str(suite), str(child)),
         ],
         cwd=suite,
         env={**plain_env(), "PYTHONPATH": path},
