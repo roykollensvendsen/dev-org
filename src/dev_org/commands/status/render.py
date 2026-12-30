@@ -87,7 +87,7 @@ def _needs_you_commands(issue: BoardIssue, kind: str) -> list[str]:
 def _needs_you_fact(kind: str) -> str:
     """Line two of a needs-you item: the state word, then what is asked."""
     if kind == "split":
-        return "needs you: partial, must be split"
+        return "partial: must be split"
     if kind == "question":
         return "needs you: a question waits"
     if kind == "stopped":
@@ -224,14 +224,27 @@ def _state_line(issue: BoardIssue, attempt: Attempt | None, state: str, view: _V
     if state in ("checking", "failed", "done"):
         return _in_flight_line(attempt, state, now=view.now)
     if state == "stale":
-        return "stale session: not a running lane, left by a restart"
+        return "waiting: a stale session, not a running lane, left by a restart"
     if state == "died":
-        return DIED_NO_ENDING
+        return f"failed: {DIED_NO_ENDING}"
     if state in ("running", "quiet"):
         _live, lane, agent, node, model, pr = view.lane_facts(attempt)
         facts = RunningFacts(lane=lane, agent=agent, node=node, model=model, pr=pr)
         return _in_flight_line(attempt, state, now=view.now, facts=facts)
     return _gate_line(issue, state, picked=view.picked)
+
+
+def entry_lines(entry: Entry, view: _View, *, needs_you: bool = False) -> list[str]:
+    """One issue as its block draws it: the mark line, then the line that starts with its word (CLI-R15).
+
+    In NEEDS YOU the word line is what is asked, and the commands that answer it follow.
+    """
+    issue, attempt, state = entry
+    lines = [_issue_line(issue, state, view.width, ascii_marks=view.ascii_marks)]
+    if not needs_you:
+        return [*lines, f"  {_state_line(issue, attempt, state, view)}"]
+    lines.append(f"  {_needs_you_fact(state)}")
+    return [*lines, *(f"  {command}" for command in _needs_you_commands(issue, state))]
 
 
 def _block(
@@ -249,13 +262,8 @@ def _block(
     """
     lines = [f"{name} {count_text}"]
     shown = entries if needs_you else entries[:MAX_SHOWN]
-    for issue, attempt, state in shown:
-        lines.append(_issue_line(issue, state, view.width, ascii_marks=view.ascii_marks))
-        if needs_you:
-            lines.append(f"  {_needs_you_fact(state)}")
-            lines.extend(f"  {command}" for command in _needs_you_commands(issue, state))
-        else:
-            lines.append(f"  {_state_line(issue, attempt, state, view)}")
+    for entry in shown:
+        lines.extend(entry_lines(entry, view, needs_you=needs_you))
     if not needs_you and len(entries) > MAX_SHOWN:
         lines.append(f"  and {len(entries) - MAX_SHOWN} more")
     return lines
