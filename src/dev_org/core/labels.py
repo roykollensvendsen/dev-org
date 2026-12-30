@@ -54,6 +54,10 @@ NEEDS_SPLIT_LABEL = "needs:split"
 #: Unfinished work kept as a draft. Never merged as it is.
 PARTIAL_LABEL = "partial"
 
+#: On a pull request: the merge pass arms no other until it lands (issue #6047).
+#: Not yet in BOARD-R9's table below: the protected specification must add it first.
+HOLD_OTHERS_LABEL = "merge:hold-others"
+
 
 @dataclass(frozen=True)
 class LabelSpec:

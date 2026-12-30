@@ -42,6 +42,7 @@ from dev_org.core.merge.conflict_resolve import (
     in_conflict,
 )
 from dev_org.core.merge.conflict_restart import restart_or_set_aside
+from dev_org.core.merge.hold import held_text, note_held, tend_hold
 from dev_org.core.merge.human_overdue import forget_human_waits, note_human_wait, waits_for_human
 from dev_org.core.merge.likeness_overdue import forget_likeness_waits, note_likeness_wait
 from dev_org.core.merge.review_ask import ask_for_review, review_ask_due
@@ -67,6 +68,8 @@ class _Walk:
     stuck: set[str]
     merged_since: bool
     main_sha: str
+    holder: str = ""  # the PR that holds every other one back, if any (issue #6047)
+    held: list[str] = field(default_factory=list)
     passed_over: list[str] = field(default_factory=list)
     refused: dict[str, str] = field(default_factory=dict)
     armed: list[tuple[PullRequest, MergeDecision]] = field(default_factory=list)
@@ -76,6 +79,14 @@ class _Walk:
         """Name a PR the gates refused; every PR looked at is named, not only a skipped one (issue #1604)."""
         if self.waiting is None or self.waiting.pr != pr.number:
             self.passed_over.append(f"#{pr.number} ({decision.reason})")
+
+    def holds_back(self, pr: PullRequest) -> bool:
+        """Whether another PR holds ``pr`` back; if so, it is named with why (issue #6047)."""
+        if self.holder in ("", pr.number):
+            return False
+        self.held.append(pr.number)
+        self.passed_over.append(f"#{pr.number} ({held_text(self.holder)})")
+        return True
 
 
 class ArmEvery:
@@ -125,7 +136,8 @@ class ArmEvery:
         flight is the pass's answer.
         """
         waiting, stuck, merged_since = in_flight
-        walk = _Walk(waiting, stuck, merged_since, main_sha)
+        holder = tend_hold(self.state.merge_holds, [pr for pr, _ in decisions], self._now(), self._record)
+        walk = _Walk(waiting, stuck, merged_since, main_sha, holder)
         for pr, decision in decisions:
             shadow = self._take(pr, decision, walk)
             if shadow is not None:
@@ -133,9 +145,12 @@ class ArmEvery:
         waiting_now = {pr.number for pr, _ in decisions if pr.likeness_wait}
         forget_likeness_waits(self.state.likeness_waits, waiting_now, self._record)
         forget_human_waits(self.state.human_waits, walk.human_waiting, self._record)
-        if not walk.armed:
-            return self._none_armed(decisions, (waiting, stuck), walk.passed_over, walk.refused)
-        return self._armed_answer(walk)
+        note_held(self.state.hold_waits, walk.held, holder, self._record)
+        if walk.armed:
+            answer = self._armed_answer(walk)
+        else:
+            answer = self._none_armed(decisions, (waiting, stuck), walk.passed_over, walk.refused)
+        return replace(answer, held_prs=tuple(walk.held))
 
     def _arm_after_release(
         self,
@@ -154,13 +169,15 @@ class ArmEvery:
         armed = self._arm_every(others, in_flight, main_sha)
         reason = f"{released.reason}; {armed.reason}" if armed.armed_prs else released.reason
         self.state.last_action = reason
-        return replace(released, reason=reason, armed_prs=armed.armed_prs, refused_prs=armed.refused_prs)
+        released = replace(released, reason=reason, held_prs=armed.held_prs)
+        return replace(released, armed_prs=armed.armed_prs, refused_prs=armed.refused_prs)
 
     def _take(self, pr: PullRequest, decision: MergeDecision, walk: _Walk) -> MergeDecision | None:
         """Leave ``pr`` alone for the first reason that applies, in order, or arm it.
 
         The reasons, in order: disarmed as stuck, refused by the gates, in
-        conflict or failed on GitHub, and not updated on main. In shadow mode
+        conflict or failed on GitHub, held back by another PR, and not updated
+        on main. In shadow mode
         the first candidate's shadow round is returned instead of arming.
         """
         if pr.number in walk.stuck:
@@ -172,6 +189,8 @@ class ArmEvery:
         status = self._merge_status(pr)
         if status is not None and status.stuck:
             walk.passed_over += self._stuck(pr, status.stuck, walk.main_sha, walk.refused)
+            return None
+        if walk.holds_back(pr):
             return None
         if self.state.shadow_active():
             return self._shadow_round(pr, decision)

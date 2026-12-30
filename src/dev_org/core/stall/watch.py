@@ -711,7 +711,7 @@ def watched_pass(
     held = green_draft.with_held_deliveries(open_drafts, live.delivery_running)
     still_open = green_draft.without_queued_releases(held, decision, asked=live.delivery_running is not None)
     still_open = green_draft.without_ready_drafts(still_open)
-    still_open = refused_by_pass(armed_by_pass(still_open, decision), decision)
+    still_open = held_by_pass(refused_by_pass(armed_by_pass(still_open, decision), decision), decision)
     sink = record or _no_record
     stalls: list[dict[str, object]] = []
 
@@ -748,6 +748,12 @@ def refused_by_pass(
     """
     refused = {str(number) for number in getattr(decision, "refused_prs", ()) or ()}
     return [{**snap, "conflict": True} if _number(snap) in refused else snap for snap in snapshots]
+
+
+def held_by_pass(snapshots: Sequence[Mapping[str, object]], decision: object) -> list[Mapping[str, object]]:
+    """The snapshots with each PR that another one's ``merge:hold-others`` holds back shown held (#6047)."""
+    waiting = {str(number) for number in getattr(decision, "held_prs", ()) or ()}
+    return [{**snap, "hold": True} if _number(snap) in waiting else snap for snap in snapshots]
 
 
 def _number(snapshot: Mapping[str, object]) -> str:

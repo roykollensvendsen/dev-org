@@ -15,8 +15,7 @@ this folder (slice M1, issue #1637).
 - `__init__.py`: the public names; callers import `dev_org.core.merge`, never `dev_org.core`.
 - `model.py`: the status, the pull request, the policy, the state and its store.
 - `conflicts.py`: `classify_conflict` and `ConflictResolutionGateway`, sorting and repairing a conflict.
-- `service.py`: `MergeService`, which wires the steps below together and
-  holds the gateway, the policy and the durable state.
+- `service.py`: `MergeService`, which wires the steps below together and holds the gateway, policy and state.
 - `gates.py`: `Gates`, the checks that decide whether one pull request may
   be armed; they only decide, never act (slice M2, issue #2185).
 - `protected_approval.py`: whether the operator's approval of a protected PR still holds after a push (issue #5976).
@@ -35,6 +34,7 @@ this folder (slice M1, issue #1637).
 - `conflict_duplicate.py`: closing a conflicted diagnosis PR whose issue a merged PR delivered (issue #5277).
 - `conflict_restart.py`: closing an own PR no step could take, issue restarted.
 - `likeness_overdue.py`, `human_overdue.py`: naming a long wait for the likeness check, or for a person under needs:human, in Needs you (#3798, #5704).
+- `hold.py`: the label `merge:hold-others`, by which one PR holds the others back for at most two hours (issue #6047).
 - `superseded.py`: closing an open PR another merged one delivered, branch kept (issue #3261).
 - `auto_merged.py`: the `pr.merged` of a PR GitHub's auto-merge merged (issue #4380).
 - `merged_record.py`: the one `pr.merged` and merged comment every merge leaves (issue #5544).

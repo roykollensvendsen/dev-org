@@ -336,6 +336,8 @@ class MergeDecision:
     armed_prs: tuple[str, ...] = ()
     #: Every PR whose update on main this pass was refused, handed on to be rebased (issue #4562).
     refused_prs: tuple[str, ...] = ()
+    #: Every PR left unarmed because another one holds all merges back (issue #6047).
+    held_prs: tuple[str, ...] = ()
 
     @property
     def armed(self) -> bool:
@@ -389,6 +391,10 @@ class MergeState:
     seen_open: dict[str, str] = field(default_factory=dict)
     #: The fingerprint of the protected changes the operator approved, for each PR (DEL-R22, issue #5976).
     protected_approvals: dict[str, str] = field(default_factory=dict)
+    #: When each PR labelled merge:hold-others began to hold the others back (issue #6047).
+    merge_holds: dict[str, str] = field(default_factory=dict)
+    #: Every PR waiting for such a hold, to the PR that holds it back (issue #6047).
+    hold_waits: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Keep the shadow budget sane."""
@@ -420,6 +426,8 @@ class MergeState:
             "cancelled_reruns": self.cancelled_reruns,
             "seen_open": self.seen_open,
             "protected_approvals": self.protected_approvals,
+            "merge_holds": self.merge_holds,
+            "hold_waits": self.hold_waits,
         }
 
     @classmethod
@@ -444,6 +452,8 @@ class MergeState:
             cancelled_reruns=_string_map(data.get("cancelled_reruns")),
             seen_open=_string_map(data.get("seen_open")),
             protected_approvals=_string_map(data.get("protected_approvals")),
+            merge_holds=_string_map(data.get("merge_holds")),
+            hold_waits=_string_map(data.get("hold_waits")),
         )
 
 
