@@ -15,6 +15,7 @@ from __future__ import annotations
 import ast
 import pathlib
 from datetime import UTC, datetime, timedelta, timezone
+from typing import Any, cast
 
 import pytest
 
@@ -49,7 +50,7 @@ from dev_org.core.comments import (
 )
 from dev_org.core.quality import history as quality_history
 from dev_org.core.slice_parser import parse_slice
-from dev_org.core.verdicts import CriterionEvidence, VerdictKind, verdict_for, verdicts_for
+from dev_org.core.verdicts import CriterionEvidence, CriterionVerdict, VerdictKind, verdict_for, verdicts_for
 from dev_org.state import Store
 
 CET = timezone(timedelta(hours=1), "CET")
@@ -84,7 +85,7 @@ class FakeBoard:
     def read_issue(self, external_id: str) -> dict[str, object]:
         self.reads += 1
         row = dict(self.issues[int(external_id)])
-        row["labels"] = list(row["labels"])  # type: ignore[arg-type]
+        row["labels"] = list(cast("list[str]", row["labels"]))
         if self.changed_body_on_second_read is not None and self.reads == 2:
             row["body"] = self.changed_body_on_second_read
         return row
@@ -189,7 +190,7 @@ Checks on pull request #21: 6 of 6 passed, in 7m 42s.
 """
 
 
-def _done_verdicts() -> tuple:
+def _done_verdicts() -> tuple[CriterionVerdict, ...]:
     """The checked verdicts of BOARD-E4, judged from the body's criteria."""
     evidence = {
         1: CriterionEvidence(
@@ -235,32 +236,35 @@ def _fits(body: str) -> None:
         ("pr_merged", {}, DONE),
     ],
 )
-def test_the_occasions_table_says_exactly_where_dev_org_comments(occasion, kwargs, kind):
+def test_the_occasions_table_says_exactly_where_dev_org_comments(
+    occasion: str, kwargs: dict[str, Any], kind: str | None
+) -> None:
     """BOARD-R23's table: silent where it says silent, loud where it says loud."""
     assert comment_kind_for_occasion(occasion, **kwargs) == kind
 
 
-def test_a_silent_look_writes_no_comment_and_no_label():
+def test_a_silent_look_writes_no_comment_and_no_label() -> None:
     """A silent look never reaches the board: no comment, label or body write."""
     board = FakeBoard()
     board.seed(13, body=DONE_BODY, labels=("ready",))
-    for occasion, kwargs in (
+    silent: tuple[tuple[str, dict[str, Any]], ...] = (
         ("pick", {}),
         ("start", {}),
         ("push", {}),
         ("failed_attempt", {"attempts_left": 2}),
-    ):
+    )
+    for occasion, kwargs in silent:
         assert comment_kind_for_occasion(occasion, **kwargs) is None
     assert board.writes == []
     assert board.comments[13] == []
 
 
-def test_unknown_occasion_is_refused():
+def test_unknown_occasion_is_refused() -> None:
     with pytest.raises(CommentFormatError, match="unknown occasion"):
         comment_kind_for_occasion("celebration")
 
 
-def test_question_comment_matches_board_e7_and_adds_needs_human():
+def test_question_comment_matches_board_e7_and_adds_needs_human() -> None:
     board = FakeBoard()
     board.seed(15, labels=("ready", "prio:2"))
     result = post_question(board, 15, question=QUESTION_TEXT, attempt=1, when=at(8, 50))
@@ -272,7 +276,7 @@ def test_question_comment_matches_board_e7_and_adds_needs_human():
     _fits(QUESTION_E7)
 
 
-def test_question_keeps_engine_words_in_quotation_marks():
+def test_question_keeps_engine_words_in_quotation_marks() -> None:
     body = render_question_comment(15, question=QUESTION_TEXT, attempt=1, when=at(8, 50))
     lines = body.splitlines()
     assert lines[1].startswith('"Which payment provider')
@@ -280,7 +284,7 @@ def test_question_keeps_engine_words_in_quotation_marks():
     assert comment_kind(body) == QUESTION
 
 
-def test_attempts_failed_comment_matches_board_e14():
+def test_attempts_failed_comment_matches_board_e14() -> None:
     board = FakeBoard()
     board.seed(13, labels=("ready",))
     result = post_attempts_failed(
@@ -305,7 +309,7 @@ def test_attempts_failed_comment_matches_board_e14():
     _fits(STOPPED_E14)
 
 
-def test_attempts_failed_note_without_branch_or_notes_keeps_its_text_and_label():
+def test_attempts_failed_note_without_branch_or_notes_keeps_its_text_and_label() -> None:
     board = FakeBoard()
     board.seed(13, labels=("ready",))
     facts = AttemptsFailedFacts(
@@ -323,7 +327,7 @@ def test_attempts_failed_note_without_branch_or_notes_keeps_its_text_and_label()
         facts.branch = "devorg/13-x"  # type: ignore[misc]
 
 
-def test_operator_stopped_comment_asks_for_deliver():
+def test_operator_stopped_comment_asks_for_deliver() -> None:
     board = FakeBoard()
     board.seed(13, labels=("ready",))
     result = post_operator_stopped(board, 13, when=at(9, 31))
@@ -336,7 +340,7 @@ def test_operator_stopped_comment_asks_for_deliver():
     _fits(body)
 
 
-def test_a_stopped_note_is_refused_on_the_issue_while_a_pr_is_open():
+def test_a_stopped_note_is_refused_on_the_issue_while_a_pr_is_open() -> None:
     """BOARD-R23: one notice per stop -- the pull request carries it."""
     board = FakeBoard()
     board.seed(13, labels=("ready",))
@@ -356,7 +360,7 @@ def test_a_stopped_note_is_refused_on_the_issue_while_a_pr_is_open():
     assert board.writes == []
 
 
-def test_split_note_adds_needs_split_and_the_yes_takes_it_off():
+def test_split_note_adds_needs_split_and_the_yes_takes_it_off() -> None:
     board = FakeBoard()
     board.seed(16, labels=("ready", "needs:split"))
     # The label a split note adds starts from a clean issue.
@@ -388,7 +392,7 @@ def test_split_note_adds_needs_split_and_the_yes_takes_it_off():
     assert "needs:split" not in board.labels(16)
 
 
-def test_an_answer_takes_needs_human_off():
+def test_an_answer_takes_needs_human_off() -> None:
     board = FakeBoard()
     board.seed(15, labels=("ready", "needs:human"))
     result = post_answer(board, 15, when=at(9, 5))
@@ -398,7 +402,7 @@ def test_an_answer_takes_needs_human_off():
     assert "label- needs:human #15" in board.writes
 
 
-def test_done_comment_matches_board_e4_and_ticks_the_boxes():
+def test_done_comment_matches_board_e4_and_ticks_the_boxes() -> None:
     board = FakeBoard()
     board.seed(11, body=DONE_BODY, labels=("ready",))
     result = post_done(
@@ -423,7 +427,7 @@ def test_done_comment_matches_board_e4_and_ticks_the_boxes():
     _fits(DONE_E4)
 
 
-def test_done_ticks_only_the_checked_boxes():
+def test_done_ticks_only_the_checked_boxes() -> None:
     body = (
         "## Acceptance criteria\n\n"
         "- [ ] One is checked.\n- [x] Two is claimed.\n- [ ] Three is not met.\n- [ ] Four is unknown.\n"
@@ -503,7 +507,7 @@ def test_done_ticks_only_the_checked_boxes():
         ),
     ],
 )
-def test_the_verdict_forms_of_git_r14(evidence, kind, line):
+def test_the_verdict_forms_of_git_r14(evidence: CriterionEvidence, kind: VerdictKind, line: str) -> None:
     """Checked only where dev-org saw the named test pass in passing checks."""
     verdict = verdict_for(1, "A criterion.", evidence)
     assert verdict.kind is kind
@@ -511,7 +515,7 @@ def test_the_verdict_forms_of_git_r14(evidence, kind, line):
     assert verdict.ticked is (kind is VerdictKind.CHECKED)
 
 
-def test_done_writes_nothing_when_the_body_changed_since_the_verdicts():
+def test_done_writes_nothing_when_the_body_changed_since_the_verdicts() -> None:
     board = FakeBoard()
     board.seed(11, body=DONE_BODY)
     board.changed_body_on_second_read = DONE_BODY.replace("sum of the items", "sum of its items")
@@ -522,7 +526,7 @@ def test_done_writes_nothing_when_the_body_changed_since_the_verdicts():
     assert board.issues[11]["body"] == DONE_BODY
 
 
-def test_done_writes_nothing_when_the_criteria_changed_since_the_verdicts():
+def test_done_writes_nothing_when_the_criteria_changed_since_the_verdicts() -> None:
     board = FakeBoard()
     changed = DONE_BODY.replace("sum of the items", "sum of its items")
     board.seed(11, body=changed)
@@ -533,7 +537,7 @@ def test_done_writes_nothing_when_the_criteria_changed_since_the_verdicts():
     assert board.issues[11]["body"] == changed
 
 
-def test_every_rendered_comment_fits_and_names_its_kind():
+def test_every_rendered_comment_fits_and_names_its_kind() -> None:
     bodies = {
         QUESTION: render_question_comment(15, question=QUESTION_TEXT, attempt=1, when=at(8, 50)),
         STOPPED: render_operator_stopped_comment(13, when=at(9, 31)),
@@ -549,7 +553,7 @@ def test_every_rendered_comment_fits_and_names_its_kind():
     assert "today" not in bodies[QUESTION].casefold()
 
 
-def test_a_body_without_its_opening_or_marker_is_refused():
+def test_a_body_without_its_opening_or_marker_is_refused() -> None:
     board = FakeBoard()
     board.seed(15)
     with pytest.raises(CommentFormatError, match="must start with"):
@@ -602,7 +606,7 @@ def test_the_done_note_needs_only_a_comment_board_double() -> None:
     assert board.comments[11][-1].rstrip().endswith("<!-- devorg:done -->")
 
 
-def test_durations_read_as_the_board_writes_them():
+def test_durations_read_as_the_board_writes_them() -> None:
     assert format_duration(38) == "38s"
     assert format_duration(462) == "7m 42s"
     assert format_duration(643) == "10m 43s"
