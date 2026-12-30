@@ -14,7 +14,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from dev_org.core.board import BoardIssue, dependency_states
-from dev_org.core.board_holds import pr_claims, waits_in_inbox
+from dev_org.core.board_holds import files_of_open_prs, pr_claims, waits_in_inbox
 from dev_org.core.branches import issue_number_from_branch
 from dev_org.core.delivery_error import GITHUB_UNREACHABLE, DeliveryError
 from dev_org.core.labels import ensure as ensure_labels
@@ -189,6 +189,7 @@ def _fetch_github_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
     prs = open_prs(gh_path, repo, run=run)
     held, ready = pr_claims(prs, branch_issue=branch_issue_number)
     board = [_board_issue(issue, held, ready, open_numbers, closed) for issue in issues]
+    board = _with_pr_files(board, files_of_open_prs(prs, branch_issue=branch_issue_number))
     owner = repo.split("/", maxsplit=1)[0]
     board = [_with_inbox(issue, raw, owner=owner) for issue, raw in zip(board, issues, strict=True)]
     keep_inbox(repo, board, issues)
@@ -238,6 +239,11 @@ def _board_issue(
     )
 
 
+def _with_pr_files(board: list[BoardIssue], files: dict[str, frozenset[str]]) -> list[BoardIssue]:
+    """Each issue with the files GitHub reports its open pull requests changed (issue #6101)."""
+    return [replace(issue, pr_files=files.get(issue.external_id, frozenset())) for issue in board]
+
+
 def _with_inbox(issue: BoardIssue, raw: dict[str, Any], *, owner: str) -> BoardIssue:
     """The issue, marked as waiting in the inbox when a stranger wrote it (issue #4453)."""
     author = raw.get("author")
@@ -256,7 +262,7 @@ def open_prs(gh_path: str, repo: str, *, run: GhRunner) -> list[dict[str, object
     the flag reads false and the command the board backs never crashes.
     """
     command = [gh_path, "pr", "list", "-R", repo, "--state", "open", "--limit", "500"]
-    probe = run([*command, "--json", "number,headRefName,body,isDraft,labels"], repo=repo)
+    probe = run([*command, "--json", "number,headRefName,body,isDraft,labels,files"], repo=repo)
     if probe.returncode != 0:
         return []
     try:
