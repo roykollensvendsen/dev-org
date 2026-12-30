@@ -87,6 +87,10 @@ class _SeamEngine(Protocol):
         """Play the attempt's steps due by ``due_by``, from ``played`` on."""
         ...
 
+    def session_for(self, issue: int, attempt: int) -> str | None:
+        """The id the engine gave the attempt's session, or None when it gave none."""
+        ...
+
 
 class LookLoop(Protocol):
     """The board loop one look runs: move what is in flight, then start one issue."""
@@ -278,6 +282,9 @@ def _start_attempt(issue: BoardIssue, look: SeamedLook, attempts: dict[str, dict
             "failures": 0,
             "ends_by": _utc_ts(now + timedelta(minutes=_ATTEMPT_MINUTES)),
             "kept": None,
+            # DEL-R44: the engine's own id for its session, so `say` and
+            # `transcript` find it; None when the engine gave none (BOX-R6).
+            "engine_session": look.seams.engine.session_for(int(number), 1),
         },
         issue=int(number),
         attempt=1,

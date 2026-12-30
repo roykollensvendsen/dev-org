@@ -6,7 +6,8 @@ per line for one issue's attempt, each with the time it happens at. A patch
 a step names lies beside the file. The steps are ``edit`` (apply a patch in
 the working copy), ``commit`` (commit the working copy with a message),
 ``say``, ``ask``, ``refuse``, ``die`` and ``end`` (the attempt's report and
-what the engine says it used). A step can only come after its attempt has
+what the engine says it used). Any step may name the ``session`` id the
+engine gave its session. A step can only come after its attempt has
 started; an attempt with no ``end`` runs until its time is used up.
 
 The engine plays every step due by the clock's time and reports what each
@@ -60,6 +61,7 @@ class EngineStep:
     reason: str | None = None
     report: str | None = None
     used: dict[str, object] | None = None
+    session: str | None = None
 
 
 @dataclass
@@ -154,6 +156,7 @@ def _step_from(data: dict[str, object], number: int) -> EngineStep:
         reason=_words(data, "reason"),
         report=_words(data, "report"),
         used=used if isinstance(used, dict) else None,
+        session=(_words(data, "session") or "").strip() or None,
     )
 
 
@@ -179,6 +182,14 @@ class ScriptedEngine:
     def steps_for(self, issue: int, attempt: int) -> list[EngineStep]:
         """The script's steps of one issue's attempt, in file order."""
         return [step for step in self.steps if step.issue == issue and step.attempt == attempt]
+
+    def session_for(self, issue: int, attempt: int) -> str | None:
+        """The id the script gives the attempt's engine session, or None when it gives none.
+
+        The first step that names a ``session`` names it; dev-org never makes
+        one up in its place (BOX-R6, DEL-R44).
+        """
+        return next((step.session for step in self.steps_for(issue, attempt) if step.session), None)
 
     def play_due(
         self,

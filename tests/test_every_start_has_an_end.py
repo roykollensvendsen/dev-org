@@ -164,7 +164,7 @@ def _stopped(
         "node": "local",
         "branch": "devorg/5705-docs",
     }
-    payload |= {"of": 3, "failures": 0, "ends_by": None, "kept": None}
+    payload |= {"of": 3, "failures": 0, "ends_by": None, "kept": None, "engine_session": None}
     store.append(
         make_record(START, "example/shop", payload, issue=NUMBER, attempt=1, ids={"attempt": attempt_id})
     )
