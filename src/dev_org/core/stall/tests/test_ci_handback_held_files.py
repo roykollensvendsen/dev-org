@@ -17,7 +17,12 @@ from dev_org.core.labels import READY_LABEL
 from dev_org.core.review_retry import ReviewRetry
 from dev_org.core.stall import watch as stall_watch
 
-_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_ready_files_held_by_ready_pr.jsonl"
+_TRACE = (
+    (Path(__file__).resolve().parents[5] / "tests")
+    / "fixtures"
+    / "stalls"
+    / "red_ready_files_held_by_ready_pr.jsonl"
+)
 _SHARED = (
     "## Why\n\nCommands reach machines.\n\n## Acceptance criteria\n\n- [ ] 1. One door.\n\n"
     "## Expected files\n\n- src/dev_org/commands/machines.py\n\n## Depends on\n\n- nothing\n"
