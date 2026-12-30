@@ -53,6 +53,8 @@ class FakeGitHub:
             return {"check_runs": [run, {"name": "lint", "status": "completed", "conclusion": "success"}]}
         if url.endswith("/branches/main/protection"):  # no rule: every failed check counts
             return {}
+        if "/compare/" in url:  # main changed nothing since the head left it (issue #6121)
+            return {"ahead_by": 0, "files": []}
         if "/actions/jobs/11" in url:  # the red check's job, whose log names its failure (issue #5151)
             return {"id": 11, "run_id": 5, "steps": []}
         if "/issues/7/" in url:
@@ -101,6 +103,7 @@ def test_the_loops_gateway_offers_what_the_look_needs(monkeypatch: pytest.Monkey
     gateway = _gateway(monkeypatch, FakeGitHub())
     assert isinstance(gateway, ready_on_ci.CiChecks)
     assert isinstance(gateway, ready_on_ci.PrHeads)
+    assert isinstance(gateway, ready_on_ci.PlanChanges)
     assert isinstance(gateway, DraftPromoter)
 
 

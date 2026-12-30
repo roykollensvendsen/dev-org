@@ -16,6 +16,9 @@ so no diagnosis starts for main's own red (issue #3356). A leak finding of the
 secret scan that main's scan also reports counts the same, but the draft is
 brought up to date only once main passes that scan (issue #5680). No check is weakened: CI is already required
 before merge.
+A red draft whose head lacks a main commit that changed how the checks are
+chosen (:data:`PLAN_FILES`) is brought up to date and checked once more the
+same way, since its red may be a fix main already has (issue #6121).
 A draft whose head moved is judged on its new head instead (issue #2925).
 
 A criterion without a passing named test never takes this path, and neither
@@ -105,6 +108,32 @@ class MainReds(Protocol):
 
     def waits_for_main_scan(self, *, pr: str) -> bool:
         """Whether the pull request must wait until main passes the secret scan again (issue #5680)."""
+        ...
+
+    def rebase_pr(self, *, pr: str) -> bool:
+        """Bring the pull request up to date with main; False when GitHub refused."""
+        ...
+
+
+#: The files on main that decide which checks a pull request gets: the check plan, the change
+#: sorter, the CI workflow and the type checker's settings (issue #6121).
+PLAN_FILES = (
+    "src/dev_org/core/module_tests.py",
+    "scripts/ci_changes.py",
+    ".github/workflows/checks.yml",
+    "pyproject.toml",
+)
+
+#: Why a red draft was brought up to date when main changed how its checks are chosen.
+PLAN_CHANGED = "main changed how the checks are chosen"
+
+
+@runtime_checkable
+class PlanChanges(Protocol):
+    """What the look needs to bring a draft checked under main's old plan up to date (issue #6121)."""
+
+    def main_changed_since_head(self, *, pr: str, paths: tuple[str, ...]) -> bool:
+        """Whether main has commits the pull request's head lacks that change one of ``paths``."""
         ...
 
     def rebase_pr(self, *, pr: str) -> bool:
@@ -324,6 +353,12 @@ def _red(
     if _left_to_main(gateway, draft):
         emit(FROM_MAIN_EVENT, {"pr": draft.pr, "head": draft.head, "failing": list(failing)})
         return WAITING  # the next look follows the updated head (issue #3356)
+    if _refreshed_for_plan(gateway, draft):
+        emit(
+            FROM_MAIN_EVENT,
+            {"pr": draft.pr, "head": draft.head, "failing": list(failing), "why": PLAN_CHANGED},
+        )
+        return WAITING
     edit = getattr(gateway, "edit_pr_body", None)
     if callable(edit):
         edit(pr=draft.pr, body=red_body(draft, failing))
@@ -358,6 +393,24 @@ def _left_to_main(gateway: object, draft: WaitingDraft) -> bool:
         if not gateway.red_only_from_main(pr=draft.pr):
             return False
         return gateway.waits_for_main_scan(pr=draft.pr) or gateway.rebase_pr(pr=draft.pr)
+    except RuntimeError, OSError, ValueError:
+        return False
+
+
+def _refreshed_for_plan(gateway: object, draft: WaitingDraft) -> bool:
+    """Whether ``draft`` ran under a check plan main has changed since, and is updated (issue #6121).
+
+    A head brought up to date holds main's change, so the gateway answers no
+    for it: a draft red again on that head is kept red, and the rule runs
+    once per head. A gateway that cannot tell, or a refused update, leaves
+    the red the delivery's own.
+    """
+    if not isinstance(gateway, PlanChanges):
+        return False
+    try:
+        if not gateway.main_changed_since_head(pr=draft.pr, paths=PLAN_FILES):
+            return False
+        return gateway.rebase_pr(pr=draft.pr)
     except RuntimeError, OSError, ValueError:
         return False
 
