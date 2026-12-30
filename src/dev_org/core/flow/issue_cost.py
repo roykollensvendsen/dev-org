@@ -28,7 +28,7 @@ UNNAMED = "unnamed"
 #: The phases LOG-R34 names, in the order a delivery meets them; the cost row names each.
 PHASES: tuple[str, ...] = ("work", "fix", "review", "unstick")
 
-#: What the cost row says of a named phase no usage record in the period belongs to.
+#: What the last cost row says of the named phases no usage record in the period belongs to.
 NO_RECORD = "no record"
 
 
@@ -138,22 +138,24 @@ def _money(totals: Mapping[str, Decimal]) -> list[Money] | None:
 
 
 def rows(cost: FlowCost) -> list[str]:
-    """The two cost rows ``dev-org flow`` prints."""
+    """The cost rows ``dev-org flow`` prints: the merged issue's, then one per phase (issue #5931)."""
     issues = cost["merged_issue"]
     left_out = f"; {issues['unknown']} left out, cost unknown" if issues["unknown"] else ""
-    phases = _phases_text(cost["phases"])
-    return [
-        f"cost of a merged issue: median {_money_text(issues['median'])} over {issues['count']}{left_out}",
-        f"cost by phase: {phases or 'unknown'}",
-    ]
+    median = _money_text(issues["median"])
+    merged = f"cost of a merged issue: median {median} over {issues['count']}{left_out}"
+    return [merged, *_phase_rows(cost["phases"])]
 
 
-def _phases_text(phases: Mapping[str, PhaseCost]) -> str:
-    """Each phase LOG-R34 names, then any other; empty when the period has no usage record."""
+def _phase_rows(phases: Mapping[str, PhaseCost]) -> list[str]:
+    """A row for each phase with a usage record, then the named phases that had none.
+
+    A period with no usage record at all gets one row that says so, as before.
+    """
     if not phases:
-        return ""
-    names = _in_order([*PHASES, *phases])
-    return ", ".join(f"{name} {_phase_text(phases[name]) if name in phases else NO_RECORD}" for name in names)
+        return ["cost by phase: unknown"]
+    spent = [f"cost of {name}: {_phase_text(phases[name])}" for name in _in_order(phases)]
+    empty = [name for name in PHASES if name not in phases]
+    return spent + ([f"cost of {', '.join(empty)}: {NO_RECORD}"] if empty else [])
 
 
 def _phase_text(spent: PhaseCost) -> str:
