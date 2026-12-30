@@ -13,11 +13,10 @@ from dev_org.core.ci_handback import (
     RERUN_EVENT,
     CiHandback,
     RedRun,
-    failed_tests_in,
-    failing_tests,
     main_failures_from,
 )
 from dev_org.core.ci_rerun_skip import RERUN_REFUSED_EVENT, RERUN_SKIPPED_EVENT, local_failures_on
+from dev_org.core.job_log import failed_tests_in, failing_tests
 from dev_org.gateway.github.ci import GitHubCiMixin
 from dev_org.gateway.github_ci_handback import main_logs_on, rerun_on
 

@@ -327,7 +327,7 @@ class GitHubCiMixin(
     def main_failed_logs(self) -> list[str]:
         """The log tails of the failed jobs in main's latest finished push run (issues #1383, #1895).
 
-        The test names in them are read by the core (``ci_handback.failed_tests_in``).
+        The test names in them are read by the core (``job_log.failed_tests_in``).
         """
         data = self._api(
             "GET", f"/repos/{self.repo}/actions/runs?branch=main&event=push&status=completed&per_page=1"

@@ -15,7 +15,8 @@ import json
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from dev_org.core.ci_handback import FAILED_AGAIN_EVENT, RERUN_EVENT, failing_tests
+from dev_org.core.ci_handback import FAILED_AGAIN_EVENT, RERUN_EVENT
+from dev_org.core.job_log import failing_tests
 
 if TYPE_CHECKING:
     import pathlib

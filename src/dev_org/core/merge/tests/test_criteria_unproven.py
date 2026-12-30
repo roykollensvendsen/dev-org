@@ -21,7 +21,7 @@ from dev_org.core.delivery.attempt import _a_check_failed
 from dev_org.core.lifecycle import CriterionEvidence, attempt_outcome
 from dev_org.core.merge import MergeService, MergeState
 from dev_org.core.merge.model import PullRequest
-from dev_org.core.red_pr_sweep import UNPROVEN_WAITS
+from dev_org.core.ready_on_ci_round import UNPROVEN_WAITS
 
 NOW = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
 

@@ -11,7 +11,7 @@ import dataclasses
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.core.ci_handback import failed_tests_in
+from dev_org.core.job_log import failed_tests_in
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence

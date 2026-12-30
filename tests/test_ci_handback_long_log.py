@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from dev_org.core import ci_handback
+from dev_org.core import ci_handback, job_log
 from dev_org.core.board import BoardIssue
 from dev_org.core.ci_handback import UNNAMED_EVENT, CiHandback, RedRun
 from dev_org.gateway.github.ci import GitHubCiMixin
@@ -71,8 +71,8 @@ def _red() -> RedRun | None:
 
 def test_the_saved_log_hides_the_failed_line_outside_the_tail() -> None:
     """The reproduction: the last 16 000 characters alone name no failed test."""
-    assert ci_handback.failing_tests(_LOG[-16_000:]) == ()
-    assert _TEST in ci_handback.failing_tests(_LOG)
+    assert job_log.failing_tests(_LOG[-16_000:]) == ()
+    assert _TEST in job_log.failing_tests(_LOG)
 
 
 def test_run_51772332503_hand_back_payload_names_the_diagram_test() -> None:
@@ -81,7 +81,7 @@ def test_run_51772332503_hand_back_payload_names_the_diagram_test() -> None:
     assert red is not None
     payloads = [payload for _, payload in _handback(red)]
     assert all(payload["tests"] == [_TEST] for payload in payloads)
-    assert _TEST in ci_handback.failing_tests(red.log)
+    assert _TEST in job_log.failing_tests(red.log)
 
 
 def test_every_failed_job_keeps_only_the_tail_besides_its_failed_lines() -> None:

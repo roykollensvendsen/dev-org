@@ -35,6 +35,7 @@ uses = [
     "dev_org.core.fetch_retry",
     "dev_org.core.import_reach",
     "dev_org.core.issue_line",
+    "dev_org.core.job_log",
     "dev_org.core.junit_results",
     "dev_org.core.keep",
     "dev_org.core.labels",
