@@ -63,6 +63,14 @@ def test_every_python_file_in_the_folder_is_named_in_the_guide() -> None:
     assert missing == [], f"src/dev_org/core/split/AGENTS.md does not name {', '.join(missing)}"
 
 
+def test_the_guide_names_the_tests_folder_and_how_to_run_it() -> None:
+    """A delivery on the splitter finds its own tests and runs only them (issue #6078)."""
+    here = _sections(GUIDE.read_text(encoding="utf-8"))["What is here"]
+    assert re.search(r"^- `tests/`: ", here, flags=re.MULTILINE)
+    assert "`uv run pytest src/dev_org/core/split/tests`" in here
+    assert (FOLDER / "tests").is_dir()
+
+
 def test_a_file_the_guide_does_not_list_is_found(tmp_path: Path) -> None:
     for name in ("listed.py", "mentioned.py"):
         (tmp_path / name).touch()
