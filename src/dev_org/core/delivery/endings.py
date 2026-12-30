@@ -18,9 +18,11 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core import attempt_count, ci_budget
+from dev_org.core.checks_handback import HEAD_NOT_CHECKED
 from dev_org.core.comments import render_done_comment
 from dev_org.core.delivery import evidence as evidence_reading
 from dev_org.core.delivery.errors import DeliveryError
+from dev_org.core.delivery.late_checks import is_skipped
 from dev_org.core.delivery.ports import (
     DeliveryGateway,
     IssueLabelGateway,
@@ -59,6 +61,25 @@ PARTIAL_RELEASE_ATTEMPTS = 3
 #: while the small bound keeps a persistent outage from holding the delivery
 #: open for long: three attempts at one second each.
 PARTIAL_RELEASE_BACKOFF_S = 1
+
+#: The words the ``checks`` field of a draft's ``delivery.ended`` takes (DEL-R12).
+CHECKS_PASSED, CHECKS_FAILED, CHECKS_NOT_RUN = "passed", "failed", "not run"
+
+
+def checks_verdict(verification: Mapping[str, object]) -> str:
+    """Whether the local checks on the pushed head passed, failed or never ran (DEL-R12).
+
+    ``passed`` needs every check run and passed; a check that ran and failed
+    is ``failed``; anything else, such as a late delivery's skipped checks or
+    a head no check ran on, is ``not run`` and never reads as passed (BOX-R6).
+    """
+    results = verification.get("results")
+    if verification.get(HEAD_NOT_CHECKED) or not isinstance(results, list) or not results:
+        return CHECKS_NOT_RUN
+    ran = [item for item in results if isinstance(item, dict) and not is_skipped(item)]
+    if any(not item.get("passed") for item in ran):
+        return CHECKS_FAILED
+    return CHECKS_PASSED if len(ran) == len(results) else CHECKS_NOT_RUN
 
 
 @dataclass(frozen=True)
