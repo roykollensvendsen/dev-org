@@ -14,9 +14,10 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, hub_repo, loop_control, stored_board_wiring
 from dev_org.commands import durable_store
+from dev_org.core import attempt_claim, board_files, loop_handover
 from dev_org.core import board as board_core
-from dev_org.core import board_files, loop_handover
 from dev_org.core.labels import READY_LABEL
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     import argparse
@@ -198,15 +199,33 @@ def _waiting_reason(issue: BoardIssue, running: dict[str, BoardIssue]) -> str | 
     return None if held is None else f"#{number}, {held}"
 
 
-def _cause_of(issue: BoardIssue, running: dict[str, BoardIssue]) -> tuple[str, str]:
+def _outside_held(issues: list[BoardIssue]) -> dict[str, str]:
+    """The open issues a live attempt outside the running loop claims, to its claim (BOARD-R48).
+
+    The loop's own lanes run in the process that holds the picking lease, so
+    their claims are left out, as the loop leaves them out.
+    """
+    claimed = attempt_claim.outside_holders(forms.claims_dir(), own_pid=loop_handover.holder())
+    return {issue.external_id: claimed[issue.external_id] for issue in issues if issue.external_id in claimed}
+
+
+def _claimed(issues: list[BoardIssue], held: dict[str, str]) -> dict[str, BoardIssue]:
+    """The claimed issues, whose files are taken as the loop takes them (issue #5438)."""
+    return {issue.external_id: issue for issue in issues if issue.external_id in held}
+
+
+def _cause_of(issue: BoardIssue, running: dict[str, BoardIssue], held: dict[str, str]) -> tuple[str, str]:
     """The cause one issue stands under, and its place in that line.
 
     Only a label that asks the owner puts an issue under ``need you``. A
-    ready issue that another one was picked ahead of waits for its turn.
+    ready issue that another one was picked ahead of waits for its turn. An
+    issue an outside session claims waits with the loop's own reason.
     """
     number = issue.external_id
     if "type:epic" in issue.labels:
         return "epic", f"#{number}"
+    if (claim := board_core.held_reason(issue, held)) is not None:
+        return "waiting", f"#{number}, {claim}"
     if number in running or issue.has_open_pr:
         return "in flight", f"#{number}"
     if any(label in issue.labels for label in NEEDS_YOU_LABELS):
@@ -223,13 +242,15 @@ _CAUSE_LINES = (
 )
 
 
-def _causes(issues: list[BoardIssue], chosen: BoardIssue | None, running: dict[str, BoardIssue]) -> list[str]:
+def _causes(
+    issues: list[BoardIssue], chosen: BoardIssue | None, running: dict[str, BoardIssue], held: dict[str, str]
+) -> list[str]:
     """Every other open issue, counted once, on the line of its cause (CLI-R21)."""
     groups: dict[str, list[str]] = {name: [] for name, _ in _CAUSE_LINES}
     for issue in issues:
         if chosen is not None and issue.external_id == chosen.external_id:
             continue
-        cause, text = _cause_of(issue, running)
+        cause, text = _cause_of(issue, running, held)
         groups[cause].append(text)
     lines: list[str] = []
     for key, word in _CAUSE_LINES:
@@ -320,14 +341,14 @@ def _chosen_lines(chosen: BoardIssue, candidates: list[BoardIssue], read: str) -
 
 
 def _other_lines(
-    issues: list[BoardIssue], chosen: BoardIssue | None, running: dict[str, BoardIssue]
+    issues: list[BoardIssue], chosen: BoardIssue | None, running: dict[str, BoardIssue], held: dict[str, str]
 ) -> list[str]:
     """How many other issues are open, and the cause each stands under."""
     count = len(issues) - (chosen is not None)
     if not count:
         return []
     plural = "s" if count != 1 else ""
-    return ["", f"the other {count} open issue{plural}", *_causes(issues, chosen, running)]
+    return ["", f"the other {count} open issue{plural}", *_causes(issues, chosen, running, held)]
 
 
 #: The source ``next`` names when the durable log cannot be read, in the words of ``status``.
@@ -374,14 +395,16 @@ def next_cmd(args: argparse.Namespace) -> int:
     board = _read_board(repo)
     issues = board.issues
     store = _store()
-    running = _with_open_prs(issues, _in_flight(issues, store))
-    candidates = _ready_candidates(issues, running)
-    chosen = _choose(issues, running, candidates)
+    held = _outside_held(issues)
+    free = [issue for issue in issues if issue.external_id not in held]
+    running = _with_open_prs(issues, _in_flight(issues, store)) | _claimed(issues, held)
+    candidates = _ready_candidates(free, running)
+    chosen = _choose(free, running, candidates)
     read = _source_line(repo, board, now)
     answer = _chosen_lines(chosen, candidates, read) if chosen else _nothing_ready_lines(issues, read)
     if store is None:
         answer = _log_down_lines(answer, now)
-    for line in [*answer, *_other_lines(issues, chosen, running)]:
+    for line in [*answer, *_other_lines(issues, chosen, running, held)]:
         cli_shell.result(line)
     return 3 if store is None else 0
 
