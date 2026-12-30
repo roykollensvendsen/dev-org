@@ -28,7 +28,6 @@ if TYPE_CHECKING:
 
     from dev_org.gateway.github import GitHubAdapter
 
-NOW = datetime.now(UTC)
 RULE = "merged-issue-open"
 
 
@@ -41,6 +40,7 @@ class Loop:
     """The loop's merge step over the stand-in GitHub, its trace, and the records it left."""
 
     def __init__(self, folder: Path) -> None:
+        self.now = datetime.now(UTC)  # each test's own clock, so a long suite run cannot age it
         self.github = StandInGitHub()
         self.trace = folder / "follow.jsonl"
         self.trace.write_text("", encoding="utf-8")
@@ -49,7 +49,7 @@ class Loop:
 
     def merged(self, pr: int, body: str, *, minutes_ago: int = 20, by: str = "dev-org") -> None:
         """The merge record dev-org itself writes for a pull request with this body."""
-        at = NOW - timedelta(minutes=minutes_ago)
+        at = self.now - timedelta(minutes=minutes_ago)
         lines: list[str] = []
         write_merge_record(
             object(),
@@ -137,7 +137,7 @@ def _closed(loop: Loop) -> None:
 def _reopened(loop: Loop) -> None:
     """Somebody reopened the issue after the merge, and commented on it later."""
     loop.merged(51, "Closes #41")
-    loop.github.clock = NOW - timedelta(hours=1, minutes=10)
+    loop.github.clock = loop.now - timedelta(hours=1, minutes=10)
     loop.github.put(41, state="open", state_reason="reopened")
 
 
@@ -160,7 +160,7 @@ def test_an_issue_reopened_before_the_merge_is_still_named(loop: Loop) -> None:
     loop.github.put(41, state_reason="reopened")
     loop.look()
     loop.merged(51, "Closes #41")
-    loop.github.clock = NOW - timedelta(hours=1)
+    loop.github.clock = loop.now - timedelta(hours=1)
     loop.github.put(41, title="Somebody edited it after the merge")
     loop.look()
     assert [stall["subject"] for stall in loop.named("flow.stalled")] == ["issue #41"]
@@ -169,7 +169,7 @@ def test_an_issue_reopened_before_the_merge_is_still_named(loop: Loop) -> None:
 def test_a_delivery_the_operator_merged_by_hand_is_named(loop: Loop) -> None:
     """A protected pull request waits for the operator's hand, yet it is dev-org's own."""
     loop.github.put(41)
-    loop.append(_line("delivery.ended", {"pr": "51", "issue": "GH-41"}, NOW - timedelta(hours=1)))
+    loop.append(_line("delivery.ended", {"pr": "51", "issue": "GH-41"}, loop.now - timedelta(hours=1)))
     loop.merged(51, "Closes #41", by="operator")
     loop.look()
     assert [stall["subject"] for stall in loop.named("flow.stalled")] == ["issue #41"]
@@ -195,7 +195,7 @@ def test_unread_facts_change_nothing(loop: Loop, break_it: Callable[[Loop], None
     assert loop.look() == "nothing to merge"
     assert [stall["subject"] for stall in loop.named("flow.stalled")] == ["issue #41"]
     assert loop.named("flow.unstalled") == []
-    assert [stall["subject"] for stall in stall_memory.open_stalls(NOW)] == ["issue #41"]
+    assert [stall["subject"] for stall in stall_memory.open_stalls(loop.now)] == ["issue #41"]
 
 
 def test_a_broken_trace_line_hides_no_merge(loop: Loop) -> None:
