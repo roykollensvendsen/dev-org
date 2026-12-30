@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Literal, Protocol, cast, runtime_checkable
 
 from dev_org.core import green_draft
 from dev_org.core.branches import is_own_branch
-from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 from dev_org.core.merge import model_fields as fields
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
 from dev_org.state import forms
@@ -41,7 +41,7 @@ IMPLEMENTER_IDENTITIES = frozenset({"worker-1"})
 
 #: Labels that mark a PR as partial work, which must never merge as finished.
 PARTIAL_LABELS = frozenset({PARTIAL_LABEL, NEEDS_SPLIT_LABEL})
-HELD_BY_HAND = "a PR the operator holds back with needs:human is never armed"
+HELD_BY_HAND = f"a PR the operator holds back with {NEEDS_HUMAN_LABEL} is never armed"
 HELD_FOR_LIKENESS = "waits for a person to compare it with the demo (likeness:ok)"
 
 #: Default shadow rounds before the service may arm anything (HANDOVER §4.3).
@@ -179,7 +179,7 @@ class PullRequest:
             self,
             "needs_human",
             bool(self.needs_human)
-            or any(str(label).strip().lower() == "needs:human" for label in self.labels),
+            or any(str(label).strip().lower() == NEEDS_HUMAN_LABEL for label in self.labels),
         )
 
     @property
