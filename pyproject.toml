@@ -143,7 +143,10 @@ testpaths = ["tests", "src/dev_org/**/tests"]
 pythonpath = ["."]
 # pytest-randomly is installed but off unless a run asks for it with
 # `-p randomly`, so a plain run keeps the fixed order (issue #5548).
-addopts = ["-p", "no:randomly"]
+# Every run ends naming its ten slowest tests, and the root conftest.py makes
+# a cancelled run end the same way, so a group that hangs in CI still names
+# them (issue #6072).
+addopts = ["-p", "no:randomly", "--durations=10"]
 markers = [
     "live: requires a live rootless Podman and is not run by default CI",
     "speed: checks a wall-clock limit; CI runs it, a delivery's local check leaves it out (issue #2294)",
