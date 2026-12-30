@@ -7,6 +7,7 @@ selector for one clear issue, and name why every other open issue waits.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from dev_org.core import maintainers, stuck_work
@@ -21,6 +22,7 @@ from dev_org.core.board_loop.open_pr_limit import (
 )
 from dev_org.core.board_loop.policy import RETRY_HOLD_LOOKS
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
+from dev_org.core.labels import STOPPED_LABEL
 from dev_org.core.limits import DEFAULT_OPEN_PR_LIMIT
 from dev_org.core.review_retry import ReviewRetry, skipped_payload
 from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
@@ -264,12 +266,23 @@ class IssueSelection:
         return stuck_work.give_way(chosen, candidates, self._failed_attempts, choose)
 
     def _peers(self, issues: list[BoardIssue], held: Mapping[str, str]) -> list[BoardIssue]:
-        """The open board the selection judges holders against: not started, not held by a session."""
-        return [
-            issue
-            for issue in issues
-            if issue.external_id not in self._started and issue.external_id not in held
-        ]
+        """The open board the selection judges holders against: not started, not held by a session.
+
+        An issue parked out of attempts still holds its files, as one that may not run again (BOARD-R46).
+        """
+        peers = [issue for issue in issues if issue.external_id not in held]
+        kept = [issue for issue in peers if self._is_peer(issue)]
+        return [as_stopped(issue) if self._parked(issue) else issue for issue in kept]
+
+    def _is_peer(self, issue: BoardIssue) -> bool:
+        """Whether the issue is judged as a holder: not started this run, or parked out of attempts."""
+        return issue.external_id not in self._started or self._parked(issue)
+
+    def _parked(self, issue: BoardIssue) -> bool:
+        """Whether this run parked the issue after failed attempts, so it may not run again."""
+        key = issue.external_id
+        running = issue_number(issue) in self._running_issues
+        return key in self._started and key in self._failed_attempts and not running
 
     def _mend_stuck(
         self, issues: list[BoardIssue], held: Mapping[str, str], age: dict[str, int], peers: list[BoardIssue]
@@ -391,7 +404,7 @@ class IssueSelection:
             running_files=self._occupied_files(),
             age={key: self._round - first for key, first in self._first_seen.items()},
             on_skip=lambda _issue, _reason: None,  # the look already named each skip
-            peers=[issue for issue in self._last_peers if issue.external_id not in self._started],
+            peers=[issue for issue in self._last_peers if self._is_peer(issue)],
         )
         return None if chosen is None or chosen.external_id in self._started else chosen
 
@@ -502,6 +515,11 @@ class IssueSelection:
         self._delivered.ended(chosen.external_id, result)
         if self.review_retry is not None:
             self.review_retry.spend(result, chosen.external_id, self._started)
+
+
+def as_stopped(issue: BoardIssue) -> BoardIssue:
+    """The issue as the selection sees one out of attempts: labelled ``stopped``, never advanced."""
+    return replace(issue, labels=issue.labels | {STOPPED_LABEL})
 
 
 def issue_number(issue: BoardIssue) -> int | None:
