@@ -20,7 +20,7 @@ from dev_org.state.models import Event
 from dev_org.steer import _session_record_for_task
 
 #: The measured package, as ``dev-org quality`` measures it.
-PACKAGE = Path(__file__).parent.parent / "src" / "dev_org"
+PACKAGE = Path(__file__).parents[2]
 
 TASK = "t-GH-1"
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
