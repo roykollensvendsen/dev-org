@@ -21,6 +21,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from dev_org.core.backlog_groom import MAX_CRITERIA
 from dev_org.core.comments import SPLIT, CommentBoard, PostResult, post_split_note
 from dev_org.core.labels import NEEDS_SPLIT_LABEL
 from dev_org.core.main_watch import TITLE_MARK as RED_MAIN_MARK
@@ -30,7 +31,6 @@ from dev_org.core.slice_parser import (
 from dev_org.core.split import carry_steps as steps
 from dev_org.core.split.proposal import (
     ANSWERED_MARKER,
-    MAX_CRITERIA,
     MAX_EXPECTED_FILES,
     MAX_TITLE_CHARS,
     SPLIT_MARKER,
