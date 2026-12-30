@@ -26,6 +26,7 @@ tests = [
     "src/dev_org/voice/tests/test_voice_module_tests.py",
     "src/dev_org/voice/tests/test_voice_news.py",
     "src/dev_org/voice/tests/test_voice_out_of_reach.py",
+    "tests/test_voice_plain_characters.py",
     "tests/test_voice_plain_english.py",
     "src/dev_org/voice/tests/test_voice_plugin_start.py",
     "src/dev_org/voice/tests/test_voice_recap_pin.py",
