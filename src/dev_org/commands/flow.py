@@ -6,8 +6,8 @@ CLI-R38, how the work is flowing: the rows ``now``, ``lead time``,
 in that order, today from local midnight or from ``--since <time>``. Line 1
 counts what merged in the period and gives the lead time; the
 ``delivery work`` row names how much each delivered PR actually did
-(t-GH-501), and two cost rows give the median cost of a merged issue and the
-cost of each phase (LOG-R34). ``--stages`` shows one row per stage of CLI-R50 — the median
+(t-GH-501), and the cost rows give the median cost of a merged issue and then
+the cost of each phase, one row each (LOG-R34). ``--stages`` shows one row per stage of CLI-R50 — the median
 time an issue spent in it over the period, how many are in it now, and the
 oldest — so the operator sees where the work piles up. A measure with
 nothing to measure reads ``unknown``, never 0, so an empty history is not
