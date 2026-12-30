@@ -58,9 +58,9 @@ READ_ALL = {
     SHOW: f"waiting for #{ISSUES} to merge",
 }
 
-#: How each command ends when no durable log can be read. ``next`` still
-#: answers from the board, but names the lost log and exits 3 (CLI-R18).
-EXIT_WITHOUT_LOG = {STATUS: 0, NEXT: 3, SHOW: 0}
+#: How each command ends when no durable log can be read. ``status`` and
+#: ``next`` still answer from the board, but name the lost log and exit 3 (CLI-R18).
+EXIT_WITHOUT_LOG = {STATUS: 3, NEXT: 3, SHOW: 0}
 
 #: Starts the command line, as the installed ``dev-org`` script does.
 START = "import sys; from dev_org.cli import main; sys.exit(main())"
