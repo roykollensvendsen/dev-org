@@ -12,9 +12,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from tests.test_voice_plain_english import VARIANTS, _look_says
 
 from dev_org.voice.say import outside_quotes
+from dev_org.voice.tests.test_voice_plain_english import VARIANTS, _look_says
 
 if TYPE_CHECKING:
     import pathlib

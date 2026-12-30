@@ -49,6 +49,8 @@ def test_a_follow_change_runs_every_test_that_imports_the_module() -> None:
     importing = direct_tests([f"{FOLDER}/__init__.py"], ROOT)
     missing = [test for test in importing if not _covered(test, chosen)]
     assert missing == [], f"add to the tests in {FOLDER}/module.toml: {missing}"
-    # Taken off the list, a test that imports the module is found again.
-    fewer = chosen - {"tests/test_follow_needs.py"}
-    assert [test for test in importing if not _covered(test, fewer)] == ["tests/test_follow_needs.py"]
+    # Taken off the list, the module's own folder leaves its tests uncovered again.
+    fewer = chosen - {OWN_TESTS}
+    assert "src/dev_org/follow/tests/test_follow_needs.py" in [
+        test for test in importing if not _covered(test, fewer)
+    ]

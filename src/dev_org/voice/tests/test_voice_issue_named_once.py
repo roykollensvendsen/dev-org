@@ -14,10 +14,17 @@ import re
 from typing import TYPE_CHECKING
 
 import pytest
-from tests.test_voice_plain_english import LOOK_CALLS, SHOP, STEER_CALLS, VARIANTS, _look_says, _steer_says
 
 from dev_org.voice.look.records import load_snapshot
 from dev_org.voice.say.common import MAX_SHORT_NAME, cut_at_word, named_once, outside_quotes
+from dev_org.voice.tests.test_voice_plain_english import (
+    LOOK_CALLS,
+    SHOP,
+    STEER_CALLS,
+    VARIANTS,
+    _look_says,
+    _steer_says,
+)
 
 if TYPE_CHECKING:
     import pathlib

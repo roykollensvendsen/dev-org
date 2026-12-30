@@ -25,7 +25,7 @@ from dev_org.commands.status.show_render import render
 from dev_org.core.board import BoardIssue
 from dev_org.voice.look import LookService
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[4]
 SHOP = ROOT / "example" / "shop"
 NOW = datetime(2026, 12, 2, 9, 31, tzinfo=UTC)
 

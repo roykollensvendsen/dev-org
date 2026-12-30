@@ -31,7 +31,7 @@ from dev_org.core.set_aside import SET_ASIDE_EVENT
 from dev_org.follow import needs as follow_needs
 from dev_org.gateway.local import LocalBoard
 
-KEPT = pathlib.Path(__file__).parent / "schema_fields.json"
+KEPT = (pathlib.Path(__file__).resolve().parents[4] / "tests") / "schema_fields.json"
 GROW = "DEV_ORG_GROW_SCHEMA_FIELDS"
 HINT = f"run with {GROW}=1 to add them to tests/schema_fields.json"
 _TYPES = {bool: "boolean", int: "integer", float: "number", str: "string", dict: "object", list: "array"}
@@ -193,7 +193,7 @@ def test_set_aside_keeps_its_fields(
 
 def test_who_keeps_its_fields() -> None:
     """Criterion 1: ``who --json`` keeps every field of ``dev-org.who.v1``."""
-    root = pathlib.Path(__file__).parents[1]
+    root = pathlib.Path(__file__).resolve().parents[4]
     assert_only_grows(who_command.report(["src/dev_org/cli.py", "nowhere.txt"], root))
 
 

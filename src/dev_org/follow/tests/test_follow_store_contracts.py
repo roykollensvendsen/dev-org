@@ -10,7 +10,7 @@ from __future__ import annotations
 import ast
 import pathlib
 
-FOLLOW = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "follow"
+FOLLOW = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org" / "follow"
 WHOLE_STORE_MODULES = {"dev_org.state", "dev_org.state.store"}
 
 

@@ -14,7 +14,7 @@ from dev_org.core.delivery.tests.test_delivery import (
 )
 from dev_org.core.slice_parser import TRY_HEADING, parse_issue, try_command
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[5]
 SLICE = (
     "## Why\n\nWords.\n\n## Acceptance criteria\n\n- [ ] One\n- [ ] Two\n\n"
     "{part}## Expected files\n\n- src/a.py\n\n## Depends on\n\n- nothing\n"

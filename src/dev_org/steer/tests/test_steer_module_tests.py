@@ -23,8 +23,6 @@ COMMAND_TESTS = {
     "src/dev_org/agents/tests/test_session_history_wiring.py",
     "src/dev_org/core/delivery_upkeep/tests/test_doctor_reads_no_machine_state.py",
     "src/dev_org/loop_control/tests/test_suggested_command_lines.py",
-    "tests/test_cli_error_lines.py",
-    "tests/test_engine_label.py",
 }
 
 
@@ -63,7 +61,9 @@ def test_every_test_that_imports_steer_is_named() -> None:
     missing = _unnamed(ROOT, named)
     assert missing == [], f"add to the tests in src/dev_org/steer/module.toml: {missing}"
     # Taken off the list, a test that imports the folder is reported by its name.
-    assert _unnamed(ROOT, named - {"tests/test_engine_label.py"}) == ["tests/test_engine_label.py"]
+    assert _unnamed(ROOT, named - {"src/dev_org/loop_control/tests/test_suggested_command_lines.py"}) == [
+        "src/dev_org/loop_control/tests/test_suggested_command_lines.py"
+    ]
 
 
 def test_each_way_to_import_steer_is_seen(tmp_path: Path) -> None:

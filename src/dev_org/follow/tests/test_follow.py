@@ -367,7 +367,7 @@ def test_follow_reads_the_durable_log_only_through_its_events(monkeypatch: pytes
 def test_follow_takes_only_the_record_contracts_it_calls() -> None:
     """The daily measure lists no follow file, and the module declares no whole state layer (issue #3233)."""
     root = Path(follow_watch.__file__).parent.parent
-    files = sorted((root / "follow").rglob("*.py"))
+    files = sorted(f for f in (root / "follow").rglob("*.py") if "tests" not in f.parts)
     facts = [quality_python.facts(ast.parse(f.read_text()), f.relative_to(root), "dev_org", 1) for f in files]
     assert quality_history.whole_store(facts) == []
     assert quality_history.whole_store([*facts, _whole_store_file()]) == ["follow/wide.py"]
@@ -382,7 +382,11 @@ _RECORD_CONTRACTS = frozenset({"AttemptStore", "EventStore", "TaskStore"})
 def test_each_follow_file_takes_from_the_store_only_record_contracts() -> None:
     """Every name a follow file takes from the record store is one small contract (issue #5268)."""
     root = Path(follow_watch.__file__).parent
-    trees = [ast.parse(f.read_text()) for f in sorted(root.rglob("*.py"))]
+    trees = [
+        ast.parse(f.read_text())
+        for f in sorted(root.rglob("*.py"))
+        if "tests" not in f.relative_to(root).parts
+    ]
     taken = {alias.name for tree in trees for alias in _store_aliases(tree)}
     assert taken
     assert taken <= _RECORD_CONTRACTS, taken
@@ -406,7 +410,11 @@ def _whole_store_file() -> FileFacts:
 def test_no_follow_module_names_the_whole_store() -> None:
     """No file under ``follow/`` says ``Store`` or ``InMemoryStore``, in any form (issues #4003, #4670)."""
     root = Path(follow_watch.__file__).parent
-    named = {f.name: _store_names(ast.parse(f.read_text())) for f in sorted(root.rglob("*.py"))}
+    named = {
+        f.name: _store_names(ast.parse(f.read_text()))
+        for f in sorted(root.rglob("*.py"))
+        if "tests" not in f.relative_to(root).parts
+    }
     assert set(named.values()) == {0}, named
     assert _store_names(ast.parse("from dev_org.state import store\nstore.Store()\n")) == 1
     assert _store_names(ast.parse("from dev_org.state.store import InMemoryStore\n")) == 1

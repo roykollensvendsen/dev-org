@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 Events = list[tuple[str, dict[str, object]]]
 
 rig = test_trajrl_place.rig  # the fixture: a checkout, a journal and the fake TrajRL program
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+ROOT = pathlib.Path(__file__).resolve().parents[4]
 BOTH = "[lanes]\nclaude-code = 1\nopencode = 1\n"
 STRICT = "[lane_rules.opencode]\nhighest_priority = 3\nmax_expected_files = 0\n"
 

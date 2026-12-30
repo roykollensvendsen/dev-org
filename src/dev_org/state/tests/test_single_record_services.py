@@ -30,7 +30,7 @@ from dev_org.state.tests.test_single_record_contracts import OnlyEvents, OnlySes
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-SOURCE = Path(__file__).resolve().parents[1] / "src" / "dev_org"
+SOURCE = Path(__file__).resolve().parents[4] / "src" / "dev_org"
 
 #: Each service's file, and the one small contract its ``store`` is declared as.
 CONTRACTS = {

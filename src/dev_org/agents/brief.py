@@ -42,7 +42,7 @@ GUIDE_RULE: Final = (
 #: functions rose from the main it started from (acceptance A87).
 QUALITY_RATCHET_TEST: Final = "src/dev_org/core/quality/tests/test_quality_ratchet.py"
 #: The ratchet's own rule for a small SDP break on an old import (issue #5486).
-QUALITY_SDP_TEST: Final = "tests/test_quality_ratchet_sdp.py"
+QUALITY_SDP_TEST: Final = "src/dev_org/core/quality/tests/test_quality_ratchet_sdp.py"
 #: The ratchet's refusal of a rise in propagation cost (issue #5547).
 QUALITY_COST_TEST: Final = "src/dev_org/core/quality/tests/test_quality_ratchet_cost.py"
 

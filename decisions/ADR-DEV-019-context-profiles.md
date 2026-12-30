@@ -1,6 +1,6 @@
 # ADR-DEV-019: Context profiles — one program, one contract, three scopes
 
-How it is enforced: `tests/test_context_profiles.py`.
+How it is enforced: `src/dev_org/follow/tests/test_context_profiles.py`.
 
 ## Status
 
@@ -104,7 +104,7 @@ database.
 ## Related
 
 - `src/dev_org/profile.py` (the profile mechanism), `src/dev_org/cli.py` (the
-  store gates and the privilege gate), `tests/test_context_profiles.py` (the
+  store gates and the privilege gate), `src/dev_org/follow/tests/test_context_profiles.py` (the
   AC1-AC5 regression evidence).
 - `decisions/ADR-DEV-011` (placement follows responsibility) and
   `decisions/ADR-DEV-012` (the core depends on contracts, never concretes) —
