@@ -427,12 +427,16 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
     def _draft_facts(
         self, run: _Run, report: EngineReport | None, verified: _Verified, ending: _Ending, pr_number: str
     ) -> dict[str, object]:
-        """What a draft keeps for its next try (issue #1264); a ready pull request keeps nothing."""
+        """What a draft keeps for its next try (issue #1264), with whether its checks passed (DEL-R12).
+
+        A ready pull request keeps nothing.
+        """
         if not ending.draft:
             return {}
         at, named = (pr_number, verified.head, run.external_id), report.criteria if report else {}
         changed = self._changed_paths(run.branch)  # a draft may wait on CI
-        return draft_body.kept_facts(verified.verification, ending.outcome, named, changed, at)
+        facts = draft_body.kept_facts(verified.verification, ending.outcome, named, changed, at)
+        return facts | {"checks": endings.checks_verdict(verified.verification)}
 
     def _emit_pr_opened(self, run: _Run, pr_number: str, *, draft: bool) -> None:
         """One best-effort ``pr.opened`` names branch and PR: "pick -> work -> PR" (2026-12-10)."""
