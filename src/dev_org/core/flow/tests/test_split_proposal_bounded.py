@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -12,6 +13,14 @@ from dev_org.core.board_loop.bounded_step import SPLIT_BOUND_S
 from dev_org.core.flow.diagnosis import issue_durations, issues_durations
 from dev_org.core.flow.tests.attempt_trace import attempt_events
 from dev_org.core.loop_cycle import SPLIT_PROPOSAL_INTERVAL_S
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from concurrent.futures import Future
+    from pathlib import Path
+
+#: What the loop journals, kind and payload, in the order it journals them.
+Events = list[tuple[str, dict[str, Any]]]
 
 #: How long one loop runs before a restart on new code ends it.
 _LOOP_LIFETIME_S = 30 * 60
@@ -35,7 +44,9 @@ class _Clock:
         return self.now
 
 
-def _loop(propose_splits, events: list, clock=None) -> BoardLoop:
+def _loop(
+    propose_splits: Callable[[], object], events: Events, clock: Callable[[], float] | None = None
+) -> BoardLoop:
     return BoardLoop(
         fetch=list,
         deliver=lambda _issue: None,
@@ -45,11 +56,11 @@ def _loop(propose_splits, events: list, clock=None) -> BoardLoop:
     )
 
 
-def _kinds(events: list) -> list[str]:
+def _kinds(events: Events) -> list[str]:
     return [kind for kind, _payload in events]
 
 
-def _wait_for_kind(events: list, kind: str) -> dict:
+def _wait_for_kind(events: Events, kind: str) -> dict[str, Any]:
     """The first payload of ``kind``, waiting a little for the step's own thread."""
     pause = threading.Event()
     for _ in range(int(_REAL_WAIT_S / 0.01)):
@@ -67,7 +78,7 @@ def _run_once(loop: BoardLoop) -> None:
 
 
 def test_a_cut_short_split_proposal_journals_its_outcome_when_it_ends() -> None:
-    events: list = []
+    events: Events = []
     release = threading.Event()
 
     def slow() -> str:
@@ -86,7 +97,7 @@ def test_a_cut_short_split_proposal_journals_its_outcome_when_it_ends() -> None:
 
 @pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
 def test_a_cut_short_split_proposal_that_raises_journals_its_failure() -> None:
-    events: list = []
+    events: Events = []
     release = threading.Event()
 
     def broken() -> str:
@@ -104,7 +115,7 @@ def test_a_cut_short_split_proposal_that_raises_journals_its_failure() -> None:
 
 
 def test_a_split_proposal_still_running_at_the_loop_exit_is_journaled_as_abandoned() -> None:
-    events: list = []
+    events: Events = []
     release = threading.Event()
     try:
         _run_once(_loop(lambda: release.wait(timeout=_REAL_WAIT_S), events))
@@ -115,13 +126,13 @@ def test_a_split_proposal_still_running_at_the_loop_exit_is_journaled_as_abandon
 
 
 def test_a_split_proposal_ended_in_time_is_not_abandoned_at_the_exit() -> None:
-    events: list = []
+    events: Events = []
     _run_once(_loop(lambda: "no issue needs a split", events))
     assert "loop.split_proposal" in _kinds(events)
     assert "loop.split_proposal_abandoned" not in _kinds(events)
 
 
-def test_one_reading_of_the_trace_gives_each_issue_its_own_durations(tmp_path) -> None:
+def test_one_reading_of_the_trace_gives_each_issue_its_own_durations(tmp_path: Path) -> None:
     """The evidence split reads the trace once for every open issue, with the same answer per issue."""
     first = ("a-t-GH-2281-aacdbe894916", "2026-12-21T05:14:50+00:00", "2026-12-21T05:38:01+00:00")
     other = ("a-t-GH-2290-0f1e2d3c4b5a", "2026-12-21T06:00:00+00:00", "2026-12-21T06:40:00+00:00")
@@ -137,10 +148,10 @@ def test_one_reading_of_the_trace_gives_each_issue_its_own_durations(tmp_path) -
 def test_a_split_proposal_ends_a_split_issue_within_one_loop_lifetime() -> None:
     """Under the real bound and cadence, a nine-minute proposal is journaled before a restart."""
     clock = _Clock()
-    events: list = []
+    events: Events = []
     release = threading.Event()
 
-    def bounded_wait(future, bound_s: float) -> bool:  # the bound passes on the loop's clock
+    def bounded_wait(future: Future[object], bound_s: float) -> bool:  # the bound passes on the loop's clock
         clock.now += bound_s
         return future.done()
 

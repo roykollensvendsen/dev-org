@@ -36,7 +36,7 @@ from dev_org.core.split.render import (
     render_answered_comment,
     render_timeout_split_note,
 )
-from dev_org.core.verdicts import CriterionVerdict
+from dev_org.core.verdicts import CriterionVerdict, VerdictKind
 from dev_org.state import Store
 
 LARGE_TITLE = "The orders page needs an export that also totals by customer and day"
@@ -101,8 +101,19 @@ class OfferBoard:
     def read_issue(self, external_id: str) -> dict[str, object]:
         """Return the seeded issue row."""
         row = dict(self.rows[external_id])
-        row["labels"] = list(row["labels"])  # type: ignore[arg-type]
+        row["labels"] = list(self.labels(external_id))
         return row
+
+    def labels(self, external_id: str) -> list[str]:
+        """The labels the issue carries now, as the list the board keeps."""
+        labels = self.rows[external_id]["labels"]
+        assert isinstance(labels, list)
+        return labels
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Record one change to the issue's fields."""
+        self.writes.append(f"update #{external_id}")
+        self.rows[external_id].update(fields)
 
     def issue_comments(self, external_id: str) -> list[str]:
         """Return the seeded comments."""
@@ -116,15 +127,15 @@ class OfferBoard:
     def add_issue_label(self, external_id: str, label: str) -> None:
         """Record one added label, leaving the others alone."""
         self.writes.append(f"label+ {label} #{external_id}")
-        labels = self.rows[external_id]["labels"]
-        if isinstance(labels, list) and label not in labels:
+        labels = self.labels(external_id)
+        if label not in labels:
             labels.append(label)
 
     def remove_issue_label(self, external_id: str, label: str) -> None:
         """Record one removed label, leaving the others alone."""
         self.writes.append(f"label- {label} #{external_id}")
-        labels = self.rows[external_id]["labels"]
-        if isinstance(labels, list) and label in labels:
+        labels = self.labels(external_id)
+        if label in labels:
             labels.remove(label)
 
 
@@ -165,7 +176,7 @@ def _proposal(issue: int) -> SplitProposal:
     )
 
 
-def test_the_proposal_note_comes_from_a_stand_in_engine_and_writes_once():
+def test_the_proposal_note_comes_from_a_stand_in_engine_and_writes_once() -> None:
     board = OfferBoard(_large_issue())
     calls: list[str] = []
 
@@ -177,7 +188,7 @@ def test_the_proposal_note_comes_from_a_stand_in_engine_and_writes_once():
 
     assert calls == ["asked"]
     assert [flag.status for flag in flags] == ["proposed"]
-    assert "needs:split" in board.rows["17"]["labels"]  # type: ignore[operator]
+    assert "needs:split" in board.labels("17")
     note = board.comments["17"][-1]
     assert note.startswith("**Needs you: a split.** #17 has too much work")
     assert "Nothing runs on #17 before you answer." in note
@@ -192,7 +203,7 @@ def test_the_proposal_note_comes_from_a_stand_in_engine_and_writes_once():
     assert len(board.comments["17"]) == 1
 
 
-def test_propose_a_split_is_idempotent_once_a_note_stands():
+def test_propose_a_split_is_idempotent_once_a_note_stands() -> None:
     board = OfferBoard(_large_issue())
     first = propose_a_split(
         board, 17, propose=lambda: _proposal(17), first_paragraph="**Needs you: a split.** Please."
@@ -206,7 +217,7 @@ def test_propose_a_split_is_idempotent_once_a_note_stands():
     assert len(board.comments["17"]) == 1
 
 
-def test_a_proposal_that_misses_a_criterion_writes_nothing():
+def test_a_proposal_that_misses_a_criterion_writes_nothing() -> None:
     board = OfferBoard(_large_issue())
     broken = SplitProposal(
         kind="split",
@@ -219,28 +230,28 @@ def test_a_proposal_that_misses_a_criterion_writes_nothing():
     assert board.comments["17"] == []
 
 
-def test_the_label_is_set_once_on_a_large_issue():
+def test_the_label_is_set_once_on_a_large_issue() -> None:
     board = OfferBoard(_large_issue())
     first = flag_split_needs(board, [_large_issue()])
     assert [flag.status for flag in first] == ["flagged"]
     assert first[0].reasons
-    assert "needs:split" in board.rows["17"]["labels"]  # type: ignore[operator]
+    assert "needs:split" in board.labels("17")
     # The label now stands, so no second pass flags, proposes or re-adds it.
     second = flag_split_needs(board, [_large_issue()])
     assert second == []
-    assert board.rows["17"]["labels"].count("needs:split") == 1  # type: ignore[union-attr]
+    assert board.labels("17").count("needs:split") == 1
 
 
-def test_an_issue_the_operator_kept_whole_is_never_offered():
+def test_an_issue_the_operator_kept_whole_is_never_offered() -> None:
     board = OfferBoard(_whole_issue())
     assert large_slice_reasons(title=_whole_issue().title, body=WHOLE_BODY) == ()
     assert splits_to_offer(board, [_whole_issue()]) == []
     assert flag_split_needs(board, [_whole_issue()]) == []
-    assert "needs:split" not in board.rows["18"]["labels"]  # type: ignore[operator]
+    assert "needs:split" not in board.labels("18")
     assert board.comments["18"] == []
 
 
-def test_an_issue_already_marked_or_in_flight_is_not_offered():
+def test_an_issue_already_marked_or_in_flight_is_not_offered() -> None:
     marked = BoardIssue(
         external_id="19",
         title=LARGE_TITLE,
@@ -265,7 +276,7 @@ def test_an_issue_already_marked_or_in_flight_is_not_offered():
     assert offered == []
 
 
-def test_the_red_main_issue_is_never_marked_for_a_split():
+def test_the_red_main_issue_is_never_marked_for_a_split() -> None:
     """Issue #3640: a large red-main issue is mended, never held for a split."""
     red_main = BoardIssue(
         external_id="23",
@@ -276,10 +287,10 @@ def test_the_red_main_issue_is_never_marked_for_a_split():
     board = OfferBoard(red_main)
     assert large_slice_reasons(title=red_main.title, body=FOUR_BODY)
     assert flag_split_needs(board, [red_main]) == []
-    assert "needs:split" not in board.rows["23"]["labels"]  # type: ignore[operator]
+    assert "needs:split" not in board.labels("23")
 
 
-def test_an_issue_the_operator_marked_gets_its_note_and_not_a_second_label():
+def test_an_issue_the_operator_marked_gets_its_note_and_not_a_second_label() -> None:
     marked = BoardIssue(
         external_id="22",
         title=LARGE_TITLE,
@@ -290,13 +301,13 @@ def test_an_issue_the_operator_marked_gets_its_note_and_not_a_second_label():
     flags = flag_split_needs(board, [marked], propose=lambda _external_id: _proposal(22))
     assert [flag.status for flag in flags] == ["proposed"]
     # The operator's own label stands once; dev-org never re-adds it.
-    assert board.rows["22"]["labels"].count("needs:split") == 1  # type: ignore[union-attr]
+    assert board.labels("22").count("needs:split") == 1
     note = board.comments["22"][-1]
     assert note.startswith("**Needs you: a split.** The operator asked for a split of #22.")
     assert parse_proposal_comment(note) is not None
 
 
-def test_an_issue_the_operator_marked_he_kept_whole_gets_no_proposal_note():
+def test_an_issue_the_operator_marked_he_kept_whole_gets_no_proposal_note() -> None:
     marked = BoardIssue(
         external_id="23",
         title="Prices can be formatted with two decimals",
@@ -313,7 +324,7 @@ def test_an_issue_the_operator_marked_he_kept_whole_gets_no_proposal_note():
     assert "No split is proposed." in note
 
 
-def test_the_loop_runs_the_split_proposal_step_best_effort():
+def test_the_loop_runs_the_split_proposal_step_best_effort() -> None:
     events: list[tuple[str, dict[str, object]]] = []
     calls: list[str] = []
 
@@ -374,10 +385,10 @@ THREE_PARTS = SplitProposal(
     ),
 )
 PINNED_VERDICTS = (
-    CriterionVerdict(n=1, text="One.", kind="checked", evidence="Proven by a test."),
-    CriterionVerdict(n=2, text="Two.", kind="claimed", evidence="Claimed."),
-    CriterionVerdict(n=3, text="Three.", kind="unmet", evidence="Not done."),
-    CriterionVerdict(n=4, text="Four.", kind="unmet", evidence="Not done."),
+    CriterionVerdict(n=1, text="One.", kind=VerdictKind.CHECKED, evidence="Proven by a test."),
+    CriterionVerdict(n=2, text="Two.", kind=VerdictKind.CLAIMED, evidence="Claimed."),
+    CriterionVerdict(n=3, text="Three.", kind=VerdictKind.NOT_MET, evidence="Not done."),
+    CriterionVerdict(n=4, text="Four.", kind=VerdictKind.NOT_MET, evidence="Not done."),
 )
 
 ANSWERED_TWO = """**Answered.** The operator approved the split of #17 on 2 Dec at 09:31 UTC.
