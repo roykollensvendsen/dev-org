@@ -45,6 +45,11 @@ BRANCH_RETRY_HOLD_S = 60 * 60
 #: is never pushed, deleted or guarded as if it were one of dev-org's own.
 KEPT_BRANCH_PREFIX = "kept/"
 
+#: Why an attempt started again from main (issue #5938): the earlier branch
+#: could not be rebased onto main. The restart record and the refused re-pick
+#: share this word, so the trace reads the same cause in both.
+RESTART_REASON = "branch_did_not_apply"
+
 
 @dataclass(frozen=True)
 class KeptBranch:
@@ -155,7 +160,13 @@ def catch_up_with_main(
                 "external_id": external_id,
                 "source": "dev-org",
                 "occurred_at": runner.now().isoformat(),
-                "payload": {"branch": branch, "issue": external_id, "kept": kept},
+                "payload": {
+                    "branch": branch,
+                    "issue": external_id,
+                    "kept": kept,
+                    "reason": RESTART_REASON,
+                    "conflict": detail,
+                },
             }
         )
     print(  # noqa: T201
@@ -193,7 +204,7 @@ def refuse_while_held(runner: RebaseHost, *, branch: str, external_id: str | Non
         f"ago; the issue is held until main moves or the branch is fixed "
         f"(the work that did not apply is kept on {kept.name})."
     )
-    raise DeliveryError(message, reason="branch_did_not_apply")
+    raise DeliveryError(message, reason=RESTART_REASON)
 
 
 def newest_kept_branch(runner: RebaseHost, *, branch: str) -> KeptBranch | None:
