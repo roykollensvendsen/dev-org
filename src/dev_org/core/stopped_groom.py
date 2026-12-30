@@ -15,6 +15,10 @@ back and makes one of three choices:
 - ``set_aside``: the last round stopped too. The issue keeps ``stopped``
   and the groomer leaves it alone until it comes back (:mod:`dev_org.core.set_aside`).
 
+A person or the supervisor holds a stopped issue with a comment carrying
+:data:`HOLD_MARKER` after its stop: the groomer then makes no choice at all
+and journals the hold (issue #6156).
+
 Earlier work is reused, never redone: the kept ``partial/`` tag or pushed
 branch is named in every outcome. This module only decides and words the
 choice; reading the board and main, and writing to the board, is the
@@ -58,6 +62,11 @@ PROPOSAL_FAILS = "proposal-fails"
 #: The words in the hold's comment just before it quotes the last error (``groom_hold.hold_comment``).
 REFUSAL_LEAD = "The last error was:"
 
+#: The marker of a comment that holds a stopped issue out of its last round (issue #6156).
+HOLD_MARKER = "<!-- dev-org:hold -->"
+#: What a held stopped issue records on the trace.
+HELD_EVENT = "backlog.stopped_held"
+
 Action = Literal["close", "split", "rewrite", "set_aside"]
 
 
@@ -82,6 +91,8 @@ class StoppedIssue:
     waits_for: str = ""
     #: The label that runs the next attempt on the strongest engine, or "" when none is declared.
     strongest_label: str = ""
+    #: Whether a comment newer than the stop holds the issue, so the groomer leaves it alone.
+    held: bool = False
 
 
 @dataclass(frozen=True)
@@ -265,6 +276,14 @@ def _stays_aside(stopped: StoppedIssue, open_ids: Collection[str], emit: Emit) -
     return not why
 
 
+def _left_alone(stopped: StoppedIssue, open_ids: Collection[str], emit: Emit) -> bool:
+    """Whether the groomer leaves the issue alone: held by a comment, or still set aside."""
+    if stopped.held:
+        emit(HELD_EVENT, {"external_id": stopped.issue.external_id})
+        return True
+    return _stays_aside(stopped, open_ids, emit)
+
+
 def _groom_one(
     issue: BoardIssue, ends: tuple[ReadStopped, WriteStopped], emit: Emit, open_ids: Collection[str]
 ) -> StoppedChoice | None:
@@ -273,7 +292,7 @@ def _groom_one(
     named: dict[str, object] = {"external_id": issue.external_id}
     try:
         stopped = read(issue)
-        if stopped is None or _stays_aside(stopped, open_ids, emit):
+        if stopped is None or _left_alone(stopped, open_ids, emit):
             return None
         choice = choose(stopped)
         write(issue, choice)
@@ -288,6 +307,8 @@ def _groom_one(
 
 __all__ = [
     "EARLIER_HEADING",
+    "HELD_EVENT",
+    "HOLD_MARKER",
     "PROPOSAL_FAILS",
     "TOO_BIG",
     "StoppedChoice",
