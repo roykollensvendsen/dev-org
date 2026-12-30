@@ -4,7 +4,8 @@
 # listed under uses; the module's own parts are always allowed. It takes
 # the idle watch from dev_org.core.idle_watch (issue #3613, issue #4724), and hands it the
 # picker of the most waited-on item from dev_org.core.flow.top_blocker (issue #3695). It takes the file rules from
-# dev_org.core.board_files, not through the selector (issue #4863).
+# dev_org.core.board_files, not through the selector (issue #4863). It marks a holder
+# parked out of attempts with the stopped label of dev_org.core.labels (issue #6103).
 
 [module]
 name = "dev_org.core.board_loop"
@@ -24,6 +25,7 @@ uses = [
     "dev_org.core.hub_checks",
     "dev_org.core.idle_groom_round",
     "dev_org.core.idle_watch",
+    "dev_org.core.labels",
     "dev_org.core.limits",
     "dev_org.core.log",
     "dev_org.core.loop_cycle",
