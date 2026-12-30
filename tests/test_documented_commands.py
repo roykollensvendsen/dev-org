@@ -204,13 +204,27 @@ def _console_blocks(text: str) -> list[str]:
 CASES = examples()
 
 
+def chosen(cases: list[tuple[str, str, str]], pages: str) -> list[tuple[str, str, str]]:
+    """The cases on ``pages`` (space-separated), or every case when none is named.
+
+    A text-only pull request names the pages it changed (issue #5901): on any
+    other page both the code and the page are as they were on main, which ran
+    every command, so only the changed pages' commands are run again.
+    """
+    named = set(pages.split())
+    return [case for case in cases if case[0] in named] if named else cases
+
+
+RUN = chosen(CASES, os.environ.get("DEVORG_DOCUMENTED_PAGES", ""))
+
+
 def test_the_documentation_shows_at_least_one_command():
     """A page that stops showing its own output would otherwise pass by saying nothing."""
     assert CASES, "no ```console block anywhere; the examples were removed or mislabelled"
 
 
 @pytest.mark.skipif(shutil.which("dev-org") is None, reason="the command is not installed")
-@pytest.mark.parametrize(("page", "command", "expected"), CASES, ids=[c[1][:40] for c in CASES])
+@pytest.mark.parametrize(("page", "command", "expected"), RUN, ids=[c[1][:40] for c in RUN])
 def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911, PLR0912, PLR0915 - one branch per command family whose live output is not deterministic
     page: str, command: str, expected: str
 ):
