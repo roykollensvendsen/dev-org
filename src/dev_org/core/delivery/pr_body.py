@@ -446,7 +446,7 @@ class PrBodyMixin:
 
 
 def used_line(usage: tuple[Mapping[str, object], ...]) -> str:
-    """The details' ``Used`` line: the tokens and money the engine's own records claim (DEL-R43).
+    """The details' ``Used`` line: the engine time, tokens and money the engine's records claim (DEL-R43).
 
     The words are those ``dev-org show`` prints, ``unknown`` where no record
     named a figure; nothing is estimated from the settings' prices.

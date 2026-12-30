@@ -13,12 +13,14 @@ import ast
 import pathlib
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
 from dev_org.agents.quality_python import complexity
+from dev_org.core import draft_body
 from dev_org.core.delivery.pr_body import PrBodyMixin, PrFacts
+from dev_org.core.draft_promote import require_ready
 from dev_org.core.lifecycle import (
     LABEL_NEEDS_HUMAN,
     LABEL_NEEDS_SPLIT,
@@ -30,6 +32,9 @@ from dev_org.core.lifecycle import (
     criterion_evidence,
 )
 from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NAMED = "tests/test_cart.py::test_cart_total_includes_shipping"
@@ -337,6 +342,19 @@ class _TitleWriter(PrBodyMixin):
             budget_s=600,
         )
 
+    def usage_body(self, usage: tuple[Mapping[str, object], ...], head: str) -> str:
+        """The body dev-org writes for an attempt at ``head`` whose sessions reported ``usage``."""
+        facts = PrFacts(
+            external_id="GH-5889",
+            branch="deliver/GH-5889",
+            title="Improve the docs",
+            verification=CHECKS_PASSED,
+            verified_head=head,
+            outcome=attempt_outcome(),
+            usage=usage,
+        )
+        return self._pr_body(facts, report=None, budget_s=600)
+
     def faults(self, body: str) -> list[str]:
         """The pr-body check's fault lines for ``body``."""
         return self._pr_body_faults(body)
@@ -477,3 +495,90 @@ def test_the_checked_part_is_written_by_small_functions() -> None:
 
     assert measured.keys() >= CHECKED_PARTS
     assert {name: measured[name] for name in CHECKED_PARTS if measured[name] > 10} == {}
+
+
+#: Two sessions of one attempt, the work and a helper, each naming its time, tokens and money.
+_CLAIMED_USAGE: tuple[dict[str, object], ...] = (
+    {
+        "latency_ms": 400_000,
+        "tokens_in": 30_000,
+        "tokens_out": 6_000,
+        "money": {"amount": "0.09", "currency": "USD"},
+    },
+    {
+        "latency_ms": 62_000,
+        "tokens_in": 4_000,
+        "tokens_out": 1_000,
+        "money": {"amount": "0.03", "currency": "USD"},
+    },
+)
+
+#: A session whose engine named no time, tokens or money, though the settings hold a price.
+_UNCLAIMED_USAGE: tuple[dict[str, object], ...] = (
+    {"latency_ms": None, "tokens_in": None, "tokens_out": None, "price_per_million_in": "2"},
+)
+
+
+def _usage_body(usage: tuple[dict[str, object], ...], head: str = "abc1234") -> str:
+    """The body dev-org writes for an attempt whose sessions reported ``usage``."""
+    return _TitleWriter().usage_body(usage, head)
+
+
+def _used(body: str) -> list[str]:
+    """The ``Used`` lines in the details of ``body``."""
+    details = body.split("## The details", 1)[1]
+    return [line for line in details.splitlines() if line.startswith("- Used:")]
+
+
+def test_the_details_give_engine_time_tokens_and_money_each_claimed() -> None:
+    """Issue #5889, criterion 1: the details name what the engine claimed, and the body passes its check."""
+    body = _usage_body(_CLAIMED_USAGE)
+
+    assert _used(body) == ["- Used: 7m 42s (claimed), 41k tokens (claimed), USD 0.12 (claimed)."]
+    assert _TitleWriter().faults(body) == []
+
+
+def test_a_figure_the_engine_did_not_report_reads_unknown_never_an_estimate() -> None:
+    """Issue #5889, criterion 2: no time, tokens or money reported reads unknown, a price never used."""
+    assert _used(_usage_body(_UNCLAIMED_USAGE)) == [
+        "- Used: engine time unknown, tokens unknown, money unknown."
+    ]
+    assert _used(_usage_body(())) == ["- Used: engine time unknown, tokens unknown, money unknown."]
+    floor = (_CLAIMED_USAGE[0], _UNCLAIMED_USAGE[0])
+    assert _used(_usage_body(floor)) == [
+        "- Used: at least 6m 40s (claimed), at least 36k tokens (claimed), at least USD 0.09 (claimed)."
+    ]
+
+
+class _BodyHost:
+    """A pull request host that keeps every body written over a pull request."""
+
+    def __init__(self) -> None:
+        self.bodies: list[str] = []
+
+    def edit_pr_body(self, *, pr: str, body: str) -> None:
+        del pr
+        self.bodies.append(body)
+
+    def remove_pr_labels(self, pr: str, labels: tuple[str, ...]) -> None:
+        del pr, labels
+
+    def mark_pr_ready(self, pr: str) -> None:
+        del pr
+
+
+def test_each_push_writes_the_body_again_with_that_attempts_newest_values() -> None:
+    """Issue #5889, criterion 3: a kept draft and a ready pull request both get the newest values."""
+    host = _BodyHost()
+    first = _usage_body(_UNCLAIMED_USAGE, head="aaa1111")
+    newest = _usage_body(_CLAIMED_USAGE, head="bbb2222")
+
+    assert draft_body.refresh(host, pr="5889", body=first, draft=True)
+    assert draft_body.refresh(host, pr="5889", body=newest, draft=True)
+    require_ready(host, "5889", newest, RuntimeError)
+
+    assert [_used(body) for body in host.bodies] == [
+        ["- Used: engine time unknown, tokens unknown, money unknown."],
+        ["- Used: 7m 42s (claimed), 41k tokens (claimed), USD 0.12 (claimed)."],
+        ["- Used: 7m 42s (claimed), 41k tokens (claimed), USD 0.12 (claimed)."],
+    ]
