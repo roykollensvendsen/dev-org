@@ -6,6 +6,7 @@ import json
 import re
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -58,19 +59,24 @@ from dev_org.core.report.iteration_close import (
 from dev_org.core.report.model import IdleSpells, Relief
 from dev_org.core.report.proposals import Proposal
 
-SPEC = Path(__file__).parent.parent / "spec" / "generations.md"
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from types import EllipsisType
+
+ROOT = Path(__file__).parents[5]
+SPEC = ROOT / "spec" / "generations.md"
 
 WRITTEN = datetime(2027, 2, 2, 17, 40, tzinfo=UTC)  # 18:40 CET
 
 
-def _count(value: int | None, was: int | None = ..., *, compared: bool = True) -> Count:
+def _count(value: int | None, was: int | EllipsisType | None = ..., *, compared: bool = True) -> Count:
     """A count, compared with the report before unless ``was`` is absent."""
     if was is ...:
         return Count(value=value)
     return Count(value=value, was=Was(value=was) if compared else None)
 
 
-def _ratio(value: int | None, of: int | None, was: int | None = ...) -> Ratio:
+def _ratio(value: int | None, of: int | None, was: int | EllipsisType | None = ...) -> Ratio:
     """A ratio, with the report-before's numerator when one is given."""
     return Ratio(value=value, of=of, was=None if was is ... else Was(value=was))
 
@@ -144,14 +150,14 @@ def _record(event_type: str, **fields: object) -> LogRecord:
 # -- the printed page -----------------------------------------------------
 
 
-def test_the_report_of_the_example_prints_as_the_page_shows_it():
+def test_the_report_of_the_example_prints_as_the_page_shows_it() -> None:
     """GEN-E3's rows, columns and notes come out line for line."""
     expected = _example_block(SPEC, "**Example GEN-E3.**").split("\nNEEDS YOU")[0].rstrip()
     printed = render(_example_report()).split("\nNEEDS YOU")[0].rstrip()
     assert printed == expected
 
 
-def test_the_head_fits_forty_columns():
+def test_the_head_fits_forty_columns() -> None:
     """Every head line, down to the first blank line, is within 40 (GEN-R7)."""
     report = _example_report()
     head = render(report).split("\n\n")[0]
@@ -159,7 +165,7 @@ def test_the_head_fits_forty_columns():
     assert all(len(line) <= 40 for line in head.splitlines())
 
 
-def test_the_needs_you_block_fits_forty_columns_and_is_left_out_at_zero():
+def test_the_needs_you_block_fits_forty_columns_and_is_left_out_at_zero() -> None:
     """The block's frame and width, and the empty case (GEN-R7)."""
     assert render_needs_you(()) == []
     assert render_needs_you((), include_empty=True) == ["NEEDS YOU 0", "none"]
@@ -180,23 +186,23 @@ def test_the_needs_you_block_fits_forty_columns_and_is_left_out_at_zero():
     assert "  dev-org show 95" in lines
 
 
-def test_a_command_too_long_to_fit_is_refused():
+def test_a_command_too_long_to_fit_is_refused() -> None:
     """An exact command is never cut, so one that cannot fit is an error (GEN-R7)."""
     need = Need(asks="Answer it.", answer_with='dev-org answer 9512345 "a very long answer here"')
     with pytest.raises(ReportTextError):
         render_needs_you((need,))
 
 
-def test_the_report_has_one_address_and_nothing_imports_the_old_one():
+def test_the_report_has_one_address_and_nothing_imports_the_old_one() -> None:
     """The page is imported from its folder only; the old file beside it is gone (issue #2579)."""
-    root = Path(__file__).parent.parent
+    root = ROOT
     assert not (root / "src/dev_org/core/report_text.py").exists()
     old = re.compile(r"^\s*(from|import) dev_org\.core\.report_text\b", re.MULTILINE)
     files = [*(root / "src").rglob("*.py"), *(root / "tests").rglob("*.py")]
     assert [str(path) for path in files if old.search(path.read_text(encoding="utf-8"))] == []
 
 
-def test_a_number_it_cannot_read_is_unknown_never_zero():
+def test_a_number_it_cannot_read_is_unknown_never_zero() -> None:
     """An unreadable count prints unknown, and no zero stands in for it (GEN-R6)."""
     text = render(Report(iteration=3, generation=1))
     assert "unknown" in text
@@ -207,7 +213,7 @@ def test_a_number_it_cannot_read_is_unknown_never_zero():
             assert not line.rstrip().endswith(" 0")
 
 
-def test_the_report_before_fills_was_only_where_it_had_the_count():
+def test_the_report_before_fills_was_only_where_it_had_the_count() -> None:
     """A count the report before had gets was; one it lacked gets nothing (GEN-R42)."""
     before = Report(
         iteration=1,
@@ -229,7 +235,7 @@ def test_the_report_before_fills_was_only_where_it_had_the_count():
     assert after.examples.target.was == Was(0)
 
 
-def test_the_pull_request_body_carries_the_head_and_the_needs_you_block():
+def test_the_pull_request_body_carries_the_head_and_the_needs_you_block() -> None:
     """GEN-R6 puts both in the body of dev-org's own report pull request."""
     body = pull_request_body(_example_report())
     assert body.startswith("ITERATION 1: 1 needs you\n")
@@ -240,7 +246,7 @@ def test_the_pull_request_body_carries_the_head_and_the_needs_you_block():
 # -- the document ---------------------------------------------------------
 
 
-def test_report_json_round_trips_and_keeps_absent_apart_from_unknown():
+def test_report_json_round_trips_and_keeps_absent_apart_from_unknown() -> None:
     """A missing ``was`` stays missing and an unknown one stays null (GEN-R6)."""
     report = Report(
         iteration=2,
@@ -262,7 +268,7 @@ def test_report_json_round_trips_and_keeps_absent_apart_from_unknown():
     assert "was" not in data["deliveries"]["attempts"]
 
 
-def test_write_report_writes_the_page_always_and_the_document_only_when_whole(tmp_path):
+def test_write_report_writes_the_page_always_and_the_document_only_when_whole(tmp_path: Path) -> None:
     """An incomplete report leaves only report.txt, as GEN-E11 shows."""
     whole = write_report(tmp_path, _example_report())
     assert whole.json is not None
@@ -276,20 +282,23 @@ def test_write_report_writes_the_page_always_and_the_document_only_when_whole(tm
     assert not (iteration_dir(tmp_path, 2) / REPORT_JSON).exists()
 
 
-def test_report_before_finds_the_newest_earlier_report(tmp_path):
+def test_report_before_finds_the_newest_earlier_report(tmp_path: Path) -> None:
     """The chain of generations: the newest folder below the iteration (GEN-R6)."""
     write_report(tmp_path, Report(iteration=1, deliveries=Deliveries(merged=Count(value=1))))
     write_report(tmp_path, Report(iteration=2, deliveries=Deliveries(merged=Count(value=2))))
-    assert report_before(tmp_path, 4) is not None
-    assert report_before(tmp_path, 4).deliveries.merged.value == 2
+    newest = report_before(tmp_path, 4)
+    assert newest is not None
+    assert newest.deliveries.merged.value == 2
     assert report_before(tmp_path, 1) is None
 
     parent = tmp_path / "parent"
     write_report(parent, Report(iteration=0, deliveries=Deliveries(merged=Count(value=9))))
-    assert report_before(tmp_path, 1, parent_root=parent).deliveries.merged.value == 9
+    from_parent = report_before(tmp_path, 1, parent_root=parent)
+    assert from_parent is not None
+    assert from_parent.deliveries.merged.value == 9
 
 
-def test_read_examples_counts_target_and_built_inside_example_blocks(tmp_path):
+def test_read_examples_counts_target_and_built_inside_example_blocks(tmp_path: Path) -> None:
     """Each example's own Status line is counted, and nothing else is."""
     page = tmp_path / "spec" / "page.md"
     page.parent.mkdir(parents=True)
@@ -305,7 +314,7 @@ def test_read_examples_counts_target_and_built_inside_example_blocks(tmp_path):
     assert examples.built.value == 1
 
 
-def test_read_open_decisions_counts_the_rows(tmp_path):
+def test_read_open_decisions_counts_the_rows(tmp_path: Path) -> None:
     """A decision row starts with its identifier in the first cell."""
     page = tmp_path / "spec" / "open-decisions.md"
     page.parent.mkdir(parents=True)
@@ -317,7 +326,7 @@ def test_read_open_decisions_counts_the_rows(tmp_path):
     assert read_open_decisions(tmp_path / "missing").value is None
 
 
-def test_read_defects_uses_the_one_defect_store(tmp_path):
+def test_read_defects_uses_the_one_defect_store(tmp_path: Path) -> None:
     """The defects file is the store's, counted open, never re-parsed here."""
     store = DefectStore(tmp_path)
     log = store.load(1)
@@ -333,7 +342,7 @@ def test_read_defects_uses_the_one_defect_store(tmp_path):
 # -- the log folded into numbers -----------------------------------------
 
 
-def test_delivery_totals_counts_what_the_log_proves():
+def test_delivery_totals_counts_what_the_log_proves() -> None:
     """Started, opened, merged and failed are counted once each, from the log."""
     records = [
         _record("delivery.started", issue=11, attempt=1, occurred_at="2026-12-02T08:00:00Z"),
@@ -378,7 +387,7 @@ def test_delivery_totals_counts_what_the_log_proves():
     assert totals.stopped_most.of == 1
 
 
-def test_delivery_totals_counts_the_most_that_ran_at_once():
+def test_delivery_totals_counts_the_most_that_ran_at_once() -> None:
     """Overlapping attempts count together; a handed-over one does not add."""
     records = [
         _record("delivery.started", issue=11, attempt=1, occurred_at="2026-12-02T08:00:00Z"),
@@ -401,7 +410,7 @@ def test_delivery_totals_counts_the_most_that_ran_at_once():
     assert delivery_totals(records).deliveries.most_at_once.value == 2
 
 
-def test_delivery_totals_says_unknown_when_the_log_holds_nothing():
+def test_delivery_totals_says_unknown_when_the_log_holds_nothing() -> None:
     """An empty log gives no zero for what it never measured (GEN-R6)."""
     totals = delivery_totals(())
     assert totals.deliveries.merged.value == 0  # nothing was merged, and that is known
@@ -417,7 +426,7 @@ def _done_slices() -> tuple[SliceStatus, ...]:
     return (SliceStatus(issue=11, state="done"), SliceStatus(issue=12, state="moved out"))
 
 
-def test_an_iteration_opens_its_report_only_when_its_slices_and_deliveries_are_over():
+def test_an_iteration_opens_its_report_only_when_its_slices_and_deliveries_are_over() -> None:
     """GEN-R8's first two conditions, with the busy states named exactly."""
     assert ready_to_report(slices=_done_slices(), deliveries=())
     assert blocking_reasons(slices=None, deliveries=())[0] == "the board cannot be read"
@@ -440,7 +449,7 @@ class FakePublisher:
         self.files: dict[str, str] = {}
         self.body = ""
 
-    def open_report_pull_request(self, *, iteration: int, files: dict[str, str], body: str) -> int:
+    def open_report_pull_request(self, *, iteration: int, files: Mapping[str, str], body: str) -> int:
         """Record the one report pull request and its files."""
         self.calls.append("open")
         self.iteration = iteration
@@ -480,7 +489,7 @@ def _closable_sources(**overrides: object) -> IterationSources:
     return IterationSources(**fields)  # type: ignore[arg-type]
 
 
-def test_closing_opens_one_pull_request_with_both_files_then_tags_main(tmp_path):
+def test_closing_opens_one_pull_request_with_both_files_then_tags_main(tmp_path: Path) -> None:
     """The four conditions of GEN-R8, in order, with one pull request."""
     publisher = FakePublisher()
     result = IterationCloser(publisher=publisher, root=tmp_path).close(_closable_sources())
@@ -496,7 +505,7 @@ def test_closing_opens_one_pull_request_with_both_files_then_tags_main(tmp_path)
     assert (iteration_dir(tmp_path, 1) / REPORT_JSON).exists()
 
 
-def test_it_does_not_tag_when_the_main_branch_fails_its_checks(tmp_path):
+def test_it_does_not_tag_when_the_main_branch_fails_its_checks(tmp_path: Path) -> None:
     """The tag waits for green checks: the iteration is not over without it (GEN-R8)."""
     publisher = FakePublisher(checks=False)
     result = IterationCloser(publisher=publisher, root=tmp_path).close(_closable_sources())
@@ -505,7 +514,7 @@ def test_it_does_not_tag_when_the_main_branch_fails_its_checks(tmp_path):
     assert "tag iteration-1" not in publisher.calls
 
 
-def test_it_does_not_tag_when_the_report_pull_request_is_not_merged(tmp_path):
+def test_it_does_not_tag_when_the_report_pull_request_is_not_merged(tmp_path: Path) -> None:
     """An unmerged report pull request holds the tag back."""
     publisher = FakePublisher(merge=False)
     result = IterationCloser(publisher=publisher, root=tmp_path).close(_closable_sources())
@@ -513,7 +522,7 @@ def test_it_does_not_tag_when_the_report_pull_request_is_not_merged(tmp_path):
     assert publisher.calls == ["open", "merge 77"]
 
 
-def test_an_open_slice_refuses_the_close_before_anything_is_written(tmp_path):
+def test_an_open_slice_refuses_the_close_before_anything_is_written(tmp_path: Path) -> None:
     """A slice still open is not the end of an iteration (GEN-R8)."""
     publisher = FakePublisher()
     sources = _closable_sources(slices=(SliceStatus(11, "open"),))
@@ -524,7 +533,7 @@ def test_an_open_slice_refuses_the_close_before_anything_is_written(tmp_path):
     assert not iteration_dir(tmp_path, 1).exists()
 
 
-def test_an_unreadable_log_writes_only_the_text_and_no_pull_request(tmp_path):
+def test_an_unreadable_log_writes_only_the_text_and_no_pull_request(tmp_path: Path) -> None:
     """The log down: the page stands in, no document and no PR (GEN-E11)."""
     publisher = FakePublisher()
     sources = _closable_sources(
@@ -544,7 +553,7 @@ def test_an_unreadable_log_writes_only_the_text_and_no_pull_request(tmp_path):
     assert "NEEDS YOU" in text
 
 
-def test_build_report_counts_the_four_things_of_gen_r42():
+def test_build_report_counts_the_four_things_of_gen_r42() -> None:
     """Examples, decisions, defects and settled answers all reach the report."""
     sources = _closable_sources(
         examples=Examples(built=Count(value=118), target=Count(value=52)),
@@ -573,7 +582,7 @@ def test_build_report_counts_the_four_things_of_gen_r42():
     assert "first proposal: Freeze a version as a number." in text
 
 
-def test_close_result_defaults_to_not_over():
+def test_close_result_defaults_to_not_over() -> None:
     """A result with nothing tagged is never over, even with a whole report."""
     result = CloseResult(
         report=_example_report(),
@@ -622,7 +631,7 @@ IDLE_TRACE = (
 )
 
 
-def test_the_report_counts_idle_spells_and_reliefs():
+def test_the_report_counts_idle_spells_and_reliefs() -> None:
     """Spells, idle minutes, reliefs and lessons reach the built report and its document."""
     report = build_report(_closable_sources(records=IDLE_TRACE))
     idle = report.idle
@@ -632,7 +641,7 @@ def test_the_report_counts_idle_spells_and_reliefs():
     assert Report.from_dict(report.to_dict()).idle == idle
 
 
-def test_the_report_prints_one_line_per_relieved_spell():
+def test_the_report_prints_one_line_per_relieved_spell() -> None:
     """The page names the blocker, the rule and the minutes of each relief."""
     text = render(build_report(_closable_sources(records=IDLE_TRACE)))
     assert "IDLE LANES" in text
@@ -640,7 +649,7 @@ def test_the_report_prints_one_line_per_relieved_spell():
     assert "  relieved #12 by blocker_made_ready after 26 min" in text
 
 
-def test_a_window_with_no_idle_spell_prints_no_idle_section():
+def test_a_window_with_no_idle_spell_prints_no_idle_section() -> None:
     """No flow record leaves the page and the document as they were before."""
     report = build_report(_closable_sources(records=(_record("delivery.started", issue=1, attempt=1),)))
     assert report.idle == IdleSpells()
