@@ -12,10 +12,11 @@ import pathlib
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, cast
 
+from dev_org.commands import engine_label
 from dev_org.commands import next as next_module
 from dev_org.commands import transcript as transcript_module
 from dev_org.commands.next import _in_flight
-from dev_org.commands.status import show_gather
+from dev_org.commands.status import show_gather, show_render
 from dev_org.commands.status.show_gather import _facts
 from dev_org.commands.transcript import _attempts_of
 from dev_org.core.board import BoardIssue
@@ -141,3 +142,29 @@ def test_next_and_transcript_need_only_issues_and_attempts() -> None:
 
     attempts = _attempts_of(fewer, "13")
     assert [attempt.id for attempt in attempts] == ["a-1", "a-2"]
+
+
+def _shown(monkeypatch: pytest.MonkeyPatch, records: object) -> tuple[list[str], object, object]:
+    """What ``show 13`` prints, and the claimed and per-phase parts of its ``--json``, from ``records``."""
+    monkeypatch.setattr(show_gather, "_store", lambda: records)
+    return (
+        list(show_render.render(show_gather.gather("13", narrow=False))),
+        show_gather.claimed_for("13"),
+        show_gather.phase_costs_for("13"),
+    )
+
+
+def test_show_prints_the_same_text_and_json_parts_from_only_the_records_it_reads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``show`` prints the same page and ``--json`` record parts as from the whole store (issue #5959)."""
+    monkeypatch.setattr(show_gather, "_issue", lambda _repo, number: _issue(number))
+    monkeypatch.setattr(show_gather, "_issue_of", _issue)
+    monkeypatch.setattr(show_gather, "_now", lambda: _START + timedelta(hours=1))
+    monkeypatch.setattr(engine_label, "hold_rule", lambda: lambda _issue: None)
+
+    whole = _shown(monkeypatch, _full_store())
+    fewer = _shown(monkeypatch, _Only(_full_store(), TaskStore, AttemptStore, EventStore))
+
+    assert fewer == whole
+    assert any("Which colour?" in line for line in whole[0])
