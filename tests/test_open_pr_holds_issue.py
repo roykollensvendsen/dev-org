@@ -55,7 +55,7 @@ def test_the_loop_skips_an_issue_another_branch_closes(monkeypatch) -> None:
         if "issue" in cmd and "list" in cmd:
             stdout = json.dumps(open_payload)
         elif "pr" in cmd and "list" in cmd:
-            assert "number,headRefName,body,isDraft,labels" in cmd
+            assert "number,headRefName,body,isDraft,labels,files" in cmd
             stdout = json.dumps(pr_payload)
         else:
             stdout = "[]"
