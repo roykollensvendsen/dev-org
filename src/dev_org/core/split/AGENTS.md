@@ -29,6 +29,8 @@ caller runs that engine and hands its answer, or a callable, in.
   and warnings (`size_warnings`).
 - `rewrite.py`: rewrites the old issue's text after a split, saying which
   criteria moved to which new issue (`rewrite_after_split`).
+- `tests/`: the splitter's own tests; run only them with
+  `uv run pytest src/dev_org/core/split/tests`.
 
 ## The order a split passes through them
 
