@@ -12,11 +12,13 @@ in-memory board, in the shape of BOARD-E13.
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
 from dev_org.core.comments import (
     CommentFormatError,
+    FaultInput,
     maybe_write_not_a_slice,
     not_a_slice_codes,
     render_not_a_slice_comment,
@@ -44,7 +46,7 @@ class FakeBoard:
 
     def read_issue(self, external_id: str) -> dict[str, object]:
         row = dict(self.issues[int(external_id)])
-        row["labels"] = list(row["labels"])  # type: ignore[arg-type]
+        row["labels"] = list(cast("list[str]", row["labels"]))
         return row
 
     def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
@@ -111,7 +113,7 @@ Add one line for each further file.
 """
 
 
-def test_the_note_takes_the_shape_of_board_e13():
+def test_the_note_takes_the_shape_of_board_e13() -> None:
     """BOARD-E13's shape, with the paths the body itself names in the block."""
     board = FakeBoard()
     board.seed(17, body=NO_FILES_BODY, labels=("type:delivery", "prio:3", "ready"))
@@ -122,8 +124,8 @@ def test_the_note_takes_the_shape_of_board_e13():
     assert all(len(line) <= 80 for line in E13_HEAD.splitlines())
 
 
-def test_faults_stand_in_board_r6_order_and_the_codes_ride_along():
-    faults = [
+def test_faults_stand_in_board_r6_order_and_the_codes_ride_along() -> None:
+    faults: list[FaultInput] = [
         fault("bad_file", "a file line is not a path"),
         fault("no_files", "no list of files"),
         {"code": "no_priority", "words": "not exactly one priority"},
@@ -141,7 +143,7 @@ def test_faults_stand_in_board_r6_order_and_the_codes_ride_along():
     assert "## Expected files` section with one path" not in body
 
 
-def test_a_new_note_only_when_the_codes_differ_from_the_newest():
+def test_a_new_note_only_when_the_codes_differ_from_the_newest() -> None:
     board = FakeBoard()
     board.seed(17, body=NO_FILES_BODY, labels=("type:delivery", "prio:3", "ready"))
     first = [fault("no_files", "no list of files")]
@@ -161,7 +163,7 @@ def test_a_new_note_only_when_the_codes_differ_from_the_newest():
     assert len(board.comments[17]) == 3
 
 
-def test_no_note_until_the_operator_marks_it_ready():
+def test_no_note_until_the_operator_marks_it_ready() -> None:
     board = FakeBoard()
     board.seed(17, body=NO_FILES_BODY, labels=("type:delivery", "prio:3"))
     result = maybe_write_not_a_slice(board, 17, [fault("no_files", "no list of files")])
@@ -176,7 +178,7 @@ def test_no_note_until_the_operator_marks_it_ready():
     assert maybe_write_not_a_slice(board, 17, [fault("no_files", "no list of files")]).posted
 
 
-def test_no_note_for_an_epic_or_for_notes_only():
+def test_no_note_for_an_epic_or_for_notes_only() -> None:
     board = FakeBoard()
     board.seed(10, body=NO_FILES_BODY, labels=("type:epic", "ready"))
     epic = maybe_write_not_a_slice(board, 10, [fault("no_files", "no list of files")])
@@ -225,7 +227,9 @@ def test_no_note_for_an_epic_or_for_notes_only():
         ),
     ],
 )
-def test_the_first_faults_template_part_is_written_as_it_should_be(code, words, body, expected_line):
+def test_the_first_faults_template_part_is_written_as_it_should_be(
+    code: str, words: str, body: str, expected_line: str
+) -> None:
     """The first fault's template part stands written as it should be."""
     note = render_not_a_slice_comment(17, [fault(code, words)], body=body)
     lines = note.splitlines()
@@ -236,11 +240,11 @@ def test_the_first_faults_template_part_is_written_as_it_should_be(code, words, 
     assert all(len(line) <= 80 for line in lines)
 
 
-def test_an_unknown_fault_code_is_refused():
+def test_an_unknown_fault_code_is_refused() -> None:
     with pytest.raises(CommentFormatError, match="unknown fault code"):
         render_not_a_slice_comment(17, [fault("celebrated", "too merry")], body="")
 
 
-def test_a_note_without_any_fault_is_refused():
+def test_a_note_without_any_fault_is_refused() -> None:
     with pytest.raises(CommentFormatError, match="at least one fault"):
         render_not_a_slice_comment(17, [], body="")
