@@ -68,6 +68,15 @@ def require_transcript_surface(task_id: str, record: dict[str, object]) -> None:
         )
 
 
+def _unproven(error: CliError) -> str:
+    """Why the caller's identity was refused, short enough for one line (CLI-R14).
+
+    The ``error:`` line already says the read is refused, so the trailing
+    "denied by default" is dropped to leave room for the refused role.
+    """
+    return (error.why or error.message).removesuffix("; denied by default")
+
+
 def require_task_scope(args: argparse.Namespace, task_id: str, record: dict[str, object]) -> None:
     """Refuse a caller who is not verified, or whose project is not the task's own.
 
@@ -82,7 +91,7 @@ def require_task_scope(args: argparse.Namespace, task_id: str, record: dict[str,
         raise read_refused(
             what,
             level="identity",
-            reason=error.why or error.message,
+            reason=f"role {args.role or 'operator'} refused, {_unproven(error)}",
             allow="on the hub, run it as role operator with a proven --actor",
         ) from error
     if not steer._in_task_scope(scope, record):
