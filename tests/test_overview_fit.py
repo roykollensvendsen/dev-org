@@ -25,7 +25,7 @@ TODAY = ["TODAY 1 merged, 0 failed, 0 partial", "  ✓ #11 done: 09:20"]
 NEEDS = ["", "NEEDS YOU 2"]
 OLDEST = [
     "◐ #16 Orders can be exported as a spreadsheet",
-    "  needs you: partial, must be split",
+    "  partial: must be split",
     "  dev-org show 16",
 ]
 NEWEST = ["? #15 Choose between card and invoice", "  needs you: a question waits"]
