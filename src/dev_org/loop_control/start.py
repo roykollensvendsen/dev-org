@@ -15,7 +15,7 @@ import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org import board_wiring, loop_events, settings
+from dev_org import loop_events, settings
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core.adapter_contracts.seam_names import BOARD_DIR_ENV, GITHUB_DIR_ENV, SCRIPT_ENV
 from dev_org.core.limits import LimitsError
@@ -52,6 +52,8 @@ class AttemptParts:
     make_loop: Callable[..., Any]
     #: Builds the reader of a repository's stuck pull requests for that loop (issue #4808).
     stuck_prs: Callable[[str], Callable[[], list[Any]]]
+    #: Reads a repository's open issues from the board, so loop control never imports the board wiring.
+    fetch: Callable[[str], list[BoardIssue]]
 
 
 # -- the GEN-R44 seams: one look with the board folder, the scripted engine,
@@ -210,7 +212,7 @@ def _start_once_default(
         else start_limits.running_at_once
     )
     loop = attempts.make_loop(
-        fetch=lambda: board_wiring.fetch_open_issues(args.repo),
+        fetch=lambda: attempts.fetch(args.repo),
         deliver=deliver,
         on_event=loop_events.loop_event_sink(),
         max_concurrent=concurrent,

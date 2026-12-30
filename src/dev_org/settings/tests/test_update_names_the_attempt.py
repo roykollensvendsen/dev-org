@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import cli, look_wiring, settings
-from dev_org.commands import update as update_command
+from dev_org.commands import wiring
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -27,7 +27,7 @@ def started(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[object]:
     monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     parts = dataclasses.replace(look_wiring.ATTEMPT_PARTS, engine_processes=lambda: [("41", "engine")])
-    monkeypatch.setattr(update_command, "ATTEMPT_PARTS", parts)
+    monkeypatch.setattr(wiring, "_parts", [parts])
     calls: list[object] = []
 
     def record(command: object, **_: object) -> subprocess.CompletedProcess[str]:
