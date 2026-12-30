@@ -583,8 +583,22 @@ def _needs_me_one_say(data: dict[str, Any], now: datetime, opts: _Opts) -> str:
         issue = data.get("issue_object") or {}
         clause = _nothing_clause(issue, now)
         terminal = _nothing_terminal(issue)
-        return f"{_capitalised(issue_phrase(issue))}, does not need you: {clause}. {terminal}".strip()
+        said = f"{_capitalised(issue_phrase(issue))}, does not need you: {clause}. {terminal}".strip()
+        return _after_lost(data, now, said)
     return " ".join(_needs_item_sentences(items[0], now, opts, with_issue=True))
+
+
+def _after_lost(data: dict[str, Any], now: datetime, said: str) -> str:
+    """An answer with the first lost source named in front of it (VOICE-R13)."""
+    lost = _lost_details(data)
+    return f"{_lost_sentence(lost[0], now)} {said}" if lost else said
+
+
+def _running_needs_nothing(issue: dict[str, Any], now: datetime) -> str:
+    """How a running issue stands; a lost log leaves its attempt unknown (VOICE-R13)."""
+    if issue.get("attempt") is None:
+        return "it is running, and I do not know which attempt or for how long"
+    return f"it is running, attempt {issue.get('attempt')}, for {_for(now, issue.get('since'))}"
 
 
 def _nothing_clause(issue: dict[str, Any], now: datetime) -> str:
@@ -592,7 +606,7 @@ def _nothing_clause(issue: dict[str, Any], now: datetime) -> str:
     state = issue.get("state")
     clause = f"it is {state}"
     if state == "running":
-        clause = f"it is running, attempt {issue.get('attempt')}, for {_for(now, issue.get('since'))}"
+        clause = _running_needs_nothing(issue, now)
     elif state == "quiet":
         clause = f"it is quiet, no sign of life for {_for(now, issue.get('seen_at'))}"
     elif state == "checking":
