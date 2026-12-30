@@ -12,14 +12,14 @@ this folder (slice M1, issue #1637).
 
 ## What is here
 
-- `__init__.py`: the package's public names; callers import from
-  `dev_org.core.merge`, never from `dev_org.core`.
+- `__init__.py`: the public names; callers import `dev_org.core.merge`, never `dev_org.core`.
 - `model.py`: the status, the pull request, the policy, the state and its store.
 - `conflicts.py`: `classify_conflict` and `ConflictResolutionGateway`, sorting and repairing a conflict.
 - `service.py`: `MergeService`, which wires the steps below together and
   holds the gateway, the policy and the durable state.
 - `gates.py`: `Gates`, the checks that decide whether one pull request may
   be armed; they only decide, never act (slice M2, issue #2185).
+- `protected_approval.py`: whether the operator's approval of a protected PR still holds after a push (issue #5976).
 - `conflict_pass.py`: `ConflictPass`, repairing or closing one conflicted own pull request per pass.
 - `arm_every.py`: `ArmEvery`, the service's step that arms every gated pull
   request in one pass; it calls the conflict files below.

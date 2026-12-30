@@ -18,6 +18,7 @@ from dev_org.core.merge.model import (
     MergeDecision,
     _coerce_pr,
 )
+from dev_org.core.merge.protected_approval import APPROVAL_KEPT, WAITS_FOR_OPERATOR, approval_outcome
 from dev_org.core.stale_review import STALE_REASON
 
 if TYPE_CHECKING:
@@ -45,11 +46,9 @@ class Gates:
             decision = gate(pr)
             if decision is not None:
                 return decision
-        return MergeDecision(
-            "arm",
-            f"risk {pr.risk}, required reviews satisfied, no blocking review finding",
-            pr.number,
-        )
+        reason = f"risk {pr.risk}, required reviews satisfied, no blocking review finding"
+        kept = self._protected_outcome(pr)
+        return MergeDecision("arm", f"{reason}; {kept}" if kept else reason, pr.number)
 
     def _gate_state(self, pr: PullRequest) -> MergeDecision | None:
         """Whether the service is on and the PR is still waiting to be armed."""
@@ -83,12 +82,10 @@ class Gates:
         # operator may grant a class autonomous merging through
         # DEV_ORG_AUTONOMOUS_MERGE (2026-12-12); a protected PR without a class
         # name falls back to the generic ``protected`` class.
-        if pr.protected and (pr.protected_class or "protected") not in self.policy.autonomous_classes:
-            return MergeDecision(
-                "skip",
-                "a PR that changes a protected class waits for the operator and is never armed",
-                pr.number,
-            )
+        # The approval holds for the protected changes seen: a rebase that moves none keeps it (issue #5976).
+        outcome = self._protected_outcome(pr)
+        if outcome is not None and outcome != APPROVAL_KEPT:
+            return MergeDecision("skip", outcome, pr.number)
         # Required checks must be configured on main, so a red pull request
         # is never merged. The "up to date with main" rule is not required:
         # the owner turned it off on 14.12; the tests on main catch a
@@ -102,6 +99,12 @@ class Gates:
         if self.policy.merge_identity in {pr.author, pr.implementer}:
             return MergeDecision("skip", "the merge identity may not merge a PR it implemented", pr.number)
         return None
+
+    def _protected_outcome(self, pr: PullRequest) -> str | None:
+        """Why a protected PR waits, or :data:`APPROVAL_KEPT`; None when it needs no approval."""
+        if not pr.protected or (pr.protected_class or "protected") in self.policy.autonomous_classes:
+            return None
+        return approval_outcome(self.state.protected_approvals, pr) or WAITS_FOR_OPERATOR
 
     def _gate_reviews(self, pr: PullRequest) -> MergeDecision | None:
         """Whether the PR has the reviews and approvals its risk class needs."""
