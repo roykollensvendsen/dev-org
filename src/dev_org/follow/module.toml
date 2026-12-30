@@ -27,6 +27,8 @@ uses = [
     "dev_org.text_fit",
     "dev_org.trace_records",
 ]
+# The module's own tests (issue #5984): a change inside this folder runs them.
+tests = ["src/dev_org/follow/tests"]
 
 # Who looks after the follow module: read by dev-org who and the delivery brief.
 [maintainers]
