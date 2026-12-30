@@ -21,9 +21,11 @@ from __future__ import annotations
 
 import re
 import textwrap
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
+    import argparse
     from collections.abc import Iterable
 
 #: The parts that come after the parser's own options in ``--help``, one
@@ -292,30 +294,88 @@ def shared_exit_codes_help(name: str = "") -> str:
     return textwrap.fill(f"Exit codes: {named}.", width=74)
 
 
-def command_help(name: str) -> str | None:
-    """The fixed help block for one command, or None where none is written.
+#: The most sentences a help page says between its usage and its examples.
+MOST_SENTENCES = 3
 
-    The parts come in the CLI-R29 order, so a newcomer learns the same shape
-    from every command. Every example starts with ``$ `` and can be typed as
-    it stands.
+#: Where one sentence ends: a full stop, question or exclamation mark before a
+#: space or the end of the text.
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+
+
+def sentences(text: str) -> list[str]:
+    """The sentences of ``text``, its line breaks read as spaces."""
+    joined = " ".join(text.split())
+    return [part for part in _SENTENCE_END.split(joined) if part]
+
+
+@dataclass(frozen=True)
+class PageWords:
+    """The written parts of one command's help page, each ready to print.
+
+    The parser adds the usage line after the purpose and its options after
+    the examples, so the page stands in the CLI-R29 order.
     """
-    entry = _COMMAND_HELP.get(name)
-    if entry is None:
-        return None
-    lines: list[str] = []
-    lines.append(str(entry["purpose"]))
-    lines.append("")
-    lines.append("Examples")
-    lines.extend(f"  {example}" for example in _strings(entry.get("examples")))
-    lines.append("Options")
-    lines.append("  --help  show these words and exit")
-    if entry.get("exit"):
-        lines.append("Exit codes")
-        lines.append("  " + "; ".join(f"{code} {meaning}" for code, meaning in exit_codes(name)))
-    seen = _strings(entry.get("see_also"))
+
+    purpose: str
+    summary: str
+    examples: str
+    closing: str
+
+
+def page_words(name: str, purpose: str, docstring: str) -> PageWords:
+    """The words of ``name``'s help page: ``purpose`` unless one is written here.
+
+    The summary is the first paragraph of the handler's ``docstring``, cut to
+    at most three sentences.
+    """
+    purpose = str(_COMMAND_HELP.get(name, {}).get("purpose") or purpose)
+    first = plain_words(docstring).strip().split("\n\n", 1)[0]
+    said = [line for line in sentences(first) if not _same_words(line, purpose)]
+    summary = " ".join(said[:MOST_SENTENCES])
+    return PageWords(purpose, summary, examples_block(name), _closing(name))
+
+
+def _same_words(sentence: str, purpose: str) -> bool:
+    """Whether ``sentence`` only repeats ``purpose``, its case and full stop aside."""
+    return sentence.rstrip(".").casefold() == purpose.rstrip(".").casefold()
+
+
+def examples_block(name: str) -> str:
+    """The examples part of ``name``'s help, or empty when none is written."""
+    shown = _strings(_COMMAND_HELP.get(name, {}).get("examples"))
+    return "\n".join(["Examples", *(f"  {example}" for example in shown)]) if shown else ""
+
+
+def _closing(name: str) -> str:
+    """The exit codes of ``name``, then the commands to see also when it names any."""
+    lines = [shared_exit_codes_help(name)]
+    seen = _strings(_COMMAND_HELP.get(name, {}).get("see_also"))
     if seen:
         lines.append("See also: " + ", ".join(str(item) for item in seen))
     return "\n".join(lines)
+
+
+#: The title argparse gives the options, as the part CLI-R29 names it.
+_TITLES = {"options": "Options"}
+
+
+def ordered_page(parser: argparse.ArgumentParser, words: PageWords) -> str:
+    """``parser``'s help page with its parts in the CLI-R29 order.
+
+    Purpose, usage, the summary, examples, options, exit codes, see also.
+    """
+    formatter = parser._get_formatter()
+    formatter.add_text(words.purpose)
+    formatter.add_usage(parser.usage, parser._actions, parser._mutually_exclusive_groups)
+    formatter.add_text(words.summary)
+    formatter.add_text(words.examples)
+    for group in parser._action_groups:
+        formatter.start_section(_TITLES.get(str(group.title), group.title))
+        formatter.add_text(group.description)
+        formatter.add_arguments(group._group_actions)
+        formatter.end_section()
+    formatter.add_text(words.closing)
+    return formatter.format_help()
 
 
 #: One reference a help page must not show a user: an issue, an epic, or a
@@ -342,12 +402,17 @@ def _strings(value: object) -> tuple[object, ...]:
 
 
 __all__ = [
+    "MOST_SENTENCES",
     "REPORTS",
-    "command_help",
+    "PageWords",
+    "examples_block",
     "exit_codes",
     "not_built",
     "old_name_warning",
     "old_option_warning",
+    "ordered_page",
+    "page_words",
     "plain_words",
+    "sentences",
     "shared_exit_codes_help",
 ]

@@ -367,8 +367,13 @@ class _Parser(argparse.ArgumentParser):
     stderr. A typed-wrong command is one of the six answers (CLI-R6), so it
     is raised as :class:`~dev_org.cli_shell.CliError` and rendered like every
     other error. An unknown command also names the nearest one, as CLI-E13
-    shows.
+    shows. A command's page prints its parts in the CLI-R29 order.
     """
+
+    page: _help.PageWords | None = None
+
+    def format_help(self) -> str:
+        return super().format_help() if self.page is None else _help.ordered_page(self, self.page)
 
     def error(self, message: str) -> NoReturn:
         match = _INVALID_COMMAND.search(message)
@@ -409,14 +414,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="store_true", help="print the version and exit")
     subparsers = parser.add_subparsers(dest="command", title="commands", metavar="<command>")
     for name in COMMANDS:
-        help_text, fixed = _subcommand_help(name)
-        subparser = subparsers.add_parser(
-            name,
-            help=help_text,
-            description=_help.plain_words(_HANDLER[name].__doc__ or help_text),
-            epilog=fixed,
-            formatter_class=cli_shell.HelpFormatter,
-        )
+        help_text = _subcommand_help(name)
+        subparser = subparsers.add_parser(name, help=help_text, formatter_class=cli_shell.HelpFormatter)
+        subparser.page = _help.page_words(name, help_text, _HANDLER[name].__doc__ or help_text)
         _positionals(subparser, name)
         for option in COMMAND_OPTIONS[name]:
             _add_option(subparser, option)
@@ -431,21 +431,10 @@ def build_parser() -> argparse.ArgumentParser:
 EXIT_CODES_HELP = _help.shared_exit_codes_help()
 
 
-def _subcommand_help(name: str) -> tuple[str, str | None]:
-    """One command's help text and fixed block, with the not-built mark (CLI-R32).
-
-    A command with no fixed block gets one line of its own exit codes, and a
-    block naming none gets :data:`EXIT_CODES_HELP`, so every help says them.
-    """
+def _subcommand_help(name: str) -> str:
+    """One command's line in the command list, with the not-built mark (CLI-R32)."""
     help_text = COMMAND_HELP[name]
-    if _help.not_built(name):
-        help_text = f"{help_text} (not built yet)"
-    fixed = _help.command_help(name)
-    if fixed is None:
-        return help_text, _help.shared_exit_codes_help(name)
-    if "Exit codes" not in fixed:
-        fixed = f"{fixed}\n{EXIT_CODES_HELP}"
-    return help_text, fixed
+    return f"{help_text} (not built yet)" if _help.not_built(name) else help_text
 
 
 #: The positionals each command takes, as ``(dest, argparse kwargs)`` — one
