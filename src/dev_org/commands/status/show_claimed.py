@@ -149,17 +149,28 @@ def _part(word: str | None, name: str, claimed: Claimed, unknown: str) -> str:
     return cli_view.claimed(f"{floor}{word}")
 
 
-def used_text(claimed: Claimed) -> str:
-    """The ``used`` row: engine time, tokens and money, each marked ``(claimed)``."""
-    engine = None if claimed.engine_s is None else show_door.format_duration(claimed.engine_s)
+def tokens_and_money_text(claimed: Claimed) -> str:
+    """The tokens and the money of ``claimed``, each marked ``(claimed)`` or ``unknown``."""
     tokens = None if claimed.tokens is None else show_door.format_tokens(claimed.tokens)
     money = None if claimed.money is None else show_door.format_money(claimed.money)
     parts = [
-        _part(engine, "engine_s", claimed, "engine time unknown"),
         _part(tokens, "tokens", claimed, "tokens unknown"),
         _part(money, "money", claimed, "money unknown"),
     ]
     return ", ".join(parts)
+
+
+def used_text(claimed: Claimed) -> str:
+    """The ``used`` row: engine time, tokens and money, each marked ``(claimed)``."""
+    engine = None if claimed.engine_s is None else show_door.format_duration(claimed.engine_s)
+    return f"{_part(engine, 'engine_s', claimed, 'engine time unknown')}, {tokens_and_money_text(claimed)}"
+
+
+def money_field(claimed: Claimed) -> list[dict[str, str]] | None:
+    """The money as one ``{"currency", "amount"}`` per currency, ``None`` when unknown."""
+    if claimed.money is None:
+        return None
+    return [{"currency": key, "amount": str(claimed.money[key])} for key in sorted(claimed.money)]
 
 
 def json_fields(claimed: Claimed | None) -> dict[str, object]:
@@ -170,12 +181,19 @@ def json_fields(claimed: Claimed | None) -> dict[str, object]:
     """
     if claimed is None:
         return {"used_engine_s": None, "used_tokens": None, "used_money": None}
-    money = (
-        None
-        if claimed.money is None
-        else [{"currency": key, "amount": str(claimed.money[key])} for key in sorted(claimed.money)]
-    )
-    return {"used_engine_s": claimed.engine_s, "used_tokens": claimed.tokens, "used_money": money}
+    return {
+        "used_engine_s": claimed.engine_s,
+        "used_tokens": claimed.tokens,
+        "used_money": money_field(claimed),
+    }
 
 
-__all__ = ["Claimed", "claimed_of", "claimed_of_reports", "json_fields", "used_text"]
+__all__ = [
+    "Claimed",
+    "claimed_of",
+    "claimed_of_reports",
+    "json_fields",
+    "money_field",
+    "tokens_and_money_text",
+    "used_text",
+]
