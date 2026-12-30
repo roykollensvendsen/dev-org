@@ -25,6 +25,7 @@ tests = [
     "tests/test_voice_module_tests.py",
     "tests/test_voice_news.py",
     "tests/test_voice_out_of_reach.py",
+    "tests/test_voice_plain_english.py",
     "tests/test_voice_plugin_start.py",
     "tests/test_voice_recap_pin.py",
     "tests/test_voice_say.py",
