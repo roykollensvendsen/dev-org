@@ -53,6 +53,18 @@ def test_a_one_file_change_lints_it_and_types_it_with_its_direct_importers() -> 
     assert "contract" in chosen["gates"].split()
 
 
+def test_the_types_leave_out_a_test_file_the_type_checker_is_told_to_skip() -> None:
+    # mypy checks a file named on its command line even where its exclude says skip (issue #6115).
+    typed = plan(["src/dev_org/core/views/log_view.py"], "pull_request", ROOT)["typed"].split()
+    assert "src/dev_org/core/views/log_view.py" in typed
+    assert "src/dev_org/core/log/tests/test_log.py" not in typed
+
+
+def test_the_types_keep_a_test_file_in_a_typed_test_folder() -> None:
+    typed = plan(["src/dev_org/core/flow/losses.py"], "pull_request", ROOT)["typed"].split()
+    assert any(path.startswith("src/dev_org/core/flow/tests/") for path in typed)
+
+
 def test_a_contract_change_runs_the_contract_gate() -> None:
     gates = check_plan.planned_gates(plan([CONTRACT_FILE], "pull_request", ROOT))
     assert check.CONTRACT_GATE in gates
