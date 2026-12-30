@@ -47,15 +47,23 @@ def local_object(repo: str, number: str) -> dict[str, object]:
     return show_object(row, issue=int(number), rows=_board_rows(repo))
 
 
-def claimed_fields(number: str) -> dict[str, object]:
-    """The engine's claimed time, tokens and money for the newest attempt (DEL-R43).
+def log_fields(number: str) -> tuple[dict[str, object], bool]:
+    """The fields the durable log gives ``dev-org.issue.v1``, and whether it was lost.
 
-    Fields added to ``dev-org.issue.v1``; each is ``null`` when the engine
-    did not report it, and the text form reads the same records.
+    The engine's claimed time, tokens and money for the newest attempt
+    (DEL-R43), the cost by phase, the number of attempts and the moment of
+    the newest attempt's last event. Each is ``null`` when it is not known,
+    and all of them are ``null`` when the log cannot be read (CLI-R18); a
+    count is never 0 because the log was lost.
     """
-    fields = show_claimed.json_fields(show_gather.claimed_for(number))
-    fields["cost_by_phase"] = show_phase_cost.phase_fields(show_gather.phase_costs_for(number))
-    return fields
+    read = show_gather.log_read(number)
+    fields = show_claimed.json_fields(read.claimed)
+    phases = read.phases
+    fields["cost_by_phase"] = None if phases is None else show_phase_cost.phase_fields(phases)
+    fields["attempts"] = read.attempts
+    fields["last_event"] = read.last_event.isoformat() if read.last_event is not None else None
+    fields["log_unreachable"] = read.lost
+    return fields, read.lost
 
 
 def _pull_request_member(issue: int) -> dict[str, object] | None:

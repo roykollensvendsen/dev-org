@@ -133,6 +133,23 @@ class Shown:
     state: str
     page: Page
     blocker: Blocker | None = None
+    #: True when the durable log could not be read, so its rows read unknown (CLI-R18).
+    log_lost: bool = False
+
+
+@dataclass(frozen=True)
+class LogRead:
+    """What the durable log gives the ``--json`` object, or that it could not be read.
+
+    ``lost`` is True when the log could not be read; every other field then
+    stays None, because only the log knows it (CLI-R18).
+    """
+
+    lost: bool
+    attempts: int | None = None
+    last_event: datetime | None = None
+    claimed: show_claimed.Claimed | None = None
+    phases: tuple[show_phase_cost.PhaseCost, ...] | None = None
 
 
 # --------------------------------------------------------------------------
@@ -434,6 +451,32 @@ def phase_costs_for(number: str) -> tuple[show_phase_cost.PhaseCost, ...]:
     return show_phase_cost.phase_costs(store.events_for_task(task.id))
 
 
+def log_read(number: str) -> LogRead:
+    """What the log holds for the ``--json`` object, read once; ``lost`` when it cannot be read.
+
+    An issue the log knows no attempt of has 0 attempts and no phases: the
+    log answered, and it holds nothing yet.
+    """
+    store = _store()
+    if store is None:
+        return LogRead(lost=True)
+    task = _task_of(store, number)
+    if task is None:
+        return LogRead(lost=False, attempts=0, phases=())
+    attempts = store.attempts_for_task(task.id)
+    if not attempts:
+        return LogRead(lost=False, attempts=0, phases=())
+    newest = max(attempts, key=lambda attempt: attempt.started_at)
+    events = store.events_for_attempt(newest.id)
+    return LogRead(
+        lost=False,
+        attempts=len(attempts),
+        last_event=_sign_facts(events)[1],
+        claimed=_attempt_claimed(events),
+        phases=show_phase_cost.phase_costs(store.events_for_task(task.id)),
+    )
+
+
 # --------------------------------------------------------------------------
 # The state: the same reading status makes, in the page's fuller words
 # --------------------------------------------------------------------------
@@ -531,13 +574,29 @@ def gather(number: str, *, narrow: bool) -> Shown:
     store = _store()
     facts = _facts(store, number)
     facts, state = _with_engine_hold(issue, facts, _state_of(issue, facts, page))
+    if store is None and issue.has_open_pr:
+        # The board alone says a pull request is open; without the log no
+        # gate may claim the issue still waits for its files (CLI-R18).
+        state = "checking"
     return Shown(
         issue=issue,
         facts=facts,
         state=state,
         page=page,
         blocker=_blocker(issue, state, store, page),
+        log_lost=store is None,
     )
 
 
-__all__ = ["REPO", "Blocker", "Facts", "Page", "Shown", "claimed_for", "gather", "phase_costs_for"]
+__all__ = [
+    "REPO",
+    "Blocker",
+    "Facts",
+    "LogRead",
+    "Page",
+    "Shown",
+    "claimed_for",
+    "gather",
+    "log_read",
+    "phase_costs_for",
+]

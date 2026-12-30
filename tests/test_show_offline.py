@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from dev_org import board_wiring, cli
 from dev_org.backlog import archive, closed_pulls
 from dev_org.commands import show as show_command
+from dev_org.commands.status import show_gather
 from dev_org.state import InMemoryStore
 from dev_org.state.models import BacklogTask, IssueHistory
 
@@ -51,6 +52,8 @@ def _offline(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, store: InMemorySto
     monkeypatch.setattr(board_wiring, "show_pull_requests", lambda: None)
     monkeypatch.setattr(archive, "archive_dir", lambda: tmp_path)
     monkeypatch.setattr(show_command, "_backlog_store", lambda: store)
+    # The durable log answers, so only GitHub is lost here (issue #5999 exits 3 on a lost log).
+    monkeypatch.setattr(show_gather, "_store", lambda: store or InMemoryStore())
 
 
 def _graph() -> InMemoryStore:

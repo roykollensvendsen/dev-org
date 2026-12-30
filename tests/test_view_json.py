@@ -25,6 +25,7 @@ from dev_org.commands import status as status_module
 from dev_org.commands.status import show_object
 from dev_org.follow import needs as follow_needs
 from dev_org.gateway.local import LocalBoard
+from dev_org.state import InMemoryStore
 
 SCHEMA_PATH = pathlib.Path(cli.__file__).parent / "schemas" / "dev-org.view.v1.json"
 
@@ -147,6 +148,7 @@ def test_show_json_is_a_view_v1_document_and_names_what_its_text_names(
         },
     )
     monkeypatch.setattr(show_object, "_pull_request_member", lambda _issue: None)
+    monkeypatch.setattr("dev_org.commands.status.show_gather._store", InMemoryStore)
     repo = f"local:{tmp_path}"
     document = _json(capsys, "show", "42", "--repo", repo)
     _valid(validator, document, "issue")

@@ -30,6 +30,7 @@ from dev_org.core.board import BoardIssue
 from dev_org.core.set_aside import SET_ASIDE_EVENT
 from dev_org.follow import needs as follow_needs
 from dev_org.gateway.local import LocalBoard
+from dev_org.state import InMemoryStore
 
 KEPT = pathlib.Path(__file__).parent / "schema_fields.json"
 GROW = "DEV_ORG_GROW_SCHEMA_FIELDS"
@@ -164,6 +165,7 @@ def test_show_keeps_its_fields(
     }
     LocalBoard(tmp_path).save_issue("42", issue)
     monkeypatch.setattr(show_object, "_pull_request_member", lambda _issue: None)
+    monkeypatch.setattr("dev_org.commands.status.show_gather._store", InMemoryStore)
     assert_only_grows(_printed(capsys, "show", "42", "--repo", f"local:{tmp_path}"))
 
 

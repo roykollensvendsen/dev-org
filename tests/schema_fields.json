@@ -1,8 +1,10 @@
 {
   "dev-org.issue.v1": {
+    "attempts": "integer",
     "board": "null",
     "children": "null",
     "closed_as": "null",
+    "cost_by_phase": "array",
     "epic": "null",
     "form": "object",
     "form.criteria": "array",
@@ -13,6 +15,8 @@
     "format": "string",
     "issue": "integer",
     "labels": "array",
+    "last_event": "null",
+    "log_unreachable": "boolean",
     "marked_ready": "boolean",
     "milestone": "null",
     "priority": "null",

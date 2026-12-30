@@ -34,6 +34,7 @@ from dev_org.gateway.board_dir import BOARD_DIR_ENV
 from dev_org.gateway.clock import CLOCK_ENV, Clock
 from dev_org.gateway.engine_script import SCRIPT_ENV, ScriptedEngine
 from dev_org.gateway.github_dir import GITHUB_DIR_ENV
+from dev_org.state import InMemoryStore
 
 DAY = "2026-12-02"
 
@@ -685,7 +686,7 @@ def test_pushes_and_merges_land_in_the_bare_remote(seam: types.SimpleNamespace) 
     assert {line["write"] for line in writes} == {"pr_open", "pr_merge"}
 
 
-def test_show_json_carries_the_merged_pull_request(tmp_path, capsys) -> None:
+def test_show_json_carries_the_merged_pull_request(tmp_path, capsys, monkeypatch) -> None:
     """GIT-R26: ``show --json`` carries the issue's ``pull_request`` object.
 
     The issue's ``dev-org.issue.v1`` object carries a ``pull_request`` member
@@ -731,6 +732,8 @@ def test_show_json_carries_the_merged_pull_request(tmp_path, capsys) -> None:
         encoding="utf-8",
     )
 
+    # The durable log answers and holds nothing, so only the seams speak (issue #5999).
+    monkeypatch.setattr("dev_org.commands.status.show_gather._store", InMemoryStore)
     prev_dir = os.environ.get("DEVORG_GITHUB_DIR")
     os.environ["DEVORG_GITHUB_DIR"] = str(github_dir)
     try:
