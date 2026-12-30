@@ -11,6 +11,7 @@ import json
 import pathlib
 import re
 import subprocess
+import threading
 from typing import Self
 
 import pytest
@@ -130,6 +131,51 @@ def test_the_loop_pauses_once_and_starts_no_new_attempt(
     lines = refusal_lines([{"event_type": kind, "payload": payload} for kind, payload in events])
     assert "(model_unknown)" in lines[0]
     assert "name a model it knows on [project] model" in lines[1]
+
+
+def _join_lanes() -> None:
+    """Wait until every lane thread of the loop has ended and freed its lane."""
+    for thread in threading.enumerate():
+        if thread.name.startswith("dev-org-lane-"):
+            thread.join(timeout=10)
+
+
+def test_a_refusal_met_while_a_look_reads_the_board_holds_that_look() -> None:
+    """The delivery fails after the look's pause check but before its start: still no second start.
+
+    The look reads the board, and only then does the first delivery meet the
+    refusal and free its lane, the interleaving that started a second
+    delivery on 30.12 (issue #5949).
+    """
+    refusal = provider_refusal(WORDS)
+    assert refusal is not None
+    go = threading.Event()
+    delivered: list[str] = []
+
+    def deliver(issue: BoardIssue) -> object:
+        delivered.append(issue.external_id)
+        go.wait(timeout=10)
+        raise ProviderRefusedError(refusal)
+
+    def fetch() -> list[BoardIssue]:
+        if delivered and not go.is_set():  # a later look, past its own pause check
+            go.set()
+            _join_lanes()
+        return [_issue(1), _issue(2)]
+
+    events: list[tuple[str, dict[str, object]]] = []
+    loop = BoardLoop(
+        fetch=fetch,
+        deliver=deliver,
+        select_fn=lambda candidates, *_args, **_kwargs: candidates[0] if candidates else None,
+        max_concurrent=1,
+        on_event=lambda kind, payload: events.append((kind, payload)),
+    )
+    loop.run(max_cycles=3, sleep=lambda _s: None, interval_s=0)
+
+    assert go.is_set()
+    assert delivered == ["1"]
+    assert [kind for kind, _ in events].count("loop.paused") == 1
 
 
 class _RefusingConnection:
