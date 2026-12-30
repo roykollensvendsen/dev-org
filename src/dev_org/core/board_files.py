@@ -215,6 +215,28 @@ def held_by_sessions(
     ]
 
 
+class PrFileHolder(FileHolder, Protocol):
+    """A board issue that also carries the files GitHub reports its open pull requests changed."""
+
+    @property
+    def pr_files(self) -> frozenset[str]:
+        """The changed files of the open pull requests that hold the issue."""
+        ...
+
+
+def held_by_open_prs(issues: collections.abc.Iterable[PrFileHolder]) -> list[HeldFiles]:
+    """The files each open pull request with no ``## Actual files`` on its issue changed (issue #6101).
+
+    The loop writes ``## Actual files`` only for its own deliveries, so a pull
+    request a person's session opened held just its issue's guess. On 30.12
+    PR #6032 held one file and the loop started issue #6090 on four of its others.
+    """
+    holding = [issue for issue in issues if issue.has_open_pr and not issue.actual_files]
+    return [
+        HeldFiles(issue.pr_files, f"{issue.external_id}'s open PR") for issue in holding if issue.pr_files
+    ]
+
+
 def holder_of(files: frozenset[str]) -> str:
     """The issue holding a file set in flight, or empty when nobody recorded it."""
     return getattr(files, "holder", "")

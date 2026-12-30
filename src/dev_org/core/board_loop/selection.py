@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core import maintainers, stuck_work
 from dev_org.core.board import AttemptText, BoardIssue, held_reason, slice_reasons
-from dev_org.core.board_files import declared_files, held_by_sessions, held_files
+from dev_org.core.board_files import declared_files, held_by_open_prs, held_by_sessions, held_files
 from dev_org.core.board_loop.open_pr_limit import (
     StuckPr,
     limit_to_mending,
@@ -56,6 +56,8 @@ class IssueSelection:
     diagnosing: Callable[[], Mapping[str, str]] | None = None
     #: This look's file sets of the diagnosed issues, each naming the session that holds it.
     _diagnosis_held: tuple[frozenset[str], ...] = ()
+    #: This look's files of open pull requests whose issue has no ``## Actual files`` (issue #6101).
+    _pr_held: tuple[frozenset[str], ...] = ()
     #: This look's copy of ``engine_lanes``, asking each engine's gate once (issue #4053).
     _look_lanes: EngineLanes | None
     _lane_engines: dict[str, str]
@@ -215,6 +217,8 @@ class IssueSelection:
         self._last_peers = peers
         # A held issue's files are in flight too, even before its branch exists (issue #5438).
         self._held_files = tuple(held_by_sessions(issues, held))
+        # An open PR the loop did not open holds the files GitHub says it changed (issue #6101).
+        self._pr_held = tuple(held_by_open_prs(issues))
 
         def report_skip(issue: BoardIssue, reason: str) -> None:
             self._emit(
@@ -324,7 +328,7 @@ class IssueSelection:
 
     def _occupied_files(self) -> list[frozenset[str]]:
         """The files taken now: by each delivery in flight, each running diagnosis and each held issue."""
-        return [*self._running_files, *self._diagnosis_held, *self._held_files]
+        return [*self._running_files, *self._diagnosis_held, *self._held_files, *self._pr_held]
 
     def _begin_look_lanes(self) -> None:
         """Give this look its own copy of the lanes, so a new look asks each gate again (issue #4053)."""
