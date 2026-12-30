@@ -136,11 +136,9 @@ def _examples() -> list[str]:
     """Every example a ``--help`` page shows: each command's, and the workflows'."""
     examples: list[str] = []
     for name in COMMANDS:
-        block = _help.command_help(name)
-        if block is None or _help.not_built(name):
+        if _help.not_built(name):
             continue
-        shown = block.split("\nExamples\n", 1)[1].split("\nOptions\n", 1)[0]
-        examples += [line.strip() for line in shown.splitlines()]
+        examples += [line.strip() for line in _help.examples_block(name).splitlines()[1:]]
     workflows = build_parser().epilog or ""
     examples += re.findall(r"^ {2}\w+ +(dev-org .+?)(?: {2,}\(.*)?$", workflows, flags=re.MULTILINE)
     return examples
@@ -179,7 +177,8 @@ def test_no_help_page_cites_an_issue_number(capsys: pytest.CaptureFixture[str]) 
     """Issue #283: no ``--help`` page, options included, cites an issue number."""
     for argv in ([], *([name] for name in COMMANDS)):
         page = _help_page(argv, capsys)
-        assert page.startswith("usage: dev-org"), argv
+        # A command's page opens on its purpose, then its usage (CLI-R29).
+        assert any(line.startswith("usage: dev-org") for line in page.splitlines()), argv
         cited = _CITES_AN_ISSUE.findall(page)
         assert not cited, f"dev-org {' '.join(argv)} --help cites {cited}"
 
