@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from dev_org.core.board import BoardIssue
     from dev_org.core.board_loop.engine_lanes import EngineLanes
     from dev_org.core.board_loop.hub_pause import HubPause
+    from dev_org.core.board_loop.provider_pause import ProviderPause
     from dev_org.core.board_loop.silent_lanes import SilenceWatch
     from dev_org.core.log import LoopLog
 
@@ -81,6 +82,7 @@ class LaneRunner:
     _running_issues: list[int]
     _engine_resumes_at: dict[str, float]
     hub_pause: HubPause | None
+    provider_pause: ProviderPause
     _checks_paused_until: float | None
 
     if TYPE_CHECKING:
@@ -132,8 +134,12 @@ class LaneRunner:
 
         A hub pause an attempt's refusal opened in this look holds the next
         lane too, so no second issue meets the same gap (issue #5847).
+        A provider refusal a lane met while this look read the board holds
+        the start as well: the look's own check came before it (issue #5949).
         """
         if self.hub_pause is not None and self.hub_pause.is_open:
+            return True
+        if self.provider_pause.is_open:
             return True
         return bool(self._engine_resumes_at) or self._checks_paused_until is not None
 
