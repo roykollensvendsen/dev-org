@@ -37,9 +37,14 @@ _TRACE_APPEND = "append_record"
 
 
 def _whole_store_lines(folder: pathlib.Path) -> dict[str, list[int]]:
-    """Each file of the folder with the lines naming the whole record contract."""
+    """Each file of the folder with the lines naming the whole record contract.
+
+    The folder's own ``tests/`` is left out: the tests name ``Store`` to guard against it.
+    """
     found: dict[str, list[int]] = {}
     for path in sorted(folder.rglob("*.py")):
+        if "tests" in path.relative_to(folder).parts:
+            continue
         hits = [
             number
             for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1)
