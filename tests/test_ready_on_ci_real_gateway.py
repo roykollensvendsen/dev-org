@@ -48,6 +48,20 @@ class FakeGitHub:
         if url.endswith("/graphql"):
             self.pull["draft"] = False
             return {"data": {"markPullRequestReadyForReview": {"pullRequest": {"isDraft": False}}}}
+        read = self._read_only(url)
+        if read is not None:
+            return read
+        if "/issues/7/" in url:
+            return self._issue_write(method, url, req)
+        if url.endswith("/pulls/7"):
+            if method == "PATCH":
+                self.pull["body"] = json.loads(req.data or b"{}")["body"]  # type: ignore[arg-type]
+            return self.pull
+        msg = f"unexpected call {method} {url}"
+        raise AssertionError(msg)
+
+    def _read_only(self, url: str) -> Any:
+        """The checks, branch rule, comparison and job a look reads, or None."""
         if "/check-runs" in url:
             run = {"id": 11, "name": "tests", "status": "completed", "conclusion": self.conclusion}
             return {"check_runs": [run, {"name": "lint", "status": "completed", "conclusion": "success"}]}
@@ -57,14 +71,7 @@ class FakeGitHub:
             return {"ahead_by": 0, "files": []}
         if "/actions/jobs/11" in url:  # the red check's job, whose log names its failure (issue #5151)
             return {"id": 11, "run_id": 5, "steps": []}
-        if "/issues/7/" in url:
-            return self._issue_write(method, url, req)
-        if url.endswith("/pulls/7"):
-            if method == "PATCH":
-                self.pull["body"] = json.loads(req.data or b"{}")["body"]  # type: ignore[arg-type]
-            return self.pull
-        msg = f"unexpected call {method} {url}"
-        raise AssertionError(msg)
+        return None
 
     def _issue_write(self, method: str, url: str, req: urllib.request.Request) -> Any:
         """A label taken off the pull request, or a comment written on it."""
