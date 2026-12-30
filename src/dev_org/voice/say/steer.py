@@ -56,7 +56,7 @@ def _steer_runs_on(data: dict[str, Any]) -> str:
         return (
             f"{_capitalised(issue_phrase(running[0]))}, runs on after the stop, until its pull request opens."
         )
-    names = _join([_again_phrase(item) for item in running], final=" and ")
+    names = _join([issue_phrase(item) for item in running], final=", and ")
     return f"{len(running)} deliveries run on after the stop, until their pull requests open: {names}."
 
 

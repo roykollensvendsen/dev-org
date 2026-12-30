@@ -36,6 +36,8 @@ from dev_org.voice.say.common import (
     cut_at_word,
     duration_words,
     issue_phrase,
+    issues_named_in,
+    named_once,
     needs_words,
     outside_quotes,
     parse_time,
@@ -79,7 +81,13 @@ def build_say(answer: dict[str, Any]) -> str:
     The answer is the object a voice tool returns, without its ``say``
     (or with it; it is rebuilt either way). Simulate mode puts its
     prefix in front, and the result fits its limits with that prefix.
+    Each issue keeps its short name at its first naming only (VOICE-R8).
     """
+    return named_once(_built_say(answer), issues_named_in(answer.get("data")))
+
+
+def _built_say(answer: dict[str, Any]) -> str:
+    """The ``say`` of one answer, before repeated short names are cut."""
     prefix = SIMULATED_PREFIX if answer.get("simulated") else ""
     fixed = _fixed_say(answer)
     if fixed is not None:

@@ -173,6 +173,63 @@ def _again_phrase(issue: object) -> str:
     return f"issue {number}"
 
 
+#: The words after a dropped short name that close its appositive comma too.
+_VERBS_AFTER_NAME = ("goes", "go", "is", "runs", "has", "does", "was")
+
+
+def named_once(say: str, issues: list[dict[str, Any]]) -> str:
+    """A ``say`` that keeps each issue's short name at its first naming only (VOICE-R8).
+
+    Every later "issue 13, two-decimal prices" becomes "issue 13", so a
+    builder may name an issue in full wherever it stands alone.
+    """
+    for issue in issues:
+        say = _named_once_one(say, issue)
+    return say
+
+
+def _named_once_one(say: str, issue: dict[str, Any]) -> str:
+    """One issue's later full namings cut to its number."""
+    again = _again_phrase(issue)
+    name = issue_phrase(issue).removeprefix(again)
+    if not name:
+        return say
+    verbs = "|".join(_VERBS_AFTER_NAME)
+    pattern = re.compile(rf"\b([Ii]{re.escape(again[1:])}){re.escape(name)}(?:,(?= (?:{verbs})\b))?")
+    matches = list(pattern.finditer(say))
+    for match in reversed(matches[1:]):
+        say = say[: match.start()] + match.group(1) + say[match.end() :]
+    return say
+
+
+def issues_named_in(value: object) -> list[dict[str, Any]]:
+    """Every issue record an answer's fields hold, with what names it."""
+    if isinstance(value, list):
+        return [issue for item in value for issue in issues_named_in(item)]
+    if not isinstance(value, dict):
+        return []
+    found = [issue for item in value.values() for issue in issues_named_in(item)]
+    if isinstance(value.get("issue"), int):
+        found.append(value)
+    return found + _issues_by_number(value)
+
+
+def _issues_by_number(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """The issues an answer names through its ``short_names`` and ``titles`` maps."""
+    short_names = _mapping(data.get("short_names"))
+    titles = _mapping(data.get("titles"))
+    numbers = {*short_names, *titles}
+    return [
+        {"issue": number, "short_name": short_names.get(number), "title": titles.get(number)}
+        for number in numbers
+    ]
+
+
+def _mapping(value: object) -> dict[Any, Any]:
+    """A field that should hold a mapping, or an empty one when it does not."""
+    return value if isinstance(value, dict) else {}
+
+
 def _clean_spoken(text: str) -> str:
     """Fixture words made safe to say: one line, only the allowed marks."""
     cleaned = " ".join(text.replace('"', "'").split())

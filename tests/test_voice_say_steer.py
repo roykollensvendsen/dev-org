@@ -232,7 +232,7 @@ EXPECTED: dict[str, str] = {
     ),
     "stop-one": (
         "The loop is running 1 delivery: issue 7, night watch, and 1 pull request waits for checks. "
-        "If I stop the loop, issue 7, night watch, goes on until its pull request opens, nothing new "
+        "If I stop the loop, issue 7 goes on until its pull request opens, nothing new "
         "starts, and nothing merges. Do you want me to stop the loop?"
     ),
     "stop-two": (

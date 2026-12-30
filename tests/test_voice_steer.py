@@ -307,8 +307,8 @@ def test_the_loop_stop_and_start_dialogues(tmp_path: pathlib.Path) -> None:
     assert step_one["confirm_with"] == "devorg_loop"
     assert say_of(step_one) == (
         "The loop is running 1 delivery: issue 13, two-decimal prices, and "
-        "1 pull request waits for checks. If I stop the loop, issue 13, two-decimal "
-        "prices, goes on until its pull request opens, nothing new starts, and "
+        "1 pull request waits for checks. If I stop the loop, issue 13 goes on "
+        "until its pull request opens, nothing new starts, and "
         "nothing merges. Do you want me to stop the loop?"
     )
     loop_before = (shop / "loop.json").read_text()
