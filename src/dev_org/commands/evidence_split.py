@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import board_wiring, settings
 from dev_org.core import board_front, split_evidence
-from dev_org.core.flow_door import DEFAULT_BUDGET_S, issue_durations
+from dev_org.core.flow_door import DEFAULT_BUDGET_S, issues_durations
 from dev_org.core.limits import split_for_time
 from dev_org.trace_records import trace as follow_trace
 from dev_org.trace_records.trace import read_trace
@@ -146,11 +146,9 @@ def time_split_issues(
     its time, so the issues the diagnosis calls late are the ones split here.
     """
     records = read_trace(trace or settings.CONFIG_DIR / "follow.jsonl")
-    durations = {
-        external_id: issue_durations(records, int(external_id))
-        for external_id in external_ids
-        if external_id.isdigit()
-    }
+    numbered = [external_id for external_id in external_ids if external_id.isdigit()]
+    by_number = issues_durations(records, [int(external_id) for external_id in numbered])
+    durations = {external_id: by_number[int(external_id)] for external_id in numbered}
     return split_for_time(limits, durations, judged_s=DEFAULT_BUDGET_S)
 
 
