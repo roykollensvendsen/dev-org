@@ -60,6 +60,9 @@ _HEAD_LABEL = 21
 #: A note follows its value after three spaces (GEN-E3).
 _NOTE = "   "
 
+#: The mark a cut head line ends in (LOG-R15).
+_ELLIPSIS = "…"
+
 
 class ReportTextError(ValueError):
     """A report cannot be printed as GEN-R7 requires; the message says why."""
@@ -206,11 +209,21 @@ def _written_lines(report: Report) -> list[str]:
 
 
 def _within(lines: list[str]) -> list[str]:
-    """Wrap every head line to the narrow width (GEN-R7)."""
-    out: list[str] = []
-    for line in lines:
-        out.extend(_wrap(line, first="", rest="") if len(line) > NARROW else [line])
-    return out
+    """Cut every head line to the narrow width (GEN-R7), as LOG-R15 cuts a title."""
+    return [_cut_whole_words(line) for line in lines]
+
+
+def _cut_whole_words(text: str, width: int = NARROW) -> str:
+    """Cut after the last whole word that leaves room, ending in an ellipsis.
+
+    A first word too long for the room is cut at the edge instead.
+    """
+    if len(text) <= width:
+        return text
+    keep = width - len(_ELLIPSIS)
+    head = text[: keep + 1]
+    cut = head.rsplit(" ", 1)[0].rstrip() if " " in head else ""
+    return f"{cut or text[:keep]}{_ELLIPSIS}"
 
 
 def _head_row(label: str, value: str) -> str:
