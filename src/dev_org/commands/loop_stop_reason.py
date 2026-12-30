@@ -13,6 +13,7 @@ where the watch reads it before it starts the next loop.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import signal
 import time
@@ -71,12 +72,19 @@ class StopReasons:
         *,
         clock: Callable[[], float] = time.monotonic,
         requester: Callable[[], dict[str, object]] | None = None,
+        lost: Callable[[], dict[str, object] | None] | None = None,
     ) -> None:
-        """Bind the reasons to one loop, one trace, one clock and the reader of who asked."""
+        """Bind the reasons to one loop, one trace, one clock and the reader of who asked.
+
+        ``lost`` reads the ``loop.stopped`` payload an old loop that ended
+        without a stop request never wrote, or None; it is written before
+        this loop's own start (DEL-R17, issue #5888).
+        """
         self.loop = loop
         self.emit = emit
         self.clock = clock
         self.requester = requester
+        self.lost = lost
         self.signal_name: str | None = None
 
     def install_signals(self) -> None:
@@ -110,6 +118,7 @@ class StopReasons:
     def run(self, body: Callable[[], int]) -> int:
         """Write ``loop.started``, run the loop, and write ``loop.stopped`` however it ends."""
         started = self.clock()
+        self._close_lost()
         self.emit(STARTED_EVENT, {"started_by": "dev-org", "pid": os.getpid()})
         try:
             result = body()
@@ -118,6 +127,14 @@ class StopReasons:
             raise
         self._stopped(self.reason(), started)
         return result
+
+    def _close_lost(self) -> None:
+        """Write the stop a lost loop never wrote; a failed read writes nothing."""
+        payload = None
+        with contextlib.suppress(Exception):  # an unreadable trace never stops the start
+            payload = self.lost() if self.lost is not None else None
+        if payload is not None:
+            self.emit(STOPPED_EVENT, payload)
 
     def _stopped(self, reason: str, started: float) -> None:
         """Write one ``loop.stopped`` record; a stop someone asked for names who (LOG-R26)."""

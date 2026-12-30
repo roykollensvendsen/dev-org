@@ -19,16 +19,23 @@ adoption is observable.
 
 from __future__ import annotations
 
+import json
+import os
 import threading
 import time
-from datetime import datetime
-from typing import TYPE_CHECKING
+from datetime import UTC, datetime
+from functools import partial
+from typing import TYPE_CHECKING, Any
 
+from dev_org.commands.loop_stop_reason import StopReasons
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import RESTART_WAIT_S, BoardLoop
+from dev_org.sinks import loop_journal
+from dev_org.state.trace_file import append_record
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
 
 def issue(number: str, **kwargs: object) -> BoardIssue:
@@ -331,3 +338,110 @@ def _is_iso(value: object) -> bool:
     except ValueError:
         return False
     return True
+
+
+# -- a restart after a lost loop writes the stop the old loop never wrote (issue #5888)
+
+#: A process id no live process has: far above any real pid limit.
+_GONE_PID = 2_000_000_000
+
+
+class _QuietLoop:
+    """The part of the board loop a stop reason reads, for a loop asked nothing."""
+
+    on_draining = None
+    requested_stop = False
+
+    def request_stop(self) -> None:
+        """Nothing to stop in a stand-in."""
+
+
+def _trace_writer(trace: Path) -> Callable[[str, dict[str, object]], None]:
+    """An emitter that appends a loop event to ``trace`` the way the loop's sink does."""
+
+    def emit(kind: str, payload: dict[str, object]) -> None:
+        record: dict[str, object] = {
+            "event_type": kind,
+            "source": "dev-org-loop",
+            "occurred_at": _now(),
+            "payload": payload,
+        }
+        append_record(trace, record)
+
+    return emit
+
+
+def _now() -> str:
+    """The current moment as the trace writes it."""
+    return datetime.now(UTC).isoformat()
+
+
+def _restart(trace: Path) -> list[tuple[str, dict[str, Any]]]:
+    """Start and end one loop on ``trace``, wired as ``work --loop`` wires it; the events it adds."""
+    before = len(_events(trace))
+    emit = _trace_writer(trace)
+    StopReasons(_QuietLoop(), emit, lost=partial(loop_journal.lost_loop_stop, trace)).run(lambda: 0)
+    return _events(trace)[before:]
+
+
+def _events(trace: Path) -> list[tuple[str, dict[str, Any]]]:
+    """Every event on the trace, as kind and payload."""
+    if not trace.exists():
+        return []
+    lines = trace.read_text(encoding="utf-8").splitlines()
+    return [(record["event_type"], record["payload"]) for record in map(json.loads, lines)]
+
+
+def _old_loop(trace: Path, *, stopped: bool) -> str:
+    """Write an old loop's start and last event, and its stop when it was asked; the last time."""
+    emit = _trace_writer(trace)
+    emit("loop.started", {"started_by": "dev-org", "pid": _GONE_PID})
+    last = {"event_type": "loop.idle", "source": "dev-org-loop", "occurred_at": "2026-12-30T08:00:00+00:00"}
+    append_record(trace, {**last, "payload": {"reason": "nothing clear"}})
+    if stopped:
+        emit("loop.stopped", {"reason": "stop marker", "ran_s": 5, "runs_on": [], "pid": _GONE_PID})
+    return str(last["occurred_at"])
+
+
+def test_a_restart_after_a_lost_loop_writes_its_stop_first(tmp_path: Path) -> None:
+    """AC1: one ``loop stopped``, cause lost, with the old loop's last event time, then the start."""
+    trace = tmp_path / "follow.jsonl"
+    last = _old_loop(trace, stopped=False)
+
+    added = _restart(trace)
+
+    assert [kind for kind, _ in added] == ["loop.stopped", "loop.started", "loop.stopped"]
+    lost = added[0][1]
+    assert lost["reason"] == "lost"
+    assert lost["last_event_at"] == last
+    assert lost["pid"] == _GONE_PID
+
+
+def test_a_restart_after_an_asked_stop_writes_no_extra_stop(tmp_path: Path) -> None:
+    """AC2: a stop someone asked for already closed the old loop; the restart adds only its own."""
+    trace = tmp_path / "follow.jsonl"
+    _old_loop(trace, stopped=True)
+
+    added = _restart(trace)
+
+    assert [kind for kind, _ in added] == ["loop.started", "loop.stopped"]
+
+
+def test_two_restarts_after_one_lost_loop_write_its_stop_once(tmp_path: Path) -> None:
+    """AC3: the lost loop's stop closes it, so the second restart adds no second one."""
+    trace = tmp_path / "follow.jsonl"
+    _old_loop(trace, stopped=False)
+
+    _restart(trace)
+    _restart(trace)
+
+    reasons = [payload["reason"] for kind, payload in _events(trace) if kind == "loop.stopped"]
+    assert reasons.count("lost") == 1
+
+
+def test_a_draining_loop_that_still_runs_is_not_lost(tmp_path: Path) -> None:
+    """A loop still alive beside the new one is draining: no lost stop is written for it."""
+    trace = tmp_path / "follow.jsonl"
+    _trace_writer(trace)("loop.started", {"started_by": "dev-org", "pid": os.getppid()})
+
+    assert loop_journal.lost_loop_stop(trace) is None

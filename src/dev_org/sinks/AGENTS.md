@@ -21,8 +21,8 @@ writes each where other parts read it. An event lost here is work no screen show
   plain log store or the copied one (`chosen_store`).
 - `catch_up.py`: the running loop's writer to the durable store
   (`loop_store_sink`), which also adds the events the store missed while down.
-- `loop_journal.py`: the records of a refused delivery, a delivery that ended
-  before its pull request, and a shared checkout that was made again.
+- `loop_journal.py`: a refused delivery, a delivery ended before its pull
+  request, a remade checkout, and a dead loop's stop (`lost_loop_stop`).
 
 ## Where a record is written
 
