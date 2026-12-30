@@ -316,9 +316,14 @@ def diagnosing(
     return held
 
 
+def outside_claims() -> dict[str, str]:
+    """The issues a live attempt outside this loop's process claims, to its claim (BOARD-R48)."""
+    return attempt_claim.outside_holders(forms.claims_dir(), own_pid=os.getpid())
+
+
 def held_with(held: Callable[[], Mapping[str, str]]) -> Callable[[], dict[str, str]]:
-    """The loop's held issues: those ``held`` names, and those a live diagnosis holds (issue #5438)."""
-    return lambda: {**held(), **diagnosing()}
+    """The loop's held issues: those ``held`` names, an outside claim or a diagnosis holds (issue #5438)."""
+    return lambda: {**outside_claims(), **held(), **diagnosing()}
 
 
 def daily_limit(path: Path | None = None) -> int:

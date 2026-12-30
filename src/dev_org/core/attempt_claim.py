@@ -176,10 +176,35 @@ def refuse_foreign(root: pathlib.Path, external_id: str, attempt_id: str) -> Non
         raise ClaimRefusedError(holder)
 
 
+def _bare(external_id: str) -> str:
+    """An issue's number as the board names it: ``GH-12`` becomes ``12``."""
+    return external_id.removeprefix("GH-")
+
+
+def outside_holders(
+    root: pathlib.Path, *, own_pid: int | None = None, alive: Callable[[int], bool] = pid_alive
+) -> dict[str, str]:
+    """Each issue a live attempt of another process claims, by bare number, to its claim (BOARD-R48).
+
+    A person's ``dev-org deliver`` takes the same claim a loop's delivery
+    does. Claims of ``own_pid`` (the loop's own lanes) are left out; a claim
+    whose process is gone holds nothing.
+    """
+    found: dict[str, str] = {}
+    for path in sorted(root.glob("*.json")) if root.is_dir() else ():
+        claim = read(root, path.stem)
+        if claim is None or claim.pid == own_pid or not alive(claim.pid):
+            continue
+        named = f"the live claim of attempt {claim.attempt_id} (process {claim.pid})"
+        found[_bare(claim.external_id)] = named
+    return found
+
+
 __all__ = [
     "Claim",
     "ClaimRefusedError",
     "live_holder",
+    "outside_holders",
     "pid_alive",
     "read",
     "refuse_foreign",
