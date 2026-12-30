@@ -18,7 +18,7 @@ from dev_org.core import attempt_count
 from dev_org.core.flow.same_test_hold import FAILS_KIND, MOVING_KIND
 from dev_org.core.released_split import named_tests, saved_tag
 from dev_org.core.set_aside import aside_of, had_last_round, waits_for
-from dev_org.core.stopped_groom import TOO_BIG, StoppedChoice, StoppedIssue
+from dev_org.core.stopped_groom import HOLD_MARKER, TOO_BIG, StoppedChoice, StoppedIssue
 from dev_org.git_run import run_git
 
 if TYPE_CHECKING:
@@ -90,6 +90,13 @@ def _own(comment: str) -> bool:
     return comment.lstrip().startswith(_NOTE_OPENING) or _OWN_MARKER in comment
 
 
+def held(comments: Sequence[str]) -> bool:
+    """Whether a comment after the newest stopped note carries the hold marker (issue #6156)."""
+    stops = [index for index, comment in enumerate(comments) if comment.lstrip().startswith(_NOTE_OPENING)]
+    since = stops[-1] + 1 if stops else 0
+    return any(HOLD_MARKER in comment for comment in comments[since:])
+
+
 def kept_work(comments: Sequence[str]) -> str:
     """The newest kept ``partial/`` tag, else the pushed branch the stopped note names."""
     tag = saved_tag(comments)
@@ -135,6 +142,7 @@ class BoardStopped:
             aside=aside_of(comments),
             waits_for=waits_for(comments),
             strongest_label=self.strongest,
+            held=held(comments),
         )
 
     def write_stopped(self, issue: BoardIssue, choice: StoppedChoice) -> None:
@@ -178,6 +186,7 @@ __all__ = [
     "StoppedBoard",
     "attempt_forgiver",
     "diagnosis",
+    "held",
     "kept_work",
     "last_report",
 ]
