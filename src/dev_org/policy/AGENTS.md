@@ -20,6 +20,7 @@ the action, and the caller must stop on a refusal. A mistake can give too much a
   them alone with `uv run pytest src/dev_org/policy/tests`.
 - `tests/test_policy_engine.py`: the three answers, delegation, and approvals.
 - `tests/test_policy_steps.py`: which step answers each case, and its reason.
+- `tests/test_policy_tests_place.py`: these tests lie here, and a change here runs them.
 
 ## From a request to an answer
 
@@ -27,8 +28,7 @@ The caller gives `PolicyEngine.evaluate` the actor, role, action, resource and
 known facts. The first step that applies gives the answer and its reason:
 
 1. **No rule** names the action: `deny`.
-2. **Role not held**: the actor is in `actors`, but without this role: `deny`.
-   An actor not listed there passes this step.
+2. **Role not held**: the actor is in `actors`, without this role: `deny`; one not there passes.
 3. **Role not allowed**: the rule names roles, and this is not one: `deny`.
    A rule that names no roles lets any role pass.
 4. **Missing basis**: a fact in `requires` is absent or false: `deny`.

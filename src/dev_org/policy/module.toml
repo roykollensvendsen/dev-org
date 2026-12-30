@@ -9,6 +9,13 @@ name = "dev_org.policy"
 uses = [
     "dev_org.state.models",
 ]
+# The module's own tests folder (issue #6046), and the two tests in the shared
+# folder that read this one: its guide and the modules it imports.
+tests = [
+    "src/dev_org/policy/tests",
+    "tests/test_policy_guide.py",
+    "tests/test_policy_module_uses.py",
+]
 
 # Who looks after the access rules: read by dev-org who and the delivery brief.
 [maintainers]
