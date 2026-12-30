@@ -1035,8 +1035,11 @@ read as no change (DEL-R20). See GIT-E5.
 `session.engine_error`, with its attempt, the model and the provider's error.
 This holds even when the engine retries and succeeds. The end of the attempt
 counts them: `4 failed requests, retried (claimed)`. Only an attempt the
-engine gives up on ends as `FAILED` or `stopped`. Today: nothing records a
-failed or retried request (#502).
+engine gives up on ends as `FAILED` or `stopped`. Today: `dev-org show` and
+the details of the pull request count the retried requests, from the
+`retries` of each `session.usage` record. A count of 0 or one the engine did
+not report adds no words. A single request that failed and was retried still
+leaves no record of its own (#502).
 
 **DEL-R56** `target` The end of each attempt must say how much work it left:
 its own commits, and the files and lines changed against the main branch.
