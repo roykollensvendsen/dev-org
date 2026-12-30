@@ -29,4 +29,5 @@ the local board and the gh runner only through the gateway contract's names.
 
 ## Its tests
 
-`uv run pytest tests -k board_read`
+Its own tests are in `tests/` here; run only them with
+`uv run pytest src/dev_org/gateway/board_read/tests`.
