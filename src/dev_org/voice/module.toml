@@ -20,6 +20,7 @@ tests = [
     "tests/test_voice_count_before_list.py",
     "tests/test_voice_frozen_surface.py",
     "tests/test_voice_identity.py",
+    "tests/test_voice_issue_named_once.py",
     "tests/test_voice_look.py",
     "tests/test_voice_look_data.py",
     "tests/test_voice_module_tests.py",
