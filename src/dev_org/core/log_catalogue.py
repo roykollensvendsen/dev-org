@@ -128,7 +128,8 @@ EVENT_CATALOGUE: dict[str, dict[str, object]] = json.loads(
       "of",
       "failures",
       "ends_by",
-      "kept"
+      "kept",
+      "engine_session"
     ],
     "conditional_payload": {}
   },

@@ -96,6 +96,7 @@ def _need_records(issue: int, kind: str) -> list[LogRecord]:
         "failures": 0,
         "ends_by": "2026-12-02T08:19:30Z",
         "kept": None,
+        "engine_session": None,
     }
     asked: dict[str, object] = {"kind": kind, "asks": '"Which way?"', "read_first": None, "answer_with": None}
     rows: list[tuple[str, dict[str, object], str]] = [

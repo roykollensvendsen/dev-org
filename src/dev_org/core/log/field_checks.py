@@ -171,6 +171,12 @@ def _check_text(event_type: str, field_name: str, value: object) -> None:
         _invalid(f"{_where(event_type, field_name)} must be text")
 
 
+def _check_named_text(event_type: str, field_name: str, value: object) -> None:
+    """Check text that names something, so an empty string is refused (BOX-R6)."""
+    if not isinstance(value, str) or not value.strip():
+        _invalid(f"{_where(event_type, field_name)} must be a name or null, never empty")
+
+
 def _check_event_ref(event_type: str, field_name: str, value: object) -> None:
     """Check text that names an event by its id."""
     _check_text(event_type, field_name, value)
@@ -229,6 +235,7 @@ def _checks_by_name() -> dict[str, _FieldCheck]:
             "commit": _check_commit,
             "merge_commit": _check_commit,
             "ends_by": _check_time,
+            "engine_session": _check_named_text,
             "repeat": _check_flag,
             "kept": partial(_check_counted, parts=("commits", "uncommitted_files")),
             "criteria": partial(_check_counted, parts=("met", "of")),

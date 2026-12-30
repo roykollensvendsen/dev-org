@@ -153,6 +153,7 @@ def _quiet_story() -> list[LogRecord]:
         "failures": 0,
         "ends_by": "2026-12-02T08:51:02Z",
         "kept": None,
+        "engine_session": None,
     }
     quiet = {
         "silent_s": 600,
