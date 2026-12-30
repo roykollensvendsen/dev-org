@@ -113,7 +113,17 @@ def _grouping_row(measured: dict[str, Any]) -> dict[str, Any]:
 def test_the_quality_report_counts_no_function_over_ten(measured: dict[str, Any]) -> None:
     """Issue #4112: the grouping was the last function over ten, so the module and the system are 0."""
     assert _grouping_row(measured)["over_10"] == 0
+    assert _functions_over_ten(measured) == []
     assert measured["system"]["over_10"] == 0
+
+
+def _functions_over_ten(measured: dict[str, Any]) -> list[str]:
+    """Each function over ten with its complexity, so a red main names its culprit, not only a count."""
+    over: list[str] = []
+    for row in measured["modules"]:
+        entries = row["complex"].get("over_10", [])
+        over.extend(f"{entry['function']} ({entry['complexity']})" for entry in entries)
+    return over
 
 
 def test_no_grouping_function_is_over_complexity_ten_or_eighty_lines(measured: dict[str, Any]) -> None:
