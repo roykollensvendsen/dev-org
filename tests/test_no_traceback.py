@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import contextlib
 import io
-import os
 import pathlib
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 from typing import TYPE_CHECKING
@@ -23,9 +24,10 @@ import pytest
 
 from dev_org import checkout_staleness, cli, cli_shell
 from dev_org.commands.status import health_gather
+from dev_org.core.tmux import TmuxSessions
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
     from pathlib import Path
 
 #: What ``gh`` says when it cannot reach GitHub, and its exit code.
@@ -72,13 +74,26 @@ def github_down(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pat
     monkeypatch.setenv("NO_COLOR", "1")
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
     monkeypatch.chdir(tmp_path)
-    with _ends_a_new_tmux_server():
-        yield place / "calls"
+    # A short folder of this test's own: a socket path may not pass about 100 characters.
+    socket_folder = pathlib.Path(tempfile.mkdtemp(prefix="nt-", dir="/tmp"))
+    socket = socket_folder / "s"
+    monkeypatch.setattr(TmuxSessions, "_run", staticmethod(_on_socket(socket)))
+    try:
+        with _ends_a_new_tmux_server(socket):
+            yield place / "calls"
+    finally:
+        shutil.rmtree(socket_folder, ignore_errors=True)
 
 
-def _tmux_socket() -> Path:
-    """The default socket of the suite's throwaway tmux folder."""
-    return pathlib.Path(os.environ["TMUX_TMPDIR"]) / f"tmux-{os.getuid()}" / "default"
+def _on_socket(socket: Path) -> Callable[[list[str]], tuple[int, str]]:
+    """A tmux runner that names this test's own socket with ``-S`` (TMUX-R27)."""
+
+    def run(command: list[str]) -> tuple[int, str]:
+        rest = command[3:] if command[1:2] == ["-L"] else command[1:]
+        done = subprocess.run(["tmux", "-S", str(socket), *rest], capture_output=True, text=True, check=False)
+        return (done.returncode, done.stdout + done.stderr)
+
+    return run
 
 
 def _server_pid(socket: Path) -> int | None:
@@ -103,13 +118,12 @@ def _wait_until_gone(pid: int) -> None:
 
 
 @contextlib.contextmanager
-def _ends_a_new_tmux_server() -> Iterator[None]:
+def _ends_a_new_tmux_server(socket: Path) -> Iterator[None]:
     """End the throwaway tmux server a command such as ``attach`` started (issue #5378).
 
     Only a server that was not there before is ended, through its own socket
     and never by a signal, and the test waits until it has exited (issue #5421).
     """
-    socket = _tmux_socket()
     existed = _server_pid(socket) is not None
     yield
     server = None if existed else _server_pid(socket)
