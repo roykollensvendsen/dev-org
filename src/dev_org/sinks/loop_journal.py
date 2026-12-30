@@ -10,8 +10,10 @@ failed journal write never changes the refusal or the delivery.
 from __future__ import annotations
 
 import contextlib
+import json
+import os
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org import settings
 from dev_org.sinks import records as _sinks
@@ -19,6 +21,7 @@ from dev_org.state.trace_file import append_record
 
 if TYPE_CHECKING:
     import pathlib
+    from collections.abc import Callable
 
 
 class _Diagnosis(Protocol):
@@ -133,6 +136,105 @@ def journal_delivery_ended(
             "payload": payload,
         }
     )
+
+
+#: How much of the trace's end is read for the loop's open starts; a day's trace passes 400 MB.
+_TRACE_TAIL_BYTES = 4_000_000
+
+
+def _pid_alive(pid: int) -> bool:
+    """Whether a process with this id still runs; one we may not signal still runs."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def _loop_lines(trace: pathlib.Path) -> list[dict[str, Any]]:
+    """The loop's own ``loop.`` events at the trace's end, oldest first."""
+    try:
+        with trace.open("rb") as handle:
+            handle.seek(max(0, handle.seek(0, os.SEEK_END) - _TRACE_TAIL_BYTES))
+            lines = handle.read().splitlines()
+    except OSError:
+        return []
+    events = []
+    for line in lines:
+        with contextlib.suppress(ValueError):
+            record = json.loads(line)
+            if _is_loop_event(record):
+                events.append(record)
+    return events
+
+
+def _is_loop_event(record: object) -> bool:
+    """Whether one trace record is a loop's own ``loop.`` event."""
+    if not isinstance(record, dict) or record.get("source") != "dev-org-loop":
+        return False
+    return str(record.get("event_type")).startswith("loop.")
+
+
+def _closed_pids(record: dict[str, Any]) -> list[int] | None:
+    """The processes whose start a record closes; None when it names none.
+
+    A loop's own stop names its ``pid``; a lost loop's stop also lists in
+    ``closes`` every lost process it ends.
+    """
+    payload = record.get("payload")
+    if not isinstance(payload, dict):
+        return None
+    named = [payload.get("pid"), *(payload.get("closes") or [])]
+    pids = [pid for pid in named if isinstance(pid, int)]
+    return pids or None
+
+
+def _open_starts(events: list[dict[str, Any]]) -> set[int]:
+    """The processes whose ``loop.started`` no ``loop.stopped`` has closed.
+
+    A stop closes the starts of the processes it names; a stop naming none
+    closes every start before it, as the trace's older records did. A start
+    naming no process cannot be matched, so it is left out.
+    """
+    open_pids: set[int] = set()
+    for record in events:
+        kind = record.get("event_type")
+        pids = _closed_pids(record)
+        if kind == "loop.started":
+            open_pids.update(pids or [])
+        elif kind == "loop.stopped" and pids is None:
+            open_pids.clear()
+        elif kind == "loop.stopped":
+            open_pids.difference_update(pids or [])
+    return open_pids
+
+
+def lost_loop_stop(
+    trace: pathlib.Path | None = None, alive: Callable[[int], bool] = _pid_alive
+) -> dict[str, object] | None:
+    """The ``loop.stopped`` payload a lost loop never wrote, or None (DEL-R17, issue #5888).
+
+    A loop whose start has no stop after it, and whose process is gone,
+    ended without a stop request. The new loop writes this payload before
+    its own start, with the time of the old loop's last event and the cause
+    ``lost``. A draining loop that still runs is not lost.
+    """
+    events = _loop_lines(trace or _trace())
+    lost = sorted(pid for pid in _open_starts(events) if not alive(pid))
+    if not lost:
+        return None
+    return {
+        "reason": "lost",
+        "ran_s": None,
+        "last_event_at": str(events[-1].get("occurred_at") or ""),
+        "runs_on": [],
+        "pid": lost[-1],
+        "closes": lost,
+    }
 
 
 def journal_checkout_recreated(external_id: str, workspace: pathlib.Path, repo: str) -> None:
