@@ -8,6 +8,8 @@ reopened and marked flaky, and a green run no longer closes it. Only the merge
 of its fix does, through the ``Closes`` line of the fix's pull request.
 A red on a commit older than the one that closed the issue says nothing
 about the fix, so it reopens nothing (issue #5904).
+A green run whose commits since the red one left the failing test unchanged
+proves nothing either: the open issue is marked flaky instead of closed (issue #5950).
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ import datetime as dt
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.main_runs import ClosedIssue
+from dev_org.core.main_watch import files_point_to
 
 __all__ = ["ClosedIssue", "RepeatIssues", "closing_merge", "holds_fix", "match_for", "reopen"]
 
@@ -84,10 +87,56 @@ def flaky_body(body: str, tests: Sequence[str], sha: str) -> str:
         "this issue, so the test is flaky. A green run no longer closes this issue; "
         "only the merge of its fix does.\n\n"
     )
+    return _with_section(body, section)
+
+
+def _with_section(body: str, section: str) -> str:
+    """The body with a section put before its failing tests, or at its end without them."""
     if _FAILING_HEADING not in body:
         return f"{body}\n\n{section}".rstrip() + "\n"
     head, tail = body.split(_FAILING_HEADING, 1)
     return f"{head}{section}{_FAILING_HEADING}{tail}"
+
+
+def green_flaky_body(body: str, tests: Sequence[str], sha: str) -> str:
+    """The body with the flaky mark a green run sets when the failing test was not changed (issue #5950)."""
+    if is_flaky(body):
+        return body
+    named = ", ".join(f"`{test}`" for test in tests)
+    section = (
+        f"{FLAKY_HEADING}\n\nMain passed at {sha[:12]}, but no merge since the red run changed "
+        f"{named}, so the test is flaky. A green run does not close this issue; "
+        "only the merge of its fix does.\n\n"
+    )
+    return _with_section(body, section)
+
+
+def green_flaky_note(tests: Sequence[str], sha: str) -> str:
+    """The comment that keeps a watch issue open at green (issue #5950)."""
+    named = ", ".join(f"`{test}`" for test in tests)
+    return (
+        f"Main is green at {sha[:12]}, but no merge since the red run changed {named}. "
+        "Green alone does not fix a test that fails only sometimes, "
+        "so the watch keeps this issue open as flaky."
+    )
+
+
+def _landed(run: MainRun, merges: Sequence[Merge]) -> dt.datetime:
+    """When a run's commit came onto main: its merge, or when the run was made."""
+    return {merge.sha: merge.merged for merge in merges}.get(run.sha, run.made)
+
+
+def last_red_before(runs: Sequence[MainRun], green: MainRun) -> MainRun | None:
+    """The newest failing run made before a green one, or None when the read holds none."""
+    reds = [run for run in runs if run.verdict and not run.green and run.made < green.made]
+    return max(reds, key=lambda run: run.made, default=None)
+
+
+def changed_since(red: MainRun, green: MainRun, merges: Sequence[Merge], tests: Sequence[str]) -> bool:
+    """Whether a merge after the red commit, up to the green one, changed a failing test or its module."""
+    start, end = _landed(red, merges), _landed(green, merges)
+    between = [merge for merge in merges if start < merge.merged <= end]
+    return any(files_point_to(merge.files, tests) for merge in between)
 
 
 def reopen_note(tests: Sequence[str], sha: str) -> str:
