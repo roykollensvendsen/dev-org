@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import re
 import sys
 import tomllib
 from dataclasses import dataclass
@@ -230,7 +231,23 @@ def _typed(python: Sequence[str], root: Path) -> list[str]:
     sources = [path for path in python if path.startswith("src/")]
     if not sources:
         return []
-    return sorted({*sources, *_sibling("import_reach", "import_reach.py").direct_importers(sources, root)})
+    reached = {*sources, *_sibling("import_reach", "import_reach.py").direct_importers(sources, root)}
+    excluded = _mypy_excluded(root)
+    return sorted(path for path in reached if not excluded.search(path))
+
+
+def _mypy_excluded(root: Path) -> re.Pattern[str]:
+    """The paths the project's mypy setting excludes, which match nothing when it excludes none.
+
+    mypy applies ``exclude`` only to the files it finds in a folder, never to
+    a file named on its command line. So a gate that names the changed files
+    leaves the excluded ones out itself, or an untyped test it excludes is
+    checked strictly and turns the change red (PR #6110).
+    """
+    settings = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    exclude = settings.get("tool", {}).get("mypy", {}).get("exclude", [])
+    patterns = [exclude] if isinstance(exclude, str) else list(exclude)
+    return re.compile("|".join(f"(?:{pattern})" for pattern in patterns) or "(?!)")
 
 
 def _generated_pages() -> tuple[str, ...]:

@@ -85,3 +85,14 @@ def test_the_workflow_runs_the_plans_gates_and_no_shell_filter_of_its_own() -> N
     assert "PLANNED_GATES: ${{ needs.changes.outputs.gates }}" in text
     assert 'case "$path" in src/*' not in text
     assert "ruff check $MODULE_FOLDERS" not in text
+
+
+def test_a_change_to_a_test_mypy_excludes_is_not_typed_file_by_file() -> None:
+    # mypy's exclude applies only to the files it finds in a folder; named on the
+    # command line, an excluded untyped test was checked strictly, and every
+    # delivery that touched one went red (PR #6110).
+    untyped = "src/dev_org/core/split/tests/test_approve.py"
+    typed = "src/dev_org/core/flow/tests/test_split_proposal_bounded.py"
+    chosen = plan([untyped, typed], "pull_request", ROOT)["typed"].split()
+    assert untyped not in chosen
+    assert typed in chosen
