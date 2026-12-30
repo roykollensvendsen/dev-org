@@ -11,15 +11,19 @@ import ast
 import json
 import pathlib
 import tomllib
-from typing import get_protocol_members
+from typing import TYPE_CHECKING, get_protocol_members
 
 from dev_org import cli, quality_reading, settings
+from dev_org.commands import tests_owners
 from dev_org.core import quality_door as quality
 from dev_org.loop_events import loop_event_sink as _loop_event_sink
 from dev_org.loop_wiring import merge_pass as _loop_merge_pass
 from dev_org.service import read_trace_records
 from dev_org.sinks import records as sink_records
 from dev_org.state.store import AttemptStore, EventStore, InMemoryStore, TaskStore
+
+if TYPE_CHECKING:
+    import pytest
 
 
 def _only_record_contracts(kept: InMemoryStore) -> object:
@@ -148,7 +152,9 @@ def test_the_quality_measure_counts_no_loop_wiring_holder() -> None:
     assert quality.whole_store(facts) == []
 
 
-def test_the_loop_sink_writes_the_runners_task_id(tmp_path, monkeypatch) -> None:
+def test_the_loop_sink_writes_the_runners_task_id(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The sink's task id matches the delivery runner's (t-GH-<number>)."""
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)  # the loop sink reads the settings folder
@@ -161,7 +167,9 @@ def test_the_loop_sink_writes_the_runners_task_id(tmp_path, monkeypatch) -> None
     assert record["task_id"] == "t-GH-94"  # the runner's own id, not "94"
 
 
-def test_a_sink_event_without_an_external_id_is_harmless(tmp_path, monkeypatch) -> None:
+def test_a_sink_event_without_an_external_id_is_harmless(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A payload with no external id writes an empty task id, not a crash."""
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)  # the loop sink reads the settings folder
@@ -175,7 +183,7 @@ def test_a_sink_event_without_an_external_id_is_harmless(tmp_path, monkeypatch) 
     assert record["event_type"] == "loop.no_eligible"
 
 
-def test_the_trace_reader_skips_a_torn_final_line(tmp_path) -> None:
+def test_the_trace_reader_skips_a_torn_final_line(tmp_path: pathlib.Path) -> None:
     """A kill mid-append must not stop the loop: a torn line is skipped.
 
     Regression for the 2026-12-05 night, when a loop killed mid-write left
@@ -191,3 +199,22 @@ def test_the_trace_reader_skips_a_torn_final_line(tmp_path) -> None:
     records = read_trace_records(trace)
 
     assert [record["event_type"] for record in records] == ["loop.picked"]
+
+
+SINKS = pathlib.Path(__file__).resolve().parents[1]
+
+
+def test_the_test_owners_list_no_sinks_test_in_the_shared_folder() -> None:
+    """``dev-org tests owners`` no longer finds this file among the shared tests (issue #6011)."""
+    listed = {entry["path"] for entry in tests_owners.report(SINKS.parents[2])["files"]}
+
+    assert "tests/test_loop_sink.py" not in listed
+    assert pathlib.Path(__file__).resolve() == SINKS / "tests" / "test_loop_sink.py"
+
+
+def test_the_guide_says_where_the_tests_are_and_how_to_run_only_them() -> None:
+    """The sinks' guide names this file and the command that runs the sinks' tests alone (issue #6011)."""
+    guide = (SINKS / "AGENTS.md").read_text(encoding="utf-8")
+
+    assert "- `tests/test_loop_sink.py`: the sinks' own tests;" in guide
+    assert "`uv run pytest src/dev_org/sinks` runs only them" in guide
