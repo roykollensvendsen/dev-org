@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli
@@ -10,8 +11,6 @@ from dev_org.commands import tests_owners
 from dev_org.core import maintainers
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     import pytest
 
 
@@ -84,3 +83,12 @@ def test_the_command_counts_each_module_s_files_for_a_person(
         "dev_org.beta: 1 files, 1 shared",
         "none: 1 files",
     ]
+
+
+def test_no_shared_test_file_is_owned_by_the_stall_watch_alone() -> None:
+    """The stall watch's own tests live in its folder, not in ``tests/`` (MOD-R1, issue #6139)."""
+    files = tests_owners.report(Path(__file__).resolve().parents[1])["files"]
+    alone = [
+        entry["path"] for entry in files if entry["owner"] == "dev_org.core.stall" and not entry["shared"]
+    ]
+    assert alone == []
