@@ -289,13 +289,7 @@ def _issue_cost_line(events: list[Event]) -> str | None:
         for event in events
         if event.event_type == "session.usage" and isinstance(event.payload, dict)
     ]
-    if not usage:
-        return None
-    cost = show_door.sum_costs(usage)
-    if not cost.totals:
-        return "unknown"
-    line = show_door.format_money(cost.totals)
-    return f"at least {line}" if cost.unknown else line
+    return show_door.cost_line(usage)
 
 
 def _sign_facts(events: list[Event]) -> tuple[str | None, datetime | None]:

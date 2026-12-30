@@ -15,7 +15,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
 from dev_org.core.log.schema import LogError, LogRecord, _is_int, make_record
-from dev_org.core.money import format_money
+from dev_org.core.money import format_money, sum_costs
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -243,6 +243,23 @@ def _claimed_part(word: tuple[str, bool] | None, noun: str) -> str:
         return f"{noun} unknown"
     text, whole = word
     return f"{text} (claimed)" if whole else f"at least {text} (claimed)"
+
+
+def cost_line(payloads: Sequence[Mapping[str, object]]) -> str | None:
+    """What some ``session.usage`` records cost, in words (LOG-R34).
+
+    ``None`` when there is no record at all. A record with no tokens or no
+    price has an unknown cost, never 0: when no record has a known cost the
+    words are ``unknown``, and when only some do they read ``at least`` the
+    known part, never a plain total.
+    """
+    if not payloads:
+        return None
+    cost = sum_costs(payloads)
+    if not cost.totals:
+        return "unknown"
+    words = format_money(cost.totals)
+    return f"at least {words}" if cost.unknown else words
 
 
 def journal_session_usage(  # noqa: PLR0913 - one argument per measured field the page carries
