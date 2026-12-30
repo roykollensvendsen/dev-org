@@ -107,7 +107,8 @@ def status(args: argparse.Namespace) -> int:
     _show_hint(seen)
     for line in lines:
         cli_shell.result(line)
-    return 0
+    # A source that could not be read still shows its view, then exits 3 (CLI-R18).
+    return int(cli_shell.Exit.OK if seen.board_ok and seen.log_ok else cli_shell.Exit.UNREACHABLE)
 
 
 def _show_hint(seen: Overview) -> None:
