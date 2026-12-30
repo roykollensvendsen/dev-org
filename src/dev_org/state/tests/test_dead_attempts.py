@@ -152,7 +152,7 @@ def test_the_overview_counts_only_the_live_attempt_as_running() -> None:
     assert _status(store, live.id) == "running"
     entry = next(entry for entry in blocks["next"] if entry[0].external_id == "3")
     view = status_module._View(now=NOW, width=80, ascii_marks=True, store=store)  # noqa: SLF001 - the overview's own classification
-    assert status_module._state_line(entry[0], entry[1], "died", view) == "died, no ending recorded"  # noqa: SLF001 - the overview's own classification
+    assert status_module._state_line(entry[0], entry[1], "died", view) == "failed: died, no ending recorded"  # noqa: SLF001 - the overview's own classification
 
 
 def test_the_four_settle_functions_live_in_the_attempts_module() -> None:
