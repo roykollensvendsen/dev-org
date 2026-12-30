@@ -16,6 +16,7 @@ back on. It writes no event, but releasing a hold takes a label off a PR.
 - `module_work.py`: which issues already work on each module, for Hotspots.
 - `needs.py`: the Needs you rows, held pull requests and stalled work; releases a hold.
 - `steps.py`: folds repeated events into distinct steps and writes their lines.
+- `tests/`: the module's own tests of what the view prints; `conftest.py` there lends them the shared guards.
 - `watch.py`: the durable log's new steps; only `durable_events` is called today.
 
 The trace readers it falls back on, `trace.py`, `trace_tail.py` and

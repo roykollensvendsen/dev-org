@@ -28,10 +28,13 @@ def _sections(guide: str) -> dict[str, str]:
 
 
 def _unnamed(folder: Path, guide: str) -> list[str]:
-    """The folder's Python files that have no entry with a job in the guide's list of files."""
+    """The folder's Python files that have no entry with a job in the guide's list of files.
+
+    A listed folder, written with its slash as ``tests/``, names every file in it.
+    """
     listed = set(re.findall(r"^- `([^`]+)`: \S", _sections(guide)["What is here"], flags=re.MULTILINE))
     files = {path.relative_to(folder).as_posix() for path in folder.rglob("*.py")}
-    return sorted(files - listed)
+    return sorted(name for name in files - listed if f"{name.split('/')[0]}/" not in listed)
 
 
 def test_the_follow_guide_covers_purpose_files_rules_and_skills() -> None:

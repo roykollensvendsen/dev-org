@@ -8,19 +8,26 @@ to the temporary trace and says so, never pretending to a full history.
 
 from __future__ import annotations
 
+import importlib
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
-import _pg
 import psycopg
 import pytest
 
-from dev_org import cli
+from dev_org.follow import watch as follow_watch
 from dev_org.state import PostgresStore
 from dev_org.state.models import Event
 
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+#: The shared database helper; this folder's conftest puts the shared tests folder on the path.
+_pg = importlib.import_module("_pg")
+
 
 @pytest.fixture
-def durable(pg_test_dsn: str | None) -> PostgresStore | None:
+def durable(pg_test_dsn: str | None) -> Iterator[PostgresStore]:
     """A durable store on the disposable database; skipped when unreachable.
 
     Never the operational ``devorg`` (t-GH-166): the fixture connects to the
@@ -40,7 +47,9 @@ def durable(pg_test_dsn: str | None) -> PostgresStore | None:
     _pg.wipe(pg_test_dsn)
 
 
-def test_durable_events_returns_the_log_in_order(durable, monkeypatch, pg_test_dsn: str | None) -> None:
+def test_durable_events_returns_the_log_in_order(
+    durable: PostgresStore, monkeypatch: pytest.MonkeyPatch, pg_test_dsn: str | None
+) -> None:
     """durable_events reads the durable log, in insertion order."""
     assert pg_test_dsn is not None  # the fixture already skipped if None
     # Point the CLI's own DSN at the disposable database so the helper reads
@@ -70,12 +79,12 @@ def test_durable_events_returns_the_log_in_order(durable, monkeypatch, pg_test_d
         )
     )
 
-    events = cli.durable_events()
+    events = follow_watch.durable_events()
     assert events is not None
     assert [e.id for e in events] == ["ev-1", "ev-2"]  # in order, no task needed
 
 
-def test_durable_events_returns_none_when_unreachable(monkeypatch) -> None:
+def test_durable_events_returns_none_when_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
     """No durable log: the helper returns None so follow falls back honestly."""
     monkeypatch.setenv("DEVORG_PG_DSN", "host=localhost port=1 dbname=x user=x")
-    assert cli.durable_events() is None
+    assert follow_watch.durable_events() is None

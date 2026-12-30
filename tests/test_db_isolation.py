@@ -34,7 +34,7 @@ PG_MODULES = (
     "test_pg_store.py",
     "test_restart_recovery.py",
     "test_backup.py",
-    "test_follow_stream.py",
+    "../src/dev_org/follow/tests/test_follow_stream.py",
     "test_a77_rest_mcp_equivalence.py",
 )
 

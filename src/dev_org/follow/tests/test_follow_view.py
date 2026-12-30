@@ -207,7 +207,7 @@ def test_every_part_of_a_follow_row_keeps_its_exact_text() -> None:
         _event("pr.opened", at + 3 * second, {"pr": 42}),
         _event("loop.delivered", at + 4 * second, {}),
     ]
-    prior = {("t-9", "a-9"): {"model": "acme/m2"}}
+    prior: dict[tuple[str, str | None], dict[str, str]] = {("t-9", "a-9"): {"model": "acme/m2"}}
     lines = render_follow_lines(events, prior=prior)
     clock = [text_fit.clock_seconds(at + n * second) for n in range(5)]
     head = "task=t-9            attempt=a-9                      lane=L2  engine=acp       model=acme/m2"

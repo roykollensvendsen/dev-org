@@ -36,8 +36,9 @@ BACKLOG = ROOT / ".bootstrap" / "github-backlog.json"
 TABLE_ROW = re.compile(r"^\|\s*(A\d{2})\s*\|")
 #: Range notation inside a "From step" cell, e.g. "A19-A22".
 _RANGE = re.compile(r"A(\d{2})(?:[-\u2013]A(\d{2}))?")
-#: Every "tests/something.py::maybe_a_test" reference inside an evidence string.
-_REF = re.compile(r"(?:tests|docs)/[A-Za-z0-9_.-]+\.(?:py|md)(?:::[A-Za-z0-9_]+)?")
+#: Every "tests/something.py::maybe_a_test" reference inside an evidence string,
+#: also in a module's own tests folder under src/ (ADR-DEV-036).
+_REF = re.compile(r"(?:src/[A-Za-z0-9_/]+/)?(?:tests|docs)/[A-Za-z0-9_.-]+\.(?:py|md)(?:::[A-Za-z0-9_]+)?")
 #: The issue key in the backlog that carries the step-1 mandatory list.
 PILOT_KEY = "pilot"
 
@@ -120,7 +121,10 @@ STEP1_EVIDENCE: dict[str, str] = {
     "A79": "tests/test_gateway_service.py::test_a_denied_action_is_rejected_before_any_external_call",
     "A80": "tests/test_agent_adapter_contract.py (OpenCode adapter satisfies the AgentAdapter contract)",
     "A81": "tests/test_work_view.py + tests/test_tmux_sessions.py (attach/detach/reattach; engine and model)",
-    "A82": "tests/test_follow_stream.py + tests/test_restart_recovery.py (zero-worker history; restart)",
+    "A82": (
+        "src/dev_org/follow/tests/test_follow_stream.py + tests/test_restart_recovery.py "
+        "(zero-worker history; restart)"
+    ),
     "A83": "tests/test_session_history.py + tests/test_session_steer.py (transcript read-only; admission)",
     "A84": (
         "tests/test_generation_gate.py (build from the recorded spec version; refuse a next "

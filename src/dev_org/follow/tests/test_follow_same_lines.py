@@ -137,7 +137,8 @@ def test_follow_prints_the_same_lines_on_a_recorded_trace(
 
     to_event = event_from_trace
     events = [
-        to_event(r, task_id=r["task_id"], attempt_id=r["attempt_id"]) for r in read_trace_records(trace)
+        to_event(r, task_id=str(r["task_id"]), attempt_id=str(r["attempt_id"]))
+        for r in read_trace_records(trace)
     ]
     log = _OnlyEvents(events)
     monkeypatch.setattr(follow_watch, "_open_event_log", lambda: (_Connection(), log))
