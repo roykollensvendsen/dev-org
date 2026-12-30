@@ -172,6 +172,12 @@ def issue_durations(records: Iterable[Mapping[str, object]], issue: int) -> list
     return issues_durations(records, [issue])[issue]
 
 
+def _unfinished_ends(records: list[Mapping[str, object]], wanted: set[int]) -> list[End]:
+    """The unfinished ends of the ``wanted`` issues, oldest first."""
+    ends = [e for r in _of(records, "delivery.ended") if (e := end_of(r)) and e.issue in wanted]
+    return sorted((e for e in ends if e.outcome in {"draft", "no-pr"}), key=lambda e: e.at)
+
+
 def issues_durations(records: Iterable[Mapping[str, object]], issues: Iterable[int]) -> dict[int, list[int]]:
     """:func:`issue_durations` for many issues, reading the trace once (issue #5986).
 
@@ -180,8 +186,7 @@ def issues_durations(records: Iterable[Mapping[str, object]], issues: Iterable[i
     """
     every = list(records)
     wanted = set(issues)
-    ends = [e for r in _of(every, "delivery.ended") if (e := end_of(r)) and e.issue in wanted]
-    unfinished = sorted((e for e in ends if e.outcome in {"draft", "no-pr"}), key=lambda e: e.at)
+    unfinished = _unfinished_ends(every, wanted)
     durations = _durations(every, unfinished)
     in_time = finished_in_time(every)
     found: dict[int, list[int]] = {issue: [] for issue in wanted}
