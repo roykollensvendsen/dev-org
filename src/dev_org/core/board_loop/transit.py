@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.board_loop.bounded_step import ENDED, SPLIT_BOUND_S, BoundedStep
+from dev_org.core.board_loop.bounded_step import ENDED, SPLIT_BOUND_S, BoundedStep, split_ended_late
 from dev_org.core.branches import MEND_TITLE_MARK
 from dev_org.core.idle_groom_round import Propose, groom_after_empty_look, groom_free_lanes
 from dev_org.core.limits import grooms_for, lane_refusal, lanes_for
@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     from dev_org.core.board import BoardIssue
+    from dev_org.core.board_loop.bounded_step import Wait
     from dev_org.core.limits import Places
     from dev_org.core.loop_cycle import SplitCadence
 
@@ -59,6 +60,7 @@ class TransitSteps:
     _clock: Callable[[], float]
     _last_merge: float | None
     split_bound_s: float = SPLIT_BOUND_S  # how long the split proposal may run (issue #3174)
+    split_wait: Wait | None = None  # how the bound is waited; a test uses the loop's clock (issue #5986)
     machine_full: Callable[[], dict[str, object] | None] | None = None  # no start while full (issue #4114)
     _mend_alone: bool = False  # a mend passed the load guard, so the look starts it alone (issue #4417)
 
@@ -148,8 +150,11 @@ class TransitSteps:
         """
         if self.propose_splits is None or not self._split_cadence.due():
             return
+        late = split_ended_late(self._emit, self._clock)
         try:
-            outcome, result = self._split_step.run(self.propose_splits, self.split_bound_s)
+            outcome, result = self._split_step.run(
+                self.propose_splits, self.split_bound_s, late=late, wait_for=self.split_wait
+            )
         except Exception as error:  # noqa: BLE001 - a failed proposal must not stop the loop
             self._emit("loop.split_proposal_failed", {"error": str(error)})
             return
@@ -157,6 +162,11 @@ class TransitSteps:
             self._emit(f"loop.split_proposal_{outcome}", {"bound_s": self.split_bound_s})
             return
         self._emit("loop.split_proposal", {"flags": str(result)})
+
+    def _abandon_split_step(self) -> None:
+        """Journal a split proposal still running as the loop exits, which the exit ends (issue #5986)."""
+        if self._split_step.abandon():
+            self._emit("loop.split_proposal_abandoned", {"bound_s": self.split_bound_s})
 
     def _run_escalate(self) -> None:
         """Run the caller's stuck-detection step once per cycle, best-effort.

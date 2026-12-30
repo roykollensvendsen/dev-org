@@ -554,6 +554,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
             self._drain_restart(sleep=sleep, poll=RESTART_DRAIN_POLL_S)
         else:
             self._join_lanes()
+        self._abandon_split_step()  # the exit ends a split proposal still running (issue #5986)
         if self.log is not None and not dry_run:
             # The line names who wrote the stop request (LOG-R26), or nobody when none was written.
             asker = self._stop_source() if self._stopping() else None

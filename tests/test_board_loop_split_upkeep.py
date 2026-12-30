@@ -90,9 +90,9 @@ def test_a_split_proposal_past_its_bound_is_cut_short_and_traced():
     loop.split_bound_s = 0.05
     try:
         loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
+        kinds = [kind for kind, _payload in events]  # before the step ends and journals itself late
     finally:
         release.set()
-    kinds = [kind for kind, _payload in events]
     assert "loop.split_proposal_cut_short" in kinds
     assert "loop.split_proposal" not in kinds
 
