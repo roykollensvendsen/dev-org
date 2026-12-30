@@ -105,7 +105,7 @@ def test_the_unwired_body_says_part_of_and_passes_the_check() -> None:
     """AC2: the body ends ``Part of #N`` with no ``Closes`` line, and CI's body check accepts it."""
     body = _Board().deliver(UNWIRED_REPORT)
 
-    assert body.endswith("Part of #1452")
+    assert body.endswith("Part of #1452, which stays open.")
     assert "Closes #" not in body
     assert check_pr_body.faults(body)[0] == []
 

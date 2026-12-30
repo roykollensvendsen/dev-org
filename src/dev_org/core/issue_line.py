@@ -20,6 +20,9 @@ if TYPE_CHECKING:
 #: Why an unfinished delivery's issue stays open, as its last lines say it.
 NOT_FINISHED = "This change does not finish the issue, which stays open."
 
+#: What follows ``Part of #N`` on an unfinished delivery's last line (GIT-R16).
+STAYS_OPEN = ", which stays open."
+
 #: The part of an unfinished delivery's text that says what comes next (GIT-R13).
 NEXT_HEADING = "## What happens next"
 
@@ -33,10 +36,13 @@ def bare_number(issue: str) -> str:
 
 
 def last_lines(issue: str, open_because: str = "") -> str:
-    """The last lines of a text: ``Closes #N``, or why the issue stays open and ``Part of #N`` (GIT-R16)."""
+    """The last lines of a text: ``Closes #N``, or why the issue stays open and ``Part of #N`` (GIT-R16).
+
+    The open line ends ``, which stays open.`` as GIT-R16 writes it; the
+    body check and CI read both lines exactly as they stand.
+    """
     number = bare_number(issue)
-    # The pull request rules accept each line only as it stands, with nothing after the number.
-    return f"{open_because}\n\nPart of #{number}" if open_because else f"Closes #{number}"
+    return f"{open_because}\n\nPart of #{number}{STAYS_OPEN}" if open_because else f"Closes #{number}"
 
 
 def finished(body: str, closing_line: str) -> str:
@@ -101,6 +107,7 @@ def _late_end(external_id: str, *, all_checked: bool) -> str:
 __all__ = [
     "NEXT_HEADING",
     "NOT_FINISHED",
+    "STAYS_OPEN",
     "bare_number",
     "finished",
     "last_lines",

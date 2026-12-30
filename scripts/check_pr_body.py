@@ -15,7 +15,7 @@ specification:
     ## What a reviewer should push on   (optional; or What happens next)
     ## How it was checked
     ## The details, for whoever maintains this
-    Closes #N   |   Part of #N   |   No issue: <reason>
+    Closes #N   |   Part of #N, which stays open.   |   No issue: <reason>
 
 The form is checked and blocks: what can be measured without judgement. The
 prose only warns, since how plain a sentence is stays a judgement:
@@ -58,7 +58,7 @@ OPTIONAL_AFTER = {
     "## What happens next": "## What changed",
 }
 STATUS_LINES = ("Status:", "Needs you:", "Written by dev-org")
-ISSUE_LINE = re.compile(r"^(?:(?:Closes|Part of) #\d+|No issue: \S.*)$")
+ISSUE_LINE = re.compile(r"^(?:Closes #\d+|Part of #\d+(?:, which stays open\.)?|No issue: \S.*)$")
 MADE_BY = re.compile(r"^(?:- ?)?Made by: \S.*$")
 DECISIONS_KEPT = re.compile(r"^\s*(?:[-*] ?)?Decisions kept: (\S.*)$")
 #: A line that is only a command in backticks, with or without a list dash.
