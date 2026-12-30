@@ -15,6 +15,7 @@ import json
 import pathlib
 import re
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 import pytest
 from tests.test_tmux import _USED, READ_AT, _committed, _picked, _started, _story13, _win_rec
@@ -27,6 +28,9 @@ from dev_org.follow import watch as follow_watch
 from dev_org.state.models import Event
 from dev_org.trace_records import trace as follow_trace
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 
 def _record(event_type: str, issue: int | None = None) -> LogRecord:
     """One log record, with only what the window-life-cycle predicates read."""
@@ -36,7 +40,7 @@ def _record(event_type: str, issue: int | None = None) -> LogRecord:
     return LogRecord.from_dict(data)
 
 
-def _append(pool, text: str) -> None:
+def _append(pool: pathlib.Path, text: str) -> None:
     """Append ``text`` to a JSONL pool (pytest's tmp dir keeps fresh files)."""
     with pool.open("a", encoding="utf-8") as handle:
         handle.write(text)
@@ -62,7 +66,7 @@ def test_delivery_ended_is_false_until_cleaned_up() -> None:
     assert delivery_ended([], 13) is False
 
 
-def test_a_refresh_round_reads_only_the_new_lines(tmp_path) -> None:
+def test_a_refresh_round_reads_only_the_new_lines(tmp_path: pathlib.Path) -> None:
     """A refresh round reads only the lines added since the last round.
 
     One ``RawTraceTail`` stays in the process (one view, one read position): the
@@ -81,7 +85,7 @@ def test_a_refresh_round_reads_only_the_new_lines(tmp_path) -> None:
         encoding="utf-8",
     )
     tail = follow_trace.RawTraceTail(pool)
-    rounds: list[list[str]] = []
+    rounds: list[list[object]] = []
 
     def first_refresh() -> bool:
         rounds.append([r["event_type"] for r in tail.read()])
@@ -101,7 +105,7 @@ def test_a_refresh_round_reads_only_the_new_lines(tmp_path) -> None:
     assert rounds == [["one", "two", "three"], ["four"]]
 
 
-def test_the_loop_draws_once_each_round_until_it_is_told_to_end(tmp_path) -> None:
+def test_the_loop_draws_once_each_round_until_it_is_told_to_end(tmp_path: pathlib.Path) -> None:
     """A ``ViewLoop`` draws once per round and stops when its round says so.
 
     The loop owns the cadence (TMUX-R12) and runs as one process: each call of
@@ -158,7 +162,7 @@ def test_the_default_interval_is_the_redraw_cadence() -> None:
     assert REDRAW_INTERVAL_S == 5
 
 
-def test_trace_tail_advances_and_reseeds_on_rotation(tmp_path) -> None:
+def test_trace_tail_advances_and_reseeds_on_rotation(tmp_path: pathlib.Path) -> None:
     """``RawTraceTail`` reads a JSONL trace only from where it last stopped.
 
     The first read seeds from the whole pool; a later read returns only the
@@ -181,7 +185,9 @@ def test_trace_tail_advances_and_reseeds_on_rotation(tmp_path) -> None:
     assert [r["event_type"] for r in tail.read()] == ["restart"]
 
 
-def test_follow_once_marks_the_watch_ended_when_the_delivery_is_done(monkeypatch, tmp_path) -> None:
+def test_follow_once_marks_the_watch_ended_when_the_delivery_is_done(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
     """A delivery's own follow pane stops once its ``cleanup.done`` is in the stream.
 
     ``_follow_once`` watches the durable stream for the pane's task; when a
@@ -250,7 +256,7 @@ def test_no_module_imports_the_old_tmux_views_place() -> None:
         r"^\s*(from\s+dev_org\.core\.tmux_views\b|from\s+dev_org\.core\s+import\s+.*\btmux_views\b|import\s+dev_org\.core\.tmux_views\b)",
         re.MULTILINE,
     )
-    root = pathlib.Path(__file__).parent.parent
+    root = pathlib.Path(__file__).parents[5]
     offenders = [
         str(path.relative_to(root))
         for folder in ("src", "tests")
@@ -527,7 +533,9 @@ _PINNED_ENDED_80 = [
     ],
     ids=["running-40", "running-80", "waiting-40", "waiting-80", "ended-40", "ended-80"],
 )
-def test_the_delivery_window_text_is_pinned(story, issue, width, height, expected) -> None:
+def test_the_delivery_window_text_is_pinned(
+    story: Callable[[], list[LogRecord]], issue: int, width: int, height: int, expected: list[str]
+) -> None:
     """A running, a waiting and an ended delivery draw the same rows at 40 and 80 columns (issue #2438).
 
     The window is drawn on every tmux tick, so a change to how its layout is

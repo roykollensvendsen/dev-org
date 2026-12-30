@@ -136,6 +136,12 @@ module = ["dev_org.tui.world", "dev_org.tui.widgets", "dev_org.tui.dialogs", "de
           "dev_org.tui.sections", "dev_org.tui.screens", "dev_org.tui.top"]
 ignore_errors = true
 
+# A module's own tests may still borrow helpers from the shared, untyped tests
+# folder (issue #6090); the type check reads those helpers as untyped values.
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+follow_imports = "skip"
+
 [tool.pytest.ini_options]
 # A module keeps its tests in its own folder (ADR-DEV-036), so every folder
 # named tests is collected; run one module's alone with `pytest src/dev_org/tui`.

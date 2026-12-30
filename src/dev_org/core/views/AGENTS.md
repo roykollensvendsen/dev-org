@@ -50,7 +50,7 @@ The views offer others `views@1`, written in
 
 <!-- not run: the suite runs these test files and checks itself -->
 ```
-uv run pytest tests/test_log.py tests/test_tmux.py tests/test_tmux_views.py
+uv run pytest tests/test_log.py tests/test_tmux.py src/dev_org/core/views/tests
 uv run ruff check src/dev_org/core/views
 uv run mypy src/dev_org/core/views
 ```
