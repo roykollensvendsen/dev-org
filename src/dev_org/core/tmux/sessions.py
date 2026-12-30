@@ -119,7 +119,7 @@ class TmuxSessions(StatusLine):
             title = f"{name} [{status}] {progress}"
             view_cmd = self._render_view(row)
             if self._exists(name):
-                self.run(["tmux", "rename-window", "-t", f"{name}:0", title])
+                diagnostics.extend(self._retitle(name, title))
                 alive, repaired, note = self._ensure_view_pane(name, view_cmd)
                 if repaired or not alive:
                     diagnostics.append(f"{name}: {note}")
@@ -272,6 +272,11 @@ class TmuxSessions(StatusLine):
                 if code != 0:
                     diagnostics.append(f"{target}: cannot unset {key}: {out.strip()}")
         return diagnostics
+
+    def _retitle(self, name: str, title: str) -> list[str]:
+        """Give a session's window its current title; return why tmux refused, if it did."""
+        code, out = self.run(["tmux", "rename-window", "-t", f"{name}:0", title])
+        return [] if code == 0 else [f"{name}: cannot rename window: {out.strip()}"]
 
     def _render_view(self, row: dict[str, object]) -> str | None:
         """The view command for one row: fixed command or rendered per row."""
