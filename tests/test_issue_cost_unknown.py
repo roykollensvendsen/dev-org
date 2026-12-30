@@ -58,6 +58,12 @@ def _usage(index: int, **changes: object) -> Event:
     )
 
 
+def _work_cost(flow_text: str) -> str:
+    """The ``work`` part of the ``cost by phase`` row, which names every phase."""
+    row = next(line for line in flow_text.splitlines() if line.startswith("cost by phase: "))
+    return next(part for part in row.removeprefix("cost by phase: ").split(", ") if part.startswith("work "))
+
+
 def _store(events: list[Event]) -> InMemoryStore:
     store = InMemoryStore()
     for event in events:
@@ -116,7 +122,7 @@ def test_a_record_without_a_price_has_an_unknown_cost(
     lacking = [_usage(1, **missing)]
     report: dict[str, Any] = json.loads(run_flow(lacking, "--json"))
     assert report["cost"]["phases"]["work"] == {"cost": None, "unknown_records": 1}
-    assert "cost by phase: work unknown" in run_flow(lacking).splitlines()
+    assert _work_cost(run_flow(lacking)) == "work unknown"
     assert _show_cost(monkeypatch, capsys, lacking).split()[1:] == ["unknown"]
 
 
@@ -126,7 +132,7 @@ def test_an_issue_sum_with_an_unknown_record_reads_at_least_the_known_part(
     """AC2: two known records of USD 2.00 and one without a price read ``at least USD 4.00``."""
     events = [_usage(1), _usage(2, price_per_million_out=None), _usage(3)]
     assert _show_cost(monkeypatch, capsys, events).split(maxsplit=1)[1] == "at least USD 4.00"
-    assert "cost by phase: work at least USD 4.00" in run_flow(events).splitlines()
+    assert _work_cost(run_flow(events)) == "work at least USD 4.00"
 
 
 def test_an_old_cost_keeps_the_price_stored_in_its_record(
