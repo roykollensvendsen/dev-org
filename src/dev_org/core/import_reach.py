@@ -8,6 +8,11 @@ runs, because the imports cannot tell what it reads. The whole suite runs
 when a changed file is not Python, lies outside the source and test folders,
 is gone, or is a `conftest.py`, `pyproject.toml` or `uv.lock`.
 
+Where the reach is most of the suite, as for nearly any change to the core,
+:func:`direct_choice` takes one hop instead: the changed tests, the tests that
+import a changed file themselves, the tests that import nothing, and the
+contract tests (issue #6002).
+
 CI loads the module rule by its path before the project is installed, and
 that rule loads this file the same way, so it imports the standard library
 alone.
@@ -26,6 +31,8 @@ if TYPE_CHECKING:
 FOLDERS = ("src", "tests")
 #: Files whose change can affect every test, so they take the whole suite.
 EVERYWHERE = ("pyproject.toml", "uv.lock", "conftest.py")
+#: The folder of CI's own workflows: a change there is checked by the whole suite.
+WORKFLOWS = ".github/"
 
 #: Above this share of the test files, the whole suite runs instead. It runs
 #: split over parallel groups, while the chosen tests run in one job: on
@@ -36,6 +43,10 @@ WHOLE_SHARE = 0.5
 #: Below this many test files one job is quick whatever it chooses, so the
 #: share above is not applied.
 WHOLE_FLOOR = 40
+
+#: A test file whose name holds this checks a contract between modules; the
+#: narrow one-hop choice always runs them (issue #6002).
+CONTRACT_MARK = "contract"
 
 
 def _dotted(path: str) -> str:
@@ -49,8 +60,9 @@ def _dotted(path: str) -> str:
 
 
 def _is_test(path: str) -> bool:
-    name = path.rsplit("/", 1)[-1]
-    return name.startswith("test_") and name.endswith(".py")
+    """A `test_*.py` file in a folder named `tests`, as pytest collects; `core/test_planner.py` is code."""
+    folder, _, name = path.rpartition("/")
+    return "tests" in folder.split("/") and name.startswith("test_") and name.endswith(".py")
 
 
 def _named(node: ast.AST, package: str) -> list[str]:
@@ -166,10 +178,57 @@ def reached_tests(paths: Iterable[str], root: Path) -> tuple[str, ...]:
     if _needs_whole(changed, files):
         return ()
     users = _users(files)
-    source = [path for path in files if path.startswith("src/")]
-    free = {path for path in files if _is_test(path)} - _reached(source, users)
     reached = {path for path in _reached(changed, users) if _is_test(path)}
-    return _narrow_or_whole(reached | free, files)
+    return _narrow_or_whole(reached | _free(files, users), files)
+
+
+def direct_choice(paths: Iterable[str], root: Path) -> tuple[str, ...]:
+    """One hop of a change whose reach is most of the suite (issue #6002); empty for the whole suite.
+
+    The changed tests, the tests that import a changed file themselves, the
+    tests that import nothing from the source tree, and every contract test.
+    A broad file, such as `pyproject.toml` or a `conftest.py`, still takes the
+    whole suite, and so does a choice that is still most of it. A changed
+    file that is not Python, such as a document, adds no test of its own. The push to
+    main runs the whole suite, so a test this misses shows there.
+    """
+    changed = [path for path in paths if path]
+    files = _sources(root)
+    if _broad(changed, files):
+        return ()
+    users = _users(files)
+    tests = {path for path in files if _is_test(path)}
+    own = {path for path in changed if path in tests}
+    direct = {user for path in changed for user in users.get(path, ()) if user in tests}
+    contract = {path for path in tests if CONTRACT_MARK in path.rsplit("/", 1)[-1]}
+    return _narrow_or_whole(own | direct | contract | _free(files, users), files)
+
+
+def _broad(paths: list[str], files: dict[str, str]) -> bool:
+    """Whether a change can reach tests that one hop of imports cannot name.
+
+    A file every test can feel, the workflow CI itself runs, and a Python file
+    the rule does not read: one that is gone, or a script outside the source
+    and test folders. Any other file, such as a document, is left to the
+    tests that import nothing and to the reading tests CI runs on every
+    change that skips the groups.
+    """
+    return not paths or any(_is_broad(path, files) for path in paths)
+
+
+def _is_broad(path: str, files: dict[str, str]) -> bool:
+    everywhere = path.rsplit("/", 1)[-1] in EVERYWHERE or path.startswith(WORKFLOWS)
+    return everywhere or (path.endswith(".py") and path not in files)
+
+
+def _free(files: dict[str, str], users: dict[str, set[str]]) -> set[str]:
+    """The tests no source file reaches: nothing shows what they read, so they always run.
+
+    A test kept in a module's own folder lies under `src/` too, so only the
+    source files that are not tests start the reach.
+    """
+    source = [path for path in files if path.startswith("src/") and not _is_test(path)]
+    return {path for path in files if _is_test(path)} - _reached(source, users)
 
 
 def _narrow_or_whole(chosen: set[str], files: dict[str, str]) -> tuple[str, ...]:

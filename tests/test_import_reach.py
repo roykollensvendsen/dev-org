@@ -96,3 +96,113 @@ def test_the_rule_reads_on_the_older_python_ci_starts_with() -> None:
     rule = RULE.read_text(encoding="utf-8")
     ast.parse(rule, feature_version=(3, 12))
     assert "dev_org" not in "".join(line for line in rule.splitlines() if line.startswith(("import", "from")))
+
+
+def _wide(root: Path) -> Path:
+    """The tree with enough tests that reach `alone` only through `shared` to make its reach most tests."""
+    for number in range(import_reach.WHOLE_FLOOR):
+        many = root / f"tests/test_many_{number}.py"
+        many.write_text("from dev_org.core import shared\n", encoding="utf-8")
+    (root / "tests/test_store_contract.py").write_text("from dev_org.core import unused\n", encoding="utf-8")
+    return root
+
+
+def test_a_core_change_reaching_most_tests_runs_one_hop_of_them(tmp_path: Path) -> None:
+    """Issue #6002: the tests that import the change themselves, the free ones and the contract tests."""
+    root = _wide(_tree(tmp_path))
+    assert import_reach.reached_tests(["src/dev_org/core/alone.py"], root) == ()
+    assert import_reach.direct_choice(["src/dev_org/core/alone.py"], root) == (
+        "tests/test_ceiling.py",
+        "tests/test_guard.py",
+        "tests/test_store_contract.py",
+    )
+    outputs = module_tests.plan(["src/dev_org/core/alone.py"], "pull_request", root)
+    assert outputs["code"] == "false"
+    assert outputs["tests"] == "tests/test_ceiling.py tests/test_guard.py tests/test_store_contract.py"
+
+
+def test_a_changed_test_runs_itself_in_the_one_hop_choice(tmp_path: Path) -> None:
+    root = _wide(_tree(tmp_path))
+    chosen = import_reach.direct_choice(["src/dev_org/core/alone.py", "tests/test_many_3.py"], root)
+    assert "tests/test_many_3.py" in chosen
+    assert "tests/test_many_4.py" not in chosen
+
+
+def test_a_one_hop_choice_still_most_of_the_suite_runs_the_groups(tmp_path: Path) -> None:
+    root = _wide(_tree(tmp_path))
+    assert import_reach.direct_choice(["src/dev_org/core/shared.py"], root) == ()
+    assert module_tests.plan(["src/dev_org/core/shared.py"], "pull_request", root)["code"] == "true"
+
+
+def test_a_broad_change_still_runs_the_groups(tmp_path: Path) -> None:
+    root = _wide(_tree(tmp_path))
+    (root / "conftest.py").write_text("", encoding="utf-8")
+    for broad in ("pyproject.toml", "uv.lock", "tests/conftest.py", "conftest.py"):
+        changed = ["src/dev_org/core/alone.py", broad]
+        assert import_reach.direct_choice(changed, root) == (), broad
+        outputs = module_tests.plan(changed, "pull_request", root)
+        assert outputs["code"] == "true", broad
+        assert outputs["tests"] == "", broad
+
+
+def test_a_small_change_keeps_its_whole_reach(tmp_path: Path) -> None:
+    root = _wide(_tree(tmp_path))
+    outputs = module_tests.plan(["src/dev_org/core/unused.py"], "pull_request", root)
+    assert outputs["code"] == "false"
+    assert (
+        outputs["tests"]
+        == "tests/test_ceiling.py tests/test_guard.py tests/test_other.py tests/test_store_contract.py"
+    )
+
+
+def test_a_core_change_on_main_runs_the_whole_suite(tmp_path: Path) -> None:
+    root = _wide(_tree(tmp_path))
+    outputs = module_tests.plan(["src/dev_org/core/alone.py"], "push", root)
+    assert outputs["code"] == "true"
+    assert outputs["tests"] == ""
+
+
+def test_a_file_in_no_module_runs_the_nearest_tests_folder(tmp_path: Path) -> None:
+    """A module's own tests may lie in its `tests/` folder rather than the shared one."""
+    root = _wide(_tree(tmp_path))
+    (root / "src/dev_org/core/module.toml").unlink()
+    own = root / "src/dev_org/core/tests/test_own.py"
+    own.parent.mkdir()
+    own.write_text("from dev_org.core import unused\n", encoding="utf-8")
+    outputs = module_tests.plan(["src/dev_org/core/alone.py"], "pull_request", root)
+    assert outputs["code"] == "false"
+    assert "src/dev_org/core/tests" in outputs["tests"].split()
+    assert "src/dev_org/core/tests/test_own.py" not in outputs["tests"].split()
+
+
+def test_a_test_in_a_module_folder_that_imports_nothing_always_runs(tmp_path: Path) -> None:
+    root = _wide(_tree(tmp_path))
+    free = root / "src/dev_org/core/tests/test_text.py"
+    free.parent.mkdir()
+    free.write_text("import ast\n", encoding="utf-8")
+    assert "src/dev_org/core/tests/test_text.py" in import_reach.direct_choice(
+        ["src/dev_org/core/alone.py"], root
+    )
+
+
+def test_a_document_beside_a_core_change_keeps_the_one_hop_choice(tmp_path: Path) -> None:
+    """The reading tests run on every change that skips the groups, so a document adds none of its own."""
+    root = _wide(_tree(tmp_path))
+    chosen = import_reach.direct_choice(["src/dev_org/core/alone.py", "docs/notes.md"], root)
+    assert chosen == ("tests/test_ceiling.py", "tests/test_guard.py", "tests/test_store_contract.py")
+
+
+def test_a_workflow_script_or_gone_file_beside_a_core_change_runs_the_groups(tmp_path: Path) -> None:
+    root = _wide(_tree(tmp_path))
+    for broad in (".github/workflows/checks.yml", "scripts/tool.py", "src/dev_org/core/gone.py"):
+        assert import_reach.direct_choice(["src/dev_org/core/alone.py", broad], root) == (), broad
+
+
+def test_a_source_file_named_like_a_test_is_not_a_test(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    (root / "src/dev_org/core/test_planner.py").write_text(
+        "from dev_org.core import alone\n", encoding="utf-8"
+    )
+    assert "src/dev_org/core/test_planner.py" not in import_reach.reached_tests(
+        ["src/dev_org/core/alone.py"], root
+    )

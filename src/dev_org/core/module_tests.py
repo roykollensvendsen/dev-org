@@ -35,10 +35,20 @@ if TYPE_CHECKING:
 CHOSEN_TESTS_ENV = "DEVORG_CHECK_TESTS"
 
 #: Files that can affect running code; a change to any of them is "code".
-CODE_PATTERNS = ("src/*", "tests/*", "pyproject.toml", "uv.lock", ".github/workflows/*", "scripts/*.py")
+CODE_PATTERNS = (
+    "src/*",
+    "tests/*",
+    "conftest.py",
+    "pyproject.toml",
+    "uv.lock",
+    ".github/workflows/*",
+    "scripts/*.py",
+)
 DECLARATION = "module.toml"
 #: The folder below a module's own that holds its tests, whether or not its `module.toml` names it.
 TESTS_FOLDER = "tests"
+#: The parts of the package's own folder, `src/dev_org`, which is no module's folder.
+PACKAGE_DEPTH = 2
 
 #: The variable a delivery names its changed files in, separated by spaces;
 #: ``dev-org check`` runs the gates the plan names for them (issue #5864).
@@ -235,28 +245,49 @@ def _test_plan(changed: list[str], event: str, root: Path) -> dict[str, str]:
     Where the module rule asks for the whole suite on a pull request, the
     tests the changed files reach through their imports run instead, with the
     guards of the modules those files lie in (issue #5758) and the tests kept
-    in those modules' own folders (issue #5760). The folders then
-    name the changed files themselves.
+    in those modules' own folders (issue #5760). Where those reach most of
+    the suite, as nearly every change to the core does, one hop of imports
+    chooses instead (issue #6002). The folders then name the changed files
+    themselves.
     """
     modules = read_modules(root)
     result = classify(changed, event, modules)
     if event != "pull_request" or result["code"] != "true":
         return result
-    reached = _sibling("import_reach", "import_reach.py").reached_tests(changed, root)
+    reach = _sibling("import_reach", "import_reach.py")
+    reached = reach.reached_tests(changed, root) or reach.direct_choice(changed, root)
     if not reached:
         return result
     return {
         **result,
         "code": "false",
         "folders": " ".join(changed),
-        "tests": " ".join(_with_held(reached, _held(changed, modules))),
+        "tests": " ".join(_with_held(reached, _held(changed, modules, root))),
     }
 
 
-def _held(paths: Iterable[str], modules: Sequence[Module]) -> set[str]:
-    """The tests a change to these files always runs: its modules' guards and the tests in their folders."""
-    owners = {_owner(path, modules) for path in paths}
-    return {test for module in owners if module for test in (*module.own_tests(), *module.guards)}
+def _held(paths: Iterable[str], modules: Sequence[Module], root: Path) -> set[str]:
+    """The tests a change to these files always runs: its modules' guards and the tests in their folders.
+
+    A source file in no declared module takes the tests folder of the
+    nearest folder around it that has one (issue #6002).
+    """
+    changed = list(paths)
+    owners = {_owner(path, modules) for path in changed}
+    held = {test for module in owners if module for test in (*module.own_tests(), *module.guards)}
+    loose = [path for path in changed if path.startswith("src/") and _owner(path, modules) is None]
+    return held | {folder for path in loose for folder in _nearest_tests(path, root)}
+
+
+def _nearest_tests(path: str, root: Path) -> list[str]:
+    """The tests folder of the nearest folder around a source file that holds a test, if any does."""
+    parts = path.split("/")[:-1]
+    while len(parts) > PACKAGE_DEPTH:
+        folder = "/".join([*parts, TESTS_FOLDER])
+        if any((root / folder).rglob("test_*.py")):
+            return [folder]
+        parts.pop()
+    return []
 
 
 def _with_held(reached: Iterable[str], held: set[str]) -> list[str]:
@@ -266,11 +297,13 @@ def _with_held(reached: Iterable[str], held: set[str]) -> list[str]:
 
 
 def _sibling(name: str, relative: str) -> ModuleType:
-    """A module of the core named by ``name``: from the package when installed, else by its path as in CI."""
-    try:
+    """A module of the core named by ``name``: from the package when this file came from it, else by its path.
+
+    Loaded by its path, as in CI, this file takes its siblings from beside it
+    too: a `dev_org` installed from another checkout may be older.
+    """
+    if __name__ == "dev_org.core.module_tests":
         return importlib.import_module(f"dev_org.core.{name}")
-    except ImportError:
-        pass
     file = Path(__file__).parent / relative
     spec = importlib.util.spec_from_file_location(f"devorg_{name.replace('.', '_')}", file)
     if spec is None or spec.loader is None:

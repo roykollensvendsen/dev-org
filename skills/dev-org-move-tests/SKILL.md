@@ -44,6 +44,13 @@ folder. These are the lessons from the first day of the work.
 - A choice of more than half the test files runs the parallel groups
   instead: one job with nearly every test is three times slower than the
   groups, and timed tests fail in it (issue #5819).
+- Before that rule gives up, a pull request takes one hop of imports instead
+  (issue #6002): the changed tests, the tests that import a changed file
+  themselves, the tests in the module's own `tests/` folder (or the nearest
+  one around a file in no declared module), the guards, the tests that import
+  nothing, and every test whose name holds `contract`. Only a one-hop choice
+  still above half the suite, or a broad file (`pyproject.toml`, `uv.lock`,
+  any `conftest.py`, the root one included), runs the groups.
 
 ## Moving files
 
