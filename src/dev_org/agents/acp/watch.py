@@ -98,6 +98,7 @@ async def wait_and_commit(
         else:
             # No live session (a test double): poll on a fixed cadence.
             await asyncio.sleep(5)
+        _last_look(watch, touched)
         return watch.finalize(base_sha, touched, budget_reached=False)
     # The budget ran out while the engine was still working: the delivery
     # is partial, never finished-looking. The produced commit and any
@@ -105,7 +106,18 @@ async def wait_and_commit(
     # draft PR with a split request instead of closing the issue.
     if session_done is not None:
         watch.take_usage(session_done)
+    _last_look(watch, touched)
     return watch.finalize(base_sha, touched, budget_reached=True)
+
+
+def _last_look(watch: Watch, touched: set[str]) -> None:
+    """Add the files the engine wrote since the last look, which may be seconds old (issue #5910).
+
+    Without it, a file written in those seconds was not the engine's, so it
+    stayed uncommitted and the attempt failed with its work only stashed.
+    The finish journals the engine's own commit, so only the files are read here.
+    """
+    touched.update(finish.status_files(watch.git("status", "--porcelain")))
 
 
 def _observe(watch: Watch, base_sha: str, touched: set[str]) -> None:
