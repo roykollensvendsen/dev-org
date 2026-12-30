@@ -184,8 +184,9 @@ def emit_delivery_ended(run: Run, ending: Ending, state: AttemptState) -> int:
         payload["draft_kept"] = bool(state.draft_kept)
         payload |= state.facts
     failures = 0
-    # A ready PR resets the attempt ledger (#1139); a stopped attempt leaves it as it was (DEL-R14).
-    if state.ledger is not None and attempt_count.counts_as_failure(ending.reason):
+    # A ready PR resets the attempt ledger (#1139); a stopped or partial attempt leaves it as it was:
+    # only an attempt that ends FAILED counts towards giving up (DEL-R14, issue #6057).
+    if state.ledger is not None and not ending.partial and attempt_count.counts_as_failure(ending.reason):
         facts = dict(state.facts)
         failed = ci_budget.failed(ending.reason, pr=ending.pr, draft=ending.draft, facts=facts)  # issue #1308
         failures = attempt_count.record_end(state.ledger, run.external_id, failed=failed)
