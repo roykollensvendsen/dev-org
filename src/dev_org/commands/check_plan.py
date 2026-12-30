@@ -15,7 +15,7 @@ import shlex
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery_door import GENERATORS
+from dev_org.core.delivery_upkeep.generators import GENERATORS
 from dev_org.core.module_tests import CONTRACT_GATE_NAME
 
 if TYPE_CHECKING:

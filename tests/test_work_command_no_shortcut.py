@@ -40,8 +40,9 @@ def _core_imports(path: str) -> list[str]:
 
 #: The core modules the work command may read without a door. The board loop
 #: is less stable than any door that only hands it on, so a door would break
-#: the stable-dependencies rule; the work command builds the loop (issue #5088).
-_NO_DOOR = {"board_loop"}
+#: the stable-dependencies rule; the work command builds the loop (issue #5088). The flow watch has no door
+#: any more: the command reads its merge rate from the flow folder itself.
+_NO_DOOR = {"board_loop", "flow"}
 
 
 def _is_door(part: str) -> bool:

@@ -20,7 +20,7 @@ from dev_org.cli_shell import failed
 from dev_org.commands import check_gates_timed, check_plan, check_workers
 from dev_org.commands.check_speed import left_out_note, speed_selection
 from dev_org.core.check_extras import UV_RUN
-from dev_org.core.delivery_door import GENERATORS
+from dev_org.core.delivery_upkeep.generators import GENERATORS
 from dev_org.core.module_tests import CHANGED_FILES_ENV, CHOSEN_TESTS_ENV, plan
 from dev_org.state import forms, trace_file
 
