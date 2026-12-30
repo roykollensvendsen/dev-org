@@ -25,18 +25,21 @@ def _core_imports(path: pathlib.Path) -> set[str]:
     return {name for name in found if name.startswith("dev_org.core")}
 
 
-def test_the_groom_command_uses_only_the_groom_door() -> None:
-    assert _core_imports(COMMAND) == {"dev_org.core.groom_door"}
+def test_the_groom_command_takes_its_names_from_their_owners() -> None:
+    """The command no longer goes through the door: each name comes from where it is defined."""
+    assert "dev_org.core.groom_door" not in _core_imports(COMMAND)
 
 
-def test_the_door_offers_every_name_the_command_takes_from_it() -> None:
-    tree = ast.parse(COMMAND.read_text(encoding="utf-8"))
-    taken = {
-        alias.name
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module == "dev_org.core.groom_door"
-        for alias in node.names
-    }
+def test_the_door_offers_every_name_its_importers_take_from_it() -> None:
+    taken = set()
+    for path in (SRC / "commands").rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        taken |= {
+            alias.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom) and node.module == "dev_org.core.groom_door"
+            for alias in node.names
+        }
     assert taken <= set(groom_door.__all__)
     assert all(hasattr(groom_door, name) for name in groom_door.__all__)
 

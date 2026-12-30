@@ -17,7 +17,8 @@ from typing import TYPE_CHECKING
 
 from dev_org import board_wiring, session_history_wiring
 from dev_org.commands.diagnose import last_words, read_trace
-from dev_org.core.flow_door import DROPPED, FlowResponse
+from dev_org.core.flow.rate import DROPPED
+from dev_org.core.flow.response import FlowResponse
 from dev_org.core.issue_diagnosis import IssueDiagnosis
 from dev_org.loop_wiring import merge_gateway
 from dev_org.state import forms

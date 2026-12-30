@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, cast
 from dev_org import cli_errors, cli_shell, cli_view, settings
 from dev_org.commands import durable_store, flow_hourly, flow_pace
 from dev_org.commands.log import parse_time
-from dev_org.core.flow_door import FlowView, check_gates, issue_cost, rate
+from dev_org.core.flow import FlowView, check_gates, issue_cost, rate
 from dev_org.core.limits import LimitsError, lanes_line, load_line
 from dev_org.loop_control import machine_room
 
