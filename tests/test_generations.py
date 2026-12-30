@@ -295,6 +295,9 @@ def test_doctor_names_a_stale_checkout_in_the_program_row(capsys, monkeypatch, t
     monkeypatch.setattr(checks, "_check_github", lambda: doctor.Row("github", "ok", "ok"))
     monkeypatch.setattr(checks, "_check_main", lambda: doctor.Row("main", "ok", "ok"))
     monkeypatch.setattr(checks, "_check_leftovers", lambda: doctor.Row("leftovers", "ok", "ok"))
+    # The tmux row would ask a tmux server for the devorg session, and a test
+    # owns no such server (TMUX-R27, issue #5952), so it is stubbed ok.
+    monkeypatch.setattr(checks, "_check_tmux", lambda: doctor.Row("tmux", "ok", "installed"))
     assert cli.main(["doctor"]) == 1
     out = " ".join(capsys.readouterr().out.splitlines())
     assert "behind origin/main" in out
