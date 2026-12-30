@@ -9,6 +9,7 @@ for the jobs that act on their answers.
 
 from __future__ import annotations
 
+import importlib.util
 import re
 import subprocess
 import sys
@@ -72,6 +73,44 @@ def test_a_text_only_change_runs_only_the_text_checks() -> None:
     assert f"(needs.architecture.result != 'success' && {TEXT})" in gate
     assert "DEVORG_DOCUMENTED_PAGES: ${{ needs.changes.outputs.pages }}" in gate
     assert "uv run pytest -q -p no:cacheprovider -n 4 \\\n            tests/test_english_only.py" in gate
+
+
+def _ran(name: str, start: str, end: str, conclusion: str = "success") -> dict[str, str]:
+    """One check run as GitHub recorded it, started and ended at these seconds past 05:51 UTC."""
+    return {
+        "name": name,
+        "started_at": f"2026-12-30T05:51:{start}Z",
+        "completed_at": f"2026-12-30T05:51:{end}Z",
+        "conclusion": conclusion,
+    }
+
+
+#: The check runs of draft PR #5975, a one-word change to a Markdown page on
+#: top of this change, closed unmerged once timed. Before it, PR #5920 took
+#: 124 s in the required check and 169 s in all (issue #5885).
+MEASURED_TEXT_ONLY_RUN = [
+    _ran("changes", "05", "13"),
+    _ran("commits", "13", "25"),
+    _ran("layer-warning", "06", "37"),
+    _ran("architecture", "14", "14", "skipped"),
+    _ran("checks (3.14)", "32", "56"),
+]
+
+
+def test_a_text_only_change_s_checks_finished_within_a_minute_on_ci() -> None:
+    # The timing script of issue #5885, which is not in a package, loaded by its path.
+    script = ROOT / "scripts" / "text_only_check_time.py"
+    spec = importlib.util.spec_from_file_location("text_only_check_time", script)
+    assert spec is not None
+    assert spec.loader is not None
+    text_only_check_time = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = text_only_check_time  # a dataclass looks its module up by name
+    spec.loader.exec_module(text_only_check_time)
+    measured = text_only_check_time.measure(5975, MEASURED_TEXT_ONLY_RUN, ("commits", "checks (3.14)"))
+    assert measured is not None
+    assert measured.seconds == 43.0
+    assert measured.seconds < text_only_check_time.LIMIT_SECONDS
+    assert measured.slowest_job == "layer-warning"
 
 
 def test_a_text_only_change_beyond_markdown_runs_every_page_s_commands() -> None:
