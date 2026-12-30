@@ -26,6 +26,7 @@ OWN_TESTS = {
 }
 #: The tests of the ``steer``, ``session`` and ``transcript`` commands.
 COMMAND_TESTS = {
+    "tests/test_cli_error_lines.py",
     "tests/test_cli_errors.py",
     "tests/test_cli_session.py",
     "tests/test_cli_show.py",
