@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import re
 import sys
 import tomllib
 from dataclasses import dataclass
@@ -230,7 +231,18 @@ def _typed(python: Sequence[str], root: Path) -> list[str]:
     sources = [path for path in python if path.startswith("src/")]
     if not sources:
         return []
-    return sorted({*sources, *_sibling("import_reach", "import_reach.py").direct_importers(sources, root)})
+    reached = {*sources, *_sibling("import_reach", "import_reach.py").direct_importers(sources, root)}
+    # mypy checks a file named on its command line even where its exclude says skip (issue #6115).
+    skipped = _type_excluded(root)
+    return sorted(path for path in reached if not (skipped and skipped.search(path)))
+
+
+def _type_excluded(root: Path) -> re.Pattern[str] | None:
+    """The pattern of the files the type checker's settings leave out, or None when they leave none out."""
+    settings = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    exclude = settings.get("tool", {}).get("mypy", {}).get("exclude", [])
+    patterns = [exclude] if isinstance(exclude, str) else list(exclude)
+    return re.compile("|".join(f"(?:{pattern})" for pattern in patterns)) if patterns else None
 
 
 def _generated_pages() -> tuple[str, ...]:
