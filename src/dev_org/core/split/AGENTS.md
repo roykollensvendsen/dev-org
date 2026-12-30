@@ -31,7 +31,8 @@ caller runs that engine and hands its answer, or a callable, in.
   criteria moved to which new issue (`rewrite_after_split`).
 - `tests/`: the splitter's own tests; run only them with
   `uv run pytest src/dev_org/core/split/tests`.
-
+  `tests/split_board.py` is the in-memory board the tests of carrying out a
+  split and of `dev-org approve` use.
 ## The order a split passes through them
 
 1. Choose: `flag_split_needs` in `carry_out.py` finds an issue over a limit or

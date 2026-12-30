@@ -21,7 +21,7 @@ from dev_org.core.board import BoardIssue
 from dev_org.core.split import carry_out_split
 from dev_org.core.split.fit import join_thin_parts
 from dev_org.core.split.proposal import SplitPart, SplitProposal, newest_proposal
-from dev_org.core.split.tests.test_approve import FakeBoard
+from dev_org.core.split.tests.split_board import FakeBoard
 from dev_org.loop_wiring.groom_split import SPLIT_STEPS
 
 PROPOSER = Path(__file__).resolve().parents[5] / "src" / "dev_org" / "agents" / "groom_proposer.py"
