@@ -1,7 +1,7 @@
 ---
 name: dev-org-move-tests
 description: Move a module's tests, specification part and design notes into its own folder, and change how a pull request chooses its tests, without breaking CI or the test choice. Use when working on epic #5765 or #1026, moving files out of the shared tests/ folder or the shared specification, or changing src/dev_org/core/module_tests.py or import_reach.py.
-last_reviewed: 2026-12-29 (lessons from issues #5758, #5759, #5766 and #5773, Roy 29.12)
+last_reviewed: 2026-12-30 (lessons from issues #5758, #5759, #5766, #5773 and #6012, Roy 29.12)
 ---
 
 # Move a module's tests and documents into its folder
@@ -66,6 +66,17 @@ folder. These are the lessons from the first day of the work.
   turns red. Recount the `parents[...]` of any path built from `__file__`.
 - `mypy src` follows an import from a moved test into the shared `tests/`
   folder. Move a helper it needs along with it.
+- `mypy src` also types the moved test itself, which the shared folder never
+  did. Narrow an optional value (`assert x is not None`) before using it, and
+  run `mypy` on the new folder before pushing; issue #6012 lost a CI run here.
+- The fixtures of `tests/conftest.py` do not reach a module's own `tests/`
+  folder, including the one that gives each test its own state and config
+  folders. A moved test that writes state would then touch the live loop's
+  files. Add an autouse fixture setting `DEVORG_STATE_DIR` and
+  `DEVORG_CONFIG_DIR` to `tmp_path`, as
+  `src/dev_org/gateway/board_read/tests/conftest.py` does, unless the folder
+  already has one (`steer/tests`, `tui/tests`). Three copies exist on 30.12;
+  a shared pytest plugin would be the better home before more are added.
 - Leave a one-line link where a specification heading stood, so old links
   still resolve.
 
