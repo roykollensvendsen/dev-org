@@ -1482,7 +1482,7 @@ def _overview_lines() -> list[str]:
         "",
         "NEEDS YOU 2",
         "◐ #16 Orders can be exported as a spreadsheet",
-        "  needs you: partial, must be split",
+        "  partial: must be split",
         "  dev-org show 16",
         "  dev-org approve 16",
         "? #15 Choose between card and invoice at checkout",
