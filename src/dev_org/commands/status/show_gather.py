@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Protocol
 from dev_org import cli_shell, cli_view, gh_app_run
 from dev_org.commands import durable_store, engine_label
 from dev_org.commands.ready_check import _read_one_issue
-from dev_org.commands.status import show_claimed
+from dev_org.commands.status import show_claimed, show_phase_cost
 from dev_org.commands.status.gather import _ended_today, _issue_number, _needs_you_kind
 from dev_org.core import show_door
 from dev_org.core.show_door import delivery_branch
@@ -84,6 +84,8 @@ class Facts:
     ended: str | None = None
     used: str | None = None
     cost: str | None = None
+    #: One ``phase`` row per phase of LOG-R34, over every attempt (issue #5911).
+    phases: tuple[str, ...] = ()
     branch: str | None = None
     commits: str | None = None
     checks: str | None = None
@@ -375,6 +377,7 @@ def _facts(store: ShownRecords | None, number: str) -> Facts:
     claimed = _attempt_claimed(events)
     used = show_claimed.used_text(claimed) if claimed is not None else None
     latest, last_sign = _sign_facts(events)
+    issue_events = store.events_for_task(task.id)
     you_asks, you_since, you_commands = _you_facts(store, task, number, newest)
     return Facts(
         attempts=tuple(attempts),
@@ -388,7 +391,8 @@ def _facts(store: ShownRecords | None, number: str) -> Facts:
         # The cost is summed over every attempt and phase of the issue, not
         # only the newest attempt's end, so failed sessions still count
         # (LOG-R34).
-        cost=_issue_cost_line(store.events_for_task(task.id)),
+        cost=_issue_cost_line(issue_events),
+        phases=tuple(map(show_phase_cost.phase_text, show_phase_cost.phase_costs(issue_events))),
         branch=delivery_branch(task.id),
         commits=None,
         checks=None,
@@ -415,6 +419,19 @@ def claimed_for(number: str) -> show_claimed.Claimed | None:
         return None
     newest = max(attempts, key=lambda attempt: attempt.started_at)
     return _attempt_claimed(store.events_for_attempt(newest.id))
+
+
+def phase_costs_for(number: str) -> tuple[show_phase_cost.PhaseCost, ...]:
+    """What the issue's sessions claimed phase by phase, or none before its first attempt.
+
+    The ``--json`` object reads it, so its ``cost_by_phase`` and the text's
+    ``phase`` rows agree (issue #5911).
+    """
+    store = _store()
+    task = _task_of(store, number)
+    if store is None or task is None or not store.attempts_for_task(task.id):
+        return ()
+    return show_phase_cost.phase_costs(store.events_for_task(task.id))
 
 
 # --------------------------------------------------------------------------
@@ -523,4 +540,4 @@ def gather(number: str, *, narrow: bool) -> Shown:
     )
 
 
-__all__ = ["REPO", "Blocker", "Facts", "Page", "Shown", "claimed_for", "gather"]
+__all__ = ["REPO", "Blocker", "Facts", "Page", "Shown", "claimed_for", "gather", "phase_costs_for"]

@@ -283,6 +283,7 @@ def _attempt_rows(issue: BoardIssue, facts: Facts, width: int) -> list[str]:
         ("attempt", _attempt_line(facts)),
         ("used", _used_line(facts)),
         ("cost", _cost_line(facts)),
+        *(("phase", text) for text in facts.phases),
         ("branch", facts.branch or "unknown"),
         ("commits", facts.commits or "none yet"),
         ("checks", facts.checks or "not run yet"),

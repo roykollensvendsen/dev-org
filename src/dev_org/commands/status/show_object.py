@@ -9,7 +9,7 @@ turns it into text or a view document.
 from __future__ import annotations
 
 from dev_org import board_wiring, cli_shell
-from dev_org.commands.status import show_claimed, show_gather
+from dev_org.commands.status import show_claimed, show_gather, show_phase_cost
 from dev_org.core import board_front
 from dev_org.core.show import show_object
 
@@ -53,7 +53,9 @@ def claimed_fields(number: str) -> dict[str, object]:
     Fields added to ``dev-org.issue.v1``; each is ``null`` when the engine
     did not report it, and the text form reads the same records.
     """
-    return show_claimed.json_fields(show_gather.claimed_for(number))
+    fields = show_claimed.json_fields(show_gather.claimed_for(number))
+    fields["cost_by_phase"] = show_phase_cost.phase_fields(show_gather.phase_costs_for(number))
+    return fields
 
 
 def _pull_request_member(issue: int) -> dict[str, object] | None:
