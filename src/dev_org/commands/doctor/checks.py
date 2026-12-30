@@ -324,7 +324,7 @@ def _check_tmux() -> Row:
         return Row(
             "tmux",
             "note",
-            "a session named devorg exists and dev-org did not make it; dev-org attach will refuse it",
+            "a session named devorg exists and dev-org did not make it, so attaching to it is refused",
             fix="rename it and dev-org makes its own, then:",
             command="tmux rename-session -t '=devorg' mine",
         )
