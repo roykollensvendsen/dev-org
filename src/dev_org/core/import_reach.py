@@ -197,11 +197,16 @@ def direct_choice(paths: Iterable[str], root: Path) -> tuple[str, ...]:
     if _broad(changed, files):
         return ()
     users = _users(files)
+    return _narrow_or_whole(_one_hop(changed, files, users) | _free(files, users), files)
+
+
+def _one_hop(changed: list[str], files: dict[str, str], users: dict[str, set[str]]) -> set[str]:
+    """The changed tests, the tests that import a changed file themselves, and every contract test."""
     tests = {path for path in files if _is_test(path)}
     own = {path for path in changed if path in tests}
     direct = {user for path in changed for user in users.get(path, ()) if user in tests}
     contract = {path for path in tests if CONTRACT_MARK in path.rsplit("/", 1)[-1]}
-    return _narrow_or_whole(own | direct | contract | _free(files, users), files)
+    return own | direct | contract
 
 
 def _broad(paths: list[str], files: dict[str, str]) -> bool:
