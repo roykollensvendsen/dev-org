@@ -62,12 +62,25 @@ STRING_FIELDS = frozenset(
         "asked_event",
         "decision",
         "decided_by",
+        "install_kind",
+        "install_path",
     }
 )
 
 #: Payload fields that hold text or null when it cannot be learned.
 STRING_OR_NONE_FIELDS = frozenset(
-    {"resumes", "next", "read_first", "was", "now", "request_id", "provider", "status", "approved_by"}
+    {
+        "resumes",
+        "next",
+        "read_first",
+        "was",
+        "now",
+        "request_id",
+        "provider",
+        "status",
+        "approved_by",
+        "install_commit",
+    }
 )
 
 #: Payload fields that hold a list of strings.
