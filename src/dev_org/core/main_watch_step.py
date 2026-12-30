@@ -9,11 +9,14 @@ broken base; the hold lifts on the first look that finds a passing run after
 the red one, never on a read that shows no verdict at all (issue #3344).
 Given the lanes' room, a main red from a known test holds nothing until one of
 its bounds is reached, and ``main.red`` names that bound (issue #4492).
+A new watch takes its red state from the journal, so the first green look after
+a restart still writes ``main.green`` (issue #6159).
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import json
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core import main_watch, red_main_repeat
@@ -22,7 +25,8 @@ from dev_org.core.main_failures import FailureReader
 from dev_org.core.red_main_bound import UNKNOWN
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
+    from pathlib import Path
 
     from dev_org.core.main_mend import MainMend
     from dev_org.core.red_main_bound import LaneRoom
@@ -69,6 +73,43 @@ class MainWatchGateway(Protocol):
         ...
 
 
+#: How much of the journal's tail is read for main's last turn; a red main is journalled every look.
+JOURNAL_TAIL_BYTES = 4_000_000
+
+_TURNS = frozenset({"main.red", "main.green"})
+
+
+def _turn(line: str) -> str | None:
+    """The line's ``main.red`` or ``main.green``, or None for any other line."""
+    if '"main.' not in line:
+        return None
+    try:
+        record = json.loads(line)
+    except ValueError:
+        return None
+    kind = record.get("event_type") if isinstance(record, dict) else None
+    return kind if kind in _TURNS else None
+
+
+def red_in_journal(lines: Iterable[str]) -> bool:
+    """Whether the newest of ``main.red`` and ``main.green`` in the journal's lines is ``main.red``."""
+    newest = None
+    for line in lines:
+        newest = _turn(line) or newest
+    return newest == "main.red"
+
+
+def journalled_red(journal: Path) -> bool:
+    """Whether the journal's tail last says main is red; False when it cannot be read (issue #6159)."""
+    try:
+        with journal.open("rb") as handle:
+            handle.seek(max(0, journal.stat().st_size - JOURNAL_TAIL_BYTES))
+            text = handle.read().decode("utf-8", "replace")
+    except OSError:
+        return False
+    return red_in_journal(text.splitlines())
+
+
 #: Reasons that mean the watch's issue is already being worked, not stuck.
 _RUNNING = frozenset({"it already has an open PR", "a branch already exists for it"})
 
@@ -113,6 +154,7 @@ class MainWatchStep:
         self.on_event = on_event
         self.now = now
         self._failures = FailureReader(gateway.main_run_logs)
+        #: Whether main was red at the last look; the caller seeds it from the journal (issue #6159).
         self.red = False
         self.watch_issue: str | None = None
         #: Whether this look filed the issue; the board read predates it (t-GH-1806).

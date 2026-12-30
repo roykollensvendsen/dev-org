@@ -63,6 +63,7 @@ from dev_org.core.delivery_door import (
     MainWatchStep,
     comparing,
     default_workspace,
+    journalled_red,
     lanes_line,
     loop_handover,
     parse_open_pr_limit,
@@ -460,6 +461,8 @@ def _guarded_fetch(repo: str, fetch: Fetch, on_event: Sink, lanes: int = 1) -> F
     room = LaneRoom(lanes, lambda: waiting_for_main(adapter.list_open_prs()))
     # A red from the test of an issue closed this week reopens it as flaky (issue #5827).
     watch = MainWatchStep(main_watch_gateway(repo), on_event, mend=mend, room=room)
+    # A restarted watch starts red if the journal last said red, so it writes the green (issue #6159).
+    watch.red = journalled_red(service.CONFIG_DIR / "follow.jsonl")
     watch.repeat = adapter
     return watch.guard(
         # A held draft that was closed or merged frees its issue (issue #1545).
