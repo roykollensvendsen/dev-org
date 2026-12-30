@@ -2,7 +2,8 @@
 
 One unit of time rounded down (VOICE-R9), an issue spoken with its short
 name, worker words quoted and cut, and the check every ``say`` must pass
-(VOICE-R3, VOICE-R4, VOICE-R7, VOICE-R10). The other modules of this
+(VOICE-R3, VOICE-R4, VOICE-R7, VOICE-R10), and the short forms no
+``say`` may use (VOICE-R25). The other modules of this
 package build their sentences from these.
 """
 
@@ -31,6 +32,17 @@ _HOUR = 60 * _MINUTE
 #: The marks allowed outside double quotes (VOICE-R10), besides letters and digits.
 _ALLOWED_PUNCT = frozenset(" .,:';?-")
 _CLOCK = re.compile(r"\b\d{1,2}:\d{2}(:\d{2})?\b")
+
+#: Short forms clear on a screen but hard to follow by ear (VOICE-R25).
+#: A ``say`` spells each out in whole words, such as "pull request".
+ABBREVIATIONS = frozenset(
+    ("PR", "PRs", "CI", "WIP", "ETA", "e.g.", "i.e.", "etc.", "ASAP", "FYI", "TBD", "N/A"),
+)
+_ABBREVIATION = re.compile(
+    r"(?<![\w.])("
+    + "|".join(re.escape(word) for word in sorted(ABBREVIATIONS, key=len, reverse=True))
+    + r")(?!\w)",
+)
 
 
 @dataclass(frozen=True)
@@ -298,6 +310,11 @@ def check_say(say: str) -> list[str]:
         *_mark_problems(outside_quotes(say)),
         *_question_problems(sentences),
     ]
+
+
+def abbreviations_in(say: str) -> list[str]:
+    """The short forms of ``ABBREVIATIONS`` a ``say`` uses outside double quotes."""
+    return _ABBREVIATION.findall(outside_quotes(say))
 
 
 def _length_problems(say: str, sentences: list[str]) -> list[str]:
