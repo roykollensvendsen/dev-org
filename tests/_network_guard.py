@@ -15,8 +15,8 @@ test may.
 from __future__ import annotations
 
 import ipaddress
+import socket
 import sys
-import threading
 from typing import TYPE_CHECKING
 
 import pytest
@@ -39,8 +39,8 @@ _GUARDED: list[str] = [""]
 #: Each refusal as (test, host), until the test's check takes it.
 _REFUSED: list[tuple[str, str]] = []
 
-#: The host each thread last looked up, so a refusal names it, not only its number.
-_LOOKUP = threading.local()
+#: This machine's own name, which a lookup may resolve without leaving it.
+_OWN_NAME = socket.gethostname()
 
 
 class RemoteConnectionError(ConnectionRefusedError):
@@ -77,26 +77,31 @@ def complaint(test: str, host: str) -> str:
     )
 
 
-def _named(host: str) -> str:
-    """``host`` with the name it was looked up by, when this thread looked one up."""
-    name = getattr(_LOOKUP, "host", "")
-    return f"{name} ({host})" if name and name != host else host
+def _target(event: str, args: tuple[object, ...]) -> str | None:
+    """The remote host an audit event is about to reach, or None.
+
+    A lookup is refused before it leaves the machine: Python resolves a name
+    given to ``connect`` before that event is raised, so only ``getaddrinfo``
+    catches a provider's name in time.
+    """
+    if event == "socket.getaddrinfo":
+        host = remote_host((args[0],))
+        return None if host == _OWN_NAME else host
+    if event in _EVENTS:
+        return remote_host(args[-1])
+    return None
 
 
 def refuse_remote_connection(event: str, args: tuple[object, ...]) -> None:
     """Audit hook: refuse a guarded test's connection to a host outside this machine."""
-    if event == "socket.getaddrinfo":
-        _LOOKUP.host = args[0].decode() if isinstance(args[0], bytes) else str(args[0])
-        return
     test = _GUARDED[0]
-    if event not in _EVENTS or not test:
+    if not test:
         return
-    host = remote_host(args[-1])
+    host = _target(event, args)
     if host is None:
         return
-    named = _named(host)
-    _REFUSED.append((test, named))
-    raise RemoteConnectionError(complaint(test, named))
+    _REFUSED.append((test, host))
+    raise RemoteConnectionError(complaint(test, host))
 
 
 def take_refusals(test: str) -> list[str]:
