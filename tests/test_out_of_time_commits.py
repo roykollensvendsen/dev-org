@@ -84,8 +84,8 @@ def _deliver(
         engine=AcpAdapter(
             command=sys.executable, version="test", acp_args=(str(script), str(tmp_path / "engine.pid"))
         ),
-        # Half of eight seconds is the engine's own time; the rest is kept for the checks.
-        engine_budget_s=8,
+        # Half of sixteen seconds is the engine's own time; the rest is kept for the checks.
+        engine_budget_s=16,
         last_check_time_s=1,
         verify_commands=(check or _check(tmp_path),),
         worktrees_root=tmp_path / "trees",

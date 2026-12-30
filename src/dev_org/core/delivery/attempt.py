@@ -282,11 +282,7 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         self._push(branch=branch)
         republish = (catch_up, regenerate, partial(self._retrail, branch), partial(self._push, branch=branch))
         checks_started = time.monotonic()
-        # Late after two thirds (issue #3265); a cut-short attempt keeps its checks' time (issue #5910).
-        reserve_s = self._checks_reserve_s()
-        self._late_at = late_checks.late_at(
-            run.started, self.engine_budget_s, cut_short_at=run.cut_short_at, reserve_s=reserve_s
-        )
+        self._late_at = self._late_point(run)
         self._ends_at = run.started + self.engine_budget_s
         verify = partial(
             self._verify,
@@ -318,6 +314,19 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
             task=task, attempt=attempt, external_id=run.external_id, verification=verification
         )
         return verified
+
+    def _late_point(self, run: _Run) -> float:
+        """When the delivery counts as late (issue #3265).
+
+        An attempt cut short at its engine deadline keeps the time its engine
+        was not given, which was held back for the checks (issue #5910).
+        """
+        return late_checks.late_at(
+            run.started,
+            self.engine_budget_s,
+            cut_short_at=run.cut_short_at,
+            reserve_s=self.engine_budget_s - run.budget,
+        )
 
     def _note_handback(self, run: _Run, decided: dict[str, object] | None) -> None:
         """Journal whether a red check went back to the engine, and why (t-GH-2491)."""
