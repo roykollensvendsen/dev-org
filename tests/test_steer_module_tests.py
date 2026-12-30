@@ -17,13 +17,11 @@ ROOT = Path(__file__).parent.parent
 STEER = "dev_org.steer"
 STEER_FILE = "src/dev_org/steer/__init__.py"
 OWN_TESTS = {
+    "src/dev_org/steer/tests",
     "tests/test_access_levels.py",
     "tests/test_attempt_identity.py",
-    "tests/test_steer.py",
     "tests/test_steer_guide.py",
     "tests/test_steer_module_tests.py",
-    "tests/test_steer_record_contracts.py",
-    "tests/test_steer_session_record.py",
     "tests/test_steer_wiring.py",
 }
 #: The tests of the ``steer``, ``session`` and ``transcript`` commands.
@@ -38,7 +36,6 @@ COMMAND_TESTS = {
     "tests/test_session_not_allowed.py",
     "tests/test_session_three_answers.py",
     "tests/test_steer_command_steps.py",
-    "tests/test_steer_unreadable.py",
 }
 
 
@@ -55,7 +52,8 @@ def _unnamed(root: Path, named: set[str]) -> list[str]:
         for file in files
         if any(_within(target, STEER) for target in _dev_org_targets(file))
     }
-    return sorted(importing - named)
+    # A named folder, such as the module's own tests folder, names each test inside it.
+    return sorted(file for file in importing - named if not any(file.startswith(f"{n}/") for n in named))
 
 
 def test_a_steer_change_runs_only_the_named_tests() -> None:
