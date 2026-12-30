@@ -25,10 +25,13 @@ def _sections(guide: str) -> dict[str, str]:
 
 
 def _unnamed(folder: Path, guide: str) -> list[str]:
-    """The folder's Python files that have no entry in the guide's list of files."""
+    """The folder's Python files that have no entry in the guide's list of files.
+
+    A listed folder such as ``tests/`` names every file under it.
+    """
     listed = set(re.findall(r"^- `([^`]+)`:", _sections(guide)["What is here"], flags=re.MULTILINE))
     files = {path.relative_to(folder).as_posix() for path in folder.rglob("*.py")}
-    return sorted(files - listed)
+    return sorted(path for path in files - listed if not path.startswith(tuple(listed)))
 
 
 def test_the_guide_covers_purpose_files_place_use_and_skills() -> None:
@@ -64,3 +67,11 @@ def test_a_file_the_guide_does_not_list_is_found(tmp_path: Path) -> None:
         (tmp_path / name).touch()
     guide = "## What is here\n\n- `listed.py`: it calls `mentioned.py`.\n"
     assert _unnamed(tmp_path, guide) == ["mentioned.py"]
+
+
+def test_a_listed_folder_names_the_files_under_it(tmp_path: Path) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_one.py").touch()
+    (tmp_path / "testsuite.py").touch()
+    guide = "## What is here\n\n- `tests/`: the module's own tests.\n"
+    assert _unnamed(tmp_path, guide) == ["testsuite.py"]

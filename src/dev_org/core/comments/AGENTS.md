@@ -29,6 +29,8 @@ the module's, not an engine's.
   nothing from the package.
 - `sentences.py`: the sentence helpers every kind is laid out with -- times,
   durations, wrapping and quotes. It imports nothing from the package.
+- `tests/`: the module's own tests (issue #6065); run only them with
+  `uv run pytest src/dev_org/core/comments/tests`.
 
 ## Where a new kind belongs
 
