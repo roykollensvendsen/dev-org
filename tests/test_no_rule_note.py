@@ -7,11 +7,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 from tests.test_board_loop import make_loop, run_with
-from tests.test_not_a_slice import FakeBoard
 
 from dev_org import cli
 from dev_org.core import comments
 from dev_org.core.board import BoardIssue, read_slice, slice_reasons
+from dev_org.core.comments.tests.test_not_a_slice import FakeBoard
 from dev_org.core.slice_parser import FAULT_ORDER, NOTE_CODES, parse_issue
 
 if TYPE_CHECKING:
