@@ -91,6 +91,24 @@ Do not create a new abstraction just to distribute work. Use existing ports; the
 - On conflict, stop overlapping writing, choose one responsible for the merge, and update dependencies. Do not resolve a conflict by overwriting unknown work.
 - Report what changed, which contracts are affected, which checks actually ran, the result, and any open blockages.
 
+## Hold other merges back for a large rename
+
+A pull request that renames or moves hundreds of files goes stale each time another one merges, and its full CI starts again. Label it `merge:hold-others`, and the merge pass arms no other pull request until it lands.
+
+- **When to use it:** only for a change so wide that almost any other merge makes it stale, such as moving a whole folder of files. Never use it to get an ordinary pull request in first.
+- **When to set it:** once the pull request is ready and its own fast checks pass, because everything else waits from then on:
+
+  ```bash
+  gh label create "merge:hold-others" --description "No other pull request is armed until this one lands." --force
+  gh pr edit <number> --add-label "merge:hold-others"
+  ```
+
+- **When it ends:** by itself, when the pull request merges, when it closes, or two hours after the merge pass first saw the label. Take the label off to end it sooner. To hold for two more hours, take the label off, wait for one merge pass, and set it again.
+- **What it does not stop:** a pull request that was already armed still merges, and so does one a person merges by hand. The labelled pull request passes the same gates as any other.
+- **Two at once:** they take turns, and the two hours of the second start when its turn comes.
+
+The trace says why each pull request waited (`merge.held_for_other`), and when the hold started and ended (`merge.hold_started`, `merge.hold_ended`).
+
 ## Find and remove bottlenecks
 
 Follow at least:

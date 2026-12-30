@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org.commands import learning_wiring
-from dev_org.core import merge_pass, stall_memory
+from dev_org.core import maintainers, merge_pass, stall_memory
 from dev_org.core.labels import HOLD_OTHERS_LABEL
 from dev_org.core.merge import MergePolicy, MergeService, MergeState, MergeStateStore
 from dev_org.core.stall import watch
@@ -194,3 +194,14 @@ def test_a_lesson_pr_is_not_armed_past_the_hold(tmp_path: Path, monkeypatch: pyt
 
     with pytest.raises(PermissionError, match=f"PR #{RENAME}"):
         learning_wiring.arm_lesson(object(), "7000", "AGENTS.md")  # type: ignore[arg-type]
+
+
+def test_the_work_protocol_names_the_label_and_when_to_use_it() -> None:
+    protocol = maintainers.default_root() / "docs" / "development" / "work-protocol.md"
+    section = (
+        protocol.read_text(encoding="utf-8").partition("## Hold other merges back")[2].partition("\n## ")[0]
+    )
+
+    assert HOLD_OTHERS_LABEL in section
+    assert "When to use it" in section
+    assert "two hours" in section
