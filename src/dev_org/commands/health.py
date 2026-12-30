@@ -12,8 +12,11 @@ read-only, in the visual language the other views share (CLI-R14-CLI-R20):
    process, the hanging-claim inventory.
 4. **chain** — the highest-priority dependency chain: which links are open,
    which is next, and whether the chain is moving or blocked and by whom.
-5. **last** — the last real event per session, its age from the durable log,
-   consolidated.
+5. **last** — the newest and the oldest real event across the sessions,
+   their ages from the durable log, consolidated on one line.
+
+The whole report fits one screen of 80 by 24 (CLI-R48): a longer one is cut
+at a whole row and ends with a line that counts the rows left out.
 
 Alongside the five, and read from the watch's own heartbeat file, the screen
 answers *when the watch's merge pass last ran* and whether it is silent past
@@ -43,6 +46,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from dev_org import cli_shell, cli_view, service, settings
 from dev_org.commands.status.backup_line import backup_lines
+from dev_org.commands.status.health_fit import fit_screen
 from dev_org.commands.status.health_gather import (
     REPO,
     ChainStatus,
@@ -131,7 +135,8 @@ def health(args: argparse.Namespace) -> int:
         health_line(read_kept(forms.leak_count_path())),
         *model_call_lines(records, now=now),
     ]
-    for line in [*report, *extra]:
+    # The whole report fits one screen of 80 by 24 (CLI-R48).
+    for line in fit_screen([*report, *extra]):
         cli_shell.result(line)
     return int(cli_shell.Exit.OK)
 

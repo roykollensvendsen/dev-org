@@ -268,19 +268,27 @@ def _hold_lines(holds: list[HoldingClaim]) -> list[str]:
 
 
 def _last_lines(sessions: list[SessionRow], refusal: Refusal | None, style: _Style) -> list[str]:
-    """The consolidated last-event lines, then the most recent refusal's.
+    """The consolidated last-event line, then the most recent refusal's.
 
-    Shows every session's newest real event by its age, then — when there is
-    one — the most recent refused delivery with its why and next step
-    (t-GH-615), so an operator who runs the view after a quiet night sees the
-    cause, not a vanished log line.
+    One line gives the newest and the oldest real event across the sessions,
+    whose own ages stand on their rows, so a busy board still fits one screen
+    (CLI-R48). Then, when there is one, the most recent refused delivery
+    with its why and next step (t-GH-615), so an operator who runs the view
+    after a quiet night sees the cause, not a vanished log line.
     """
-    lines = ["last   every session's newest real event:"]
-    for row in sessions:
-        age = cli_view.age(row.age) if row.age is not None else "no event"
-        lines.append(f"  #{row.number} {age}")
-    lines.extend(_refusal_lines(refusal, style))
-    return lines
+    return [_last_line(sessions), *_refusal_lines(refusal, style)]
+
+
+def _last_line(sessions: list[SessionRow]) -> str:
+    """``last   newest 6m ago (#10), oldest 3h ago (#11)``, or that no session has an event."""
+    dated = sorted((row for row in sessions if row.age is not None), key=lambda row: row.age or 0.0)
+    if not dated:
+        return "last   no session has a real event"
+    newest, oldest = dated[0], dated[-1]
+    line = f"last   newest {cli_view.age(newest.age or 0.0)} (#{newest.number})"
+    if oldest is newest:
+        return line
+    return f"{line}, oldest {cli_view.age(oldest.age or 0.0)} (#{oldest.number})"
 
 
 def _refusal_lines(refusal: Refusal | None, style: _Style) -> list[str]:
