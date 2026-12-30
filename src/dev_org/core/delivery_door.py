@@ -37,7 +37,7 @@ from dev_org.core.limits import (
     lanes_line,
     parse_open_pr_limit,
 )
-from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
+from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep, journalled_red
 from dev_org.core.merge_timer import MergeTimer
 from dev_org.core.red_main_bound import LaneRoom, waiting_for_main
 
@@ -61,6 +61,7 @@ __all__ = [
     "comparing",
     "default_workspace",
     "issue_of",
+    "journalled_red",
     "lanes_line",
     "loop_handover",
     "parse_open_pr_limit",
