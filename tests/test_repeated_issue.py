@@ -111,18 +111,23 @@ def _grouping_row(measured: dict[str, Any]) -> dict[str, Any]:
 
 
 def test_the_quality_report_counts_no_function_over_ten(measured: dict[str, Any]) -> None:
-    """Issue #4112: the grouping was the last function over ten, so the module and the system are 0."""
+    """Issue #4112: the grouping was the last function over ten, so the module and the system are 0.
+
+    The count covers the whole package, so a red run names each culprit's module (issue #6025):
+    the change to blame is the one that touched that module, not this test's file.
+    """
+    culprits = _functions_over_ten(measured)
+    assert culprits == []
+    assert measured["system"]["over_10"] == 0, culprits
     assert _grouping_row(measured)["over_10"] == 0
-    assert _functions_over_ten(measured) == []
-    assert measured["system"]["over_10"] == 0
 
 
 def _functions_over_ten(measured: dict[str, Any]) -> list[str]:
-    """Each function over ten with its complexity, so a red main names its culprit, not only a count."""
+    """Each function over ten as ``module: function (complexity)``, so a red main names where it is."""
     over: list[str] = []
     for row in measured["modules"]:
         entries = row["complex"].get("over_10", [])
-        over.extend(f"{entry['function']} ({entry['complexity']})" for entry in entries)
+        over.extend(f"{row['module']}: {entry['function']} ({entry['complexity']})" for entry in entries)
     return over
 
 
