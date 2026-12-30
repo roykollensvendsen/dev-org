@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_view, settings
 from dev_org.attempts.settle import DIED_NO_ENDING
 from dev_org.commands.status import health_gather as _health
+from dev_org.commands.status.dead_drafts import dead_draft_lines
 from dev_org.commands.status.gather import AT_ONCE, ATTEMPT_BUDGET, MAX_SHOWN, Entry, Overview, _View
 from dev_org.core import backlog_agreement, status_door
 from dev_org.core.labels import READY_LABEL
@@ -307,6 +308,7 @@ def overview_lines(overview: Overview) -> list[str]:
     ready, waiting = overview.ready, overview.waiting
     lines.extend(_block("NEXT", f"{len(ready)} ready, {len(waiting)} waiting", blocks["next"], view))
     lines.extend(ready_fault_lines(overview.ready_faults))
+    lines.extend(dead_draft_lines(overview.trace_records, now))  # a repair the merge pass made (issue #6120)
     counts = f"{today_merged} merged, {today_failed} failed, {today_partial} partial"
     lines.extend(_block("TODAY", counts, blocks["today"], view))
     lines.extend([*overview.flow_lines(), backlog_agreement.agreement_line(_agreement(overview)), ""])
