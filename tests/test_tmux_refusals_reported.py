@@ -5,7 +5,17 @@ Every test scripts tmux's answers, so no session starts, stops or changes.
 
 from __future__ import annotations
 
+import json
+from typing import TYPE_CHECKING
+
+from dev_org import cli, service, settings, tmux_view
+from dev_org.commands import tmux as tmux_command
 from dev_org.core.tmux import TmuxSessions
+
+if TYPE_CHECKING:
+    import pathlib
+
+    import pytest
 
 _REFUSED = "server says no"
 
@@ -26,6 +36,8 @@ class ScriptedTmux:
         target = words[words.index("-t") + 1] if "-t" in words else ""
         if (verb, target) in self.refuse:
             return 1, f"{_REFUSED}\n"
+        if "=devorg" in target or verb == "show-options":
+            return 0, "1"  # the operator asked: the one ``devorg`` session is open and marked
         if verb == "has-session":
             return (0, "") if target in self.sessions else (1, "no session")
         if verb == "list-sessions":
@@ -62,3 +74,51 @@ def test_a_refused_removal_is_reported_and_not_counted() -> None:
     assert removed == ["devorg-t-2"]
     assert diagnostics == [f"devorg-t-1: cannot remove session: {_REFUSED}"]
     assert tmux.sessions == ["devorg-t-1"]
+
+
+def _script(monkeypatch: pytest.MonkeyPatch, home: pathlib.Path) -> ScriptedTmux:
+    """Put a tmux that refuses one rename and one removal behind every dev-org call."""
+    refuse = (("rename-window", "devorg-t-1:0"), ("kill-session", "devorg-t-8"))
+    tmux = ScriptedTmux("devorg-t-1", "devorg-t-8", "devorg-t-9", refuse=refuse)
+    for module in (tmux_view, service):
+        monkeypatch.setattr(module, "TmuxSessions", lambda **kw: TmuxSessions(run=tmux.run, **kw))
+    monkeypatch.setattr(settings, "CONFIG_DIR", home)
+    monkeypatch.setattr(tmux_command, "tmux_available", lambda: True)
+    return tmux
+
+
+def test_a_start_and_apply_print_refusals_and_carry_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A delivery start and ``tmux --apply`` say both refusals on stderr and finish the rest."""
+    rename = f"dev-org tmux: devorg-t-1: cannot rename window: {_REFUSED}"
+    removal = f"dev-org tmux: devorg-t-8: cannot remove session: {_REFUSED}"
+
+    tmux = _script(monkeypatch, tmp_path)
+    assert tmux_view.apply_tmux_view(start={"task_id": "t-1"}) == ["devorg-t-1"]
+    lines = capsys.readouterr().err.splitlines()
+    assert (lines.count(rename), lines.count(removal)) == (1, 1)
+    assert tmux.sessions == ["devorg-t-1", "devorg-t-8"]
+
+    tmux = _script(monkeypatch, tmp_path)
+    line = {"event_type": "task.progress", "task_id": "t-1", "attempt_id": "a-1", "title": "T", "payload": {}}
+    (tmp_path / "follow.jsonl").write_text(json.dumps(line) + "\n", encoding="utf-8")
+    assert cli.main(["tmux", "--apply"]) == 0
+    shown = capsys.readouterr()
+    lines = shown.err.splitlines()
+    assert (lines.count(rename), lines.count(removal)) == (1, 1)
+    assert "created/updated 1 session(s): devorg-t-1" in shown.out
+    assert tmux.sessions == ["devorg-t-1", "devorg-t-8"]
+
+
+def test_apply_with_an_empty_log_counts_only_what_went(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """With no delivery in the log, the clean-up names the session that stayed."""
+    _script(monkeypatch, tmp_path)
+
+    assert cli.main(["tmux", "--apply"]) == 0
+
+    shown = capsys.readouterr()
+    assert shown.out == "dev-org tmux: removed 2 ended delivery session(s).\n"
+    assert shown.err == f"dev-org tmux: devorg-t-8: cannot remove session: {_REFUSED}\n"
