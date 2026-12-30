@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.board import BoardIssue
     from dev_org.core.board_loop.engine_lanes import EngineLanes
+    from dev_org.core.board_loop.provider_pause import ProviderPause
     from dev_org.core.board_loop.silent_lanes import SilenceWatch
     from dev_org.core.log import LoopLog
 
@@ -80,6 +81,7 @@ class LaneRunner:
     _running_issues: list[int]
     _engine_resumes_at: dict[str, float]
     _checks_paused_until: float | None
+    provider_pause: ProviderPause
 
     if TYPE_CHECKING:
         # Defined by BoardLoop and its other mixins; declared for the type
@@ -104,10 +106,13 @@ class LaneRunner:
 
         The deliveries a draining loop beside this one still finishes take
         lanes too (issue #2495), so the two loops together never run more
-        than the configured number at once.
+        than the configured number at once. A provider refusal a lane wrote
+        while this look ran holds the start too (issue #5934).
         """
         busy = len(self._threads) + self._draining_busy()
-        return busy < self._lanes() and not self._paused() and not self._stopping()
+        if busy >= self._lanes() or self._paused() or self._stopping():
+            return False
+        return not self.provider_pause.holds(self._emit)
 
     def _groom_lane_block(self) -> str:
         """Why the idle groom may not run now, or "" when it may (issue #3628).

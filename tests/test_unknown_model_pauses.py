@@ -11,6 +11,8 @@ import json
 import pathlib
 import re
 import subprocess
+import threading
+import time
 from typing import Self
 
 import pytest
@@ -94,10 +96,38 @@ def test_an_unknown_model_leaves_the_count_of_failed_attempts_alone(workspace: p
     assert _failed_attempts(workspace) == 1
 
 
+class _Board:
+    """Two ready issues, each look read in ``look_s`` seconds as a busy board read would be."""
+
+    def __init__(self, look_s: float) -> None:
+        self.look_s = look_s
+        self.looks = 0
+        self.second_look = threading.Event()
+
+    def fetch(self) -> list[BoardIssue]:
+        """The issues, after the wait; from the second look on, the first delivery may end."""
+        self.looks += 1
+        if self.looks > 1:
+            self.second_look.set()
+        time.sleep(self.look_s)
+        return [_issue(1), _issue(2)]
+
+    def hold_delivery(self) -> None:
+        """With a slow look, end the first delivery only while the next look runs (issue #5934)."""
+        if self.look_s:
+            self.second_look.wait(timeout=5)
+
+
+@pytest.mark.parametrize("look_s", [0.0, 0.3])
 def test_the_loop_pauses_once_and_starts_no_new_attempt(
-    workspace: pathlib.Path, tmp_path: pathlib.Path
+    workspace: pathlib.Path, tmp_path: pathlib.Path, look_s: float
 ) -> None:
-    """A delivery in its own process leaves only an exit code and its trace; the loop pauses on that."""
+    """A delivery in its own process leaves only an exit code and its trace; the loop pauses on that.
+
+    With a slow look the first delivery ends while the next look still runs;
+    the refusal it wrote then must still hold the start (issue #5934).
+    """
+    board = _Board(look_s)
     _, attempt_events = _end_one_attempt(workspace)
     trace = tmp_path / "follow.jsonl"
     trace.touch()
@@ -108,13 +138,14 @@ def test_the_loop_pauses_once_and_starts_no_new_attempt(
 
     def deliver(issue: BoardIssue) -> object:
         delivered.append(issue.external_id)
+        board.hold_delivery()
         trace.write_text("".join(f"{json.dumps(e, default=str)}\n" for e in attempt_events), encoding="utf-8")
         failure = "the delivery exited with 1"
         raise RuntimeError(failure)
 
     watch = CreditWatch(lambda _kind, _payload: None)
     loop = BoardLoop(
-        fetch=lambda: [_issue(1), _issue(2)],
+        fetch=board.fetch,
         deliver=watching(deliver, watch, errors, lambda _issue: "opencode"),
         select_fn=lambda candidates, *_args, **_kwargs: candidates[0] if candidates else None,
         max_concurrent=1,
