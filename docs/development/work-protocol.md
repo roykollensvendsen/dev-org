@@ -1,6 +1,6 @@
 # Work protocol for parallel development
 
-The protocol makes the rules in sections 4.2 and 6 of the [system specification](../../dev-org-specification.md) applicable in daily work. It applies to humans and agents. The specification is authoritative if the wording differs.
+The protocol makes the rules in sections 4.2 and 6 of the [system specification](../../dev-org-specification.md) applicable in daily work. It applies to humans and to agents. The specification is authoritative if the wording differs.
 
 ## Clarify the task
 
