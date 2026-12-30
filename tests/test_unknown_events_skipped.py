@@ -174,7 +174,8 @@ def test_status_reads_a_trace_with_an_unknown_event_and_no_error(
     monkeypatch.setattr(status_module, "_store", lambda: None)
     monkeypatch.setattr(status_module, "_attempt_of", lambda _store, _number: None)
     monkeypatch.setattr(status_module, "_last_sign", lambda _store, _attempt: None)
-    assert cli.main(["status"]) == 0
+    # The log is held down, so the view ends with exit 3 (CLI-R18), never a crash.
+    assert cli.main(["status"]) == 3
     assert "RUNNING 0 of 2" in capsys.readouterr().out
 
 

@@ -58,9 +58,9 @@ def _event(kind: str, at: datetime, source: str = "dev-org-loop") -> None:
         trace.write(json.dumps(record) + "\n")
 
 
-def _status(capsys: pytest.CaptureFixture[str]) -> list[str]:
-    """The lines ``dev-org status`` prints."""
-    assert cli.main(["status"]) == 0
+def _status(capsys: pytest.CaptureFixture[str], *, code: int = 0) -> list[str]:
+    """The lines ``dev-org status`` prints, after it ended with ``code``."""
+    assert cli.main(["status"]) == code
     return capsys.readouterr().out.splitlines()
 
 
@@ -89,7 +89,7 @@ def test_a_lost_loop_goes_before_an_unreachable_board(
 
     monkeypatch.setattr(status_module, "_board", down)
     _killed_loop()
-    assert _status(capsys)[0].startswith("LOOP LOST: ")
+    assert _status(capsys, code=3)[0].startswith("LOOP LOST: ")
 
 
 def test_the_header_gives_the_time_of_the_loops_last_event(capsys: pytest.CaptureFixture[str]) -> None:

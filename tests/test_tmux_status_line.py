@@ -130,7 +130,8 @@ def _status_rows(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[
     monkeypatch.setattr(status_module, "_store", lambda: None)
     monkeypatch.setattr(loop_control, "STOP_MARKER", loop_control.STOP_MARKER.parent / "no-stop")
     capsys.readouterr()
-    assert cli.main(["status"]) == 0
+    # The log is held down, so status ends with exit 3 (CLI-R18).
+    assert cli.main(["status"]) == 3
     return capsys.readouterr().out.splitlines()
 
 

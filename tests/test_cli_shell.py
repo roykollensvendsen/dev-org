@@ -243,7 +243,7 @@ def test_no_command_and_status_agree_when_status_is_built(
     alone_output = capsys.readouterr()
     typed = cli.main(["status"])
     typed_output = capsys.readouterr()
-    assert alone == typed == Exit.OK
+    assert alone == typed == Exit.UNREACHABLE
     assert alone_output == typed_output
     assert alone_output.out.startswith("LOG DOWN: at least 0 need you\n")
     assert "RUNNING 0 of 2" in alone_output.out
