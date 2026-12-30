@@ -1,12 +1,14 @@
-"""Outside text and clock times as the tmux windows draw them.
+"""Outside text, clock times and the right-hand cut as the tmux windows draw them.
 
 The delivery window's header, its needs block and its next row all draw text
 that came from outside: a record's words, a title, a clock time. This module
-holds the few rules they share, so each part draws text the same way.
+holds the few rules they share, so each part draws text the same way. The
+overview cuts its rows to the pane with the same cut (TMUX-R10).
 """
 
 from __future__ import annotations
 
+import unicodedata
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
@@ -37,6 +39,49 @@ def moment_short(moment: datetime, read_at: datetime) -> str:
     if local_moment.year == today.year:
         return f"{local_moment.day} {month} {when}"
     return f"{local_moment.day} {month} {local_moment.year} {when}"
+
+
+def display_width(text: str) -> int:
+    """The columns text takes: a mark and ``…`` one, a wide character two."""
+    width = 0
+    for char in text:
+        if unicodedata.combining(char):
+            continue
+        width += 2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+    return width
+
+
+def take(text: str, room: int) -> str:
+    """The longest start of text that fits in room columns."""
+    kept: list[str] = []
+    used = 0
+    for char in text:
+        width = display_width(char)
+        if used + width > room:
+            break
+        kept.append(char)
+        used += width
+    return "".join(kept)
+
+
+def ellipsis(*, utf8: bool) -> str:
+    """The cut mark: ``…``, or ``...`` where the locale is not UTF-8."""
+    return "…" if utf8 else "..."
+
+
+def cut_right(text: str, room: int, *, utf8: bool, suffix: str = "") -> str:
+    """Cut at the right to fit room columns, ending in the cut mark (TMUX-R10).
+
+    The suffix (`` (claimed)``) is never cut: the text before it is.
+    """
+    if room <= 0:
+        return suffix.strip()[:room] if room == 0 else ""
+    if display_width(text + suffix) <= room:
+        return text + suffix
+    budget = room - display_width(suffix)
+    mark = ellipsis(utf8=utf8)
+    keep = max(budget - display_width(mark), 0)
+    return take(text, keep).rstrip() + mark + suffix
 
 
 def record_text(text: str) -> str:

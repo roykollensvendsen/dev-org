@@ -16,7 +16,6 @@ commands. Other modules import these names through
 
 from __future__ import annotations
 
-import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
@@ -34,9 +33,12 @@ from dev_org.core.views.needs import (
     _title_of,
 )
 from dev_org.core.views.needs_facts import _Facts, _facts, _issue_records
-from dev_org.core.views.text import CLAIMED_MARK, clean_text
+from dev_org.core.views.text import CLAIMED_MARK, clean_text, display_width
+from dev_org.core.views.text import cut_right as _cut_right
+from dev_org.core.views.text import ellipsis as _ellipsis
 from dev_org.core.views.text import moment_short as _moment_short
 from dev_org.core.views.text import record_text as _clean_text
+from dev_org.core.views.text import take as _take
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -75,49 +77,6 @@ NARROW_DROPPED_WORDS = frozenset({"committed", "engine done", "closed"})
 
 #: The label column of rows 5 to 7, padded to this width (TMUX-E6).
 LABEL_WIDTH = 8
-
-
-def display_width(text: str) -> int:
-    """The columns text takes: a mark and ``…`` one, a wide character two."""
-    width = 0
-    for char in text:
-        if unicodedata.combining(char):
-            continue
-        width += 2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
-    return width
-
-
-def _take(text: str, room: int) -> str:
-    """The longest start of text that fits in room columns."""
-    kept: list[str] = []
-    used = 0
-    for char in text:
-        width = display_width(char)
-        if used + width > room:
-            break
-        kept.append(char)
-        used += width
-    return "".join(kept)
-
-
-def _ellipsis(*, utf8: bool) -> str:
-    """The cut mark: ``…``, or ``...`` where the locale is not UTF-8."""
-    return "…" if utf8 else "..."
-
-
-def _cut_right(text: str, room: int, *, utf8: bool, suffix: str = "") -> str:
-    """Cut at the right to fit room columns, ending in the cut mark.
-
-    The suffix (`` (claimed)``) is never cut: the text before it is.
-    """
-    if room <= 0:
-        return suffix.strip()[:room] if room == 0 else ""
-    if display_width(text + suffix) <= room:
-        return text + suffix
-    budget = room - display_width(suffix)
-    mark = _ellipsis(utf8=utf8)
-    keep = max(budget - display_width(mark), 0)
-    return _take(text, keep).rstrip() + mark + suffix
 
 
 def _cut_path(text: str, room: int, *, utf8: bool, suffix: str = "") -> str:
