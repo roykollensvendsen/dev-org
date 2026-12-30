@@ -65,6 +65,10 @@ class _SeamBoard(BoardAdapter, Protocol):
         """The project the board belongs to, or an empty string."""
         ...
 
+    def card_column(self, number: int) -> str:
+        """The column an issue's card stands in, or an empty string."""
+        ...
+
     def write_card(self, number: int, column: str, now: str) -> None:
         """Move an issue's card to a column, with the line it shows."""
         ...

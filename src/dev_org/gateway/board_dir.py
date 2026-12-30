@@ -152,6 +152,14 @@ class BoardDirAdapter:
         """The project as ``owner/name``, from the project file."""
         return str(self.read_project().get("project") or "")
 
+    def card_column(self, number: int) -> str:
+        """The column an issue's card stands in, or an empty string when it has no card."""
+        raw_cards = self.read_project().get("cards")
+        for card in raw_cards if isinstance(raw_cards, list) else []:
+            if isinstance(card, dict) and card.get("number") == number:
+                return str(card.get("column") or "")
+        return ""
+
     def write_card(self, number: int, column: str, now: str) -> None:
         """Move one card to its column with its ``Now``, and log the write."""
         project = self.read_project()

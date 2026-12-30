@@ -50,6 +50,10 @@ class FakeBoard:
         self.state = str(fields.get("state") or self.state)
         self.steps.append(f"state:{self.state}")
 
+    def card_column(self, _number: int) -> str:
+        """The card stands in no column yet."""
+        return ""
+
     def write_card(self, _number: int, column: str, _now: str) -> None:
         """Move the card."""
         self.steps.append(f"card:{column}")
