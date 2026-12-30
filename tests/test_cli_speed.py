@@ -37,8 +37,8 @@ READ_ALL = {
     SHOW: f"waiting for #{ISSUES} to merge",
 }
 
-#: How each command ends with no durable log; ``next`` names the lost log (CLI-R18).
-EXIT_WITHOUT_LOG = {STATUS: 0, NEXT: 3, SHOW: 0}
+#: How each command ends with no durable log; ``status`` and ``next`` name the lost log (CLI-R18).
+EXIT_WITHOUT_LOG = {STATUS: 3, NEXT: 3, SHOW: 0}
 
 
 def _issue(number: int) -> dict[str, object]:

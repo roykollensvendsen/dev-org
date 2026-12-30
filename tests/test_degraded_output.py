@@ -168,7 +168,8 @@ def test_status_with_the_log_down_carries_the_banner_and_names_the_check(monkeyp
 
     rc = status_cmd.status(type("A", (), {"__getitem__": (lambda *_: None)}))
     lines = capsys.readouterr().out.splitlines()
-    assert rc == 0
+    # The view still shows what it can, then exits 3 for the lost log (CLI-R18).
+    assert rc == 3
     assert lines[0].startswith("LOG DOWN:")
     assert any("durable log (PostgreSQL)" in line for line in lines)
     assert any("pg_isready" in line and "restart postgresql" in line for line in lines)
