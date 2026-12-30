@@ -1,8 +1,8 @@
 """A failing step of carrying out a split names itself (issue #2218).
 
 ``carry_out_split`` runs as a short list of named steps. These tests make
-one step refuse at a time, on the board ``src/dev_org/core/split/tests/test_approve.py`` builds,
-and read the step's name back from the error.
+one step refuse at a time, on the board ``split_board.py`` builds, and
+read the step's name back from the error.
 """
 
 from __future__ import annotations
@@ -10,7 +10,9 @@ from __future__ import annotations
 import pytest
 
 from dev_org.core.split import SplitError, carry_out_split
-from dev_org.core.split.tests.test_approve import CRITERIA, NOW, _body, _timeout_board
+from dev_org.core.split.tests.split_board import CRITERIA, NOW
+from dev_org.core.split.tests.split_board import issue_body as _body
+from dev_org.core.split.tests.split_board import timeout_board as _timeout_board
 
 
 def test_a_proposal_that_breaks_a_rule_names_the_check_step_and_the_rule() -> None:
