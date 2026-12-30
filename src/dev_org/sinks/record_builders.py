@@ -92,7 +92,32 @@ def _ended_details(payload: dict[str, object]) -> tuple[str, ...]:
         details.append(f"pull request #{pr}")
     if isinstance(step, str) and step:
         details.append(f"stopped at {step}")
+    details.extend(_checks_details(payload))
     return tuple(details)
+
+
+def _checks_details(payload: dict[str, object]) -> list[str]:
+    """Whether a draft's local checks passed, failed or never ran; nothing when not said (DEL-R12).
+
+    A failure names the check and adds DEL-R63's line. A word other than
+    ``passed`` or ``failed`` reads as not run, never as passed (BOX-R6).
+    """
+    checks = payload.get("checks")
+    if checks is None:
+        return []
+    if checks == "passed":
+        return ["checks passed"]
+    if checks != "failed":
+        return ["checks not run"]
+    return _failed_checks_lines(payload)
+
+
+def _failed_checks_lines(payload: dict[str, object]) -> list[str]:
+    """``checks failed: <check>``, then the DEL-R63 line; a check that line names is not said twice."""
+    check, said = str(payload.get("failed_check") or ""), str(payload.get("local_checks") or "")
+    if not check or check in said:
+        return ["checks failed", *([said] if said else [])]
+    return [f"checks failed: {check}", *([said] if said else [])]
 
 
 def _ended_outcome(payload: dict[str, object]) -> str:
