@@ -334,6 +334,29 @@ def test_a_test_naming_a_watched_path_without_a_line_in_the_table_is_refused(tmp
     assert import_reach.undeclared_readers(covered) == {}
 
 
+def test_a_test_joining_a_source_folder_without_a_line_in_the_table_is_refused(tmp_path: Path) -> None:
+    """Issue #6417: `ROOT / "src" / "dev_org" / "door"` reads a folder no import shows."""
+    root = _readers_tree(tmp_path, READERS + '"tests/test_skills.py" = ["skills/"]\n')
+    (root / "src/dev_org/door").mkdir(parents=True)
+    (root / "src/dev_org/door/module.toml").write_text("", encoding="utf-8")
+    guide = (
+        'FOLDER = ROOT / "src" / "dev_org" / "door"\nTOML = ROOT / "src" / "dev_org/door" / "module.toml"\n'
+    )
+    (root / "tests/test_door_guide.py").write_text(guide, encoding="utf-8")
+    made_up = (
+        'TREE = tmp_root / "src" / "dev_org" / "door"\nCODE = ROOT / "src" / "dev_org" / "door" / "a.py"\n'
+    )
+    (root / "tests/test_made_up.py").write_text(made_up, encoding="utf-8")
+    expected = ("src/dev_org/door/", "src/dev_org/door/module.toml")
+    assert import_reach.undeclared_readers(root) == {"tests/test_door_guide.py": expected}
+    (root / import_reach.READERS_TABLE).write_text(
+        READERS
+        + '"tests/test_skills.py" = ["skills/"]\n"tests/test_door_guide.py" = ["src/dev_org/door/"]\n',
+        encoding="utf-8",
+    )
+    assert import_reach.undeclared_readers(root) == {}
+
+
 def test_every_shared_test_that_reads_a_watched_path_stands_in_the_table() -> None:
     assert SHARED.is_dir()
     missing = import_reach.undeclared_readers(ROOT)
