@@ -320,8 +320,8 @@ def _gh_adapter() -> tuple[GitHubAdapter, list[list[str]]]:
 
 
 def _wire_gh(monkeypatch) -> None:
-    """Give the adapter a gh binary and a token so it never opens the key file."""
-    monkeypatch.setenv("GH_TOKEN", "test-token")
+    """Give the adapter a gh binary and an app token so it never opens the key file."""
+    monkeypatch.setattr(GitHubAdapter, "installation_token", lambda _self: "test-token")
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/gh" if name == "gh" else None)
 
 

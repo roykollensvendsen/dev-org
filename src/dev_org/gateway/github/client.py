@@ -23,6 +23,8 @@ from itertools import count
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn
 
+import jwt
+
 from dev_org import gh_token
 from dev_org.core.branches import (
     is_folder_guide,
@@ -210,6 +212,18 @@ _URL_CREDENTIALS = re.compile(r"(?<=://)[^/@\s]+@")
 def _without_credentials(text: str) -> str:
     """``text`` with any user and secret in a URL replaced, so an error never carries them."""
     return _URL_CREDENTIALS.sub("***@", text)
+
+
+#: The environment's tokens, which belong to the operator and never reach dev-org's gh.
+_OPERATOR_TOKENS = frozenset({"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN"})
+
+
+class NoAppTokenError(RuntimeError):
+    """A gh call refused because the GitHub App gave no token (BOX-R2)."""
+
+    def __init__(self, cause: str) -> None:
+        """Name the refusal and its cause, so the reader knows the operator was not used."""
+        super().__init__(f"no GitHub App token, so dev-org does not act on GitHub: {cause}")
 
 
 class GitHubClient:
@@ -446,19 +460,33 @@ class GitHubClient:
         )
         return bool(done.returncode == 0 and done.stdout.strip())
 
-    def _run_gh(self, args: Sequence[str]) -> str:
-        """Run one gh command with a token; return stdout or raise.
+    def _gh_token(self) -> str:
+        """The app's installation token for one gh call, or a refusal that names why.
 
-        ``GH_TOKEN``/``GITHUB_TOKEN`` from the environment wins (an operator
-        shell); otherwise the app's short-lived installation token is used.
+        A token in the environment, or gh's own login, is the operator's, so
+        it never stands in for the app's (BOX-R2, DEL-R26).
+        """
+        try:
+            token = self.installation_token()
+        except (OSError, RuntimeError, TypeError, ValueError, KeyError, jwt.PyJWTError) as error:
+            raise NoAppTokenError(str(error)) from error
+        if not token:
+            msg = "GitHub gave an empty token"
+            raise NoAppTokenError(msg)
+        return token
+
+    def _run_gh(self, args: Sequence[str]) -> str:
+        """Run one gh command as the app; return stdout or raise.
+
+        The command always carries the app's short-lived installation token;
+        without one it is refused with ``NoAppTokenError`` and never runs.
         """
         gh = shutil.which("gh")
         if gh is None:
             msg = "gh is not installed"
             raise RuntimeError(msg)
-        env = dict(os.environ)
-        token = env.get("GH_TOKEN") or env.get("GITHUB_TOKEN") or self.installation_token()
-        env["GH_TOKEN"] = token
+        env = {key: value for key, value in os.environ.items() if key not in _OPERATOR_TOKENS}
+        env["GH_TOKEN"] = self._gh_token()
         if self._gh_runner is not None:
             returncode, stdout, stderr = self._gh_runner([gh, *args], env)
         else:
