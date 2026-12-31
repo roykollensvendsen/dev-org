@@ -285,13 +285,14 @@ def _test_plan(changed: list[str], event: str, root: Path) -> dict[str, str]:
 def _with_near(result: dict[str, str], changed: list[str], root: Path, reach: ModuleType) -> dict[str, str]:
     """A narrow choice with the tests one import step away and the shared folder's guards (issue #6259).
 
-    A choice of no tests stays empty: it runs nothing, or the whole suite.
+    A choice of no tests, as for a change to documents alone, takes the tests
+    that read the changed files by their path (issue #6344), or stays empty.
     Where the added tests make the choice most of the suite, the whole suite
     runs instead, split over its parallel groups.
     """
     chosen = result["tests"].split()
     if not chosen:
-        return result
+        return {**result, "tests": " ".join(reach.path_readers(changed, root))}
     merged = reach.with_near(chosen, changed, root)
     if not merged:
         return {**result, "code": "true", "folders": "", "tests": ""}

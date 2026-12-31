@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import ast
 import re
+import tomllib
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -256,7 +257,8 @@ def with_near(chosen: Iterable[str], paths: Iterable[str], root: Path) -> tuple[
     imports one, one step away. And where a file in the shared test folder
     changed, every test that reads that folder by its path, as the guards
     that keep moved tests from coming back do. Where a changed file is named
-    in a list of :data:`LISTS`, every test that reads that list (issue #6306).
+    in a list of :data:`LISTS`, every test that reads that list (issue #6306),
+    and every test :data:`READERS_TABLE` says reads it (issue #6344).
     A test inside a chosen folder
     is already chosen. Where the choice is then most of a large suite, the
     whole suite runs instead, split over its parallel groups.
@@ -265,7 +267,7 @@ def with_near(chosen: Iterable[str], paths: Iterable[str], root: Path) -> tuple[
     kept = set(chosen)
     files = _sources(root)
     near = _two_hops(changed, _users(files)) | _shared_readers(changed, files)
-    near |= _list_readers(changed, files, root)
+    near |= _list_readers(changed, files, root) | set(path_readers(changed, root))
     folders = [path for path in kept if not path.endswith(".py")]
     outside = {test for test in near if not any(test.startswith(f"{folder}/") for folder in folders)}
     return _narrow_or_whole(kept | outside, files)
@@ -318,6 +320,69 @@ def _touches(listed: str, changed: list[str], root: Path) -> bool:
     table = root / listed
     text = table.read_text(encoding="utf-8") if table.is_file() else ""
     return any(f'"{path}"' in text for path in changed)
+
+
+#: The table in which a test that reads repository files by their path names
+#: those paths. Its imports cannot show them: on 31.12 a new decision record
+#: turned main red when the guard reading every record did not run (issue #6344).
+READERS_TABLE = "tests/path_readers.toml"
+
+#: The paths whose readers must stand in the table; a folder ends in a slash.
+WATCHED = ("decisions/", "docs/", "skills/", "scripts/mutations.toml")
+
+
+def declared_readers(root: Path) -> dict[str, tuple[str, ...]]:
+    """Each test in the table, with the paths it says it reads."""
+    table = root / READERS_TABLE
+    if not table.is_file():
+        return {}
+    readers = tomllib.loads(table.read_text(encoding="utf-8")).get("readers", {})
+    return {test: tuple(paths) for test, paths in readers.items()}
+
+
+def _covers(read: str, path: str) -> bool:
+    """Whether a declared path is ``path`` itself, or a folder that holds it."""
+    return path == read or (read.endswith("/") and path.startswith(read))
+
+
+def _reads_one(read: tuple[str, ...], changed: list[str]) -> bool:
+    return any(_covers(one, path) for one in read for path in changed)
+
+
+def path_readers(paths: Iterable[str], root: Path) -> tuple[str, ...]:
+    """The tests the table says read one of these files by its path (issue #6344)."""
+    changed = [path for path in paths if path]
+    readers = {test for test, read in declared_readers(root).items() if _reads_one(read, changed)}
+    return tuple(sorted(test for test in readers if (root / test).is_file()))
+
+
+def _watch_pattern(watched: str) -> re.Pattern[str]:
+    """How a test names a watched path: joined on by its last part, `/ "docs"`, or whole, `"docs/...`."""
+    whole = watched.rstrip("/")
+    last = whole.rpartition("/")[2]
+    return re.compile(rf'/\s*"{re.escape(last)}["/]|"{re.escape(whole)}["/]')
+
+
+def _named_paths(text: str) -> tuple[str, ...]:
+    """The watched paths a test's text names."""
+    return tuple(watched for watched in WATCHED if _watch_pattern(watched).search(text))
+
+
+def undeclared_readers(root: Path) -> dict[str, tuple[str, ...]]:
+    """The shared tests that name a watched path the table does not give them, with those paths."""
+    declared = declared_readers(root)
+    missing: dict[str, tuple[str, ...]] = {}
+    for test in sorted((root / SHARED_TESTS).glob("test_*.py")):
+        name = test.relative_to(root).as_posix()
+        gap = _uncovered(_named_paths(test.read_text(encoding="utf-8")), declared.get(name, ()))
+        if gap:
+            missing[name] = gap
+    return missing
+
+
+def _uncovered(named: tuple[str, ...], read: tuple[str, ...]) -> tuple[str, ...]:
+    """The watched paths no declared path covers or lies in: a test may declare one page of `docs/`."""
+    return tuple(path for path in named if not any(_covers(path, one) or _covers(one, path) for one in read))
 
 
 def _broad(paths: list[str], files: dict[str, str]) -> bool:
