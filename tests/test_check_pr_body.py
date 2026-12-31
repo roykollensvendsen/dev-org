@@ -244,3 +244,33 @@ def test_a_body_must_show_the_command_its_issue_names(tmp_path, monkeypatch):
         args = ["--file", str(tmp_path / "pr.md"), "--issue-file", str(tmp_path / "issue.md")]
         assert check_pr_body.main(args) == code, shown
     assert check_pr_body.faults(GOOD, "## Why\n\nWords.\n")[0] == []
+
+
+FIXES_LINE = "- Commits: 2, in shop/cart.py and tests/test_cart.py."
+
+
+def test_a_closing_word_before_the_last_line_is_refused(tmp_path, capsys):
+    """Criterion 1: the file check names the line and the fault closing_keyword."""
+    body = GOOD.replace(FIXES_LINE, FIXES_LINE + " Fixes #12 as well.")
+    (tmp_path / "body.md").write_text(body, encoding="utf-8")
+    assert check_pr_body.main(["--file", str(tmp_path / "body.md")]) == 1
+    out = capsys.readouterr().out
+    assert "fault: closing_keyword" in out
+    assert "Fixes #12 as well." in out
+
+
+def test_a_closing_word_in_code_is_not_refused():
+    """Criterion 2: GitHub reads no closing word in a code block or a code span."""
+    span = GOOD.replace(FIXES_LINE, FIXES_LINE + " The form is `Fixes #12`.")
+    block = GOOD.replace(FIXES_LINE, FIXES_LINE + "\n\n```text\nresolves owner/repo#12\n```\n")
+    assert check_pr_body.closing_faults(span) == []
+    assert check_pr_body.closing_faults(block) == []
+    assert blocking(span) == []
+    assert blocking(block) == []
+
+
+def test_a_body_closing_only_on_its_last_line_passes():
+    """Criterion 3: the last line may close, and No issue ends a body as well."""
+    assert check_pr_body.closing_faults(GOOD) == []
+    assert blocking(GOOD) == []
+    assert blocking(GOOD.replace("Closes #11", "No issue: a typo in a comment")) == []

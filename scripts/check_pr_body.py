@@ -59,6 +59,12 @@ OPTIONAL_AFTER = {
 }
 STATUS_LINES = ("Status:", "Needs you:", "Written by dev-org")
 ISSUE_LINE = re.compile(r"^(?:Closes #\d+|Part of #\d+(?:, which stays open\.)?|No issue: \S.*)$")
+#: A closing word before an issue number, which makes GitHub close that issue on
+#: the merge. The same pattern as ``closing_keyword`` in
+#: ``dev_org.core.delivery.messages``; this script runs without the package installed.
+CLOSING = re.compile(r"(?i)\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\b:?\s+([\w.-]+/[\w.-]+)?#[0-9]+")
+#: Inline code, where GitHub reads no closing word.
+CODE_SPAN = re.compile(r"(`+).+?\1")
 MADE_BY = re.compile(r"^(?:- ?)?Made by: \S.*$")
 DECISIONS_KEPT = re.compile(r"^\s*(?:[-*] ?)?Decisions kept: (\S.*)$")
 #: A line that is only a command in backticks, with or without a list dash.
@@ -363,6 +369,25 @@ def tried_faults(body: str, issue_body: str) -> list[str]:
     return [f"{fault}: write the command, then the first lines it printed in a code block"]
 
 
+def closing_faults(body: str) -> list[str]:
+    """A ``closing_keyword`` fault for each line but the last with a closing word (GIT-R16).
+
+    A line inside a fenced code block, and a word inside an inline code
+    span, are left alone, because GitHub does not read them there.
+    """
+    lines = [line.strip() for line in body.splitlines()]
+    while lines and not lines[-1]:
+        lines.pop()
+    found: list[str] = []
+    in_code = False
+    for line in lines[:-1]:
+        if line.startswith(("```", "~~~")):
+            in_code = not in_code
+        elif not in_code and CLOSING.search(CODE_SPAN.sub("", line)):
+            found.append(f"closing_keyword: only the last line may close an issue, not {line[:80]!r}")
+    return found
+
+
 def spec_version_faults(body: str, changed: list[str]) -> list[str]:
     """A fault when the diff touches the specification but no line names its new version."""
     if not any(path == SPEC_PAGE or path.startswith("spec/") for path in changed):
@@ -378,6 +403,7 @@ def faults(body: str, issue_body: str = "", changed: list[str] | None = None) ->
     found = headings(body)
     blocking = _intent_faults(body, found) + _order_faults(found) + decisions_faults(body, issue_body)
     blocking += tried_faults(body, issue_body) + spec_version_faults(body, changed or [])
+    blocking += closing_faults(body)
     if "## Risk" in found:
         blocking.append("the heading '## Risk' is not part of the layout (GIT-R13 dropped it)")
     lines = [line.strip() for line in body.splitlines()]
