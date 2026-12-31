@@ -224,11 +224,15 @@ class GitHubAdapter(
         return [str(comment.get("body") or "") for comment in comments]
 
     def open_issues_labelled(self, label: str) -> list[dict[str, object]]:
-        """The open issues (never pull requests) that carry one label: number and title."""
+        """The open issues (never pull requests) that carry one label: number, title and labels."""
         query = urllib.parse.urlencode({"state": "open", "labels": label})
         issues = self._api_pages(f"/repos/{self.repo}/issues?{query}")
         return [
-            {"number": str(issue["number"]), "title": str(issue.get("title") or "")}
+            {
+                "number": str(issue["number"]),
+                "title": str(issue.get("title") or ""),
+                "labels": [str(label.get("name") or "") for label in issue.get("labels") or []],
+            }
             for issue in issues
             if "pull_request" not in issue
         ]

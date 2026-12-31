@@ -19,7 +19,13 @@ from dev_org.core.branches import (
     is_own_branch,
     issue_number_from_branch,
 )
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL, PARTIAL_LABEL, READY_LABEL
+from dev_org.core.labels import (
+    NEEDS_HUMAN_LABEL,
+    NEEDS_SPLIT_LABEL,
+    PARTIAL_LABEL,
+    PRIORITY_LABELS,
+    READY_LABEL,
+)
 from dev_org.core.red_runs import (
     OWNER_NOTE,
     RedRun,
@@ -29,6 +35,7 @@ from dev_org.core.red_runs import (
     relief_comment,
 )
 from dev_org.core.rework_comments import Comment, comments_brief
+from dev_org.gateway.once_claims import state_claims
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -239,6 +246,8 @@ DIAGNOSIS_FIX_PRIORITY = "prio:1"
 DIAGNOSIS_FIX_LABELS = ("type:delivery", "engine:claude-code", READY_LABEL, DIAGNOSIS_FIX_PRIORITY)
 #: How far back a closed fix issue is looked for, to reopen it rather than file another.
 DIAGNOSIS_FIX_LOOKBACK = timedelta(days=30)
+#: The claims that let one merge pass alone file a red head's fix issue (issue #6386).
+DIAGNOSIS_FIX_CLAIMS = state_claims("diagnosis-fix")
 
 
 class DiagnosisFixBoard(CiReader, Protocol):
@@ -296,13 +305,17 @@ def diagnosis_fix_body(red: RedRun, branch: str) -> str:
 
 
 def red_diagnosis_to_delivery_on(
-    gateway: Callable[[], DiagnosisFixBoard], clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+    gateway: Callable[[], DiagnosisFixBoard],
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    claim: Callable[[str, datetime], bool] = DIAGNOSIS_FIX_CLAIMS,
 ) -> Callable[[], list[tuple[str, str, str]]]:
     """Hand each red diagnosis PR to a delivery's fix issue; answer ``(issue, pr, head)`` (issue #5441).
 
     On 28 December PR #5344 failed only on a newer lint rule of main, and the
     supervisor fixed it by hand. A red head already handed is skipped, so each
     red head is answered once; a PR the owner labelled ``needs:human`` is left alone.
+    ``claim`` lets one pass alone write for a red head, so two passes that both
+    miss the issue on a slow board still file it once (issue #6386).
     """
 
     def to_delivery() -> list[tuple[str, str, str]]:
@@ -313,7 +326,7 @@ def red_diagnosis_to_delivery_on(
             if not is_diagnosis_branch(branch) or not _engine_less(pr):
                 continue
             red = _red(github, pr)
-            issue = None if red is None else _file_fix(github, red, branch, clock())
+            issue = None if red is None else _file_fix(github, red, branch, clock(), claim)
             if red is not None and issue is not None:
                 handed.append((issue, red.pr, red.head_sha))
         return handed
@@ -321,28 +334,48 @@ def red_diagnosis_to_delivery_on(
     return to_delivery
 
 
-def _file_fix(github: DiagnosisFixBoard, red: RedRun, branch: str, now: datetime) -> str | None:
-    """File, reopen or retitle the PR's fix issue; None when this red head was handed already."""
+@dataclass(frozen=True)
+class _FixIssue:
+    """A PR's fix issue as the board lists it; ``labels`` is None when the listing gives none."""
+
+    number: str
+    is_open: bool
+    title: str
+    labels: tuple[str, ...] | None
+
+
+def _file_fix(
+    github: DiagnosisFixBoard, red: RedRun, branch: str, now: datetime, claim: Callable[[str, datetime], bool]
+) -> str | None:
+    """File, reopen or retitle the PR's fix issue; None when this red head was handed already, or claimed."""
     title = diagnosis_fix_title(red.pr, red.head_sha)
-    body = diagnosis_fix_body(red, branch)
     found = _fix_issue(github, red.pr, now)
+    if found is not None and found.is_open and found.title == title:
+        _give_priority(github, found)
+        return None
+    if not claim(f"{red.pr}@{red.head_sha}", now):
+        return None
+    body = diagnosis_fix_body(red, branch)
     if found is None:
         return github.create_issue(title=title, body=body, labels=DIAGNOSIS_FIX_LABELS, milestone=None)
-    number, is_open, old_title = found
-    if is_open and old_title == title:
-        return None
     fields: dict[str, object] = {
         "state": "open",
         "title": title,
         "body": body,
         "labels": list(DIAGNOSIS_FIX_LABELS),
     }
-    github.update_issue(number, fields)
-    return number
+    github.update_issue(found.number, fields)
+    return found.number
 
 
-def _fix_issue(github: DiagnosisFixBoard, pr: str, now: datetime) -> tuple[str, bool, str] | None:
-    """The PR's fix issue, open first, as ``(number, open, title)``, or None."""
+def _give_priority(github: DiagnosisFixBoard, found: _FixIssue) -> None:
+    """Give an open fix issue the fix priority when it has none, as those filed before issue #6386 had."""
+    if found.labels is not None and not PRIORITY_LABELS.intersection(found.labels):
+        github.add_issue_label(found.number, DIAGNOSIS_FIX_PRIORITY)
+
+
+def _fix_issue(github: DiagnosisFixBoard, pr: str, now: datetime) -> _FixIssue | None:
+    """The PR's fix issue, open first, or None."""
     mark = f"{DIAGNOSIS_FIX_MARK} #{pr} "
     label = DIAGNOSIS_FIX_LABELS[0]
     for is_open, issues in (
@@ -352,8 +385,14 @@ def _fix_issue(github: DiagnosisFixBoard, pr: str, now: datetime) -> tuple[str, 
         for issue in issues:
             title = str(issue.get("title") or "")
             if title.startswith(mark):
-                return str(issue.get("number") or ""), is_open, title
+                return _FixIssue(str(issue.get("number") or ""), is_open, title, _labels(issue))
     return None
+
+
+def _labels(issue: Mapping[str, object]) -> tuple[str, ...] | None:
+    """The label names a listing gives for an issue, or None when it gives none."""
+    labels = issue.get("labels")
+    return tuple(str(label) for label in labels) if isinstance(labels, list) else None
 
 
 def still_red_drafted_on(gateway: Callable[[], CiReader]) -> Callable[[str], bool]:
