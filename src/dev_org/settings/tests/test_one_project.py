@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli, loop_control, settings
 from dev_org.commands import start as start_command
 from dev_org.commands.doctor import checks as doctor_checks
-from dev_org.steer.tests import test_cli_show as story
+from dev_org.commands.status.tests import test_cli_show as story
 
 if TYPE_CHECKING:
     from pathlib import Path
