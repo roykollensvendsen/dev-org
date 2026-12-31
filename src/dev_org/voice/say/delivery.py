@@ -217,10 +217,17 @@ def _seen_sentences(issue: dict[str, Any], now: datetime) -> list[str]:
 
 
 def _delivery_checked_sentences(issue: dict[str, Any], now: datetime) -> list[str]:
-    """What dev-org checked on a delivery that has had an attempt."""
-    if issue.get("attempt") is None:
+    """What dev-org checked on a delivery that has had an attempt.
+
+    A running or quiet delivery always says "Checked:", in words when
+    nothing is checked yet, so what was seen is never left alone (VOICE-R11, R13).
+    """
+    live = issue.get("state") in ("running", "quiet")
+    if issue.get("attempt") is None and not live:
         return []
     checked = _checked_sentence(issue, now, skip_pr=issue.get("state") in ("checking", "done"))
+    if not checked and live:
+        checked = "Checked: nothing yet."
     return [checked] if checked else []
 
 
