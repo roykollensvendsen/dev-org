@@ -95,8 +95,21 @@ def test_a_test_in_a_module_folder_is_found(tmp_path: pathlib.Path) -> None:
 
 
 def test_the_folder_layout_decision_says_how_it_is_enforced() -> None:
-    """ADR-DEV-047 merged without the line and turned main red (issue #6340)."""
+    """ADR-DEV-047 merged without the line and turned main red (issue #6340).
+
+    The pin holds the line, not its wording: the pending issue #6342 rewrites
+    it to name its tests, and a pin on the word "pending" turned that delivery
+    red.
+    """
     record = DECISIONS / "ADR-DEV-047-folder-path-shows-layer.md"
 
     assert problems(record.read_text()) == []
-    assert PENDING.search(enforcement_line(record.read_text()) or "")
+
+
+def test_a_pending_line_may_become_a_line_that_names_its_tests(tmp_path: pathlib.Path) -> None:
+    """Fulfilling a pending line is how a record is meant to change (PR #6358)."""
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_real.py").write_text("def test_here():\n    pass\n")
+
+    assert problems(f"{MARKER} pending issue #6342, which adds the tests.\n", tmp_path) == []
+    assert problems(f"{MARKER}\n`tests/test_real.py::test_here` refuses it (issue #6342).\n", tmp_path) == []
