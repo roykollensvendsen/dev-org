@@ -251,8 +251,9 @@ class ScreenTexts:
     """Render every screen on main and on a PR's head, in a throwaway clone (issue #2332).
 
     The merge pass compares the two sides; a PR whose screens draw the same
-    text needs no person's likeness check. Any failure raises, and the
-    caller then keeps the PR held.
+    text needs no person's likeness check. The Stats and Upkeep tabs and each
+    Stats chart are among them, drawn on recorded numbers (issue #6474). Any
+    failure raises, and the caller then keeps the PR held.
     """
 
     remote: str
