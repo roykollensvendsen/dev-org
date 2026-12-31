@@ -37,6 +37,7 @@ from dev_org.voice.look.data import (
     _status_data,
     _timeout_data,
     _whats_new_groups,
+    source_state,
 )
 from dev_org.voice.look.limits import source_limit
 from dev_org.voice.look.recap import recap_answer
@@ -206,7 +207,7 @@ class LookService:
             "reason": reason,
             "simulated": self.simulated,
             "read_at": _iso(now),
-            "sources": _source_states(snapshot),
+            "sources": _source_states(snapshot, now),
             "unreachable_since": _unreachable_since(snapshot),
             "data": data,
         }
@@ -341,10 +342,12 @@ LOOK_TOOLS = frozenset(
 )
 
 
-def _source_states(snapshot: dict[str, Any]) -> dict[str, str]:
-    """Each source's state, ``ok`` when the records name none."""
+def _source_states(snapshot: dict[str, Any], now: datetime | None = None) -> dict[str, str]:
+    """Each source's state, ``ok`` when the records name none; with ``now``, stale past two looks."""
     states = snapshot.get("sources") or {}
-    return {name: str(states.get(name, {}).get("state") or "ok") for name in SOURCE_ORDER}
+    if now is None:
+        return {name: str(states.get(name, {}).get("state") or "ok") for name in SOURCE_ORDER}
+    return {name: source_state(states.get(name) or {}, now) for name in SOURCE_ORDER}
 
 
 def _unreachable_since(snapshot: dict[str, Any]) -> str | None:
