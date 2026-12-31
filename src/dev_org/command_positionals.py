@@ -166,6 +166,10 @@ POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, An
         ("issue", {"nargs": "?", "help": "the issue number whose question to answer"}),
         ("words", {"nargs": "*", "help": "your answer (CLI-R1)"}),
     ],
+    "say": [
+        ("issue", {"nargs": "?", "help": "the issue number whose running delivery hears your words"}),
+        ("words", {"nargs": "*", "help": "your words (CLI-R1)"}),
+    ],
     "stop": ("issue", {"nargs": "?", "help": "the issue number whose running attempt to end"}),
     "iteration": [
         (
