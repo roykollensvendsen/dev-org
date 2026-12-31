@@ -100,7 +100,16 @@ def test_the_folder_board_dates_only_what_an_earlier_day_wrote(seam: types.Simpl
 def test_the_first_look_after_midnight_dates_yesterdays_running_card(
     seam: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """AC2: a look before midnight writes a bare time; the first look after it adds the day."""
+    """AC2: a look before midnight writes a bare time; the first look after it adds the day.
+
+    The story's engine script ends #11's attempt with steps dated that morning,
+    so they are all due at the look after midnight, the attempt finishes and
+    its card moves to Checking. An engine script with no step for #11 keeps the
+    attempt running for its whole 30 minutes, past the look at 00:00:30, so
+    the card the second look sees is still the one written at 23:50.
+    """
+    header = json.dumps({"schema": "dev-org.engine-script.v1"})
+    (seam.engine_dir / "script.jsonl").write_text(header + "\n", encoding="utf-8")
     _look(seam, monkeypatch, "2026-12-02T23:50:05+01:00")
     assert _card_now(seam, 11) == "● running since 23:50, attempt 1"
 
