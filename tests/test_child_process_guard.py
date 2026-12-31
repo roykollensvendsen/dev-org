@@ -117,8 +117,10 @@ def test_a_tmux_leftover_fails_the_test_and_is_never_signalled(pytester: pytest.
     # worker's imported modules, so ``test_tmux`` would clash with the
     # suite's own ``tests/test_tmux.py`` when that ran first.
     pytester.makepyfile(test_guard_leaves_tmux=_LEAVES_TMUX.format(socket=str(socket)))
+    # The tmux guard of issue #5412 would end the server first; this checks the child guard alone.
+    plugins = ["-p", "_child_process_guard", "-p", "no:_tmux_leftovers", "-p", "no:cacheprovider"]
     try:
-        result = pytester.runpytest_inprocess("-p", "_child_process_guard", "-p", "no:cacheprovider")
+        result = pytester.runpytest_inprocess(*plugins)
         result.assert_outcomes(passed=1, errors=1)
         result.stdout.fnmatch_lines(
             ["*left * child process(es) running*(left running, never signalled): tmux -S*"]
