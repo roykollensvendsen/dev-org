@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_errors, cli_shell
 from dev_org.commands import log_follow
 from dev_org.commands.log_follow import FollowSettings, Window
-from dev_org.core.log_door import FileLogStore, LogError, LogReadRefusedError, LogRecord, log_view
+from dev_org.core.log_door import FileLogStore, LogError, LogReadRefusedError, LogRecord, LogTail, log_view
 from dev_org.sinks.records import log_store
 
 if TYPE_CHECKING:
@@ -92,12 +92,15 @@ def _log(args: argparse.Namespace) -> int:
     # a typed-wrong window never costs a read.
     _check_window(args, window, follow=follow)
     store = log_store()
-    records = _read(store)
+    # A follow reads the store through the tail it keeps polling, so its
+    # first look is the only whole read (issue #6400).
+    tail = LogTail(store.store_path) if follow else None
+    records = _read(store, tail)
     if getattr(args, "json", False):
-        return _json(store, records, window, follow=follow)
+        return _json(store, records, window, tail=tail)
     settings = _follow_settings(args, records, window)
-    if follow:
-        return log_follow.follow_view(store, records, settings)
+    if tail is not None:
+        return log_follow.follow_view(store, records, settings, tail=tail)
     for line in log_view.render(
         records,
         log_view.LogView(
@@ -144,10 +147,13 @@ def _check_window(args: argparse.Namespace, window: Window, *, follow: bool) -> 
         )
 
 
-def _read(store: FileLogStore) -> list[LogRecord]:
-    """Every record of the store, or the error of an unreadable log (LOG-R8)."""
+def _read(store: FileLogStore, tail: LogTail | None = None) -> list[LogRecord]:
+    """Every record of the store, or the error of an unreadable log (LOG-R8).
+
+    A follow's ``tail`` reads the store and remembers how far it read.
+    """
     try:
-        records = store.read_all()
+        records = store.read_all() if tail is None else tail.read()
     except LogReadRefusedError as error:
         # A refused read is the third answer of CLI-R8: an error and exit 4.
         raise _refused(error) from None
@@ -333,15 +339,15 @@ def _down_since(store: FileLogStore) -> datetime | None:
         return None
 
 
-def _json(store: FileLogStore, records: Sequence[LogRecord], window: Window, *, follow: bool) -> int:
+def _json(store: FileLogStore, records: Sequence[LogRecord], window: Window, *, tail: LogTail | None) -> int:
     """``--json``: the same events in the same order, one object per line (LOG-R21).
 
     Nothing else goes to stdout: no header, no day line, no fold, no live
     line. With ``--follow`` it is a stream: new events are appended as
-    objects as they reach the store.
+    objects as they reach the store; a follow's ``tail`` reads them.
     """
-    if follow:
-        return log_follow.follow_json(store, records, window)
+    if tail is not None:
+        return log_follow.follow_json(store, records, window, tail=tail)
     rows, _hidden = log_view.selection(records, issue=window.issue, since=window.since, until=window.until)
     for record in rows:
         cli_shell.result(record.to_json_line())
