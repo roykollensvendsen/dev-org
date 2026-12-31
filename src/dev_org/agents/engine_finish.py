@@ -13,7 +13,10 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.adapter_contracts.engine import DeliveryPartialError, EngineError
+from dev_org.core.adapter_contracts.engine import REPORT_PATH, DeliveryPartialError, EngineError
+
+#: The engine's report, read and removed by dev-org and never committed (GIT-R27, issue #6245).
+_REPORT = str(REPORT_PATH)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -52,7 +55,8 @@ def finalize(finish: Finish, *, base_sha: str, touched: set[str], budget_reached
 
     Returns the commit sha that ends the delivery. The engine's own commit
     is journaled here too, because the session may finish between polls.
-    A clean tree at session end is "no change": nothing was produced.
+    A clean tree at session end is "no change": nothing was produced. The
+    engine's report alone is not leftover work, since it is never committed.
     Only the attempt that ran out of its time is partial (issue #251):
     the leftover is committed and ``DeliveryPartialError`` is raised so the
     runner opens a draft PR. A leftover committed when the attempt ended in
@@ -60,7 +64,7 @@ def finalize(finish: Finish, *, base_sha: str, touched: set[str], budget_reached
     """
     git = finish.git
     final_head = git("rev-parse", "HEAD").strip()
-    left_work = bool(git("status", "--porcelain").strip())
+    left_work = bool(status_files(git("status", "--porcelain", "--untracked-files=all")) - {_REPORT})
     reason = budget_reason(stops_early=budget_reached)
     if final_head == base_sha and not left_work:
         message = "engine made no change; nothing opened"
@@ -84,20 +88,27 @@ def partial_reason(task: Task, *, budget_reason: str) -> str:
     return f"{task.id}: {budget_reason}"
 
 
+_NOTHING_STAGED = "uncommitted work remains but no engine-named file could be staged; nothing committed"
+
+
 def commit_leftover(finish: Finish, *, touched: set[str], budget_reason: str) -> str:
     """Commit the engine's leftover work, staging only the files it named.
 
     Never ``git add -A`` (issue #251). An empty set with uncommitted work
     means the engine named nothing we can attribute to it, so nothing is
-    committed and the delivery stops. The commit is dev-org's own, under
-    the fixed message of GIT-R8/GIT-E10 (GIT-R4).
+    committed and the delivery stops. The engine's report is never staged
+    (GIT-R27): dev-org reads it from the working copy and removes it. The
+    commit is dev-org's own, under the fixed message of GIT-R8/GIT-E10 (GIT-R4).
     """
-    files = sorted(name for name in touched if name)
+    files = sorted(name for name in touched if name and name != _REPORT)
     if not files:
-        msg = "uncommitted work remains but no engine-named file could be staged; nothing committed"
-        raise EngineError(msg)
+        raise EngineError(_NOTHING_STAGED)
     git = finish.git
     git("add", *files)
+    # A folder the engine named may hold its report: take it back out (GIT-R27).
+    git("rm", "-q", "--cached", "--ignore-unmatch", "--", _REPORT)
+    if not git("diff", "--cached", "--name-only").strip():
+        raise EngineError(_NOTHING_STAGED)
     git("commit", "-m", leftover_message(finish, files=files, budget_reason=budget_reason))
     head = git("rev-parse", "HEAD").strip()
     finish.record_commit(head)
