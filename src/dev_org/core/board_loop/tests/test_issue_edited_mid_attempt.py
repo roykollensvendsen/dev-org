@@ -151,7 +151,9 @@ class _Rig:
         """One look at the board, noting how many edit lines the looks before it wrote."""
         self.edits_before_look.append(len(self.edit_lines()))
         self.looks += 1
-        return [self.issue.card()]
+        # Once the retry has its brief the story is told: the board shows the
+        # issue no more, so a quick second attempt is never followed by a third.
+        return [self.issue.card()] if len(self.engine.briefs) < 2 else []
 
     def deliver(self, card: BoardIssue) -> None:
         """Run the real runner as the hooks do; the first attempt then fails so the loop retries."""
@@ -165,19 +167,33 @@ class _Rig:
             raise _RetryError
 
     def pause(self, _seconds: float) -> None:
-        """Hold each look until the edit landed; after the last running look, let the attempt end."""
+        """Hold each look until the edit landed; after the last running look, let the attempt end.
+
+        From that look until the retry has started, each pause also waits for
+        the lanes to end, so the next look sees the first attempt counted as
+        failed and starts the retry. Without it a slow end of the first lane
+        left every later look seeing a busy lane, and the loop ran out of
+        looks before the retry (main red on 31.12, issue #6480).
+        """
         self.engine.edited.wait(timeout=30)
         if self.looks == LOOKS_WHILE_RUNNING:
             self.engine.released.set()
             self.first_ended.wait(timeout=30)
+        if self.looks >= LOOKS_WHILE_RUNNING and len(self.engine.briefs) < 2:
+            _join_lanes()
 
     def run(self) -> None:
         """Run the loop until the retry has started, then wait for every lane to end."""
         loop = BoardLoop(fetch=self.fetch, deliver=self.deliver, log=self.log, max_concurrent=1)
         loop.run(max_cycles=LOOKS_WHILE_RUNNING + 6, sleep=self.pause, interval_s=60)
-        for thread in threading.enumerate():
-            if thread.name.startswith("dev-org-lane-"):
-                thread.join(timeout=30)
+        _join_lanes()
+
+
+def _join_lanes() -> None:
+    """Wait for every lane thread the loop started to end."""
+    for thread in threading.enumerate():
+        if thread.name.startswith("dev-org-lane-") and thread is not threading.current_thread():
+            thread.join(timeout=30)
 
 
 def _criteria(text: str) -> str:
