@@ -29,7 +29,8 @@ NOT_COUNTED = frozenset({"tests", "snapshots"})
 ALLOWED: dict[str, int] = {
     "dev_org": 75,
     "dev_org/agents": 47,
-    "dev_org/commands": 133,
+    # Four stats helpers moved here out of the view (issue #6435); a split is owed.
+    "dev_org/commands": 137,
     "dev_org/core": 264,
     "dev_org/core/delivery": 53,
     "dev_org/core/flow": 50,
