@@ -16,6 +16,7 @@ the whole run, never one per delivery (TMUX-R30, issue #6247).
 
 from __future__ import annotations
 
+import threading
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -34,19 +35,22 @@ TMUX_MISSING = "tmux.missing"
 class MissingReport:
     """Whether this run has already said that tmux is missing.
 
-    The loop runs every delivery in its own process, so one flag in the
-    process is one report for the whole run.
+    The loop runs its deliveries in one process, side by side on lanes
+    (threads), so one flag in the process, held under a lock, is one report
+    for the whole run.
     """
 
     def __init__(self) -> None:
         """Start a run that has reported nothing yet."""
         self.reported = False
+        self._lock = threading.Lock()
 
     def once(self, journal: Callable[[dict[str, object]], None]) -> None:
         """Journal ``tmux.missing`` the first time only; later calls write nothing."""
-        if self.reported:
-            return
-        self.reported = True
+        with self._lock:
+            if self.reported:
+                return
+            self.reported = True
         journal(_record(TMUX_MISSING, "", {"why": "tmux is not installed; views are skipped"}))
 
 
