@@ -118,9 +118,25 @@ def _source_objects(snapshot: dict[str, Any], now: datetime) -> dict[str, Any]:
     return {name: _source_object(sources.get(name) or {}, now) for name in SOURCE_ORDER}
 
 
+#: Two looks at the default 60-second look interval: the one threshold of CLI-R17,
+#: the same as the status header's. A record names its own with ``stale_after_s``
+#: when the settings' look interval is longer.
+STALE_AFTER_S = 120.0
+
+
+def source_state(source: dict[str, Any], now: datetime) -> str:
+    """A source's state at ``now``: an ``ok`` one whose last good read is two looks old is ``stale``."""
+    state = str(source.get("state") or "ok")
+    read_at = parse_time(source.get("read_at"))
+    if state != "ok" or read_at is None:
+        return state
+    limit = float(source.get("stale_after_s") or STALE_AFTER_S)
+    return "stale" if (now - read_at).total_seconds() > limit else state
+
+
 def _source_object(source: dict[str, Any], now: datetime) -> dict[str, Any]:
     """One source as a data object: its state, when it was read, and why."""
-    state = source.get("state") or "ok"
+    state = source_state(source, now)
     return {
         "state": state,
         "read_at": _source_read_at(source, state, now),
