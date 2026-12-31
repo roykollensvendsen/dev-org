@@ -16,7 +16,7 @@ from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell
-from dev_org.core.log_door import FileLogStore, LogError, LogRecord, log_view
+from dev_org.core.log_door import FileLogStore, LogError, LogRecord, LogTail, log_view
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -93,17 +93,23 @@ def follow_json(
     records: Sequence[LogRecord],
     window: Window,
     sleep: Callable[[float], None] | None = None,
+    *,
+    tail: LogTail | None = None,
 ) -> int:
-    """The JSON stream: one object per line until Ctrl-C (LOG-R19, LOG-R21)."""
+    """The JSON stream: one object per line until Ctrl-C (LOG-R19, LOG-R21).
+
+    ``tail`` is the reader that read ``records``, so a poll reads only what
+    the store gained since; without one, the first poll reads the whole store.
+    """
     wait = sleep or time.sleep
     rows, _hidden = log_view.selection(records, issue=window.issue, since=window.since, until=window.until)
     for record in rows:
         cli_shell.result(record.to_json_line())
-    stream = _JsonStream(last_seq(records))
+    stream = _JsonStream(last_seq(records), tail or LogTail(store.store_path))
     try:
         while True:
             wait(POLL_S)
-            stream.poll(store)
+            stream.poll()
     except KeyboardInterrupt:
         return _exit_code(down=stream.down)
 
@@ -111,14 +117,15 @@ def follow_json(
 class _JsonStream:
     """One JSON follow: the last store number printed and whether the log is down."""
 
-    def __init__(self, seen: int) -> None:
+    def __init__(self, seen: int, tail: LogTail) -> None:
         self.seen = seen
+        self.tail = tail
         self.down = False
 
-    def poll(self, store: FileLogStore) -> None:
-        """Read the store once and print every event not printed yet."""
+    def poll(self) -> None:
+        """Read what the store gained since the last look and print every event not printed yet."""
         try:
-            fresh = store.read_all()
+            fresh = self.tail.read()
         except LogError:
             self.down = True
             return
@@ -134,7 +141,13 @@ class _JsonStream:
         self.seen = record.seq
 
 
-def follow_view(store: FileLogStore, records: Sequence[LogRecord], settings: FollowSettings) -> int:
+def follow_view(
+    store: FileLogStore,
+    records: Sequence[LogRecord],
+    settings: FollowSettings,
+    *,
+    tail: LogTail | None = None,
+) -> int:
     """``--follow`` on the page: the view, then every new event (LOG-R19).
 
     Line 1 is printed once. A new event adds its line within 2 seconds of
@@ -143,6 +156,7 @@ def follow_view(store: FileLogStore, records: Sequence[LogRecord], settings: Fol
     seconds. Output that is not a terminal gets no live line and no
     colour; there a fold is printed once it has ended, so a pipe gets the
     same lines as a look back. Ctrl-C ends the view, never the work.
+    ``tail`` is the reader that read ``records``, as for :func:`follow_json`.
     """
     terminal = is_terminal() if settings.terminal is None else settings.terminal
     rows, _hidden = log_view.selection(records, issue=settings.issue, since=settings.since)
@@ -162,7 +176,7 @@ def follow_view(store: FileLogStore, records: Sequence[LogRecord], settings: Fol
         cli_shell.result(line)
     view = _FollowView(settings, rows, terminal=terminal)
     view.start(records)
-    return view.run(store, settings.sleep or time.sleep)
+    return view.run(tail or LogTail(store.store_path), settings.sleep or time.sleep)
 
 
 class _FollowView:
@@ -192,6 +206,10 @@ class _FollowView:
         self.held_day: list[str] = []
         self.group_lines = 0
         self.down = False
+        #: The reader of what the store gains, set when the polls start.
+        self.tail: LogTail | None = None
+        #: The live line's words and the tail version they were worked out for.
+        self.words: tuple[int, str] | None = None
 
     def _last_day(self, rows: Sequence[LogRecord]) -> date | None:
         """The day of the last event shown, so the next day line is known."""
@@ -205,29 +223,34 @@ class _FollowView:
         self.seen = last_seq(records)
         self._show_live(records)
 
-    def run(self, store: FileLogStore, sleep: Callable[[float], None]) -> int:
-        """Poll until Ctrl-C, which ends the view, never the work (LOG-R19)."""
+    def run(self, tail: LogTail, sleep: Callable[[float], None]) -> int:
+        """Poll until Ctrl-C, which ends the view, never the work (LOG-R19).
+
+        Each poll reads only what the store gained since the last one (issue #6400).
+        """
+        self.tail = tail
         try:
             while True:
                 sleep(POLL_S)
-                self._poll(store)
+                self._poll(tail)
         except KeyboardInterrupt:
             if not self.terminal:
                 self._flush_group()
             return _exit_code(down=self.down)
 
-    def _poll(self, store: FileLogStore) -> None:
+    def _poll(self, tail: LogTail) -> None:
         """One poll: read the store, place what is new, redraw the live line."""
-        fresh = self._read(store)
+        fresh = self._read(tail)
         if fresh is None:
             return
         self._take(fresh)
-        self._show_live(fresh)
+        if self.terminal:
+            self._live(self._live_text())
 
-    def _read(self, store: FileLogStore) -> list[LogRecord] | None:
-        """The store's records, or None while the log cannot be read."""
+    def _read(self, tail: LogTail) -> list[LogRecord] | None:
+        """The records the store gained since the last poll, or None while the log cannot be read."""
         try:
-            fresh = store.read_all()
+            fresh = tail.read()
         except LogError:
             # A follow that loses the log keeps its lines, and its live
             # line says so and retries (LOG-E15).
@@ -244,25 +267,25 @@ class _FollowView:
             return
         self.seen = last_seq(fresh)
         for record in new:
-            self._place(record, fresh)
+            self._place(record)
 
-    def _place(self, record: LogRecord, fresh: Sequence[LogRecord]) -> None:
+    def _place(self, record: LogRecord) -> None:
         """One new event: a fold that grows, a fold that opens, or a line alone."""
         key = log_view.fold_key(record)
         if key is None:
             self._place_alone(record)
         elif self.group and log_view.fold_key(self.group[-1]) == key:
-            self._grow(record, fresh)
+            self._grow(record)
         else:
             self._open(record)
 
-    def _grow(self, record: LogRecord, fresh: Sequence[LogRecord]) -> None:
+    def _grow(self, record: LogRecord) -> None:
         """The fold grows: on a terminal it rewrites its own lines."""
         self.group.append(record)
         if not self.terminal:
             return
         block = self._fold_lines(self.group)
-        self._rewrite_fold(block, log_view.live_line(fresh, now=self.clock()))
+        self._rewrite_fold(block, self._live_text())
         self.group_lines = len(block)
 
     def _open(self, record: LogRecord) -> None:
@@ -325,6 +348,15 @@ class _FollowView:
             sys.stdout.write(f"{line.rstrip()}\n")
         sys.stdout.write(live)
         sys.stdout.flush()
+
+    def _live_text(self) -> str:
+        """The live line for every record read so far, worked out again only when they changed."""
+        tail = self.tail
+        version = tail.version if tail is not None else -1
+        if self.words is None or self.words[0] != version:
+            records = tail.records if tail is not None else []
+            self.words = (version, log_view.live_words(records))
+        return f"now {self.clock():%H:%M:%S}, {self.words[1]}"
 
     def _show_live(self, records: Sequence[LogRecord]) -> None:
         """Redraw the live line from the records just read."""
