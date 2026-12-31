@@ -19,15 +19,27 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.lifecycle import TaskLifecycle
-from dev_org.core.scheduler import Scheduler
 
 if TYPE_CHECKING:
     from dev_org.core.lifecycle import LifecycleRecords
     from dev_org.state.models import Reservation, Task
     from dev_org.state.store import TaskStore
+
+
+class NextReady(Protocol):
+    """What the candidate asks of a scheduler: the next task to run, or None when idle.
+
+    The caller builds the scheduler over the candidate's own records and
+    passes it in, so building a candidate never depends on how the loop
+    schedules its work (issue #6436).
+    """
+
+    def next_ready(self, project_id: str) -> Task | None:
+        """The next ready task of the project, or None."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -54,15 +66,16 @@ class CandidateEnvironment:
     (A43).
     """
 
-    def __init__(self, *, candidate_store: LifecycleRecords) -> None:
-        """Bind the candidate to its own store; identity is generated here.
+    def __init__(self, *, candidate_store: LifecycleRecords, scheduler: NextReady) -> None:
+        """Bind the candidate to its own store and scheduler; identity is generated here.
 
-        The candidate's scheduler reads only ready issues, so the records of
-        the lifecycle cover both.
+        ``scheduler`` must read the same ``candidate_store``, never the
+        active one. It reads only ready issues, so the records of the
+        lifecycle cover both.
         """
         self.store = candidate_store
         self.candidate_worker_id = f"candidate-{uuid.uuid4().hex[:8]}"
-        self.scheduler = Scheduler(store=candidate_store)
+        self.scheduler = scheduler
         self.lifecycle = TaskLifecycle(candidate_store)
         self._snapshot: CandidateSnapshot | None = None
 
@@ -100,4 +113,4 @@ class CandidateEnvironment:
         return self.scheduler.next_ready(project_id)
 
 
-__all__ = ["CandidateEnvironment", "CandidateSnapshot"]
+__all__ = ["CandidateEnvironment", "CandidateSnapshot", "NextReady"]

@@ -29,6 +29,7 @@ from dev_org.core import (
     TaskLifecycle,
 )
 from dev_org.core.activation import ActivationGates
+from dev_org.core.scheduler import Scheduler
 from dev_org.state.models import Task
 from dev_org.state.store import InMemoryStore
 
@@ -145,7 +146,8 @@ def test_the_active_program_version_survives_the_move():
     store_a = InMemoryStore()
     store_a.save_task(make_task())
     activation = ActivationService(store=store_a)
-    candidate = CandidateEnvironment(candidate_store=InMemoryStore())
+    own = InMemoryStore()
+    candidate = CandidateEnvironment(candidate_store=own, scheduler=Scheduler(store=own))
     activation.activate(
         candidate=candidate,
         candidate_version="v2",

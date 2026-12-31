@@ -18,8 +18,14 @@ so any attempt to read or change active state is refused by construction.
 from __future__ import annotations
 
 from dev_org.core import CandidateEnvironment, TaskLifecycle
+from dev_org.core.scheduler import Scheduler
 from dev_org.state.models import Task
 from dev_org.state.store import InMemoryStore
+
+
+def candidate_on(store: InMemoryStore) -> CandidateEnvironment:
+    """A candidate on ``store``, with the scheduler the caller builds over the same store."""
+    return CandidateEnvironment(candidate_store=store, scheduler=Scheduler(store=store))
 
 
 def make_task(task_id: str, *, kind: str = "production", priority: str = "P2") -> Task:
@@ -39,7 +45,7 @@ def make_task(task_id: str, *, kind: str = "production", priority: str = "P2") -
 def test_the_candidate_runs_against_its_own_store_while_active_work_continues():
     active = InMemoryStore()
     candidate_store = InMemoryStore()
-    env = CandidateEnvironment(candidate_store=candidate_store)
+    env = candidate_on(candidate_store)
 
     # The active version handles a real issue.
     active_lifecycle = TaskLifecycle(active)
@@ -65,7 +71,7 @@ def test_the_candidate_runs_against_its_own_store_while_active_work_continues():
 
 def test_the_candidate_has_no_reference_to_the_active_store():
     active = InMemoryStore()
-    env = CandidateEnvironment(candidate_store=InMemoryStore())
+    env = candidate_on(InMemoryStore())
     env.start(active_store=active)
 
     # The candidate's only view of the active side is a frozen snapshot of
@@ -85,7 +91,7 @@ def test_the_candidate_does_not_see_active_reservation_ownership():
     active.save_task(task)
     reservation = lifecycle.dispatch(task)
 
-    env = CandidateEnvironment(candidate_store=InMemoryStore())
+    env = candidate_on(InMemoryStore())
     snapshot = env.start(active_store=active)
 
     # The candidate never receives the active owner's number or token.
@@ -103,7 +109,7 @@ def test_the_candidate_cannot_change_the_active_queue():
     active_lifecycle.dispatch(real_task)
 
     candidate_store = InMemoryStore()
-    env = CandidateEnvironment(candidate_store=candidate_store)
+    env = candidate_on(candidate_store)
     env.start(active_store=active)
 
     # The candidate dispatches into its own store; the active task is not
@@ -129,7 +135,7 @@ def test_the_active_version_keeps_ownership_and_completes_the_issue():
 
     # The candidate runs against its own store in parallel.
     candidate_store = InMemoryStore()
-    env = CandidateEnvironment(candidate_store=candidate_store)
+    env = candidate_on(candidate_store)
     env.start(active_store=active)
     candidate_task = make_task("t-cand", kind="improvement")
     candidate_store.save_task(candidate_task)
@@ -149,7 +155,7 @@ def test_the_active_version_keeps_ownership_and_completes_the_issue():
 def test_candidate_state_queue_and_identity_are_separate():
     active = InMemoryStore()
     candidate_store = InMemoryStore()
-    env = CandidateEnvironment(candidate_store=candidate_store)
+    env = candidate_on(candidate_store)
 
     active.save_task(make_task("t-real", priority="P0"))
     env.start(active_store=active)
