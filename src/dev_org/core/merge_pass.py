@@ -258,7 +258,7 @@ def _draws_the_same(
 ) -> bool:
     """Label a PR whose screens equal main's; on any other PR, comment which screens to compare.
 
-    A PR that changes a project tab the comparison never renders keeps the
+    A PR that changes a recorded picture the comparison never renders keeps the
     hold, because its screens would look identical whatever it changed (issue
     #3145). A PR that changes only the picture code is compared (issue #3329).
     """

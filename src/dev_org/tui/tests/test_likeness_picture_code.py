@@ -81,9 +81,20 @@ def test_a_picture_code_only_pr_with_the_same_screens_is_not_held(tmp_path: Path
     [
         (["src/dev_org/tui/needs.py"], {**SAME, "needs@80": "New row"}, "needs@80", "org@80"),
         (PICTURE_CODE, {**SAME, "needs@80": "New row"}, "needs@80", "org@80"),
-        (["src/dev_org/tui/upkeep.py"], SAME, "tab-upkeep", "tab-stats"),
-        ([*PICTURE_CODE, "src/dev_org/tui/stats.py"], SAME, "tab-stats", "versions"),
-        ([*PICTURE_CODE, "src/dev_org/tui/shots_stats.json"], SAME, "tab-stats", "versions"),
+        (["src/dev_org/tui/upkeep.py"], {**SAME, "tab-upkeep@120": "x"}, "tab-upkeep", "tab-stats"),
+        (
+            [*PICTURE_CODE, "src/dev_org/tui/stats.py"],
+            {**SAME, "tab-stats@120": "x"},
+            "tab-stats",
+            "versions",
+        ),
+        (
+            [*PICTURE_CODE, "src/dev_org/tui/shots_stats.json"],
+            {**SAME, "stats-main-red@120": "x"},
+            "stats-main-red",
+            "versions",
+        ),
+        (["docs/design/tui-demo/shots/real/project-shop.svg"], SAME, "tab-stats", "versions"),
         (["src/dev_org/tui/needs.py"], None, "needs, follow", "@80"),
     ],
 )

@@ -10,10 +10,13 @@ from __future__ import annotations
 
 import functools
 import json
+import re
 import subprocess
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
+
+import pytest
 
 from dev_org.core import likeness_screens
 from dev_org.core.merge_pass import LIKENESS_LABEL, hold_for_likeness
@@ -78,15 +81,15 @@ def test_a_tui_pr_that_draws_the_same_needs_no_likeness_wait(tmp_path: Path) -> 
     assert "needs@120" not in body
 
 
-def test_a_pr_that_changes_only_the_stats_tab_waits_for_likeness(tmp_path: Path) -> None:
+def test_a_pr_that_changes_only_a_recorded_stats_picture_waits_for_likeness(tmp_path: Path) -> None:
     same = FakeGitHub({"needs@80": "Needs you\n  stalled", "needs@120": "Needs you   stalled"})
-    same.files = ["src/dev_org/tui/stats.py"]
+    same.files = ["docs/design/tui-demo/shots/real/stats-merges.svg"]
     held = _pass(same, tmp_path)
     assert held["needs_human"]
     assert held["likeness_wait"]
     assert LIKENESS_LABEL not in held["labels"]  # type: ignore[operator]
     assert same.labels == []
-    assert "src/dev_org/tui/stats.py" in same.comments[0][1]
+    assert "stats-merges.svg" in same.comments[0][1]
 
 
 def test_a_pr_that_changes_no_screen_passes_untouched(tmp_path: Path) -> None:
@@ -260,3 +263,76 @@ def test_a_quality_view_changed_by_one_cell_keeps_the_pr_held_and_names_it(tmp_p
     opening = github.comments[0][1].splitlines()[1]
     assert f"{likeness_screens.DIFFER_TEXT}: {view}. " in opening
     assert f"### {view}" in github.comments[0][1]
+
+
+#: The file PR #6465 changed by one import line, and the tabs it could change (issue #6474).
+STATS_BOX = "src/dev_org/tui/stats_box.py"
+RECORDED_TABS = ("tab-stats@120", "tab-upkeep@120")
+
+
+def test_a_stats_import_only_pr_is_labelled_comparing_the_stats_and_upkeep_tabs(tmp_path: Path) -> None:
+    github = RenderingGitHub()
+    github.files = [STATS_BOX]
+    shaped = _pass(github, tmp_path)  # type: ignore[arg-type]
+    assert not shaped.get("needs_human")
+    assert github.labels == [("1762", LIKENESS_LABEL)]
+    [(_, body)] = github.comments
+    assert likeness_screens.SAME_TEXT in body
+    assert "Project tabs compared on recorded numbers" in body
+    assert all(tab in body for tab in RECORDED_TABS)
+    assert "failed: disk full" in _rendered()["tab-upkeep@120"]
+    assert all(_rendered()[tab].strip() for tab in RECORDED_TABS)
+
+
+#: A digit in the words of one line of the terminal, not in the window's title.
+_DIGIT_IN_TEXT = re.compile(r"(<text [^>]*-line-\d+\)\"[^>]*>[^<0-9&]*)([0-9])")
+
+
+def _svg_digit_changed(svg: str) -> str:
+    """The picture with the first digit a line of the terminal shows changed."""
+    return _DIGIT_IN_TEXT.sub(lambda m: m[1] + ("1" if m[2] != "1" else "2"), svg, count=1)
+
+
+@functools.cache
+def _tab_pictures() -> dict[str, str]:
+    return shots.take_tabs()
+
+
+class PicturingGitHub(RenderingGitHub):
+    """The rendering adapter that also draws the tabs' real pictures and records each one pushed."""
+
+    def __init__(self, tab: str) -> None:
+        super().__init__()
+        self.tab = tab
+        self.pushed: list[str] = []
+        texts = _rendered()
+        self.head_texts = {**texts, f"{tab}@120": _one_cell_changed(texts[f"{tab}@120"])}
+
+    def _api(self, method: str, path: str, *, body: object = None) -> dict[str, object]:
+        del body
+        if method == "PUT":
+            self.pushed.append(path)
+        return {}
+
+    def _run_quoted(self, cmd: Sequence[str], cwd: Path) -> None:
+        if "--texts" in cmd or cmd[0] == "sh":
+            super()._run_quoted(cmd, cwd)
+            return
+        out = Path(cmd[-1])
+        out.mkdir(parents=True)
+        for name, svg in _tab_pictures().items():
+            drawn = _svg_digit_changed(svg) if cwd.name == "head" and name == self.tab else svg
+            (out / f"{name}.svg").write_text(drawn, encoding="utf-8")
+
+
+@pytest.mark.parametrize("tab", ["tab-stats", "tab-upkeep"])
+def test_a_changed_stats_or_upkeep_tab_keeps_the_pr_held_with_both_pictures(tmp_path: Path, tab: str) -> None:
+    github = PicturingGitHub(tab)
+    github.files = [STATS_BOX if tab == "tab-stats" else "src/dev_org/tui/upkeep.py"]
+    held = _pass(github, tmp_path)  # type: ignore[arg-type]
+    assert held["needs_human"]
+    assert github.labels == []
+    body = github.comments[0][1]
+    assert f"{likeness_screens.DIFFER_TEXT}: {tab}@120. " in body
+    assert f"![{tab}](https://raw.githubusercontent.com/o/r/" in body
+    assert [path.rsplit("/", 1)[-1] for path in github.pushed] == [f"{tab}.svg"]
