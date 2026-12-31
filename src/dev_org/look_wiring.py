@@ -11,6 +11,7 @@ It also chooses the board loop the look runs, so the attempts never import it
 
 from __future__ import annotations
 
+import contextlib
 from typing import TYPE_CHECKING, Any
 
 from dev_org import board_wiring, delivery_work_wiring, stuck_pr_wiring, workspace_wiring
@@ -56,8 +57,15 @@ def look_seams(clock: Clock, board_dir: str, github_dir: str, script: str) -> Se
 
 
 def seamed_look(args: argparse.Namespace, board_dir: str, github_dir: str, script: str) -> int:
-    """One seamed look with the board folder, the GitHub folder and the engine script."""
-    return start_once_seamed(args, look_seams(Clock(), board_dir, github_dir, script), make_loop=BoardLoop)
+    """One seamed look with the board folder, the GitHub folder and the engine script.
+
+    The look first dates every ``Now`` time the board holds from an earlier
+    day, so after midnight no card shows yesterday's time as today's (BOARD-R19).
+    """
+    clock = Clock()
+    with contextlib.suppress(BoardDirError):  # a broken board folder is the look's own error to tell
+        BoardDirAdapter(board_dir, clock).redate_now_lines(clock.now())
+    return start_once_seamed(args, look_seams(clock, board_dir, github_dir, script), make_loop=BoardLoop)
 
 
 #: The attempt parts loop control's start, restart and update run (issue
