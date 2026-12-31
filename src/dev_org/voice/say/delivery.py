@@ -185,6 +185,8 @@ def _checked_sentence(issue: dict[str, Any], now: datetime, *, skip_pr: bool = F
 def _delivery_say(data: dict[str, Any], ctx: dict[str, Any], opts: _Opts) -> str:
     """One delivery: its state first, then seen against checked (VOICE-R11)."""
     now: datetime = ctx["now"]
+    if data.get("exists") is None:
+        return _lost_opening(data, now, f"So I do not know how issue {data.get('issue')} stands.")
     if not data.get("exists"):
         return _no_such_issue_say(data.get("issue"), data)
     issue = data.get("issue_object") or {}
