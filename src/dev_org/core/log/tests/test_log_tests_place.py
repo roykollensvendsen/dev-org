@@ -13,7 +13,12 @@ from dev_org.commands import tests_owners
 HERE = Path(__file__).parent
 ROOT = HERE.parents[4]
 STATE_TESTS = ROOT / "src" / "dev_org" / "state" / "tests"
-MOVED = {"test_log.py": HERE, "test_log_exporter.py": STATE_TESTS}
+MOVED = {
+    "test_log.py": HERE,
+    "test_log_guide.py": HERE,
+    "test_log_module_uses.py": HERE,
+    "test_log_exporter.py": STATE_TESTS,
+}
 
 
 def test_no_moved_log_test_is_back_in_the_shared_folder() -> None:
