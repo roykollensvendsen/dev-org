@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from dev_org.core.flow.last_look import EARLY_AT_MOST_S, due
-from dev_org.core.idle_watch.idle_relief import relieved
+from dev_org.core.idle_watch.idle_relief import SPLIT_FIRST, relieved
 from dev_org.core.idle_watch.idle_sent_back import note_sent_back, sent_back_named
 
 if TYPE_CHECKING:
@@ -73,8 +73,9 @@ def blocker_of(reason: str) -> str:
     return reason
 
 
-#: The blocker kinds a relief rule acts on: both rules (``idle_relief.RULES``) act on an issue.
-RELIEVED_KINDS = frozenset({"issue"})
+#: The blocker kinds a relief rule acts on: an issue (``idle_relief.RULES``), or a wait
+#: for a split (``idle_relief.SPLIT_RULES``, issue #6469).
+RELIEVED_KINDS = frozenset({"issue", SPLIT_FIRST})
 
 
 def blocker_kind(blocker: str) -> str:
@@ -192,9 +193,6 @@ class IdleWatch:
         payload: dict[str, object] = {"idle_s": round(now - since, 3), "ended_by": ended_by, "blocker": named}
         return [("flow.idle_ended", payload)]
 
-
-#: The skip reason of an issue that waits for the groomer to split it (``core/board.py``).
-SPLIT_FIRST = "it must be split first"
 
 #: The groomer's records that end a failing proposal: one that came through.
 _GROOM_DONE = frozenset({"backlog.groom_proposed", "backlog.split_proposed", "backlog.groom_applied"})

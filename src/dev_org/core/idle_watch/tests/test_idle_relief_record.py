@@ -15,8 +15,9 @@ import pytest
 
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
+from dev_org.core.flow.unexplained import RELIEF_RULE, explaining_rule
 from dev_org.core.idle_watch.idle import IDLE_LIMIT_S, IdleWatch
-from dev_org.core.idle_watch.idle_relief import ReliefRecordError, check_relieved
+from dev_org.core.idle_watch.idle_relief import SPLIT_FIRST, SPLIT_RULES, ReliefRecordError, check_relieved
 
 if TYPE_CHECKING:
     from dev_org.core.backlog_groom import GroomNeed
@@ -110,6 +111,101 @@ def test_a_groom_hold_on_the_spells_item_is_recorded_with_its_last_two_errors() 
 def test_a_relief_on_another_item_or_without_a_spell_records_nothing() -> None:
     assert IdleWatch().note("backlog.blocker_ready", {"external_id": "3325"}) == []
     assert _named_spell().note("backlog.blocker_ready", {"external_id": "3999"}) == []
+
+
+def _split_spell() -> IdleWatch:
+    watch = IdleWatch(limit_s=0)
+    for number in WAITING[:3]:
+        watch.note("loop.skipped", {"external_id": number, "reason": SPLIT_FIRST})
+    [(kind, spell)] = watch.pass_ended(1.0, free_lanes=1, ready=set(WAITING[:3]))
+    assert (kind, spell["blocker"]) == ("flow.idle", SPLIT_FIRST)
+    return watch
+
+
+@pytest.mark.parametrize("event", sorted(SPLIT_RULES))
+def test_a_split_carried_out_or_kept_whole_relieves_a_spell_waiting_on_splits(event: str) -> None:
+    """Issue #6469: the groomer ending one issue's split wait relieves the spell named after that wait."""
+    watch = _split_spell()
+
+    [(kind, relief)] = watch.note(event, {"external_id": "GH-3601", "title": "issue 3601"})
+
+    assert kind == "flow.relieved"
+    assert relief["rule"] == SPLIT_RULES[event]
+    assert (relief["item"], relief["frees"]) == ("3601", ["3601"])
+    assert relief["spell"]["blocker"] == SPLIT_FIRST  # type: ignore[index]
+    assert watch.note(event, {"external_id": "3602"}) == []  # one record per spell
+
+
+def test_a_split_of_an_issue_the_spell_did_not_name_records_nothing() -> None:
+    assert _split_spell().note("split.carried_out", {"external_id": "3999"}) == []
+    assert _named_spell().note("split.carried_out", {"external_id": WAITING[0]}) == []
+
+
+#: The ``flow.idle`` record of issue #6469's evidence: one skip reason of each group, and its issues.
+EVIDENCE_GROUPS: list[tuple[str, str]] = [
+    (
+        SPLIT_FIRST,
+        "5568 6330 6305 5901 5764 5444 5423 5383 5363 5297 5215 5211 5020 5015 4945 4893 4872 4471 "
+        "4466 4397 4194 3855 3805",
+    ),
+    (
+        "its expected files overlap a delivery in flight: #6378 holds tests/test_cli_show.py",
+        "6261 6410 6445 6446 6447",
+    ),
+    ("it needs a human decision", "5153 5008 4923 4289"),
+    ("waits for #5784 to merge", "5954 5944 5879"),
+    ("waits for #782 to merge", "788 784 783"),
+    ("it stopped after its last attempt; the groomer takes it", "6046 5248 5093"),
+    ("waits for #4397 to merge", "5599 4506"),
+    ("waits for #5093 to merge", "5234 5233"),
+    ("waits for #653 to merge", "5531 5209"),
+    ("waits for #785 to merge", "787 786"),
+    ("it already has an open PR", "6449 4228"),
+    ("waits for a diagnosis of its last failure", "4329 3766"),
+    ("#418 closed, not done", "420"),
+    ("waits for #4289 to merge", "4297"),
+    ("waits for #4329 to merge", "4464"),
+    ("waits for #4587 to merge", "5791"),
+    (
+        "its expected files overlap a delivery in flight: #6437 holds src/dev_org/core/quality/renames.toml",
+        "6439",
+    ),
+    ("waits for #6448 to merge", "6451"),
+    ("waits for #6449 to merge", "6450"),
+    ("waits for #784 to merge", "785"),
+    ("waits for #788 to merge", "789"),
+    ("its draft waits on CI", "6448"),
+    ("not exactly one priority (found none)", "4647"),
+]
+EVIDENCE_IDLE_S = 843.538
+
+
+def _replayed_spell() -> tuple[IdleWatch, dict[str, object]]:
+    """Feed the evidence's skips to a real watch until it names the spell the evidence recorded."""
+    watch = IdleWatch(limit_s=IDLE_LIMIT_S)
+    waiting = {number: reason for reason, issues in EVIDENCE_GROUPS for number in issues.split()}
+    for number, reason in waiting.items():
+        watch.note("loop.skipped", {"external_id": number, "reason": reason})
+    assert watch.pass_ended(0.0, free_lanes=1, ready=set(waiting)) == []
+    for number, reason in waiting.items():
+        watch.note("loop.skipped", {"external_id": number, "reason": reason})
+    [(kind, spell)] = watch.pass_ended(EVIDENCE_IDLE_S + 60, free_lanes=1, ready=set(waiting))
+    assert kind == "flow.idle"
+    return watch, spell
+
+
+def test_the_replayed_evidence_spell_is_relieved_by_the_groomers_first_split() -> None:
+    """Issue #6469: the spell of 31.12 waited on splits; the groomer's split now relieves it, and no lesson is due."""
+    watch, spell = _replayed_spell()
+    assert spell["blocker"] == SPLIT_FIRST
+    assert spell["waiting"] == sorted(n for _, issues in EVIDENCE_GROUPS for n in issues.split())
+
+    [(kind, relief)] = watch.note("split.carried_out", {"external_id": "5568", "title": "issue 5568"})
+
+    assert (kind, relief["rule"], relief["frees"]) == ("flow.relieved", "split_carried_out", ["5568"])
+    records = [{"event_type": "flow.idle", "payload": spell}, {"event_type": kind, "payload": relief}]
+    assert explaining_rule(records, SPLIT_FIRST) == RELIEF_RULE
+    assert explaining_rule(records[:1], SPLIT_FIRST) is None
 
 
 @pytest.mark.parametrize("dropped", ["rule", "item"])
