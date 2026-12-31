@@ -84,6 +84,7 @@ def _script(monkeypatch: pytest.MonkeyPatch, home: pathlib.Path) -> ScriptedTmux
         monkeypatch.setattr(module, "TmuxSessions", lambda **kw: TmuxSessions(run=tmux.run, **kw))
     monkeypatch.setattr(settings, "CONFIG_DIR", home)
     monkeypatch.setattr(tmux_command, "tmux_available", lambda: True)
+    monkeypatch.setattr(tmux_view, "tmux_available", lambda: True)
     return tmux
 
 

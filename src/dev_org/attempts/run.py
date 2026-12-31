@@ -439,8 +439,11 @@ def _deliver(run: _Run, runner: Any, after: Any, task_id: str) -> int:
         print(f"dev-org deliver: {error}")  # noqa: T201
         return 1
     finally:  # The view goes with its delivery, whatever the loop is doing (issue #1302).
-        tmux_ending.remove_ended_view(
-            task_id, remove=tmux_ending.real_remover(), journal=loop_journal.journal_trace_record
+        tmux_ending.remove_ended_view(  # a missing tmux is said once per run (TMUX-R30)
+            task_id,
+            remove=tmux_ending.real_remover(),
+            journal=loop_journal.journal_trace_record,
+            present=tmux_ending.real_present(),
         )
     print(f"dev-org deliver: {result['external_id']} -> PR #{result['pr']} on {result['branch']}")  # noqa: T201
     run.journal.release(run.claim_key)  # the open pull request marks the issue taken from here on
