@@ -710,7 +710,12 @@ jobs:
             tests/test_english_only.py \
             tests/test_documented_commands.py \
             tests/test_documentation.py \
-            tests/test_acceptance_references.py
+            tests/test_acceptance_references.py \
+            tests/test_adapter_plugin_record.py \
+            tests/test_core_owned_contracts.py \
+            tests/test_decision_records.py \
+            tests/test_decisions_enforced.py \
+            tests/test_no_parallel_task_list.py
         name: Documents stay English and the reading tests still pass
         if: needs.changes.outputs.code != 'true'
       # On the code path the suite split among the group jobs could hide a test
