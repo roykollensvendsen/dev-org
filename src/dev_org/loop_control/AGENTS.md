@@ -12,7 +12,7 @@ deliveries. The loop itself is `dev-org work --loop`; nothing here launches it.
 ## What is here
 
 - `__init__.py`: the stop marker, the run state, `start`, `stop` and its dry run,
-  the loop's lock (GEN-R36); `start` checks the hub first, or `start --force`.
+  the loop's lock (GEN-R36); `start` checks the hub, or `--force` (not two projects).
 - `start.py`: one look at the board, and what counts as live work for `restart.py`.
 - `restart.py`: `dev-org restart` as stop, a bounded wait (`drain_until_clean`)
   and start, and `dev-org update`, which upgrades the OpenCode engine.

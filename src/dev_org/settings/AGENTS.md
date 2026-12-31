@@ -16,7 +16,8 @@ stops every delivery, as a missing model once did for hours.
   `project_check_commands` gives a repository's `[checks."owner/repo"]`
   commands, or an empty tuple when none are named; `project_screens` gives
   its `[[screens."owner/repo"]]` list of screens a user sees, or
-  `OWN_SCREENS` for dev-org itself, or an empty tuple.
+  `OWN_SCREENS` for dev-org itself, or an empty tuple; `project_entries`
+  counts the `[project]` header lines, since a hub runs one project (DEL-R9).
 - **The model**: `engine_model` gives `[project] model`, or `None`, and a
   delivery with no model is refused; there is no fallback model.
 - **The keys**: `read_key` gives one line of `keys.env`, or `None`;
