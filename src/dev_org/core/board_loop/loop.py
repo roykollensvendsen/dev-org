@@ -667,29 +667,34 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         The attempt itself is untouched: it already has the text it started
         with (BOARD-R42). An issue that left the open board is skipped here,
         because a merged delivery and a closed issue look the same from the
-        open list; the delivery path owns that ending.
+        open list; the delivery path owns that ending. An attempt that has
+        ended is forgotten, so an edit while nothing runs writes no line and
+        the next pick starts from the new text.
         """
+        self._forget_ended_attempts()
         by_id = {issue.external_id: issue for issue in issues}
         for external_id, started in self._attempt_text.items():
-            if external_id in self._reported_edits:
-                continue
             current = by_id.get(external_id)
-            if current is None:
+            if current is None or external_id in self._reported_edits:
                 continue
             notice = edit_notice(started, current)
-            if notice is None:
-                continue
-            self._reported_edits.add(external_id)
-            self._emit("issue.edited", {"external_id": external_id, **notice})
-            if self.log is not None:
-                number = issue_number(current)
-                if number is not None:
-                    self.log.edited(
-                        issue=number,
-                        change=[notice["change"]],
-                        by=notice["by"],
-                        next=notice["next"],
-                    )
+            if notice is not None:
+                self._reported_edits.add(external_id)
+                self._write_edit(current, notice, attempt=started.attempt)
+
+    def _forget_ended_attempts(self) -> None:
+        """Drop the starting text of every attempt no longer running, and its written edit line."""
+        running = {str(number) for number in self._running_issues}
+        for external_id in [key for key in self._attempt_text if key not in running]:
+            del self._attempt_text[external_id]
+            self._reported_edits.discard(external_id)
+
+    def _write_edit(self, current: BoardIssue, notice: dict[str, str], *, attempt: int) -> None:
+        """Send one ``issue.edited`` event naming the attempt; write its line if the issue has a number."""
+        self._emit("issue.edited", {"external_id": current.external_id, "attempt": attempt, **notice})
+        number = issue_number(current)
+        if self.log is not None and number is not None:
+            self.log.edited(issue=number, change=[notice["change"]], by=notice["by"], next=notice["next"])
 
     def _end_rework(self, chosen: BoardIssue, result: object) -> None:
         """Hand an attempt's end to the rework relief, which takes back a red release (issue #3679)."""
