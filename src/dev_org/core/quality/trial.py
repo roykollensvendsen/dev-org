@@ -114,7 +114,7 @@ def _node(graph: Graph, name: str, profile: Profile) -> str:
     if name in graph:
         return name
     found = target_module(name, set(graph), profile)
-    in_split = name.split(".")[0] in profile.split and "." in name
+    in_split = name.split(".", maxsplit=1)[0] in profile.split and "." in name
     if found is not None and not (in_split and found.endswith(".__init__")):
         return found
     return _new_node(name, profile)
