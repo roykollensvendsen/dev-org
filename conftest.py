@@ -58,9 +58,8 @@ from dev_org.state import forms
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-# A test that calls a command without loading the command line still finds
-# the delivery wiring (issue #5403) and the attempt parts (issue #5427) the
-# command line hands in when it loads.
+# A test that calls a command without loading the command line still finds the delivery
+# wiring (issue #5403) and the attempt parts (issue #5427) the command line hands in.
 _moved_test_alias.install()
 commands_wiring.hand_in(delivery_wiring)
 commands_wiring.hand_in_attempt_parts(look_wiring.ATTEMPT_PARTS)
@@ -74,6 +73,7 @@ pytest_plugins = [
     "_hang_guard",
     "_lane_guard",
     "_live_folders_guard",
+    "_live_trace_guard",
     "_network_guard",
     "_own_source_guard",
     "_reverse_order",
