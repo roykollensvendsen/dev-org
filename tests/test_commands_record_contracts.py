@@ -3,7 +3,7 @@
 ``Store`` is the contract for every kind of record. These tests pin that no
 command module imports it, and that the status, show and health commands ask
 for named small contracts. The quality measure itself is read over the real
-source by ``tests/test_architecture_store.py``.
+source by ``src/dev_org/state/tests/test_architecture_store.py``.
 """
 
 from __future__ import annotations

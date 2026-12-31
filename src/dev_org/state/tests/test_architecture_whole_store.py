@@ -12,15 +12,15 @@ from __future__ import annotations
 import pathlib
 import re
 
-from tests.test_architecture_store_contracts import NARROWED_ENTRIES, SRC, STORE_FILES, _holders
-
 from dev_org.core import delivery, workspace
+from dev_org.state.tests.test_architecture_store_contracts import NARROWED_ENTRIES, SRC, STORE_FILES, _holders
 
 FOLDERS = {
     "core/delivery": pathlib.Path(delivery.__file__).parent,
     "core/workspace": pathlib.Path(workspace.__file__).parent,
 }
-TESTS = pathlib.Path(__file__).parent
+#: The shared test folder at the root of the repository, which holds the delivery tests.
+TESTS = SRC.parents[1] / "tests"
 #: The contract for every kind of record, and the two stores that keep them all.
 WHOLE_STORE = re.compile(r"\b(?:Store|InMemoryStore|PostgresStore)\b")
 STORE_MODULE = "dev_org.state.store"

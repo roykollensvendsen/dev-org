@@ -9,17 +9,20 @@ that no longer takes the whole store is refused too, so the list only shrinks.
 ``tests/test_architecture.py`` runs both checks against the real source tree.
 
 Today the measure finds no holder at all, so ``ALLOWED`` is empty; the stricter
-guard in ``tests/test_architecture_store_contracts.py`` keeps it so.
+guard in ``src/dev_org/state/tests/test_architecture_store_contracts.py`` keeps it so.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from tests.test_architecture_store_contracts import SRC, _line_taking_the_whole_store, _small_contracts
-
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.quality import history
+from dev_org.state.tests.test_architecture_store_contracts import (
+    SRC,
+    _line_taking_the_whole_store,
+    _small_contracts,
+)
 
 if TYPE_CHECKING:
     import pathlib

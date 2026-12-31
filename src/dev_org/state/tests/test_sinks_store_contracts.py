@@ -18,11 +18,10 @@ import pathlib
 import re
 from typing import TYPE_CHECKING, Any, get_protocol_members
 
-from tests.test_architecture_store import new_holders
-from tests.test_architecture_store_contracts import SRC
-
 from dev_org.sinks import record_builders, records
 from dev_org.state.store import AttemptStore, EventStore, InMemoryStore, TaskStore
+from dev_org.state.tests.test_architecture_store import new_holders
+from dev_org.state.tests.test_architecture_store_contracts import SRC
 
 if TYPE_CHECKING:
     from types import ModuleType

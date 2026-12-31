@@ -35,8 +35,6 @@ import ast
 import pathlib
 import re
 
-from tests import test_architecture_store as whole_store_list
-
 from dev_org.agents import CodexAdapter
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import modules as module_map
@@ -44,6 +42,7 @@ from dev_org.core import ExtensionLifecycle
 from dev_org.core.quality import measure as quality
 from dev_org.core.quality import profile as quality_profile
 from dev_org.gateway import A2AAdapter, GitHubAdapter, RedmineAdapter
+from dev_org.state.tests import test_architecture_store as whole_store_list
 
 ROOT = pathlib.Path(__file__).parent.parent
 SRC = ROOT / "src" / "dev_org"

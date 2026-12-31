@@ -12,11 +12,10 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from tests.test_architecture_store import new_holders
-from tests.test_architecture_store_contracts import SRC
-
 from dev_org.loop_wiring import merge_pass
 from dev_org.reconcilers import LockRecords, NoLockRecords
+from dev_org.state.tests.test_architecture_store import new_holders
+from dev_org.state.tests.test_architecture_store_contracts import SRC
 
 if TYPE_CHECKING:
     import pathlib

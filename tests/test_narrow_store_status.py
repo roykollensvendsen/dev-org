@@ -10,12 +10,11 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from tests.test_architecture_store import new_holders
-
 from dev_org.attempts import settle
 from dev_org.commands.doctor import checks
 from dev_org.commands.status import gather, health_gather
 from dev_org.state.store import Store
+from dev_org.state.tests.test_architecture_store import new_holders
 
 _READS = {"all_tasks", "attempts_for_task", "events_for_task", "events_for_attempt"}
 
