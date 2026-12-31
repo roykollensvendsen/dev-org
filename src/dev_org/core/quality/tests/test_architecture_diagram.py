@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from types import ModuleType
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 SYSTEM_DIAGRAMS = ROOT / "docs" / "architecture" / "system-diagrams.md"
 
 
