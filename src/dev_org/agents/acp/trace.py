@@ -97,15 +97,19 @@ def record_session(
 
     ``session_id`` is the engine's own session id (issue #155): carried
     in the event payload, it is the durable task -> session mapping the
-    drill-in view reads to show the engine's own history.
+    drill-in view reads to show the engine's own history. An engine that
+    gives no id, or a blank one, is recorded as null: the field is always
+    there and never made up (DEL-R44, issue #6290).
     """
     observed_at = datetime.now(UTC)
     snapshots.append(
         {"session_started": True, "observed_at": observed_at.isoformat(), "workspace": workspace}
     )
-    payload: dict[str, object] = {"session_started": True, "agent_reported": True}
-    if session_id:
-        payload["engine_session_id"] = session_id
+    payload: dict[str, object] = {
+        "session_started": True,
+        "agent_reported": True,
+        "engine_session_id": (session_id or "").strip() or None,
+    }
     record = _task_record(target, task, "session.started", observed_at)
     record["payload"] = payload
     record_event(target, record)
