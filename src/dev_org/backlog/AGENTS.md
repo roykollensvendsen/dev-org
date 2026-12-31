@@ -11,7 +11,7 @@ reads them without GitHub (epic #4283).
 
 - `__init__.py`: what the folder is for.
 - `lookup.py`: finds one issue or pull request in the newest backlog backup by its number.
-- `backup_write.py`: writes one dated backlog backup file in the shape `lookup.py` reads, never leaving a half file.
+- `backup_write.py`: writes one dated backlog backup file in the shape `lookup.py` reads, never leaving a half file, and removes the backups older than the kept time.
 - `fill.py`: turns the open issues the loop read into whole stored tasks, filling the store from the tracker at each look, and closes the tasks whose issue has closed.
 - `archive.py`: keeps each closed issue and pull request once, as its own record, and notes which numbers the last complete board read saw open.
 - `closed_copy.py`: stores a copy of each issue dev-org closes, with its close reason, and looks it up by number without GitHub.
@@ -29,4 +29,4 @@ reads them without GitHub (epic #4283).
 
 ## How to run its tests
 
-`uv run python -m pytest src/dev_org/backlog/tests/test_backlog_lookup.py src/dev_org/backlog/tests/test_backlog_backup_write.py src/dev_org/backlog/tests/test_backlog_fill.py src/dev_org/backlog/tests/test_backlog_close.py src/dev_org/backlog/tests/test_backlog_close_criteria.py src/dev_org/backlog/tests/test_backlog_export.py src/dev_org/backlog/tests/test_backlog_export_history.py src/dev_org/backlog/tests/test_backlog_archive.py src/dev_org/backlog/tests/test_backlog_edit.py src/dev_org/backlog/tests/test_backlog_closed_copy.py src/dev_org/backlog/tests/test_backlog_restore.py src/dev_org/backlog/tests/test_backlog_restore_age.py src/dev_org/backlog/tests/test_join_small.py`
+`uv run python -m pytest src/dev_org/backlog/tests/test_backlog_lookup.py src/dev_org/backlog/tests/test_backlog_backup_write.py src/dev_org/backlog/tests/test_backup_kept_time.py src/dev_org/backlog/tests/test_backlog_fill.py src/dev_org/backlog/tests/test_backlog_close.py src/dev_org/backlog/tests/test_backlog_close_criteria.py src/dev_org/backlog/tests/test_backlog_export.py src/dev_org/backlog/tests/test_backlog_export_history.py src/dev_org/backlog/tests/test_backlog_archive.py src/dev_org/backlog/tests/test_backlog_edit.py src/dev_org/backlog/tests/test_backlog_closed_copy.py src/dev_org/backlog/tests/test_backlog_restore.py src/dev_org/backlog/tests/test_backlog_restore_age.py src/dev_org/backlog/tests/test_join_small.py`

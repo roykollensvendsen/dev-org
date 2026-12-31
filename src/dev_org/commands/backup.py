@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, settings
+from dev_org.backlog import backup_write
 from dev_org.commands import durable_store, work_import
 from dev_org.profile import ProfileError, hide_store_password, hub_credentialed, require_hub_dsn
 from dev_org.state import MAX_DUMP_AGE_DAYS, BackupCheck, BackupError, BackupService, CheckResult, forms
@@ -41,8 +42,9 @@ from dev_org.state.trace_file import append_record
 if TYPE_CHECKING:
     import argparse
 
-#: How many dated dumps the state folder keeps, newest first (t-GH-276).
-KEEP = 7
+#: How many dated dumps the state folder keeps, newest first (t-GH-276): one
+#: dump a night for the same kept time as the backlog backup (LOG-R29).
+KEEP = backup_write.KEPT_DAYS
 #: The event type this command writes after a successful backup.
 BACKED_UP_EVENT = "store.backed_up"
 #: The event type this command writes (and the watch logs) on a failed backup.
