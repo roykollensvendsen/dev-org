@@ -5,6 +5,10 @@ and ``workspace_wiring``. The approve, evidence split, iteration report and
 show commands take their board from here and hand it to the core's board
 front, so neither those commands nor the service choose an adapter
 (ADR-DEV-012).
+
+It imports only the settings, the hosts and the adapters, while the loop and
+the delivery import it, so the folder plan places it in the hosts domain,
+beside ``gh_app_run`` and ``workspace_wiring`` (ADR-DEV-047, issue #6439).
 """
 
 from __future__ import annotations
