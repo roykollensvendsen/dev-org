@@ -57,10 +57,15 @@ def test_the_core_board_door_imports_no_adapter_and_reads_a_handed_in_board() ->
     assert board_front.milestone_issues(board, "M1")[0]["number"] == "7"
 
 
+def _command_code() -> list[pathlib.Path]:
+    """The commands' own code; a test beside a command may build a real board."""
+    return [p for p in sorted((SRC / "commands").rglob("*.py")) if "tests" not in p.relative_to(SRC).parts]
+
+
 def test_no_command_imports_the_gateway() -> None:
     found = [
         f"{path.relative_to(SRC)}: {name}"
-        for path in sorted((SRC / "commands").rglob("*.py"))
+        for path in _command_code()
         for name in _imports(path)
         if name.startswith("dev_org.gateway")
     ]
