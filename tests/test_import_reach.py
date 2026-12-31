@@ -116,9 +116,10 @@ def test_a_core_change_reaching_most_tests_runs_one_hop_of_them(tmp_path: Path) 
         "tests/test_guard.py",
         "tests/test_store_contract.py",
     )
+    # The tests that import `shared`, one step from `alone`, make it most of the suite (issue #6259).
     outputs = module_tests.plan(["src/dev_org/core/alone.py"], "pull_request", root)
-    assert outputs["code"] == "false"
-    assert outputs["tests"] == "tests/test_ceiling.py tests/test_guard.py tests/test_store_contract.py"
+    assert outputs["code"] == "true"
+    assert outputs["tests"] == ""
 
 
 def test_a_changed_test_runs_itself_in_the_one_hop_choice(tmp_path: Path) -> None:
@@ -169,7 +170,7 @@ def test_a_file_in_no_module_runs_the_nearest_tests_folder(tmp_path: Path) -> No
     own = root / "src/dev_org/core/tests/test_own.py"
     own.parent.mkdir()
     own.write_text("from dev_org.core import unused\n", encoding="utf-8")
-    outputs = module_tests.plan(["src/dev_org/core/alone.py"], "pull_request", root)
+    outputs = module_tests.plan(["src/dev_org/core/unused.py"], "pull_request", root)
     assert outputs["code"] == "false"
     assert "src/dev_org/core/tests" in outputs["tests"].split()
     assert "src/dev_org/core/tests/test_own.py" not in outputs["tests"].split()
@@ -206,3 +207,78 @@ def test_a_source_file_named_like_a_test_is_not_a_test(tmp_path: Path) -> None:
     assert "src/dev_org/core/test_planner.py" not in import_reach.reached_tests(
         ["src/dev_org/core/alone.py"], root
     )
+
+
+ROOT = Path(__file__).parent.parent
+
+
+def test_a_new_shared_test_runs_the_guards_that_read_the_shared_folder(tmp_path: Path) -> None:
+    """A guard that keeps moved tests out of `tests/` reads that folder by path, not by import (issue #6259)."""
+    root = _tree(tmp_path)
+    guards = root / "src/dev_org/core/tests"
+    guards.mkdir()
+    (guards / "test_place.py").write_text(
+        'BACK = [f"tests/{name}" for name in ("test_old.py",)]\n', encoding="utf-8"
+    )
+    (guards / "test_listing.py").write_text('import ast\nSHARED = ROOT / "tests"\n', encoding="utf-8")
+    (guards / "test_elsewhere.py").write_text(
+        'from dev_org.core import unused\nOWN = HERE / "tests"\n', encoding="utf-8"
+    )
+    (root / "tests/test_new.py").write_text("from dev_org.core import alone\n", encoding="utf-8")
+    chosen = module_tests.chosen_tests(["tests/test_new.py"], root)
+    assert "src/dev_org/core/tests/test_place.py" in chosen
+    assert "src/dev_org/core/tests/test_listing.py" in chosen
+    assert "src/dev_org/core/tests/test_elsewhere.py" not in chosen
+
+
+def _modules(root: Path) -> Path:
+    """A module `low` with its own tests, used by `high`, and a shared test that imports only `high`."""
+    files = {
+        "src/dev_org/__init__.py": "",
+        "src/dev_org/low/__init__.py": "from dev_org.low.part import VALUE\n",
+        "src/dev_org/low/part.py": "VALUE = 1\n",
+        "src/dev_org/low/module.toml": '[module]\nname = "dev_org.low"\n',
+        "src/dev_org/low/tests/test_low.py": "from dev_org.low import VALUE\n",
+        "src/dev_org/high.py": "from dev_org.low import VALUE\n",
+        "src/dev_org/other.py": "VALUE = 2\n",
+        "tests/test_high.py": "from dev_org import high\n",
+        "tests/test_far.py": "from dev_org import other\n",
+        "pyproject.toml": "",
+    }
+    for path, text in files.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(text, encoding="utf-8")
+    return root
+
+
+def test_a_module_change_runs_the_tests_of_a_module_importing_it(tmp_path: Path) -> None:
+    """The module rule chose only `low`'s own tests; a shared test reaches it through `high` (issue #6259)."""
+    root = _modules(tmp_path)
+    outputs = module_tests.plan(["src/dev_org/low/__init__.py"], "pull_request", root)
+    assert outputs["code"] == "false"
+    assert outputs["tests"].split() == ["src/dev_org/low/tests", "tests/test_high.py"]
+
+
+def test_the_tmux_change_of_31_12_runs_the_window_names_test() -> None:
+    """PR #6210 changed the tmux module; its checks missed this test, and main went red at 02.45 UTC."""
+    changed = [
+        "src/dev_org/core/tmux/AGENTS.md",
+        "src/dev_org/core/tmux/__init__.py",
+        "src/dev_org/core/tmux/frame.py",
+        "src/dev_org/core/tmux/own.py",
+        "src/dev_org/core/tmux/tests/test_tmux_role_window.py",
+        "src/dev_org/core/views/tests/test_tmux_own_marks.py",
+    ]
+    outputs = module_tests.plan(changed, "pull_request", ROOT)
+    assert outputs["code"] == "false"
+    assert "tests/test_tmux_window_names.py" in outputs["tests"].split()
+
+
+def test_the_new_shared_test_of_31_12_runs_the_moved_log_tests_guard() -> None:
+    """A new shared test took a moved log test's name, and main went red at 04.29 UTC; PR #6258 renamed it."""
+    changed = ["src/dev_org/commands/deliver.py", "tests/test_deliver_refusals_logged.py"]
+    chosen = import_reach.with_near(["tests/test_deliver_refusals_logged.py"], changed, ROOT)
+    # The tree has grown since, so the choice may now be the whole suite, which runs the guard too.
+    assert chosen == () or "src/dev_org/core/log/tests/test_log_tests_place.py" in chosen
+    alone = import_reach.with_near(changed[1:], changed[1:], ROOT)
+    assert "src/dev_org/core/log/tests/test_log_tests_place.py" in alone

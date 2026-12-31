@@ -241,6 +241,58 @@ def _one_hop(changed: list[str], files: dict[str, str], users: dict[str, set[str
     return own | direct | contract | _folder_naming(changed, files)
 
 
+#: The shared test folder at the top of the checkout.
+SHARED_TESTS = "tests/"
+
+#: How a guard reads the shared test folder: a join from the checkout's top,
+#: a path built inside it, or the report that lists every file there.
+_READS_SHARED = re.compile(r'\b\w*(?:ROOT|REPO|root|repo)\w*\s*/\s*"tests"|f"tests/\{|tests_owners')
+
+
+def with_near(chosen: Iterable[str], paths: Iterable[str], root: Path) -> tuple[str, ...]:
+    """A narrow choice with the tests it passes over that a change still reaches (issue #6259); empty for all.
+
+    The tests that import a changed source file, or a source file that
+    imports one, one step away. And where a file in the shared test folder
+    changed, every test that reads that folder by its path, as the guards
+    that keep moved tests from coming back do. A test inside a chosen folder
+    is already chosen. Where the choice is then most of a large suite, the
+    whole suite runs instead, split over its parallel groups.
+    """
+    changed = [path for path in paths if path]
+    kept = set(chosen)
+    files = _sources(root)
+    near = _two_hops(changed, _users(files)) | _shared_readers(changed, files)
+    folders = [path for path in kept if not path.endswith(".py")]
+    outside = {test for test in near if not any(test.startswith(f"{folder}/") for folder in folders)}
+    return _narrow_or_whole(kept | outside, files)
+
+
+def _two_hops(changed: list[str], users: dict[str, set[str]]) -> set[str]:
+    """The tests that import a changed source file, or a source file importing one.
+
+    A package above the changed file's own is no step: every test that
+    imports anything below it loads it, so it would bring in most of the suite.
+    """
+    sources = [path for path in changed if path.startswith("src/") and not _is_test(path)]
+    importers = {user for path in sources for user in users.get(path, ()) if not _is_above(user, path)}
+    near = [*sources, *importers]
+    return {user for path in near for user in users.get(path, ()) if _is_test(user)}
+
+
+def _is_above(user: str, path: str) -> bool:
+    """Whether ``user`` is a test, or the package file of a folder above the one ``path`` lies in."""
+    folder, _, name = user.rpartition("/")
+    return _is_test(user) or (name == "__init__.py" and path.rpartition("/")[0].startswith(f"{folder}/"))
+
+
+def _shared_readers(changed: list[str], files: dict[str, str]) -> set[str]:
+    """Every test that reads the shared test folder by its path, when a file there changed."""
+    if not any(path.startswith(SHARED_TESTS) for path in changed):
+        return set()
+    return {path for path in files if _is_test(path) and _READS_SHARED.search(files[path])}
+
+
 def _broad(paths: list[str], files: dict[str, str]) -> bool:
     """Whether a change can reach tests that one hop of imports cannot name.
 
