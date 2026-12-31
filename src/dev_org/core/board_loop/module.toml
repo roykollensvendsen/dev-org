@@ -33,7 +33,6 @@ uses = [
     "dev_org.core.maintainers",
     "dev_org.core.review_retry",
     "dev_org.core.same_check_failure",
-    "dev_org.core.stuck_pr",
     "dev_org.core.stuck_work",
     "dev_org.core.unpicked_reason",
     "dev_org.core.waiting_blockers",

@@ -22,7 +22,6 @@ from dev_org.core.flow.ready_top_blocker import no_relief_reason
 from dev_org.core.flow.top_blocker import top_blocker
 from dev_org.core.idle_watch.idle import IdleWatch
 from dev_org.core.loop_cycle import SplitCadence
-from dev_org.core.stuck_pr import StuckHandbacks
 
 if TYPE_CHECKING:
     import threading
@@ -82,8 +81,6 @@ class RunState:
         self._last_peers: list[BoardIssue] = []
         #: The last look's copy of the engine lanes, asking each gate once (issue #4053).
         self._look_lanes: EngineLanes | None = None
-        #: When each red or conflicted pull request was handed back below the limit (issue #6280).
-        self._stuck_handbacks = StuckHandbacks(self._clock)
         #: The idle spell of free lanes beside waiting ready issues (issue #3613).
         self._idle = IdleWatch(
             top_blocker=top_blocker,
