@@ -11,6 +11,7 @@ as the ``finish`` and ``check`` steps of the seams.
 
 from __future__ import annotations
 
+import logging
 import os
 import pathlib
 import subprocess
@@ -41,6 +42,8 @@ if TYPE_CHECKING:
 #: ``load_attempts`` is offered with the steps: the look's wiring hands it to
 #: loop control as the reader of the attempts these steps keep in flight.
 __all__ = ["LookLoop", "MakeLookLoop", "SeamedLook", "Seams", "load_attempts", "start_once_seamed"]
+
+_LOG = logging.getLogger(__name__)
 
 #: One attempt's engine time (the story's 30 minutes).
 _ATTEMPT_MINUTES = 30
@@ -255,6 +258,19 @@ def _priority(labels: Iterable[str]) -> int:
     return priority
 
 
+def move_card(look: SeamedLook, number: int, column: str, line: str) -> None:
+    """Move an issue's card as soon as dev-org writes the event (BOARD-R20).
+
+    A board that refuses the write never stops the attempt: the refusal is
+    one warning line naming the card, and the next look puts it right (BOARD-R21).
+    """
+    refusals: tuple[type[Exception], ...] = (*look.seams.stops, DeliveryError, OSError)
+    try:
+        look.seams.board.write_card(number, column, line)
+    except refusals as refusal:
+        _LOG.warning("the card of #%s was not moved to %s: %s", number, column, refusal)
+
+
 def _start_attempt(issue: BoardIssue, look: SeamedLook, attempts: dict[str, dict[str, Any]]) -> None:
     """Start one attempt: the branch, the log's first lines, the card's move."""
     number = issue.external_id
@@ -296,7 +312,7 @@ def _start_attempt(issue: BoardIssue, look: SeamedLook, attempts: dict[str, dict
         text=f"attempt 1: {engine_name}, local",
         ids={"attempt": attempt_id},
     )
-    look.seams.board.write_card(int(number), "Running", f"● running since {now:%H:%M}, attempt 1")
+    move_card(look, int(number), "Running", f"● running since {now:%H:%M}, attempt 1")
     attempts[number] = {
         "attempt": 1,
         "phase": "engine",
