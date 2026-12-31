@@ -357,6 +357,22 @@ def test_a_test_joining_a_source_folder_without_a_line_in_the_table_is_refused(t
     assert import_reach.undeclared_readers(root) == {}
 
 
+def test_the_gateway_file_change_of_31_12_runs_both_gateway_folder_guards() -> None:
+    """PR #6386 added a gateway file; its checks missed the two tests listing that folder, and main went red."""
+    changed = [
+        "src/dev_org/gateway/AGENTS.md",
+        "src/dev_org/gateway/github/__init__.py",
+        "src/dev_org/gateway/github_ci_handback.py",
+        "src/dev_org/gateway/once_claims.py",
+        "src/dev_org/gateway/tests/test_github_ci_handback.py",
+    ]
+    guards = {"tests/test_gateway_guide.py", "tests/test_gateway_jobs_note.py"}
+    assert guards <= set(import_reach.path_readers(changed, ROOT))
+    outputs = module_tests.plan(changed, "pull_request", ROOT)
+    assert outputs["code"] == "false"
+    assert guards <= set(outputs["tests"].split())
+
+
 def test_every_shared_test_that_reads_a_watched_path_stands_in_the_table() -> None:
     assert SHARED.is_dir()
     missing = import_reach.undeclared_readers(ROOT)
