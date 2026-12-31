@@ -30,6 +30,22 @@ def test_the_moved_file_keeps_its_twenty_four_tests() -> None:
     assert len(_test_names(HERE / MOVED)) == 24
 
 
+GATES = "test_merge_gates.py"
+
+
+def test_the_merge_gate_tests_lie_in_the_merge_folder_only() -> None:
+    """The gate tests sit beside the merge code, and the shared folder holds no copy (issue #6262)."""
+    paths = {entry["path"] for entry in tests_owners.report(ROOT)["files"]}
+
+    assert (HERE / GATES).is_file()
+    assert f"tests/{GATES}" not in paths
+    assert not (ROOT / "tests" / GATES).exists()
+
+
+def test_the_moved_gate_file_keeps_its_forty_seven_tests() -> None:
+    assert len(_test_names(HERE / GATES)) == 47
+
+
 def test_the_test_wide_fixtures_still_reach_the_moved_file() -> None:
     """The fixtures come from the repository's own conftest, which sits above both folders."""
     conftest = ROOT / "conftest.py"
