@@ -11,15 +11,16 @@ given: one that removes a session by name, one that journals a record.
 
 A hub without tmux has no view to remove (TMUX-R28). The entry passes
 ``present``, and a missing tmux then writes one ``tmux.missing`` record for
-the whole run, never one per delivery (TMUX-R30, issue #6247).
+the whole run, never one per delivery (TMUX-R30, issue #6247). The report is
+the one the loop's tick shares, in ``dev_org.core.tmux.missing`` (issue #6337).
 """
 
 from __future__ import annotations
 
-import threading
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from dev_org.core import tmux
 from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions, tmux_available
 
 if TYPE_CHECKING:
@@ -28,34 +29,14 @@ if TYPE_CHECKING:
 #: The event a removal that failed writes, naming the session left behind.
 SESSION_LEFT = "tmux.session_left"
 
-#: The event a run writes once when tmux is not installed (TMUX-R30).
-TMUX_MISSING = "tmux.missing"
+#: The event a run writes once for each time tmux goes missing (TMUX-R30).
+TMUX_MISSING = tmux.TMUX_MISSING
 
+#: The report kept for each absence; the old name of :class:`tmux.MissingTmux`.
+MissingReport = tmux.MissingTmux
 
-class MissingReport:
-    """Whether this run has already said that tmux is missing.
-
-    The loop runs its deliveries in one process, side by side on lanes
-    (threads), so one flag in the process, held under a lock, is one report
-    for the whole run.
-    """
-
-    def __init__(self) -> None:
-        """Start a run that has reported nothing yet."""
-        self.reported = False
-        self._lock = threading.Lock()
-
-    def once(self, journal: Callable[[dict[str, object]], None]) -> None:
-        """Journal ``tmux.missing`` the first time only; later calls write nothing."""
-        with self._lock:
-            if self.reported:
-                return
-            self.reported = True
-        journal(_record(TMUX_MISSING, "", {"why": "tmux is not installed; views are skipped"}))
-
-
-#: The one report of this process; a test replaces it with a fresh one.
-MISSING = MissingReport()
+#: The process's one report, shared with the loop's tick; a test replaces it with a fresh one.
+MISSING = tmux.MISSING
 
 
 def real_remover() -> Callable[[str], str | None]:
@@ -88,8 +69,7 @@ def remove_ended_view(
     a view is best-effort and never fails the delivery. When ``present`` says
     tmux is not installed, nothing is removed and the run reports it once.
     """
-    if present is not None and not present():
-        MISSING.once(journal)
+    if present is not None and not MISSING.look(present=present(), journal=journal):
         return None
     name = view_name(task_id)
     try:
