@@ -11,7 +11,9 @@ of named steps, each a method below it (issue #2352).
 
 from __future__ import annotations
 
+import subprocess
 import time
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
@@ -30,7 +32,15 @@ from dev_org.core.adapter_contracts.engine import DeliveryPartialError, EngineEr
 from dev_org.core.checks_handback import Room, hand_back_red_checks, red_check_decision, room_at_red
 from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.comments.out_of_draft import ChecksRun
-from dev_org.core.delivery import check_tests, collect_first, endings, history_rewrite, late_checks, on_main
+from dev_org.core.delivery import (
+    check_tests,
+    collect_first,
+    endings,
+    history_rewrite,
+    late_checks,
+    lint_first,
+    on_main,
+)
 from dev_org.core.delivery.attempt_steps import AttemptStepsMixin
 from dev_org.core.delivery.checks import ChecksMixin
 from dev_org.core.delivery.closing_report import engine_closing
@@ -284,6 +294,8 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         checks_started = time.monotonic()
         self._late_at = self._late_point(run)
         self._ends_at = run.started + self.engine_budget_s
+        # Lint takes seconds: its failure goes back now, while a turn still fits (issue #6329).
+        self._lint_first(run, republish, env)
         verify = partial(
             self._verify,
             branch=branch,
@@ -314,6 +326,35 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
             task=task, attempt=attempt, external_id=run.external_id, verification=verification
         )
         return verified
+
+    def _lint_first(
+        self, run: _Run, republish: tuple[Callable[[], object], ...], env: dict[str, str]
+    ) -> None:
+        """Lint the changed files before the full checks, and hand a failure back once (issue #6329)."""
+        workspace = self._active_dir()
+        files = lint_first.linted_files(check_tests.changed_files(self._git, run.branch), workspace)
+        runs = partial(self.check_runner, cwd=workspace, env=env, timeout=self.verify_budget_s)
+        clock = partial(self._lint_clock, run)
+        turn = lint_first.Turn(
+            lambda prompt, left: self.engine.deliver_issue(
+                task=run.task,
+                attempt=run.attempt,
+                mandate=prompt,
+                budget=f"{left}s",
+                workspace=str(workspace),
+            ),
+            republish,
+        )
+        with suppress(subprocess.TimeoutExpired):  # a lint gate out of time leaves it to the full checks
+            self._note_handback(
+                run, lint_first.lint_first(lint_first.Gate(self.lint_commands, runs), files, clock, turn)
+            )
+
+    def _lint_clock(self, run: _Run) -> lint_first.Clock:
+        """The delivery's clock now, keeping the full checks' expected time (issue #6329)."""
+        late_s = None if self._late_at is None else self._late_at - run.started
+        elapsed = time.monotonic() - run.started
+        return lint_first.Clock(self.engine_budget_s, elapsed, self._checks_reserve_s(), late_s=late_s)
 
     def _late_point(self, run: _Run) -> float:
         """When the delivery counts as late (issue #3265).
