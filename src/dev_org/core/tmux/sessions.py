@@ -20,6 +20,7 @@ import subprocess
 import time
 from typing import TYPE_CHECKING
 
+from dev_org.core.tmux.names import session_option_target, session_target, window_target
 from dev_org.core.tmux.status_line import StatusLine
 from dev_org.core.views import windows
 
@@ -137,10 +138,11 @@ class TmuxSessions(StatusLine):
                 # operator session that happens to start with ``devorg-`` can
                 # never be matched or killed. Best-effort: a failed mark keeps
                 # the session (it simply will not be auto-removed).
-                self.run(["tmux", "set-option", "-t", name, "@devorg_owned", "1"])
+                self.run(["tmux", "set-option", "-t", session_option_target(name), "@devorg_owned", "1"])
                 if self.history_command:
                     rendered = self._render_history(row)
-                    code, out = self.run(["tmux", "split-window", "-t", f"{name}:0", "-h", rendered])
+                    split = ["tmux", "split-window", "-t", f"{session_target(name)}:0", "-h", rendered]
+                    code, out = self.run(split)
                     if code != 0:
                         diagnostics.append(f"{name}: cannot create history pane: {out.strip()}")
             names.append(name)
@@ -171,7 +173,7 @@ class TmuxSessions(StatusLine):
         for line in out.splitlines():
             name, _, owned = line.partition(" ")
             if owned == "1" and name not in active:
-                code, out = self.run(["tmux", "kill-session", "-t", name])
+                code, out = self.run(["tmux", "kill-session", "-t", session_target(name)])
                 if code == 0:
                     removed.append(name)
                 else:
@@ -192,23 +194,28 @@ class TmuxSessions(StatusLine):
         Only a session carrying the ownership marker is removed (t-GH-688). A
         missing session or server leaves nothing to remove (t-GH-1302).
         """
-        code, out = self.run(["tmux", "display-message", "-p", "-t", name, "#{@devorg_owned}"])
+        code, out = self.run(
+            ["tmux", "display-message", "-p", "-t", session_option_target(name), "#{@devorg_owned}"]
+        )
         if code != 0 or out.strip() != "1":
             return None
-        code, out = self.run(["tmux", "kill-session", "-t", name])
+        code, out = self.run(["tmux", "kill-session", "-t", session_target(name)])
         if code != 0 and self._exists(name):
             return out.strip() or "tmux kill-session failed"
         return None
 
     def write_window_drawn(
         self,
-        target: str,
+        window_id: str,
         state: str,
         mark: str,
         *,
         drawn_at: int | None = None,
     ) -> list[str]:
         """Record one window's state, mark, and its drawing time (TMUX-R7, R8).
+
+        The window is named by its id (``@N``) inside the exact ``devorg``
+        session (TMUX-R26).
 
         A view writes these on its own window as it draws, so mark and screen
         never disagree (TMUX-R7). ``@devorg_drawn`` is the real time in whole
@@ -230,14 +237,14 @@ class TmuxSessions(StatusLine):
             "@devorg_drawn": str(moment),
         }
         for key, value in values.items():
-            code, out = self.run(["tmux", "set-option", "-w", "-t", target, key, value])
+            code, out = self.run(["tmux", "set-option", "-w", "-t", window_target(window_id), key, value])
             if code != 0:
-                diagnostics.append(f"{target}: cannot set {key}: {out.strip()}")
+                diagnostics.append(f"{window_id}: cannot set {key}: {out.strip()}")
         return diagnostics
 
     def apply_delivery_needs(
         self,
-        target: str,
+        window_id: str,
         records: Sequence[LogRecord],
         issue: int,
         *,
@@ -266,20 +273,22 @@ class TmuxSessions(StatusLine):
         diagnostics: list[str] = []
         for key in ("@devorg_need", "@waiting"):
             if key in options:
-                code, out = self.run(["tmux", "set-option", "-w", "-t", target, key, options[key]])
+                code, out = self.run(
+                    ["tmux", "set-option", "-w", "-t", window_target(window_id), key, options[key]]
+                )
                 if code != 0:
-                    diagnostics.append(f"{target}: cannot set {key}: {out.strip()}")
+                    diagnostics.append(f"{window_id}: cannot set {key}: {out.strip()}")
             else:
                 # tmux has no unset-option command; -u unsets, and -w keeps it
                 # on this window only, never on the whole session.
-                code, out = self.run(["tmux", "set-option", "-w", "-u", "-t", target, key])
+                code, out = self.run(["tmux", "set-option", "-w", "-u", "-t", window_target(window_id), key])
                 if code != 0:
-                    diagnostics.append(f"{target}: cannot unset {key}: {out.strip()}")
+                    diagnostics.append(f"{window_id}: cannot unset {key}: {out.strip()}")
         return diagnostics
 
     def _retitle(self, name: str, title: str) -> list[str]:
         """Give a session's window its current title; return why tmux refused, if it did."""
-        code, out = self.run(["tmux", "rename-window", "-t", f"{name}:0", title])
+        code, out = self.run(["tmux", "rename-window", "-t", f"{session_target(name)}:0", title])
         return [] if code == 0 else [f"{name}: cannot rename window: {out.strip()}"]
 
     def _render_view(self, row: dict[str, object]) -> str | None:
@@ -309,9 +318,15 @@ class TmuxSessions(StatusLine):
         else instead, the view command is respawned into it so a removed pane
         is brought back (issue #183). Returns ``(alive, repaired, note)``.
         """
-        target = f"{name}:0.0"
         code, out = self.run(
-            ["tmux", "display-message", "-t", target, "-p", "#{pane_dead}#{pane_start_command}"]
+            [
+                "tmux",
+                "display-message",
+                "-t",
+                f"{session_target(name)}:0.0",
+                "-p",
+                "#{pane_dead}#{pane_start_command}",
+            ]
         )
         if code == 0:
             dead = out.startswith("1")
@@ -324,14 +339,14 @@ class TmuxSessions(StatusLine):
             return True, False, ""
         if view_cmd is None:
             return False, False, f"{name}: view pane is gone but there is no view command"
-        code, out = self.run(["tmux", "respawn-pane", "-t", target, "-k", view_cmd])
+        code, out = self.run(["tmux", "respawn-pane", "-t", f"{session_target(name)}:0.0", "-k", view_cmd])
         if code == 0:
             return True, True, f"{name}: repaired the view pane"
         return False, False, f"{name}: pane respawn failed: {out.strip()}"
 
     def _exists(self, name: str) -> bool:
         """Whether a tmux session with this name is running."""
-        code, _ = self.run(["tmux", "has-session", "-t", name])
+        code, _ = self.run(["tmux", "has-session", "-t", session_target(name)])
         return code == 0
 
     @staticmethod

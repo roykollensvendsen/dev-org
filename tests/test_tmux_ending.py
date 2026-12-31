@@ -84,7 +84,7 @@ def test_only_dev_orgs_own_view_is_removed() -> None:
     """An owned session is killed; an operator's session of the same name is not."""
     run, calls = _fake_tmux("1")
     assert TmuxSessions(run=run).remove_ended("devorg-t-GH-1250") is None
-    assert ["tmux", "kill-session", "-t", "devorg-t-GH-1250"] in calls
+    assert ["tmux", "kill-session", "-t", "=devorg-t-GH-1250"] in calls
 
     run, calls = _fake_tmux("")
     assert TmuxSessions(run=run).remove_ended("devorg-t-GH-1250") is None

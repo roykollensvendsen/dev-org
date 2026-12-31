@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org.core.tmux import TmuxSessions
+from dev_org.core.tmux.names import window_target
 from dev_org.core.views import overview, windows
 
 if TYPE_CHECKING:
@@ -62,12 +63,13 @@ def private_tmux(tmp_path: Path) -> Iterator[Runner]:
 
 
 def _window(run: Runner) -> tuple[TmuxSessions, str]:
-    """The service bound to the private server, and the target of one delivery window."""
+    """The service bound to the private server, and the id of one delivery window."""
     service = TmuxSessions(run=run)
     service.ensure_devorg_frame()
     window_id, diagnostics = service.ensure_issue_window(13)
     assert diagnostics == []
-    return service, f"devorg:{window_id}"
+    assert window_id is not None
+    return service, window_id
 
 
 def _draw_once(service: TmuxSessions, target: str) -> str:
@@ -80,7 +82,9 @@ def _draw_once(service: TmuxSessions, target: str) -> str:
 
 def _drawn(service: TmuxSessions, target: str) -> str:
     """The ``@devorg_drawn`` tmux holds on the window, read back from the server."""
-    code, out = service.run(["tmux", "show-options", "-v", "-w", "-q", "-t", target, "@devorg_drawn"])
+    code, out = service.run(
+        ["tmux", "show-options", "-v", "-w", "-q", "-t", window_target(target), "@devorg_drawn"]
+    )
     assert code == 0, out
     return out.strip()
 
@@ -101,7 +105,7 @@ def test_a_second_draw_writes_the_mark_again_never_smaller(private_tmux: Runner)
     """TMUX-R8: every drawing writes the mark anew, and it never runs backwards."""
     service, target = _window(private_tmux)
     first = _draw_once(service, target)
-    service.run(["tmux", "set-option", "-w", "-t", target, "@devorg_drawn", "0"])
+    service.run(["tmux", "set-option", "-w", "-t", window_target(target), "@devorg_drawn", "0"])
 
     second = _draw_once(service, target)
 

@@ -170,10 +170,11 @@ def test_reconcile_removes_sessions_whose_deliveries_ended(tmp_path, monkeypatch
                         return (0, "".join(lines))
                     return (0, "\n".join(sorted(self.sessions)) + ("\n" if self.sessions else ""))
                 if kind == ["tmux", "kill-session"]:
-                    self.sessions.discard(command[3])
+                    # The target is exact (``=name``, TMUX-R26).
+                    self.sessions.discard(command[3].removeprefix("="))
                     return (0, "")
                 if kind == ["tmux", "has-session"]:
-                    return (0, "") if command[3] in self.sessions else (1, "no session")
+                    return (0, "") if command[3].removeprefix("=") in self.sessions else (1, "no session")
                 return (0, "")  # never real tmux without its own socket (TMUX-R27)
 
             self.run = record
@@ -237,10 +238,10 @@ def test_reconcile_with_no_known_rows_does_not_kill_active_sessions(tmp_path, mo
                 if kind == ["tmux", "list-sessions"]:
                     return (0, "devorg-t-GH-95\n")
                 if kind == ["tmux", "kill-session"]:
-                    self.sessions.discard(command[3])
+                    self.sessions.discard(command[3].removeprefix("="))
                     return (0, "")
                 if kind == ["tmux", "has-session"]:
-                    return (0, "") if command[3] in self.sessions else (1, "no session")
+                    return (0, "") if command[3].removeprefix("=") in self.sessions else (1, "no session")
                 return (0, "")  # never real tmux without its own socket (TMUX-R27)
 
             self.run = record
@@ -733,8 +734,8 @@ def test_the_session_service_writes_and_clears_the_need_options() -> None:
     assert service.apply_delivery_needs("@12", records, 15, read_at=READ_AT) == []
     # Window options (-w): without it tmux puts the need on the session, so
     # every window would read as waiting.
-    assert ["tmux", "set-option", "-w", "-t", "@12", "@devorg_need", "question"] in sent
-    assert ["tmux", "set-option", "-w", "-t", "@12", "@waiting", "box"] in sent
+    assert ["tmux", "set-option", "-w", "-t", "=devorg:@12", "@devorg_need", "question"] in sent
+    assert ["tmux", "set-option", "-w", "-t", "=devorg:@12", "@waiting", "box"] in sent
     sent.clear()
     answered = _win_rec(
         "operator.answered",
@@ -744,8 +745,8 @@ def test_the_session_service_writes_and_clears_the_need_options() -> None:
     )
     assert service.apply_delivery_needs("@12", [*records, answered], 15, read_at=READ_AT) == []
     # tmux has no unset-option command: set-option -u is how an option goes.
-    assert ["tmux", "set-option", "-w", "-u", "-t", "@12", "@devorg_need"] in sent
-    assert ["tmux", "set-option", "-w", "-u", "-t", "@12", "@waiting"] in sent
+    assert ["tmux", "set-option", "-w", "-u", "-t", "=devorg:@12", "@devorg_need"] in sent
+    assert ["tmux", "set-option", "-w", "-u", "-t", "=devorg:@12", "@waiting"] in sent
     assert not any(command[1] == "unset-option" for command in sent)
     sent.clear()
     assert service.apply_delivery_needs("@12", records, 15, read_at=READ_AT, read_failed=True) == []
@@ -1399,10 +1400,10 @@ def test_a_view_writes_state_mark_and_drawn_as_it_draws() -> None:
         return (0, "")
 
     service = TmuxSessions(run=run)
-    assert service.write_window_drawn("devorg:@13", "running", "●", drawn_at=1796200260) == []
-    assert ["tmux", "set-option", "-w", "-t", "devorg:@13", "@devorg_state", "running"] in sent
-    assert ["tmux", "set-option", "-w", "-t", "devorg:@13", "@devorg_mark", "●"] in sent
-    assert ["tmux", "set-option", "-w", "-t", "devorg:@13", "@devorg_drawn", "1796200260"] in sent
+    assert service.write_window_drawn("@13", "running", "●", drawn_at=1796200260) == []
+    assert ["tmux", "set-option", "-w", "-t", "=devorg:@13", "@devorg_state", "running"] in sent
+    assert ["tmux", "set-option", "-w", "-t", "=devorg:@13", "@devorg_mark", "●"] in sent
+    assert ["tmux", "set-option", "-w", "-t", "=devorg:@13", "@devorg_drawn", "1796200260"] in sent
     # The option is on this window only (-w), never global and never the operator's.
     assert not any("-g" in command for command in sent)
     assert not any(command[1:] == ["bind-key"] for command in sent)
@@ -1417,7 +1418,7 @@ def test_a_view_writes_the_real_clock_when_no_time_is_given() -> None:
         return (0, "")
 
     service = TmuxSessions(run=run)
-    service.write_window_drawn("devorg:@13", "running", "●")
+    service.write_window_drawn("@13", "running", "●")
     drawn = next(command for command in sent if command[-2] == "@devorg_drawn")
     assert int(drawn[-1]) > 1700000000  # a real, recent epoch
 
@@ -1431,7 +1432,7 @@ def test_drawn_options_clean_control_characters_and_mark() -> None:
         return (0, "")
 
     service = TmuxSessions(run=run)
-    service.write_window_drawn("devorg:@13", "runnin\x1b[31mg", "●", drawn_at=1796200260)
+    service.write_window_drawn("@13", "runnin\x1b[31mg", "●", drawn_at=1796200260)
     state = next(command for command in sent if command[-2] == "@devorg_state")
     assert "?" in state[-1]
     assert "\x1b" not in state[-1]
@@ -1449,8 +1450,8 @@ def test_the_status_head_is_doubled_and_cleaned_on_the_session() -> None:
     assert service.install_status_line("  2 need you\x1b[0m #15") == []
     head = next(command for command in sent if command[-2] == "@devorg_head")
     assert head[-2:] == ["@devorg_head", "  2 need you?[0m ##15"]
-    # The head is a session option (-t devorg), never a global one.
-    assert head[:4] == ["tmux", "set-option", "-t", "devorg"]
+    # The head is an option of the exact devorg session (-t =devorg:), never a global one.
+    assert head[:4] == ["tmux", "set-option", "-t", "=devorg:"]
     assert not any("-g" in command for command in sent)
     assert not any(command[1:] == ["bind-key"] for command in sent)
 

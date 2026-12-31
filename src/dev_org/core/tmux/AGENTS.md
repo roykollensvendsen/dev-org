@@ -27,7 +27,8 @@ every session on it (AGENTS.md at the root, issue #330, t-GH-688).
 
 ## The parts, one job each
 
-- `names.py` - the session, server and mark names every part shares.
+- `names.py` - the session, server and mark names every part shares, and
+  the exact-target helpers every `-t` goes through (TMUX-R26).
   Imports none of its siblings, so the folder has no import cycle.
 - `version.py` - whether the installed tmux is there and new enough.
 - `frame.py` - the one `devorg` session with its fixed and delivery windows.
@@ -45,4 +46,8 @@ every session on it (AGENTS.md at the root, issue #330, t-GH-688).
 
 - Keep every file here under 400 lines; put new work in a new small part.
 - A tmux failure is returned as a diagnostic, never raised.
+- Every `-t` names its target exactly, through `session_target`,
+  `session_option_target` or `window_target`; a bare name matches by prefix
+  and can land on another session (issue #6266). The check in
+  `tests/test_tmux_exact_targets.py` reads every source file for it.
 - Imports into other dev_org modules must be listed in `module.toml`.
