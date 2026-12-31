@@ -19,6 +19,7 @@ LOG-R and a number, are on [the log page](../../../../spec/surfaces/log.md).
 - `payload_fields.py`: names which payload field holds a number, text or list.
 - `store.py`: owns the storage. `FileLogStore` numbers each record, appends it
   to `events.jsonl`, and keeps it in `kept.jsonl` while that cannot be written.
+- `tail.py`: `LogTail` reads only the lines written since a live view's last look.
 - `secret_mask.py`: masks every secret in a record before it is stored.
 - `loop_log.py`: `LoopLog` writes the loop's own records, start to stop.
 - `usage.py`: the `used:` and `usage:` lines, and the size of one delivery.
