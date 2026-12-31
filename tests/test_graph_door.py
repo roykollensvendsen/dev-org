@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import pathlib
 
+from dev_org import stored_board_wiring
 from dev_org.core import board, dependency_graph, graph_door, stored_board
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
@@ -51,15 +52,19 @@ def test_the_door_hands_on_the_core_objects_unchanged() -> None:
     assert graph_door.circle_text is dependency_graph.circle_text
     assert graph_door.BoardIssue is board.BoardIssue
     assert graph_door.eligible is board.eligible
-    assert graph_door.open_issues is stored_board.open_issues
+
+
+def test_the_stored_copy_reaches_the_graph_through_the_service_layer() -> None:
+    """The stored notice and the stored graph come from the wiring, not the door (issue #6438)."""
+    assert stored_board_wiring.STORED_NOTICE is stored_board.STORED_NOTICE
+    assert stored_board_wiring.stored_graph([]) == ([], {})
 
 
 def test_the_door_imports_no_adapter() -> None:
-    """The door imports only core modules, never an adapter (ADR-DEV-012)."""
+    """The door imports only core modules of earlier domains, never an adapter (ADR-DEV-012, ADR-DEV-047)."""
     tree = ast.parse((SRC / "core" / "graph_door.py").read_text(encoding="utf-8"))
     modules = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
     assert {module for module in modules if module != "__future__"} == {
         "dev_org.core.board",
         "dev_org.core.dependency_graph",
-        "dev_org.core.stored_board",
     }
