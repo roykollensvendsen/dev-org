@@ -141,6 +141,35 @@ class _JsonStream:
         self.seen = record.seq
 
 
+def print_page(
+    store: FileLogStore,
+    records: Sequence[LogRecord],
+    settings: FollowSettings,
+    *,
+    until: datetime | None = None,
+) -> None:
+    """Print the log page: all of ``dev-org log``, and the first part of ``--follow``.
+
+    Both print through this one function, so the history a follow opens
+    with is the page the operator just read (LOG-R19).
+    """
+    for line in log_view.render(
+        records,
+        log_view.LogView(
+            project=settings.project,
+            read_at=settings.read_at,
+            issue=settings.issue,
+            since=settings.since,
+            until=until,
+            narrow=settings.narrow,
+            color=settings.color,
+            utf8=settings.utf8,
+            kept_pending=kept_pending(store),
+        ),
+    ):
+        cli_shell.result(line)
+
+
 def follow_view(
     store: FileLogStore,
     records: Sequence[LogRecord],
@@ -160,20 +189,7 @@ def follow_view(
     """
     terminal = is_terminal() if settings.terminal is None else settings.terminal
     rows, _hidden = log_view.selection(records, issue=settings.issue, since=settings.since)
-    for line in log_view.render(
-        records,
-        log_view.LogView(
-            project=settings.project,
-            read_at=settings.read_at,
-            issue=settings.issue,
-            since=settings.since,
-            narrow=settings.narrow,
-            color=settings.color,
-            utf8=settings.utf8,
-            kept_pending=kept_pending(store),
-        ),
-    ):
-        cli_shell.result(line)
+    print_page(store, records, settings)
     view = _FollowView(settings, rows, terminal=terminal)
     view.start(records)
     return view.run(tail or LogTail(store.store_path), settings.sleep or time.sleep)
