@@ -25,7 +25,7 @@ from dev_org.core.adapter_contracts.engine import EngineError
 from dev_org.core.delivery.dirty_rewrite import rewrite_keeping_uncommitted, set_aside_record
 from dev_org.core.delivery.engine_report import REPORT_UNSTAGE
 from dev_org.core.delivery.errors import DeliveryError
-from dev_org.core.delivery.filter_branch import quiet_filter_branch_env
+from dev_org.core.delivery.filter_branch import identity_filter, quiet_filter_branch_env
 from dev_org.core.delivery.messages import (
     _CHANGELOG_EXPUNGE_SUBJECT,
     _CHANGELOG_RE,
@@ -161,7 +161,9 @@ def ensure_delivery_trailers(tools: HistoryTools, branch: str, *, trailers: str,
     # (GIT-R27, issue #6245). Uncommitted work is set aside
     # around the rewrite and put back, so it never blocks it (issue #1680).
     argv = [tools.git_bin(), "filter-branch", "-f", "--prune-empty", "--index-filter", _INDEX_FILTER]
-    argv += ["--msg-filter", f"{sys.executable} {script}", "--", f"{base}..{branch}"]
+    # Every delivery commit is made dev-org's, whoever the engine committed as (GIT-R9).
+    argv += ["--env-filter", identity_filter(), "--msg-filter", f"{sys.executable} {script}"]
+    argv += ["--", f"{base}..{branch}"]
     quiet = {"env": quiet_filter_branch_env(), "capture_output": True, "text": True, "check": False}
     run = partial(subprocess.run, argv, cwd=tools.cwd(), timeout=120, **quiet)
     try:

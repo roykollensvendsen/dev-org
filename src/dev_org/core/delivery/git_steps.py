@@ -22,6 +22,7 @@ from dev_org.core.delivery import git_auth
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.publish_check import authorize_push
 from dev_org.core.delivery.workspace import DEV_ORG_ACTOR
+from dev_org.core.delivery_identity import identity_env
 from dev_org.git_run import GIT_TIMEOUT_SECONDS
 
 if TYPE_CHECKING:
@@ -200,8 +201,12 @@ class GitStepsMixin:
         return self._git_at(self._active_dir(), *args)
 
     def _git_at(self, cwd: pathlib.Path, *args: str) -> str:
-        """Run git in a working tree, never on a prompt, as the app on a remote call (issue #1359)."""
-        git_bin, env = self._git_bin(), git_auth.git_env(args, self.gateway)
+        """Run git in a working tree, never on a prompt, as the app on a remote call (issue #1359).
+
+        A commit git makes here is authored and committed by dev-org (GIT-R9),
+        whatever the operator's own git settings or shell say.
+        """
+        git_bin, env = self._git_bin(), git_auth.git_env(args, self.gateway) | identity_env()
         done = subprocess.run(  # noqa: S603 - git with our own arguments
             [git_bin, *args], cwd=cwd, capture_output=True, text=True, timeout=60, check=False, env=env
         )
