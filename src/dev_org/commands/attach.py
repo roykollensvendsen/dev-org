@@ -26,7 +26,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, tmux_view
-from dev_org.core.tmux_door import DEVORG, TmuxSessions, tmux_available
+from dev_org.core.tmux_door import DEVORG, TmuxSessions, session_target, tmux_available, window_target
 
 if TYPE_CHECKING:
     import argparse
@@ -111,7 +111,7 @@ def _move(service_bound: TmuxSessions, issue: int | None) -> int:
     if issue is not None:
         _select_issue_window(service_bound, issue)
     if _in_tmux():
-        code, out = service_bound.run(["tmux", "switch-client", "-t", f"={DEVORG}"])
+        code, out = service_bound.run(["tmux", "switch-client", "-t", session_target()])
         if code != 0:
             raise cli_shell.failed(
                 "could not switch this client into dev-org's session",
@@ -127,7 +127,7 @@ def _move(service_bound: TmuxSessions, issue: int | None) -> int:
                 why="attach needs a terminal tmux can attach",
                 next_step="run dev-org attach in a real terminal",
             )
-        code, out = service_bound.run(["tmux", "attach-session", "-t", f"={DEVORG}"])
+        code, out = service_bound.run(["tmux", "attach-session", "-t", session_target()])
         if code != 0:
             raise cli_shell.failed(
                 "could not attach to dev-org's session",
@@ -149,7 +149,7 @@ def _select_issue_window(service_bound: TmuxSessions, issue: int) -> None:
     window_id = service_bound.delivery_window_id(issue)
     if window_id is None:
         return
-    service_bound.run(["tmux", "select-window", "-t", f"={DEVORG}:{window_id}"])
+    service_bound.run(["tmux", "select-window", "-t", window_target(window_id)])
 
 
 __all__ = ["attach"]

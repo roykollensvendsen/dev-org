@@ -167,7 +167,7 @@ def test_changed_words_are_shown_and_unchanged_ones_not_written(server: _Server)
 
     server.draw("1 needs you")
     _TICK()
-    assert server.writes() == [["set-option", "-t", "devorg", "@devorg_head", "1 needs you"]]
+    assert server.writes() == [["set-option", "-t", "=devorg:", "@devorg_head", "1 needs you"]]
     drawn = server.read("display-message", "-p", "-t", "devorg:", "#{T:status-left}")
     assert drawn == "1 needs you \n"
 
@@ -222,4 +222,4 @@ def test_every_form_of_line_one_is_known(alarm: str, count: int, *, complete: bo
         return 0, answers.get(command[1], "")
 
     assert TmuxSessions(run=run).show_line_one() == []
-    assert ["tmux", "set-option", "-t", "devorg", "@devorg_head", line] in sent
+    assert ["tmux", "set-option", "-t", "=devorg:", "@devorg_head", line] in sent

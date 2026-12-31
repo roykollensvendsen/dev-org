@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 
 from dev_org.core.tmux.frame import DevorgFrame
-from dev_org.core.tmux.names import DEVORG, window_target
+from dev_org.core.tmux.names import DEVORG, session_option_target, window_target
 from dev_org.core.views import windows
 
 #: Line 1 of ``dev-org status``: an alarm when one holds, then the count. A
@@ -35,8 +35,9 @@ class StatusLine(DevorgFrame):
         if window_id is None:
             return []
         # -J joins a row the pane was too narrow for, so the words come whole.
-        pane = f"{window_target(window_id)}.{{top-left}}"
-        code, out = self.run(["tmux", "capture-pane", "-p", "-J", "-t", pane])
+        code, out = self.run(
+            ["tmux", "capture-pane", "-p", "-J", "-t", f"{window_target(window_id)}.{{top-left}}"]
+        )
         if code != 0:
             return [f"{DEVORG}: cannot read the status window: {out.strip()}"]
         row = out.partition("\n")[0].rstrip()
@@ -59,10 +60,10 @@ class StatusLine(DevorgFrame):
 
     def _set_when_changed(self, key: str, value: str) -> list[str]:
         """Set one option of the ``devorg`` session unless it already holds ``value``."""
-        code, held = self.run(["tmux", "show-options", "-v", "-q", "-t", DEVORG, key])
+        code, held = self.run(["tmux", "show-options", "-v", "-q", "-t", session_option_target(), key])
         if code == 0 and held.removesuffix("\n") == value:
             return []
-        code, out = self.run(["tmux", "set-option", "-t", DEVORG, key, value])
+        code, out = self.run(["tmux", "set-option", "-t", session_option_target(), key, value])
         if code != 0:
             return [f"{DEVORG}: cannot set {key}: {out.strip()}"]
         return []

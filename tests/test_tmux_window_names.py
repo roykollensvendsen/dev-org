@@ -160,9 +160,8 @@ def _draw_state(server: _Server, records: list[LogRecord]) -> str:
     read_at = _START + timedelta(minutes=len(records))
     state = issue_state.issue_state(records, read_at=read_at)
     mark = issue_state.issue_mark(records, read_at=read_at)
-    target = f"{DEVORG}:{window_id}"
-    assert service.write_window_drawn(target, state, mark, drawn_at=1796200260) == []
-    assert service.apply_delivery_needs(target, records, _ISSUE, read_at=read_at) == []
+    assert service.write_window_drawn(window_id, state, mark, drawn_at=1796200260) == []
+    assert service.apply_delivery_needs(window_id, records, _ISSUE, read_at=read_at) == []
     return state
 
 

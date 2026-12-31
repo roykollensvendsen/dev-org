@@ -139,4 +139,4 @@ def test_the_dedicated_server_claims_an_unmarked_session_with_marked_windows() -
         == []
     )
     marks = [c for c in tmux.commands if "set-option" in c]
-    assert marks == [["tmux", "-L", DEVORG_TMUX_SERVER, "set-option", "-t", "devorg", "@devorg", "1"]]
+    assert marks == [["tmux", "-L", DEVORG_TMUX_SERVER, "set-option", "-t", "=devorg:", "@devorg", "1"]]
