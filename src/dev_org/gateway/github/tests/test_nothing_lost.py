@@ -136,7 +136,7 @@ def test_keep_tag_names_the_partial_and_replaced_families():
 
 def _gh_adapter(monkeypatch):
     """A GitHub adapter whose gh runner records commands and answers success."""
-    monkeypatch.setenv("GH_TOKEN", "test-token")
+    monkeypatch.setattr(GitHubAdapter, "installation_token", lambda _self: "test-token")
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/gh" if name == "gh" else None)
     commands: list[list[str]] = []
 
