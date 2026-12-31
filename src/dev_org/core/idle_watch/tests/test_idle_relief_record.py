@@ -145,8 +145,10 @@ def test_a_split_of_an_issue_the_spell_did_not_name_records_nothing() -> None:
 EVIDENCE_GROUPS: list[tuple[str, str]] = [
     (
         SPLIT_FIRST,
-        "5568 6330 6305 5901 5764 5444 5423 5383 5363 5297 5215 5211 5020 5015 4945 4893 4872 4471 "
-        "4466 4397 4194 3855 3805",
+        (
+            "5568 6330 6305 5901 5764 5444 5423 5383 5363 5297 5215 5211 5020 5015 4945 4893 4872 4471 "
+            "4466 4397 4194 3855 3805"
+        ),
     ),
     (
         "its expected files overlap a delivery in flight: #6378 holds tests/test_cli_show.py",
