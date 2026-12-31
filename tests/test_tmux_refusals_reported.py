@@ -33,10 +33,11 @@ class ScriptedTmux:
         """Answer one tmux command, with or without a named server in front."""
         words = command[3:] if command[1] == "-L" else command[1:]
         verb = words[0]
-        target = words[words.index("-t") + 1] if "-t" in words else ""
+        # every target is exact (``=name``, TMUX-R26); the script keys on the bare name.
+        target = words[words.index("-t") + 1].removeprefix("=") if "-t" in words else ""
         if (verb, target) in self.refuse:
             return 1, f"{_REFUSED}\n"
-        if "=devorg" in target or verb == "show-options":
+        if target.split(":")[0] == "devorg" or verb == "show-options":
             return 0, "1"  # the operator asked: the one ``devorg`` session is open and marked
         if verb == "has-session":
             return (0, "") if target in self.sessions else (1, "no session")

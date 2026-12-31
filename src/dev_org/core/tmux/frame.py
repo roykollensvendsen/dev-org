@@ -11,7 +11,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org.core.tmux import own
-from dev_org.core.tmux.names import DEVORG, OWNED_MARK, TmuxResult, as_int, window_target
+from dev_org.core.tmux.names import (
+    DEVORG,
+    OWNED_MARK,
+    TmuxResult,
+    as_int,
+    session_option_target,
+    session_target,
+    window_target,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -97,17 +105,17 @@ class DevorgFrame:
         mark; False for the operator's session, and False when no ``devorg``
         session runs (nothing dev-org owns, so nothing may be touched).
         """
-        code, _ = self.run(["tmux", "has-session", "-t", f"={DEVORG}"])
+        code, _ = self.run(["tmux", "has-session", "-t", session_target()])
         if code != 0:
             return False
-        code, value = self.run(["tmux", "show-options", "-v", "-q", "-t", DEVORG, "@devorg"])
+        code, value = self.run(["tmux", "show-options", "-v", "-q", "-t", session_option_target(), "@devorg"])
         if code != 0:
             return False
         return value.strip() == OWNED_MARK
 
     def devorg_session_present(self) -> bool:
         """Whether a session named ``devorg`` runs on this server, marked or not."""
-        code, _ = self.run(["tmux", "has-session", "-t", f"={DEVORG}"])
+        code, _ = self.run(["tmux", "has-session", "-t", session_target()])
         return code == 0
 
     def operator_asked(self) -> bool:
@@ -200,7 +208,7 @@ class DevorgFrame:
     def _ensure_devorg_session(self) -> list[str]:
         """Create the ``devorg`` session when absent and pin its numbering."""
         diagnostics: list[str] = []
-        code, _ = self.run(["tmux", "has-session", "-t", f"={DEVORG}"])
+        code, _ = self.run(["tmux", "has-session", "-t", session_target()])
         if code != 0:
             first = ["new-session", "-d", "-P", "-F", "#{window_id}", "-s", DEVORG, "-n", "status"]
             code, out = self.run(["tmux", *first])
@@ -209,16 +217,16 @@ class DevorgFrame:
             refused = own.mark_owned(self.run, out.strip())
             if refused is not None:
                 diagnostics.append(f"{DEVORG}: cannot mark the first window owned: {refused}")
-            code, out = self.run(["tmux", "set-option", "-t", DEVORG, "@devorg", OWNED_MARK])
+            code, out = self.run(["tmux", "set-option", "-t", session_option_target(), "@devorg", OWNED_MARK])
             if code != 0:
                 diagnostics.append(f"{DEVORG}: cannot mark the session owned: {out.strip()}")
-        code, out = self.run(["tmux", "set-option", "-t", DEVORG, "renumber-windows", "off"])
+        code, out = self.run(["tmux", "set-option", "-t", session_option_target(), "renumber-windows", "off"])
         if code != 0:
             diagnostics.append(f"{DEVORG}: cannot pin renumber-windows: {out.strip()}")
         # TMUX-R20: a window with several clients of different widths follows
         # the one used last, never the widest. It is a session option, set on
         # dev-org's own session only, never the operator's configuration.
-        code, out = self.run(["tmux", "set-option", "-t", DEVORG, "window-size", "latest"])
+        code, out = self.run(["tmux", "set-option", "-t", session_option_target(), "window-size", "latest"])
         if code != 0:
             diagnostics.append(f"{DEVORG}: cannot set window-size latest: {out.strip()}")
         return diagnostics
@@ -290,7 +298,7 @@ class DevorgFrame:
         places it at its final index with ``_place_window``. ``command``, when
         given, is what its pane runs (TMUX-R13).
         """
-        base = ["tmux", "new-window", "-d", "-P", "-F", "#{window_id}", "-t", f"={DEVORG}", "-n", name]
+        base = ["tmux", "new-window", "-d", "-P", "-F", "#{window_id}", "-t", session_target(), "-n", name]
         if command is not None:
             base.append(command)
         code, out = self.run(base)
@@ -311,7 +319,7 @@ class DevorgFrame:
         ``TMUX-R26`` — the destination is exact ``=devorg``; the window is
         addressed by its window id.
         """
-        code, out = self.run(["tmux", "move-window", "-s", window_id, "-t", f"={DEVORG}:{index}"])
+        code, out = self.run(["tmux", "move-window", "-s", window_id, "-t", f"{session_target()}:{index}"])
         if code != 0:
             return [f"{DEVORG}: cannot place a window at index {index}: {out.strip()}"]
         return []
@@ -328,7 +336,7 @@ class DevorgFrame:
                 "tmux",
                 "list-windows",
                 "-t",
-                f"={DEVORG}",
+                session_target(),
                 "-F",
                 "#{window_id}|#{window_index}|#{@devorg_view}|#{@devorg_issue}",
             ]

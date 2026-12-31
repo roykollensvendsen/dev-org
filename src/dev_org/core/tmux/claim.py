@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.tmux.names import DEVORG, DEVORG_TMUX_SERVER, OWNED_MARK
+from dev_org.core.tmux.names import DEVORG, DEVORG_TMUX_SERVER, OWNED_MARK, session_option_target
 
 if TYPE_CHECKING:
     from dev_org.core.tmux.frame import DevorgFrame
@@ -27,7 +27,7 @@ def claim_dedicated_session(frame: DevorgFrame, server: str | None) -> list[str]
         return []
     if frame.devorg_owned() or not _holds_marked_window(frame):
         return []
-    code, out = frame.run(["tmux", "set-option", "-t", DEVORG, "@devorg", OWNED_MARK])
+    code, out = frame.run(["tmux", "set-option", "-t", session_option_target(), "@devorg", OWNED_MARK])
     if code != 0:
         return [f"{DEVORG}: cannot mark the session owned: {out.strip()}"]
     return []

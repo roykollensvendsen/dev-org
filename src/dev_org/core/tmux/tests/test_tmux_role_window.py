@@ -26,7 +26,7 @@ LIST = [
     "#{window_id}|#{window_index}|#{@devorg_view}|#{@devorg_issue}",
 ]
 NEW = ["tmux", "new-window", "-d", "-P", "-F", "#{window_id}", "-t", "=devorg", "-n", "loop"]
-OWN = ["tmux", "set-window-option", "-t", "devorg:@9", "@devorg", "1"]
+OWN = ["tmux", "set-window-option", "-t", "=devorg:@9", "@devorg", "1"]
 
 
 def _move(window_id: str, index: int = 1) -> list[str]:
@@ -34,15 +34,15 @@ def _move(window_id: str, index: int = 1) -> list[str]:
 
 
 def _mark(window_id: str, role: str = "loop") -> list[str]:
-    return ["tmux", "set-window-option", "-t", f"devorg:{window_id}", "@devorg_view", role]
+    return ["tmux", "set-window-option", "-t", f"=devorg:{window_id}", "@devorg_view", role]
 
 
 def _owned(window_id: str) -> list[str]:
-    return ["tmux", "show-options", "-w", "-v", "-q", "-t", f"devorg:{window_id}", "@devorg"]
+    return ["tmux", "show-options", "-w", "-v", "-q", "-t", f"=devorg:{window_id}", "@devorg"]
 
 
 def _start(window_id: str) -> list[str]:
-    return ["tmux", "respawn-pane", "-t", f"devorg:{window_id}.0", "-k", VIEW]
+    return ["tmux", "respawn-pane", "-t", f"=devorg:{window_id}.0", "-k", VIEW]
 
 
 @dataclass
@@ -91,8 +91,8 @@ UNCLAIMED_ELSEWHERE = [*OTHERS, "@4|5||"]
 #: What laying the frame runs before the ``loop`` window: the session, and a ``status`` window in place.
 SESSION = [
     ["tmux", "has-session", "-t", "=devorg"],
-    ["tmux", "set-option", "-t", "devorg", "renumber-windows", "off"],
-    ["tmux", "set-option", "-t", "devorg", "window-size", "latest"],
+    ["tmux", "set-option", "-t", "=devorg:", "renumber-windows", "off"],
+    ["tmux", "set-option", "-t", "=devorg:", "window-size", "latest"],
 ]
 STATUS = [LIST, LIST, _mark("@1", "status")]
 

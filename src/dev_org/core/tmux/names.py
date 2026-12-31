@@ -33,11 +33,30 @@ def as_int(value: str | None) -> int | None:
     return int(value)
 
 
+def session_target(name: str = DEVORG) -> str:
+    """The exact tmux target for the session ``name``: ``=name`` (TMUX-R26).
+
+    tmux matches a target without ``=`` by prefix, so ``devorg`` could land
+    on a session named ``devorg-old``; the ``=`` makes it match only ``name``.
+    """
+    return f"={name}"
+
+
+def session_option_target(name: str = DEVORG) -> str:
+    """The exact target for a session's options and formats: ``=name:``.
+
+    ``set-option``, ``show-options`` and ``display-message`` take a pane
+    target, and tmux refuses a bare ``=name`` there; the trailing ``:`` names
+    the session's current window and still matches ``name`` exactly.
+    """
+    return f"{session_target(name)}:"
+
+
 def window_target(window_id: str) -> str:
     """A tmux window target for a window id (``window_id`` is ``@N``).
 
     tmux resolves a bare ``@N`` as a session name for some subcommands, so the
     window id is addressed through the exact ``devorg`` session it belongs to
-    (``devorg:@N``) — the id, never the window's name or index (TMUX-R26).
+    (``=devorg:@N``) — the id, never the window's name or index (TMUX-R26).
     """
-    return f"{DEVORG}:{window_id}"
+    return f"{session_target()}:{window_id}"

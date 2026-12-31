@@ -232,6 +232,7 @@ class FakeTmux:
         # before matching, so the double answers the same on both servers.
         if command[:2] == ["tmux", "-L"]:
             command = ["tmux", *command[3:]]
+        command = _plain_targets(command)
         kind = command[:2]
         if kind == ["tmux", "has-session"]:
             return (0, "") if command[3] in self.sessions else (1, "no session")
@@ -286,6 +287,15 @@ class FakeTmux:
         if self.panes.get(window) is None or int(index) >= len(self.panes[window]):
             return (1, "no pane")
         return (0, _pane_state(self.panes[window][int(index)], dead=target in self.dead_panes))
+
+
+def _plain_targets(command: list[str]) -> list[str]:
+    """``command`` with each exact ``-t`` target (``=name``, ``=name:``) read as the double's plain name."""
+    plain = list(command)
+    for index in range(1, len(plain)):
+        if plain[index - 1] == "-t":
+            plain[index] = plain[index].removeprefix("=").removesuffix(":")
+    return plain
 
 
 def _pane_state(start_command: str, *, dead: bool) -> str:
@@ -347,7 +357,7 @@ def test_an_existing_session_is_updated_not_recreated() -> None:
     assert len(tmux.sessions) == 1  # still one session
     renamed = [c for c in tmux.commands if c[0:2] == ["tmux", "rename-window"]]
     assert len(renamed) == 1  # updated, not recreated
-    assert renamed[0][3] == "devorg-t-GH-95:0"  # the single window
+    assert renamed[0][3] == "=devorg-t-GH-95:0"  # the single window
 
 
 def test_multiple_deliveries_become_a_group() -> None:
@@ -419,7 +429,7 @@ def test_a_history_command_adds_a_drill_in_pane_per_task() -> None:
 
     splits = [c for c in tmux.commands if c[0:2] == ["tmux", "split-window"]]
     assert len(splits) == 1
-    assert splits[0][3] == "devorg-t-GH-95:0"  # inside this session's window
+    assert splits[0][3] == "=devorg-t-GH-95:0"  # inside this session's window
     assert "dev-org session --task t-GH-95" in splits[0][5]
 
 
@@ -456,7 +466,7 @@ def test_a_removed_pane_is_repaired_on_reconciliation() -> None:
     assert names == ["devorg-t-GH-95"]
     respawns = [c for c in tmux.commands if c[0:2] == ["tmux", "respawn-pane"]]
     assert len(respawns) == 1
-    assert respawns[0][3] == "devorg-t-GH-95:0.0"  # the repaired view pane
+    assert respawns[0][3] == "=devorg-t-GH-95:0.0"  # the repaired view pane
     assert respawns[0][5] == view  # it runs the live view again
     assert any("repaired" in d for d in diagnostics)
 
@@ -482,7 +492,7 @@ def test_a_removed_view_pane_is_recreated_on_reconciliation() -> None:
     assert names == ["devorg-t-GH-95"]
     respawns = [c for c in tmux.commands if c[0:2] == ["tmux", "respawn-pane"]]
     assert len(respawns) == 1
-    assert respawns[0][3] == "devorg-t-GH-95:0.0"  # the first (view) slot
+    assert respawns[0][3] == "=devorg-t-GH-95:0.0"  # the first (view) slot
     assert respawns[0][5] == view  # the live view is back
     assert any("repaired" in d for d in diagnostics)
 
@@ -551,7 +561,7 @@ def test_remove_stale_keeps_active_sessions_and_kills_only_ended_ones() -> None:
     assert "devorg-t-GH-96" in tmux.sessions  # still active, kept
     assert "devorg-t-GH-95" not in tmux.sessions  # ended, removed
     killed = [c[3] for c in tmux.commands if c[:2] == ["tmux", "kill-session"]]
-    assert killed == ["devorg-t-GH-95"]
+    assert killed == ["=devorg-t-GH-95"]
 
 
 def test_remove_stale_never_matches_operator_sessions_by_name_prefix() -> None:
@@ -578,7 +588,7 @@ def test_remove_stale_never_matches_operator_sessions_by_name_prefix() -> None:
     assert "devorg-work" in tmux.sessions
     assert "claude-code-work" in tmux.sessions
     killed = [c[3] for c in tmux.commands if c[:2] == ["tmux", "kill-session"]]
-    assert killed == ["devorg-t-GH-95"]
+    assert killed == ["=devorg-t-GH-95"]
 
 
 def test_sessions_run_on_the_dedicated_devorg_server() -> None:
@@ -735,7 +745,7 @@ def test_status_line_writes_never_touch_the_operators_session(isolated_tmux) -> 
     assert window_id is not None
 
     assert service.install_status_line("2 need you") == []
-    assert service.write_window_drawn(f"devorg:{window_id}", "running", "●", drawn_at=1796200260) == []
+    assert service.write_window_drawn(window_id, "running", "●", drawn_at=1796200260) == []
 
     # The head is on the devorg session, never global, never on mine.
     assert _session_option(isolated_tmux, socket, "devorg", "@devorg_head") == "2 need you"
