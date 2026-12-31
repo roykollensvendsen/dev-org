@@ -345,6 +345,12 @@ def test_the_table_covers_every_watched_path() -> None:
     assert set(import_reach.WATCHED) <= declared
 
 
+def test_a_docs_change_runs_the_layer_diagram_test_in_its_module_folder() -> None:
+    """Issue #6375 moved the diagram test into the quality folder; the table must follow it."""
+    readers = import_reach.path_readers(["docs/architecture/layers-and-imports.md"], ROOT)
+    assert "src/dev_org/core/quality/tests/test_architecture_diagram.py" in readers
+
+
 def test_the_decision_record_change_of_31_12_runs_the_decisions_guard() -> None:
     """PR #6331 added ADR-DEV-047 without its enforcement line; its checks missed the guard, and main went red."""
     changed = ["decisions/ADR-DEV-047-folder-path-shows-layer.md", "decisions/README.md"]
