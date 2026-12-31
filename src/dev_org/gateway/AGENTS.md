@@ -39,7 +39,7 @@ contracts in `protocol.py` and never learns which service answers.
 
 - `protocol.py`: the contract, promised in `contracts/gateway.md`.
 - `service.py`: `GatewayService`, which asks the policy before it acts.
-- `migration.py`: moves issues between boards, with a preview first; `once_claims.py`: a claim file per write, so two passes never file the same issue.
+- `migration.py`, `once_claims.py`: moves issues between boards, with a preview first, and keeps a claim file per write, so two passes never file the same issue.
 - `__init__.py`, `board_read/__init__.py`, `scenario/__init__.py`, `outside_agents/__init__.py`: the folders' public names, if any.
 
 ## Rules for a change

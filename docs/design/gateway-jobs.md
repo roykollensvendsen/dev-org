@@ -25,6 +25,7 @@ behaviour.
 | It tells the time, which a setting may fix. | `clock.py` |
 | It keeps a board on Redmine. | `redmine.py`, `redmine_http.py` |
 | It moves issues from one board to another. | `migration.py` |
+| It claims a write once, so two passes never repeat it. | `once_claims.py` |
 | It records messages to agents outside dev-org. | `outside_agents/a2a.py` (moved by issue #4094) |
 | It names the package's public parts. | `__init__.py` |
 
