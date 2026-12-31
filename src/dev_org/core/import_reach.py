@@ -11,7 +11,8 @@ is gone, or is a `conftest.py`, `pyproject.toml` or `uv.lock`.
 Where the reach is most of the suite, as for nearly any change to the core,
 :func:`direct_choice` takes one hop instead: the changed tests, the tests that
 import a changed file themselves, the tests that import nothing, and the
-contract tests (issue #6002).
+contract tests (issue #6002). A change to a file that carries a marked rule
+also runs the test that checks each rule against its row (issue #6305).
 
 CI loads the module rule by its path before the project is installed, and
 that rule loads this file the same way, so it imports the standard library
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import ast
 import re
+import tomllib
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -262,7 +264,11 @@ def with_near(chosen: Iterable[str], paths: Iterable[str], root: Path) -> tuple[
     changed = [path for path in paths if path]
     kept = set(chosen)
     files = _sources(root)
-    near = _two_hops(changed, _users(files)) | _shared_readers(changed, files)
+    near = (
+        _two_hops(changed, _users(files))
+        | _shared_readers(changed, files)
+        | _rule_guard(changed, files, root)
+    )
     folders = [path for path in kept if not path.endswith(".py")]
     outside = {test for test in near if not any(test.startswith(f"{folder}/") for folder in folders)}
     return _narrow_or_whole(kept | outside, files)
@@ -291,6 +297,34 @@ def _shared_readers(changed: list[str], files: dict[str, str]) -> set[str]:
     if not any(path.startswith(SHARED_TESTS) for path in changed):
         return set()
     return {path for path in files if _is_test(path) and _READS_SHARED.search(files[path])}
+
+
+#: The test that checks every marked rule against its row in the rule table.
+#: A row finds the rule's line by its text, so it reads the source by path,
+#: and the imports never choose it: on 31.12 main turned red on it (issue #6305).
+RULE_GUARD = "tests/test_rules_have_evidence.py"
+#: The table of those rows, each naming the file its rule lives in.
+RULE_TABLE = "scripts/mutations.toml"
+#: The marker a rule's line carries in the source.
+_RULE_MARK = re.compile(r"^[ \t]*#\s*RULE:", re.MULTILINE)
+
+
+def _rule_guard(changed: list[str], files: dict[str, str], root: Path) -> set[str]:
+    """The rule evidence test, when a changed file carries a rule or is named by a row of the table."""
+    if RULE_GUARD not in files:
+        return set()
+    marked = {path for path in changed if _RULE_MARK.search(files.get(path, ""))}
+    rowed = _rule_files(root).intersection(changed)
+    return {RULE_GUARD} if marked or rowed else set()
+
+
+def _rule_files(root: Path) -> set[str]:
+    """The files the rows of the rule table name; none when the checkout has no table."""
+    table = root / RULE_TABLE
+    if not table.is_file():
+        return set()
+    rows = tomllib.loads(table.read_text(encoding="utf-8")).get("rule", [])
+    return {str(row.get("file", "")) for row in rows}
 
 
 def _broad(paths: list[str], files: dict[str, str]) -> bool:

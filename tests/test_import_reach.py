@@ -231,6 +231,40 @@ def test_a_new_shared_test_runs_the_guards_that_read_the_shared_folder(tmp_path:
     assert "src/dev_org/core/tests/test_elsewhere.py" not in chosen
 
 
+def _ruled(root: Path) -> Path:
+    """The small tree with a marked rule, its row in the rule table, and the test that checks the rows."""
+    root = _tree(root)
+    (root / "src/dev_org/core/ruled.py").write_text("# RULE: stays one\nVALUE = 1\n", encoding="utf-8")
+    (root / "scripts").mkdir()
+    (root / "scripts/mutations.toml").write_text(
+        '[[rule]]\nname = "stays one"\nfile = "src/dev_org/core/once.py"\nfind = "x"\nreplace = "y"\n',
+        encoding="utf-8",
+    )
+    (root / "src/dev_org/core/once.py").write_text("VALUE = 3\n", encoding="utf-8")
+    (root / import_reach.RULE_GUARD).write_text("import ast\n", encoding="utf-8")
+    return root
+
+
+def test_a_change_to_a_file_that_carries_a_rule_runs_the_rule_evidence_test(tmp_path: Path) -> None:
+    """A rule's row finds its line by text, so editing a marked file can strand the row (issue #6305)."""
+    root = _ruled(tmp_path)
+    assert import_reach.RULE_GUARD in import_reach.with_near(
+        ["tests/test_other.py"], ["src/dev_org/core/ruled.py"], root
+    )
+    assert import_reach.RULE_GUARD in import_reach.with_near(
+        ["tests/test_other.py"], ["src/dev_org/core/once.py"], root
+    )
+    assert import_reach.RULE_GUARD not in import_reach.with_near(
+        ["tests/test_other.py"], ["src/dev_org/core/unused.py"], root
+    )
+
+
+def test_the_closes_line_change_of_31_12_runs_the_rule_evidence_test() -> None:
+    """A change to the pull request body left a rule row pointing at a gone line, and main went red."""
+    outputs = module_tests.plan(["src/dev_org/core/delivery/pr_body.py"], "pull_request", ROOT)
+    assert outputs["code"] == "true" or import_reach.RULE_GUARD in outputs["tests"].split()
+
+
 def _modules(root: Path) -> Path:
     """A module `low` with its own tests, used by `high`, and a shared test that imports only `high`."""
     files = {
