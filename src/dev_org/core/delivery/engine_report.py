@@ -26,6 +26,9 @@ REPORT_UNSTAGE = f"git rm -q --cached --ignore-unmatch -- '{REPORT_PATH}'"
 #: The trace event naming a report field dev-org could not read (issue #1431).
 UNREAD_EVENT = "delivery.report_field_unread"
 
+#: The trace event saying a report the engine committed was taken out of the branch (issue #6336).
+REMOVED_EVENT = "delivery.report_removed"
+
 _SENTENCE_FIELDS = ("intent", "changed", "weak_points")
 
 
@@ -98,6 +101,26 @@ def report_criteria(value: object) -> tuple[dict[str, str], bool]:
         return {}, False
     criteria = {str(key): item for key, item in value.items() if isinstance(item, str)}
     return criteria, len(criteria) == len(value)
+
+
+def report_removed_record(
+    commits: list[str], *, branch: str, task_id: str, attempt_id: str
+) -> dict[str, object] | None:
+    """The trace record naming the commits the report was taken out of, or None for none (issue #6336).
+
+    ``commits`` are the delivery commits that held the report before the
+    branch rewrite ran ``REPORT_UNSTAGE`` on them.
+    """
+    if not commits:
+        return None
+    return {
+        "event_type": REMOVED_EVENT,
+        "task_id": task_id,
+        "attempt_id": attempt_id,
+        "source": "dev-org",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": {"branch": branch, "path": str(REPORT_PATH), "commits": list(commits)},
+    }
 
 
 def unread_record(

@@ -21,9 +21,9 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import TYPE_CHECKING
 
-from dev_org.core.adapter_contracts.engine import EngineError
+from dev_org.core.adapter_contracts.engine import REPORT_PATH, EngineError
 from dev_org.core.delivery.dirty_rewrite import rewrite_keeping_uncommitted, set_aside_record
-from dev_org.core.delivery.engine_report import REPORT_UNSTAGE
+from dev_org.core.delivery.engine_report import REPORT_UNSTAGE, report_removed_record
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.filter_branch import identity_filter, quiet_filter_branch_env
 from dev_org.core.delivery.messages import (
@@ -155,10 +155,11 @@ def ensure_delivery_trailers(tools: HistoryTools, branch: str, *, trailers: str,
     subjects = tools.git("log", "--format=%h", f"{base}..{branch}").splitlines()
     if not subjects:
         return  # no delivery commits (a test engine made none); nothing to write
+    holding_report = tools.git("log", "--format=%h", f"{base}..{branch}", "--", str(REPORT_PATH)).split()
     script = trailer_filter_script(trailers)
     # A tool's cache folder is never part of a change (issue #943): it is
     # taken out of every delivery commit here, and so is the engine's report
-    # (GIT-R27, issue #6245). Uncommitted work is set aside
+    # (GIT-R27, issue #6245), which the trace then names (issue #6336). Uncommitted work is set aside
     # around the rewrite and put back, so it never blocks it (issue #1680).
     argv = [tools.git_bin(), "filter-branch", "-f", "--prune-empty", "--index-filter", _INDEX_FILTER]
     # Every delivery commit is made dev-org's, whoever the engine committed as (GIT-R9).
@@ -176,6 +177,8 @@ def ensure_delivery_trailers(tools: HistoryTools, branch: str, *, trailers: str,
         detail = done.stderr.strip()[-200:]
         message = f"could not write the delivery trailers: {detail}"
         raise DeliveryError(message)
+    if removed := report_removed_record(holding_report, branch=branch, **ids):
+        tools.emit(removed)
 
 
 def trailer_filter_script(trailers: str) -> str:
