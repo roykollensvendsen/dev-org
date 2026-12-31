@@ -116,7 +116,18 @@ def take_texts(world: World | None = None) -> dict[str, str]:
         shots = asyncio.run(_take(world if world is not None else World(seed=SEED), (width, SIZE[1])))
         texts.update({f"{name}@{width}": screen_text(svg) for name, svg in shots.items()})
     texts.update({name: screen_text(svg) for name, svg in shots_views.take().items()})
+    texts.update(take_tab_texts(world))
     return texts
+
+
+def take_tab_texts(world: World | None = None) -> dict[str, str]:
+    """The text of each project tab and each Stats chart, keyed ``<picture>@120`` (issue #6474).
+
+    They are drawn on the recorded documents of :mod:`dev_org.tui.shots_tabs`,
+    so main and a PR's head differ only where the PR changed what a tab draws.
+    """
+    pictures = {**take_tabs(world), **shots_stats.take()}
+    return {f"{name}@{SIZE[0]}": screen_text(svg) for name, svg in pictures.items()}
 
 
 def write_texts(path: Path, world: World | None = None) -> dict[str, str]:
