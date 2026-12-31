@@ -664,8 +664,12 @@ OWN_REPOSITORY_ALLOWED: dict[str, str] = {
 
 
 def own_repository_holders(src: pathlib.Path) -> list[str]:
-    """Modules under ``commands/``, and ``service.py``, holding dev-org's own repository as a string."""
-    files = [*sorted((src / "commands").rglob("*.py")), src / "service.py"]
+    """Modules under ``commands/``, and ``service.py``, holding dev-org's own repository as a string.
+
+    A command's own tests folder is left out: a test may name the repository its story reads.
+    """
+    commands = sorted((src / "commands").rglob("*.py"))
+    files = [*(path for path in commands if "tests" not in path.relative_to(src).parts), src / "service.py"]
     return [
         path.relative_to(src).as_posix()
         for path in files
