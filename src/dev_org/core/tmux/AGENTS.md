@@ -49,5 +49,5 @@ every session on it (AGENTS.md at the root, issue #330, t-GH-688).
 - Every `-t` names its target exactly, through `session_target`,
   `session_option_target` or `window_target`; a bare name matches by prefix
   and can land on another session (issue #6266). The check in
-  `tests/test_tmux_exact_targets.py` reads every source file for it.
+  `src/dev_org/core/tmux/tests/test_tmux_exact_targets.py` reads every source file for it.
 - Imports into other dev_org modules must be listed in `module.toml`.
