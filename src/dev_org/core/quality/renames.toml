@@ -16,7 +16,7 @@
 "attempt_time" = "service.delivery.attempt_time"
 "attempts" = "service.delivery.attempts"
 "backlog" = "foundation.archive.backlog"
-"board_wiring" = "service.board.board_wiring"
+"board_wiring" = "service.hosts.board_wiring"
 "checkout_staleness" = "service.loop.checkout_staleness"
 "cli" = "cli"
 "cli_errors" = "service.loop.cli_errors"
