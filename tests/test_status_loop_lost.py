@@ -68,7 +68,7 @@ def test_a_dead_loop_opens_with_the_alarm_and_the_start_command(capsys: pytest.C
     _killed_loop()
     lines = _status(capsys)
     assert lines[0] == "LOOP LOST: 0 need you"
-    assert lines[3] == "  dev-org start"
+    assert lines[4] == "  dev-org start"
     assert not any(line.startswith("loop running") for line in lines)
 
 
