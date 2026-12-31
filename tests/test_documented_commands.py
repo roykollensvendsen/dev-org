@@ -28,6 +28,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
 
+import _tmux_leftovers
 import pytest
 import sync_help_copies as help_copies
 
@@ -92,15 +93,9 @@ def test_the_throwaway_tmux_socket_fits_under_a_long_scratch_folder(
 
 
 def _end_throwaway_tmux(tmux_dir: str) -> None:
-    """End the tmux server a test started on its own folder's socket, if any."""
-    socket = pathlib.Path(tmux_dir) / f"tmux-{os.getuid()}" / "default"
-    if socket.exists() and shutil.which("tmux"):
-        subprocess.run(
-            ["tmux", "-S", str(socket), "kill-server"],
-            capture_output=True,
-            check=False,
-            timeout=10,
-        )
+    """End the tmux server a test started on its own folder's socket, and wait until it exits."""
+    if shutil.which("tmux"):
+        _tmux_leftovers.end_servers_in(tmux_dir)
 
 
 def _kill_process_group(pid: int) -> None:
