@@ -17,6 +17,7 @@ import pathlib
 
 from dev_org.core import log, log_door
 from dev_org.core.views import log_view as the_log_view
+from dev_org.core.views import text as the_text
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 DOOR = "dev_org.core.log_door"
@@ -33,6 +34,7 @@ ORIGINS = {
     "LogReadRefusedError": log.LogReadRefusedError,
     "LogRecord": log.LogRecord,
     "LogTail": log.LogTail,
+    "log_reading": the_text.log_reading,
     "log_view": the_log_view,
 }
 
@@ -72,5 +74,12 @@ def test_the_door_passes_the_core_names_through_unchanged() -> None:
 
 
 def test_the_log_command_takes_from_the_door_exactly_the_core_names() -> None:
-    """``log.py`` names through the door every core name the journal commands need."""
-    assert _taken_from_the_door(COMMANDS[0]) == set(ORIGINS)
+    """The log commands together take every door name, and ``log.py`` all but the truth bar's state.
+
+    Only the ``--follow`` loop needs ``log_reading``: its live line names the
+    state the truth bar says (TMUX-R12, issue #6451).
+    """
+    taken = set().union(*(_taken_from_the_door(command) for command in COMMANDS))
+    assert taken == set(ORIGINS)
+    assert _taken_from_the_door(COMMANDS[0]) == set(ORIGINS) - {"log_reading"}
+    assert "log_reading" in _taken_from_the_door(COMMANDS[1])
