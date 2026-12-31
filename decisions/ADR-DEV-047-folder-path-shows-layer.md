@@ -1,8 +1,14 @@
 # ADR-DEV-047: The folder path shows the layer and what a module may import
 
-How it is enforced: pending issue #6342, which adds the tests that refuse
-an import into a higher layer folder or an undeclared sideways import, and
-the folder-size test, before any file moves.
+How it is enforced:
+`tests/test_architecture.py::test_no_layer_folder_imports_a_higher_layer_folder`
+refuses an import into a higher layer folder,
+`tests/test_architecture.py::test_every_sideways_import_between_domain_folders_is_declared`
+refuses a sideways import the importing folder's `module.toml` does not
+declare, and
+`tests/test_folder_size.py::test_no_folder_grows_past_thirty_entries_or_its_allowed_count`
+warns above 20 entries and fails above 30 (issue #6342). The rules read the
+layer from the path, so they hold from the first moved file.
 
 ## Status
 
