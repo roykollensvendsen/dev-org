@@ -29,6 +29,7 @@ from dev_org.core.labels import (
     TYPE_EPIC_LABEL,
     TYPE_LABELS,
     priority_label_fault,
+    two_priorities_fault,
     type_label_fault,
 )
 
@@ -215,6 +216,7 @@ SECTION_NAMES = (
 FAULT_ORDER = (
     "no_type",
     "no_priority",
+    "two_priorities",
     "long_title",
     "bad_epic",
     "twice",
@@ -237,6 +239,7 @@ NOTE_CODES = frozenset({"long_title", "criteria_count", "too_many_files", "no_ru
 FAULT_WORDS = {
     "no_type": "not exactly one type label",
     "no_priority": "not exactly one priority",
+    "two_priorities": "more than one priority",
     "long_title": "title over 60 characters",
     "bad_epic": "#10 is not an epic",
     "twice": "a section stands twice",
@@ -510,6 +513,7 @@ def _label_faults(labels: Iterable[str]) -> dict[str, str]:
     found = {"no_type": type_label_fault(labels)}
     if set(labels) & TYPE_LABELS != {TYPE_EPIC_LABEL}:
         found["no_priority"] = priority_label_fault(labels)
+        found["two_priorities"] = two_priorities_fault(labels)
     return {code: words for code, words in found.items() if words is not None}
 
 

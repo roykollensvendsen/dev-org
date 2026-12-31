@@ -136,7 +136,7 @@ def _label_guidance(code: str) -> list[str]:
         options = ("prio:1", "prio:2", "prio:3")
         keep = "Keep exactly one of the three."
     listed = ", ".join(f"`{option}`" for option in options[:-1]) + f" and `{options[-1]}`"
-    lead = "A delivery" if code == "no_priority" else "It"
+    lead = "It" if code == "no_type" else "A delivery"
     lines = comments.wrap_paragraph(f"{lead} should carry exactly one of {listed}:")
     lines.append("")
     lines.extend(f"    {option}" for option in options)
@@ -248,7 +248,7 @@ def _depends_guidance(code: str, words: str, *, issue: int, body: str) -> list[s
 
 def _guidance_lines(code: str, words: str, *, issue: int, body: str) -> list[str]:
     """What to mend for the first fault, with its template part written right."""
-    if code in {"no_type", "no_priority"}:
+    if code in {"no_type", "no_priority", "two_priorities"}:
         return _label_guidance(code)
     if code in {"no_files", "bad_file"}:
         return _files_guidance(code, issue=issue, body=body)

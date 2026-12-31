@@ -169,14 +169,20 @@ def test_the_specifications_own_board_e2_is_a_slice_with_the_form_of_board_e15()
     ]
 
 
+#: The labels that break BOARD-E2 in exactly one way for each label code.
+_WRONG_LABELS = {
+    "no_type": ("prio:2",),
+    "no_priority": ("type:delivery",),
+    "two_priorities": ("type:delivery", "prio:1", "prio:3"),
+}
+
+
 def broken(code: str) -> tuple[str, dict[str, object]]:  # noqa: C901, PLR0912 - one case per code
     """BOARD-E2 broken in exactly one way for ``code``, with its context."""
     context: dict[str, object] = dict(CONTEXT)
     body = E2
-    if code == "no_type":
-        context["labels"] = ("prio:2",)
-    elif code == "no_priority":
-        context["labels"] = ("type:delivery",)
+    if code in _WRONG_LABELS:
+        context["labels"] = _WRONG_LABELS[code]
     elif code == "long_title":
         context["title"] = "A title that is longer than sixty characters, counted as code points"
     elif code == "bad_epic":

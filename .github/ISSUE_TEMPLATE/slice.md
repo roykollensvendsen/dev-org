@@ -59,6 +59,7 @@ reported with these words, in this order, and never guessed at:
 
     no_type: not exactly one type label
     no_priority: not exactly one priority
+    two_priorities: more than one priority
     long_title: title over 60 characters
     bad_epic: #10 is not an epic
     twice: a section stands twice

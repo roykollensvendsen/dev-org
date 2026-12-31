@@ -45,7 +45,7 @@ _CASES: dict[str, tuple[str, dict[str, Any], list[tuple[str, str]], list[tuple[s
     "two priorities": (
         _CLEAN,
         {"labels": (*_LABELS, "prio:2")},
-        [("no_priority", "not exactly one priority (found prio:1, prio:2)")],
+        [("two_priorities", "more than one priority (found prio:1, prio:2)")],
         [],
     ),
     "everything wrong": (
