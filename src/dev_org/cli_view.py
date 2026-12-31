@@ -354,16 +354,14 @@ def header(
 ) -> list[str]:
     """The lines under a view's read line: the loop, then each source (CLI-R17).
 
-    First the loop. Then a command when it is needed and the view does not
-    hold it elsewhere: ``dev-org start`` for a stopped or lost loop. Then the
-    sources that are ok, on the loop's own line while it runs, else on a line
-    of their own. Then every other source, with its cause.
+    First the loop. Then the sources that are ok, on the loop's own line
+    while it runs, else on a line of their own. Then every other source, with
+    its cause. Last a command when it is needed and the view does not hold it
+    elsewhere: ``dev-org start`` for a stopped or lost loop.
     """
     sources = list(sources)
     moment = now or datetime.now().astimezone()
     lines = loop_lines(loop)
-    if command and loop.state in ("stopped", "lost"):
-        lines.append("  dev-org start")
     ok = [source.name for source in sources if source.is_ok(now=moment)]
     if ok:
         summary = ", ".join(ok) + " ok"
@@ -373,6 +371,8 @@ def header(
             lines.append(summary)
     for source in sources:
         lines.extend(source_lines(source, now=now))
+    if command and loop.state in ("stopped", "lost"):
+        lines.append("  dev-org start")
     return lines
 
 

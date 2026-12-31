@@ -283,13 +283,13 @@ def test_a_moment_is_read_in_local_time() -> None:
 
 
 def test_the_header_names_the_loop_then_the_sources() -> None:
-    """The loop first, then a command if needed, then the sources in order."""
+    """The loop first, then the sources in order, then a command if needed."""
     sources = [Source("board"), Source("log"), Source("engine")]
     assert header(Loop("running"), sources) == ["loop running; board, log, engine ok"]
     assert header(Loop("stopped", at=NOW), sources) == [
         "loop stopped at 09:31, as you asked",
-        "  dev-org start",
         "board, log, engine ok",
+        "  dev-org start",
     ]
     paused = header(Loop("paused", at=NOW, cause="the model provider has no credit left"), sources)
     assert paused[0].startswith("loop paused since 09:31:")
@@ -297,7 +297,7 @@ def test_the_header_names_the_loop_then_the_sources() -> None:
     assert paused[2] == "board, log, engine ok"
     lost = header(Loop("lost", at=NOW), sources)
     assert lost[0] == "the loop ended at 09:31 without a stop"
-    assert lost[1] == "  dev-org start"
+    assert lost[-1] == "  dev-org start"
 
 
 def test_a_stale_source_names_its_last_read() -> None:
