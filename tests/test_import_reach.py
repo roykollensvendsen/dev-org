@@ -343,3 +343,11 @@ def test_every_shared_test_that_reads_a_watched_path_stands_in_the_table() -> No
 def test_the_table_covers_every_watched_path() -> None:
     declared = {path for _, read in import_reach.declared_readers(ROOT).items() for path in read}
     assert set(import_reach.WATCHED) <= declared
+
+
+def test_the_decision_record_change_of_31_12_runs_the_decisions_guard() -> None:
+    """PR #6331 added ADR-DEV-047 without its enforcement line; its checks missed the guard, and main went red."""
+    changed = ["decisions/ADR-DEV-047-folder-path-shows-layer.md", "decisions/README.md"]
+    outputs = module_tests.plan(changed, "pull_request", ROOT)
+    assert outputs["code"] == "false"
+    assert "tests/test_decisions_enforced.py" in outputs["tests"].split()
