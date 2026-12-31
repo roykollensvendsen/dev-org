@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org import cli_errors, cli_shell
 from dev_org.cli_shell import Exit, issue_arg, text_arg
-from dev_org.commands import durable_store, message_wiring
+from dev_org.commands import durable_store, message_wiring, status
 from dev_org.core.message_channel import MessageChannel, MessageEvents
 from dev_org.state.store import TaskStore
 
@@ -51,25 +51,6 @@ def _store() -> AnswerRecords | None:
         return durable_store.open_store()
     except Exception:  # noqa: BLE001 - any failure here is one answer: the log is down
         return None
-
-
-def _task_of(store: TaskStore | None, number: str) -> Task | None:
-    """The stored task an issue number stands for, or None."""
-    if store is None:
-        return None
-    for task in store.all_tasks():
-        if task.external_id == number or _status_number(task.id) == number:
-            return task
-    return None
-
-
-def _status_number(task_id: str) -> str | None:
-    """The issue number a stored task id names, or None (``t-GH-<number>``)."""
-    if task_id.startswith("t-GH-"):
-        number = task_id.removeprefix("t-GH-")
-        if number.isdigit():
-            return number
-    return None
 
 
 def _open_question(channel: MessageChannel, task_id: str) -> Event | None:
@@ -115,28 +96,6 @@ def _record_answer(
     )
 
 
-def _result_line(now: datetime, number: str) -> str:
-    """Line one: what is true now and when, with the zone once (CLI-R25)."""
-    from dev_org import cli_view  # noqa: PLC0415 - a view fragment
-
-    when = f"{cli_view.clock(now)} {cli_view.zone_name(now)}".strip()
-    return f"answered #{number} at {when}"
-
-
-def _needs_you_count() -> int:
-    """How many items still need the operator (CLI-R25)."""
-    from dev_org.commands import status as _status  # noqa: PLC0415 - one count, one source
-
-    return _status.needs_you_count()
-
-
-def _ending_line() -> str:
-    """The closing line: ``N need you now`` (CLI-R25)."""
-    count = _needs_you_count()
-    word = "needs" if count == 1 else "need"
-    return f"{count} {word} you now"
-
-
 def answer(args: argparse.Namespace) -> int:
     """Answer a question that waits on one issue (CLI-R12, A53, BOARD-E7).
 
@@ -161,7 +120,7 @@ def answer(args: argparse.Namespace) -> int:
     store = _store()
     if store is None:
         raise cli_errors.log_unreadable()
-    task = _task_of(store, number)
+    task = durable_store.task_of(store, number)
     if task is None:
         raise cli_shell.no_such_issue(
             f"#{number} has no question recorded",
@@ -185,6 +144,8 @@ def answer(args: argparse.Namespace) -> int:
         return int(Exit.OK)
 
     event = _record_answer(channel, task, question=question, text=text)
+    after = status.issue_now(number)
+    first = status.done_line(f"answered #{number}", now)
     if json_out:
         cli_shell.json_result(
             {
@@ -194,17 +155,21 @@ def answer(args: argparse.Namespace) -> int:
                 "done": True,
                 "dry_run": False,
                 "at": now.astimezone(UTC).isoformat(),
-                "line": _result_line(now, number),
+                "line": first,
                 "message_id": event.id,
-                "needs_you_count": _needs_you_count(),
+                "needs_you_count": after.needs_you,
             }
         )
         return int(Exit.OK)
-    cli_shell.result(_result_line(now, number))
-    cli_shell.result("  your answer:")
-    cli_shell.result(f"  {text}")
-    cli_shell.result(_ending_line())
+    _print_answered(first, after, text)
     return int(Exit.OK)
+
+
+def _print_answered(first: str, after: status.IssueNow, text: str) -> None:
+    """What was done, the issue now, the words read back, and what still needs you (CLI-R25)."""
+    for line in [first, *after.lines, "  your answer:", f'  "{text}"']:
+        cli_shell.result(line)
+    cli_shell.result(status.needs_you_line(after.needs_you))
 
 
 __all__ = ["answer"]
