@@ -23,6 +23,7 @@ a board must offer, never how GitHub implements it (ADR-DEV-012).
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
@@ -192,6 +193,29 @@ def clock_at(moment: datetime, *, now: datetime) -> str:
     if local_moment.date() == local_now.date():
         return local_moment.strftime("%H:%M")
     return f"{local_moment.day} {local_moment.strftime('%b')} {local_moment:%H:%M}"
+
+
+#: A time in a ``Now`` line, with the day before it when the line already names one.
+_LINE_TIME = re.compile(r"(?P<day>\b\d{1,2} [A-Z][a-z]{2} )?\b(?P<time>\d{2}:\d{2})\b")
+
+
+def redated(line: str, written_at: datetime, *, now: datetime) -> str:
+    """A ``Now`` line written at ``written_at``, as it must read at ``now`` (BOARD-R19).
+
+    A bare ``09:21`` means today, so once the day has changed it gains the
+    day it was written on: ``30 Dec 09:21``. A line written today, or one
+    whose time already names its day, comes back unchanged.
+    """
+    day = written_at.astimezone(now.tzinfo) if written_at.tzinfo and now.tzinfo else written_at
+    if day.date() == now.date():
+        return line
+
+    def dated(match: re.Match[str]) -> str:
+        if match.group("day"):
+            return match.group(0)
+        return f"{day.day} {day:%b} {match.group('time')}"
+
+    return cut_at_word(_LINE_TIME.sub(dated, line), NOW_LIMIT)
 
 
 def fit_now(prefix: str, rest: str, limit: int = NOW_LIMIT) -> str:
@@ -693,6 +717,7 @@ __all__ = [
     "now_of",
     "order_key",
     "plan_repairs",
+    "redated",
     "stamp",
     "state_of",
 ]
