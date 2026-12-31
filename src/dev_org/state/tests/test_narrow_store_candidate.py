@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, get_protocol_members
 
 from dev_org.core.candidate import CandidateEnvironment
-from dev_org.core.ci_waiting import CiWaitRecords
+from dev_org.core.ci_waiting import CiWaiter, CiWaitRecords
 from dev_org.core.evaluation import ReconciliationPolicy, ReplayEvaluator, ReplayEvent, ReplayRecords
 from dev_org.core.lifecycle import IN_PROGRESS, LifecycleRecords
 from dev_org.core.scheduler import ReadyTasks, Scheduler
@@ -96,12 +96,16 @@ def test_trials_and_replays_need_only_the_records_they_use() -> None:
         ReplayEvent(occurred_at=_START + timedelta(minutes=1), kind="ci.result", task_id="t-1"),
     ]
     policies: list[tuple[str, ReconciliationPolicy]] = [("every two minutes", _EveryTwoMinutes())]
-    fewer = ReplayEvaluator(make_store=lambda: _only(InMemoryStore(), LifecycleRecords, CiWaitRecords))
+    fewer = ReplayEvaluator(
+        make_waiter=CiWaiter, make_store=lambda: _only(InMemoryStore(), LifecycleRecords, CiWaitRecords)
+    )
 
     reports = fewer.replay(events=events, task=_task("t-1"), policies=policies)
 
     assert [report.wakeups_within_deadline for report in reports] == [1]
-    assert reports == ReplayEvaluator().replay(events=events, task=_task("t-1"), policies=policies)
+    assert reports == ReplayEvaluator(make_waiter=CiWaiter).replay(
+        events=events, task=_task("t-1"), policies=policies
+    )
 
 
 def test_trials_and_replays_do_not_take_the_whole_store() -> None:

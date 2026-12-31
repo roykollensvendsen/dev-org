@@ -24,6 +24,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from dev_org.core import ReplayEvaluator, ReplayEvent
+from dev_org.core.ci_waiting import CiWaiter
 from dev_org.state.models import Task
 
 T0 = datetime(2026, 11, 27, 9, 0, tzinfo=UTC)
@@ -67,7 +68,7 @@ def make_events() -> list[ReplayEvent]:
 
 
 def test_replay_reports_tasks_versions_repetitions_and_variation():
-    evaluator = ReplayEvaluator()
+    evaluator = ReplayEvaluator(make_waiter=CiWaiter)
     reports = evaluator.replay(
         events=make_events(),
         task=make_task(),
@@ -86,7 +87,7 @@ def test_replay_reports_tasks_versions_repetitions_and_variation():
 
 
 def test_replay_is_deterministic_across_repetitions():
-    evaluator = ReplayEvaluator()
+    evaluator = ReplayEvaluator(make_waiter=CiWaiter)
     first = evaluator.replay(
         events=make_events(), task=make_task(), policies=[("p", every(2))], repetitions=3
     )
@@ -100,7 +101,7 @@ def test_replay_is_deterministic_across_repetitions():
 
 
 def test_the_candidate_makes_fewer_reconciliation_calls():
-    evaluator = ReplayEvaluator()
+    evaluator = ReplayEvaluator(make_waiter=CiWaiter)
     reports = evaluator.replay(
         events=make_events(),
         task=make_task(),
@@ -112,7 +113,7 @@ def test_the_candidate_makes_fewer_reconciliation_calls():
 
 
 def test_the_candidate_still_wakes_every_waiting_issue_within_the_deadline():
-    evaluator = ReplayEvaluator()
+    evaluator = ReplayEvaluator(make_waiter=CiWaiter)
     reports = evaluator.replay(
         events=make_events(),
         task=make_task(),
@@ -125,7 +126,7 @@ def test_the_candidate_still_wakes_every_waiting_issue_within_the_deadline():
 
 
 def test_the_candidate_does_not_start_double_continuations():
-    evaluator = ReplayEvaluator()
+    evaluator = ReplayEvaluator(make_waiter=CiWaiter)
     reports = evaluator.replay(
         events=make_events(),
         task=make_task(),
@@ -142,7 +143,7 @@ def test_the_candidate_does_not_start_double_continuations():
 
 
 def test_baseline_and_two_successive_candidates_are_compared():
-    evaluator = ReplayEvaluator()
+    evaluator = ReplayEvaluator(make_waiter=CiWaiter)
     reports = evaluator.replay(
         events=make_events(),
         task=make_task(),
@@ -162,7 +163,7 @@ def test_baseline_and_two_successive_candidates_are_compared():
 
 
 def test_replay_touches_only_its_own_store_and_a_counting_ci_double():
-    evaluator = ReplayEvaluator()
+    evaluator = ReplayEvaluator(make_waiter=CiWaiter)
     # The evaluator builds its own store per run; it never receives the
     # active queue and never calls a real CI adapter.
     evaluator.replay(events=make_events(), task=make_task(), policies=[("baseline", every(2))])
