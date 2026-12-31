@@ -343,6 +343,44 @@ def test_the_replayed_red_reruns_end_as_no_checks_failed_again_stop() -> None:
     assert sum(cause.stops for cause in again) == 2  # the fixture's own two, which no hand-back answered
 
 
+def _trace(tmp_path: Path, records: list[dict[str, object]]) -> Path:
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text("".join(json.dumps(record) + "\n" for record in records), encoding="utf-8")
+    return trace
+
+
+def _failed_again_stops(records: list[dict[str, object]], now: datetime) -> int:
+    summed = losses.losses(records, now)
+    return sum(cause.stops for cause in summed.causes if cause.kind == "checks_failed_again")
+
+
+def test_a_hand_back_read_from_the_trace_file_takes_back_its_failed_again_note(tmp_path: Path) -> None:
+    read = losses_daily.read_records(_trace(tmp_path, [_again(620), _handback(620)]))
+    assert [record["event_type"] for record in read] == ["ci.failed_again", "ci.handback"]
+    assert _failed_again_stops(read, NOW) == 0
+
+
+#: PR #6099's red run on 30.12, written failed again twice and handed back each time (issue #6187).
+RUN_6099 = ("6099", "7616e624", "52806630089")
+
+
+def _pair_6099(at: str, back: str) -> list[dict[str, object]]:
+    pr, head, run = RUN_6099
+    note = {"pr": pr, "check": "checks (3.14)", "head_sha": head, "run_id": run, "attempt": "2"}
+    review = {"state": "CI_FAILED", "submitted_at": "", "author": "checks (3.14)", "id": f"ci-{head}-{run}"}
+    handback = {"external_id": "GH-6098", "title": "t", "pr": pr, "review": review}
+    return [
+        {"event_type": "ci.failed_again", "occurred_at": f"2026-12-30T{at}+00:00", "payload": note},
+        {"event_type": "ci.handback", "occurred_at": f"2026-12-30T{back}+00:00", "payload": handback},
+    ]
+
+
+def test_the_replayed_pr_6099_notes_end_as_no_checks_failed_again_stop(tmp_path: Path) -> None:
+    replay = _pair_6099("18:22:12", "18:22:13") + _pair_6099("18:48:26", "18:48:29")
+    read = losses_daily.read_records(_trace(tmp_path, replay))
+    assert _failed_again_stops(read, datetime(2026, 12, 31, tzinfo=UTC)) == 0
+
+
 #: The words the loop wrote while the machine stayed busy, from issue #5897.
 HELD = (
     "load 15.0 is above 12 on 12 cores",

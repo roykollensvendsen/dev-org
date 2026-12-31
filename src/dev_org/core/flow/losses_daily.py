@@ -29,7 +29,8 @@ _EVENT = re.compile(r'"event_type": ?"([a-z_.]+)"')
 #: The check of a fix's effect (``fix_effect.py``); named here, as that module reads this one's records.
 FIX_CHECKED = "flow.fix_checked"
 
-_WANTED = (*flow_losses.RESUMED, flow_losses.ENGINE_CHOSEN, RECORDED, FIX_CHECKED)
+#: The hand-back is kept so it can cancel the failed-again note it answers (issue #6187).
+_WANTED = (*flow_losses.RESUMED, flow_losses.ENGINE_CHOSEN, flow_losses.HANDBACK, RECORDED, FIX_CHECKED)
 
 
 def _wanted(event: str) -> bool:
