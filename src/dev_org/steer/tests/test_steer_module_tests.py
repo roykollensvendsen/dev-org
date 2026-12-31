@@ -2,11 +2,14 @@
 
 Steering means sending a message to a running engine session. Its folder names
 its tests in ``module.toml``; the commands that use the folder are no declared
-modules, so their tests stand in the same list.
+modules, so their tests stand in the same list. That list is written in
+``module.toml`` only: these tests read it from there and keep no copy, so a new
+test that imports steering is added in one place (issue #6477).
 """
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 
 from tests.test_architecture import _dev_org_targets, _within
@@ -16,23 +19,19 @@ from dev_org.core.module_tests import classify, read_modules
 ROOT = Path(__file__).resolve().parents[4]
 STEER = "dev_org.steer"
 STEER_FILE = "src/dev_org/steer/__init__.py"
-OWN_TESTS = {"src/dev_org/steer/tests"}
-#: The tests outside the folder that import ``steer``: the ``steer``, ``session``
-#: and ``transcript`` commands' tests now lie in the folder itself (epic #5765).
-COMMAND_TESTS = {
-    "src/dev_org/agents/tests/test_session_history_wiring.py",
-    "src/dev_org/commands/doctor/tests/test_doctor_installed_copy.py",
-    "src/dev_org/commands/doctor/tests/test_isolation_note.py",
-    "src/dev_org/core/delivery/tests/test_started_session_id.py",
-    "src/dev_org/core/delivery_upkeep/tests/test_doctor_reads_no_machine_state.py",
-    "src/dev_org/loop_control/tests/test_suggested_command_lines.py",
-    "src/dev_org/settings/tests/test_one_project.py",
-}
+#: The folder's own tests folder, which holds this file.
+OWN_TESTS = Path(__file__).parent.relative_to(ROOT).as_posix()
 
 
 def _named_tests() -> set[str]:
     (module,) = [module for module in read_modules(ROOT) if module.name == STEER]
     return set(module.tests)
+
+
+def _copied(source: str, named: set[str]) -> set[str]:
+    """Each entry of ``named`` that ``source`` writes out as a literal string."""
+    strings = {node.value for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Constant)}
+    return named & strings
 
 
 def _unnamed(root: Path, named: set[str]) -> list[str]:
@@ -51,23 +50,34 @@ def test_a_steer_change_runs_only_the_named_tests() -> None:
     result = classify([STEER_FILE], "pull_request", read_modules(ROOT))
     assert result["code"] == "false", "the whole suite would run"
     assert result["folders"] == "src/dev_org/steer"
-    assert set(result["tests"].split()) == OWN_TESTS | COMMAND_TESTS
+    named = _named_tests()
+    assert OWN_TESTS in named
+    assert set(result["tests"].split()) == named
+
+
+def test_the_list_of_tests_is_not_copied_into_this_file() -> None:
+    """A second, hand-typed copy made two lists clash on every merge (PR #6476)."""
+    named = _named_tests()
+    copied = _copied(Path(__file__).read_text(encoding="utf-8"), named)
+    assert copied == set(), f"read these from src/dev_org/steer/module.toml instead: {sorted(copied)}"
+    # A copy written as a set of strings is seen.
+    entry = sorted(named)[0]
+    assert _copied(f"TESTS = {{{entry!r}}}\n", named) == {entry}
 
 
 def test_a_change_to_the_guide_alone_runs_the_guide_test() -> None:
     result = classify(["src/dev_org/steer/AGENTS.md"], "pull_request", read_modules(ROOT))
     assert result["code"] == "false", "the whole suite would run"
-    assert "src/dev_org/steer/tests" in result["tests"].split()
+    assert OWN_TESTS in result["tests"].split()
 
 
 def test_every_test_that_imports_steer_is_named() -> None:
     named = _named_tests()
     missing = _unnamed(ROOT, named)
     assert missing == [], f"add to the tests in src/dev_org/steer/module.toml: {missing}"
-    # Taken off the list, a test that imports the folder is reported by its name.
-    assert _unnamed(ROOT, named - {"src/dev_org/loop_control/tests/test_suggested_command_lines.py"}) == [
-        "src/dev_org/loop_control/tests/test_suggested_command_lines.py"
-    ]
+    # Taken off the list, a test outside the folder that imports it is reported by its name.
+    outside = sorted(test for test in named if test.endswith(".py"))[0]
+    assert _unnamed(ROOT, named - {outside}) == [outside]
 
 
 def test_each_way_to_import_steer_is_seen(tmp_path: Path) -> None:
