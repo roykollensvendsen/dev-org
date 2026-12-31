@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 from dev_org import gh_app_run, git_run, settings
 from dev_org.gateway import dependency_reads as _dependency_reads
 from dev_org.gateway.board_read import expert_reads as _expert_reads
+from dev_org.gateway.board_read import kept_copy as _kept_copy
 from dev_org.gateway.board_read import reads as _board_reads
 from dev_org.gateway.clock import Clock
 from dev_org.gateway.github import GitHubAdapter
@@ -41,6 +42,7 @@ __all__ = [
     "GitHubAdapter",
     "OpenNumbers",
     "OperationJournal",
+    "board_read_at",
     "branch_issue_number",
     "closed_dependency_states",
     "closed_states_reader",
@@ -71,6 +73,8 @@ closed_dependency_states = functools.partial(_board_reads.closed_dependency_stat
 OpenNumbers = _board_reads.OpenNumbers
 fetch_local_issues = _board_reads.fetch_local_issues
 branch_issue_number = _board_reads.branch_issue_number
+#: When the board's last good read was kept; ``status`` names a stale board by it (CLI-R17).
+board_read_at = _kept_copy.written_at
 
 
 def expert_lines_reader() -> Callable[[str, str], dict[str, int]]:

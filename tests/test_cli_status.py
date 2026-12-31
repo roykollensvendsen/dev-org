@@ -17,6 +17,7 @@ modules, so the story is the reference story of the command-line page:
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -25,12 +26,13 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from tests.narrow_records import StatusOnly
 
-from dev_org import cli, loop_control, service, settings
+from dev_org import cli, cli_view, loop_control, service, settings
 from dev_org.commands import next as next_cmd_module
 from dev_org.commands import status as status_module
 from dev_org.commands.status import gather
 from dev_org.core import status_door
 from dev_org.core.board import BoardIssue
+from dev_org.gateway.board_read import kept_copy
 from dev_org.gateway.local import LocalBoard
 
 if TYPE_CHECKING:
@@ -739,3 +741,35 @@ def test_the_needs_you_count_includes_open_stalls_and_no_line_passes_80_columns(
     assert lines[0] == "4 need you"
     assert _needs_block(lines)[0] == "NEEDS YOU 4"
     assert all(len(line) <= 80 for line in lines)
+
+
+# --------------------------------------------------------------------------
+# CLI-R17: a source is stale once its last good read is two looks old
+# --------------------------------------------------------------------------
+
+
+def _status_with_board_read(capsys: pytest.CaptureFixture[str], age_s: float) -> list[str]:
+    """``status`` with the board's last good read, its kept copy, ``age_s`` seconds old."""
+    kept_copy.keep(STORY)
+    moment = (NOW - timedelta(seconds=age_s)).timestamp()
+    os.utime(kept_copy.copy_path(), (moment, moment))
+    return _run_status(capsys)
+
+
+def test_a_board_read_past_two_looks_is_named_stale(capsys: pytest.CaptureFixture[str]) -> None:
+    """119 s old the board is ok; 121 s old the header reads ``board stale, read HH:MM``, exit 0."""
+    assert "loop running; board, log ok" in _status_with_board_read(capsys, 119)
+    stale = _status_with_board_read(capsys, 121)
+    assert "loop running; log ok" in stale
+    assert f"board stale, read {cli_view.clock(NOW - timedelta(seconds=121))}" in stale
+
+
+def test_a_longer_look_interval_moves_the_stale_threshold(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """With ``look_every = "5m"`` in ``[limits]`` the board is stale only past 600 s."""
+    settings_file = tmp_path / "config.toml"
+    settings_file.write_text('[limits]\nlook_every = "5m"\n', encoding="utf-8")
+    monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", settings_file)
+    assert "loop running; board, log ok" in _status_with_board_read(capsys, 599)
+    assert "loop running; log ok" in _status_with_board_read(capsys, 601)

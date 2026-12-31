@@ -30,6 +30,7 @@ from dev_org.commands.status.gather import Entry as Entry
 from dev_org.commands.status.gather import Overview, needs_you_count, read_overview
 from dev_org.commands.status.gather import _attempt_of as _attempt_of
 from dev_org.commands.status.gather import _board as _board
+from dev_org.commands.status.gather import _board_read_at as _board_read_at
 from dev_org.commands.status.gather import _classify as _classify
 from dev_org.commands.status.gather import _ended_today as _ended_today
 from dev_org.commands.status.gather import _ending_of as _ending_of
@@ -37,6 +38,7 @@ from dev_org.commands.status.gather import _is_today as _is_today
 from dev_org.commands.status.gather import _issue_number as _issue_number
 from dev_org.commands.status.gather import _lane_facts as _lane_facts
 from dev_org.commands.status.gather import _last_sign as _last_sign
+from dev_org.commands.status.gather import _look_every as _look_every
 from dev_org.commands.status.gather import _loop_state as _loop_state
 from dev_org.commands.status.gather import _needs_you_kind as _needs_you_kind
 from dev_org.commands.status.gather import _newest_lane as _newest_lane

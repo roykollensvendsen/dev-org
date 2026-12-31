@@ -81,6 +81,15 @@ def read_copy() -> tuple[list[BoardIssue], float] | None:
     return [_from_dict(item) for item in data if isinstance(item, dict)], age
 
 
+def written_at() -> datetime | None:
+    """When the last good read was kept, or None when there is no copy (CLI-R17)."""
+    try:
+        written = copy_path().stat().st_mtime
+    except OSError:
+        return None
+    return datetime.fromtimestamp(written, UTC)
+
+
 def journal_read_from_copy(age_s: float) -> None:
     """Write one ``board.read_from_copy`` record to the follow trace, best effort.
 

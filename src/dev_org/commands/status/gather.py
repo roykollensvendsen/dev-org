@@ -13,7 +13,7 @@ here, as it was while this code lived in the package itself.
 from __future__ import annotations
 
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Protocol, cast
@@ -100,6 +100,19 @@ def _now() -> datetime:
 def _board(repo: str) -> list[BoardIssue]:
     """Every open issue, as the selector sees it."""
     return status_door.open_issues(board_wiring.fetch_open_issues, repo)
+
+
+def _board_read_at() -> datetime | None:
+    """When the board's last good read was kept, or None when no copy is kept."""
+    return board_wiring.board_read_at()
+
+
+def _look_every() -> float:
+    """The seconds between the loop's looks (DEL-R11); the default when the settings do not parse."""
+    try:
+        return settings.load_limits().look_every_s
+    except ValueError:  # the settings' own LimitsError: status still draws with the default
+        return cli_view.STALE_AFTER.total_seconds() / 2
 
 
 def _store() -> StatusRecords | None:
@@ -603,6 +616,21 @@ def _sources(*, board_ok: bool, log_ok: bool, board_error: str, now: datetime) -
     ]
 
 
+def _aged_sources(repo: str, sources: list[cli_view.Source]) -> list[cli_view.Source]:
+    """The sources with the board's last good read and the two-look limit (CLI-R17).
+
+    The board's last good read is when its copy was kept: older than now when
+    the read fell back to that copy. A local board keeps no copy.
+    """
+    limit = cli_view.stale_after(_seam("_look_every")())
+    kept_at = None if repo.startswith("local:") else _seam("_board_read_at")()
+    aged = [replace(source, stale_after=limit) for source in sources]
+    board = aged[0]
+    if kept_at is not None and board.read_at is not None:
+        aged[0] = replace(board, read_at=min(kept_at, board.read_at))
+    return aged
+
+
 @dataclass(frozen=True)
 class Overview:
     """The overview's view model: what was read, sorted into its blocks.
@@ -688,7 +716,9 @@ def read_overview(trace_records: list[dict[str, object]], repo: str | None = Non
     store = _seam("_store")()
     log_ok = store is not None
     loop = _loop_state(board_ok=board_ok)
-    sources = _sources(board_ok=board_ok, log_ok=log_ok, board_error=board_error, now=now)
+    sources = _aged_sources(
+        repo, _sources(board_ok=board_ok, log_ok=log_ok, board_error=board_error, now=now)
+    )
     blocks = _seam("_classify")(issues, store, now=now)
     open_numbers = frozenset(issue.external_id for issue in issues)
     endings = _today_endings(store, open_numbers, now=now) if board_ok else {}
