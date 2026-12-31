@@ -108,6 +108,23 @@ def test_every_look_tool_answers_within_ten_seconds(
     assert answer["outcome"] == "unreachable"
 
 
+#: The real seconds all five tools may take together, so the file stays under 5 seconds.
+_REAL_BUDGET = 2.0
+
+
+def test_every_look_tool_waits_on_the_fake_clock_not_the_real_one(
+    clock: FakeClock, hang: Callable[[str], None], tmp_path: pathlib.Path
+) -> None:
+    """With the board hung, all five tools together cost 45 fake seconds but little real time."""
+    hang("board.json")
+    started = time.monotonic()
+    for tool in sorted(LOOK_CALLS):
+        LOOK_CALLS[tool](VoicePlugin(LookService(fixture_dir=FIXTURE, state_dir=tmp_path / tool)))
+    real_seconds = time.monotonic() - started
+    assert clock.seconds == pytest.approx(9.0 * len(LOOK_CALLS))
+    assert real_seconds < _REAL_BUDGET
+
+
 #: Words that would claim a lost source holds nothing (VOICE-R13).
 _EMPTY_WORDS = ("zero", " 0 ", "nothing", "no issue", "none", "does not exist")
 
