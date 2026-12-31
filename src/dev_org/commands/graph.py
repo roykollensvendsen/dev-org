@@ -20,10 +20,10 @@ import json
 import sqlite3
 from typing import TYPE_CHECKING, Any
 
-from dev_org import cli_shell, cli_view, hub_repo
+from dev_org import cli_shell, cli_view, hub_repo, stored_board_wiring
 from dev_org.commands import graph_detail
 from dev_org.commands import status as _status
-from dev_org.core.graph_door import STORED_NOTICE, DependencyGraph, circle_text, open_issues, stored_edges
+from dev_org.core.graph_door import DependencyGraph, circle_text
 from dev_org.state.store import BacklogStore, GraphStore
 
 if TYPE_CHECKING:
@@ -170,7 +170,7 @@ def build(
 
 def lines(facts: Mapping[str, Any], *, colour: bool, ascii_marks: bool) -> list[str]:
     """The text of the graph: one line per issue, then each circle by name."""
-    out: list[str] = [STORED_NOTICE] if facts.get("source") == "store" else []
+    out: list[str] = [stored_board_wiring.STORED_NOTICE] if facts.get("source") == "store" else []
     rows = facts["issues"]
     circles = facts["circles"]
     for row in rows:
@@ -225,7 +225,7 @@ def _read_issues(store: StatusRecords | None) -> tuple[list[BoardIssue], dict[in
             raise cli_shell.unreachable(
                 "the board cannot be read", why=str(error)[:200], next_step="dev-org doctor"
             ) from None
-        return open_issues(tasks), stored_edges(tasks)
+        return stored_board_wiring.stored_graph(tasks)
 
 
 def graph(args: argparse.Namespace) -> int:

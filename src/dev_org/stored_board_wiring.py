@@ -8,6 +8,9 @@ backlog graph (epic #4283) and leaves the decision to
 many readers of that module do not lean on the store and the backlog rules.
 ``dev-org next`` reads through :func:`read_open_issues`, the same choice, so it
 names what the loop would pick and when the stored copy was made (issue #5734).
+``dev-org graph`` draws the stored tasks through :func:`stored_graph` when the
+board is down, so the graph's door in the core never imports the stored
+board (issue #6438).
 """
 
 from __future__ import annotations
@@ -20,13 +23,24 @@ from dev_org import board_wiring, hub_store
 from dev_org.core.backlog_fallback import Emit, stored_board
 from dev_org.core.backlog_graph.graph import BacklogCircleError, BacklogGraph
 from dev_org.core.delivery_error import DeliveryError
+from dev_org.core.stored_board import STORED_NOTICE, open_issues, stored_edges
 from dev_org.core.task_diff_days import last_agreed_from_trace
 from dev_org.state import forms, trace_file
 
 if TYPE_CHECKING:
-    from dev_org.core.board import BoardIssue
+    from collections.abc import Sequence
 
-__all__ = ["BoardRead", "fetch_open_issues", "read_open_issues", "stored_tasks_fallback"]
+    from dev_org.core.board import BoardIssue
+    from dev_org.state.models import BacklogTask
+
+__all__ = [
+    "STORED_NOTICE",
+    "BoardRead",
+    "fetch_open_issues",
+    "read_open_issues",
+    "stored_graph",
+    "stored_tasks_fallback",
+]
 
 #: What an unreachable or unreadable store raises while the fallback reads it.
 _UNREADABLE_STORE: tuple[type[Exception], ...] = (*hub_store.UNREACHABLE, BacklogCircleError)
@@ -114,6 +128,11 @@ def read_open_issues(repo: str, emit: Emit = _journal) -> BoardRead:
         if not stored.issues:
             raise
         return stored
+
+
+def stored_graph(tasks: Sequence[BacklogTask]) -> tuple[list[BoardIssue], dict[int, list[int]]]:
+    """The open issues among the stored ``tasks``, and the links between them, for the graph."""
+    return open_issues(tasks), stored_edges(tasks)
 
 
 def fetch_open_issues(repo: str) -> list[BoardIssue]:
