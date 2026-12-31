@@ -255,7 +255,9 @@ def with_near(chosen: Iterable[str], paths: Iterable[str], root: Path) -> tuple[
     The tests that import a changed source file, or a source file that
     imports one, one step away. And where a file in the shared test folder
     changed, every test that reads that folder by its path, as the guards
-    that keep moved tests from coming back do. A test inside a chosen folder
+    that keep moved tests from coming back do. Where a changed file is named
+    in a list of :data:`LISTS`, every test that reads that list (issue #6306).
+    A test inside a chosen folder
     is already chosen. Where the choice is then most of a large suite, the
     whole suite runs instead, split over its parallel groups.
     """
@@ -263,6 +265,7 @@ def with_near(chosen: Iterable[str], paths: Iterable[str], root: Path) -> tuple[
     kept = set(chosen)
     files = _sources(root)
     near = _two_hops(changed, _users(files)) | _shared_readers(changed, files)
+    near |= _list_readers(changed, files, root)
     folders = [path for path in kept if not path.endswith(".py")]
     outside = {test for test in near if not any(test.startswith(f"{folder}/") for folder in folders)}
     return _narrow_or_whole(kept | outside, files)
@@ -291,6 +294,30 @@ def _shared_readers(changed: list[str], files: dict[str, str]) -> set[str]:
     if not any(path.startswith(SHARED_TESTS) for path in changed):
         return set()
     return {path for path in files if _is_test(path) and _READS_SHARED.search(files[path])}
+
+
+#: Lists that name source files by their path, and the guards that read them.
+#: Such a guard imports nothing it checks, so on 31.12 main turned red when
+#: a file the mutation list names changed without it (issue #6306).
+LISTS = ("scripts/mutations.toml",)
+
+
+def _list_readers(changed: list[str], files: dict[str, str], root: Path) -> set[str]:
+    """Every test that names a list by its path, where a change touches that list or a file it names."""
+    readers: set[str] = set()
+    for listed in LISTS:
+        if _touches(listed, changed, root):
+            readers |= {path for path in files if _is_test(path) and listed in files[path]}
+    return readers
+
+
+def _touches(listed: str, changed: list[str], root: Path) -> bool:
+    """Whether ``changed`` holds the list itself or a file the list names in quotes."""
+    if listed in changed:
+        return True
+    table = root / listed
+    text = table.read_text(encoding="utf-8") if table.is_file() else ""
+    return any(f'"{path}"' in text for path in changed)
 
 
 def _broad(paths: list[str], files: dict[str, str]) -> bool:

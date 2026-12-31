@@ -282,3 +282,17 @@ def test_the_new_shared_test_of_31_12_runs_the_moved_log_tests_guard() -> None:
     assert chosen == () or "src/dev_org/core/log/tests/test_log_tests_place.py" in chosen
     alone = import_reach.with_near(changed[1:], changed[1:], ROOT)
     assert "src/dev_org/core/log/tests/test_log_tests_place.py" in alone
+
+
+def test_the_pr_body_change_of_31_12_runs_the_mutation_list_guard() -> None:
+    """Commit a90a2d0ad changed a file the mutation list names; its checks missed the guard, and main went red."""
+    changed = [
+        "src/dev_org/core/delivery/AGENTS.md",
+        "src/dev_org/core/delivery/open_issue_words.py",
+        "src/dev_org/core/delivery/pr_body.py",
+    ]
+    outputs = module_tests.plan(changed, "pull_request", ROOT)
+    # A choice of the whole suite runs the guard too.
+    assert outputs["code"] == "true" or "tests/test_rules_have_evidence.py" in outputs["tests"].split()
+    alone = import_reach.with_near(changed[1:2], changed, ROOT)
+    assert "tests/test_rules_have_evidence.py" in alone
