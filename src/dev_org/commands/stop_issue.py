@@ -18,8 +18,10 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org import cli_shell
 from dev_org.attempt_records import duration_s, is_running, load_attempts, save_attempts, state_dir
+from dev_org.core.attempt_claim import release_stopped
 from dev_org.core.board_states import BoardWriteError
 from dev_org.core.log import FileLogStore, LogError, LogRecord, make_record
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     import argparse
@@ -156,7 +158,7 @@ def end_attempt_stopped(
     state_dir: pathlib.Path,
     seams: StopSeams,
 ) -> int:
-    """End one running attempt as stopped: keep the work, move the card, log it."""
+    """End one running attempt as stopped: keep the work, free its claim, move the card, log it."""
     now = seams.clock.now()
     log_place = os.environ.get("DEVORG_LOG_DIR", "").strip() or str(state_dir / "log")
     log = FileLogStore(log_place, clock=seams.clock.now)
@@ -167,6 +169,7 @@ def end_attempt_stopped(
         cli_shell.warning(f"dev-org stop: the log could not record the stop: {error}")
     entry["phase"] = "stopped"
     save_attempts(state_dir, attempts)
+    release_stopped(forms.claims_dir(), f"GH-{number}")  # the stop ends the delivery's flight (DEL-R8)
     _say(f"dev-org stop: #{number} stopped; the work stays on its branch")
     _say(f"  needs you: stopped by you at {now:%H:%M}")
     _say(f"  next: dev-org deliver {number}")
