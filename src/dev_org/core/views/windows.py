@@ -38,8 +38,7 @@ if TYPE_CHECKING:
     from dev_org.core.log import LogRecord
 
 #: A view redraws within this many seconds of a new event, and at least
-#: this often (TMUX-R12). The life-cycle loop that times the drawings is a
-#: later slice; the interval itself is fixed here.
+#: this often (TMUX-R12). :class:`ViewLoop` times the drawings by it.
 REDRAW_INTERVAL_S = 5
 
 #: A status-line window reads ``stale`` when its ``@devorg_drawn`` is more
@@ -156,8 +155,13 @@ class ViewLoop:
     asks the database) every round. ``refresh`` does one round: it reads only
     what is new since the loop's last round, draws the frame in place, and
     returns ``True`` to keep going or ``False`` to stop — a delivery that has
-    ended, or a view that cannot read. ``sleep`` paces the redraws and is
-    injectable so a test runs without waiting.
+    ended, or a view that cannot read. ``sleep`` paces the redraws and
+    ``clock`` times them; both are injectable so a test runs on a fake clock
+    without waiting.
+
+    The wait after a round is the interval less the time the round took, so
+    a slow read or draw never stretches the gap between two drawings past
+    ``interval`` seconds (TMUX-R12, issue #6448).
     """
 
     def __init__(
@@ -166,18 +170,22 @@ class ViewLoop:
         *,
         interval: float = REDRAW_INTERVAL_S,
         sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         """Bind one round of the view; ``refresh`` answers whether it continues."""
         self._refresh = refresh
         self._interval = interval
         self._sleep = sleep
+        self._clock = clock
 
     def run(self) -> None:
-        """Refresh in place at most every ``interval`` seconds until the view stops."""
+        """Start a round every ``interval`` seconds, or at once after a slower one, until it stops."""
         while True:
+            started = self._clock()
             if not self._refresh():
                 return
-            self._sleep(self._interval)
+            spent = self._clock() - started
+            self._sleep(max(self._interval - spent, 0.0))
 
 
 def in_place_frame(lines: Sequence[str], *, clear: bool = False, color: bool = False) -> str:
