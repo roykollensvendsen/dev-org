@@ -21,3 +21,18 @@ DELIVERY_AUTHOR_EMAIL = "dev-org@users.noreply.github.com"
 def delivery_identity() -> tuple[str, str]:
     """The name and email every delivery commit is authored and committed by."""
     return (DELIVERY_AUTHOR_NAME, DELIVERY_AUTHOR_EMAIL)
+
+
+def identity_env() -> dict[str, str]:
+    """The git variables that make a commit's author and committer dev-org (issue #6276).
+
+    They outrank every config file, so the operator's global settings or a
+    shell's own variables can never name the author of a delivery commit.
+    """
+    name, email = delivery_identity()
+    return {
+        "GIT_AUTHOR_NAME": name,
+        "GIT_AUTHOR_EMAIL": email,
+        "GIT_COMMITTER_NAME": name,
+        "GIT_COMMITTER_EMAIL": email,
+    }
