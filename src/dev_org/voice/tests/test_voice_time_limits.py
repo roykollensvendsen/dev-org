@@ -94,5 +94,5 @@ def test_reads_share_one_deadline_and_a_quick_one_still_answers() -> None:
 
 
 def test_a_tool_without_a_limit_reads_its_sources_as_before() -> None:
-    """Only the status tool has a limit in this slice; the others wait as before."""
-    assert source_limit("devorg_next") is None
+    """Only the look tools have a limit so far; a steer tool waits as before."""
+    assert source_limit("devorg_loop") is None

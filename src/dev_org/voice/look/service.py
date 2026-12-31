@@ -193,11 +193,11 @@ class LookService:
 
     def call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
         """One look answer without its ``say``: fields, outcome and reason."""
+        snapshot, now = self._snapshot(source_limit(tool))
         if tool == "devorg_whats_new":
-            cached = self._whats_new_cached()
+            cached = self._whats_new_cached(now)
             if cached is not None:
                 return cached
-        snapshot, now = self._snapshot(source_limit(tool))
         outcome, reason, data = self._answer(tool, snapshot, now, args)
         answer: dict[str, Any] = {
             "schema": "dev-org.voice.v1",
@@ -232,16 +232,12 @@ class LookService:
             return "unreachable", lost_reason, data
         return outcome, reason, data
 
-    def _whats_new_cached(self) -> dict[str, Any] | None:
-        """The same answer again, when asked within 60 seconds of the last."""
-        snapshot_now = self.clock
-        if snapshot_now is None:
-            try:
-                snapshot_now = parse_time(load_snapshot(self.fixture_dir, self.variant).get("now"))
-            except OSError, ValueError:
-                return None
-        if snapshot_now is None:
-            return None
+    def _whats_new_cached(self, snapshot_now: datetime) -> dict[str, Any] | None:
+        """The same answer again, when asked within 60 seconds of the last.
+
+        ``snapshot_now`` is the moment of the records this call already
+        read within its limit, so the check reads nothing again (VOICE-R29).
+        """
         mark = self.store.load()
         answered_at = parse_time(mark.get("last_answer_at"))
         last = mark.get("last_answer")
