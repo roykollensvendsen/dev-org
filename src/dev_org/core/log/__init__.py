@@ -74,6 +74,7 @@ from dev_org.core.log.schema import (
     word_for,
 )
 from dev_org.core.log.store import FileLogStore, operator_place
+from dev_org.core.log.tail import LogTail
 from dev_org.core.log.usage import (
     DeliveryDiff,
     DeliveryWork,
@@ -112,6 +113,7 @@ __all__ = [
     "LogError",
     "LogReadRefusedError",
     "LogRecord",
+    "LogTail",
     "LoopLog",
     "OperatorLogWriteRefusedError",
     "UnknownEventError",
