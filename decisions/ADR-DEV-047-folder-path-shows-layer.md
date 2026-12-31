@@ -1,11 +1,8 @@
 # ADR-DEV-047: The folder path shows the layer and what a module may import
 
-How it will be enforced (none of these tests exist yet):
-`tests/test_architecture.py::test_a_module_imports_only_its_own_layer_or_lower_by_path`,
-`tests/test_architecture.py::test_a_domain_imports_sideways_only_the_domains_it_declares`,
-`tests/test_folder_size.py::test_no_folder_grows_past_its_size_limit`,
-`tests/test_folder_size.py::test_a_catalogue_entry_imports_no_other_entry`,
-and `tests/test_moved_names.py::test_no_code_imports_a_moved_name`.
+How it is enforced: pending issue #6342, which adds the tests that refuse
+an import into a higher layer folder or an undeclared sideways import, and
+the folder-size test, before any file moves.
 
 ## Status
 
