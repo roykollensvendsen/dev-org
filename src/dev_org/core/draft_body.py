@@ -25,6 +25,9 @@ if TYPE_CHECKING:
 
     from dev_org.core.lifecycle import AttemptOutcome
 
+#: The line ``dev-org check`` opens a failed gate's report with, naming the gate.
+GATE_FAILED = "gate failed:"
+
 #: The most failing tests ``delivery.ended`` names, so a broken suite does not flood it.
 MOST_TESTS = 10
 
@@ -132,10 +135,21 @@ def failed_tests_record(verification: dict[str, object]) -> dict[str, object]:
     if unread:
         return record | {"test_results": UNREAD_RESULTS, "local_checks": unread_line(check["name"])}
     errors = [{"test": item["name"], "error": item.get("error", "")} for item in tests]
+    gate = "" if tests else failed_gate(check.get("error", ""))
     return record | {
         "failing_test_errors": errors[:MOST_TESTS],
-        "local_checks": checks_line(check["name"], len(tests)),
+        "local_checks": gate_line(check["name"], gate) if gate else checks_line(check["name"], len(tests)),
     }
+
+
+def failed_gate(error: str) -> str:
+    """The gate ``dev-org check`` names in a failed check's first error line, else empty."""
+    return error.removeprefix(GATE_FAILED).strip() if error.startswith(GATE_FAILED) else ""
+
+
+def gate_line(check: str, gate: str) -> str:
+    """The local checks' line when one gate of ``check`` failed and no test did, as a lint (issue #6329)."""
+    return f"local checks: {check} failed at its gate `{gate}`; no test failed"
 
 
 def unread_line(check: str) -> str:

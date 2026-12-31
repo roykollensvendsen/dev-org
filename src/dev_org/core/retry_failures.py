@@ -70,7 +70,8 @@ def failures(verification: dict[str, object]) -> list[dict[str, str]]:
 
 
 #: pytest's closing count when it counted a failed or errored test, as ``1 failed`` (issue #5567).
-_PYTEST_COUNTED = re.compile(r"\b[1-9]\d* (?:failed|errors?)\b")
+#: A linter's ``Found 1 error.`` counts no test (issue #6329).
+_PYTEST_COUNTED = re.compile(r"(?<!Found )\b[1-9]\d* (?:failed|errors?)\b")
 #: A traceback's location line, as ``tests/test_x.py:310: AssertionError``.
 _LOCATION = re.compile(r"^([\w./-]+\.py):\d+: \S.*$")
 
