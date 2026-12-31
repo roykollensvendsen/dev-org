@@ -12,8 +12,13 @@ import pathlib
 import subprocess
 import sys
 
+import pytest
+
 from dev_org.agents import protocol
 from dev_org.core.adapter_contracts import engine, language
+
+#: The providing side's test of the engine contract (RUN-R5, issue #6215).
+pytestmark = pytest.mark.contract("dev_org.agents:engine@1")
 
 CORE = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org" / "core"
 OLD = "dev_org.agents.protocol"

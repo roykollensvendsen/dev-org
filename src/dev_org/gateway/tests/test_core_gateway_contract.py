@@ -13,6 +13,9 @@ from dev_org import cli
 from dev_org.core.adapter_contracts import gateway as contract
 from dev_org.gateway import protocol
 
+#: The providing side's test of the gateway contract (RUN-R5, issue #6215).
+pytestmark = pytest.mark.contract("dev_org.gateway:gateway@1")
+
 if TYPE_CHECKING:
     import pathlib
 
