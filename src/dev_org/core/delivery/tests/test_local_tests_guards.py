@@ -1,4 +1,4 @@
-"""A delivery runs the git time-limit guard and the module list checks locally (issues #5751 and #5841)."""
+"""A delivery runs the git time-limit and folder-size guards and the module list checks locally (issues #5751 and #5841)."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ if TYPE_CHECKING:
 
 TIME_LIMIT = "tests/test_every_git_call_has_a_time_limit.py"
 STEER_LIST = "src/dev_org/steer/tests/test_steer_module_tests.py"
+FOLDER_SIZE = "tests/test_folder_size.py"
 
 
 def _project(root: pathlib.Path) -> pathlib.Path:
@@ -59,3 +60,11 @@ def test_a_new_test_runs_every_module_list_test_though_no_module_changed(tmp_pat
     assert {STEER_LIST, voice_list} <= set(chosen)
     # The new test runs, named alone or through its module's tests folder.
     assert {added, "src/dev_org/voice/tests"} & set(chosen)
+
+
+def test_the_folder_size_rule_is_one_of_the_guards() -> None:
+    """PR #6444 added a file to a folder held at its count, and only CI saw the folder grow.
+
+    The rule counts every source folder, so no choice by imports or names reaches it.
+    """
+    assert FOLDER_SIZE in local_tests.GUARDS

@@ -34,7 +34,9 @@ if TYPE_CHECKING:
 #: that made a module less stable than those importing it turned PR #5038 red
 #: in CI only, though the ratchet takes some twenty seconds. The git time
 #: limit guard reads every source file, so a new git call without a time limit
-#: turned PR #5735 and PR #5746 red in CI only (issue #5751).
+#: turned PR #5735 and PR #5746 red in CI only (issue #5751). The folder size
+#: rule counts every source folder, so a new file in a folder held at its count
+#: turned PR #6444 red in CI only, though the rule takes well under a second.
 GUARDS = (
     "tests/test_architecture.py",
     "tests/test_manifest.py",
@@ -42,6 +44,7 @@ GUARDS = (
     "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py",
     "src/dev_org/core/quality/tests/test_quality_ratchet.py",
     "tests/test_every_git_call_has_a_time_limit.py",
+    "tests/test_folder_size.py",
 )
 
 #: Changed files that can affect every test. The whole suite does not fit in a
