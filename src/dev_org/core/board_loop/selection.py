@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from dev_org.core.board_loop.engine_lanes import EngineLanes
     from dev_org.core.board_loop.label_writes import PendingLabelWrites
     from dev_org.core.board_loop.without_pr import DeliveredPrs
+    from dev_org.core.stuck_pr import StuckHandbacks
 
 
 class IssueSelection:
@@ -60,6 +61,8 @@ class IssueSelection:
     _diagnosis_held: tuple[frozenset[str], ...] = ()
     #: This look's files of open pull requests whose issue has no ``## Actual files`` (issue #6101).
     _pr_held: tuple[frozenset[str], ...] = ()
+    #: When each stuck pull request was handed back below the limit (issue #6280).
+    _stuck_handbacks: StuckHandbacks
     #: This look's copy of ``engine_lanes``, asking each engine's gate once (issue #4053).
     _look_lanes: EngineLanes | None
     _lane_engines: dict[str, str]
@@ -236,18 +239,46 @@ class IssueSelection:
 
         # At the open pull request limit a lane mends a sent-back PR, never starts new work (issue #4671).
         candidates = limit_to_mending(candidates, open_prs, self.open_pr_limit, report_skip)
-        chosen = self.select_fn(
-            candidates,
-            running_files=self._occupied_files(),
-            age=age,
-            on_skip=report_skip,
-            peers=peers,
-        )
-        chosen = self._give_way(chosen, candidates, age, peers)
-        if chosen is None and open_prs >= self.open_pr_limit:
-            chosen = self._mend_stuck(issues, held, age, peers)
+        # Below the limit a stuck PR no delivery holds goes back first, never left to wait (issue #6280).
+        chosen = self._mend_below_limit(open_prs, issues, held, age, peers)
+        if chosen is None:
+            chosen = self.select_fn(
+                candidates,
+                running_files=self._occupied_files(),
+                age=age,
+                on_skip=report_skip,
+                peers=peers,
+            )
+            chosen = self._give_way(chosen, candidates, age, peers)
+            chosen = chosen or self._mend_at_limit(open_prs, issues, held, age, peers)
         self._report_waiting_reasons(issues, chosen=chosen, held=held)
         return candidates, chosen
+
+    def _mend_below_limit(
+        self,
+        open_prs: int,
+        issues: list[BoardIssue],
+        held: Mapping[str, str],
+        age: dict[str, int],
+        peers: list[BoardIssue],
+    ) -> BoardIssue | None:
+        """Below the limit, a stuck pull request due for a hand-back as a mend, or None (issue #6280)."""
+        if open_prs >= self.open_pr_limit:
+            return None
+        return self._mend_stuck(issues, held, age, peers, self._stuck_handbacks.due)
+
+    def _mend_at_limit(
+        self,
+        open_prs: int,
+        issues: list[BoardIssue],
+        held: Mapping[str, str],
+        age: dict[str, int],
+        peers: list[BoardIssue],
+    ) -> BoardIssue | None:
+        """At the limit, with nothing else picked, the oldest stuck pull request as a mend (issue #4732)."""
+        if open_prs < self.open_pr_limit:
+            return None
+        return self._mend_stuck(issues, held, age, peers, _always)
 
     def _give_way(
         self,
@@ -285,17 +316,23 @@ class IssueSelection:
         return key in self._started and key in self._failed_attempts and not running
 
     def _mend_stuck(
-        self, issues: list[BoardIssue], held: Mapping[str, str], age: dict[str, int], peers: list[BoardIssue]
+        self,
+        issues: list[BoardIssue],
+        held: Mapping[str, str],
+        age: dict[str, int],
+        peers: list[BoardIssue],
+        due: Callable[[str], bool],
     ) -> BoardIssue | None:
-        """At the limit, the oldest stuck pull request's issue as a mend, or None (issue #4732).
+        """The oldest stuck pull request's issue as a mend, or None (issue #4732, issue #6280).
 
-        Nothing has to send the pull request back. When no lane takes any,
+        Nothing has to send the pull request back; ``due`` says which may go
+        back this look. Each hand-back is journaled. When no lane takes any,
         each is named in a ``loop.skipped`` with the pull request and why.
         """
         if self.stuck_prs is None:
             return None
         skipped: list[tuple[BoardIssue, StuckPr, str]] = []
-        for stuck, mend in stuck_mends(issues, self.stuck_prs()):
+        for stuck, mend in stuck_mends(issues, (one for one in self.stuck_prs() if due(one.pr))):
             causes: list[str] = []
             cause = self._stuck_wait(mend, held)
             if cause is None:
@@ -307,6 +344,9 @@ class IssueSelection:
                     peers=peers,
                 )
                 if chosen is not None:
+                    self._stuck_handbacks.record(
+                        issue=mend.external_id, pr=stuck.pr, why=stuck.why, emit=self._emit
+                    )
                     return chosen
                 cause = causes[0] if causes else "the selection left it waiting"
             skipped.append((mend, stuck, cause))
@@ -515,6 +555,11 @@ class IssueSelection:
         self._delivered.ended(chosen.external_id, result)
         if self.review_retry is not None:
             self.review_retry.spend(result, chosen.external_id, self._started)
+
+
+def _always(_pr: str) -> bool:
+    """At the limit every stuck pull request may be mended at each look (issue #4732)."""
+    return True
 
 
 def issue_number(issue: BoardIssue) -> int | None:
