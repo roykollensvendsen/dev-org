@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, Protocol
 
-from dev_org import board_wiring, hub_repo, service
+from dev_org import hub_repo, service
 from dev_org.cli_shell import refuse_inside_engine, unreachable
-from dev_org.commands import privilege
+from dev_org.commands import privilege, wiring
 from dev_org.core.merge_door import (
     MergeDecision,
     MergeFront,
@@ -19,7 +20,6 @@ from dev_org.core.merge_door import (
     risk_facts,
     waiting_text,
 )
-from dev_org.loop_wiring import merge_gateway
 from dev_org.state.trace_file import append_record
 
 if TYPE_CHECKING:
@@ -29,13 +29,35 @@ if TYPE_CHECKING:
     from dev_org.core.merge_door import MergeState
 
 
-class _PullRequestReader(PrFileTexts, Protocol):
+class PullRequestReader(PrFileTexts, Protocol):
     """What the merge pass reads from the adapter the service chose (issue #3421)."""
 
-    def branch_protection(self) -> dict[str, object]: ...
-    def list_open_prs(self) -> Sequence[Mapping[str, object]]: ...
-    def pr_reviews(self, *, pr: str) -> list[dict[str, object]]: ...
-    def pr_files(self, *, pr: str) -> list[str]: ...
+    def branch_protection(self) -> dict[str, object]:
+        """The main branch's protection settings."""
+        ...
+
+    def list_open_prs(self) -> Sequence[Mapping[str, object]]:
+        """Every open pull request."""
+        ...
+
+    def pr_reviews(self, *, pr: str) -> list[dict[str, object]]:
+        """The reviews of pull request ``pr``."""
+        ...
+
+    def pr_files(self, *, pr: str) -> list[str]:
+        """The paths pull request ``pr`` changes."""
+        ...
+
+
+@dataclass(frozen=True)
+class MergeParts:
+    """The merge command's ready door to GitHub, built where the program is put together (issue #3322).
+
+    The door opens the adapter and its gateway only when asked, so the parts
+    can be built once when the command line loads.
+    """
+
+    front: MergeFront[PullRequestReader]
 
 
 def merge(args: argparse.Namespace) -> int:
@@ -104,12 +126,9 @@ def _reads_only(args: argparse.Namespace) -> bool:
     return getattr(args, "status", False) is True and not any(switches)
 
 
-def _front() -> MergeFront[_PullRequestReader]:
-    """The merge commands' one door to GitHub; the loop wiring picks the adapter (issue #3510)."""
-    # The GitHub adapter reads like the reader above; the door's type parameter is invariant.
-    return cast(
-        "MergeFront[_PullRequestReader]", merge_gateway.merge_front(gateway_type=board_wiring.GatewayService)
-    )
+def _front() -> MergeFront[PullRequestReader]:
+    """The merge commands' one door to GitHub; the command line picks the adapter (issues #3510, #3322)."""
+    return wiring.merge_parts().front
 
 
 def _merge_state_store(args: argparse.Namespace) -> MergeStateStore:
@@ -137,7 +156,7 @@ def _merge_event_sink() -> Callable[[str, dict[str, object]], None]:
     return sink
 
 
-def _merge_snapshots(adapter: _PullRequestReader) -> list[dict[str, object]]:
+def _merge_snapshots(adapter: PullRequestReader) -> list[dict[str, object]]:
     """Read the open PRs and enrich them with risk and review gate facts."""
     protection = adapter.branch_protection()
     snapshots: list[dict[str, object]] = []

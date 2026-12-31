@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from test_cli_merge_paths import FakeAdapter, _pr
 
-from dev_org import service
+from dev_org import cli, service
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import merge as merge_command
 from dev_org.core import merge_pass
@@ -49,10 +49,11 @@ def test_the_merge_command_imports_nothing_from_the_gateway() -> None:
 
 
 def test_the_merge_command_uses_one_front_door_the_composition_root_wires() -> None:
-    """Criterion 1: the command calls the merge door, and the loop wiring meets the adapter."""
+    """Criterion 1: the command calls the merge door, and the command line hands it in (issue #3322)."""
     names = _imported(str(merge_command.__file__))
     assert "dev_org.core.merge_door" in names
-    assert "dev_org.loop_wiring" in names
+    assert not [name for name in names if name.startswith("dev_org.loop_wiring")]
+    assert "dev_org.loop_wiring" in _imported(str(cli.__file__))
     wiring = _imported(str(merge_gateway.__file__))
     assert "dev_org.gateway.github" in wiring
 

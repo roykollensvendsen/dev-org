@@ -51,9 +51,9 @@ def test_the_merge_gateway_is_wired_outside_the_service(
     # The flow lessons get their board opener from the command line (issue #3322).
     assert "merge_adapter" not in _names(str(flow_lessons.__file__))
     assert "merge_adapter" in _names(str(cli.__file__))
-    # The merge command reaches the same wiring only through its front door (issue #3510).
-    assert "merge_front" in _names(str(merge_command.__file__))
-    assert "merge_gateway" in _names(str(merge_command.__file__))
+    # The merge command gets its front door from the command line (issues #3510, #3322).
+    assert "merge_gateway" not in _names(str(merge_command.__file__))
+    assert "merge_front" in _names(str(cli.__file__))
 
 
 def test_the_service_builds_no_merge_gateway() -> None:
