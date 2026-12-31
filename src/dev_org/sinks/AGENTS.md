@@ -22,7 +22,7 @@ writes each where other parts read it. An event lost here is work no screen show
   (`loop_store_sink`), which also adds the events the store missed while down.
 - `loop_journal.py`: a refused delivery, a delivery ended before its pull
   request, a remade checkout, and a dead loop's stop (`lost_loop_stop`).
-- `engine_refusal.py`: the `refused` line of an engine's command or of `deliver`'s board checks.
+- `engine_refusal.py`: the log store's `refused` line for a command an engine ran.
 
 ## Where a record is written
 

@@ -151,33 +151,19 @@ def _ended(event: FollowedEvent) -> LogRecord:
     )
 
 
-def refusal_detail(why: str, next_step: str | None) -> dict[str, str]:
-    """The ``detail`` of a ``refused`` line: its cause, and its fix only when there is one (LOG-R28).
-
-    A refusal with no next step keeps no ``next``, so the log prints no empty
-    ``next:`` line under it.
-    """
-    detail = {"why": why}
-    if next_step and next_step.strip():
-        detail["next"] = next_step
-    return detail
-
-
 def _refusal(event: FollowedEvent, why: object, next_step: object, text: str) -> LogRecord | None:
-    """One ``refused`` line with its cause and its fix, or None when the cause is unknown (LOG-R28).
+    """One ``refused`` line with its cause and its fix, or None when either is unknown (LOG-R28).
 
     Both stand in ``detail``, the object the catalogue already names for the
-    values that explain a reason; a refusal with no next step keeps only its
-    cause. A refusal that names no issue, such as a board nobody could read,
-    refused no delivery and gets no line.
+    values that explain a reason. A refusal that names no issue, such as a
+    board nobody could read, refused no delivery and gets no line.
     """
-    if event.issue is None or not isinstance(why, str):
+    if event.issue is None or not isinstance(why, str) or not isinstance(next_step, str):
         return None
-    fix = next_step if isinstance(next_step, str) else None
     return make_record(
         "delivery.refused",
         LOGGED_PROJECT,
-        {"reason": "not_set_up", "detail": refusal_detail(why, fix)},
+        {"reason": "not_set_up", "detail": {"why": why, "next": next_step}},
         issue=event.issue,
         occurred_at=event.at,
         text=text,
@@ -193,9 +179,9 @@ def _refused(event: FollowedEvent) -> LogRecord | None:
 
 def _failed(event: FollowedEvent) -> LogRecord | None:
     """A failed attempt's ``FAILED`` line, or ``refused`` when the delivery never started."""
-    if "why" in event.payload:
+    if "why" in event.payload and "next" in event.payload:
         return _refusal(
-            event, event.payload["why"], event.payload.get("next"), str(event.payload.get("error") or "")
+            event, event.payload["why"], event.payload["next"], str(event.payload.get("error") or "")
         )
     reason = event.payload.get("reason")
     if not isinstance(reason, str) or reason not in FINISHED_REASONS:
