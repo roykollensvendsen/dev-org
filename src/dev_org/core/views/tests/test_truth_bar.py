@@ -9,6 +9,7 @@ fixed clock, and the bar is read off the delivery window as the view draws it.
 
 from __future__ import annotations
 
+import contextlib
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
@@ -121,7 +122,9 @@ def _follow(place: Path, *, lose_the_log: bool) -> None:
         sleep=sleep,
         terminal=True,
     )
-    follow_view(store, store.read_all(), settings)
+    # Ctrl-C with the log readable is raised again, for the command line to end with 130.
+    with contextlib.suppress(KeyboardInterrupt):
+        follow_view(store, store.read_all(), settings)
 
 
 def test_the_live_line_names_the_same_state_as_the_bar(
