@@ -20,12 +20,7 @@ OWN_TESTS = {"src/dev_org/steer/tests"}
 #: The tests outside the folder that import ``steer``: the ``steer``, ``session``
 #: and ``transcript`` commands' tests now lie in the folder itself (epic #5765).
 COMMAND_TESTS = {
-    "src/dev_org/agents/tests/test_session_history_wiring.py",
-    "src/dev_org/commands/doctor/tests/test_doctor_installed_copy.py",
-    "src/dev_org/commands/doctor/tests/test_isolation_note.py",
     "src/dev_org/core/delivery/tests/test_started_session_id.py",
-    "src/dev_org/core/delivery_upkeep/tests/test_doctor_reads_no_machine_state.py",
-    "src/dev_org/loop_control/tests/test_suggested_command_lines.py",
 }
 
 
@@ -64,8 +59,8 @@ def test_every_test_that_imports_steer_is_named() -> None:
     missing = _unnamed(ROOT, named)
     assert missing == [], f"add to the tests in src/dev_org/steer/module.toml: {missing}"
     # Taken off the list, a test that imports the folder is reported by its name.
-    assert _unnamed(ROOT, named - {"src/dev_org/loop_control/tests/test_suggested_command_lines.py"}) == [
-        "src/dev_org/loop_control/tests/test_suggested_command_lines.py"
+    assert _unnamed(ROOT, named - {"src/dev_org/core/delivery/tests/test_started_session_id.py"}) == [
+        "src/dev_org/core/delivery/tests/test_started_session_id.py"
     ]
 
 
