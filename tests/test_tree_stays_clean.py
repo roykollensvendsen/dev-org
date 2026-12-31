@@ -47,9 +47,44 @@ def test_a_folder_that_is_no_working_copy_is_not_checked(tmp_path: Path) -> None
     assert _tree_guard.left_behind(None, tmp_path) == []
 
 
-def test_a_suite_that_leaves_a_file_in_the_tree_fails_by_name(tmp_path: Path) -> None:
-    """A child suite whose one test passes but leaves a file fails at session end."""
+def test_only_a_suite_on_the_same_tree_counts_as_the_parent(tmp_path: Path) -> None:
+    """A suite watches its tree unless the suite that started it watches the same one."""
     root = _a_working_copy(tmp_path / "copy")
+    on_its_own: dict[str, str] = {}
+    assert _tree_guard.watch(root, on_its_own) == frozenset()
+    assert on_its_own[_tree_guard.PARENT_ENV] == str(root.resolve())
+    other = _a_working_copy(tmp_path / "other")
+    assert _tree_guard.watch(other, dict(on_its_own)) == frozenset()
+    assert _tree_guard.watch(root, dict(on_its_own)) is None
+
+
+def test_a_suite_that_leaves_a_file_in_the_tree_fails_by_name(tmp_path: Path) -> None:
+    """A child suite whose one test passes but leaves a file fails at session end.
+
+    The child inherits this suite's mark for this checkout, so it is a suite
+    nested on another checkout, which still watches its own.
+    """
+    done = _a_child_suite_that_leaves_a_file(_a_working_copy(tmp_path / "copy"), {})
+    report = done.stdout + done.stderr
+    assert "1 passed" in report, report
+    assert done.returncode != 0, report
+    assert "tests/left_behind_tmp.py" in report, report
+
+
+def test_a_suite_nested_in_a_running_suite_on_the_same_tree_leaves_the_tree_to_it(tmp_path: Path) -> None:
+    """A nested run is not failed by a file a neighbouring worker made in the shared tree (issue #6321)."""
+    root = _a_working_copy(tmp_path / "copy")
+    done = _a_child_suite_that_leaves_a_file(root, {_tree_guard.PARENT_ENV: str(root.resolve())})
+    report = done.stdout + done.stderr
+    assert "1 passed" in report, report
+    assert done.returncode == 0, report
+    assert "left files in the source tree" not in report, report
+
+
+def _a_child_suite_that_leaves_a_file(
+    root: Path, extra_env: dict[str, str]
+) -> subprocess.CompletedProcess[str]:
+    """Run, in ``root``, a child suite whose one test passes and writes a file under ``tests/``."""
     (root / "tests" / "test_leaves_a_file.py").write_text(
         "import pathlib\n"
         "def test_writes_into_the_tree():\n"
@@ -59,7 +94,7 @@ def test_a_suite_that_leaves_a_file_in_the_tree_fails_by_name(tmp_path: Path) ->
     subprocess.run(["git", "-C", str(root), "add", "tests"], check=True)
     tests = Path(__file__).resolve().parent
     path = os.pathsep.join(p for p in (str(tests), str(tests.parent), os.environ.get("PYTHONPATH", "")) if p)
-    done = subprocess.run(
+    return subprocess.run(
         [
             sys.executable,
             "-m",
@@ -69,12 +104,8 @@ def test_a_suite_that_leaves_a_file_in_the_tree_fails_by_name(tmp_path: Path) ->
             *("--rootdir", str(root), "tests"),
         ],
         cwd=root,
-        env={**plain_env(), "PYTHONPATH": path},
+        env={**plain_env(), "PYTHONPATH": path, **extra_env},
         capture_output=True,
         text=True,
         check=False,
     )
-    report = done.stdout + done.stderr
-    assert "1 passed" in report, report
-    assert done.returncode != 0, report
-    assert "tests/left_behind_tmp.py" in report, report

@@ -5,18 +5,43 @@ checks the tree: a nested ``dev-org check`` in another worker saw the file
 and failed on its style (main went red on 16 December). The suite records
 the files git does not track under ``tests/`` and ``src/`` when it starts,
 and fails at the end if any new one appeared.
+
+A pytest started inside a running suite on the same checkout leaves the tree
+to the outer suite: the outer suite's other workers keep writing there while
+the nested run lasts, so the nested run would fail on a neighbour's file with
+every test passed (issue #6321). The outer suite names the checkout it
+watches in ``PARENT_ENV``, which every child process inherits.
 """
 
 from __future__ import annotations
 
+import os
 import subprocess
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import MutableMapping
     from pathlib import Path
 
 #: The folders no test may leave a file in.
 WATCHED = ("tests", "src")
+
+#: The checkout a running suite already watches, handed down to its children.
+PARENT_ENV = "DEVORG_TREE_GUARD_ROOT"
+
+
+def watch(root: Path, environ: MutableMapping[str, str] = os.environ) -> frozenset[str] | None:
+    """Start watching ``root``, or None when a running suite already watches it.
+
+    A suite that watches ``root`` names it in ``environ``, so a pytest it
+    starts on the same checkout knows to leave the tree to it, while one on
+    another checkout still watches its own.
+    """
+    here = str(root.resolve())
+    if environ.get(PARENT_ENV) == here:
+        return None
+    environ[PARENT_ENV] = here
+    return untracked(root)
 
 
 def untracked(root: Path) -> frozenset[str] | None:
