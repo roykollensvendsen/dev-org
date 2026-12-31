@@ -10,9 +10,13 @@ from __future__ import annotations
 import pathlib
 import shutil
 import subprocess
+from typing import TYPE_CHECKING
 
 from dev_org import settings
 from dev_org.core.checkout_status import CheckoutStatus
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def _pin_startup_line() -> str:
@@ -143,3 +147,17 @@ def checkout_staleness(root: pathlib.Path | None = None) -> CheckoutStatus | Non
     # An ancestor that is not the same commit is exactly "behind": the remote
     # main branch has commits this checkout does not.
     return CheckoutStatus(head=head, needed=needed, behind=ancestor and head != needed)
+
+
+def reading_at_start() -> Callable[[], CheckoutStatus | None]:
+    """Read the checkout now, and answer the loop's start guard with this reading.
+
+    The guard asks whether the code this process loaded is behind main. A
+    loop can spend minutes on setup before it asks, while the watch holds the
+    rig still and any fetch in a checkout sharing the rig's git folder moves
+    ``origin/main``; asked that late, the guard refused a loop that was current
+    when it started (issue #6178). Read when the process starts, it judges
+    the code the process actually runs.
+    """
+    status = checkout_staleness()
+    return lambda: status
