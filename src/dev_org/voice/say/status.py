@@ -23,6 +23,7 @@ from dev_org.voice.say.common import (
     _Opts,
     _seconds_between,
     duration_words,
+    first_or_split,
     issue_phrase,
     needs_words,
     parse_time,
@@ -53,7 +54,8 @@ def _lost_sentence(lost: dict[str, Any], now: datetime) -> str:
     why = _clean_spoken(str(lost.get("why_spoken") or "it cannot be read"))
     seconds = _seconds_between(now, parse_time(lost.get("since")))
     age = f" for {duration_words(seconds)}" if seconds is not None else ""
-    return f"I cannot read {display}: {why}{age}."
+    whole = f"I cannot read {display}: {why}{age}."
+    return " ".join(first_or_split(whole, f"I cannot read {display}{age}.", f"{_capitalised(why)}."))
 
 
 def _board_marks_sentence(data: dict[str, Any], opts: _Opts) -> str:

@@ -10,14 +10,16 @@ with the simulate prefix in front, and measure the first sentence of each
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.voice.say import MAX_FIRST_SAY, SIMULATED_PREFIX, split_sentences
+from dev_org.voice.look import LookService
+from dev_org.voice.say import MAX_FIRST_SAY, SIMULATED_PREFIX, build_say, first_or_split, split_sentences
 from dev_org.voice.say.steer import _step1_stop, _stop_first_sentence
 from dev_org.voice.tests.test_voice_plain_english import (
     LOOK_CALLS,
+    SHOP,
     STEER_CALLS,
     VARIANTS,
     _look_says,
@@ -65,6 +67,57 @@ def test_a_stop_read_back_counts_its_deliveries_when_their_names_are_too_long() 
     assert plain == ("The loop is running 1 delivery: issue 13, two-decimal prices.", True)
     say = _step1_stop(answer, {"checking_count": 1, "running": running}, datetime.now(UTC))
     assert "issue 13, two-decimal prices and issue 17, delivery date email go on" in say
+
+
+#: Two short names at their longest, 32 characters each (VOICE-R8).
+LONG_NAMES = {12: "empty cart message on every page", 14: "cart kept when the network drops"}
+
+
+def _renamed(value: Any) -> Any:
+    """A copy of answer fields with the issues of ``LONG_NAMES`` given their long names."""
+    if isinstance(value, list):
+        return [_renamed(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    renamed = {key: _renamed(item) for key, item in value.items()}
+    if value.get("issue") in LONG_NAMES and "short_name" in value:
+        renamed["short_name"] = LONG_NAMES[value["issue"]]
+    return renamed
+
+
+def test_a_sentence_that_fits_is_kept_whole_and_one_that_does_not_moves_its_rest() -> None:
+    """The helper keeps the room for the prefix, and moves the rest whole to a later sentence."""
+    fits = "a" * (MAX_FIRST_SAY - len(SIMULATED_PREFIX) - 1) + "."
+    assert first_or_split(fits, "Short.", "Later.") == [fits]
+    assert first_or_split(fits[:-1] + "b.", "Short.", "Later.") == ["Short.", "Later."]
+
+
+def test_a_wait_on_another_issue_moves_to_a_later_sentence_when_both_names_are_long(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Two long short names give a short first sentence; the next names the issue waited for."""
+    look = LookService(fixture_dir=SHOP, variant=None, state_dir=tmp_path, simulated=True)
+    answer = _renamed(look.call("devorg_delivery", {"issue": 14}))
+    answer.pop("say", None)
+    sentences = split_sentences(build_say(answer))
+    assert too_long("devorg_delivery", None, sentences[0]) is None
+    assert sentences[:2] == [
+        "Simulated: Issue 14, cart kept when the network drops, is waiting for another issue to merge.",
+        "It waits for issue 12, empty cart message on every page.",
+    ]
+
+
+def test_a_lost_source_with_a_long_reason_says_the_reason_in_a_later_sentence(tmp_path: pathlib.Path) -> None:
+    """A long reason for a lost source is said whole after a first sentence that fits."""
+    look = LookService(fixture_dir=SHOP, variant="log-down", state_dir=tmp_path, simulated=True)
+    answer = look.call("devorg_status", {})
+    reason = "the connection has been refused by the machine that keeps the log for this project"
+    answer["data"]["unreachable"][0]["why_spoken"] = reason
+    answer.pop("say", None)
+    sentences = split_sentences(build_say(answer))
+    assert too_long("devorg_status", "log-down", sentences[0]) is None
+    assert sentences[0].startswith("Simulated: I cannot read dev-org's log for ")
+    assert sentences[1] == f"{reason[:1].upper()}{reason[1:]}."
 
 
 @pytest.mark.parametrize("variant", VARIANTS)
