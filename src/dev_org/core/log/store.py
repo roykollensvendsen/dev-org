@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dev_org.core.log.field_checks import LogReadRefusedError
 from dev_org.core.log.schema import (
     KEPT_FILENAME,
     LOG_DIR_ENV,
@@ -269,12 +270,16 @@ class FileLogStore:
         trailing newline that cannot be read — is skipped, and the store fills
         :attr:`torn_tail_dropped` so the reader can warn once and go on.
         """
-        # Only a store never written is empty. A store that cannot be reached,
-        # such as a folder without read access, is unreadable, never empty (LOG-R8).
+        # Only a store never written is empty. A store that cannot be reached is
+        # unreadable, never empty (LOG-R8); one the system refuses this user is
+        # a third answer, a refused read (CLI-R8).
         try:
             raw = path.read_bytes()
         except FileNotFoundError:
             return []
+        except PermissionError:
+            refused = "this user may not read the log store"
+            raise LogReadRefusedError(refused) from None
         except OSError:
             _log_fail("the log store cannot be read")
         try:

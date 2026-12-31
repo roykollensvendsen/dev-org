@@ -45,6 +45,14 @@ class LogError(Exception):
     """The log store could not be read or written. The message names no address."""
 
 
+class LogReadRefusedError(LogError):
+    """The system refused this user a read of the log store (CLI-R8).
+
+    It is told apart from an unreadable store: the store may be whole, but
+    the caller may not read it, so the command answers with exit 4, not 3.
+    """
+
+
 class InvalidRecordError(LogError):
     """A record does not carry the fields, names or payloads the page requires."""
 
