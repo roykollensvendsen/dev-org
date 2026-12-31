@@ -28,8 +28,15 @@ from dev_org.core import (
     CandidateEnvironment,
     TaskLifecycle,
 )
+from dev_org.core.scheduler import Scheduler
 from dev_org.state.models import Task
 from dev_org.state.store import InMemoryStore
+
+
+def fresh_candidate() -> CandidateEnvironment:
+    """A candidate on its own empty store, with the scheduler built over that store."""
+    own = InMemoryStore()
+    return CandidateEnvironment(candidate_store=own, scheduler=Scheduler(store=own))
 
 
 def make_task(task_id: str) -> Task:
@@ -48,7 +55,7 @@ def approved_gates() -> ActivationGates:
 
 def make_service_and_candidate() -> tuple[ActivationService, CandidateEnvironment]:
     service = ActivationService(store=InMemoryStore())
-    candidate = CandidateEnvironment(candidate_store=InMemoryStore())
+    candidate = fresh_candidate()
     return service, candidate
 
 
@@ -120,7 +127,7 @@ def test_rollback_creates_no_continuation_and_loses_no_operations():
 
     # A version change happens while the issue waits on CI (A14): first
     # activate v1, then upgrade to v2, then roll back to v1.
-    candidate = CandidateEnvironment(candidate_store=InMemoryStore())
+    candidate = fresh_candidate()
     service = ActivationService(store=store)
     service.activate(candidate=candidate, candidate_version="v1", gates=approved_gates())
     service.activate(candidate=candidate, candidate_version="v2", gates=approved_gates())

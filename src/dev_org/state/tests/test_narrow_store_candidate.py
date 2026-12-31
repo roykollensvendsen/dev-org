@@ -17,7 +17,7 @@ from dev_org.core.candidate import CandidateEnvironment
 from dev_org.core.ci_waiting import CiWaitRecords
 from dev_org.core.evaluation import ReconciliationPolicy, ReplayEvaluator, ReplayEvent, ReplayRecords
 from dev_org.core.lifecycle import IN_PROGRESS, LifecycleRecords
-from dev_org.core.scheduler import ReadyTasks
+from dev_org.core.scheduler import ReadyTasks, Scheduler
 from dev_org.state.models import Task
 from dev_org.state.store import InMemoryStore, TaskStore
 
@@ -34,6 +34,11 @@ def _only(kept: InMemoryStore, *contracts: type) -> Any:
     """A stand-in over ``kept`` with the operations of ``contracts`` and no others."""
     operations = {name: staticmethod(getattr(kept, name)) for name in _operations(*contracts)}
     return type("OnlyThese", (), operations)()
+
+
+def _candidate(records: Any) -> CandidateEnvironment:
+    """A candidate on ``records``, with the scheduler the caller builds over the same records."""
+    return CandidateEnvironment(candidate_store=records, scheduler=Scheduler(store=records))
 
 
 def _task(task_id: str, *, status: str = "Ready") -> Task:
@@ -69,17 +74,17 @@ def test_a_candidate_reads_the_active_side_through_issues_alone() -> None:
     issues = _only(active, TaskStore)
     assert not hasattr(issues, "save_reservation")
 
-    snapshot = CandidateEnvironment(candidate_store=InMemoryStore()).start(active_store=issues)
+    snapshot = _candidate(InMemoryStore()).start(active_store=issues)
 
     assert sorted(snapshot.active_ready_task_ids) == ["t-1", "t-3"]
-    whole = CandidateEnvironment(candidate_store=InMemoryStore()).start(active_store=active)
+    whole = _candidate(InMemoryStore()).start(active_store=active)
     assert snapshot == whole
 
 
 def test_trials_and_replays_need_only_the_records_they_use() -> None:
     kept = InMemoryStore()
     kept.save_task(_task("t-1"))
-    env = CandidateEnvironment(candidate_store=_only(kept, LifecycleRecords, ReadyTasks))
+    env = _candidate(_only(kept, LifecycleRecords, ReadyTasks))
     task = env.next_ready("p-1")
     assert task is not None
     reservation = env.dispatch_candidate(task)
