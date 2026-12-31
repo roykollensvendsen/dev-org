@@ -14,6 +14,7 @@ and no process of the operator is read.
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import shutil
 from datetime import datetime
@@ -38,11 +39,12 @@ ALARM = "The loop is not running."
 GONE_PID = 2**22 + 1
 
 
-def _record_lost_loop(state: pathlib.Path, trace: pathlib.Path) -> None:
-    """A picking lease naming a gone process, and the loop's last event."""
+def _record_lease(state: pathlib.Path, trace: pathlib.Path, pid: int = GONE_PID) -> None:
+    """A picking lease naming ``pid`` (by default a gone process), and the loop's last event."""
     loops = state / "loops"
-    loops.mkdir(parents=True)
-    lease = {"pid": GONE_PID, "start_ticks": 1, "role": "picker", "started_at": "2026-12-02T08:00:00+00:00"}
+    loops.mkdir(parents=True, exist_ok=True)
+    ticks = 1 if pid == GONE_PID else None
+    lease = {"pid": pid, "start_ticks": ticks, "role": "picker", "started_at": "2026-12-02T08:00:00+00:00"}
     (loops / "picker.json").write_text(json.dumps(lease), encoding="utf-8")
     event = {"source": loop_handover.LOOP_SOURCE, "event_type": "loop.tick", "occurred_at": LAST_LOOP_EVENT}
     trace.write_text(json.dumps(event) + "\n", encoding="utf-8")
@@ -58,7 +60,7 @@ def _recorded_seams(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> 
     monkeypatch.setattr(status_package, "_now", lambda: CLOCK)
     monkeypatch.setattr(status_package, "_board", lambda _repo: [])
     monkeypatch.setattr(status_package, "_store", lambda: None)
-    _record_lost_loop(state, trace)
+    _record_lease(state, trace)
     return state
 
 
@@ -93,3 +95,14 @@ def test_a_stopped_loop_is_not_read_out_as_lost(
     say = _overview_say(tmp_path)
     assert not say.startswith(ALARM)
     assert say.startswith("The loop is stopped, as you asked")
+
+
+def test_a_running_loop_is_not_read_out_as_lost(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    """The lease names a process that still runs: the overview never opens with the alarm."""
+    state = _recorded_seams(monkeypatch, tmp_path)
+    _record_lease(state, tmp_path / "follow.jsonl", pid=os.getpid())
+    assert status_package.read_overview([], repo="owner/repo").loop.state == "running"
+    say = _overview_say(tmp_path)
+    assert not say.startswith(ALARM)
