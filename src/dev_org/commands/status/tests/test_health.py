@@ -74,7 +74,7 @@ def free_text(files: str) -> str:
 
 def test_live_session_is_live():
     """A running session with a recent sign of life is LIVE (green)."""
-    state = gather._session_state(proc_live=False, recent=True, row_status="running", has_open_pr=False)  # noqa: SLF001
+    state = gather._session_state(proc_live=False, recent=True, row_status="running", has_open_pr=False)
     assert state == "live"
 
 
@@ -84,25 +84,25 @@ def test_stale_view_with_a_live_process_is_named_stale_live_not_live():
     The acceptance criterion: a stale tmux view is flagged, never counted as
     live, even when the delivery process behind it is still alive.
     """
-    state = gather._session_state(proc_live=True, recent=False, row_status="running", has_open_pr=False)  # noqa: SLF001
+    state = gather._session_state(proc_live=True, recent=False, row_status="running", has_open_pr=False)
     assert state == "stale-live"
 
 
 def test_stale_view_with_no_process_is_stale():
     """A running session with no sign of life for hours and no process is a stale view."""
-    state = gather._session_state(proc_live=False, recent=False, row_status="running", has_open_pr=False)  # noqa: SLF001
+    state = gather._session_state(proc_live=False, recent=False, row_status="running", has_open_pr=False)
     assert state == "stale"
 
 
 def test_completed_attempt_with_open_pr_is_checking():
     """A completed attempt whose pull request is open waits in CI: checking."""
-    state = gather._session_state(proc_live=False, recent=False, row_status="completed", has_open_pr=True)  # noqa: SLF001
+    state = gather._session_state(proc_live=False, recent=False, row_status="completed", has_open_pr=True)
     assert state == "checking"
 
 
 def test_failed_attempt_is_failed():
     """A failed attempt is red (broken), the supervisor's attention."""
-    state = gather._session_state(proc_live=False, recent=True, row_status="failed", has_open_pr=False)  # noqa: SLF001
+    state = gather._session_state(proc_live=False, recent=True, row_status="failed", has_open_pr=False)
     assert state == "failed"
 
 
@@ -124,7 +124,7 @@ def test_session_rows_collapse_one_issue_to_one_session():
             "data_updated_at": NOW.isoformat(),
         },
     ]
-    sessions = health._session_rows(rows, [], set(), now=NOW)  # noqa: SLF001
+    sessions = health._session_rows(rows, [], set(), now=NOW)
     assert len(sessions) == 1
     assert sessions[0].number == "1"
     assert sessions[0].state == "live"
@@ -259,7 +259,7 @@ def sample_row(number: str, state: str, hours_ago: float) -> health.SessionRow:
 
 def style_colour() -> health._Style:
     """The view drawn with colour and wide unicode marks, as on a terminal."""
-    return health._Style(width=80, ascii_marks=False, colour=True)  # noqa: SLF001
+    return health._Style(width=80, ascii_marks=False, colour=True)
 
 
 def test_render_holds_all_five_rows_of_the_supervisor_agenda():
@@ -275,7 +275,7 @@ def test_render_holds_all_five_rows_of_the_supervisor_agenda():
         blocked=None,
         repo="roykollensvendsen/dev-org",
         now=NOW,
-        style=health._Style(width=80, ascii_marks=True, colour=False),  # noqa: SLF001,
+        style=health._Style(width=80, ascii_marks=True, colour=False),
     )
     text = "\n".join(out)
     for row in ("sessions  ", "next   ", "holds  ", "chain  ", "last   "):
@@ -294,7 +294,7 @@ def test_a_pipe_renders_ascii_marks_and_no_escape_codes():
         blocked=None,
         repo="roykollensvendsen/dev-org",
         now=NOW,
-        style=health._Style(width=80, ascii_marks=True, colour=False),  # noqa: SLF001,
+        style=health._Style(width=80, ascii_marks=True, colour=False),
     )
     text = "\n".join(out)
     assert "\033[" not in text
@@ -348,7 +348,7 @@ def test_no_colour_means_no_escape_codes_even_when_asked():
         blocked=None,
         repo="roykollensvendsen/dev-org",
         now=NOW,
-        style=health._Style(width=80, ascii_marks=True, colour=False),  # noqa: SLF001,
+        style=health._Style(width=80, ascii_marks=True, colour=False),
     )
     assert any("\033[" in line for line in colour_view)  # colour only when allowed
     assert not any("\033[" in line for line in plain_view)
@@ -400,7 +400,7 @@ def test_blocked_notice_is_red_above_everything():
         blocked="/home/roy/.config/dev-org/BLOCKED.md",
         repo="roykollensvendsen/dev-org",
         now=NOW,
-        style=health._Style(width=80, ascii_marks=True, colour=False),  # noqa: SLF001
+        style=health._Style(width=80, ascii_marks=True, colour=False),
     )
     assert "BLOCKED:" in plain[0]
     assert "\033[" not in plain[0]  # a pipe still carries the word, never an escape
@@ -446,7 +446,7 @@ def test_render_names_when_the_merge_pass_last_ran():
         blocked=None,
         repo="roykollensvendsen/dev-org",
         now=NOW,
-        style=health._Style(width=80, ascii_marks=True, colour=False),  # noqa: SLF001
+        style=health._Style(width=80, ascii_marks=True, colour=False),
         merge=merge,
     )
     text = "\n".join(out)
@@ -471,7 +471,7 @@ def test_a_silent_merge_pass_turns_the_merge_row_red_and_alarms():
         blocked=None,
         repo="roykollensvendsen/dev-org",
         now=NOW,
-        style=health._Style(width=80, ascii_marks=True, colour=False),  # noqa: SLF001
+        style=health._Style(width=80, ascii_marks=True, colour=False),
         merge=merge,
     )
     text = "\n".join(out)
@@ -506,7 +506,7 @@ def test_merge_silent_yields_to_blocked_and_loop_down_in_the_alarm_order():
         blocked="/home/roy/.config/dev-org/BLOCKED.md",
         repo="roykollensvendsen/dev-org",
         now=NOW,
-        style=health._Style(width=80, ascii_marks=True, colour=False),  # noqa: SLF001
+        style=health._Style(width=80, ascii_marks=True, colour=False),
         merge=merge,
     )
     assert "BLOCKED:" in blocked[0]  # blocked wins the alarm line
@@ -519,7 +519,7 @@ def test_merge_silent_yields_to_blocked_and_loop_down_in_the_alarm_order():
         blocked=None,
         repo="roykollensvendsen/dev-org",
         now=NOW,
-        style=health._Style(width=80, ascii_marks=True, colour=False),  # noqa: SLF001
+        style=health._Style(width=80, ascii_marks=True, colour=False),
         merge=merge,
     )
     assert "LOOP DOWN:" in down[0]  # a dead loop outranks a silent merge pass
@@ -537,14 +537,14 @@ def test_the_merge_pass_heartbeat_is_read_from_the_watchs_one_file(monkeypatch, 
     monkeypatch.setattr(gather, "MERGE_PASS_HEARTBEAT", hb)
 
     # Absent file: no last time, never a fabricated silence (a fresh watch).
-    fresh = health._merge_pass_heartbeat(now=NOW)  # noqa: SLF001
+    fresh = health._merge_pass_heartbeat(now=NOW)
     assert fresh.last_ts is None
     assert fresh.silent is False
 
     # A recent pass within the bound: not silent.
     body = f"last_pass_ts={NOW.timestamp()}\nlongest_call_s=12\nlongest_call=blockage\n"
     hb.write_text(body, encoding="utf-8")
-    recent = health._merge_pass_heartbeat(now=NOW)  # noqa: SLF001
+    recent = health._merge_pass_heartbeat(now=NOW)
     assert recent.last_ts == NOW.timestamp()
     assert recent.silent is False
     assert recent.longest_call == "blockage"
@@ -552,7 +552,7 @@ def test_the_merge_pass_heartbeat_is_read_from_the_watchs_one_file(monkeypatch, 
 
     # A pass silent past the bound: silent (the fault the watch restarts on).
     hb.write_text(f"last_pass_ts={NOW.timestamp() - 3000}\n", encoding="utf-8")
-    silent = health._merge_pass_heartbeat(now=NOW)  # noqa: SLF001
+    silent = health._merge_pass_heartbeat(now=NOW)
     assert silent.silent is True
 
 
