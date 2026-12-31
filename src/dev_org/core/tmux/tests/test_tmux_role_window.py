@@ -30,7 +30,7 @@ OWN = ["tmux", "set-window-option", "-t", "=devorg:@9", "@devorg", "1"]
 
 
 def _move(window_id: str, index: int = 1) -> list[str]:
-    return ["tmux", "move-window", "-s", window_id, "-t", f"=devorg:{index}"]
+    return ["tmux", "move-window", "-d", "-s", window_id, "-t", f"=devorg:{index}"]
 
 
 def _mark(window_id: str, role: str = "loop") -> list[str]:
