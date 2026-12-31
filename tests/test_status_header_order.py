@@ -56,7 +56,8 @@ def _troubled_sources(**_facts: object) -> list[cli_view.Source]:
     return [
         cli_view.Source("board", read_at=BOARD_READ),
         cli_view.Source("log", state=cli_view.SourceState.UNREACHABLE, since=LOG_LOST, reason=LOG_CAUSE),
-        cli_view.Source("engine", read_at=NOW),
+        # read now, not at import: a test run minutes after import would see a stale engine
+        cli_view.Source("engine", read_at=datetime.now(UTC)),
     ]
 
 
