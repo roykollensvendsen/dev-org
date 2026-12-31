@@ -6,6 +6,9 @@ It gives the real start's verdict, reason and exit code, framed as
 line in the log, because a hub refusal is decided with a journal that keeps
 nothing. With a rented place it also lists every check made before renting,
 and rents nothing (issue #2853).
+
+This helper is shared by the verbs, so it imports none of them: the deliver
+command hands in its board checks and the delivery wiring (issue #6435).
 """
 
 from __future__ import annotations
@@ -17,12 +20,13 @@ from dev_org import hub_facts, service
 from dev_org.attempts import run as attempt_run
 from dev_org.attempts import trajrl_checks
 from dev_org.cli_shell import CliError, Exit, result, unreachable
-from dev_org.commands import deliver_guard, wiring
 from dev_org.core import hub_checks
 from dev_org.core.delivery_error import DeliveryError
 
 if TYPE_CHECKING:
     import argparse
+    import types
+    from collections.abc import Callable
 
 
 def _keep_nothing(_record: dict[str, object]) -> None:
@@ -40,9 +44,9 @@ def _hub_refusal(command: str, external_id: str) -> int | None:
     return int(Exit.FAILED)
 
 
-def _place_refusal(args: argparse.Namespace, external_id: str) -> int | None:
+def _place_refusal(wiring: types.ModuleType, args: argparse.Namespace, external_id: str) -> int | None:
     """List every check of a rented place; the exit code when one would stop the run, or ``None``."""
-    checks = attempt_run.place_checks(wiring.delivery_wiring(), args, external_id=external_id)
+    checks = attempt_run.place_checks(wiring, args, external_id=external_id)
     for check in checks:
         result(f"{check.state:<13}  {check.name}: {check.found}")
     stop = next((check for check in checks if check.state == trajrl_checks.STOPS), None)
@@ -53,11 +57,21 @@ def _place_refusal(args: argparse.Namespace, external_id: str) -> int | None:
     return int(Exit.FAILED)
 
 
-def deliver(issue: int, args: argparse.Namespace) -> int:
-    """``deliver --dry-run``: the board's checks, the hub's and the rented place's, as a start makes them."""
+def deliver(
+    issue: int,
+    args: argparse.Namespace,
+    *,
+    guard: Callable[[], None],
+    wiring: Callable[[], types.ModuleType],
+) -> int:
+    """``deliver --dry-run``: the board's checks, the hub's and the rented place's, as a start makes them.
+
+    ``guard`` makes a real start's board checks for this issue, and ``wiring``
+    gives the delivery wiring whose seams the rented place's checks read.
+    """
     repo = args.repo
     try:
-        deliver_guard.guard_deliverable(issue, repo=repo)
+        guard()
     except CliError as refusal:
         result(hub_checks.NOTHING_STARTED)
         refusal.message = hub_checks.as_dry_run(refusal.message)
@@ -68,7 +82,7 @@ def deliver(issue: int, args: argparse.Namespace) -> int:
         raise unreachable("the board cannot be read", why=str(error), next_step="dev-org status") from error
     refused = _hub_refusal("deliver", f"GH-{issue}")
     if refused is None:
-        refused = _place_refusal(args, f"GH-{issue}")
+        refused = _place_refusal(wiring(), args, f"GH-{issue}")
     if refused is not None:
         return refused
     result(f"dev-org deliver: would deliver GH-{issue} on {repo}")
