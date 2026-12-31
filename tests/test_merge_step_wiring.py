@@ -64,7 +64,7 @@ def ran(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.setattr(ready_on_ci_round, "look_round", _noting(names, look))
     monkeypatch.setattr(merge_pass, "loop_merge_pass", lambda *_a, **_k: _noting(names, merge, "merged #1"))
     monkeypatch.setattr(workspace_round, "WorkspaceRound", lambda *_a: _noting(names, clean))
-    monkeypatch.setattr(quality_refresh, "loop_refresher", lambda _workspace: _Refresher(names))
+    monkeypatch.setattr(quality_refresh, "loop_refresher", lambda _workspace, _history: _Refresher(names))
     return names
 
 
