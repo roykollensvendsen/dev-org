@@ -29,6 +29,7 @@ from dev_org.core.views.delivery_window import (
     render_delivery_window,
 )
 from dev_org.core.views.needs import needs_kind, window_options
+from dev_org.core.views.state_colour import paint_row, paint_status_mark
 from dev_org.core.views.text import clean_text, display_width
 
 if TYPE_CHECKING:
@@ -84,6 +85,7 @@ def status_line(
     *,
     width: int,
     session: str = "devorg",
+    color: bool = False,
 ) -> str:
     """The status line of the devorg session from its head and windows (TMUX-R5).
 
@@ -96,25 +98,29 @@ def status_line(
     head and the whole list do not fit the width, the list keeps only the
     windows that wait on the operator, in index order, the current one in
     brackets if it is among them (a list that still does not fit is cut by
-    tmux with ``<``/``>``, never here).
+    tmux with ``<``/``>``, never here). With ``color``, each mark takes its
+    state's colour as a tmux style, and nothing else is coloured (TMUX-R9).
     """
     width = max(width, 1)
 
-    def token(win: StatusWindow) -> str:
-        body = f"{win.name} stale" if win.stale and win.mark else f"{win.name}{win.mark}"
+    def token(win: StatusWindow, *, paint: bool) -> str:
+        mark = paint_status_mark(win.mark) if paint else win.mark
+        body = f"{win.name} stale" if win.stale and win.mark else f"{win.name}{mark}"
         return f"[{body}]" if win.current else body
 
-    def compose(shown: Sequence[StatusWindow]) -> str:
-        parts = [head, *[token(win) for win in shown]]
+    def compose(shown: Sequence[StatusWindow], *, paint: bool = False) -> str:
+        parts = [head, *[token(win, paint=paint) for win in shown]]
         return " ".join(parts)
 
     if any(win.name == "status" and win.stale for win in windows):
         head = f"STALE: {head}"
-    line = compose(windows)
-    if display_width(line) > width:
-        line = compose([win for win in windows if win.waits])
-    if width >= STATUS_RIGHT_FROM and display_width(line) + display_width(" " + session) <= width:
-        line = line + " " * (width - display_width(line) - display_width(session)) + session
+    shown = list(windows)
+    if display_width(compose(shown)) > width:
+        shown = [win for win in windows if win.waits]
+    plain = compose(shown)
+    line = compose(shown, paint=color)
+    if width >= STATUS_RIGHT_FROM and display_width(plain) + display_width(" " + session) <= width:
+        line = line + " " * (width - display_width(plain) - display_width(session)) + session
     return line
 
 
@@ -174,7 +180,7 @@ class ViewLoop:
             self._sleep(self._interval)
 
 
-def in_place_frame(lines: Sequence[str], *, clear: bool = False) -> str:
+def in_place_frame(lines: Sequence[str], *, clear: bool = False, color: bool = False) -> str:
     """One drawing-in-place frame: cursor home, the rows, clear to the end.
 
     A pane process writes this frame to its own terminal and then writes it
@@ -182,9 +188,15 @@ def in_place_frame(lines: Sequence[str], *, clear: bool = False) -> str:
     scrolls away and scrollback does not grow (TMUX-R11). Each row is erased
     before it is drawn, so a shorter row leaves none of the longer one behind
     (issue #5614). ``clear`` wipes the screen first, for the very first frame.
+    With ``color``, a row's state mark and state word take the state's
+    colour once the row is cleaned, so outside text can never colour itself
+    and nothing else is coloured (TMUX-R9).
     """
     head = "\033[H\033[2J" if clear else "\033[H"
-    return head + "\r\n".join(f"\033[K{clean_text(line)}" for line in lines) + "\033[J"
+    rows = [clean_text(line) for line in lines]
+    if color:
+        rows = [paint_row(row) for row in rows]
+    return head + "\r\n".join(f"\033[K{row}" for row in rows) + "\033[J"
 
 
 __all__ = [

@@ -24,6 +24,8 @@ how to read the log or talk to tmux. That is the caller's job.
   surface shows, and whether a stall waits on the owner (issue #5549).
 - `text.py`: how outside text and clock times are drawn on a pane, and how
   a row too wide for it is cut at the right (TMUX-R10).
+- `state_colour.py`: the one colour of each state, and how a row or the
+  status line colours a state's mark and word and nothing else (TMUX-R9).
 - `overview.py`: window 0, the status lines fitted to the pane's height
   and width (TMUX-R10, TMUX-R13).
 - `windows.py`: the delivery window with its layout and give-way order, the
