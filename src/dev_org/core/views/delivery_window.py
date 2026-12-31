@@ -17,7 +17,6 @@ commands. Other modules import these names through
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.core.log import word_for
@@ -33,22 +32,25 @@ from dev_org.core.views.needs import (
     _title_of,
 )
 from dev_org.core.views.needs_facts import _Facts, _facts, _issue_records
-from dev_org.core.views.text import CLAIMED_MARK, clean_text, display_width
+from dev_org.core.views.text import (
+    CLAIMED_MARK,
+    clean_text,
+    display_width,
+    log_reading,
+    truth_bar,
+)
 from dev_org.core.views.text import cut_right as _cut_right
 from dev_org.core.views.text import ellipsis as _ellipsis
+from dev_org.core.views.text import filled_bar as _bar
 from dev_org.core.views.text import moment_short as _moment_short
 from dev_org.core.views.text import record_text as _clean_text
 from dev_org.core.views.text import take as _take
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from datetime import datetime
 
     from dev_org.core.log import LogRecord
-
-#: The truth bar reads ``stale`` when the last good read of the log is older
-#: than this (TMUX-R12).
-LOG_STALE_AFTER_S = 15
-
 
 #: The header rows that can give way, in the order they go (TMUX-R14).
 GIVE_WAY_ORDER = (7, 6, 5, 4, 3, 8)
@@ -253,13 +255,6 @@ _STATE_CHANGE_RECORD = {
 }
 
 
-def _bar(prefix: str, width: int, *, utf8: bool) -> str:
-    """A bar filled with ``-`` to the width (TMUX-R12, TMUX-R18)."""
-    if display_width(prefix) >= width:
-        return _cut_right(prefix, width, utf8=utf8)
-    return prefix + " " + "-" * (width - display_width(prefix) - 1)
-
-
 def _wrap_sentences(text: str, width: int) -> list[str]:
     """Sentences wrapped at spaces: the one text on a pane that may wrap."""
     lines: list[str] = []
@@ -419,43 +414,6 @@ def _labelled_seen_checked(label: str, value: str, *, width: int, utf8: bool, is
 
 
 @dataclass(frozen=True)
-class _LogReading:
-    """How the view's last read of the log went, for the truth bar (TMUX-R12).
-
-    ``broken_since`` is set only when the read failed: the rows that rest on
-    the log then say ``unknown since`` (TMUX-E16).
-    """
-
-    state: str
-    moment: datetime
-    broken_since: datetime | None = None
-
-
-def _failed_reading(
-    read_at: datetime, last_good_read_at: datetime | None, failed_since: datetime | None
-) -> _LogReading:
-    """A log that could not be read: the last good moment, and since when it is broken."""
-    return _LogReading(
-        state="unreachable",
-        moment=last_good_read_at or failed_since or read_at,
-        broken_since=failed_since or last_good_read_at or read_at,
-    )
-
-
-def _good_reading(read_at: datetime, last_good_read_at: datetime | None) -> _LogReading:
-    """A log that was read: ``stale`` once its last good read is too old, else ``ok``."""
-    moment = last_good_read_at or read_at
-    stale = read_at - moment > timedelta(seconds=LOG_STALE_AFTER_S)
-    return _LogReading(state="stale" if stale else "ok", moment=moment)
-
-
-def _truth_prefix(reading: _LogReading) -> str:
-    """The truth bar's words: the log's state, and when it was last read, with the zone."""
-    zone = reading.moment.tzname() or ""
-    return f"-- log {reading.state}, read {reading.moment:%H:%M:%S} {zone}".rstrip()
-
-
-@dataclass(frozen=True)
 class DeliveryInput:
     """What a caller tells the delivery window to draw, in one object.
 
@@ -494,12 +452,12 @@ def render_delivery_window(window_input: DeliveryInput) -> list[str]:
     issue_records = _issue_records(window_input.records, window_input.issue)
     facts = _facts(window_input.records, issue_records, read_at=window_input.read_at)
 
-    if window_input.read_failed:
-        reading = _failed_reading(
-            window_input.read_at, window_input.last_good_read_at, window_input.failed_since
-        )
-    else:
-        reading = _good_reading(window_input.read_at, window_input.last_good_read_at)
+    reading = log_reading(
+        window_input.read_at,
+        window_input.last_good_read_at,
+        read_failed=window_input.read_failed,
+        failed_since=window_input.failed_since,
+    )
     broken_since = reading.broken_since
     header = _HeaderInput(
         facts=facts,
@@ -523,7 +481,7 @@ def render_delivery_window(window_input: DeliveryInput) -> list[str]:
         5: seen_row,
         6: checked_row,
         7: _cut_right(f"{'next':<{LABEL_WIDTH}}{next_value}", width, utf8=window_input.utf8),
-        8: _bar(_truth_prefix(reading), width, utf8=window_input.utf8),
+        8: truth_bar(reading, width, utf8=window_input.utf8),
     }
     needs = _needs_for(
         facts,
