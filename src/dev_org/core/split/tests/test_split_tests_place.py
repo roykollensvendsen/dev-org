@@ -12,6 +12,8 @@ MOVED = (
     "test_split_render_fields.py",
     "test_split_carry_steps.py",
     "test_split_rewrite.py",
+    "test_split_guide.py",
+    "test_split_module_uses.py",
 )
 #: The bounded proposal test reads the board loop, so it lies with the flow tests.
 BOUNDED = HERE.parents[1] / "flow" / "tests" / "test_split_proposal_bounded.py"
