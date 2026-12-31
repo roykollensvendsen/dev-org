@@ -18,10 +18,11 @@ from __future__ import annotations
 import json
 import os
 import sys
+from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, settings
+from dev_org import cli_shell, cli_view, settings
 from dev_org.commands.status import refusal_hint
 from dev_org.commands.status.gather import AT_ONCE as AT_ONCE
 from dev_org.commands.status.gather import ATTEMPT_BUDGET as ATTEMPT_BUDGET
@@ -63,6 +64,7 @@ from dev_org.commands.status.render import _state_line as _state_line
 from dev_org.commands.status.render import _where_suffix as _where_suffix
 from dev_org.commands.status.render import (
     entry_document,
+    entry_lines,
     needs_body,
     needs_you_lines,
     overview_document,
@@ -168,11 +170,55 @@ def _watch() -> int:
     return 0
 
 
+@dataclass(frozen=True)
+class IssueNow:
+    """One issue as the overview reads it after a change, and what needs the operator.
+
+    A command that changes one issue, such as ``say`` or ``answer``, shows
+    the issue in its new state with these lines (CLI-R25).
+    """
+
+    lines: list[str]
+    needs_you: int
+
+
+def issue_now(number: str) -> IssueNow:
+    """The issue's two lines (CLI-R10) and the count of what needs the operator, read once.
+
+    When the board cannot be read, or no longer holds the issue, the lines
+    are empty: the command still says what it did. The overview reads a lost
+    board as no issues at all, so it never raises here.
+    """
+    seen = read_overview([])
+    needs_you = len(seen.blocks.get("needs_you", []))
+    for entries in seen.blocks.values():
+        for entry in entries:
+            if entry[0].external_id == number:
+                return IssueNow(lines=entry_lines(entry, seen.view), needs_you=needs_you)
+    return IssueNow(lines=[], needs_you=needs_you)
+
+
+def done_line(done: str, now: datetime) -> str:
+    """Line one of a change: what was done, then the local time and its zone once (CLI-R25)."""
+    when = f"{cli_view.clock(now)} {cli_view.zone_name(now)}".strip()
+    return f"{done} at {when}"
+
+
+def needs_you_line(count: int) -> str:
+    """The closing line of ``answer``: ``N need you now``, also when N is 0 (CLI-R25)."""
+    word = "needs" if count == 1 else "need"
+    return f"{count} {word} you now"
+
+
 __all__ = [
+    "IssueNow",
     "Overview",
+    "done_line",
     "entry_document",
+    "issue_now",
     "needs_body",
     "needs_you_count",
+    "needs_you_line",
     "needs_you_lines",
     "overview_document",
     "overview_lines",
