@@ -17,6 +17,7 @@ MOVED = {
     "test_log.py": HERE,
     "test_log_guide.py": HERE,
     "test_log_module_uses.py": HERE,
+    "test_log_three_answers.py": HERE,
     "test_log_exporter.py": STATE_TESTS,
 }
 
