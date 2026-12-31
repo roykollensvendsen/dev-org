@@ -7,6 +7,12 @@ Two reliefs already act on their own: the groom lane labels a blocker
 ``flow.idle`` spell names, this records one ``flow.relieved`` with the spell,
 the rule that acted, the item, the waiting issues it frees, and the evidence
 the rule read. It only reads the events the loop already sent.
+
+A spell can also wait on a reason rather than an issue: ``it must be split
+first`` (issue #6469). The groomer ends that wait for one issue when it
+carries out the issue's split (``split.carried_out``) or keeps it whole
+(``split.kept_whole``); when it does so for an issue the spell grouped under
+that reason, the same one ``flow.relieved`` is recorded, freeing that issue.
 """
 
 from __future__ import annotations
@@ -18,6 +24,12 @@ if TYPE_CHECKING:
 
 #: The relief event each rule is read from.
 RULES = {"backlog.blocker_ready": "blocker_made_ready", "backlog.groom_held": "groom_held"}
+
+#: The skip reason of an issue that waits for the groomer to split it (``core/board.py``).
+SPLIT_FIRST = "it must be split first"
+
+#: The groomer's events that end one issue's wait for a split, by the rule each is read as.
+SPLIT_RULES = {"split.carried_out": "split_carried_out", "split.kept_whole": "split_kept_whole"}
 
 #: The fields every ``flow.relieved`` carries.
 REQUIRED = ("spell", "rule", "item", "frees", "evidence")
@@ -54,6 +66,8 @@ def relieved(
 
     ``spell`` is the open spell's ``flow.idle`` payload.
     """
+    if event_type in SPLIT_RULES:
+        return split_relieved(SPLIT_RULES[event_type], payload, spell)
     rule = RULES.get(event_type)
     item = str(payload.get("external_id") or "")
     blocker = str(spell.get("blocker") or "")
@@ -70,6 +84,28 @@ def relieved(
     return record
 
 
+def split_relieved(
+    rule: str, payload: Mapping[str, object], spell: Mapping[str, object]
+) -> dict[str, object] | None:
+    """The ``flow.relieved`` payload when the groomer ends a split wait the open spell waits on, else None.
+
+    Only a spell named after ``it must be split first`` is relieved, and only by
+    an issue it grouped under that reason; the record frees that one issue.
+    """
+    item = _number(str(payload.get("external_id") or ""))
+    if str(spell.get("blocker") or "") != SPLIT_FIRST or item not in _freed(spell, SPLIT_FIRST):
+        return None
+    record: dict[str, object] = {
+        "spell": {"blocker": SPLIT_FIRST, "idle_s": spell.get("idle_s"), "waiting": spell.get("waiting")},
+        "rule": rule,
+        "item": item,
+        "frees": [item],
+        "evidence": {"event": rule, "title": payload.get("title"), "reason": SPLIT_FIRST},
+    }
+    check_relieved(record)
+    return record
+
+
 def _freed(spell: Mapping[str, object], blocker: str) -> list[str]:
     """The waiting issues the spell grouped under the blocker."""
     groups = spell.get("groups")
@@ -81,4 +117,13 @@ def _freed(spell: Mapping[str, object], blocker: str) -> list[str]:
     return []
 
 
-__all__ = ["REQUIRED", "RULES", "ReliefRecordError", "check_relieved", "relieved"]
+__all__ = [
+    "REQUIRED",
+    "RULES",
+    "SPLIT_FIRST",
+    "SPLIT_RULES",
+    "ReliefRecordError",
+    "check_relieved",
+    "relieved",
+    "split_relieved",
+]

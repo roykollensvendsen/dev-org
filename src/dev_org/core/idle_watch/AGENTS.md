@@ -19,7 +19,8 @@ runs only this part, no longer reaches the whole stall watch.
 - `idle.py`: names an idle spell, when lanes stand free while ready issues
   wait, grouped by the item they wait on, largest first (issue #3613).
 - `idle_sent_back.py`: keeps the sent-back pull requests an idle spell names.
-- `idle_relief.py`: records one `flow.relieved` for a relief of an idle spell (issue #3622).
+- `idle_relief.py`: records one `flow.relieved` for a relief of an idle spell (issue #3622),
+  including the groomer splitting an issue a spell waits on for a split (issue #6469).
 - `module.toml`: the module's name and the modules its code may import.
 
 ## What it may use
