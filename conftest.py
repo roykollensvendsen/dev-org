@@ -43,6 +43,7 @@ import live_state_writes
 import pytest
 import snapshot_history
 
+from dev_org import cli as _cli
 from dev_org import delivery_wiring, look_wiring, loop_control, service, settings
 from dev_org.agents import diagnosis_engine
 from dev_org.commands import wiring as commands_wiring
@@ -59,10 +60,12 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 # A test that calls a command without loading the command line still finds the delivery
-# wiring (issue #5403) and the attempt parts (issue #5427) the command line hands in.
+# wiring (issue #5403), the attempt parts (issue #5427) and the idle groom parts (issue #3322)
+# the command line hands in.
 _moved_test_alias.install()
 commands_wiring.hand_in(delivery_wiring)
 commands_wiring.hand_in_attempt_parts(look_wiring.ATTEMPT_PARTS)
+commands_wiring.hand_in_groom_parts(_cli.GROOM_PARTS)
 
 #: The suite's guards: real folders touched even by a subprocess (issue #4830),
 #: ``--reverse`` order (issue #5279), a hanging test named in time (issue #6072).
