@@ -5,7 +5,9 @@ output. :mod:`dev_org.voice.instruction` holds the frozen instruction
 text and the operator's approval of the surface (VOICE-R31);
 :mod:`dev_org.voice.look` owns the six look tools and the news channel
 that hands the bridge one item when a need begins (VOICE-R23);
-:mod:`dev_org.voice.steer` owns the three steer tools,
+:mod:`dev_org.voice.steer` owns the three steer tools, whose second
+step reads the records again before it acts and waits up to five
+seconds to see its voice-marked event in the log (VOICE-R19),
 :mod:`dev_org.voice.codes` owns the one-time codes behind their yes,
 :mod:`dev_org.voice.news` owns the news item and its "said once" mark,
 :mod:`dev_org.core.lead_session` owns the words lane to the lead session,
