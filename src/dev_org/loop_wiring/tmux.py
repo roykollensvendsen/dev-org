@@ -13,9 +13,11 @@ import stat
 import sys
 
 from dev_org import tmux_view
+from dev_org.core import tmux
 from dev_org.core.tmux import TmuxSessions
 from dev_org.core.tmux.claim import claim_dedicated_session
 from dev_org.core.tmux.names import DEVORG_TMUX_SERVER
+from dev_org.sinks import loop_journal
 
 
 def _tmux_server_up() -> bool:
@@ -37,6 +39,15 @@ def _tmux_server_up() -> bool:
         return stat.S_ISSOCK(socket.stat().st_mode)
     except OSError:
         return False
+
+
+def _tmux_there() -> bool:
+    """Whether a usable tmux is installed; a new absence is logged once (TMUX-R30, issue #6337).
+
+    The tick runs every few seconds, so the shared report writes one
+    ``tmux.missing`` record for each time tmux goes missing, never one per look.
+    """
+    return tmux.MISSING.look(present=tmux.tmux_available(), journal=loop_journal.journal_trace_record)
 
 
 def _tmux_tick() -> None:
@@ -61,7 +72,7 @@ def _tmux_tick() -> None:
     ``devorg`` session on the operator's default server in order and never
     saw the 1813 windows left open on dev-org's own.
     """
-    if not _tmux_server_up():
+    if not _tmux_there() or not _tmux_server_up():
         return
     service_bound = TmuxSessions(
         window_commands={
