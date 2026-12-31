@@ -83,3 +83,17 @@ def test_a_command_before_any_hand_in_says_so(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(wiring, "_handed", [])
     with pytest.raises(RuntimeError, match=r"dev_org\.cli"):
         wiring.delivery_wiring()
+
+
+@pytest.mark.parametrize("name", ["flow_lessons", "learning_wiring", "merge"])
+def test_the_flow_lessons_learning_step_and_merge_command_import_no_loop_wiring(name: str) -> None:
+    """Issue #3322: these commands take their ready parts from the command line, not the loop wiring."""
+    imported = _imported_names(_COMMANDS / f"{name}.py")
+    assert not any(module.startswith(("dev_org.loop_wiring", "dev_org.gateway")) for module in imported)
+
+
+def test_the_command_line_hands_in_the_flow_lesson_learning_and_merge_parts() -> None:
+    """Issue #3322: loading the command line leaves each command's parts where it reads them."""
+    assert wiring.flow_lesson_parts() is cli.FLOW_LESSON_PARTS
+    assert wiring.learning_parts() is cli.LEARNING_PARTS
+    assert wiring.merge_parts() is cli.MERGE_PARTS

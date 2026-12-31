@@ -16,9 +16,10 @@ import re
 import shlex
 import sys
 import types
-from typing import TYPE_CHECKING, Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn, cast
 
 from dev_org import _version as _ver
+from dev_org import board_wiring as _board_wiring
 from dev_org import cli_shell
 from dev_org import delivery_wiring as _delivery_wiring
 from dev_org import engine_facts as _engine_facts
@@ -101,6 +102,7 @@ from dev_org.commands import work as _work
 from dev_org.commands import workload as _workload
 from dev_org.commands.flow_lessons import FlowLessonParts
 from dev_org.commands.learning_wiring import LearningParts
+from dev_org.commands.merge import MergeParts, PullRequestReader
 from dev_org.commands.work_groom import GroomParts
 from dev_org.completion import COMMAND_HELP
 from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
@@ -122,6 +124,7 @@ if TYPE_CHECKING:
     from dev_org.commands.learning_wiring import LessonHost
     from dev_org.commands.work_groom import GroomedBoard
     from dev_org.core.merge import MergeGateway
+    from dev_org.core.merge_door import MergeFront
     from dev_org.core.stopped_groom import ReadStopped, WriteStopped
 
 #: The command ``dev-org`` runs when it is typed alone (CLI-R2).
@@ -386,6 +389,14 @@ def _lesson_gateway(host: LessonHost) -> MergeGateway:
 # The learning step's trace reader and gateway, built here so it knows only their shapes (issue #3322).
 LEARNING_PARTS = LearningParts(trace_lines=TraceLines, gateway=_lesson_gateway)
 
+# The merge command's door to GitHub, built here so the command knows only its shape (issue #3322).
+# The GitHub adapter reads like the merge command's reader; the door's type parameter is invariant.
+MERGE_PARTS = MergeParts(
+    front=cast(
+        "MergeFront[PullRequestReader]", _merge_gateway.merge_front(gateway_type=_board_wiring.GatewayService)
+    )
+)
+
 
 _reexport_service()
 del _reexport_service
@@ -396,6 +407,7 @@ _wiring.hand_in_attempt_parts(_look_wiring.ATTEMPT_PARTS)
 _wiring.hand_in_groom_parts(GROOM_PARTS)
 _wiring.hand_in_flow_lesson_parts(FLOW_LESSON_PARTS)
 _wiring.hand_in_learning_parts(LEARNING_PARTS)
+_wiring.hand_in_merge_parts(MERGE_PARTS)
 
 
 def _refuse_inside_engine(command: str, *, again: str | None = None, reads_only: bool = False) -> None:
