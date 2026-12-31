@@ -19,6 +19,10 @@ On 28.12 PR #4232, which changed only a test, was held because main had
 changed two screens since its head was cut (issue #5714). "Main" is now
 drawn where the head leaves main, the comment names that commit, and it
 shows each changed screen's composed picture rather than its text.
+
+On 31.12 PR #6465 waited for a person although it changed one import line of
+the Stats tab (issue #6474). The Stats and Upkeep tabs, and each Stats chart,
+are now rendered on fixed recorded numbers and compared like any other screen.
 """
 
 from __future__ import annotations
@@ -46,6 +50,8 @@ VIEW_SCREENS = ("org", "places", "needs", "follow", "moves", "versions")
 PROJECT_TABS = ("tab-quality", "tab-stats", "tab-upkeep")
 #: The first part of a Quality view's screen name, ``quality-<view>@<width>`` (issue #4022).
 QUALITY_PREFIX = "quality-"
+#: The first parts of the project tabs' and Stats charts' names, drawn on recorded numbers (issue #6474).
+RECORDED_PREFIXES = ("tab-", "stats-")
 
 #: Files that draw one known part of the view; any other file may draw every screen.
 _DRAWN_BY = (
@@ -61,21 +67,20 @@ _DRAWN_BY = (
 #: The code that takes the pictures, ``tui/shots*.py``; no user ever sees what it draws.
 _PICTURE_CODE = "src/dev_org/tui/shots"
 
-#: Files that draw or record a project tab the comparison never renders (Stats, Upkeep).
+#: Recorded pictures of a project tab, which the comparison never renders.
 #: A change to one of these could look "identical" while its tab changed (issue
 #: #3145, PR #3141). The Quality views are rendered on the approved draft's
-#: numbers (issue #4022), so their files are compared like any other screen.
+#: numbers (issue #4022), and the project tabs and Stats charts on recorded
+#: documents (issue #6474), so the files that draw them are compared like any other.
 _UNRENDERED = (
-    "src/dev_org/tui/stats",
-    "src/dev_org/tui/upkeep.py",
-    "src/dev_org/tui/project_parts.py",
-    "src/dev_org/tui/shots_",
     "docs/design/tui-demo/shots/stats/",
     "docs/design/tui-demo/shots/real/project-",
     "docs/design/tui-demo/shots/real/stats-",
 )
 
-UNRENDERED_TEXT = "This PR changes a project tab the screen comparison never renders, so a person checks it"
+UNRENDERED_TEXT = (
+    "This PR changes a recorded picture the screen comparison never draws, so a person checks it"
+)
 NOT_COMPARED_TEXT = "dev-org could not draw this PR's screens beside main's, so a person checks them"
 
 
@@ -142,9 +147,13 @@ def _same_comment(main: Mapping[str, str], before: str = "") -> str:
     """The comment on a PR that draws the same: every screen, and the Quality views by name (issue #4022)."""
     opening = f"{OWN_MARK}\n{SAME_TEXT} ({', '.join(sorted(main))}); no likeness wait is needed.{before}"
     views = sorted(name for name in main if name.startswith(QUALITY_PREFIX))
-    if not views:
-        return opening
-    return f"{opening}\n\nQuality views compared on the approved draft's numbers: {', '.join(views)}."
+    tabs = sorted(name for name in main if name.startswith(RECORDED_PREFIXES))
+    lines = [opening]
+    if views:
+        lines.append(f"Quality views compared on the approved draft's numbers: {', '.join(views)}.")
+    if tabs:
+        lines.append(f"Project tabs compared on recorded numbers: {', '.join(tabs)}.")
+    return "\n\n".join(lines)
 
 
 def _side(shots: object, name: str) -> dict[str, str] | None:
