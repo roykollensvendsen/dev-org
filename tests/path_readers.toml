@@ -72,7 +72,6 @@
 "tests/test_narrow_contract_skill.py" = ["skills/"]
 "tests/test_no_engine_while_checking.py" = ["docs/"]
 "tests/test_no_parallel_task_list.py" = ["decisions/", "docs/"]
-"tests/test_policy_guide.py" = ["src/dev_org/policy/"]
 "tests/test_pr_shots_after_delivery.py" = ["docs/"]
 "tests/test_project_start_trial_note.py" = ["docs/"]
 "tests/test_protected_paths.py" = ["docs/"]
