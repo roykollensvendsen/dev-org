@@ -14,7 +14,8 @@ from typing import TYPE_CHECKING, Any
 from textual.widgets import TabbedContent
 
 from dev_org.commands import stats as stats_cmd
-from dev_org.tui import screens, stats_charts, stats_series
+from dev_org.commands import stats_series
+from dev_org.tui import screens, stats_charts
 from dev_org.tui import stats as stats_tab
 from dev_org.tui.tests import shots as picture_folder
 from dev_org.tui.top import DevOrgTop

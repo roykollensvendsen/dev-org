@@ -5,6 +5,10 @@ dictionaries, and the pull requests GitHub listed, and returns the series of
 one chart of ``docs/design/tui-demo/stats_demo.py``: PRs by state, lanes in
 use, how deliveries end, and time in each stage. Nothing here reads a file
 or asks GitHub; the command does that and puts the result in its document.
+
+It sits with the stats command, which works the series out, and the Stats tab
+reads it from here; it moved out of the terminal view so the command no
+longer leans on the view (issue #6435).
 """
 
 from __future__ import annotations
@@ -15,7 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.tui import stats_bottleneck, stats_checks, stats_models
+from dev_org.commands import stats_bottleneck, stats_checks, stats_models
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
