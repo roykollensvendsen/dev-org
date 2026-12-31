@@ -37,6 +37,10 @@ def _mark(window_id: str, role: str = "loop") -> list[str]:
     return ["tmux", "set-window-option", "-t", f"devorg:{window_id}", "@devorg_view", role]
 
 
+def _owned(window_id: str) -> list[str]:
+    return ["tmux", "show-options", "-w", "-v", "-q", "-t", f"devorg:{window_id}", "@devorg"]
+
+
 def _start(window_id: str) -> list[str]:
     return ["tmux", "respawn-pane", "-t", f"devorg:{window_id}.0", "-k", VIEW]
 
@@ -48,12 +52,15 @@ class StandIn:
     windows: list[str]
     failing: list[str] | None = None
     seen: list[list[str]] = field(default_factory=list)
+    unmarked: bool = False
 
     def run(self, argv: list[str]) -> tuple[int, str]:
         """Record one command and answer it as tmux would."""
         self.seen.append(argv)
         if argv == self.failing:
             return 1, "refused\n"
+        if argv[1] == "show-options":
+            return 0, "" if self.unmarked else "1\n"
         if argv[1] == "list-windows":
             return 0, "\n".join(self.windows)
         if argv[1] == "new-window":
@@ -71,6 +78,7 @@ class Case:
     messages: list[str] = field(default_factory=list)
     view: str | None = VIEW
     failing: list[str] | None = None
+    unmarked: bool = False
 
 
 #: A status window and a delivery window, neither of which may become ``loop``.
@@ -88,7 +96,7 @@ SESSION = [
 ]
 STATUS = [LIST, LIST, _mark("@1", "status")]
 
-REUSE = [LIST, LIST, LIST, _move("@4"), _mark("@4"), _start("@4")]
+REUSE = [LIST, LIST, _owned("@4"), LIST, _move("@4"), _mark("@4"), _start("@4")]
 CREATE = [LIST, LIST, [*NEW, VIEW], OWN, LIST, _move("@9"), _mark("@9")]
 
 #: Every situation a fixed window can be found in, with nothing going wrong.
@@ -96,9 +104,14 @@ _SITUATIONS = {
     "already in place": Case(MARKED, [LIST, LIST, _mark("@3")]),
     "already there at another index": Case(MARKED_ELSEWHERE, [LIST, LIST, _move("@3"), _mark("@3")]),
     "marked window wins over an unclaimed one": Case(["@4|5||", *MARKED], [LIST, LIST, _mark("@3")]),
-    "unclaimed window in place": Case(UNCLAIMED, [LIST, LIST, LIST, _mark("@4"), _start("@4")]),
+    "unclaimed window in place": Case(UNCLAIMED, [LIST, LIST, _owned("@4"), LIST, _mark("@4"), _start("@4")]),
     "unclaimed window at another index": Case(UNCLAIMED_ELSEWHERE, REUSE),
-    "unclaimed window for a plain shell": Case(UNCLAIMED, [LIST, LIST, LIST, _mark("@4")], view=None),
+    "unclaimed window for a plain shell": Case(
+        UNCLAIMED, [LIST, LIST, _owned("@4"), LIST, _mark("@4")], view=None
+    ),
+    "the operator's unmarked window is never taken over": Case(
+        UNCLAIMED, [LIST, LIST, _owned("@4"), *CREATE[2:]], unmarked=True
+    ),
     "new window": Case(OTHERS, CREATE),
     "new window for a plain shell": Case(
         OTHERS, [LIST, LIST, NEW, OWN, LIST, _move("@9"), _mark("@9")], view=None
@@ -136,7 +149,7 @@ _FAILURES = {
 
 def _lay_frame(case: Case) -> tuple[list[list[str]], list[str]]:
     """Lay the frame for one case; return the commands it sent and its messages."""
-    tmux = StandIn(list(case.windows), case.failing)
+    tmux = StandIn(list(case.windows), case.failing, unmarked=case.unmarked)
     commands = {} if case.view is None else {"loop": case.view}
     messages = TmuxSessions(run=tmux.run, window_commands=commands).ensure_devorg_frame()
     return tmux.seen, messages
