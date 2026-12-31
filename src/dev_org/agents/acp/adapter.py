@@ -436,12 +436,14 @@ class AcpAdapter:
 
         The delivery session carries the chosen model too. Before DEL-R41
         only ``start_work`` did, so a real delivery ran on the engine's
-        default while the log named the configured model.
+        default while the log named the configured model. The journal names
+        the engine's session id, so ``session`` and ``say`` find it (DEL-R44);
+        before issue #6290 a real delivery left the id out.
         """
         new = await self._new_session(conn, workspace)
         session_id: str = new.session_id
         attempt.engine_session_id = session_id
-        self._record_session(task, workspace)
+        self._record_session(task, workspace, session_id=session_id)
         return session_id
 
     def _reset_usage(self) -> None:
