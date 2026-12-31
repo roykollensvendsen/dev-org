@@ -30,6 +30,7 @@ from dev_org.core.delivery.closing_report import closing_part
 from dev_org.core.delivery.completion import unwired_complete, unwired_refs_line, unwired_state_line
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.file_drift import drift_lines, issue_expected_files, untouched_named_line
+from dev_org.core.delivery.open_issue_words import kept_open
 from dev_org.core.delivery.scope_mismatch import untouched_lines
 from dev_org.core.delivery.title_words import fits_intent, title_in_details
 from dev_org.core.delivery.tried import split_results, tried_block
@@ -340,16 +341,20 @@ class PrBodyMixin:
         parts.extend(details)
         if unwired:
             # New code nothing calls never closes its issue (issue #1738).
-            parts.append(unwired_refs_line(number=number, unwired=self._unwired_paths))
+            ending = unwired_refs_line(number=number, unwired=self._unwired_paths)
         elif outcome.complete and self._wire_in:
             # A feature not yet called keeps its issue open until the follow-up merges (issue #1454).
-            parts.append(wired_in_line(number=number, followup=self._wire_in))
+            ending = wired_in_line(number=number, followup=self._wire_in)
         elif outcome.complete:
             # RULE: a self-delivered PR body always ends with its Closes line
-            parts.append(issue_line.last_lines(number))
+            ending = issue_line.last_lines(number)
         else:
-            parts.append(issue_line.last_lines(number, issue_line.NOT_FINISHED))
-        return "\n".join(parts).rstrip()
+            ending = issue_line.last_lines(number, issue_line.NOT_FINISHED)
+        text = "\n".join(parts)
+        if not ending.startswith("Closes"):
+            # Words above a Part of line never close the issue either (issue #6254).
+            text = kept_open(text)
+        return f"{text}\n{ending}".rstrip()
 
     def _untouched_lines(self, report: EngineReport | None, branch: str) -> list[str]:
         """The details lines for the repository paths What changed names but the branch left alone."""
