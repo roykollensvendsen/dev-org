@@ -680,8 +680,7 @@ class AttemptText:
     external_id: str
     body: str
     ready: bool
-    #: Which attempt at the issue this is in the run, counted from 1.
-    attempt: int = 1
+    attempt: int = 1  # counted from 1 within the run
 
 
 def edit_notice(started: AttemptText, current: BoardIssue) -> dict[str, str] | None:
@@ -690,9 +689,8 @@ def edit_notice(started: AttemptText, current: BoardIssue) -> dict[str, str] | N
     None when nothing changed: the attempt's text is unchanged, and no line
     is written. When ``ready`` was taken off the next attempt waits; a body
     edit by anyone but the operator also holds it (BOARD-R13). The payload
-    has the fields the log page requires: ``change``, ``by`` and ``next``;
-    ``next`` names the attempt in the log page's words, because the record
-    itself carries no attempt number.
+    has the fields the log page requires: ``change``, ``by`` and ``next``,
+    which names the attempt since the record carries no attempt number.
     """
     ready_now = READY_LABEL in current.labels
     if current.body == started.body and ready_now == started.ready:
