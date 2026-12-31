@@ -97,22 +97,38 @@ def cut(graph: Graph, importer: str, imported: str, rank: Mapping[str, int]) -> 
 def cut_and_add(
     graph: Graph, importer: str, imported: str, adds: Iterable[tuple[str, str]], rank: Mapping[str, int]
 ) -> Trial:
-    """The graph without ``importer -> imported`` and with each added import, and the cost both ways."""
+    """The graph without ``importer -> imported`` and with each added import, and the cost both ways.
+
+    An end of an added import the graph does not hold is a module not built yet, added as a new node.
+    """
     after = dict(cut(graph, importer, imported, rank).graph)
     for source, target in adds:
-        _known(graph, source, target)
-        after[source] = after[source] | {target}
+        after[source] = after.get(source, frozenset()) | {target}
+        after.setdefault(target, frozenset())
     found = _trial(graph, after, rank)
     return Trial(after, found.new_cycles, found.new_upward, _total_cost(graph), _total_cost(after))
 
 
 def _node(graph: Graph, name: str, profile: Profile) -> str:
-    """The node of the graph a module name lands in: itself, or the measured module holding it."""
-    found = name if name in graph else target_module(name, set(graph), profile)
-    if found is None:
-        what = f"no module {name!r} in the import graph"
-        raise UnknownPartError(what)
-    return found
+    """The node a module name lands in: itself, the measured module holding it, or a new module."""
+    if name in graph:
+        return name
+    found = target_module(name, set(graph), profile)
+    in_split = name.split(".")[0] in profile.split and "." in name
+    if found is not None and not (in_split and found.endswith(".__init__")):
+        return found
+    return _new_node(name, profile)
+
+
+def _new_node(name: str, profile: Profile) -> str:
+    """The node a module not built yet would be: its package, or its part of a split package."""
+    parts = name.split(".")
+    return ".".join(parts[:2] if parts[0] in profile.split else parts[:1])
+
+
+def new_modules(graph: Graph, added: Iterable[tuple[str, str]]) -> list[str]:
+    """The ends of the added imports the graph does not hold yet, sorted: modules not built yet."""
+    return sorted({n for pair in added for n in pair if n not in graph})
 
 
 def added_import(graph: Graph, spec: str, profile: Profile = CLEAN) -> tuple[str, str]:
@@ -189,11 +205,14 @@ def tried(read: Mapping[str, list[FileFacts]], change: Change, profile: Profile 
     graph = graph_of(empty | _adjacency(import_edges(dict(read), profile)))
     first, second = _pair(change.spec)
     added = [added_import(graph, add, profile) for add in change.adds]
-    found = _act(graph, change.kind, (first, second), added, _rank(graph, profile))
+    fresh = new_modules(graph, added)
+    ranked = _rank({**graph, **dict.fromkeys(fresh, frozenset())}, profile)
+    found = _act(graph, change.kind, (first, second), added, ranked)
     return {
         "change": change.kind,
         "modules": [first, second],
         "added_imports": [list(e) for e in added],
+        "new_modules": fresh,
         "propagation_cost_before": found.cost_before,
         "propagation_cost_after": found.cost_after,
         "new_cycles": [list(c) for c in found.new_cycles],
@@ -223,6 +242,7 @@ def lines(result: Mapping[str, Any]) -> list[str]:
     """The trial's result as the lines ``dev-org quality --try-cut`` or ``--try-join`` prints."""
     first, second = result["modules"]
     out = [f"{result['change']} {first} -> {second} (tried on the graph; no file changed)"]
+    out += [f"new module {m} (not built yet)" for m in result.get("new_modules", ())]
     out += [f"add {a} -> {b}" for a, b in result.get("added_imports", ())]
     if result["change"] == "cut":
         out.append(
