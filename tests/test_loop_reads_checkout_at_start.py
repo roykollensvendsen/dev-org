@@ -13,7 +13,7 @@ import argparse
 
 from tests.test_board_loop import issue
 
-from dev_org import board_wiring, checkout_staleness, cli
+from dev_org import board_wiring, checkout_staleness, cli, stuck_pr_wiring
 from dev_org.commands import workspace_round
 from dev_org.core.checkout_status import CheckoutStatus
 from dev_org.loop_wiring import merge_pass
@@ -35,6 +35,7 @@ def test_main_moving_during_setup_does_not_refuse_a_current_loop(monkeypatch) ->
         board_wiring, "fetch_open_issues", lambda *_a, **_k: [issue("1", labels=("type:delivery",))]
     )
     monkeypatch.setattr(board_wiring, "delivered_reader", lambda _repo: lambda _numbers: frozenset())
+    monkeypatch.setattr(stuck_pr_wiring, "open_prs", lambda _repo: [])  # each look reads them (issue #6297)
     monkeypatch.setattr(workspace_round, "open_issues", lambda _repo: {"1"})
     monkeypatch.setattr(merge_pass, "loop_merge_pass", lambda _repo, **_: lambda: "")
     monkeypatch.setattr(merge_pass, "loop_blockage_check", lambda _repo: lambda: False)

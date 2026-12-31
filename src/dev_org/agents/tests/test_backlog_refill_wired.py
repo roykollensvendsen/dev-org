@@ -13,7 +13,7 @@ import json
 import threading
 from typing import TYPE_CHECKING, Any
 
-from dev_org import board_wiring, engine_facts, loop_events
+from dev_org import board_wiring, engine_facts, loop_events, stuck_pr_wiring
 from dev_org.agents import groom_proposer
 from dev_org.agents.refill_source import Drafted, RefillSource, RefillStep
 from dev_org.commands import refill_wiring, work
@@ -213,6 +213,7 @@ def test_dev_org_work_loop_reaches_the_refill_when_a_look_picks_nothing(
         return 0
 
     monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
+    monkeypatch.setattr(stuck_pr_wiring, "open_prs", lambda _repo: [])  # each look reads them (issue #6297)
     monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda _repo: [epic()])
     monkeypatch.setattr(
         loop_events, "loop_event_sink", lambda: lambda kind, payload: events.append((kind, payload))

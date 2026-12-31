@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import board_wiring, loop_events
+from dev_org import board_wiring, loop_events, stuck_pr_wiring
 from dev_org.backlog.fill import StoredIssue, close_missing, fill
 from dev_org.commands import durable_store, work
 from dev_org.core import loop_handover
@@ -95,6 +95,8 @@ def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Rig:
     monkeypatch.setenv("DEVORG_CONFIG_DIR", str(tmp_path / "config"))
     monkeypatch.setattr(reads, "gh", lambda: "gh")
     monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
+    # Each look reads the open pull requests for a stuck one (issue #6297).
+    monkeypatch.setattr(stuck_pr_wiring, "open_prs", lambda _repo: [])
     monkeypatch.setattr(board_wiring, "fetch_open_issues", partial(reads.fetch_open_issues, run=built.github))
     # The loop's delivered-reader asks GitHub which closed issues are completed;
     # this stand-in board keeps it from reaching the real board (issue #4809).
