@@ -102,6 +102,31 @@ def render(catalogue: dict[str, CatalogueEntry]) -> str:
         "EVENT_CATALOGUE: dict[str, dict[str, object]] = json.loads(\n"
         f'    """{body}"""\n'
         ")\n"
+        "\n"
+        "#: The word of a line whose event the catalogue lacks (LOG-R3).\n"
+        'UNKNOWN_EVENT_WORD = "unknown event"\n'
+        "\n"
+        "\n"
+        "def catalogue_words(event_type: str) -> tuple[str, ...]:\n"
+        '    """The words a line of this event may show in its word column (LOG-R14).\n'
+        "\n"
+        "    An event the catalogue lacks may show only ``unknown event``.\n"
+        '    """\n'
+        "    entry = EVENT_CATALOGUE.get(event_type)\n"
+        '    words = entry.get("words") if entry is not None else None\n'
+        "    if not isinstance(words, list) or not words:\n"
+        "        return (UNKNOWN_EVENT_WORD,)\n"
+        "    return tuple(word for word in words if isinstance(word, str))\n"
+        "\n"
+        "\n"
+        "def kept_word(event_type: str, stored: object) -> str:\n"
+        '    """A stored word when the catalogue gives it to this event, else ``""``.\n'
+        "\n"
+        "    A reader keeps no word the catalogue lacks, so no view prints one.\n"
+        '    """\n'
+        "    if isinstance(stored, str) and stored in catalogue_words(event_type):\n"
+        "        return stored\n"
+        '    return ""\n'
     )
 
 
