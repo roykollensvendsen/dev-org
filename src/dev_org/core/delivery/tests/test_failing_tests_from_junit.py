@@ -15,7 +15,7 @@ from typing import Any, cast
 
 import pytest
 
-from dev_org.core import checks_handback, draft_body, junit_results, retry_failures
+from dev_org.core import checks_handback, draft_body, junit_results
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.core.lifecycle import attempt_outcome
 
@@ -225,7 +225,7 @@ def test_printed_names_still_win_over_junit() -> None:
     }
 
     assert draft_body.failing_tests(verification) == ["tests/test_x.py::test_printed"]
-    assert retry_failures.test_source(verification) == "output"
+    assert junit_results.test_source(verification) == "output"
 
 
 def test_an_unreadable_junit_file_is_no_file(tmp_path: pathlib.Path) -> None:

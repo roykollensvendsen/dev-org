@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import retry_failures
+from dev_org.core import junit_results, retry_failures
 from dev_org.core.junit_results import JUNIT_FAILED
 from dev_org.core.lifecycle import AttemptOutcome, criterion_evidence
 
@@ -150,9 +150,12 @@ def test_the_retry_gets_exactly_these_failures_and_this_text(case: _Case, tmp_pa
 
 
 def test_reading_and_choosing_are_steps_of_their_own_and_none_is_over_ten() -> None:
-    """AC2: the two jobs have their own function, and every function in the file stays within the limit."""
-    path = Path(retry_failures.__file__)
-    functions = PythonAdapter().read(path.parents[2], path).functions or ()
+    """AC2: the two jobs have their own function, and every function in their files stays within the limit.
+
+    The reading moved below the draft steps (issue #6437); the choosing stays with the retry.
+    """
+    paths = [Path(retry_failures.__file__), Path(junit_results.__file__)]
+    functions = [f for path in paths for f in PythonAdapter().read(path.parents[2], path).functions or ()]
     steps = {function.name: function.complexity or 0 for function in functions}
     assert {"_check_failures", "_shown_and_skipped", "failures", "prompt"} <= steps.keys()
     assert {name: count for name, count in steps.items() if count > _LIMIT} == {}

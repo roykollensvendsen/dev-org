@@ -16,9 +16,19 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core import ci_budget, ready_on_ci, ready_on_ci_round, retry_failures
-from dev_org.core.checks_handback import HEAD_NOT_CHECKED
-from dev_org.core.junit_results import JUNIT_FAILED, UNKNOWN_TESTS, UNREAD_RESULTS, runs_tests
+from dev_org.core import ci_budget, ready_on_ci, ready_on_ci_round
+from dev_org.core.junit_results import (
+    HEAD_NOT_CHECKED,
+    JUNIT_FAILED,
+    UNKNOWN_TESTS,
+    UNREAD_RESULTS,
+    counted_failures,
+    failed_on_tests,
+    failures,
+    results_of,
+    runs_tests,
+    test_source,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -86,7 +96,7 @@ def unproven_line(numbers: tuple[str, ...]) -> str:
 
 def failing_tests(verification: dict[str, object]) -> list[str]:
     """The failing tests the local checks named, at most ``MOST_TESTS``."""
-    found = retry_failures.failures(verification)
+    found = failures(verification)
     return [item["name"] for item in found if item.get("kind") == "test"][:MOST_TESTS]
 
 
@@ -100,7 +110,7 @@ def unknown_tests(verification: dict[str, object]) -> list[str]:
     if not suspects or verification.get(HEAD_NOT_CHECKED):  # no check ran on this head (issue #5121)
         return []
     unread = JUNIT_FAILED not in verification
-    return [UNKNOWN_TESTS] if unread or retry_failures.counted_failures(suspects) else []
+    return [UNKNOWN_TESTS] if unread or counted_failures(suspects) else []
 
 
 def _test_checks_failed(verification: dict[str, object]) -> list[object]:
@@ -109,8 +119,8 @@ def _test_checks_failed(verification: dict[str, object]) -> list[object]:
     That is the test step when the run shows which one it is, so a failed
     linter beside a passing test step lists no tests; else every failed check.
     """
-    results = [result for result in retry_failures.results_of(verification) if isinstance(result, dict)]
-    steps = [result for result in results if runs_tests(result) or retry_failures.failed_on_tests(result)]
+    results = [result for result in results_of(verification) if isinstance(result, dict)]
+    steps = [result for result in results if runs_tests(result) or failed_on_tests(result)]
     return [result for result in steps or results if not result.get("passed")]
 
 
@@ -121,7 +131,7 @@ def failed_tests_record(verification: dict[str, object]) -> dict[str, object]:
     or ``local checks: <check> failed`` when no test failed, as for a linter.
     Tests that failed with no readable results say so in words (issue #5883).
     """
-    found = retry_failures.failures(verification)
+    found = failures(verification)
     checks = [item for item in found if item.get("kind") == "check"]
     if not checks:
         return {}
@@ -166,7 +176,7 @@ def checks_failure(verification: dict[str, object]) -> dict[str, object]:
     The loop compares the check and its first error line across issues to
     tell a fault on the hub from one in the issue (issue #4791, issue #5428).
     """
-    found = retry_failures.failures(verification)
+    found = failures(verification)
     checks = [item for item in found if item.get("kind") == "check"]
     if not checks:
         return {}
@@ -191,7 +201,7 @@ def ended_facts(verification: dict[str, object], outcome: AttemptOutcome) -> dic
     """
     return {
         "failing_tests": failing_tests(verification) or unknown_tests(verification),
-        "failing_tests_source": retry_failures.test_source(verification),
+        "failing_tests_source": test_source(verification),
         "unchecked_criteria": unchecked_criteria(outcome),
         "head_checked_locally": not verification.get(HEAD_NOT_CHECKED),
     } | failed_tests_record(verification)
@@ -209,7 +219,7 @@ def kept_facts(
     ``where`` is the pull request, its head and the issue.
     """
     facts = ended_facts(verification, outcome)
-    named = [item["name"] for item in retry_failures.failures(verification) if item.get("kind") == "test"]
+    named = [item["name"] for item in failures(verification) if item.get("kind") == "test"]
     reason = ready_on_ci_round.draft_reason(
         outcome, criteria=criteria, failing_tests=named, changed=changed, where=where
     )

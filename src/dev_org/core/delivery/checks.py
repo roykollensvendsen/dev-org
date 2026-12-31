@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org.core.cargo_results import forget_cargo_output, keep_cargo_output
-from dev_org.core.checks_handback import HEAD_NOT_CHECKED, NARROWED, failing_tests
+from dev_org.core.checks_handback import NARROWED, failing_tests
 from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.delivery import check_tests, late_checks, local_tests, red_tests
 from dev_org.core.delivery.check_env import checks_environment
@@ -31,7 +31,7 @@ from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.tried import FIRST_LINES, first_lines
 from dev_org.core.delivery_error import MissingToolError
 from dev_org.core.job_log import failed_tests_in
-from dev_org.core.junit_results import with_failed_cases
+from dev_org.core.junit_results import HEAD_NOT_CHECKED, with_failed_cases
 from dev_org.core.module_tests import CHANGED_FILES_ENV, CHOSEN_TESTS_ENV
 from dev_org.core.processes import check_mark
 from dev_org.core.red_runs import MAIN_RED, known_red
