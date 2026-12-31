@@ -5,9 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import delivery_wiring, service
-from dev_org.cli_shell import CliError, issue_arg, result
+from dev_org.cli_shell import issue_arg, result
 from dev_org.commands import deliver_guard, dry_run, stop_issue
-from dev_org.sinks.engine_refusal import journal_deliver_refusal
 
 if TYPE_CHECKING:
     import argparse
@@ -43,7 +42,7 @@ def deliver(args: argparse.Namespace) -> int:
         return dry_run.deliver(issue, args)
     # CLI-R27 / DEL-R33: the board checks come before any lease, engine
     # session or writing, so a real refusal is the whole answer in a moment.
-    _guard_and_log(issue, repo=args.repo)
+    deliver_guard.guard_deliverable(issue, repo=args.repo)
     stop_issue.deliver_restart_stopped(issue)
     try:
         if getattr(args, "wait", False):
@@ -55,17 +54,3 @@ def deliver(args: argparse.Namespace) -> int:
         # one-shot answer and the later view agree instead of the cause living
         # only on this terminal.
         return delivery_wiring.refused_exit(refusal)
-
-
-def _guard_and_log(issue: int, *, repo: str) -> None:
-    """Make the board checks, and log a refusal with the words ``deliver`` prints (LOG-R28).
-
-    The refusal still reaches the operator as the command's error; the log
-    keeps the same ``why:`` and ``next:`` lines, so a later reader of
-    ``dev-org log`` learns the cause without running the command again.
-    """
-    try:
-        deliver_guard.guard_deliverable(issue, repo=repo)
-    except CliError as error:
-        journal_deliver_refusal(issue, error=error.message, why=error.why or "", next_step=error.next)
-        raise
