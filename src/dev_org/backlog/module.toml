@@ -21,6 +21,7 @@ uses = [
 tests = [
     "src/dev_org/backlog/tests/test_backlog_lookup.py",
     "src/dev_org/backlog/tests/test_backlog_backup_write.py",
+    "src/dev_org/backlog/tests/test_backup_kept_time.py",
     "src/dev_org/backlog/tests/test_backlog_fill.py",
     "src/dev_org/backlog/tests/test_backlog_close.py",
     "src/dev_org/backlog/tests/test_backlog_close_criteria.py",
