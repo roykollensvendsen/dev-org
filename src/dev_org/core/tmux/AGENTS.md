@@ -31,6 +31,8 @@ every session on it (AGENTS.md at the root, issue #330, t-GH-688).
   Imports none of its siblings, so the folder has no import cycle.
 - `version.py` - whether the installed tmux is there and new enough.
 - `frame.py` - the one `devorg` session with its fixed and delivery windows.
+- `own.py` - gives a window dev-org made its `@devorg` mark, and reads
+  whether a window carries that mark itself (issue #6193).
 - `claim.py` - marks an unmarked `devorg` session on dev-org's own server
   as dev-org's when its windows carry dev-org's window mark.
 - `live.py` - which issues keep a delivery window: a live claim or a running session.
