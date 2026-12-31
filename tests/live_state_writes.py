@@ -56,6 +56,9 @@ UNEXPLAINED_LINE = "unexplained writes: "
 #: The JUnit property of the session that carries the same count, so CI runs add up without the log.
 UNEXPLAINED_PROPERTY = "unexplained_writes"
 
+#: The key a parallel worker hands its reads of the operator's folders on under (DEL-R62).
+READS_PROPERTY = "operator_folder_reads"
+
 #: The heading that opens every report.
 _HEADING = "The operator's dev-org folders"
 
@@ -134,6 +137,16 @@ def begin_session() -> None:
 def record_reads(test: str, paths: list[str]) -> None:
     """Record the files one test read in the operator's folders, for the session report (DEL-R62)."""
     _READS.extend((test, path) for path in paths)
+
+
+def reads() -> list[list[str]]:
+    """The recorded reads as ``[test, path]`` pairs, plain enough to pass from a worker to its controller."""
+    return [[test, path] for test, path in _READS]
+
+
+def add_worker_reads(pairs: list[list[str]]) -> None:
+    """Add the reads one finished parallel worker recorded to this process's report."""
+    _READS.extend((test, path) for test, path in pairs)
 
 
 def read_lines() -> list[str]:

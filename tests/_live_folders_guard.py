@@ -290,9 +290,10 @@ def git_writer(path: str, gits: list[git_runs.GitRun]) -> tuple[str, str] | None
 
 @pytest.hookimpl(optionalhook=True)
 def pytest_testnodedown(node: object) -> None:
-    """Add the unexplained writes a finished parallel worker counted to the controller's total."""
+    """Add the unexplained writes and settings reads a finished parallel worker counted to the controller's."""
     output = getattr(node, "workeroutput", {})
     live_state_writes.add_worker_unexplained(int(output.get(live_state_writes.UNEXPLAINED_PROPERTY, 0)))
+    live_state_writes.add_worker_reads(output.get(live_state_writes.READS_PROPERTY, []))
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -302,6 +303,7 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
     output = getattr(session.config, "workeroutput", None)
     if output is not None:
         output[live_state_writes.UNEXPLAINED_PROPERTY] = count
+        output[live_state_writes.READS_PROPERTY] = live_state_writes.reads()
         return
     junit = session.config.stash.get(xml_key, None)
     if junit is not None:

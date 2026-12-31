@@ -39,7 +39,7 @@ def test_reads_the_operators_settings():
 """
 
 
-def _run_child_suite(tmp_path: Path, missing: Path) -> str:
+def _run_child_suite(tmp_path: Path, missing: Path, *extra: str) -> str:
     """Run one child test that opens ``missing`` for reading, under the project's conftest; its output."""
     suite = tmp_path / "child-suite"
     suite.mkdir()
@@ -50,7 +50,7 @@ def _run_child_suite(tmp_path: Path, missing: Path) -> str:
     done = subprocess.run(
         [
             *(sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:randomly"),
-            *("-p", "conftest", "--rootdir", str(suite), "--confcutdir", str(suite), str(child)),
+            *("-p", "conftest", "--rootdir", str(suite), "--confcutdir", str(suite), *extra, str(child)),
         ],
         cwd=suite,
         env={**plain_env(), "PYTHONPATH": path, "HOME": str(tmp_path / "borrowed-home")},
@@ -74,6 +74,14 @@ def test_the_session_report_counts_the_read_beside_the_writes(tmp_path: Path) ->
     """The child suite's session report counts the one read and names its test and path."""
     missing = _REAL_CONFIG / f"no-such-keys-{uuid.uuid4().hex}.env"
     name, _, report = _run_child_suite(tmp_path, missing).partition("\n")
+    assert f"{live_state_writes.READS_LINE}1" in report, report
+    assert f"  - read  {missing}  (by {name})" in report, report
+
+
+def test_a_read_in_a_parallel_worker_is_counted_in_the_controllers_report(tmp_path: Path) -> None:
+    """CI runs the suite in parallel workers; the printed report still counts a worker's read."""
+    missing = _REAL_CONFIG / f"no-such-config-{uuid.uuid4().hex}.toml"
+    name, _, report = _run_child_suite(tmp_path, missing, "-n", "1").partition("\n")
     assert f"{live_state_writes.READS_LINE}1" in report, report
     assert f"  - read  {missing}  (by {name})" in report, report
 
