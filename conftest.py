@@ -70,10 +70,9 @@ commands_wiring.hand_in_flow_lesson_parts(_cli.FLOW_LESSON_PARTS)
 commands_wiring.hand_in_learning_parts(_cli.LEARNING_PARTS)
 commands_wiring.hand_in_merge_parts(_cli.MERGE_PARTS)
 
-#: The suite's guards: real folders touched even by a subprocess (issue #4830),
-#: ``--reverse`` order (issue #5279), a hanging test named in time (issue #6072).
-#: One name per line, sorted, so two pull requests that each add a plugin
-#: change different lines and merge without a conflict (issue #5389).
+#: The suite's guards: real folders touched even by a subprocess (issue #4830), ``--reverse`` order
+#: (issue #5279), a hanging test named in time (issue #6072), a tmux server left (issue #5412). One
+#: name per line, sorted, so two pull requests adding a plugin merge without a conflict (issue #5389).
 pytest_plugins = [
     "_child_process_guard",
     "_hang_guard",
@@ -84,6 +83,7 @@ pytest_plugins = [
     "_own_source_guard",
     "_reverse_order",
     "_tmux_guard",
+    "_tmux_leftovers",
     "pytester",
 ]
 
