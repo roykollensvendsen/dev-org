@@ -16,7 +16,7 @@ responsibility at a time out of `__init__.py` into a small file of its own.
 - `messages.py`: the rules for a message's text: trailers (GIT-R7), faults (GIT-R3).
 - `history_rewrite.py`: rewriting the branch's commits with git: the changelog
   expunge (GIT-R25), the trailer pass and the hand-back of a refused message.
-- `pr_body.py`, `pr_review.py`, `self_review.py`, `self_review_step.py`, `open_pr.py`, `closing_report.py`: the body, its review, the code's self-review, opening, the last message.
+- `pr_body.py`, `pr_review.py`, `self_review.py`, `self_review_step.py`, `open_pr.py`, `closing_report.py`, `open_issue_words.py`: the body, its review, the code's self-review, opening, the last message, a draft that never closes its issue.
 - `claim.py`, `fixed_branch.py`, `git_auth.py`, `publish_check.py`, `criteria_change.py`: the claim, the kept branch, sign-in, push check, changed criteria.
 - `engine_report.py`, `session_model.py`, `unwired.py`, `file_drift.py`, `scope_mismatch.py`,
   `errors.py`: reading what the engine reports, what it left out, and what it claimed.
