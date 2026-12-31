@@ -48,7 +48,11 @@ DEFAULT_SECONDS = 3.0
 # 30 December: nine view test files moved from tests/ into the view's own folder
 # when every module took its tests in, so their 72 s now count here (654.0 s in
 # all), rounded up. The tests did not get slower; the folder holds more of them.
-CEILING_SECONDS = 655.0
+# 31 December (issue #6474): the likeness gate's tests render every screen once,
+# shared through a cache. That render was recorded at 0.004 s under the test that
+# first paid it, so it was never counted. It now also draws the Stats and Upkeep
+# tabs, and the new test that pays it records 26.8 s: 688.1 s in all, rounded up.
+CEILING_SECONDS = 689.0
 # This test runs the other view tests again in a process of its own, so its time
 # is theirs counted twice; the sum leaves it out.
 TWO_SLOWEST_WALKS = (
