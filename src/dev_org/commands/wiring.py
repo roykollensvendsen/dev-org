@@ -9,8 +9,8 @@ in once here instead, and the commands read it at call time.
 
 The one-look start also needs the attempt parts the look wiring builds; the
 command line hands those in here as well (issue #5427). The work command's
-idle groom step and the flow response get their ready parts the same way
-(issue #3322).
+idle groom step, the flow response and the learning step get their ready
+parts the same way (issue #3322).
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     import types
 
     from dev_org.commands.flow_lessons import FlowLessonParts
+    from dev_org.commands.learning_wiring import LearningParts
     from dev_org.commands.work_groom import GroomParts
     from dev_org.loop_control.start import AttemptParts
 
@@ -33,12 +34,15 @@ __all__ = [
     "hand_in_attempt_parts",
     "hand_in_flow_lesson_parts",
     "hand_in_groom_parts",
+    "hand_in_learning_parts",
+    "learning_parts",
 ]
 
 _handed: list[types.ModuleType] = []
 _parts: list[AttemptParts] = []
 _groom: list[GroomParts] = []
 _flow_lessons: list[FlowLessonParts] = []
+_learning: list[LearningParts] = []
 
 
 def hand_in_attempt_parts(parts: AttemptParts) -> None:
@@ -91,3 +95,16 @@ def flow_lesson_parts() -> FlowLessonParts:
         msg = "the flow lesson parts were not handed in; dev_org.cli hands them in when it loads"
         raise RuntimeError(msg)
     return _flow_lessons[0]
+
+
+def hand_in_learning_parts(parts: LearningParts) -> None:
+    """Keep ``parts`` as the learning step's parts the merge step reads; a later hand-in replaces them."""
+    _learning[:] = [parts]
+
+
+def learning_parts() -> LearningParts:
+    """The learning step's parts the command line handed in, or ``RuntimeError`` before it has."""
+    if not _learning:
+        msg = "the learning parts were not handed in; dev_org.cli hands them in when it loads"
+        raise RuntimeError(msg)
+    return _learning[0]
