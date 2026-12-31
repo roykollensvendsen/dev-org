@@ -47,3 +47,7 @@ Version 1.5 adds `display_width` and `cut_right` to the text rules, and
 lets `render_overview` take the pane's `width`, so no row of window 0
 wraps (TMUX-R10, issue #6005); a caller that leaves `width` out draws as
 before.
+Version 1.6 lets `ViewLoop` take a `clock`, and its wait after a round
+counts the time that round took, so two drawings are never more than
+`REDRAW_INTERVAL_S` apart (TMUX-R12, issue #6448); a caller that leaves
+`clock` out uses the real one.
