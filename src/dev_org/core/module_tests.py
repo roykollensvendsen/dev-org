@@ -264,8 +264,10 @@ def _test_plan(changed: list[str], event: str, root: Path) -> dict[str, str]:
     """
     modules = read_modules(root)
     result = classify(changed, event, modules)
-    if event != "pull_request" or result["code"] != "true":
+    if event != "pull_request":
         return result
+    if result["code"] != "true":
+        return _with_shared(result, changed, modules, root)
     reach = _sibling("import_reach", "import_reach.py")
     reached = reach.reached_tests(changed, root) or reach.direct_choice(changed, root)
     if not reached:
@@ -276,6 +278,18 @@ def _test_plan(changed: list[str], event: str, root: Path) -> dict[str, str]:
         "folders": " ".join(changed),
         "tests": " ".join(_with_held(reached, _held(changed, modules, root))),
     }
+
+
+def _with_shared(
+    result: dict[str, str], changed: Sequence[str], modules: Sequence[Module], root: Path
+) -> dict[str, str]:
+    """The module rule's tests and the shared tests importing a module whose source changed (issue #6227)."""
+    owners = {_owner(path, modules) for path in changed if path.startswith("src/")}
+    names = sorted(module.name for module in owners if module)
+    if not result["tests"] or not names:
+        return result
+    shared = _sibling("import_reach", "import_reach.py").shared_importers(names, root)
+    return {**result, "tests": " ".join(sorted({*result["tests"].split(), *shared}))}
 
 
 def _held(paths: Iterable[str], modules: Sequence[Module], root: Path) -> set[str]:

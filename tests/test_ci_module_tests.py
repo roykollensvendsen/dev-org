@@ -263,12 +263,11 @@ def test_the_script_prints_the_jobs_outputs() -> None:
         check=True,
     )
     lines = done.stdout.splitlines()
-    assert lines[:4] == [
-        "code=false",
-        "docs=true",
-        "folders=src/dev_org/tui",
-        f"tests={VIEW_TESTS}",
-    ]
+    assert lines[:3] == ["code=false", "docs=true", "folders=src/dev_org/tui"]
+    # The shared tests that import the view come with its own (issue #6227).
+    tests = set(lines[3].removeprefix("tests=").split())
+    assert set(VIEW_TESTS.split()) <= tests
+    assert all(test.startswith("tests/") for test in tests - set(VIEW_TESTS.split()))
     # The gates come after the tests, from the same plan (issue #5864).
     assert [line.partition("=")[0] for line in lines[4:]] == ["lint", "typed", "gates"]
     assert "lint=src/dev_org/tui/app.py" in lines

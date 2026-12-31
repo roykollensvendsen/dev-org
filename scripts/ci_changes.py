@@ -14,7 +14,8 @@ script prints the job's outputs, one `name=value` line each:
   modules, the folders, the named tests and the guards of those modules and of
   every module that uses them, directly or through others. Both are empty when
   `code` is true or no code changed. A planned module's guard left out of the
-  plan stops the script with the guard's name (issue #5226).
+  plan stops the script with the guard's name (issue #5226). The shared tests
+  in `tests/` that import a module whose source changed run too (issue #6227).
 - Where those modules would ask for the full groups on a pull request, the
   test files the changed Python files reach through their imports are the
   `tests` instead, and the changed files the `folders` (issue #5758).
