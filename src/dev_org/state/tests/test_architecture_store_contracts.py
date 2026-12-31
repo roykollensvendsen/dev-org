@@ -24,7 +24,7 @@ from typing import Protocol
 from dev_org.state import log_exporter
 from dev_org.state.store import EventStore, Store, TaskStore
 
-SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
+SRC = pathlib.Path(__file__).resolve().parents[2]
 
 #: The store's own files: the one that defines ``Store`` and carries it out in
 #: memory, the one that offers it by name, and the database store. Every other

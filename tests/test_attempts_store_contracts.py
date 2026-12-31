@@ -10,14 +10,13 @@ import tomllib
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, get_protocol_members
 
-from tests import test_architecture_store as whole_store_list
-
 from dev_org import attempt_records, board_wiring, delivery_wiring, settings
 from dev_org.attempts import settle
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.gateway.service import OperationJournal
 from dev_org.sinks import records as sinks_records
 from dev_org.state.store import AttemptStore, EventStore
+from dev_org.state.tests import test_architecture_store as whole_store_list
 
 if TYPE_CHECKING:
     from collections.abc import Callable

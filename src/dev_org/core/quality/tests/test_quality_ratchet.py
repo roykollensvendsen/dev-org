@@ -27,12 +27,12 @@ from typing import Any
 
 import pytest
 from _main_tip import tip_of
-from tests.test_architecture_store_contracts import _line_taking_the_whole_store
 
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.quality import history, ratchet, sublevels
 from dev_org.core.quality import measure as quality
 from dev_org.core.quality.profile import CLEAN, Profile
+from dev_org.state.tests.test_architecture_store_contracts import _line_taking_the_whole_store
 
 #: The repository root: the folder above this test file.
 ROOT = pathlib.Path(__file__).resolve().parents[5]
