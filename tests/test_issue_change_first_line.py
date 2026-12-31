@@ -18,7 +18,6 @@ from dev_org import cli, loop_control, steer
 from dev_org.agents.protocol import ATTEMPT_ENV
 from dev_org.commands import answer as answer_module
 from dev_org.commands import durable_store, message_wiring
-from dev_org.commands import say as say_module
 from dev_org.commands import status as status_module
 from dev_org.core import status_door
 from dev_org.core.board import BoardIssue
@@ -135,7 +134,6 @@ def log(monkeypatch: pytest.MonkeyPatch) -> InMemoryStore:
     monkeypatch.setattr(durable_store, "open_store", lambda: store)
     monkeypatch.setattr(message_wiring, "delivery_sink", _Sink)
     monkeypatch.setattr(steer, "SessionSteer", _Engine)
-    monkeypatch.setattr(say_module, "_now", lambda: NOW)
     monkeypatch.setattr(answer_module, "_now", lambda: NOW)
     monkeypatch.setattr(status_module, "_now", lambda: NOW)
     monkeypatch.setattr(status_module, "_board", lambda _repo: list(BOARD))
