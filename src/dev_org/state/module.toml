@@ -11,7 +11,7 @@ uses = []
 # request inside this folder, with those of every module that uses it; while
 # one of those modules names no tests, scripts/ci_changes.py runs everything.
 tests = [
-    "tests/test_architecture_store_contracts.py",
+    "src/dev_org/state/tests/test_architecture_store_contracts.py",
     "src/dev_org/state/tests/test_backup.py",
     "src/dev_org/state/tests/test_backup_check.py",
     "src/dev_org/state/tests/test_check_trace_concurrent.py",

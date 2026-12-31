@@ -89,7 +89,7 @@ unedited.
 ## 4. Guard it with a list that shrinks
 
 The guard is a test that reads the source and refuses any file that takes the
-wide contract. `tests/test_architecture_store_contracts.py` is the example. It
+wide contract. `src/dev_org/state/tests/test_architecture_store_contracts.py` is the example. It
 finds imports for types only, renamed imports and use through a module, and
 its message gives the file, the line and what to take instead.
 
