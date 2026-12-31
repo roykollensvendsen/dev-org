@@ -49,7 +49,7 @@ than add another.
 | Area | Front door | Names it offers | Commands that use it | Verdict |
 | --- | --- | --- | --- | --- |
 | Board reads | `src/dev_org/board_wiring.py` | `fetch_open_issues`, `show_board`, `show_pull_requests`, `ensure_loop_labels` | `src/dev_org/commands/approve.py`, `src/dev_org/commands/evidence_split.py`, `src/dev_org/commands/deliver_guard.py`, `src/dev_org/commands/iteration_wiring.py`, `src/dev_org/commands/status/show_object.py`, `src/dev_org/commands/work.py` | door |
-| Pull requests and merge | `src/dev_org/loop_wiring/merge_gateway.py` | `board_adapter`, `merge_adapter`, `merge_front`, `GitHubBoard` | `src/dev_org/commands/merge.py`, `src/dev_org/commands/flow_lessons.py`, `src/dev_org/commands/work.py` | door |
+| Pull requests and merge | `src/dev_org/loop_wiring/merge_gateway.py` | `board_adapter`, `merge_adapter`, `merge_front`, `GitHubBoard` | `src/dev_org/cli.py`, `src/dev_org/commands/work.py` | door |
 | Scenario boards | `src/dev_org/scenario_wiring.py` | `scenario_board`, `case_watch` | `src/dev_org/commands/scenario.py`, `src/dev_org/commands/scenario_run.py` | door |
 | Engine facts and lanes | `src/dev_org/engine_facts.py` | `read_events`, `lane_counts`, `place_lane_counts`, `opencode_spend`, `engine_attempts_ledger`, `GroomProposer` | `src/dev_org/commands/places.py`, `src/dev_org/commands/rented_places.py`, `src/dev_org/commands/rented_lanes.py`, `src/dev_org/commands/engine_lanes_wiring.py`, `src/dev_org/commands/message_wiring.py`, `src/dev_org/commands/work.py` | door |
 | Engine choice | `src/dev_org/engine_choice.py` | `loop_engine_choice`, `attempt_ending` | `src/dev_org/commands/work.py` | one user |

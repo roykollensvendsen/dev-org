@@ -6,6 +6,7 @@ import ast
 import pathlib
 from typing import TYPE_CHECKING
 
+from dev_org import cli
 from dev_org.commands import merge as merge_command
 from dev_org.core.merge import MergeFront, MergeService, MergeStateStore
 from dev_org.core.quality import shortcuts
@@ -66,7 +67,11 @@ def test_the_merge_command_holds_no_shortcut_into_an_adapter_layer() -> None:
 
 def test_the_merge_command_imports_no_adapter_and_uses_the_front_door() -> None:
     names = _imports(str(merge_command.__file__))
-    assert not [n for n in names if n.startswith(("dev_org.gateway", "dev_org.agents"))]
+    assert not [
+        n for n in names if n.startswith(("dev_org.gateway", "dev_org.agents", "dev_org.loop_wiring"))
+    ]
     source = pathlib.Path(str(merge_command.__file__)).read_text(encoding="utf-8")
-    assert "merge_front(" in source
+    # The command reads the door the command line built and handed in (issue #3322).
+    assert "wiring.merge_parts().front" in source
+    assert "merge_front(" in pathlib.Path(str(cli.__file__)).read_text(encoding="utf-8")
     assert "MergeService(" not in source

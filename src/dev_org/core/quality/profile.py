@@ -136,6 +136,7 @@ _CLEAN_MEMBERS = {
     "cli_shell": "commands",
     "cli_view": "commands",
     "command_options": "commands",
+    "command_positionals": "commands",
     "completion": "commands",
     "tui": "tui",
     "voice": "voice",
