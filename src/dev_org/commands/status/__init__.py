@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, settings
 from dev_org.commands.status import refusal_hint
+from dev_org.commands.status.after_change import AfterChange, after_change
 from dev_org.commands.status.gather import AT_ONCE as AT_ONCE
 from dev_org.commands.status.gather import ATTEMPT_BUDGET as ATTEMPT_BUDGET
 from dev_org.commands.status.gather import MAX_SHOWN as MAX_SHOWN
@@ -169,7 +170,9 @@ def _watch() -> int:
 
 
 __all__ = [
+    "AfterChange",
     "Overview",
+    "after_change",
     "entry_document",
     "needs_body",
     "needs_you_count",

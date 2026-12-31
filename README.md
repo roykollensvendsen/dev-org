@@ -677,6 +677,18 @@ error: the log cannot be read
   next: dev-org doctor
 ```
 
+`dev-org say` is the same steer under its new name: the operator types the
+issue and the words, never a task id. Once the words are sent it says so and
+when, shows the issue in its new state, and reads the words back. With no
+log to read it sends nothing:
+
+```console
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org say 999 "check the failing test"
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
+```
+
 `dev-org workload` shows workload by role and by agent: it groups every
 stored attempt under its role and agent (set by the caller on dispatch and
 handover, issue #97) and counts each status, so an operator sees how much

@@ -27,6 +27,7 @@ COMMAND_TESTS = {
     "src/dev_org/core/delivery_upkeep/tests/test_doctor_reads_no_machine_state.py",
     "src/dev_org/loop_control/tests/test_suggested_command_lines.py",
     "src/dev_org/settings/tests/test_one_project.py",
+    "tests/test_issue_change_first_line.py",
 }
 
 

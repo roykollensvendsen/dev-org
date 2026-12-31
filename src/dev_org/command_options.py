@@ -426,6 +426,11 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--lifetime",), "seconds after which the provider ends the room (default 2400)"),
         Option(("--timeout",), "seconds the command may run (default 1800)"),
     ),
+    "say": (
+        _DRY_RUN,
+        Option(("--json",), "print the result as one dev-org.result.v1 object", action="store_true"),
+        *_IDENTITY,
+    ),
     "scenario": (
         Option(("--repo",), "the test project to reset, as owner/name (required)", dest="scenario_repo"),
         Option(("--file",), "the scenario file whose issues are filed again (required)"),

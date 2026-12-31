@@ -96,6 +96,11 @@ POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, An
             "help": "run: one job in a rented room, with its result brought home (default run)",
         },
     ),
+    # ``say`` takes the issue number and then the words (CLI-R1).
+    "say": [
+        ("issue", {"nargs": "?", "help": "the issue number whose running delivery gets the words"}),
+        ("words", {"nargs": "*", "help": "your words (CLI-R1)"}),
+    ],
     "scenario": (
         "action",
         {
