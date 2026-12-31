@@ -48,6 +48,7 @@ def test_a_table_that_sets_every_key() -> None:
         version=3,
         default_layer="other",
         split=("web",),
+        groups={},  # a project's own split folders drop dev-org's grouping folders
         overall=("size", "coverage"),
         cleanup_limit=5,
         ranks={"store": 0, "web": 1},

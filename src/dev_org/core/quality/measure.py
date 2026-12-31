@@ -45,11 +45,19 @@ SCHEMA = "dev-org.quality.v1"
 
 
 def module_of(rel: Path, profile: Profile = CLEAN) -> str:
-    """The module a file belongs to: a top-level package or file; in a split folder, its file or folder."""
+    """The module a file belongs to: a top-level package or file, looking through the folders that only group.
+
+    Inside a split or grouping folder each file or folder it groups is its
+    own module (ADR-DEV-047, rule 6), so a module moved into one keeps its
+    identity.
+    """
     parts = rel.with_suffix("").parts
-    if parts[0] in profile.split and len(parts) > 1:
-        return f"{parts[0]}.{parts[1]}"
-    return parts[0]
+    end = 1
+    while end < len(parts) and profile.groups_entry(
+        ".".join(parts[:end]), parts[end], is_folder=end + 1 < len(parts)
+    ):
+        end += 1
+    return ".".join(parts[:end])
 
 
 def grade(value: float, cuts: tuple[float, ...], *, higher_better: bool = False) -> str:
@@ -62,13 +70,26 @@ def grade(value: float, cuts: tuple[float, ...], *, higher_better: bool = False)
 
 def target_module(name: str, known: set[str], profile: Profile = CLEAN) -> str | None:
     """The measured module a dotted import name (root package left off) lands in, or None outside."""
-    parts = name.split(".")
-    if parts[0] in profile.split:
-        inner = f"{parts[0]}.{parts[1]}" if len(parts) > 1 else ""
-        if inner in known:
-            return inner
-        return f"{parts[0]}.__init__" if f"{parts[0]}.__init__" in known else None
-    return parts[0] if parts[0] in known else None
+    return next((c for c in reversed(_candidates(name.split("."), profile)) if c in known), None)
+
+
+def _candidates(parts: list[str], profile: Profile) -> list[str]:
+    """The modules a dotted name may land in, outermost first: each prefix, and a grouping folder's init.
+
+    An import name does not tell a file from a folder, so every named entry
+    is followed; the caller keeps the deepest candidate that was measured.
+    """
+    found: list[str] = []
+    end = 1
+    while True:
+        prefix = ".".join(parts[:end])
+        found.append(prefix)
+        if not profile.is_group(prefix):
+            return found
+        found.append(f"{prefix}.__init__")
+        if end == len(parts) or not profile.groups_entry(prefix, parts[end], is_folder=True):
+            return found
+        end += 1
 
 
 def cycles(graph: dict[str, set[str]]) -> list[list[str]]:
