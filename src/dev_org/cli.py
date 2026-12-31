@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 from dev_org import _version as _ver
 from dev_org import cli_shell
 from dev_org import delivery_wiring as _delivery_wiring
-from dev_org import groom_wiring as _groom_wiring
+from dev_org import engine_facts as _engine_facts
 from dev_org import look_wiring as _look_wiring
 from dev_org import service as _service
 from dev_org.command_options import COMMAND_OPTIONS, Option
@@ -99,14 +99,22 @@ from dev_org.commands import who as _who
 from dev_org.commands import wiring as _wiring
 from dev_org.commands import work as _work
 from dev_org.commands import workload as _workload
+from dev_org.commands.work_groom import GroomParts
 from dev_org.completion import COMMAND_HELP
 from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
+from dev_org.loop_wiring.groom_split import SPLIT_STEPS, TimedHolds
+from dev_org.loop_wiring.kept_partial import GitKeptPartial
+from dev_org.loop_wiring.stopped_step import BoardStopped
 from dev_org.policy.owner_only import COMMAND_CLASSES
 from dev_org.sinks.engine_refusal import journal_engine_refusal
 from dev_org.tui import command as _top
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
+
+    from dev_org.commands.work_groom import GroomedBoard
+    from dev_org.core.stopped_groom import ReadStopped, WriteStopped
 
 #: The command ``dev-org`` runs when it is typed alone (CLI-R2).
 DEFAULT_COMMAND = "status"
@@ -342,13 +350,30 @@ def _reexport_service() -> None:
                 globals().setdefault(name, getattr(owner, name))
 
 
+# The idle groom step's parts, built here so the work command knows only their shapes (issue #3322).
+def _groom_stopped(
+    board: Callable[[], GroomedBoard], root: Path, strongest: str
+) -> tuple[ReadStopped, WriteStopped]:
+    """The stopped-issue reader and writer on a board opened lazily, in the checkout ``root``."""
+    stopped = BoardStopped(board, root, strongest)
+    return stopped.read_stopped, stopped.write_stopped
+
+
+GROOM_PARTS = GroomParts(
+    proposer=lambda board: _engine_facts.GroomProposer(board, _engine_facts.claude_print, split=SPLIT_STEPS),
+    timed_holds=TimedHolds,
+    kept_partial=GitKeptPartial,
+    stopped=_groom_stopped,
+)
+
+
 _reexport_service()
 del _reexport_service
 # The program is put together here: hand the commands the delivery wiring (issue #5403)
 # and the attempt parts (issue #5427).
 _wiring.hand_in(_delivery_wiring)
 _wiring.hand_in_attempt_parts(_look_wiring.ATTEMPT_PARTS)
-_wiring.hand_in_groom_parts(_groom_wiring.GROOM_PARTS)
+_wiring.hand_in_groom_parts(GROOM_PARTS)
 
 
 def _refuse_inside_engine(command: str, *, again: str | None = None, reads_only: bool = False) -> None:

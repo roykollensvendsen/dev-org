@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org.cli import GROOM_PARTS
 from dev_org.commands import work_groom
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.expert_names import named_experts
 from dev_org.core.guide_trim import file_guide_trims, guides_to_trim, trim_body, trim_mark
 from dev_org.core.idle_groom_round import groom_after_empty_look
-from dev_org.groom_wiring import GROOM_PARTS
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
