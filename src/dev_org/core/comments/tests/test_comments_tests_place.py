@@ -10,7 +10,12 @@ from dev_org.core import maintainers
 HERE = Path(__file__).parent
 ROOT = maintainers.default_root()
 MODULE = "dev_org.core.comments"
-MOVED = ("test_issue_comments.py", "test_not_a_slice.py", "test_no_rule_note.py")
+MOVED = (
+    "test_issue_comments.py",
+    "test_not_a_slice.py",
+    "test_no_rule_note.py",
+    "test_comments_guide.py",
+)
 
 #: The shared test files that import only the comments module and have not
 #: moved yet. Each later move takes its name off this list; nothing joins it.
