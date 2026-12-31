@@ -27,3 +27,13 @@ def test_no_moved_log_test_is_back_in_the_shared_folder() -> None:
     assert back == [], f"move these back beside the code they test: {back}"
     missing = sorted(name for name, folder in MOVED.items() if not (folder / name).is_file())
     assert missing == [], f"these moved journal tests are gone: {missing}"
+
+
+def _test_names(folder: Path) -> set[str]:
+    return {path.name for path in folder.glob("test_*.py")}
+
+
+def test_no_shared_test_takes_the_name_of_a_log_test() -> None:
+    """A new shared test named like a journal test reads as a moved one (issue #6256)."""
+    clashes = sorted(_test_names(ROOT / "tests") & _test_names(HERE))
+    assert clashes == [], f"give these shared tests a name of their own: {clashes}"
