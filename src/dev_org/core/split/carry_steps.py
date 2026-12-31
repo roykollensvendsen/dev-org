@@ -284,7 +284,12 @@ def _known_titles(board: SplitBoard, found: Found, created: Mapping[int, int]) -
 
 
 def create_parts(board: SplitBoard, given: CreateInput) -> dict[int, int]:
-    """Step: create each new slice not created yet; return issue numbers by part."""
+    """Step: create each new slice not created yet; return issue numbers by part.
+
+    Each slice is created in the parent's milestone, the operator's iteration: copying
+    it here is the only milestone write dev-org makes (BOARD-R37). The proof is
+    ``src/dev_org/gateway/github/tests/test_milestone_left_alone.py``.
+    """
     found = given.found
     created = dict(found.created_known)
     titles = _known_titles(board, found, created)
