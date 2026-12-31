@@ -327,6 +327,8 @@ def work(args: argparse.Namespace) -> int:
     """
     if args.dry_run:
         return _dry_run(args.repo)
+    # The start guard judges the checkout as it was before minutes of setup (issue #6178).
+    at_start = checkout_staleness.read_at_start() if getattr(args, "loop", False) else None
     # The loop knows exactly the labels of BOARD-R9 and creates a missing one
     # with its description before the first look (never an area: label).
     board_wiring.ensure_loop_labels(args.repo)
@@ -342,6 +344,7 @@ def work(args: argparse.Namespace) -> int:
     hub = upgrade.HubWatch.for_loop(args, lanes.in_flight.count, on_event)
     loop, merge_timer = _build_loop(args, fetch, lanes, hub, on_event)
     wire_steps(loop, args.repo)
+    loop.check_checkout = at_start
     # Short memory or a high load holds the lane (issue #4114); the disk floor is a limit (issue #5092).
     loop.machine_full = machine_full_check(loop_limits)
     loop.disk_low = low_disk_check(loop_limits.free_disk_floor)
@@ -592,7 +595,6 @@ def _build_loop(
         on_event=loop_stall_facts.unexplained_idle_sink(on_event, lambda: flow_lessons._adapter(args.repo)),
         stop_requested=loop_handover.guarded_stop(hub.wrap(loop_control._loop_stop_marker())),
         reconcile=loop_merge_pass.reconcile_hook(args.repo, durable_store.open_store(read_only=True)),
-        check_checkout=checkout_staleness.checkout_staleness,
         max_concurrent=lanes.at_once,
         engine_lanes=lanes.wired.lanes,
         measure_delivery=delivery_work_wiring.delivery_work_measure(args.repo),

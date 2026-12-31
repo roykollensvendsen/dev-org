@@ -10,9 +10,13 @@ from __future__ import annotations
 import pathlib
 import shutil
 import subprocess
+from typing import TYPE_CHECKING
 
 from dev_org import settings
 from dev_org.core.checkout_status import CheckoutStatus
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def _pin_startup_line() -> str:
@@ -143,3 +147,16 @@ def checkout_staleness(root: pathlib.Path | None = None) -> CheckoutStatus | Non
     # An ancestor that is not the same commit is exactly "behind": the remote
     # main branch has commits this checkout does not.
     return CheckoutStatus(head=head, needed=needed, behind=ancestor and head != needed)
+
+
+def read_at_start() -> Callable[[], CheckoutStatus | None]:
+    """Compare the checkout now, and give the guard a probe that answers from this reading.
+
+    The loop's setup can take minutes, and ``origin/main`` lives in a git
+    folder the rig shares with other checkouts: any fetch in one of them
+    moves it. A loop current when its process started was then refused as
+    stale (issue #6178). Read before the setup, the guard judges the checkout
+    the loop really started on.
+    """
+    status = checkout_staleness()
+    return lambda: status

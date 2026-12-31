@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import board_wiring, cli, loop_control
+from dev_org import board_wiring, checkout_staleness, cli, loop_control
 from dev_org.commands import work
 from dev_org.core import hub_checks, loop_handover, loop_lock
 from dev_org.core.board_loop import BoardLoop
@@ -86,6 +86,8 @@ def _work_loop(monkeypatch: pytest.MonkeyPatch, look: Callable[[], None]) -> Non
         return loop, None
 
     monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
+    # The command reads the checkout before its setup (issue #6178); a test's is never behind.
+    monkeypatch.setattr(checkout_staleness, "checkout_staleness", lambda: None)
     monkeypatch.setattr(work, "_ready_limits", lambda: parse_limits(""))
     monkeypatch.setattr(work, "_build_loop", build)
     monkeypatch.setattr(work, "wire_steps", lambda _loop, _repo: None)
