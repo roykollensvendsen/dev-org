@@ -18,6 +18,7 @@ tests = [
     "src/dev_org/voice/tests/test_unknown_events_skipped.py",
     "src/dev_org/voice/tests/test_voice_code_once.py",
     "src/dev_org/voice/tests/test_voice_codes.py",
+    "src/dev_org/voice/tests/test_voice_decide_class.py",
     "src/dev_org/voice/tests/test_voice_count_before_list.py",
     "src/dev_org/voice/tests/test_voice_first_sentence.py",
     "src/dev_org/voice/tests/test_voice_frozen_surface.py",
