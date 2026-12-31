@@ -414,13 +414,24 @@ def _needs_me_for_issue(
     data: dict[str, Any] = {
         "issue": number,
         "exists": True,
-        "count": len(items),
+        "count": _issue_needs_count(snapshot, items),
         "items": items,
         "issue_object": _issue_object(snapshot, found, now),
         "ready_issue": ready_issue,
         "unreachable": _lost_list(snapshot),
     }
     return ("nothing", None, data) if not items else ("ok", None, data)
+
+
+def _issue_needs_count(snapshot: dict[str, Any], items: list[dict[str, Any]]) -> int | None:
+    """How many things on one issue need the operator (VOICE-R13).
+
+    The board alone knows some kinds of need, so with the board lost and
+    no need found the count is unknown, never 0, as the status count is.
+    """
+    if not items and "board" in _lost_names(snapshot):
+        return None
+    return len(items)
 
 
 def _running_count(issues: list[dict[str, Any]]) -> int:

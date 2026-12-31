@@ -353,7 +353,7 @@ def _next_data(snapshot: dict[str, Any], now: datetime) -> dict[str, Any]:
     picked = _pick_of(issues)
     why_kind = board.why_kind(picked, ready)
     loop = snapshot.get("loop") or {}
-    return {
+    data: dict[str, Any] = {
         "schema": "dev-org.next.v1",
         "project": snapshot.get("project") or _PROJECT,
         "read_at": _iso(now),
@@ -369,6 +369,20 @@ def _next_data(snapshot: dict[str, Any], now: datetime) -> dict[str, Any]:
         "loop": loop,
         "unreachable": _lost_list(snapshot),
     }
+    if "board" in _lost_names(snapshot):
+        _mask_board_next(data)
+    return data
+
+
+def _mask_board_next(data: dict[str, Any]) -> None:
+    """Null the pick and the counts only the board knows, when it is lost (VOICE-R13).
+
+    Readiness hangs on dependencies, the pick on priority, a check on its
+    pull request and a need on its kind, and the board alone knows each;
+    the status answer masks the same counts.
+    """
+    data.update(pick=None, pick_issue=None, why=None, why_kind=None, ready_count=None, tied_count=None)
+    data["counts"].update(dict.fromkeys(("checking", "ready", "waiting", "needs_you")))
 
 
 def _needs_item(snapshot: dict[str, Any], issue: dict[str, Any] | None, now: datetime) -> dict[str, Any]:

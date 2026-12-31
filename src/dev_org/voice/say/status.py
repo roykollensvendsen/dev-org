@@ -583,9 +583,16 @@ def _needs_me_one_say(data: dict[str, Any], now: datetime, opts: _Opts) -> str:
         issue = data.get("issue_object") or {}
         clause = _nothing_clause(issue, now)
         terminal = _nothing_terminal(issue)
-        said = f"{_capitalised(issue_phrase(issue))}, does not need you: {clause}. {terminal}".strip()
+        said = f"{_needs_verdict(data, issue)}: {clause}. {terminal}".strip()
         return _after_lost(data, now, said)
     return " ".join(_needs_item_sentences(items[0], now, opts, with_issue=True))
+
+
+def _needs_verdict(data: dict[str, Any], issue: dict[str, Any]) -> str:
+    """Whether one issue needs the operator; a count nobody could read is unknown (VOICE-R13)."""
+    if data.get("count") is None:
+        return f"I do not know whether {issue_phrase(issue)} needs you"
+    return f"{_capitalised(issue_phrase(issue))}, does not need you"
 
 
 def _after_lost(data: dict[str, Any], now: datetime, said: str) -> str:
