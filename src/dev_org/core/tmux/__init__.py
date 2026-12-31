@@ -3,6 +3,7 @@
 - ``names``: the session, server and mark names every part shares.
 - ``version``: whether the installed tmux is there and new enough.
 - ``frame``: the one ``devorg`` session with its fixed and delivery windows.
+- ``own``: marking a window dev-org made, and reading a window's own mark.
 - ``claim``: claiming an unmarked ``devorg`` session on dev-org's own server.
 - ``live``: which issues keep a delivery window, those with a live attempt.
 - ``status_line``: the bottom line of the ``devorg`` session, what needs the operator.

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org.core.tmux import own
 from dev_org.core.tmux.names import DEVORG, OWNED_MARK, TmuxResult, as_int, window_target
 
 if TYPE_CHECKING:
@@ -201,9 +202,13 @@ class DevorgFrame:
         diagnostics: list[str] = []
         code, _ = self.run(["tmux", "has-session", "-t", f"={DEVORG}"])
         if code != 0:
-            code, out = self.run(["tmux", "new-session", "-d", "-s", DEVORG, "-n", "status"])
+            first = ["new-session", "-d", "-P", "-F", "#{window_id}", "-s", DEVORG, "-n", "status"]
+            code, out = self.run(["tmux", *first])
             if code != 0:
                 return [f"{DEVORG}: cannot create the session: {out.strip()}"]
+            refused = own.mark_owned(self.run, out.strip())
+            if refused is not None:
+                diagnostics.append(f"{DEVORG}: cannot mark the first window owned: {refused}")
             code, out = self.run(["tmux", "set-option", "-t", DEVORG, "@devorg", OWNED_MARK])
             if code != 0:
                 diagnostics.append(f"{DEVORG}: cannot mark the session owned: {out.strip()}")
@@ -294,11 +299,9 @@ class DevorgFrame:
         window_id = out.strip()
         # a window dev-org makes carries the ownership mark (TMUX-R25), so a
         # later pass knows it belongs to dev-org and only it is ever changed.
-        mark_code, mark_out = self.run(
-            ["tmux", "set-window-option", "-t", window_target(window_id), "@devorg", OWNED_MARK]
-        )
-        if mark_code != 0:
-            return None, f"cannot mark window owned: {mark_out.strip()}"
+        refused = own.mark_owned(self.run, window_id)
+        if refused is not None:
+            return None, f"cannot mark window owned: {refused}"
         return window_id, ""
 
     def _place_window(self, window_id: str, index: int) -> list[str]:
@@ -368,15 +371,13 @@ class DevorgFrame:
         return None
 
     def _first_unclaimed(self) -> str | None:
-        """A ``devorg`` window dev-org has not yet claimed, or ``None``.
+        """A window of dev-org's own with no role or issue yet, or ``None``.
 
-        The fresh session's initial window is unclaimed and should become the
-        ``status`` (or ``loop`` when it is the only one) window rather than be
-        duplicated; it may sit at any index, since the operator's ``base-index``
-        places it where it likes (TMUX-R2).
+        The fresh session's first window carries ``@devorg`` and becomes a role
+        window at any index (TMUX-R2); the operator's is never taken (TMUX-R25).
         """
         for window_id, _index, win_role, win_issue in self._windows():
-            if win_role is None and win_issue is None:
+            if win_role is None and win_issue is None and own.carries_mark(self.run, window_id):
                 return window_id
         return None
 
