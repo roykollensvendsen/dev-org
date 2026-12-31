@@ -1,13 +1,38 @@
 ---
 name: dev-org-decouple
 description: Cut one costly import so the system gets easier to change, the way the propagation cost fell from 9.84 to 7.7 percent on 25.12-26.12. Use when `dev-org quality --edges` names an import to cut, when the groomer files an edge issue, or when a plan says "move the names into a module of their own".
-last_reviewed: 2026-12-26 (issue #4783)
+last_reviewed: 2026-12-31 (issue #3322)
 ---
 
 # Cutting one costly import
 
 Propagation cost is the share of the system a change in one module can reach.
 An import is costly when removing it alone lowers that share a lot.
+
+## 0. Plan and predict before any code
+
+On 31.12 three cut attempts were thrown away after the work was done. Each
+failure was visible before the first edit:
+
+- **Five of six candidate edges had nothing to cut.** The names already lived
+  in the module that owns their meaning. Before calling an edge a cut, read
+  who uses the names and which module defines what they mean. If the importer
+  is their only sensible user, or the imported module is their owner, there is
+  no cut; set the edge aside.
+- **A new module ate the gain.** A cut moved the wiring into a new module that
+  reached 189 others, so the total stayed at 4.57 %. Write the plan as the
+  imports it removes *and* the imports it adds, including those of any new
+  module, and run `dev-org quality --try-cut A:B --add C:D ...` on that whole
+  plan. Start only if the predicted total falls. Until `--add` can name a
+  module that does not exist yet (#6315), plan no new module for wiring.
+- **A hidden import was offered as a cut.** Handing a command a module object,
+  `Any` or a lookup by name leaves the command naming every concrete class.
+  Only the import line is gone. That is a door (section 3), not a cut;
+  #6316 makes the checks refuse it.
+
+Build wiring in a module that already reaches the parts and that nothing
+imports, such as the command line, rather than in a new module. Example: the
+idle groom parts (#6314) fell from 4.57 to 4.51 % that way.
 
 ## 1. Measure
 
@@ -44,7 +69,8 @@ files such an edge as an analysis issue for `engine:claude-code`.
 
 ## 3. Never a door or facade
 
-A door is a pass-through module that re-exports names. On 25.12 the door issues
+A door is a pass-through module that re-exports names, or a handed-in module
+object the importer still reads concrete names from. On 25.12 the door issues
 (issue #4060) moved imports through doors, so fan-out rose and the code got
 harder to follow.
 
