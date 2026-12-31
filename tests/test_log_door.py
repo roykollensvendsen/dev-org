@@ -5,7 +5,7 @@ per area. Before this slice, the ``log`` command, its ``--follow`` loop
 and the ``follow`` alias each imported the journal and its printed view
 directly, so a change behind them could break three commands. The door
 ``dev_org.core.log_door`` only names the core's own objects: the journal
-store, its record and error, and the printed page. These tests hold all
+store, its record, its errors, and the printed page. These tests hold all
 three commands to that one door and prove the door passes every name
 through unchanged.
 """
@@ -30,6 +30,7 @@ COMMANDS = (
 ORIGINS = {
     "FileLogStore": log.FileLogStore,
     "LogError": log.LogError,
+    "LogReadRefusedError": log.LogReadRefusedError,
     "LogRecord": log.LogRecord,
     "log_view": the_log_view,
 }
