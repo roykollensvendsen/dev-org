@@ -895,7 +895,7 @@ def test_three_failed_attempts_need_the_operator() -> None:
         )
     lines = _window(records, height=21)
     assert lines[0].startswith("? #13 needs you")
-    assert lines[6] == "next    nothing until you deliver it ag…"
+    assert lines[6] == "next    set aside: nothing more starts"
     assert any(line.startswith("-- #13 needs you: it stopped") for line in lines)
     assert windows.window_options(records, 13, read_at=READ_AT) == {
         "@devorg_need": "stopped",
