@@ -135,11 +135,16 @@ def failed_tests_record(verification: dict[str, object]) -> dict[str, object]:
     if unread:
         return record | {"test_results": UNREAD_RESULTS, "local_checks": unread_line(check["name"])}
     errors = [{"test": item["name"], "error": item.get("error", "")} for item in tests]
-    gate = "" if tests else failed_gate(check.get("error", ""))
     return record | {
         "failing_test_errors": errors[:MOST_TESTS],
-        "local_checks": gate_line(check["name"], gate) if gate else checks_line(check["name"], len(tests)),
+        "local_checks": _failed_line(check, len(tests)),
     }
+
+
+def _failed_line(check: dict[str, str], tests: int) -> str:
+    """The local checks' line: the gate that failed when no test did, else the count of tests."""
+    gate = failed_gate(check.get("error", ""))
+    return gate_line(check["name"], gate) if gate and not tests else checks_line(check["name"], tests)
 
 
 def failed_gate(error: str) -> str:
