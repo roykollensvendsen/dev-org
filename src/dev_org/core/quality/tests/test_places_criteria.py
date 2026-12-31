@@ -25,10 +25,10 @@ if TYPE_CHECKING:
     import pytest
 
 #: The machine-adapter modules the command used to import directly (epic #3322).
-#: The machine rows moved from the attempts package to ``rented_rows`` (issue #6439).
+#: The machine rows moved from the attempts package to the trace readers (issue #6439).
 REMOVED_ADAPTERS = (
     "dev_org.attempts.trajrl_machines",
-    "dev_org.rented_rows",
+    "dev_org.trace_records.rented_rows",
     "dev_org.attempts.trajrl_place",
 )
 #: The machines layer under every name it has had.

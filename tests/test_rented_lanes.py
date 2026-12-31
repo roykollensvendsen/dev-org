@@ -15,13 +15,14 @@ import pytest
 from tests import test_trajrl_place
 from tests.test_board_loop import issue
 
-from dev_org import cli, delivery_wiring, rented_rows, settings
+from dev_org import cli, delivery_wiring, settings
 from dev_org.commands import engine_lanes_wiring, rented_lanes, rented_places, work
 from dev_org.commands import places as places_view
 from dev_org.commands import status as status_view
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.limits import parse_limits
 from dev_org.runtime.places import Places
+from dev_org.trace_records import rented_rows
 
 if TYPE_CHECKING:
     from collections.abc import Callable

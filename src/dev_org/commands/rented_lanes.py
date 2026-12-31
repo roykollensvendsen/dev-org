@@ -13,10 +13,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from dev_org import engine_facts, rented_rows, settings
-from dev_org.attempts import trajrl_place
+from dev_org import engine_facts, settings
+from dev_org.attempts import trajrl_machines, trajrl_place
 from dev_org.commands import rented_places
 from dev_org.core.attempt_claim import pid_alive
+from dev_org.trace_records import rented_rows
 
 if TYPE_CHECKING:
     import types
@@ -133,7 +134,7 @@ def give_back_left(
         for machine in left:
             on_event("place.return_failed", {"place": name, "machine": machine, "why": str(error)})
         return
-    rented_rows.give_back(left, name, driver, on_event)
+    trajrl_machines.give_back(left, name, driver, on_event)
 
 
 def from_settings(
