@@ -9,7 +9,7 @@ repair plan:
 - :func:`now_of` is the ``Now`` line of BOARD-R19, in at most 38 characters;
 - :func:`build_cards` puts every issue in exactly one column, in the order of
   BOARD-R22 (``Ready`` and ``Waiting`` in pick order, the oldest ask on top of
-  ``Needs you``, the newest merge on top of ``Done``);
+  ``Needs you``, the newest closed issue on top of ``Done``);
 - :func:`plan_repairs` compares the expected cards with a snapshot and says
   what to write: a missing card, a dragged card, a stale ``Now``, a card of a
   closed issue, a missing column, the stamp;
@@ -379,7 +379,9 @@ def order_key(card: Card) -> tuple[object, ...]:
     ``Ready`` and ``Waiting`` stand in pick order (priority, then number), so
     the top card of ``Ready`` that nothing holds is the next pick. ``Needs
     you`` has the oldest ask on top, ``Running`` and ``Checking`` the oldest
-    start, and ``Done`` the newest merge.
+    start, and ``Done`` the newest closed issue. ``Done`` compares whole
+    seconds, so two issues closed in the same second stand lowest number
+    first and a second repair moves neither.
     """
     column = card.column
     if column in ("Ready", "Waiting"):
@@ -389,7 +391,7 @@ def order_key(card: Card) -> tuple[object, ...]:
     if column in ("Running", "Checking"):
         return (column, 2, _time_key(card.started_at), _number(card.number))
     # Done: newest first, so the negative time.
-    return (column, 3, -_time_key(card.done_at), _number(card.number))
+    return (column, 3, -int(_time_key(card.done_at)), _number(card.number))
 
 
 def _number(external_id: str) -> int:
