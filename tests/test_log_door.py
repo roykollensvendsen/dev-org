@@ -32,6 +32,7 @@ ORIGINS = {
     "LogError": log.LogError,
     "LogReadRefusedError": log.LogReadRefusedError,
     "LogRecord": log.LogRecord,
+    "LogTail": log.LogTail,
     "log_view": the_log_view,
 }
 
