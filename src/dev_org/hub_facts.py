@@ -37,6 +37,7 @@ def read() -> hub_checks.HubFacts:
         key_reason=key.reason if key is not None else None,
         checks_command=command if isinstance(command, str) else "",
         settings_file=str(settings.PROJECT_SETTINGS_FILE),
+        project_entries=settings.project_entries(),
     )
 
 

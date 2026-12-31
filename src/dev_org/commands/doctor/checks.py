@@ -91,6 +91,7 @@ def _rows() -> list[Row]:
         _check_engine(),
         hub_checks.check_model(facts),
         hub_checks.check_checks(facts),
+        hub_checks.check_project(facts),
         _check_log(),
         _check_tmux(),
         _check_loop(),

@@ -319,6 +319,24 @@ def settings_table(name: str) -> dict[str, object]:
     return dict(section) if isinstance(section, dict) else {}
 
 
+#: A ``[project]`` or ``[[project]]`` header line of the settings file (issue #6452).
+_PROJECT_HEADER = re.compile(r"^\s*\[\[?\s*project\s*\]\]?\s*(#.*)?$")
+
+
+def project_entries() -> int:
+    """How many project tables the settings file names, 0 when it is missing (DEL-R9, issue #6452).
+
+    The header lines are counted, not the parsed file: two ``[project]``
+    tables do not parse at all, and a ``[[project]]`` list parses as no table,
+    so only the lines tell the caller that a second project was named.
+    """
+    try:
+        text = PROJECT_SETTINGS_FILE.read_text(encoding="utf-8")
+    except OSError, UnicodeDecodeError:
+        return 0
+    return sum(1 for line in text.splitlines() if _PROJECT_HEADER.match(line))
+
+
 #: Codex's attempts per day when ``[codex] daily_attempts`` names none (issue #5077).
 DEFAULT_CODEX_DAILY_ATTEMPTS = 20
 

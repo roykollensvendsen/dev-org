@@ -51,6 +51,8 @@ class HubFacts:
     key_reason: str | None
     checks_command: str
     settings_file: str
+    #: How many project tables the settings file names; one hub runs one (DEL-R9).
+    project_entries: int = 1
 
 
 def check_git(facts: HubFacts) -> Check:
@@ -101,9 +103,28 @@ def check_checks(facts: HubFacts) -> Check:
     )
 
 
+def check_project(facts: HubFacts) -> Check:
+    """The settings name one project at most, since one hub runs one project (DEL-R9, issue #6452)."""
+    if facts.project_entries <= 1:
+        return Check("project", "ok", "the settings name one project")
+    return Check(
+        "project",
+        "MISSING",
+        f"[project] is named {facts.project_entries} times in {facts.settings_file}; "
+        "one hub runs one project",
+        fix="keep one [project] table there, and run each other project on a hub of its own",
+    )
+
+
 def delivery_checks(facts: HubFacts) -> tuple[Check, ...]:
-    """Every check a delivery needs that the facts decide, in DEL-E2 order."""
-    return (check_git(facts), check_identity(facts), check_model(facts), check_checks(facts))
+    """Every check a delivery needs that the facts decide, in DEL-E2 order, then the one project."""
+    return (
+        check_git(facts),
+        check_identity(facts),
+        check_model(facts),
+        check_checks(facts),
+        check_project(facts),
+    )
 
 
 def first_missing(facts: HubFacts) -> Check | None:
