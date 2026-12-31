@@ -1407,8 +1407,8 @@ def test_a_finished_delivery_releases_its_files_for_the_next_cycle():
     assert not idle  # a ready overlapping peer is not starved by a finished delivery
 
 
-def test_an_edit_after_an_attempt_writes_one_issue_edited_line(tmp_path):
-    """An attempt keeps its text; a later edit is noticed once (BOARD-R42)."""
+def test_an_edit_after_an_attempt_has_ended_writes_no_issue_edited_line(tmp_path):
+    """An edit once the attempt has ended changes no attempt, so no line is written (BOARD-R42)."""
     log = LoopLog(FileLogStore(tmp_path), "example/shop")
     first = issue("13", body="- shop/a.py\n")
     edited = dataclasses.replace(
@@ -1422,9 +1422,7 @@ def test_an_edit_after_an_attempt_writes_one_issue_edited_line(tmp_path):
     loop.run(max_cycles=2, sleep=wait_for_lanes, interval_s=60)
 
     lines = [record for record in log.store.read_all() if record.event_type == "issue.edited"]
-    assert len(lines) == 1
-    assert lines[0].issue == 13
-    assert lines[0].payload["next"] == "waiting: not marked ready"
+    assert lines == []
 
 
 def test_the_board_is_kept_at_every_look():

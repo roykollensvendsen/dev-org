@@ -687,7 +687,7 @@ def test_an_edit_notice_is_written_once_and_the_attempt_keeps_its_text():
     notice = edit_notice(started, edited)
     assert notice is not None
     assert notice["change"] == "the body"
-    assert notice["next"] == "the attempt keeps its text"
+    assert notice["next"] == "attempt 1 goes on with the text it started with"
     unready = BoardIssue(external_id="13", title="unready", labels=frozenset(), body="old body")
     notice = edit_notice(started, unready)
     assert notice is not None

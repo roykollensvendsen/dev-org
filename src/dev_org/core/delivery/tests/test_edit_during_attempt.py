@@ -116,7 +116,13 @@ def test_the_next_look_writes_one_issue_edited_line_and_a_quiet_look_none(tmp_pa
     lines = _looks(tmp_path / "edited", [first, edited, edited, edited])
     quiet = _looks(tmp_path / "quiet", [first, first, first, first])
 
-    assert lines == [{"change": ["the body"], "by": "someone else", "next": "the attempt keeps its text"}]
+    assert lines == [
+        {
+            "change": ["the body"],
+            "by": "someone else",
+            "next": "attempt 1 goes on with the text it started with",
+        }
+    ]
     assert quiet == []
 
 

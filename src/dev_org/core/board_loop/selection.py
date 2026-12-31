@@ -534,10 +534,12 @@ class IssueSelection:
         self._delivered.picked(chosen.external_id)
         files = held_files(declared_files(chosen), holder=chosen.external_id)
         self._running_files.append(files)
+        attempt = self._failed_attempts.get(chosen.external_id, 0) + 1
         self._attempt_text[chosen.external_id] = AttemptText(
             external_id=chosen.external_id,
             body=chosen.body,
             ready="ready" in chosen.labels,
+            attempt=attempt,
         )
         number = issue_number(chosen)
         if number is not None:
@@ -549,7 +551,7 @@ class IssueSelection:
         # the failed-requests count plus one; ``previous_ended`` is the last failure reason when the
         # issue was tried earlier this run, or ``new`` for a first pick.
         previous = self._failure_reasons.get(chosen.external_id, [])
-        payload["attempt"] = self._failed_attempts.get(chosen.external_id, 0) + 1
+        payload["attempt"] = attempt
         payload["previous_ended"] = previous[-1] if previous else "new"
         payload.update({k: v for k, v in (("lane", lane), ("model", model)) if v is not None})
         self._emit("loop.picked", payload)
