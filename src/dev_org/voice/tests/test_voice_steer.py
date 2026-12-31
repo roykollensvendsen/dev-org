@@ -15,6 +15,7 @@ import os
 import pathlib
 import re
 import shutil
+import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -24,8 +25,9 @@ from mcp.client.session import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
 from dev_org.voice.look import LookService
+from dev_org.voice.plugin import VoicePlugin
 from dev_org.voice.say import SIMULATED_PREFIX, build_say, check_say
-from dev_org.voice.steer import SteerService
+from dev_org.voice.steer import SEEN_TIMEOUT_SECONDS, SteerService
 
 ROOT = pathlib.Path(__file__).resolve().parents[4]
 FIXTURE = ROOT / "example" / "shop"
@@ -633,3 +635,113 @@ def test_a_fresh_fixture_is_unchanged_by_step_one_alone(tmp_path: pathlib.Path) 
         assert (shop / name).read_text() == (FIXTURE / name).read_text()
     copied = copy.deepcopy(log_events(shop))
     assert copied == log_events(FIXTURE)
+
+
+# -- VOICE-R19 through the plug-in: read again, wait for the log, mark the voice --
+
+
+def _plugin(tmp_path: pathlib.Path, **steer_kwargs: Any) -> tuple[VoicePlugin, SteerService, pathlib.Path]:
+    """The plug-in the bridge talks to, over a copied fixture."""
+    steer, service, shop = fresh(tmp_path, **steer_kwargs)
+    return VoicePlugin(service, steer_service=steer), steer, shop
+
+
+def _set_issue(shop: pathlib.Path, number: int, **fields: Any) -> None:
+    """Change one issue on the board file, as dev-org would between two calls."""
+    board = json.loads((shop / "board.json").read_text())
+    for issue in board["issues"]:
+        if issue["issue"] == number:
+            issue.update(fields)
+    (shop / "board.json").write_text(json.dumps(board, indent=2) + "\n")
+
+
+def _delay_effect(steer: SteerService, seconds: float) -> list[threading.Timer]:
+    """Let the yes reach the log only after a delay, as a slow writer would."""
+    timers: list[threading.Timer] = []
+    original = steer.apply_effect
+
+    def late(**kwargs: Any) -> None:
+        timer = threading.Timer(seconds, lambda: original(**kwargs))
+        timers.append(timer)
+        timer.start()
+
+    steer.apply_effect = late  # type: ignore[method-assign]
+    return timers
+
+
+def test_a_yes_to_a_question_answered_meanwhile_changes_nothing(tmp_path: pathlib.Path) -> None:
+    """Criterion 1: the question went away before the yes, so nothing is sent."""
+    plugin, _steer, shop = _plugin(tmp_path)
+    step_one = plugin.answer(issue=15, text=ANSWER_TEXT)
+    assert step_one["outcome"] == "needs_yes"
+    _set_issue(shop, 15, state="ready", needs=None)
+    board_before = (shop / "board.json").read_text()
+    log_before = (shop / "log.json").read_text()
+    refused = plugin.answer(code=step_one["code"])
+    assert_rules(refused)
+    assert (refused["outcome"], refused["reason"]) == ("refused", "changed")
+    assert refused["data"]["state_after"] == "ready"
+    assert say_of(refused) == (
+        "Issue 15, card or invoice, no longer waits for an answer: it is ready now. "
+        "Your answer was not sent. Tell me again what you want done."
+    )
+    assert (shop / "log.json").read_text() == log_before
+    assert (shop / "board.json").read_text() == board_before
+
+
+def test_the_plugin_waits_five_seconds_for_the_effect_by_default(tmp_path: pathlib.Path) -> None:
+    """Criterion 2: the wait the bridge gets is the page's five seconds."""
+    _steer, service, _shop = fresh(tmp_path)
+    plugin = VoicePlugin(service)
+    assert plugin.steer_service is not None
+    assert plugin.steer_service.seen_timeout == SEEN_TIMEOUT_SECONDS == 5.0
+
+
+def test_an_effect_that_shows_inside_the_wait_is_ok(tmp_path: pathlib.Path) -> None:
+    """Criterion 2: the log entry arrives late but within the wait, so `ok`."""
+    plugin, steer, shop = _plugin(tmp_path, seen_timeout=2.0, poll_interval=0.05)
+    timers = _delay_effect(steer, 0.3)
+    step_one = plugin.say(issue=13, text=SAY_TEXT)
+    done = plugin.say(code=step_one["code"])
+    for timer in timers:
+        timer.join()
+    assert_rules(done)
+    assert (done["outcome"], done["reason"]) == ("ok", None)
+    assert done["data"]["seen"] is True
+    assert [event.get("name") for event in log_events(shop)].count("operator.said") == 1
+
+
+def test_an_effect_later_than_the_wait_is_sent_and_not_seen(tmp_path: pathlib.Path) -> None:
+    """Criterion 2: the log entry comes after the wait, so `sent` with `not_seen`."""
+    plugin, steer, shop = _plugin(tmp_path, seen_timeout=0.2, poll_interval=0.05)
+    timers = _delay_effect(steer, 0.6)
+    step_one = plugin.say(issue=13, text=SAY_TEXT)
+    sent = plugin.say(code=step_one["code"])
+    for timer in timers:
+        timer.join()
+    assert_rules(sent)
+    assert (sent["outcome"], sent["reason"]) == ("sent", "not_seen")
+    assert sent["data"]["seen"] is False
+    assert [event.get("name") for event in log_events(shop)].count("operator.said") == 1
+
+
+@pytest.mark.parametrize(
+    ("tool", "args", "name"),
+    [
+        ("answer", {"issue": 15, "text": ANSWER_TEXT}, "operator.answered"),
+        ("say", {"issue": 13, "text": SAY_TEXT}, "operator.said"),
+        ("loop", {"action": "stop"}, "loop.stopped"),
+    ],
+)
+def test_the_log_event_of_a_yes_is_marked_as_made_by_voice(
+    tmp_path: pathlib.Path, tool: str, args: dict[str, Any], name: str
+) -> None:
+    """Criterion 3: every steer tool's step two logs its event `via: voice`."""
+    plugin, _steer, shop = _plugin(tmp_path)
+    call = getattr(plugin, tool)
+    step_one = call(**args)
+    done = call(code=step_one["code"])
+    assert done["outcome"] == "ok"
+    made = [event for event in log_events(shop) if event.get("name") == name]
+    assert len(made) == 1
+    assert made[0]["via"] == "voice"
