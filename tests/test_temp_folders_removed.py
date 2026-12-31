@@ -22,10 +22,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 #: Files that made a bare folder before this check; the list may only shrink.
 KNOWN = frozenset(
     {
+        "src/dev_org/core/merge/tests/test_merge_conflicts.py",
         "src/dev_org/loop_wiring/kept_partial.py",
         "src/dev_org/providers/jobs.py",
         "tests/test_a77_rest_mcp_equivalence.py",
-        "tests/test_merge_conflicts.py",
         "tests/test_remote_dispatch.py",
     }
 )
