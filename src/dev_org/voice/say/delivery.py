@@ -17,6 +17,7 @@ from dev_org.voice.say.common import (
     _join,
     _loop_state_words,
     _Opts,
+    first_or_split,
     issue_phrase,
     needs_words,
     quote_text,
@@ -59,7 +60,12 @@ def _quiet_first(issue: dict[str, Any], now: datetime, phrase: str) -> list[str]
 def _waiting_first(issue: dict[str, Any], now: datetime, phrase: str) -> list[str]:
     """A waiting delivery at the head of its answer."""
     del now
-    return [f"{phrase}, is waiting: {_waiting_tail(issue)}."]
+    whole = f"{phrase}, is waiting: {_waiting_tail(issue)}."
+    waits = issue.get("waits_details") or []
+    if not waits:
+        return [whole]
+    later = f"It waits for {issue_phrase(waits[0])}."
+    return first_or_split(whole, f"{phrase}, is waiting for another issue to merge.", later)
 
 
 def _needs_you_first(issue: dict[str, Any], now: datetime, phrase: str) -> list[str]:

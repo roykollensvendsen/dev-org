@@ -20,6 +20,8 @@ SIMULATED_PREFIX = "Simulated: "
 MAX_SAY = 389
 #: A first sentence with the prefix holds at most this many characters.
 MAX_FIRST_SAY = 119
+#: A first sentence without the prefix holds at most this many characters.
+MAX_FIRST_ROOM = MAX_FIRST_SAY - len(SIMULATED_PREFIX)
 #: Quoted text is cut at this many characters, inside the quotes.
 MAX_QUOTED = 160
 #: A short name is cut at a word to this many characters (VOICE-R8).
@@ -131,6 +133,15 @@ def cut_at_word(text: str, limit: int) -> str:
         return cleaned
     head = cleaned[:limit]
     return head.rsplit(" ", 1)[0].rstrip(" ,;:") if " " in head else head
+
+
+def first_or_split(whole: str, short: str, later: str) -> list[str]:
+    """A first sentence whole when it fits, or a shorter one and the rest later (VOICE-R4).
+
+    The room left for the simulate prefix is kept either way. Nothing is
+    cut inside a word: what does not fit moves, whole, to the next sentence.
+    """
+    return [whole] if len(whole) <= MAX_FIRST_ROOM else [short, later]
 
 
 def quote_text(text: str) -> str:
