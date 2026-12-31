@@ -14,7 +14,7 @@ import functools
 from typing import TYPE_CHECKING, Any
 
 from dev_org import quality_refresh
-from dev_org.commands import learning_wiring, workspace_round
+from dev_org.commands import learning_wiring, wiring, workspace_round
 from dev_org.commands.diagnosis_wiring import InOrder
 from dev_org.core.delivery_door import default_workspace
 from dev_org.core.review_retry import noting_returns
@@ -55,7 +55,7 @@ def merge_step(
     Each conflict it sends back is noted, so the loop's next read picks its issue (issue #5351).
     ``run`` runs each learning session: at once, or on a thread beside the loop's merges.
     """
-    learn = learning_wiring.loop_step(repo, on_event, board, run)
+    learn = learning_wiring.loop_step(repo, on_event, board, wiring.learning_parts(), run)
     after = functools.partial(after_merge, learn=learn)
     return _merge_step.merge_step(repo, noting_returns(on_event), board, pr_gateway, after)
 

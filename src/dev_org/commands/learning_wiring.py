@@ -3,7 +3,9 @@
 ``dev_org.core.hard_won`` tells which merges had to fight, and
 ``dev_org.core.module_learning`` holds the session's question and the checks
 on its answer (MOD-R7). This file hands them the loop's trace, a session that
-may only read the code, and GitHub.
+may only read the code, and GitHub. The trace reader and the auto-merge
+gateway come ready-made from the command line as :class:`LearningParts`
+(issue #3322), so this file knows only their shapes.
 
 A session runs for minutes, so the loop runs it on a thread of its own while
 merges go on. A lesson that cannot be asked for or proposed is journaled as
@@ -25,6 +27,8 @@ from typing import TYPE_CHECKING, Any, Protocol
 from dev_org import engine_facts, settings
 from dev_org.commands import learning_pull
 from dev_org.core import module_learning
+from dev_org.core.adapter_contracts.board import BoardAdapter
+from dev_org.core.adapter_contracts.gateway import GitPrAdapter, MergeAdapter
 from dev_org.core.delivery_door import default_workspace
 from dev_org.core.hard_won import (
     ASKED_EVENT,
@@ -36,14 +40,13 @@ from dev_org.core.hard_won import (
 )
 from dev_org.core.merge import MERGE_IDENTITY, MergeStateStore
 from dev_org.core.pr_risk import decided_risk
-from dev_org.loop_wiring import merge_gateway
-from dev_org.loop_wiring.timed_gateway import TimedGateway
-from dev_org.loop_wiring.trace_lines import TraceLines
 from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
     from pathlib import Path
+
+    from dev_org.core.merge import MergeGateway
 
     Sink = Callable[[str, dict[str, object]], None]
     #: Runs one job, now or later on a thread of its own.
@@ -107,6 +110,30 @@ class Forge(Protocol):
         ...
 
 
+class LessonHost(Forge, BoardAdapter, GitPrAdapter, MergeAdapter, Protocol):
+    """The board host a lesson is read from, opened on and armed for auto-merge through."""
+
+
+class NewLines(Protocol):
+    """The whole lines a trace gained since they were last asked for."""
+
+    def new(self) -> Iterator[bytes]:
+        """Each line added since the last read; raises OSError when the trace is unreadable."""
+        ...
+
+
+@dataclass(frozen=True)
+class LearningParts:
+    """The ready parts the command line builds for the step (issue #3322).
+
+    ``trace_lines`` reads a trace's new lines; ``gateway`` wraps the board host
+    in the gateway that arms auto-merge under the merge policy.
+    """
+
+    trace_lines: Callable[[Path], NewLines]
+    gateway: Callable[[LessonHost], MergeGateway]
+
+
 @dataclass(frozen=True)
 class Parts:
     """What the step is built from; a test hands in its own."""
@@ -115,7 +142,7 @@ class Parts:
     ask: Callable[[str], Answer]
     arm: Callable[[str, str], None]
     checkout: Path
-    trace: Path
+    lines: NewLines
 
 
 def run_now(job: Callable[[], None]) -> None:
@@ -167,7 +194,7 @@ class LearningStep:
         self.parts = parts
         self._emit = on_event
         self._run = run
-        self._lines = TraceLines(parts.trace)
+        self._lines = parts.lines
         self._merges = HardWonMerges()
 
     def __call__(self) -> None:
@@ -275,7 +302,7 @@ def _story(reasons: Sequence[str], issue: dict[str, object], pull: dict[str, obj
     )
 
 
-def arm_lesson(adapter: merge_gateway.GitHubBoard, pr: str, path: str) -> None:
+def arm_lesson(gateway: MergeGateway, pr: str, path: str) -> None:
     """Arm auto-merge on a lesson's pull request under the merge policy, and remember dev-org armed it.
 
     A guide in a high-risk folder is refused, so the merge pass asks for its
@@ -289,22 +316,22 @@ def arm_lesson(adapter: merge_gateway.GitHubBoard, pr: str, path: str) -> None:
             msg = "automatic merging is switched off"
             raise PermissionError(msg)
         low = decided_risk([path], [module_learning.LEARNING_LABEL], "") != "high"
-        merge_gateway.merge_gateway(adapter, gateway_type=TimedGateway).arm_auto_merge(
-            pr=pr, actor=MERGE_IDENTITY, context={"risk_satisfied": low}
-        )
+        gateway.arm_auto_merge(pr=pr, actor=MERGE_IDENTITY, context={"risk_satisfied": low})
         state.armed_open[pr] = MERGE_RULE
         store.save(state)
 
 
-def loop_step(repo: str, on_event: Sink, board: Callable[[str], Any], run: Run = run_now) -> LearningStep:
+def loop_step(
+    repo: str, on_event: Sink, board: Callable[[str], Any], ready: LearningParts, run: Run = run_now
+) -> LearningStep:
     """The step the merge step runs: the loop's trace, a reading Claude Code session, and GitHub."""
     checkout = default_workspace()
     parts = Parts(
         forge=lambda: board(repo),
         ask=engine_facts.ClaudeCodeReader(checkout),
-        arm=lambda pr, path: arm_lesson(board(repo), pr, path),
+        arm=lambda pr, path: arm_lesson(ready.gateway(board(repo)), pr, path),
         checkout=checkout,
-        trace=settings.CONFIG_DIR / "follow.jsonl",
+        lines=ready.trace_lines(settings.CONFIG_DIR / "follow.jsonl"),
     )
     return LearningStep(parts, on_event, run)
 
@@ -326,7 +353,10 @@ __all__ = [
     "SKIPPED_EVENT",
     "Answer",
     "Forge",
+    "LearningParts",
     "LearningStep",
+    "LessonHost",
+    "NewLines",
     "Parts",
     "after_each_merge",
     "arm_lesson",

@@ -60,13 +60,14 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 # A test that calls a command without loading the command line still finds the delivery
-# wiring (issue #5403), the attempt parts (issue #5427), the idle groom parts and the flow
-# lesson parts (issue #3322) the command line hands in.
+# wiring (issue #5403), the attempt parts (issue #5427), and the idle groom, flow lesson and
+# learning parts (issue #3322) the command line hands in.
 _moved_test_alias.install()
 commands_wiring.hand_in(delivery_wiring)
 commands_wiring.hand_in_attempt_parts(look_wiring.ATTEMPT_PARTS)
 commands_wiring.hand_in_groom_parts(_cli.GROOM_PARTS)
 commands_wiring.hand_in_flow_lesson_parts(_cli.FLOW_LESSON_PARTS)
+commands_wiring.hand_in_learning_parts(_cli.LEARNING_PARTS)
 
 #: The suite's guards: real folders touched even by a subprocess (issue #4830),
 #: ``--reverse`` order (issue #5279), a hanging test named in time (issue #6072).
