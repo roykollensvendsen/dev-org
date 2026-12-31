@@ -296,3 +296,50 @@ def test_the_pr_body_change_of_31_12_runs_the_mutation_list_guard() -> None:
     assert outputs["code"] == "true" or "tests/test_rules_have_evidence.py" in outputs["tests"].split()
     alone = import_reach.with_near(changed[1:2], changed, ROOT)
     assert "tests/test_rules_have_evidence.py" in alone
+
+
+#: The shared test folder, read whole by the table's guard below.
+SHARED = ROOT / "tests"
+
+READERS = """[readers]
+"tests/test_records.py" = ["decisions/"]
+"tests/test_one_page.py" = ["docs/guide.md"]
+"""
+
+
+def _readers_tree(root: Path, table: str = READERS) -> Path:
+    files = {
+        import_reach.READERS_TABLE: table,
+        "tests/test_records.py": 'RECORDS = ROOT / "decisions"\n',
+        "tests/test_one_page.py": 'PAGE = "docs/guide.md"\n',
+        "tests/test_skills.py": 'SKILLS = ROOT / "skills"\n',
+    }
+    for path, text in files.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(text, encoding="utf-8")
+    return root
+
+
+def test_a_changed_file_runs_the_tests_the_table_says_read_its_path(tmp_path: Path) -> None:
+    root = _readers_tree(tmp_path)
+    assert import_reach.path_readers(["decisions/ADR-1.md"], root) == ("tests/test_records.py",)
+    assert import_reach.path_readers(["docs/guide.md", "docs/other.md"], root) == ("tests/test_one_page.py",)
+    assert import_reach.path_readers(["docs/other.md", "README.md"], root) == ()
+
+
+def test_a_test_naming_a_watched_path_without_a_line_in_the_table_is_refused(tmp_path: Path) -> None:
+    root = _readers_tree(tmp_path)
+    assert import_reach.undeclared_readers(root) == {"tests/test_skills.py": ("skills/",)}
+    covered = _readers_tree(tmp_path, READERS + '"tests/test_skills.py" = ["skills/"]\n')
+    assert import_reach.undeclared_readers(covered) == {}
+
+
+def test_every_shared_test_that_reads_a_watched_path_stands_in_the_table() -> None:
+    assert SHARED.is_dir()
+    missing = import_reach.undeclared_readers(ROOT)
+    assert not missing, f"add these to {import_reach.READERS_TABLE}: {missing}"
+
+
+def test_the_table_covers_every_watched_path() -> None:
+    declared = {path for _, read in import_reach.declared_readers(ROOT).items() for path in read}
+    assert set(import_reach.WATCHED) <= declared
