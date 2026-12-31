@@ -165,6 +165,21 @@ def release(claim: Claim) -> None:
         claim.path.unlink()
 
 
+def release_stopped(root: pathlib.Path, external_id: str) -> str | None:
+    """Give up the claim on an issue that a person ended with ``dev-org stop`` (DEL-R8).
+
+    A stop ends the delivery's flight, so the next ``dev-org deliver`` may
+    claim the issue at once. The stopped attempt's own release later leaves
+    the new claim alone, as it names another attempt. Returns the attempt id
+    whose claim was given up, or None when nothing held the issue.
+    """
+    held = read(root, external_id)
+    if held is None:
+        return None
+    release(held)
+    return held.attempt_id
+
+
 def refuse_foreign(root: pathlib.Path, external_id: str, attempt_id: str) -> None:
     """Raise :class:`ClaimRefusedError` when a live attempt other than ``attempt_id`` holds the issue.
 
@@ -209,5 +224,6 @@ __all__ = [
     "read",
     "refuse_foreign",
     "release",
+    "release_stopped",
     "take",
 ]
