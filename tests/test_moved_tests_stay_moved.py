@@ -15,6 +15,8 @@ SHARED = ROOT / "tests"
 #: Each moved test file, and the folder it lies in now, from the repository root.
 MOVED = {
     "test_flow_guide.py": "src/dev_org/core/flow/tests",
+    "test_policy_guide.py": "src/dev_org/policy/tests",
+    "test_policy_module_uses.py": "src/dev_org/policy/tests",
 }
 
 
