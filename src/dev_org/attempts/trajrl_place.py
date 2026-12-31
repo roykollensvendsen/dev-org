@@ -19,6 +19,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from dev_org import rented_rows
 from dev_org.agents.sandbox import room
 from dev_org.agents.sandbox.engine import RoomFiles, SandboxEngine, SandboxTimes
 from dev_org.agents.sandbox.trajrl_adapter import (
@@ -28,7 +29,6 @@ from dev_org.agents.sandbox.trajrl_adapter import (
     _machine_name,
     removal,
 )
-from dev_org.attempts import trajrl_machines
 from dev_org.core.adapter_contracts.engine import EngineError
 from dev_org.providers.sandbox_io import SandboxSpec
 from dev_org.providers.spend import CAP_SETTING, GO_SWITCH, Reservation, SpendGuard, SpendRefused
@@ -45,7 +45,7 @@ from dev_org.state import forms
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
 
-NAME = "trajrl"
+NAME = rented_rows.NAME
 #: The digest of the program a machine may be driven with.
 ACCEPTED_SHA256 = PINNED_SHA256
 #: The sizes a machine may have; TrajRL itself names each one's price (issue #2852).
@@ -366,11 +366,11 @@ class CostTeller:
 
     def rented(self, machine: str) -> None:
         """Write that ``machine`` runs now, so the places view and the next loop can find it."""
-        self.trace(trajrl_machines.rented_row(NAME, machine, self.external_id))
+        self.trace(rented_rows.rented_row(NAME, machine, self.external_id))
 
     def returned(self, machine: str) -> None:
         """Write that ``machine`` is gone."""
-        self.trace(trajrl_machines.returned_row(NAME, machine, "its delivery ended"))
+        self.trace(rented_rows.returned_row(NAME, machine, "its delivery ended"))
 
     def still_running(self, machine: str, cost: Decimal | None) -> None:
         """Tell that ``machine`` could not be removed, and the command a person can remove it with."""

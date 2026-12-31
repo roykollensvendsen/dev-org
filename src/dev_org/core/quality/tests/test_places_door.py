@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 #: The machine-adapter modules the places command used to import directly.
 REMOVED_ADAPTERS = (
     "dev_org.attempts.trajrl_machines",
+    "dev_org.rented_rows",
     "dev_org.attempts.trajrl_place",
 )
 #: The machines layer under every name it has had.

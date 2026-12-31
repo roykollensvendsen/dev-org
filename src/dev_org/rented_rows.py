@@ -3,6 +3,9 @@
 A delivery writes a row when its machine is rented and one when it is gone.
 The machines with only the first row still run and still cost money. Those of
 a process that died are given back when the next loop starts.
+
+These facts sit beside the host choices rather than in the delivery package,
+so the machine choice can read them without importing delivery (issue #6439).
 """
 
 from __future__ import annotations
@@ -15,6 +18,8 @@ if TYPE_CHECKING:
 
     from dev_org.providers.sandbox_io import SandboxIO
 
+#: The rented place's name, as ``--place`` and the trace rows spell it.
+NAME = "trajrl"
 RENTED = "place.rented"
 RETURNED = "place.returned"
 RETURN_FAILED = "place.return_failed"
@@ -69,4 +74,4 @@ def give_back(
             on_event(RETURNED, {**payload, "why": "left by a process that is gone"})
 
 
-__all__ = ["give_back", "left_behind", "open_machines", "rented_row", "returned_row"]
+__all__ = ["NAME", "give_back", "left_behind", "open_machines", "rented_row", "returned_row"]
