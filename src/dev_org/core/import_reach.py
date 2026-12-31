@@ -368,13 +368,46 @@ def _named_paths(text: str) -> tuple[str, ...]:
     return tuple(watched for watched in WATCHED if _watch_pattern(watched).search(text))
 
 
+#: A path joined part by part onto the repository root, `ROOT / "src" / "gateway"`.
+#: A lower-case `root` is left out: in a test it is mostly a made-up tree.
+_JOINED = re.compile(r'\b\w*(?:ROOT|REPO)\w*((?:\s*/\s*"[^"\n]+")+)')
+_PART = re.compile(r'"([^"\n]+)"')
+
+#: The source package. A folder below it, or a file there that is not Python,
+#: that a test reads by its path is watched too: no import shows that read.
+SOURCE_PACKAGE = "src/dev_org/"
+
+
+def _joined_sources(text: str, root: Path) -> tuple[str, ...]:
+    """The folders and non-Python files below the source package a test joins onto the root (issue #6417).
+
+    On 31.12 a new gateway file turned main red: the two tests that list
+    every gateway file build that folder as `ROOT / "src" / "dev_org" /
+    "gateway"`, which no watched path matched.
+    """
+    joined = {"/".join(part.strip("/") for part in _PART.findall(m.group(1))) for m in _JOINED.finditer(text)}
+    below = [path for path in joined if path.startswith(SOURCE_PACKAGE)]
+    return tuple(sorted(_watched_source(path, root) for path in below if _is_read_source(path, root)))
+
+
+def _is_read_source(path: str, root: Path) -> bool:
+    """Whether a joined path is a folder, or a file no import can show is read."""
+    return (root / path).is_dir() or ((root / path).is_file() and not path.endswith(".py"))
+
+
+def _watched_source(path: str, root: Path) -> str:
+    """The path as the table names it: a folder ends in a slash."""
+    return f"{path}/" if (root / path).is_dir() else path
+
+
 def undeclared_readers(root: Path) -> dict[str, tuple[str, ...]]:
     """The shared tests that name a watched path the table does not give them, with those paths."""
     declared = declared_readers(root)
     missing: dict[str, tuple[str, ...]] = {}
     for test in sorted((root / SHARED_TESTS).glob("test_*.py")):
         name = test.relative_to(root).as_posix()
-        gap = _uncovered(_named_paths(test.read_text(encoding="utf-8")), declared.get(name, ()))
+        text = test.read_text(encoding="utf-8")
+        gap = _uncovered(_named_paths(text) + _joined_sources(text, root), declared.get(name, ()))
         if gap:
             missing[name] = gap
     return missing
