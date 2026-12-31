@@ -90,7 +90,8 @@ def _patch_log(
     monkeypatch.setattr(durable_store, "open_store", lambda: store)
     delivery = (lambda: sink) if sink is not None else _Sink
     monkeypatch.setattr(message_wiring, "delivery_sink", delivery)
-    monkeypatch.setattr(status_module, "needs_you_count", lambda: 0)
+    after = status_module.AfterChange(["○ #15 issue 15", "  ready"], 0)
+    monkeypatch.setattr(status_module, "after_change", lambda _number: after)
 
 
 @pytest.fixture(autouse=True)

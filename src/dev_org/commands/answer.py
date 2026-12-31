@@ -29,6 +29,7 @@ from dev_org.state.store import TaskStore
 if TYPE_CHECKING:
     import argparse
 
+    from dev_org.commands.status import AfterChange
     from dev_org.state.models import Event, Task
 
 
@@ -123,18 +124,29 @@ def _result_line(now: datetime, number: str) -> str:
     return f"answered #{number} at {when}"
 
 
-def _needs_you_count() -> int:
-    """How many items still need the operator (CLI-R25)."""
-    from dev_org.commands import status as _status  # noqa: PLC0415 - one count, one source
+def _after(number: str) -> AfterChange:
+    """The issue in its new state, and how many items still need the operator (CLI-R25)."""
+    from dev_org.commands import status as _status  # noqa: PLC0415 - one read, one source
 
-    return _status.needs_you_count()
+    return _status.after_change(number)
 
 
-def _ending_line() -> str:
+def _ending_line(count: int) -> str:
     """The closing line: ``N need you now`` (CLI-R25)."""
-    count = _needs_you_count()
     word = "needs" if count == 1 else "need"
     return f"{count} {word} you now"
+
+
+def answered_lines(now: datetime, number: str, text: str) -> list[str]:
+    """Done and when, the issue's two lines, the words read back, then the count (CLI-R25)."""
+    after = _after(number)
+    return [
+        _result_line(now, number),
+        *after.lines,
+        "  your answer:",
+        f'  "{text}"',
+        _ending_line(after.needs_you),
+    ]
 
 
 def answer(args: argparse.Namespace) -> int:
@@ -196,14 +208,12 @@ def answer(args: argparse.Namespace) -> int:
                 "at": now.astimezone(UTC).isoformat(),
                 "line": _result_line(now, number),
                 "message_id": event.id,
-                "needs_you_count": _needs_you_count(),
+                "needs_you_count": _after(number).needs_you,
             }
         )
         return int(Exit.OK)
-    cli_shell.result(_result_line(now, number))
-    cli_shell.result("  your answer:")
-    cli_shell.result(f"  {text}")
-    cli_shell.result(_ending_line())
+    for line in answered_lines(now, number, text):
+        cli_shell.result(line)
     return int(Exit.OK)
 
 
