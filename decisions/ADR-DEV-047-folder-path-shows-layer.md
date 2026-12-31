@@ -1,6 +1,12 @@
 # ADR-DEV-047: The folder path shows the layer and what a module may import
 
-How it will be enforced (none of these tests exist yet):
+How it is enforced: until the files move, by
+`tests/test_architecture.py::test_every_module_imports_only_the_modules_it_declares`
+and `tests/test_architecture.py::test_the_module_graph_has_no_import_cycles`,
+which hold today the import rules this record moves into the folders.
+
+The guards that read the layer from the path come with step 1 of the
+migration below, and none of them exist yet:
 `tests/test_architecture.py::test_a_module_imports_only_its_own_layer_or_lower_by_path`,
 `tests/test_architecture.py::test_a_domain_imports_sideways_only_the_domains_it_declares`,
 `tests/test_folder_size.py::test_no_folder_grows_past_its_size_limit`,
