@@ -243,14 +243,14 @@ def _story_entries(_session_id: str) -> list:
 
 
 def hold_machine_notes(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The four notes doctor reads from the machine itself, held at "nothing found".
+    """The rows doctor reads from the machine itself, held at "nothing found".
 
-    The scratch disk, what dev-org keeps aside, engine processes left in an
-    ended delivery and unwritten lessons come from this machine, not from
-    the story; read for real, a full disk or a stray process adds a note and
-    the story's "1 note" fails on one machine while CI passes (t-GH-1991).
+    The disk, what is kept aside, stray engine processes, lessons and the loop's copy (issue #6167)
+    come from this machine, not the story; read for real, a full disk adds a note and the story's
+    "1 note" fails on one machine while CI passes (t-GH-1991).
     """
-    for reader in ("_check_scratch_disk", "_kept_note", "_leftover_process_note", "backup_note"):
+    readers = ("_check_scratch_disk", "_kept_note", "_leftover_process_note", "backup_note", "loop_copy_row")
+    for reader in readers:
         monkeypatch.setattr(doctor_module, reader, lambda: None)
     monkeypatch.setattr(lessons_module, "doctor_note", lambda _repo, _run: None)
 
