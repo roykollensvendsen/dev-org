@@ -3,8 +3,8 @@
 Every tool answers within its limit, and gives up on a source one second
 before it. A source read that is still running when its time is up is
 left behind in its own thread and counts as lost; the answer is shaped
-from the sources that did answer. Only ``devorg_status`` has a limit so
-far; the other tools follow in their own slice.
+from the sources that did answer. ``devorg_status`` has 4 seconds, and
+every other look tool 10.
 """
 
 from __future__ import annotations
@@ -17,9 +17,32 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 #: The limit of each tool's whole answer, in seconds (VOICE-R29).
-TOOL_LIMITS: dict[str, float] = {"devorg_status": 4.0}
+TOOL_LIMITS: dict[str, float] = {
+    "devorg_status": 4.0,
+    "devorg_whats_new": 10.0,
+    "devorg_needs_me": 10.0,
+    "devorg_delivery": 10.0,
+    "devorg_next": 10.0,
+    "devorg_recap": 10.0,
+}
 #: How long before the tool's own limit a source read is given up.
 SOURCE_MARGIN = 1.0
+
+
+class Clock:
+    """The time a read is waited on: the machine's own, unless a test swaps it."""
+
+    def now(self) -> float:
+        """Seconds on a clock that only goes forward."""
+        return time.monotonic()
+
+    def wait(self, thread: threading.Thread, seconds: float) -> None:
+        """Wait at most ``seconds`` for the thread to end."""
+        thread.join(seconds)
+
+
+#: The clock every read waits on; a test sets a fake one in its place.
+CLOCK = Clock()
 
 
 def source_limit(tool: str) -> float | None:
@@ -56,14 +79,15 @@ def read_within(reads: dict[str, Callable[[], Any]], seconds: float) -> tuple[di
     raised here, as it was before the limit; a read that ended any
     other way gave no value, so it counts as late too.
     """
-    deadline = time.monotonic() + seconds
+    clock = CLOCK
+    deadline = clock.now() + seconds
     threads = {name: _Read(read) for name, read in reads.items()}
     for thread in threads.values():
         thread.start()
     values: dict[str, Any] = {}
     late: set[str] = set()
     for name, thread in threads.items():
-        thread.join(max(0.0, deadline - time.monotonic()))
+        clock.wait(thread, max(0.0, deadline - clock.now()))
         if not thread.done:
             late.add(name)
         elif thread.error is not None:
