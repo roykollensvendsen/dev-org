@@ -310,19 +310,7 @@ def _delivery_data(
         else None
     )
     if found is None:
-        return (
-            "refused",
-            "no_such_issue",
-            {
-                "schema": "dev-org.issue.v1",
-                "project": snapshot.get("project") or _PROJECT,
-                "read_at": _iso(now),
-                "issue": number,
-                "exists": False,
-                "ready_issue": ready_issue,
-                "unreachable": _lost_list(snapshot),
-            },
-        )
+        return _delivery_not_found(snapshot, now, number, ready_issue)
     lost_reason = _lost_reason(snapshot)
     if _all_lost(snapshot):
         lost_reason = "timeout"
@@ -343,6 +331,25 @@ def _delivery_data(
     if lost_reason:
         return "unreachable", lost_reason, data
     return "ok", None, data
+
+
+def _delivery_not_found(
+    snapshot: dict[str, Any], now: datetime, number: int, ready_issue: dict[str, Any] | None
+) -> tuple[str, str | None, dict[str, Any]]:
+    """An issue the board does not hold; unknown, not missing, while the board is lost (VOICE-R13)."""
+    board_lost = "board" in _lost_names(snapshot)
+    data = {
+        "schema": "dev-org.issue.v1",
+        "project": snapshot.get("project") or _PROJECT,
+        "read_at": _iso(now),
+        "issue": number,
+        "exists": None if board_lost else False,
+        "ready_issue": ready_issue,
+        "unreachable": _lost_list(snapshot),
+    }
+    if board_lost:
+        return "unreachable", _lost_reason(snapshot), data
+    return "refused", "no_such_issue", data
 
 
 def _next_data(snapshot: dict[str, Any], now: datetime) -> dict[str, Any]:
