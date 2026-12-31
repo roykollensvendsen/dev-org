@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_view
 from dev_org.commands.status.gather import ATTEMPT_BUDGET, _needs_you_kind
 from dev_org.commands.status.render import _has_priority
-from dev_org.core import status_door
+from dev_org.core import epic, status_door
 from dev_org.core.labels import READY_LABEL
 
 if TYPE_CHECKING:
@@ -354,10 +354,10 @@ def human_view(number: str, obj: dict[str, object]) -> str:
             lines.append(f"  {name:<12} {value}")
     children = obj.get("children")
     if isinstance(children, dict):
-        lines.append(
-            f"  children     {children['done']} of {children['total']} done"
-            f", {children['open']} open (cap {children['cap']})"
+        words = epic.progress_count_words(
+            children["done"], children["total"], open_count=children["open"], cap=children["cap"]
         )
+        lines.append(f"  children     {' '.join(words)}")
     return "\n".join(lines) + "\n"
 
 

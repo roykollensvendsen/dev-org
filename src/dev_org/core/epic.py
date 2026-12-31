@@ -194,15 +194,24 @@ def render_progress_line(  # noqa: PLR0913 - an epic's own facts; keyword-only c
     writes it: ``#11 is done.``, ``#12 was added.``, ``#13 was
     reopened.`` or ``#14 left the epic.``
     """
-    opening = f"**{done} of {total} done.**"
+    count, *over = progress_count_words(done, total, open_count=open_count, cap=cap)
+    after = ["Closing the epic is yours."] if closing else over
+    lead = " ".join([f"**{count}**", *after])
     when_text = format_absolute_time(when)
-    if closing:
-        lead = f"{opening} Closing the epic is yours."
-    elif open_count > cap:
-        lead = f"{opening} {open_count} open, over the cap of {cap}."
-    else:
-        lead = opening
     return f"{lead} Last change on {when_text}: {change}"
+
+
+def progress_count_words(done: int, total: int, *, open_count: int, cap: int = CAP) -> list[str]:
+    """The sentences that count an epic's children (BOARD-R34, BOX-R5).
+
+    ``1 of 10 done.`` always; ``9 open, over the cap of 8.`` follows only
+    above the cap. The progress line and ``dev-org show`` both take their
+    words from here, so the two surfaces never tell the count differently.
+    """
+    words = [f"{done} of {total} done."]
+    if open_count > cap:
+        words.append(f"{open_count} open, over the cap of {cap}.")
+    return words
 
 
 def render_progress_block(
@@ -388,6 +397,7 @@ __all__ = [
     "insert_progress_block",
     "last_change",
     "marker_state",
+    "progress_count_words",
     "render_epic_done_comment",
     "render_progress_block",
     "render_progress_line",
