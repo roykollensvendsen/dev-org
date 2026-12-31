@@ -284,7 +284,9 @@ def test_a_module_and_its_named_test_changed_together_check_the_same_tests_as_ci
 
     assert result["tests"] == VIEW_TESTS
     assert line.partition("--junitxml=.devorg/junit.xml")[2].split() == VIEW_TESTS
-    assert f"tests={' '.join(VIEW_TESTS)}" in in_ci.stdout.splitlines()
+    # CI reads the real tree, so it adds the tests one import step away (issue #6259).
+    ci_tests = next(line for line in in_ci.stdout.splitlines() if line.startswith("tests="))
+    assert set(VIEW_TESTS) <= set(ci_tests.removeprefix("tests=").split())
 
 
 @pytest.mark.parametrize("other", ["src/dev_org/service.py", "src/dev_org/tui/module.toml", "README.md"])

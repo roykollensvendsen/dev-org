@@ -260,22 +260,42 @@ def _test_plan(changed: list[str], event: str, root: Path) -> dict[str, str]:
     in those modules' own folders (issue #5760). Where those reach most of
     the suite, as nearly every change to the core does, one hop of imports
     chooses instead (issue #6002). The folders then name the changed files
-    themselves.
+    themselves. Either narrow choice also takes the tests one import step
+    away, and the guards that read the shared test folder (issue #6259).
     """
     modules = read_modules(root)
     result = classify(changed, event, modules)
-    if event != "pull_request" or result["code"] != "true":
+    if event != "pull_request":
         return result
     reach = _sibling("import_reach", "import_reach.py")
+    if result["code"] != "true":
+        return _with_near(result, changed, root, reach)
     reached = reach.reached_tests(changed, root) or reach.direct_choice(changed, root)
     if not reached:
         return result
-    return {
+    chosen = {
         **result,
         "code": "false",
         "folders": " ".join(changed),
         "tests": " ".join(_with_held(reached, _held(changed, modules, root))),
     }
+    return _with_near(chosen, changed, root, reach)
+
+
+def _with_near(result: dict[str, str], changed: list[str], root: Path, reach: ModuleType) -> dict[str, str]:
+    """A narrow choice with the tests one import step away and the shared folder's guards (issue #6259).
+
+    A choice of no tests stays empty: it runs nothing, or the whole suite.
+    Where the added tests make the choice most of the suite, the whole suite
+    runs instead, split over its parallel groups.
+    """
+    chosen = result["tests"].split()
+    if not chosen:
+        return result
+    merged = reach.with_near(chosen, changed, root)
+    if not merged:
+        return {**result, "code": "true", "folders": "", "tests": ""}
+    return {**result, "tests": " ".join(merged)}
 
 
 def _held(paths: Iterable[str], modules: Sequence[Module], root: Path) -> set[str]:
