@@ -125,3 +125,70 @@ def test_a_failed_close_is_recorded_and_the_draft_stays() -> None:
 
     assert kept == drafts
     assert events == ["merge.dead_draft_failed"]
+
+
+class _MergeAwareGateway(_BoardGateway):
+    """A gateway that also answers which merged PR, if any, delivered an issue."""
+
+    def __init__(self, closed: set[str], merged: dict[str, str] | None = None) -> None:
+        super().__init__(closed)
+        self.merged = merged or {}
+
+    def merged_pr_for_issue(self, *, issue: str) -> str | None:
+        return self.merged.get(issue)
+
+    def close_pr(self, *, pr: str, comment: str) -> None:
+        del comment
+        self.calls.append(("close_untagged", pr))
+
+
+def _ready(number: str, branch: str) -> PullRequest:
+    """An own ready pull request with a head commit."""
+    return PullRequest(
+        number=number, branch=branch, author="dev-org-app[bot]", draft=False, head_sha="abc123"
+    )
+
+
+def test_a_ready_pr_whose_issue_closed_unmerged_is_tagged_closed_and_its_branch_deleted() -> None:
+    """GIT-R33: the next look tags the head, closes the PR and deletes its branch."""
+    gateway = _MergeAwareGateway(closed={"6369"})
+
+    _service(gateway).run_once([_ready("6400", "devorg/6369-ready-work")])
+
+    assert gateway.calls == [("release", "6400", "devorg/6369-ready-work", "6369")]
+
+
+def test_a_ready_pr_whose_tag_is_not_read_back_stays_open_for_the_next_look() -> None:
+    """A refused tag read-back leaves the PR open, and no later step closes it untagged."""
+
+    class _Unconfirmed(_MergeAwareGateway):
+        def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+            self.calls.append(("release", pr, branch, issue))
+            refusal = f"tag not read back at {head_sha}"
+            raise RuntimeError(refusal)
+
+    gateway = _Unconfirmed(closed={"6369"})
+    service = _service(gateway)
+    events: list[str] = []
+    ready = [_ready("6400", "devorg/6369-ready-work")]
+
+    kept = drop_dead_drafts(gateway, ready, _journal(events))
+    service.run_once(ready)
+    service.run_once(ready)
+
+    assert kept == []
+    assert events == ["merge.dead_draft_failed"]
+    assert gateway.calls == [("release", "6400", "devorg/6369-ready-work", "6369")] * 3
+
+
+def test_a_persons_ready_pr_and_one_whose_issue_a_merge_closed_are_left_alone() -> None:
+    """A person's branch is never dev-org's, and a merged issue is not closed unmerged."""
+    gateway = _MergeAwareGateway(closed={"6369", "6370"}, merged={"6370": "6390"})
+    events: list[str] = []
+    prs = [_ready("6401", "fix/6369-by-hand"), _ready("6402", "devorg/6370-merged-elsewhere")]
+
+    kept = drop_dead_drafts(gateway, prs, _journal(events))
+
+    assert kept == prs
+    assert gateway.calls == []
+    assert events == []
