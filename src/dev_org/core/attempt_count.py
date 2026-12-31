@@ -12,11 +12,15 @@ from __future__ import annotations
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org.core.draft_end import FAILURE_LIMIT
-from dev_org.core.step_ins import STOP_REASON, STOPPED_PREFIX
-
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+#: The failed attempts in a row after which the operator is asked, and a kept draft closed.
+FAILURE_LIMIT = 3
+#: The reason an attempt ends with when the operator stopped it.
+STOP_REASON = "stopped_by_operator"
+#: How an ending reason starts when the attempt was stopped, as a provider refusal is (DEL-R20).
+STOPPED_PREFIX = "stopped: "
 
 #: The end reasons that are not failures: the attempt was stopped on purpose.
 UNCOUNTED_REASONS = frozenset({STOP_REASON, "stopped"})
@@ -118,6 +122,9 @@ def allow_attempts(folder: pathlib.Path, issue: str, allowed: int) -> None:
 
 
 __all__ = [
+    "FAILURE_LIMIT",
+    "STOPPED_PREFIX",
+    "STOP_REASON",
     "UNCOUNTED_REASONS",
     "allow_attempts",
     "attempt_number",

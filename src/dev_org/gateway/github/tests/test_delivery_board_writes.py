@@ -27,8 +27,8 @@ from dev_org.agents.scripted_engine import ScriptedEngine
 from dev_org.attempts import run as attempt_run
 from dev_org.commands import deliver
 from dev_org.core.adapter_contracts.engine import DeliveryPartialError
+from dev_org.core.attempt_count import FAILURE_LIMIT
 from dev_org.core.delivery.checks import run_check
-from dev_org.core.draft_end import FAILURE_LIMIT
 from dev_org.core.epic import END_MARKER, START_MARKER, insert_progress_block
 from dev_org.gateway.github.tests.test_board_never_does import (
     READY,

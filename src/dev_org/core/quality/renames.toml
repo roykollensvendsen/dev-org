@@ -165,7 +165,7 @@
 "core.adapter_contracts" = "model.contracts.adapter_contracts"
 "core.already_on_main" = "core.board.loop.already_on_main"
 "core.attempt_claim" = "core.delivery.attempts.attempt_claim"
-"core.attempt_count" = "core.delivery.attempts.attempt_count"
+"core.attempt_count" = "model.results.attempt_count"
 "core.audit" = "core.observe.watch.audit"
 "core.audit_door" = "core.observe.watch.audit_door"
 "core.backlog_agreement" = "core.board.store.backlog_agreement"

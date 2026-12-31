@@ -19,6 +19,8 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from dev_org.core.attempt_count import STOP_REASON
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
@@ -39,9 +41,6 @@ SESSION_ISSUE = re.compile(r"devorg[^0-9]*(\d+)")
 #: ``session.ended`` repeats the same stop and is not counted, so one stop
 #: is one step-in.
 END_EVENT = "delivery.finished"
-STOP_REASON = "stopped_by_operator"
-#: How an ending reason starts when the attempt was stopped, as a provider refusal is (DEL-R20).
-STOPPED_PREFIX = "stopped: "
 
 
 @dataclass(frozen=True)

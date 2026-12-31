@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core import attempt_count, ci_budget, step_ins
+from dev_org.core import attempt_count, ci_budget
 from dev_org.core.checks_handback import HEAD_NOT_CHECKED
 from dev_org.core.comments import render_done_comment
 from dev_org.core.delivery import evidence as evidence_reading
@@ -177,7 +177,7 @@ def emit_delivery_ended(run: Run, ending: Ending, state: AttemptState) -> int:
         "draft": ending.draft,
         "partial": ending.partial,
     }
-    if ending.reason.startswith(step_ins.STOPPED_PREFIX):  # a provider refusal is stopped (DEL-R20)
+    if ending.reason.startswith(attempt_count.STOPPED_PREFIX):  # a provider refusal is stopped (DEL-R20)
         payload["outcome"] = "stopped"
     if ending.draft:  # a draft also names its failing tests and unchecked criteria (issue #1117)
         payload["draft_released"] = bool(state.draft_released)
