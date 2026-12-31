@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING, Any
 from rich.console import Console
 
 from dev_org.commands import stats as stats_cmd
-from dev_org.tui import stats_bottleneck, stats_box, stats_series
+from dev_org.commands import stats_bottleneck, stats_series
+from dev_org.tui import stats_box
 
 if TYPE_CHECKING:
     import pathlib
