@@ -17,7 +17,7 @@ import sys
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import hub_facts
+from dev_org import cli_errors, hub_facts
 from dev_org.core import hub_checks, loop_lock, stop_request
 from dev_org.loop_control import checks_pause, refusal_pause
 from dev_org.state import forms, generations
@@ -254,7 +254,10 @@ def start_loop(args: argparse.Namespace) -> int:
 
     The hub is checked as the loop checks it before an attempt (DEL-R33,
     issue #3547); ``--force`` starts the loop even on a hub that lacks one.
+    A second project in the settings is refused even with ``--force``
+    (DEL-R9, issue #6452): ``--force`` waives what the hub lacks, not a rule.
     """
+    _refuse_a_second_project()
     state, since = _loop_run_state()
     if not getattr(args, "force", False) and _refused_start(state):
         return 1
@@ -314,6 +317,15 @@ def _lift_refusal_pause() -> bool | None:
         return None
     sys.stdout.write(f"dev-org start: {answer.says}\n")
     return answer.lifted
+
+
+def _refuse_a_second_project() -> None:
+    """Raise the ``start`` refusal when the settings name more than one project (DEL-R9, issue #6452)."""
+    check = hub_checks.check_project(hub_facts.read())
+    if check.state != "MISSING":
+        return
+    message = "dev-org start: the loop was not started, since the settings name more than one project"
+    raise cli_errors.wrong_state(message, why=check.found, next_step=check.fix)
 
 
 def _refused_start(state: str) -> bool:
