@@ -48,8 +48,8 @@ def test_a_steer_or_decide_command_with_the_mark_exits_4_and_names_it(
     assert MARK in err
 
 
-def test_say_without_the_mark_is_still_a_command_not_built(monkeypatch: pytest.MonkeyPatch) -> None:
-    """AC1: the refusal of ``say`` comes from the mark alone, not from the command being missing."""
+def test_say_without_the_mark_reaches_its_own_check_of_the_issue(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AC1: the refusal of ``say`` comes from the mark alone; without it, a wrong issue is a usage error."""
     monkeypatch.delenv(ATTEMPT_ENV, raising=False)
     assert cli.main(["say", "hello"]) == 2
 
