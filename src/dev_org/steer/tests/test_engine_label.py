@@ -17,7 +17,7 @@ from dev_org.core import labels
 from dev_org.core.board import pick
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.limits import parse_limits
-from dev_org.steer.tests import test_cli_show
+from dev_org.commands.status.tests import test_cli_show
 
 if TYPE_CHECKING:
     from dev_org.core.board import BoardIssue

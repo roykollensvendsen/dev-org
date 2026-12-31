@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli, settings
 from dev_org.commands.doctor import loop_copy
-from dev_org.steer.tests import test_cli_show as story
+from dev_org.commands.status.tests import test_cli_show as story
 
 if TYPE_CHECKING:
     from pathlib import Path

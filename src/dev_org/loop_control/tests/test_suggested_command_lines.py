@@ -23,7 +23,7 @@ from dev_org import cli, loop_control
 from dev_org.commands import doctor as doctor_module
 from dev_org.commands.doctor import checks
 from dev_org.commands.doctor.checks import _check_github, _check_main, _check_tmux
-from dev_org.steer.tests.test_cli_show import _rows, hold_story
+from dev_org.commands.status.tests.test_cli_show import _rows, hold_story
 
 if TYPE_CHECKING:
     from collections.abc import Callable

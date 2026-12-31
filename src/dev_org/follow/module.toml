@@ -35,7 +35,7 @@ uses = [
 tests = [
     "src/dev_org/follow/tests",
     "tests/test_ci_hold_release.py",
-    "src/dev_org/steer/tests/test_cli_show.py",
+    "src/dev_org/commands/status/tests/test_cli_show.py",
     "src/dev_org/state/tests/test_log_exporter.py",
     "src/dev_org/tui/tests/test_needs_lists_held_prs.py",
     "src/dev_org/tui/tests/test_needs_release_hold.py",
