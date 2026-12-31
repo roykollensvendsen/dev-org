@@ -71,6 +71,12 @@ def test_the_guide_names_the_tests_folder_and_how_to_run_it() -> None:
     assert (FOLDER / "tests").is_dir()
 
 
+def test_the_guide_reads_the_repository_root() -> None:
+    """The moved test still reads the same files it read from the shared folder (issue #6241)."""
+    assert (ROOT / "pyproject.toml").is_file()
+    assert GUIDE.is_file()
+
+
 def test_a_file_the_guide_does_not_list_is_found(tmp_path: Path) -> None:
     for name in ("listed.py", "mentioned.py"):
         (tmp_path / name).touch()
