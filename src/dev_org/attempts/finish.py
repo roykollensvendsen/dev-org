@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org.attempt_records import duration_s
-from dev_org.attempts.steps import _git_in
+from dev_org.attempts.steps import _git_in, move_card
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.state.created_things import LOCAL_BRANCH, REMOTE_BRANCH
 
@@ -110,6 +110,7 @@ def finish_attempt(number: str, state: dict[str, Any], look: SeamedLook, *, gith
         at=look.now,
         text=f"#{pr}; waits for checks; no model runs",
     )
+    move_card(look, issue, "Checking", f"◷ checking since {look.now:%H:%M}, PR #{pr}")
     state["phase"] = "checking"
     state["pr"] = pr
     look.found.append(f"#{number} pushed: {branch}")
