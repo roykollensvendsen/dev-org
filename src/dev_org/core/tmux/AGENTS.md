@@ -41,6 +41,8 @@ every session on it (AGENTS.md at the root, issue #330, t-GH-688).
 - `live.py` - which issues keep a delivery window: a live claim or a running session.
 - `status_line.py` - the bottom line of the `devorg` session: line 1 of
   `dev-org status`, as window 0 draws it.
+- `lead_window.py` - the one `lead` window, at the first free index above
+  99, while the words lane records a lead session (TMUX-R31).
 - `sessions.py` - `TmuxSessions`, the per-delivery sessions, and the runner.
 - `__init__.py` - re-exports every name callers used from the old module.
 

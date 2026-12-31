@@ -20,8 +20,8 @@ import subprocess
 import time
 from typing import TYPE_CHECKING
 
+from dev_org.core.tmux.lead_window import LeadWindow
 from dev_org.core.tmux.names import session_option_target, session_target, window_target
-from dev_org.core.tmux.status_line import StatusLine
 from dev_org.core.views import windows
 
 if TYPE_CHECKING:
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from dev_org.core.tmux.names import TmuxResult
 
 
-class TmuxSessions(StatusLine):
+class TmuxSessions(LeadWindow):
     """Create, update, and repair ``devorg-`` tmux sessions from work-view rows.
 
     ``run`` executes tmux commands and returns ``(returncode, output)``; it
