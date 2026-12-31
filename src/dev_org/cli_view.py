@@ -58,6 +58,12 @@ QUIET_AFTER = timedelta(minutes=10)
 #: A source is stale after two looks at the default 60-second interval.
 STALE_AFTER = timedelta(seconds=120)
 
+
+def stale_after(look_every_s: float) -> timedelta:
+    """How old a source's last good read may be before it is stale: two looks (CLI-R17, DEL-R11)."""
+    return timedelta(seconds=2 * look_every_s)
+
+
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 MINUTE = 60
@@ -234,7 +240,7 @@ class Source:
 
     ``read_at`` is its last good read, named when it is stale. ``since`` and
     ``reason`` say since when and why it cannot be read, named when it is
-    unreachable.
+    unreachable. ``stale_after`` is two looks of the settings' look interval.
     """
 
     name: str
@@ -242,12 +248,13 @@ class Source:
     read_at: datetime | None = None
     since: datetime | None = None
     reason: str | None = None
+    stale_after: timedelta = STALE_AFTER
 
     def effective_state(self, *, now: datetime) -> SourceState:
         """Its state now: unreachable wins, else stale past two looks (CLI-R17)."""
         if self.state is SourceState.UNREACHABLE:
             return SourceState.UNREACHABLE
-        if self.read_at is not None and now - self.read_at > STALE_AFTER:
+        if self.read_at is not None and now - self.read_at > self.stale_after:
             return SourceState.STALE
         return self.state
 
@@ -496,6 +503,7 @@ __all__ = [
     "read_line",
     "source_document",
     "source_lines",
+    "stale_after",
     "state_label",
     "state_word",
     "unknown",
