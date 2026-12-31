@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import ast
 import pathlib
+from datetime import UTC, datetime
 
 import pytest
 
-from dev_org.core import audit, audit_door, board, work_view, workspace
+from dev_org import workspace_wiring
+from dev_org.core import audit, audit_door, board, workspace
+from dev_org.state.store import InMemoryStore
 
 SRC = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org"
 COMMAND = SRC / "commands" / "audit.py"
@@ -22,8 +25,10 @@ ORIGINS = {
     "OpenHold": audit,
     "TraceRow": audit,
     "BoardIssue": board,
-    "WorkView": work_view,
 }
+
+#: Modules of later domains (ADR-DEV-047) the observe-domain door must not import (issue #6438).
+LATER_DOMAINS = {"dev_org.core.work_view", "dev_org.core.workspace", "dev_org.core.stored_board"}
 
 
 def _names(node: ast.AST) -> list[str]:
@@ -80,6 +85,16 @@ def test_the_audit_door_calls_the_core_at_run_time(monkeypatch: pytest.MonkeyPat
     source = object()
     assert audit_door.audit(source) == []  # type: ignore[arg-type]
     assert audit_door.repair([], source, object()) == []  # type: ignore[arg-type]
-    assert audit_door.delivery_branches("o/n") == ["b"]
-    audit_door.discard_branch("o/n", "x")
+    assert workspace_wiring.delivery_branches("o/n") == ["b"]
+    workspace_wiring.discard_branch("o/n", "x")
     assert calls == ["audit", "repair", "branches", "discard"]
+
+
+def test_the_audit_door_imports_no_later_domain() -> None:
+    """The door shows what happened; the command hands it the branches and work rows (issue #6438)."""
+    assert _modules(SRC / "core" / "audit_door.py") & LATER_DOMAINS == set()
+
+
+def test_the_work_rows_are_the_work_views_snapshot() -> None:
+    """The wiring's work rows are what the work view reads over an empty trace."""
+    assert workspace_wiring.work_rows(InMemoryStore(), datetime.now(UTC)) == []

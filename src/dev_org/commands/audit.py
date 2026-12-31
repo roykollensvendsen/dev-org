@@ -149,7 +149,7 @@ def _trace_rows() -> list[audit_core.TraceRow]:
     """
     store = InMemoryStore()
     follow_trace.load_trace(settings.CONFIG_DIR / "follow.jsonl", store)
-    rows = audit_core.WorkView(store=store, now=datetime.now(UTC)).snapshot()
+    rows = workspace_wiring.work_rows(store, datetime.now(UTC))
     result: list[audit_core.TraceRow] = []
     for record in rows:
         number = str(record.get("external_id") or "")
@@ -191,7 +191,7 @@ class _GhAuditSource:
     def open_holds(self) -> list[audit_core.OpenHold]:
         try:
             prs = _gh_open_prs(self.repo)
-            branches = audit_core.delivery_branches(self.repo)
+            branches = workspace_wiring.delivery_branches(self.repo)
         except Exception:  # noqa: BLE001 - a broken PR source is best-effort, not fatal
             return []
         holds: list[audit_core.OpenHold] = []
@@ -349,7 +349,7 @@ class _Repairer:
         if branch:
             # Best-effort branch deletion; the audit only ever names dev-org's
             # own delivery branches (GIT-R2), so this cannot touch a person's.
-            audit_core.discard_branch(self.repo, branch)
+            workspace_wiring.discard_branch(self.repo, branch)
 
     def comment(self, issue: str, body: str) -> None:
         """Leave a comment on an issue, for a reading human."""

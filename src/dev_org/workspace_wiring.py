@@ -3,6 +3,9 @@
 ``dev_org.core.workspace`` uses only the state layer and small core modules, so
 the caller hands it the GitHub pull request lookup and the engine owner mark.
 These two functions do that once, for the service and the audit command.
+It also lists and deletes the delivery branches and reads the work view over
+the trace for the audit command, so the audit's door in the core leans on
+neither the workspace nor the board (issue #6438).
 It also chooses the board folder and the clock the audit and stop commands
 use, so those commands know only the core's contracts and import no gateway
 module (issue #3530).
@@ -19,20 +22,27 @@ from dev_org import gh_app_run, hub_repo
 from dev_org.core import workspace
 from dev_org.core.adapter_contracts.engine import OWNER_ENV
 from dev_org.core.board_states import BoardWriteError
+from dev_org.core.work_view import WorkView
 from dev_org.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter, BoardDirError
 from dev_org.gateway.clock import Clock
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from dev_org.core.adapter_contracts.board import BoardAdapter
+    from dev_org.core.work_view import WorkRecords
 
 __all__ = [
     "BOARD_DIR_ENV",
     "board_folder",
     "branch_has_pr",
     "clock",
+    "delivery_branches",
+    "discard_branch",
     "engine_processes",
     "folder_cards",
     "open_pr_heads",
+    "work_rows",
 ]
 
 
@@ -93,6 +103,21 @@ def open_pr_heads(branch: str) -> str | None:
 def branch_has_pr(branch: str) -> bool:
     """Whether a delivery branch has an open PR on the hub; True when gh is unavailable."""
     return workspace.branch_has_pr(branch, open_pr_heads)
+
+
+def delivery_branches(repo: str) -> list[str]:
+    """The delivery branches of ``repo``, as the workspace lists them."""
+    return workspace.delivery_branches(repo)
+
+
+def discard_branch(repo: str, branch: str) -> None:
+    """Delete one delivery branch of ``repo``, as the workspace does."""
+    workspace.discard_branch(repo, branch)
+
+
+def work_rows(store: WorkRecords, now: datetime) -> list[dict[str, object]]:
+    """The work view's rows over the trace held in ``store``, as the audit reads them."""
+    return WorkView(store=store, now=now).snapshot()
 
 
 def engine_processes() -> list[tuple[str, str]]:
