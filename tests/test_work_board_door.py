@@ -9,7 +9,7 @@ import pytest
 
 import dev_org
 from dev_org import settings
-from dev_org.commands import work, work_groom
+from dev_org.commands import work
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.loop_wiring import merge_gateway
 
@@ -50,7 +50,7 @@ def test_a_missing_app_key_is_treated_as_before(monkeypatch: pytest.MonkeyPatch,
     """AC2: the groomer's board refuses, the other three still get an adapter."""
     _without_app_key(monkeypatch, tmp_path)
     with pytest.raises(RuntimeError, match="the GitHub App id or key is missing"):
-        vars(work_groom)["_groom_board"]("owner/repo")
+        vars(work)["_groom_board"]("owner/repo")
     built = [
         vars(work)["_pr_gateway"]("owner/repo"),
         work.main_watch_gateway("owner/repo"),

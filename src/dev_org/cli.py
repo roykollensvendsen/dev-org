@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 from dev_org import _version as _ver
 from dev_org import cli_shell
 from dev_org import delivery_wiring as _delivery_wiring
+from dev_org import groom_wiring as _groom_wiring
 from dev_org import look_wiring as _look_wiring
 from dev_org import service as _service
 from dev_org.command_options import COMMAND_OPTIONS, Option
@@ -347,6 +348,7 @@ del _reexport_service
 # and the attempt parts (issue #5427).
 _wiring.hand_in(_delivery_wiring)
 _wiring.hand_in_attempt_parts(_look_wiring.ATTEMPT_PARTS)
+_wiring.hand_in_groom_parts(_groom_wiring.GROOM_PARTS)
 
 
 def _refuse_inside_engine(command: str, *, again: str | None = None, reads_only: bool = False) -> None:

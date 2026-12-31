@@ -18,12 +18,21 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import types
 
+    from dev_org.commands.work_groom import GroomParts
     from dev_org.loop_control.start import AttemptParts
 
-__all__ = ["attempt_parts", "delivery_wiring", "hand_in", "hand_in_attempt_parts"]
+__all__ = [
+    "attempt_parts",
+    "delivery_wiring",
+    "groom_parts",
+    "hand_in",
+    "hand_in_attempt_parts",
+    "hand_in_groom_parts",
+]
 
 _handed: list[types.ModuleType] = []
 _parts: list[AttemptParts] = []
+_groom: list[GroomParts] = []
 
 
 def hand_in_attempt_parts(parts: AttemptParts) -> None:
@@ -50,3 +59,16 @@ def delivery_wiring() -> types.ModuleType:
         msg = "the delivery wiring was not handed in; dev_org.cli hands it in when it loads"
         raise RuntimeError(msg)
     return _handed[0]
+
+
+def hand_in_groom_parts(parts: GroomParts) -> None:
+    """Keep ``parts`` as the idle groom parts the work command reads; a later hand-in replaces them."""
+    _groom[:] = [parts]
+
+
+def groom_parts() -> GroomParts:
+    """The idle groom parts the command line handed in, or ``RuntimeError`` before it has."""
+    if not _groom:
+        msg = "the groom parts were not handed in; dev_org.cli hands them in when it loads"
+        raise RuntimeError(msg)
+    return _groom[0]

@@ -14,11 +14,10 @@ from dev_org.core.board_loop import BoardLoop
 from dev_org.core.expert_names import named_experts
 from dev_org.core.guide_trim import file_guide_trims, guides_to_trim, trim_body, trim_mark
 from dev_org.core.idle_groom_round import groom_after_empty_look
+from dev_org.groom_wiring import GROOM_PARTS
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-
-    import pytest
 
     from dev_org.core.backlog_groom import GroomNeed
 
@@ -84,26 +83,24 @@ def test_two_rounds_with_a_full_guide_file_one_trim_issue() -> None:
     ]
 
 
-def test_the_loops_own_groom_step_files_one_trim_on_its_board(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_loops_own_groom_step_files_one_trim_on_its_board() -> None:
     board = FakeBoard()
-    monkeypatch.setattr(work_groom, "_groom_board", lambda _repo: board)
-    step = work_groom.idle_groom_step("owner/repo")
+    step = work_groom.idle_groom_step("owner/repo", lambda _repo: board, GROOM_PARTS)
     events: Events = []
     for _round in range(2):
         groom_after_empty_look([waiting_issue()], step, lambda k, p: events.append((k, p)), lane_free=False)
     assert [title for title, _body in board.filed] == [trim_mark(GUIDE)]
 
 
-def test_a_board_that_cannot_open_is_journaled_and_the_round_goes_on(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_board_that_cannot_open_is_journaled_and_the_round_goes_on() -> None:
     def no_board(_repo: str) -> FakeBoard:
         msg = "the GitHub App id or key is missing"
         raise RuntimeError(msg)
 
-    monkeypatch.setattr(work_groom, "_groom_board", no_board)
     events: Events = []
     groom_after_empty_look(
         [waiting_issue()],
-        work_groom.idle_groom_step("owner/repo"),
+        work_groom.idle_groom_step("owner/repo", no_board, GROOM_PARTS),
         lambda k, p: events.append((k, p)),
         lane_free=False,
     )
