@@ -12,7 +12,7 @@ import pathlib
 from dev_org.core import import_reach
 
 ROOT = pathlib.Path(__file__).resolve().parents[5]
-GUARD = "tests/test_board_loop_module_uses.py"
+GUARD = "src/dev_org/core/board_loop/tests/test_board_loop_module_uses.py"
 
 
 def test_a_board_loop_change_picks_the_guard_that_reads_its_folder() -> None:
