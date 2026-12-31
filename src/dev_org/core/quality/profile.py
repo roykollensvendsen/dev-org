@@ -254,6 +254,126 @@ _CLEAN_PATHS = {
     "voice": ("service", *_FOUNDATION),
     "api": ("service", *_FOUNDATION),
 }
+#: The folders of ADR-DEV-047 that group every entry they hold: each file or
+#: package directly inside one is a module of its own, as in ``split`` today.
+_EVERY_ENTRY = (
+    "adapters.machines",
+    "core.board",
+    "core.board.issues",
+    "core.board.loop",
+    "core.board.store",
+    "core.delivery.attempts",
+    "core.delivery.checks",
+    "core.delivery.failures",
+    "core.delivery.steps",
+    "core.delivery.workspace",
+    "core.generation",
+    "core.generation.build",
+    "core.generation.extensions",
+    "core.generation.judge",
+    "core.generation.scenarios",
+    "core.generation.switch",
+    "core.merge.ci",
+    "core.merge.drafts",
+    "core.merge.gate",
+    "core.merge.main_watch",
+    "core.merge.pass",
+    "core.observe",
+    "core.observe.flow",
+    "core.observe.graph",
+    "core.observe.log",
+    "core.observe.quality",
+    "core.observe.report",
+    "core.observe.views",
+    "core.observe.watch",
+    "core.plan",
+    "core.plan.groom",
+    "core.plan.modules",
+    "core.plan.repository",
+    "core.plan.slices",
+    "core.plan.spec",
+    "core.run",
+    "core.run.machines",
+    "core.run.sessions",
+    "entries.api",
+    "entries.cli",
+    "entries.commands",
+    "entries.commands.iteration",
+    "foundation.archive",
+    "foundation.support",
+    "model.backlog",
+    "model.board",
+    "model.contracts",
+    "model.machines",
+    "model.names",
+    "model.results",
+    "model.slices",
+    "service.board",
+    "service.delivery",
+    "service.hosts",
+    "service.journal",
+    "service.loop",
+)
+#: The folders that group only the entries named. A name ending in "/" is
+#: grouped only as a folder: the five layer folders hold only their domain
+#: folders, so a project's own ``model`` or ``service`` package stays one
+#: module, and ``core.delivery`` and ``core.merge`` are one package each
+#: today (``core/delivery/checks.py`` stays in it) and later hold only these
+#: sub-folders. The others are a package that also holds the named modules
+#: beside its own files: ``foundation/state/`` keeps the trace reader, a
+#: command's folder keeps the parts of that one verb.
+_NAMED_ENTRIES = {
+    "adapters": ("agents/", "gateway/", "machines/"),
+    "core.delivery": ("attempts/", "checks/", "failures/", "steps/", "workspace/"),
+    "core.merge": ("ci/", "drafts/", "gate/", "main_watch/", "pass/"),
+    "entries": ("api/", "cli/", "commands/", "tui/", "voice/"),
+    "entries.commands.check": ("check_gates_timed", "check_plan", "check_speed", "check_workers"),
+    "entries.commands.deliver": ("deliver_guard",),
+    "entries.commands.diagnose": ("diagnosis_wiring",),
+    "entries.commands.flow": ("flow_hourly", "flow_lessons", "flow_pace"),
+    "entries.commands.graph": ("graph_detail",),
+    "entries.commands.inbox": ("outside_inbox",),
+    "entries.commands.log": ("log_follow",),
+    "entries.commands.merge": ("merge_step_wiring",),
+    "entries.commands.message": ("message_wiring",),
+    "entries.commands.quality": ("coupling_wiring",),
+    "entries.commands.scenario": ("scenario_run",),
+    "entries.commands.show": ("show_kept_pull",),
+    "entries.commands.spec_check": ("spec_touches_files",),
+    "entries.commands.stats": ("stats_github", "stats_repairs"),
+    "entries.commands.stop": ("stop_continuation", "stop_issue", "stop_issue_wiring"),
+    "entries.commands.transcript": ("transcript_journal",),
+    "entries.commands.work": (
+        "already_on_main",
+        "credit_wiring",
+        "engine_lanes_wiring",
+        "evidence_split",
+        "groom_apply",
+        "loop_drain",
+        "loop_once",
+        "loop_stop_reason",
+        "node_work",
+        "node_work_wiring",
+        "quiet_wiring",
+        "refill_wiring",
+        "rented_lanes",
+        "rented_places",
+        "repeat_wiring",
+        "retry_wiring",
+        "shared_failure_wiring",
+        "silence_wiring",
+        "work_groom",
+        "work_import",
+        "workspace_round",
+    ),
+    "foundation": ("archive/", "policy/", "state/", "support/"),
+    "foundation.state": ("trace_records",),
+    "model": ("backlog/", "board/", "contracts/", "machines/", "names/", "results/", "slices/"),
+    "service": ("board/", "delivery/", "hosts/", "journal/", "loop/", "settings/"),
+}
+#: Every folder that only groups (ADR-DEV-047, rule 6), the layer folder
+#: ``core`` included; an empty tuple groups every entry.
+_CLEAN_GROUPS: dict[str, tuple[str, ...]] = {"core": ()} | dict.fromkeys(_EVERY_ENTRY, ()) | _NAMED_ENTRIES
 _CLEAN_LIMITS = {"big_file": 800, "long_function": 80, "complex": 10}
 _CLEAN_CUTS = {
     "complexity": (2.0, 4.0, 7.0, 12.0),
@@ -272,6 +392,8 @@ class Profile:
     ``members`` maps a module or its top folder to a layer; ``ranks`` orders
     the layers (an import to a higher rank is upward). ``split`` names the
     folders whose files or sub-folders each count as their own module.
+    ``groups`` names the folders that only group (ADR-DEV-047, rule 6): the
+    measure looks through them, so moving a module into one keeps it a module.
     """
 
     name: str = "clean"
@@ -280,6 +402,8 @@ class Profile:
     ranks: dict[str, int] = field(default_factory=lambda: dict(_CLEAN_RANKS))
     default_layer: str = "support"
     split: tuple[str, ...] = ("core", "commands")
+    #: Per dotted folder that only groups, the entries it groups; empty for every entry (ADR-DEV-047).
+    groups: dict[str, tuple[str, ...]] = field(default_factory=lambda: dict(_CLEAN_GROUPS))
     #: Per layer, the order the module map gives its modules, bottom first (issue #3006).
     sublevels: dict[str, tuple[tuple[str, ...], ...]] = field(default_factory=lambda: dict(_CLEAN_SUBLEVELS))
     #: Per layer, the other layers it may import; empty when the paths are not set up (issue #3326).
@@ -303,6 +427,24 @@ class Profile:
             return self.members[module]
         return self.members.get(module.split(".", maxsplit=1)[0], self.default_layer)
 
+    def is_group(self, folder: str) -> bool:
+        """True when the dotted ``folder`` only groups: a split folder or a declared grouping folder."""
+        return folder in self.split or folder in self.groups
+
+    def groups_entry(self, folder: str, entry: str, *, is_folder: bool) -> bool:
+        """True when ``entry`` directly inside the dotted ``folder`` is a module or grouping folder itself.
+
+        A split folder, or a grouping folder that names no entries, groups
+        every entry; otherwise only the named ones, and a name ending in "/"
+        only when ``entry`` is a folder.
+        """
+        if folder in self.split:
+            return True
+        names = self.groups.get(folder)
+        if names is None:
+            return False
+        return not names or entry in names or (is_folder and f"{entry}/" in names)
+
     def names_any(self, modules: set[str]) -> bool:
         """True when a layer of the profile holds at least one of ``modules``."""
         return any(self.layer_of(m) != self.default_layer for m in modules)
@@ -315,11 +457,12 @@ def from_table(table: dict[str, Any], base: Profile = CLEAN) -> Profile:
     """``base`` with the values of a ``[quality]`` settings table laid over it.
 
     ``layers`` replaces the ranks (an empty table means "work them out from
-    the imports"); ``members`` replaces the module-to-layer map; ``limits``
+    the imports"); ``layers`` or ``split`` empty the grouping folders, which
+    ``groups`` replaces; ``members`` replaces the module-to-layer map; ``limits``
     and ``cuts`` override single entries; ``overall`` lists the graded
     measures that make up the overall grade.
     """
-    changes = _single_values(table) | _placement(table)
+    changes = _single_values(table) | _placement(table) | _grouping(table)
     limits = {str(k): int(v) for k, v in dict(table.get("limits", {})).items()}
     cuts = {str(k): tuple(float(c) for c in v) for k, v in dict(table.get("cuts", {})).items()}
     return replace(base, **changes, limits=base.limits | limits, cuts=base.cuts | cuts)
@@ -346,6 +489,14 @@ def _placement(table: dict[str, Any]) -> dict[str, Any]:
     if "members" in table:
         changes["members"] = {str(k): str(v) for k, v in dict(table["members"]).items()}
     return changes
+
+
+def _grouping(table: dict[str, Any]) -> dict[str, Any]:
+    """The folders that only group; a project that sets its own layers or split folders starts with none."""
+    if "groups" in table:
+        return {"groups": {str(k): tuple(str(e) for e in v) for k, v in dict(table["groups"]).items()}}
+    # dev-org's own grouping folders mean nothing in a project that sets its own shape.
+    return {"groups": {}} if "layers" in table or "split" in table else {}
 
 
 def load(checkout: Path) -> Profile:
