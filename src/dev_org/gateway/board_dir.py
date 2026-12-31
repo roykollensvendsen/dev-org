@@ -19,9 +19,14 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from dev_org.core.adapter_contracts import seam_names
-from dev_org.gateway.clock import Clock
+from dev_org.core.board_states import redated
+from dev_org.gateway.clock import Clock, parse_clock
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 #: The setting that names the board folder (GEN-R44).
 BOARD_DIR_ENV = seam_names.BOARD_DIR_ENV
@@ -57,6 +62,15 @@ def _label_names(issue: Mapping[str, object]) -> list[str]:
 def _as_gh_labels(names: list[str]) -> list[dict[str, str]]:
     """Label names back in the ``gh issue view`` shape the files hold."""
     return [{"name": name} for name in names]
+
+
+def _json_line(text: str) -> dict[str, object]:
+    """One line of the write log as an object; a broken line reads as empty."""
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
 
 
 class BoardDirAdapter:
@@ -172,6 +186,41 @@ class BoardDirAdapter:
         project["stamp"] = self._stamp()
         self._dump_json(self.project_path, project)
         self._append_write("card", number, {"column": column, "now": now})
+
+    def redate_now_lines(self, now: datetime) -> list[int]:
+        """Give each card's bare time from an earlier day its date, and return those cards (BOARD-R19).
+
+        A card's line was written at its newest card write in ``writes.jsonl``;
+        a card with no such write is left alone, since its day is unknown.
+        """
+        written = self._card_written_at()
+        changed: list[int] = []
+        for card in self._cards():
+            number, line = card.get("number"), str(card.get("now") or "")
+            at = written.get(number)
+            if at is None or not isinstance(number, int):
+                continue
+            fresh = redated(line, at, now=now)
+            if fresh != line:
+                self.write_card(number, str(card.get("column") or ""), fresh)
+                changed.append(number)
+        return changed
+
+    def _cards(self) -> list[dict[str, object]]:
+        """The project file's cards, skipping anything that is not one."""
+        raw_cards = self.read_project().get("cards")
+        return [card for card in raw_cards if isinstance(card, dict)] if isinstance(raw_cards, list) else []
+
+    def _card_written_at(self) -> dict[object, datetime]:
+        """When each card's line was last written, from the write log."""
+        if not self.writes_path.is_file():
+            return {}
+        written: dict[object, datetime] = {}
+        for text in self.writes_path.read_text(encoding="utf-8").splitlines():
+            line = _json_line(text)
+            if line.get("write") == "card" and isinstance(line.get("at"), str):
+                written[line.get("number")] = parse_clock(str(line["at"]))
+        return written
 
     # -- the files -----------------------------------------------------------
 
