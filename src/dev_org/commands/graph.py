@@ -41,6 +41,9 @@ PROBLEM = "problem"
 CIRCLE = "circle"
 DELIVERED = "delivered"
 
+#: The label of an epic, which the graph does not draw as a node.
+EPIC_LABEL = "type:epic"
+
 #: Each graph state: the vocabulary entry whose marks it wears, and its colour.
 _LOOK = {
     WAITING: ("waiting", "grey"),
@@ -67,9 +70,14 @@ def graph_state(status_state: str) -> str:
 
 
 def issue_states(issues: list[BoardIssue], store: StatusRecords | None) -> dict[int, str]:
-    """The graph state of every open issue, from the checks ``dev-org status`` makes."""
-    blocks = _status._classify(issues, store, now=_status._now())
-    states = {int(issue.external_id): WAITING for issue in issues if issue.external_id.isdigit()}
+    """The graph state of every open issue, from the checks ``dev-org status`` makes.
+
+    An epic is a plan of slices, never work that waits (BOARD-R50), so it is
+    not drawn as a node; ``dev-org status`` leaves it out of its blocks too.
+    """
+    work = [issue for issue in issues if EPIC_LABEL not in issue.labels and issue.external_id.isdigit()]
+    blocks = _status._classify(work, store, now=_status._now())
+    states = {int(issue.external_id): WAITING for issue in work}
     for entries in blocks.values():
         for issue, _attempt, state in entries:
             if issue.external_id.isdigit():
