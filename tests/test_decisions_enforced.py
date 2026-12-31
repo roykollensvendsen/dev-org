@@ -92,3 +92,11 @@ def test_a_test_in_a_module_folder_is_found(tmp_path: pathlib.Path) -> None:
     assert problems(f"{MARKER} `src/pkg/tests/test_gone.py`.\n", tmp_path) == [
         "src/pkg/tests/test_gone.py does not exist"
     ]
+
+
+def test_the_folder_layout_decision_says_how_it_is_enforced() -> None:
+    """ADR-DEV-047 merged without the line and turned main red (issue #6340)."""
+    record = DECISIONS / "ADR-DEV-047-folder-path-shows-layer.md"
+
+    assert problems(record.read_text()) == []
+    assert PENDING.search(enforcement_line(record.read_text()) or "")
