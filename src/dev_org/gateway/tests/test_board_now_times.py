@@ -47,6 +47,17 @@ def _card_now(seam: types.SimpleNamespace, number: int) -> str:
     return next(str(card["now"]) for card in project["cards"] if card["number"] == number)
 
 
+def _engine_works_till_morning(seam: types.SimpleNamespace) -> None:
+    """Move the scripted engine's steps to the next morning, so the attempt is still under way at midnight.
+
+    Once its pull request opens, the card moves to Checking (PR #6401), and
+    a running card is what this test needs past midnight.
+    """
+    script = seam.engine_dir / "script.jsonl"
+    text = script.read_text(encoding="utf-8")
+    script.write_text(text.replace('"at": "2026-12-02T', '"at": "2026-12-03T'), encoding="utf-8")
+
+
 def _look(seam: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, at: str) -> None:
     """One seamed look at the fake clock's time ``at``."""
     monkeypatch.setenv(CLOCK_ENV, at)
@@ -101,6 +112,7 @@ def test_the_first_look_after_midnight_dates_yesterdays_running_card(
     seam: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """AC2: a look before midnight writes a bare time; the first look after it adds the day."""
+    _engine_works_till_morning(seam)
     _look(seam, monkeypatch, "2026-12-02T23:50:05+01:00")
     assert _card_now(seam, 11) == "● running since 23:50, attempt 1"
 
