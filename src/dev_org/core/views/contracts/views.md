@@ -16,7 +16,8 @@ delivery's tmux window. It is carried by:
 - `dev_org.core.views.needs`: `needs_kind`, `window_options`, and the rows
   the delivery window draws from a delivery's facts.
 - `dev_org.core.views.text`: `clean_text`, `moment_short`, `record_text`,
-  `display_width` and `cut_right`.
+  `display_width`, `cut_right`, and the truth bar's `log_reading`,
+  `LogReading`, `truth_bar`, `filled_bar` and `LOG_STALE_AFTER_S`.
 - `dev_org.core.views.windows`: the delivery window (`render_delivery_window`,
   `delivery_layout`, the seen and checked rows), the status line
   (`status_line`, `StatusWindow`, `doubled`), `opens_window`,
@@ -51,3 +52,6 @@ Version 1.6 lets `ViewLoop` take a `clock`, and its wait after a round
 counts the time that round took, so two drawings are never more than
 `REDRAW_INTERVAL_S` apart (TMUX-R12, issue #6448); a caller that leaves
 `clock` out uses the real one.
+Version 1.7 adds the truth bar's names to the text rules, so the delivery
+window and the log's live line say the same `ok`, `stale` or `unreachable`
+for the same read (TMUX-R12, issue #6451); they break no consumer.

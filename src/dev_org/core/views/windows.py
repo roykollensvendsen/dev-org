@@ -21,7 +21,6 @@ from typing import TYPE_CHECKING
 from dev_org.core.views.delivery_window import (
     DELIVERY_PANE_WIDTH,
     GIVE_WAY_ORDER,
-    LOG_STALE_AFTER_S,
     TRANSCRIPT_MIN_WIDTH,
     DeliveryInput,
     DeliveryLayout,
@@ -30,7 +29,7 @@ from dev_org.core.views.delivery_window import (
 )
 from dev_org.core.views.needs import needs_kind, window_options
 from dev_org.core.views.state_colour import paint_row, paint_status_mark
-from dev_org.core.views.text import clean_text, display_width
+from dev_org.core.views.text import LOG_STALE_AFTER_S, clean_text, display_width
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
