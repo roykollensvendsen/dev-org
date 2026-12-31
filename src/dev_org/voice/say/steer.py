@@ -13,8 +13,10 @@ from datetime import UTC, datetime
 from typing import Any
 
 from dev_org.voice.say.common import (
+    MAX_FIRST_SAY,
     MAX_SAY,
     MAX_TOTAL,
+    SIMULATED_PREFIX,
     _again_phrase,
     _ago,
     _capitalised,
@@ -99,13 +101,31 @@ def _step1_words(answer: dict[str, Any], data: dict[str, Any], now: datetime) ->
     return f"{state} {said} Do you want me to send those words to issue {data.get('issue')}?"
 
 
-def _stop_running_clause(running: list[Any]) -> str:
-    """What the loop runs now, the opening of a stop read-back."""
+def _stop_running_clause(running: list[Any], *, named: bool = True) -> str:
+    """What the loop runs now, the opening of a stop read-back, named or only counted."""
     if not running:
         return "The loop is running with no delivery"
-    names = _join([issue_phrase(item) for item in running if isinstance(item, dict)])
     noun = "delivery" if len(running) == 1 else "deliveries"
+    if not named:
+        return f"The loop is running {len(running)} {noun}"
+    names = _join([issue_phrase(item) for item in running if isinstance(item, dict)])
     return f"The loop is running {len(running)} {noun}: {names}"
+
+
+def _stop_first_sentence(
+    answer: dict[str, Any], data: dict[str, Any], running: list[Any]
+) -> tuple[str, bool]:
+    """The first sentence of a stop read-back, and whether it names the deliveries.
+
+    It names them when that fits in its limit with any prefix, and only
+    counts them otherwise (VOICE-R4).
+    """
+    checking = _stop_checking_clause(data)
+    first = f"{_stop_running_clause(running)}{checking}."
+    prefix = len(SIMULATED_PREFIX) if answer.get("simulated") else 0
+    if prefix + len(first) <= MAX_FIRST_SAY:
+        return first, True
+    return f"{_stop_running_clause(running, named=False)}{checking}.", False
 
 
 def _stop_checking_clause(data: dict[str, Any]) -> str:
@@ -118,10 +138,15 @@ def _stop_checking_clause(data: dict[str, Any]) -> str:
     return f", and {checking} pull requests wait for checks"
 
 
-def _stop_goes_on(data: dict[str, Any], running: list[Any]) -> str:
-    """What goes on after a stop, as the second sentence says it."""
+def _stop_goes_on(data: dict[str, Any], running: list[Any], *, named: bool = True) -> str:
+    """What goes on after a stop, as the second sentence says it.
+
+    When the first sentence only counted the deliveries, this one is
+    where each issue is first named, so it keeps its short name (VOICE-R8).
+    """
     if len(running) > 1:
-        names = _join([_again_phrase(item) for item in running if isinstance(item, dict)], final=" and ")
+        phrase = _again_phrase if named else issue_phrase
+        names = _join([phrase(item) for item in running if isinstance(item, dict)], final=" and ")
         return f"{names} go on until their pull requests open, nothing new starts, and nothing merges."
     on = _steer_runs_on(data)
     goes_on = _lower_first(on.removesuffix("runs on after the stop, until its pull request opens."))
@@ -130,11 +155,11 @@ def _stop_goes_on(data: dict[str, Any], running: list[Any]) -> str:
 
 def _step1_stop(answer: dict[str, Any], data: dict[str, Any], now: datetime) -> str:
     """The read-back before stopping the loop (VOICE-E15)."""
-    del answer, now
+    del now
     running = data.get("running") or []
-    first = f"{_stop_running_clause(running)}{_stop_checking_clause(data)}."
+    first, named = _stop_first_sentence(answer, data, running)
     if running:
-        second = f"If I stop the loop, {_stop_goes_on(data, running)}"
+        second = f"If I stop the loop, {_stop_goes_on(data, running, named=named)}"
     else:
         second = "If I stop the loop, nothing new starts, and nothing merges."
     return f"{first} {second} Do you want me to stop the loop?"
