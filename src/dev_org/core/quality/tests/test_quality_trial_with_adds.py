@@ -62,14 +62,59 @@ def test_an_add_whose_ends_are_the_same_node_is_refused(
         _run("--try-cut", "alpha:beta", "--add", "pack.one:pack.two")
 
 
-def test_an_add_is_refused_with_a_join_and_on_an_unknown_module() -> None:
+def test_an_add_is_refused_with_a_join_and_on_one_node() -> None:
     graph = trial.graph_of({"a": ["b"], "b": [], "c": []})
     with pytest.raises(trial.SameNodeError):
         trial.added_import(graph, "a:a")
-    with pytest.raises(trial.UnknownPartError, match="nowhere"):
-        trial.added_import(graph, "a:nowhere")
     with pytest.raises(trial.UnknownPartError, match="cut only"):
         trial.tried({"a": [], "b": []}, trial.Change("join", "a:b", ["a:b"]))
+
+
+def test_an_add_may_name_a_module_not_built_yet() -> None:
+    graph = trial.graph_of({"a": ["b"], "b": [], "core.x": []})
+    assert trial.added_import(graph, "fresh.inner:b") == ("fresh", "b")
+    assert trial.added_import(graph, "a:core.new") == ("a", "core.new")
+    assert trial.new_modules(graph, [("fresh", "b"), ("a", "core.new")]) == ["core.new", "fresh"]
+
+
+def test_the_cli_tries_a_cut_with_a_module_not_built_yet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _tree(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert _run("--try-cut", "alpha:beta", "--add", "wiring:beta", "--add", "alpha:wiring", "--json") == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["new_modules"] == ["wiring"]
+    assert result["added_imports"] == [["wiring", "beta"], ["alpha", "wiring"]]
+    assert _run("--try-cut", "alpha:beta", "--add", "wiring:beta") == 0
+    assert "new module wiring (not built yet)" in capsys.readouterr().out
+
+
+def _groom_graph() -> trial.Graph:
+    """The 31.12 graph in small: the groom command reaches the loop's wiring and what it imports."""
+    return trial.graph_of(
+        {
+            "cli": ["commands.work_groom", "core.groom"],
+            "commands.work_groom": ["loop_wiring"],
+            "loop_wiring": ["core.a"],
+            "core.a": ["core.b"],
+            "core.groom": ["core.b"],
+        }
+    )
+
+
+def test_the_31_12_plan_with_its_new_module_predicts_no_fall() -> None:
+    graph = _groom_graph()
+    specs = ("groom_wiring:loop_wiring", "groom_wiring:core.groom", "commands.work_groom:groom_wiring")
+    adds = [trial.added_import(graph, spec) for spec in specs]
+    bare = trial.cut(graph, "commands.work_groom", "loop_wiring", {})
+    planned = trial.cut_and_add(graph, "commands.work_groom", "loop_wiring", adds, {})
+    assert bare.cost_before is not None
+    assert bare.cost_after is not None
+    assert bare.cost_after < bare.cost_before
+    assert planned.cost_after is not None
+    assert planned.cost_after >= bare.cost_before
+    assert "groom_wiring" in planned.graph
 
 
 def test_the_slice_skill_files_a_decoupling_slice_only_with_a_lower_trial() -> None:
