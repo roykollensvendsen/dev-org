@@ -22,6 +22,7 @@ uses = [
     "dev_org.attempt_records",
     "dev_org.cli_errors",
     "dev_org.profile",
+    "dev_org.rented_rows",
     "dev_org.engine_facts",
     "dev_org.gh_app_run",
     "dev_org.hub_facts",

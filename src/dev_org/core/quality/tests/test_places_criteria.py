@@ -25,7 +25,12 @@ if TYPE_CHECKING:
     import pytest
 
 #: The machine-adapter modules the command used to import directly (epic #3322).
-REMOVED_ADAPTERS = ("dev_org.attempts.trajrl_machines", "dev_org.attempts.trajrl_place")
+#: The machine rows moved from the attempts package to ``rented_rows`` (issue #6439).
+REMOVED_ADAPTERS = (
+    "dev_org.attempts.trajrl_machines",
+    "dev_org.rented_rows",
+    "dev_org.attempts.trajrl_place",
+)
 #: The machines layer under every name it has had.
 MACHINES = ("dev_org.machines", "dev_org.providers", "dev_org.runtime")
 #: The repository root, for the quality profile the commands are measured under.
