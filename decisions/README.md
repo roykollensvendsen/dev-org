@@ -76,6 +76,7 @@ decision nobody writes down.
 | [ADR-DEV-044](ADR-DEV-044-adapters-plug-in-through-the-core-contracts.md) | Built-in and plugin adapters plug in through the same contracts, and only plugins switched on in the settings load | Proposed |
 | [ADR-DEV-045](ADR-DEV-045-coupling-graded-by-propagation-cost.md) | The system's coupling grade comes from propagation cost, capped at D by any upward import or cycle | Accepted |
 | [ADR-DEV-046](ADR-DEV-046-dev-org-owns-its-backlog.md) | dev-org's database owns the tasks, trackers show copies, and issues from outside wait in an inbox | Accepted |
+| [ADR-DEV-047](ADR-DEV-047-folder-path-shows-layer.md) | The folder path shows the layer and what a module may import; the move runs in one go with the loop drained | Accepted |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing
