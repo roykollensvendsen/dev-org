@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from test_cli_merge_paths import FakeAdapter, _pr
 
-from dev_org import service, settings
+from dev_org import cli, service, settings
 from dev_org.commands import flow_lessons
 from dev_org.commands import merge as merge_command
 from dev_org.core import merge_pass
@@ -48,8 +48,9 @@ def test_the_merge_gateway_is_wired_outside_the_service(
     assert merge_gateway.merge_adapter("owner/repo") is None
     gateway = merge_gateway.merge_gateway(FakeAdapter([]), gateway_type=GatewayService)  # type: ignore[arg-type]
     assert isinstance(gateway, GatewayService)
-    assert "merge_adapter" in _names(str(flow_lessons.__file__))
-    assert "merge_gateway" in _names(str(flow_lessons.__file__))
+    # The flow lessons get their board opener from the command line (issue #3322).
+    assert "merge_adapter" not in _names(str(flow_lessons.__file__))
+    assert "merge_adapter" in _names(str(cli.__file__))
     # The merge command reaches the same wiring only through its front door (issue #3510).
     assert "merge_front" in _names(str(merge_command.__file__))
     assert "merge_gateway" in _names(str(merge_command.__file__))

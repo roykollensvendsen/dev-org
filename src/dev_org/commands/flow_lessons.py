@@ -2,29 +2,42 @@
 
 The loop's flow watch writes ``flow.rate_dropped`` through an event sink.
 :func:`responding_sink` wraps that sink so a fall also runs the flow
-response: the board is the GitHub adapter, and an unexplained fall starts
-one Claude Code session in print mode with the playbook brief. Choosing the
-adapter and the engine is this seam's job, never the core's (ADR-DEV-012).
+response: the board is the one the command line hands in as
+:class:`FlowLessonParts`, and an unexplained fall starts one Claude Code
+session in print mode with the playbook brief. Choosing the engine is this
+seam's job, never the core's (ADR-DEV-012); choosing the board adapter is the
+command line's (issue #3322).
 """
 
 from __future__ import annotations
 
 import shutil
 import subprocess
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, session_history_wiring
+from dev_org import session_history_wiring
 from dev_org.commands.diagnose import last_words, read_trace
 from dev_org.core.flow.rate import DROPPED
 from dev_org.core.flow.response import FlowResponse
-from dev_org.core.issue_diagnosis import IssueDiagnosis
-from dev_org.loop_wiring import merge_gateway
+from dev_org.core.issue_diagnosis import IssueBoard, IssueDiagnosis
 from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+
+@dataclass(frozen=True)
+class FlowLessonParts:
+    """The ready parts the flow response needs, built where the program is put together (issue #3322).
+
+    ``board`` opens the board lessons are filed on for a repository, or gives
+    ``None`` when the GitHub App id or key is missing.
+    """
+
+    board: Callable[[str], IssueBoard | None]
 
 
 def start_investigation(brief: str, *, cwd: Path | None = None) -> None:
@@ -54,7 +67,7 @@ def start_investigation(brief: str, *, cwd: Path | None = None) -> None:
 
 
 def responding_sink(
-    emit: Callable[[str, dict[str, object]], None], repo: str, trace: Path
+    emit: Callable[[str, dict[str, object]], None], repo: str, trace: Path, parts: FlowLessonParts
 ) -> Callable[[str, dict[str, object]], None]:
     """The event sink, plus the flow response on each ``flow.rate_dropped``."""
     response: list[FlowResponse] = []
@@ -65,7 +78,7 @@ def responding_sink(
             return
         try:
             if not response:
-                response.append(_response(repo, trace))
+                response.append(_response(repo, trace, parts))
             answer = response[0].on_event(kind, payload, datetime.now(UTC))
             for event, facts in answer.lesson_events() if answer else []:
                 emit(event, facts)
@@ -80,6 +93,7 @@ def diagnosing_deliver[T](
     emit: Callable[[str, dict[str, object]], None],
     repo: str,
     trace: Path,
+    parts: FlowLessonParts,
 ) -> Callable[[T], object]:
     """The delivery, plus an issue diagnosis after its third failed attempt in a row (issue #1152)."""
     watch: list[IssueDiagnosis] = []
@@ -94,7 +108,7 @@ def diagnosing_deliver[T](
                 watch.append(
                     IssueDiagnosis(
                         read=lambda: read_trace(trace),
-                        board=_adapter(repo),
+                        board=_adapter(repo, parts),
                         emit=emit,
                         last_words=_last_words,
                     )
@@ -112,18 +126,19 @@ def _last_words(issues: set[int]) -> dict[str, str]:
     return last_words(session_history_wiring.claude_code_projects_path(), issues)
 
 
-def _adapter(repo: str) -> board_wiring.GitHubAdapter:
-    adapter = merge_gateway.merge_adapter(repo)
+def _adapter(repo: str, parts: FlowLessonParts) -> IssueBoard:
+    """The board ``parts`` opens for ``repo``, or ``RuntimeError`` without the GitHub App key."""
+    adapter = parts.board(repo)
     if adapter is None:
         msg = "the GitHub App id or key is missing"
         raise RuntimeError(msg)
     return adapter
 
 
-def _response(repo: str, trace: Path) -> FlowResponse:
+def _response(repo: str, trace: Path, parts: FlowLessonParts) -> FlowResponse:
     return FlowResponse(
         read=lambda: read_trace(trace),
-        board=_adapter(repo),
+        board=_adapter(repo, parts),
         investigate=start_investigation,
         last_words=_last_words,
     )

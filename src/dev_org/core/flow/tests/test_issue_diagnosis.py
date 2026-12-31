@@ -135,7 +135,6 @@ def test_the_loop_diagnoses_after_the_third_failed_delivery(
 ) -> None:
     trace = tmp_path / "follow.jsonl"
     board = _Board()
-    monkeypatch.setattr(flow_lessons, "_adapter", lambda _repo: board)
     monkeypatch.setattr(flow_lessons, "last_words", lambda _path, _issues: {})
     events: list[tuple[str, dict[str, object]]] = []
     count = iter(range(1, 10))
@@ -146,7 +145,13 @@ def test_the_loop_diagnoses_after_the_third_failed_delivery(
                 out.write(json.dumps(record) + "\n")
         return "draft"
 
-    run = flow_lessons.diagnosing_deliver(deliver, lambda k, p: events.append((k, p)), "o/r", trace)
+    run = flow_lessons.diagnosing_deliver(
+        deliver,
+        lambda k, p: events.append((k, p)),
+        "o/r",
+        trace,
+        flow_lessons.FlowLessonParts(lambda _repo: board),
+    )
     issue = SimpleNamespace(external_id="1040")
     assert [run(issue) for _ in range(3)] == ["draft"] * 3
     assert [c[0] for c in board.comments] == ["1040"]

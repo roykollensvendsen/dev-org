@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.commands.flow_lessons import responding_sink
+from dev_org.commands.flow_lessons import FlowLessonParts, responding_sink
 from dev_org.core.flow import response as flow_response
 from dev_org.core.flow.diagnosis import Diagnosis, Finding
 from dev_org.core.flow.rate import DROPPED
@@ -60,6 +60,9 @@ class _Board:
         self.created.append(str(fields["title"]))
         return "9999"
 
+    def add_issue_label(self, _number: str, _label: str) -> None:
+        """Never asked by the flow response; the handed-in board offers it for the issue diagnosis."""
+
 
 def _fall(board: _Board, monkeypatch: pytest.MonkeyPatch, failure: str) -> Response:
     evidence = {"count": 1, "failure": failure, "model": MODEL, "provider_words": {"a-new": "x"}}
@@ -101,7 +104,6 @@ def test_another_failure_kind_on_the_same_model_comments(
 def test_every_lesson_touched_is_journalled_with_key_and_number(monkeypatch: pytest.MonkeyPatch) -> None:
     board = _open_4171_and_4382()
     events: list[tuple[str, dict[str, object]]] = []
-    monkeypatch.setattr("dev_org.commands.flow_lessons._adapter", lambda _repo: board)
     finding_failure = "server_error"
     evidence = {"count": 1, "failure": finding_failure, "model": MODEL}
     diagnosis = Diagnosis(
@@ -109,7 +111,9 @@ def test_every_lesson_touched_is_journalled_with_key_and_number(monkeypatch: pyt
     )
     monkeypatch.setattr(flow_response, "diagnose", lambda *_a, **_k: diagnosis)
     monkeypatch.setattr("dev_org.commands.flow_lessons.read_trace", lambda _t: [])
-    sink = responding_sink(lambda kind, facts: events.append((kind, facts)), "o/r", Path())
+    sink = responding_sink(
+        lambda kind, facts: events.append((kind, facts)), "o/r", Path(), FlowLessonParts(lambda _repo: board)
+    )
     sink(DROPPED, {})
     lessons = [e for e in events if e[0].startswith("flow.lesson_")]
     assert lessons == [
