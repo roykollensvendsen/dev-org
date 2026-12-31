@@ -1070,6 +1070,17 @@ error: the log cannot be read
   next: dev-org doctor
 ```
 
+**Say** a few words to one issue's running delivery. On the hub it prints
+`said to #13 at 09:31`, then the issue's two lines, then your words read
+back. Elsewhere it says the log cannot be read:
+
+```console
+$ DEVORG_PG_DSN="host=localhost port=1" dev-org say 999 "check the failing test"
+error: the log cannot be read
+  why:  the durable log store is unreachable
+  next: dev-org doctor
+```
+
 **Review** what a delivery actually did (read the transcript, or just its
 distinct steps). On the hub this prints the transcript; elsewhere it says
 the log cannot be read:
