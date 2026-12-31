@@ -59,10 +59,20 @@ def ask_for_review(
         record("merge.review_needed", payload, f"PR #{pr.number} waits for a review: {reason}")
         mark = TOLD
     if mark != TOLD:
-        mark = LET_GO  # the label went on at this head and is gone again
+        mark = mark if _carries_review_label(pr) else LET_GO  # issue #6483
     elif _label(gateway, pr, reason):
         mark = LABELLED
     asked[pr.number] = f"{pr.head_sha}:{mark}"
+
+
+def _carries_review_label(pr: PullRequest) -> bool:
+    """Whether ``pr`` still carries the label that asks for its review.
+
+    On 31 Dec PR #6473 was asked twice on one head with ``needs:human`` still
+    on; the second ask called it let go, so its approval never lifted the hold.
+    """
+    wanted = review_label(pr)
+    return any(str(label).strip().lower() == wanted for label in pr.labels)
 
 
 def review_ask_due(status: MergeStatus | None) -> bool:
