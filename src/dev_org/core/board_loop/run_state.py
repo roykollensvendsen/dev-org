@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.board import AttemptText, BoardIssue
     from dev_org.core.board_loop.engine_lanes import EngineLanes
-    from dev_org.core.same_check_failure import AttemptEnd
+    from dev_org.core.board_loop.same_check_failure import AttemptEnd
 
 
 class RunState:

@@ -27,6 +27,7 @@ happens when one fails. A fault here stops all work. `loop_wiring/` and `command
 - `accounting.py`: what a failure leads to: a retry, a parked issue or a pause.
 - `without_pr.py`: frees or parks a delivered issue with no open pull request.
 - `policy.py`: the failure reasons and limits `accounting.py` decides by.
+- `same_check_failure.py`: three issues in a row failing the same local check and test.
 - `stopping.py`: notices that somebody asked the loop to stop, and who.
 - `transit.py`: the caller's steps around a look, such as the merge pass.
 - `upkeep_watch.py`: looks at the board again while those slow steps run.

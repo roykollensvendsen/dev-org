@@ -357,7 +357,6 @@
 "core.rework_comments" = "model.results.rework_comments"
 "core.risk" = "core.merge.gate.risk"
 "core.runner" = "core.generation.build.runner"
-"core.same_check_failure" = "core.delivery.failures.same_check_failure"
 "core.same_failure" = "core.delivery.failures.same_failure"
 "core.scenario" = "core.generation.scenarios.scenario"
 "core.scenario_compare" = "core.generation.scenarios.scenario_compare"

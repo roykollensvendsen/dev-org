@@ -85,8 +85,8 @@ from dev_org.core.board_loop.policy import (
     failure_reason,
     failure_refusal,
 )
+from dev_org.core.board_loop.same_check_failure import AttemptEnd, same_check_failure
 from dev_org.core.delivery_error import DeliveryRefusedError
-from dev_org.core.same_check_failure import AttemptEnd, same_check_failure
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
