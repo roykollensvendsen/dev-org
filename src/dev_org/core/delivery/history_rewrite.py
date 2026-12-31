@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.adapter_contracts.engine import EngineError
 from dev_org.core.delivery.dirty_rewrite import rewrite_keeping_uncommitted, set_aside_record
+from dev_org.core.delivery.engine_report import REPORT_UNSTAGE
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.filter_branch import quiet_filter_branch_env
 from dev_org.core.delivery.messages import (
@@ -45,6 +46,8 @@ NEVER_STAGED = (".mypy_cache", ".pytest_cache", ".ruff_cache", "__pycache__")
 _CACHE_FILTER = "git rm -r -q --cached --ignore-unmatch -- " + " ".join(
     f"'*{name}/*'" for name in NEVER_STAGED
 )
+#: The engine's report is never committed either (GIT-R27, issue #6245).
+_INDEX_FILTER = f"{_CACHE_FILTER} && {REPORT_UNSTAGE}"
 
 
 @dataclass(frozen=True)
@@ -154,9 +157,10 @@ def ensure_delivery_trailers(tools: HistoryTools, branch: str, *, trailers: str,
         return  # no delivery commits (a test engine made none); nothing to write
     script = trailer_filter_script(trailers)
     # A tool's cache folder is never part of a change (issue #943): it is
-    # taken out of every delivery commit here. Uncommitted work is set aside
+    # taken out of every delivery commit here, and so is the engine's report
+    # (GIT-R27, issue #6245). Uncommitted work is set aside
     # around the rewrite and put back, so it never blocks it (issue #1680).
-    argv = [tools.git_bin(), "filter-branch", "-f", "--prune-empty", "--index-filter", _CACHE_FILTER]
+    argv = [tools.git_bin(), "filter-branch", "-f", "--prune-empty", "--index-filter", _INDEX_FILTER]
     argv += ["--msg-filter", f"{sys.executable} {script}", "--", f"{base}..{branch}"]
     quiet = {"env": quiet_filter_branch_env(), "capture_output": True, "text": True, "check": False}
     run = partial(subprocess.run, argv, cwd=tools.cwd(), timeout=120, **quiet)
