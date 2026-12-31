@@ -153,7 +153,7 @@ def pytest_sessionstart(session: pytest.Session) -> None:
     live_state_writes.begin_session()
     if hasattr(session.config, "workerinput"):
         return  # each worker reads the controller's seed; only the controller prints
-    _TREE_AT_START[0] = _tree_guard.untracked(session.config.rootpath)
+    _TREE_AT_START[0] = _tree_guard.watch(session.config.rootpath)
     seed = getattr(session.config.option, "randomly_seed", None)
     if seed is None:
         return  # pytest-randomly not active (e.g. a docs-only subset); nothing to replay
