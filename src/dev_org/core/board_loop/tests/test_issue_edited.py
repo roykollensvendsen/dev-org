@@ -10,6 +10,7 @@ looks, with a delivery that waits until the test lets it end.
 from __future__ import annotations
 
 import threading
+import time
 from typing import TYPE_CHECKING
 
 from dev_org.core.board import BoardIssue
@@ -39,9 +40,12 @@ class _RetryError(RuntimeError):
 class _Board:
     """Hands out one board per look, the last again, and keeps every body a delivery is handed."""
 
-    def __init__(self, boards: list[BoardIssue], *, fail_first: bool = False) -> None:
+    def __init__(
+        self, boards: list[BoardIssue], *, fail_first: bool = False, fail_after_s: float = 0.0
+    ) -> None:
         self.boards = boards
         self.fail_first = fail_first
+        self.fail_after_s = fail_after_s
         self.looks = 0
         self.handed: list[str] = []
         self.running = threading.Event()
@@ -59,6 +63,7 @@ class _Board:
         """Keep the text handed in; the first may fail at once, the others wait for the last look."""
         self.handed.append(issue.body)
         if self.fail_first and len(self.handed) == 1:
+            time.sleep(self.fail_after_s)
             raise _RetryError
         self.running.set()
         self.released.wait(timeout=10)
@@ -133,6 +138,19 @@ def test_an_edit_while_nothing_runs_writes_no_line_and_the_next_pick_reads_it(tm
     """AC3: the first attempt ends, the issue is edited, and the retry starts from the new text."""
     edited = _issue(REWRITTEN)
     board = _Board([_issue(STARTED), edited, edited, edited, edited, edited, edited], fail_first=True)
+
+    lines = _run(tmp_path, board)
+
+    assert board.handed == [STARTED + _TAIL, REWRITTEN + _TAIL]
+    assert lines == []
+
+
+def test_a_slow_failing_first_attempt_still_leaves_the_edit_unnoted(tmp_path: pathlib.Path) -> None:
+    """A first attempt that takes a while to fail, as on a loaded machine, has ended before the next look."""
+    edited = _issue(REWRITTEN)
+    board = _Board(
+        [_issue(STARTED), edited, edited, edited, edited, edited, edited], fail_first=True, fail_after_s=0.3
+    )
 
     lines = _run(tmp_path, board)
 
