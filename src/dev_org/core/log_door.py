@@ -10,7 +10,7 @@ name is the core's own object, handed on unchanged.
 
 from __future__ import annotations
 
-from dev_org.core.log import FileLogStore, LogError, LogReadRefusedError, LogRecord
+from dev_org.core.log import FileLogStore, LogError, LogReadRefusedError, LogRecord, LogTail
 from dev_org.core.views import log_view
 
 __all__ = [
@@ -18,5 +18,6 @@ __all__ = [
     "LogError",
     "LogReadRefusedError",
     "LogRecord",
+    "LogTail",
     "log_view",
 ]
