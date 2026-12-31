@@ -79,6 +79,7 @@ from dev_org.commands import reconstruct as _reconstruct
 from dev_org.commands import restart as _restart
 from dev_org.commands import roles as _roles
 from dev_org.commands import sandbox as _sandbox
+from dev_org.commands import say as _say
 from dev_org.commands import scenario as _scenario
 from dev_org.commands import send as _send
 from dev_org.commands import session as _session
@@ -190,6 +191,7 @@ COMMANDS: tuple[str, ...] = (
     "restart",
     "roles",
     "sandbox",
+    "say",
     "scenario",
     "session",
     "sessions",
@@ -270,6 +272,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "restart": _restart.restart,
     "roles": _roles.roles_cmd,
     "sandbox": _sandbox.sandbox,
+    "say": _say.say,
     "scenario": _scenario.scenario,
     "session": _session.session,
     "sessions": _sessions.sessions_cmd,
@@ -442,7 +445,7 @@ class _Parser(argparse.ArgumentParser):
         if match:
             typed = match.group(1)
             if typed in COMMAND_CLASSES:
-                # A classed command not built yet, such as `say`, still refuses an engine (exit 4).
+                # A classed command not built yet still refuses an engine (exit 4).
                 _refuse_inside_engine(typed)
             nearest = difflib.get_close_matches(typed, COMMANDS, n=1)
             said = f'there is no command "{typed}"'
