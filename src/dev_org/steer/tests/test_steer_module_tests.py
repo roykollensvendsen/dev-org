@@ -61,7 +61,7 @@ def test_the_list_of_tests_is_not_copied_into_this_file() -> None:
     copied = _copied(Path(__file__).read_text(encoding="utf-8"), named)
     assert copied == set(), f"read these from src/dev_org/steer/module.toml instead: {sorted(copied)}"
     # A copy written as a set of strings is seen.
-    entry = sorted(named)[0]
+    entry = min(named)
     assert _copied(f"TESTS = {{{entry!r}}}\n", named) == {entry}
 
 
@@ -76,7 +76,7 @@ def test_every_test_that_imports_steer_is_named() -> None:
     missing = _unnamed(ROOT, named)
     assert missing == [], f"add to the tests in src/dev_org/steer/module.toml: {missing}"
     # Taken off the list, a test outside the folder that imports it is reported by its name.
-    outside = sorted(test for test in named if test.endswith(".py"))[0]
+    outside = min(test for test in named if test.endswith(".py"))
     assert _unnamed(ROOT, named - {outside}) == [outside]
 
 
