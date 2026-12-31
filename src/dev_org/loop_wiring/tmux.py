@@ -14,10 +14,12 @@ import sys
 
 from dev_org import tmux_view
 from dev_org.core import tmux
+from dev_org.core.lead_session import LeadService, LeadStore
 from dev_org.core.tmux import TmuxSessions
 from dev_org.core.tmux.claim import claim_dedicated_session
 from dev_org.core.tmux.names import DEVORG_TMUX_SERVER
 from dev_org.sinks import loop_journal
+from dev_org.state import forms
 
 
 def _tmux_server_up() -> bool:
@@ -56,8 +58,9 @@ def _tmux_tick() -> None:
     Asks which issues have a live attempt and so keep a delivery window, and
     reconciles the one ``devorg`` session — opening what is missing and
     closing every window whose delivery has ended. Then the session's status
-    line shows what needs the operator (TMUX-R5). It never starts a tmux
-    server itself (TMUX-R1, TMUX-R23): when none is up it leaves the session
+    line shows what needs the operator (TMUX-R5). The ``lead`` window is open
+    while a lead session is recorded, and closed once it is not (TMUX-R31).
+    It never starts a tmux server itself (TMUX-R1, TMUX-R23): when none is up it leaves the session
     alone, and a tmux refusal is a diagnostic, never an error.
 
     TMUX-R32 — the loop lays out tmux only when the operator has asked. It
@@ -86,9 +89,21 @@ def _tmux_tick() -> None:
     diagnostics = claim_dedicated_session(service_bound, DEVORG_TMUX_SERVER)
     if service_bound.operator_asked():
         diagnostics.extend(service_bound.reconcile(_tmux_tick_issues())[1])
+        diagnostics.extend(service_bound.order_lead_window(lead_recorded=_lead_recorded()))
         diagnostics.extend(service_bound.show_line_one())
     for diagnostic in diagnostics:
         print(f"dev-org tmux: {diagnostic}", file=sys.stderr)  # noqa: T201
+
+
+def _lead_recorded() -> bool:
+    """Whether the words lane records a lead session now (VOICE-R2), so it keeps its window (TMUX-R31).
+
+    A record that cannot be read counts as none, so the tick never stops on it.
+    """
+    try:
+        return LeadService(store=LeadStore(forms.state_dir())).current() is not None
+    except OSError, ValueError:
+        return False
 
 
 def _tmux_tick_issues() -> list[int]:

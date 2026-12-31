@@ -8,6 +8,7 @@
 - ``claim``: claiming an unmarked ``devorg`` session on dev-org's own server.
 - ``live``: which issues keep a delivery window, those with a live attempt.
 - ``status_line``: the bottom line of the ``devorg`` session, what needs the operator.
+- ``lead_window``: the ``lead`` window while a lead session is recorded.
 - ``sessions``: ``TmuxSessions``, which runs every tmux command dev-org makes.
 
 Callers import from ``dev_org.core.tmux``; this file re-exports the names
