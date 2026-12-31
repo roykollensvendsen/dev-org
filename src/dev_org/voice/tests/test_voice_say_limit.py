@@ -207,6 +207,19 @@ def test_each_number_said_by_status_and_needs_me_is_in_their_fields(
     assert _unfounded_numbers(answer) == [], answer["say"]
 
 
+def test_the_voice_page_names_both_tests_as_the_proof_of_its_length_rule() -> None:
+    """VOICE-R3 on the voice page ends on a ``Proof:`` line that names the two tests here."""
+    page = (SHOP.parents[1] / "spec" / "surfaces" / "voice.md").read_text()
+    rule = page.split("**VOICE-R3**", 1)[1].split("\n\n", 1)[0]
+    proof = next(line for line in rule.splitlines() if line.startswith("Proof: "))
+    here = f"{pathlib.Path(__file__).relative_to(SHOP.parents[1]).as_posix()}::"
+    for test in (
+        test_every_look_say_on_a_crowded_board_is_one_line_within_its_limit,
+        test_each_number_said_by_status_and_needs_me_is_in_their_fields,
+    ):
+        assert f"`{here}{test.__name__}`" in proof
+
+
 def test_a_number_the_fields_lack_is_found() -> None:
     """The check itself: an issue and a count the fields do not hold are both named."""
     answer = {
