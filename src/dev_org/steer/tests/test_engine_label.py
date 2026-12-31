@@ -13,11 +13,11 @@ from tests.test_board_loop import issue
 from dev_org import cli, delivery_wiring, engine_choice, engine_facts, settings
 from dev_org.commands import engine_label, engine_lanes_wiring, work
 from dev_org.commands.status import show_gather
+from dev_org.commands.status.tests import test_cli_show
 from dev_org.core import labels
 from dev_org.core.board import pick
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.limits import parse_limits
-from dev_org.commands.status.tests import test_cli_show
 
 if TYPE_CHECKING:
     from dev_org.core.board import BoardIssue
