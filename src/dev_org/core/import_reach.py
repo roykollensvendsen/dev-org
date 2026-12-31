@@ -368,13 +368,60 @@ def _named_paths(text: str) -> tuple[str, ...]:
     return tuple(watched for watched in WATCHED if _watch_pattern(watched).search(text))
 
 
+#: Where a path a test builds from parts, as `ROOT / "src" / "dev_org" / "gateway"`,
+#: must stand in the table: on 31.12 a new gateway file turned main red when
+#: the two tests listing that folder this way did not run (issue #6417).
+JOINED = ("src/",)
+
+
+def _division_parts(node: ast.BinOp) -> list[str]:
+    """The quoted parts a chain of `/` joins onto its base, first first; empty where one is not quoted."""
+    parts: list[str] = []
+    current: ast.AST = node
+    while isinstance(current, ast.BinOp) and isinstance(current.op, ast.Div):
+        if not isinstance(current.right, ast.Constant) or not isinstance(current.right.value, str):
+            return []
+        parts.append(current.right.value)
+        current = current.left
+    return list(reversed(parts))
+
+
+def _joined_chains(source: str) -> set[str]:
+    """Every path a file builds by joining quoted parts onto a base with `/`, longest chains alone."""
+    nodes = ast.walk(ast.parse(source))
+    divisions = [node for node in nodes if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div)]
+    inner = {id(node.left) for node in divisions}
+    chains = (_division_parts(node) for node in divisions if id(node) not in inner)
+    return {"/".join(parts) for parts in chains if parts}
+
+
+def _repository_path(joined: str, root: Path) -> str:
+    """A joined path as the table writes it, a folder with its slash; empty outside :data:`JOINED`."""
+    if not joined.startswith(JOINED) and f"{joined}/" not in JOINED:
+        return ""
+    if (root / joined).is_dir():
+        return f"{joined.rstrip('/')}/"
+    return joined if (root / joined).is_file() else ""
+
+
+def joined_paths(source: str, root: Path) -> tuple[str, ...]:
+    """The paths under :data:`JOINED` a test builds from parts joined with `/` (issue #6417)."""
+    found = {_repository_path(joined, root) for joined in _joined_chains(source)}
+    return tuple(sorted(path for path in found if path))
+
+
+def _read_paths(text: str, root: Path) -> tuple[str, ...]:
+    """The paths a test's text shows it reads: the watched ones it names, and those it joins from parts."""
+    return _named_paths(text) + joined_paths(text, root)
+
+
 def undeclared_readers(root: Path) -> dict[str, tuple[str, ...]]:
     """The shared tests that name a watched path the table does not give them, with those paths."""
     declared = declared_readers(root)
     missing: dict[str, tuple[str, ...]] = {}
     for test in sorted((root / SHARED_TESTS).glob("test_*.py")):
         name = test.relative_to(root).as_posix()
-        gap = _uncovered(_named_paths(test.read_text(encoding="utf-8")), declared.get(name, ()))
+        gap = _uncovered(_read_paths(test.read_text(encoding="utf-8"), root), declared.get(name, ()))
         if gap:
             missing[name] = gap
     return missing

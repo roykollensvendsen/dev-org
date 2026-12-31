@@ -334,6 +334,37 @@ def test_a_test_naming_a_watched_path_without_a_line_in_the_table_is_refused(tmp
     assert import_reach.undeclared_readers(covered) == {}
 
 
+JOINED_GUARD = 'GATEWAY = ROOT / "src" / "dev_org" / "gateway"\nNAME = GATEWAY / name\n'
+
+
+def test_a_source_folder_joined_from_parts_without_a_line_in_the_table_is_refused(tmp_path: Path) -> None:
+    root = _readers_tree(tmp_path, READERS + '"tests/test_skills.py" = ["skills/"]\n')
+    gateway = "src/dev_org/gateway"  # a name, so the table's guard does not take this test for a reader
+    (root / gateway).mkdir(parents=True)
+    (root / "tests/test_gateway_files.py").write_text(JOINED_GUARD, encoding="utf-8")
+    assert import_reach.undeclared_readers(root) == {"tests/test_gateway_files.py": ("src/dev_org/gateway/",)}
+    table = root / import_reach.READERS_TABLE
+    line = '"tests/test_gateway_files.py" = ["src/dev_org/gateway/"]\n'
+    table.write_text(table.read_text(encoding="utf-8") + line, encoding="utf-8")
+    assert import_reach.undeclared_readers(root) == {}
+    assert import_reach.path_readers(["src/dev_org/gateway/new.py"], root) == ("tests/test_gateway_files.py",)
+
+
+def test_the_once_claims_change_of_31_12_runs_both_gateway_listing_tests() -> None:
+    """PR #6386 added a gateway file; its checks missed the two tests listing that folder, and main went red."""
+    changed = [
+        "src/dev_org/gateway/AGENTS.md",
+        "src/dev_org/gateway/github/__init__.py",
+        "src/dev_org/gateway/github_ci_handback.py",
+        "src/dev_org/gateway/once_claims.py",
+        "src/dev_org/gateway/tests/test_github_ci_handback.py",
+    ]
+    outputs = module_tests.plan(changed, "pull_request", ROOT)
+    assert outputs["code"] == "false"
+    chosen = outputs["tests"].split()
+    assert {"tests/test_gateway_guide.py", "tests/test_gateway_jobs_note.py"} <= set(chosen)
+
+
 def test_every_shared_test_that_reads_a_watched_path_stands_in_the_table() -> None:
     assert SHARED.is_dir()
     missing = import_reach.undeclared_readers(ROOT)
