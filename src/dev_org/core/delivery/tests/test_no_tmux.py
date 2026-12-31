@@ -31,7 +31,9 @@ def _path_without_tmux(shadow: pathlib.Path) -> str:
     """The current ``PATH`` where a folder holding ``tmux`` is replaced by one without it.
 
     Every other tool in that folder, such as ``git``, is linked into ``shadow``,
-    so the delivery still finds what it needs and only tmux is gone.
+    so the delivery still finds what it needs and only tmux is gone. Several
+    folders may hold tmux (``/bin`` and ``/usr/bin`` on a merged system), and a
+    tool may be a dangling link, so a name already linked is never linked again.
     """
     shadow.mkdir()
     folders = []
@@ -40,12 +42,18 @@ def _path_without_tmux(shadow: pathlib.Path) -> str:
         if not (folder / "tmux").exists():
             folders.append(entry)
             continue
-        for tool in folder.iterdir():
-            link = shadow / tool.name
-            if tool.name != "tmux" and not link.exists():
-                link.symlink_to(tool)
+        _link_tools_but_tmux(folder, shadow)
         folders.append(str(shadow))
     return os.pathsep.join(folders)
+
+
+def _link_tools_but_tmux(folder: pathlib.Path, shadow: pathlib.Path) -> None:
+    """Link every tool of ``folder`` but tmux into ``shadow``, skipping names it already holds."""
+    for tool in folder.iterdir():
+        link = shadow / tool.name
+        if tool.name == "tmux" or link.is_symlink():
+            continue
+        link.symlink_to(tool)
 
 
 def _without_tmux(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> list[dict[str, object]]:
@@ -115,6 +123,25 @@ def test_lanes_ending_together_still_log_one_missing_record(monkeypatch: pytest.
         lane.join()
 
     assert [record["event_type"] for record in log] == [tmux_ending.TMUX_MISSING]
+
+
+def test_two_folders_with_tmux_and_a_dangling_link_are_shadowed_once(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A merged ``/bin`` and ``/usr/bin``, each with tmux and a dangling link, as on CI."""
+    for name in ("bin", "usr-bin"):
+        folder = tmp_path / name
+        folder.mkdir()
+        (folder / "tmux").touch()
+        (folder / "git").touch()
+        (folder / "gone").symlink_to(tmp_path / "nowhere")
+    monkeypatch.setenv("PATH", os.pathsep.join([str(tmp_path / "bin"), str(tmp_path / "usr-bin")]))
+
+    path = _path_without_tmux(tmp_path / "shadow")
+
+    shadow = tmp_path / "shadow"
+    assert path.split(os.pathsep) == [str(shadow), str(shadow)]
+    assert sorted(tool.name for tool in shadow.iterdir()) == ["git", "gone"]
 
 
 def test_a_run_with_tmux_writes_no_missing_record(monkeypatch: pytest.MonkeyPatch) -> None:
