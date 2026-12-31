@@ -259,12 +259,21 @@ def live_line(records: Sequence[LogRecord], *, now: datetime) -> str:
     count of what needs the operator. It is rewritten in place and never
     scrolls.
     """
+    return f"now {now:%H:%M:%S}, {live_words(records)}"
+
+
+def live_words(records: Sequence[LogRecord]) -> str:
+    """The live line after its clock: the alarm when one holds, and the count.
+
+    It depends on the records alone, so a follow that read nothing new can
+    keep it and only move the clock (issue #6400).
+    """
     count = needs_you_count(records)
     counted = "1 needs you" if count == 1 else f"{count} need you"
     held = alarm(records)
     if held is not None:
-        return f"now {now:%H:%M:%S}, {held[:-1]}, {counted}"
-    return f"now {now:%H:%M:%S}, {counted}"
+        return f"{held[:-1]}, {counted}"
+    return counted
 
 
 def fold_key(record: LogRecord) -> str | None:
