@@ -15,6 +15,7 @@ modules form no import cycle.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.labels import ACCEPTED_LABEL, PARTIAL_LABEL
@@ -178,3 +179,76 @@ def _kept_for_retry(pr: collections.abc.Mapping[str, object]) -> bool:
     items = raw if isinstance(raw, list) else []
     names = {str(item.get("name")) if isinstance(item, dict) else str(item) for item in items}
     return bool(pr.get("isDraft")) and names == {PARTIAL_LABEL}
+
+
+# A dead hold: an open pull request or branch that serves a closed issue. The
+# board audit reports it and the merge pass closes the drafts among it (issue
+# #830), so the rule sits here below both (issue #6437).
+
+
+@dataclass(frozen=True)
+class OpenHold:
+    """One open pull request (or branch) on the board, and the issue it serves.
+
+    ``pr`` is the pull request's short identifier, or ``""`` for a branch with
+    no pull request; ``branch`` is the delivery branch that carries the work;
+    ``issue`` is the issue number the branch's name declares.
+    """
+
+    pr: str
+    branch: str
+    issue: str
+
+
+@dataclass(frozen=True)
+class AuditFinding:
+    """One inconsistency the audit found, read-only.
+
+    ``kind`` is one of the audit's kinds; ``issue`` is the board issue number it
+    belongs to, or ``None`` when it is not issue-scoped. ``detail`` is why it
+    fails. ``plan`` is what ``--repair`` would do — empty when the class needs
+    a human decision. ``data`` holds the structured facts a repair needs (for
+    a dead hold: the pull request and branch to close).
+    """
+
+    kind: str
+    detail: str
+    issue: str | None = None
+    plan: str = ""
+    data: collections.abc.Mapping[str, str] = field(default_factory=dict)
+
+
+def dead_hold_findings(
+    holds: list[OpenHold],
+    closed: collections.abc.Collection[str],
+) -> list[AuditFinding]:
+    """An open PR or branch serving an issue that is no longer open.
+
+    A delivery branch (``devorg/<n>-<slug>``, GIT-E8) declares the issue it
+    serves; when that issue is closed the hold is dead — its work is either
+    merged or abandoned, so nobody can touch the files it holds. The repair is
+    mechanical and safe: close the pull request and delete the branch. The
+    merge pass reads the same rule for its drafts (issue #830), so a draft on
+    a closed issue is closed on the next pass, not only when an audit runs.
+    """
+    closed_numbers = set(closed)
+    findings: list[AuditFinding] = []
+    for hold in holds:
+        if hold.issue not in closed_numbers:
+            continue
+        if hold.pr:
+            what = f"open PR {hold.pr}"
+            plan = f"close PR {hold.pr} and delete branch {hold.branch}"
+        else:
+            what = f"open branch {hold.branch}"
+            plan = f"delete branch {hold.branch}"
+        findings.append(
+            AuditFinding(
+                kind="dead_hold",
+                issue=hold.issue,
+                detail=f"{what} serves closed issue #{hold.issue}",
+                plan=plan,
+                data={"pr": hold.pr, "branch": hold.branch},
+            )
+        )
+    return findings

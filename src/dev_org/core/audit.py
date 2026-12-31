@@ -52,10 +52,11 @@ human-decision classes are reported every run and left for a person.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.core.board import eligible, open_dependencies, slice_reasons
+from dev_org.core.board_holds import AuditFinding, OpenHold, dead_hold_findings
 from dev_org.core.labels import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPLIT_LABEL,
@@ -66,7 +67,7 @@ from dev_org.core.protected_paths import is_protected
 from dev_org.core.slice_faults import parse_body
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Mapping
+    from collections.abc import Callable, Collection
 
     from dev_org.core.board import BoardIssue
 
@@ -105,20 +106,6 @@ class TraceRow:
     last_ts: float | None = None
 
 
-@dataclass(frozen=True)
-class OpenHold:
-    """One open pull request (or branch) on the board, and the issue it serves.
-
-    ``pr`` is the pull request's short identifier, or ``""`` for a branch with
-    no pull request; ``branch`` is the delivery branch that carries the work;
-    ``issue`` is the issue number the branch's name declares.
-    """
-
-    pr: str
-    branch: str
-    issue: str
-
-
 @runtime_checkable
 class AuditSource(Protocol):
     """The facts one audit pass reads: board, PRs, trace, the live process table.
@@ -147,24 +134,6 @@ class AuditSource(Protocol):
     def live_issues(self) -> set[str]:
         """The issue numbers a live delivery process is currently working on."""
         ...
-
-
-@dataclass(frozen=True)
-class AuditFinding:
-    """One inconsistency the audit found, read-only.
-
-    ``kind`` is one of :data:`KINDS`; ``issue`` is the board issue number it
-    belongs to, or ``None`` when it is not issue-scoped. ``detail`` is why it
-    fails. ``plan`` is what ``--repair`` would do — empty when the class needs
-    a human decision. ``data`` holds the structured facts a repair needs (for
-    a dead hold: the pull request and branch to close).
-    """
-
-    kind: str
-    detail: str
-    issue: str | None = None
-    plan: str = ""
-    data: Mapping[str, str] = field(default_factory=dict)
 
 
 def audit(source: AuditSource, *, now: float | None = None) -> list[AuditFinding]:
@@ -236,42 +205,6 @@ def _declares_no_dependencies(issue: BoardIssue) -> bool:
     """
     body = issue.body.casefold()
     return "blocked by" not in body and not issue.dependencies
-
-
-def dead_hold_findings(
-    holds: list[OpenHold],
-    closed: Collection[str],
-) -> list[AuditFinding]:
-    """An open PR or branch serving an issue that is no longer open.
-
-    A delivery branch (``devorg/<n>-<slug>``, GIT-E8) declares the issue it
-    serves; when that issue is closed the hold is dead — its work is either
-    merged or abandoned, so nobody can touch the files it holds. The repair is
-    mechanical and safe: close the pull request and delete the branch. The
-    merge pass reads the same rule for its drafts (issue #830), so a draft on
-    a closed issue is closed on the next pass, not only when an audit runs.
-    """
-    closed_numbers = set(closed)
-    findings: list[AuditFinding] = []
-    for hold in holds:
-        if hold.issue not in closed_numbers:
-            continue
-        if hold.pr:
-            what = f"open PR {hold.pr}"
-            plan = f"close PR {hold.pr} and delete branch {hold.branch}"
-        else:
-            what = f"open branch {hold.branch}"
-            plan = f"delete branch {hold.branch}"
-        findings.append(
-            AuditFinding(
-                kind="dead_hold",
-                issue=hold.issue,
-                detail=f"{what} serves closed issue #{hold.issue}",
-                plan=plan,
-                data={"pr": hold.pr, "branch": hold.branch},
-            )
-        )
-    return findings
 
 
 def _delivered_open_findings(
