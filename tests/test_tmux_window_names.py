@@ -27,7 +27,8 @@ import pytest
 
 from dev_org import tmux_view
 from dev_org.core.log import LogRecord
-from dev_org.core.tmux import DEVORG, TmuxSessions, live
+from dev_org.core.tmux import DEVORG, TmuxSessions, live, own
+from dev_org.core.tmux.names import OWNED_MARK
 from dev_org.core.views import issue_state
 from dev_org.loop_wiring import tmux as loop_tmux
 
@@ -101,10 +102,14 @@ def server() -> Iterator[_Server]:
     env.pop("TMUX", None)
     env.pop("TMUX_PANE", None)
     private = _Server(socket=str(pathlib.Path(folder) / "names.sock"), env=env)
-    # The operator opened the session by asking (TMUX-R32): it carries dev-org's mark.
-    code, out = private.run(["tmux", "new-session", "-d", "-s", DEVORG, "-n", "status"])
+    # The operator opened the session by asking (TMUX-R32): dev-org made it, so
+    # the session and its first window carry dev-org's mark (TMUX-R25). An
+    # unmarked first window is the operator's own and is never taken over.
+    first = ["tmux", "new-session", "-d", "-P", "-F", "#{window_id}", "-s", DEVORG, "-n", "status"]
+    code, out = private.run(first)
     assert code == 0, f"cannot start a private tmux server: {out.strip()}"
-    private.run(["tmux", "set-option", "-t", DEVORG, "@devorg", "1"])
+    assert own.mark_owned(private.run, out.strip()) is None
+    private.run(["tmux", "set-option", "-t", DEVORG, "@devorg", OWNED_MARK])
     yield private
     private.run(["tmux", "kill-server"])
     shutil.rmtree(folder, ignore_errors=True)
