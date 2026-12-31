@@ -8,9 +8,9 @@
 # here that covers it. Add the test with the paths it reads.
 
 [readers]
+"src/dev_org/core/quality/tests/test_architecture_diagram.py" = ["docs/"]
 "tests/test_adapter_plugin_record.py" = ["decisions/"]
 "tests/test_agent_files.py" = ["skills/"]
-"tests/test_architecture_diagram.py" = ["docs/"]
 "tests/test_architecture_improvement_skill.py" = ["skills/"]
 "tests/test_check_gates_per_module.py" = ["docs/"]
 "tests/test_ci_changes_module_guards.py" = ["docs/"]
