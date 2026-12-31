@@ -64,9 +64,23 @@ class _Board:
         self.released.wait(timeout=10)
 
     def pause(self, _seconds: float) -> None:
-        """Between looks, wait until a waiting delivery has started, so the next look sees it run."""
+        """Between looks, settle the lanes so the next look sees them as the test means.
+
+        A waiting delivery must have started, so the next look sees it run. A first
+        delivery that fails must have ended, so the next look sees nothing running;
+        on a loaded machine its lane could otherwise still be alive at that look.
+        """
         if not self.fail_first:
             self.running.wait(timeout=10)
+        elif len(self.handed) <= 1:
+            _join_lanes()
+
+
+def _join_lanes() -> None:
+    """Wait for every lane thread the loop started to end."""
+    for thread in threading.enumerate():
+        if thread.name.startswith("dev-org-lane-"):
+            thread.join(timeout=10)
 
 
 def _run(tmp_path: pathlib.Path, board: _Board) -> list[LogRecord]:
@@ -74,9 +88,7 @@ def _run(tmp_path: pathlib.Path, board: _Board) -> list[LogRecord]:
     log = LoopLog(FileLogStore(tmp_path), "example/docs")
     loop = BoardLoop(fetch=board.fetch, deliver=board.deliver, log=log, max_concurrent=1)
     loop.run(max_cycles=len(board.boards), sleep=board.pause, interval_s=60)
-    for thread in threading.enumerate():
-        if thread.name.startswith("dev-org-lane-"):
-            thread.join(timeout=10)
+    _join_lanes()
     return [record for record in log.store.read_all() if record.event_type == "issue.edited"]
 
 
