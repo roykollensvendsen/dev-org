@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.loop_lanes import then, wait_for_lanes
 
-from dev_org import board_wiring, checkout_staleness, cli, hub_facts, loop_control, service
+from dev_org import board_wiring, checkout_staleness, cli, hub_facts, loop_control, service, stuck_pr_wiring
 from dev_org.commands import ready_check as ready_check_module
 from dev_org.commands import workspace_round
 from dev_org.core.board import (
@@ -543,6 +543,7 @@ def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
     # The command's label probe and delivered-reader reach the real board, so
     # a test replaces them with stand-ins (issue #4809).
     monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
+    monkeypatch.setattr(stuck_pr_wiring, "open_prs", lambda _repo: [])  # each look reads them (issue #6297)
     monkeypatch.setattr(board_wiring, "delivered_reader", lambda _repo: lambda _numbers: frozenset())
     # The merge timer's workspace sweep asks GitHub which issues are still
     # open; the test's own board names them (issue #4809).
@@ -583,6 +584,7 @@ def test_work_without_loop_flag_delivers_exactly_once(monkeypatch) -> None:
     # The command's label probe and delivered-reader reach the real board, so
     # a test replaces them with stand-ins (issue #4809).
     monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
+    monkeypatch.setattr(stuck_pr_wiring, "open_prs", lambda _repo: [])  # each look reads them (issue #6297)
     monkeypatch.setattr(board_wiring, "delivered_reader", lambda _repo: lambda _numbers: frozenset())
     calls: list[str] = []
 
@@ -2548,6 +2550,7 @@ def test_work_loop_says_so_when_the_marker_stopped_it(monkeypatch, capsys) -> No
     # The command's label probe and delivered-reader reach the real board, so
     # a test replaces them with stand-ins (issue #4809).
     monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
+    monkeypatch.setattr(stuck_pr_wiring, "open_prs", lambda _repo: [])  # each look reads them (issue #6297)
     monkeypatch.setattr(board_wiring, "delivered_reader", lambda _repo: lambda _numbers: frozenset())
     # The merge timer's workspace sweep asks GitHub which issues are still
     # open; the test's own board names them (issue #4809).

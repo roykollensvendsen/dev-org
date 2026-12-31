@@ -12,7 +12,7 @@ import argparse
 
 from tests.test_board_loop import issue
 
-from dev_org import board_wiring, checkout_staleness, cli
+from dev_org import board_wiring, checkout_staleness, cli, stuck_pr_wiring
 from dev_org.commands import workspace_round
 from dev_org.loop_wiring import merge_pass
 from dev_org.runtime import machine_load
@@ -33,6 +33,7 @@ def test_a_test_loop_delivers_on_a_busy_machine(monkeypatch) -> None:
     # a test replaces them with stand-ins (issue #4809).
     monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
     monkeypatch.setattr(board_wiring, "delivered_reader", lambda _repo: lambda _numbers: frozenset())
+    monkeypatch.setattr(stuck_pr_wiring, "open_prs", lambda _repo: [])  # each look reads them (issue #6297)
     # The merge timer's workspace sweep asks GitHub which issues are still
     # open; the test's own board names them (issue #4809).
     monkeypatch.setattr(workspace_round, "open_issues", lambda _repo: {"1"})

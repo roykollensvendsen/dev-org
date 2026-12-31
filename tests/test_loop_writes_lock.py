@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import board_wiring, cli, loop_control
+from dev_org import board_wiring, cli, loop_control, stuck_pr_wiring
 from dev_org.commands import work
 from dev_org.core import hub_checks, loop_handover, loop_lock
 from dev_org.core.board_loop import BoardLoop
@@ -139,6 +139,7 @@ def test_start_refuses_a_live_loop_of_another_generation_and_starts_when_it_is_d
     monkeypatch.setattr(generations, "program_version", lambda: "1.0.0")
     monkeypatch.setattr(hub_checks, "first_missing_for_the_loop", lambda _facts: None)
     monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda _repo: [])
+    monkeypatch.setattr(stuck_pr_wiring, "open_prs", lambda _repo: [])  # each look reads them (issue #6297)
     with _loop_process("2.0.0") as other:
         assert cli.main(command) == 1
         assert "generation 2 still has a delivery running" in capsys.readouterr().out
