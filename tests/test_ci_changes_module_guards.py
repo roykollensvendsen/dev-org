@@ -14,6 +14,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from dev_org.core import module_tests
+
 ROOT = Path(__file__).parent.parent
 SCRIPT = ROOT / "scripts" / "ci_changes.py"
 _spec = importlib.util.spec_from_file_location("ci_changes", SCRIPT)  # scripts/ is not a package
@@ -68,6 +70,42 @@ def test_a_guard_whose_file_is_gone_is_refused_with_its_name() -> None:
     assert _ci_changes.missing_guards(plan, modules) == [
         f"dev_org.tui: guard {gone} is missing from the plan"
     ]
+
+
+def test_commit_e916069c4_picks_the_shared_tmux_window_names_test() -> None:
+    # PR #6210 (issue #6193) changed the tmux module; a shared test importing it broke unseen (issue #6227).
+    files = [
+        "src/dev_org/core/tmux/AGENTS.md",
+        "src/dev_org/core/tmux/__init__.py",
+        "src/dev_org/core/tmux/frame.py",
+        "src/dev_org/core/tmux/own.py",
+        "src/dev_org/core/tmux/tests/test_tmux_role_window.py",
+    ]
+    run = subprocess.run(
+        [sys.executable, str(SCRIPT), "pull_request"],
+        input="\n".join(files),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "code=false" in run.stdout.splitlines()
+    tests = next(line for line in run.stdout.splitlines() if line.startswith("tests="))
+    assert "tests/test_tmux_window_names.py" in tests.removeprefix("tests=").split()
+
+
+def test_a_shared_test_importing_a_changed_module_is_picked(tmp_path: Path) -> None:
+    module = tmp_path / "src" / "dev_org" / "widget"
+    (module / "tests").mkdir(parents=True)
+    (module / "module.toml").write_text('[module]\nname = "dev_org.widget"\n', encoding="utf-8")
+    (module / "__init__.py").write_text("", encoding="utf-8")
+    (module / "part.py").write_text("VALUE = 1\n", encoding="utf-8")
+    (module / "tests" / "test_part.py").write_text("def test_it() -> None: ...\n", encoding="utf-8")
+    shared = tmp_path / "tests"
+    shared.mkdir()
+    (shared / "test_uses_widget.py").write_text("from dev_org.widget.part import VALUE\n", encoding="utf-8")
+    (shared / "test_unrelated.py").write_text("import dev_org.other\n", encoding="utf-8")
+    chosen = module_tests.chosen_tests(["src/dev_org/widget/part.py"], tmp_path)
+    assert chosen == ("src/dev_org/widget/tests", "tests/test_uses_widget.py")
 
 
 def test_the_script_prints_the_guards_for_pr_5219() -> None:

@@ -197,6 +197,26 @@ def _names_one(text: str, patterns: list[re.Pattern[str]]) -> bool:
     return any(pattern.search(text) for pattern in patterns)
 
 
+def shared_importers(modules: Iterable[str], root: Path) -> tuple[str, ...]:
+    """The tests in the shared `tests/` folder that import code of one of these dotted modules (issue #6227).
+
+    A module's own tests run with it, but a shared test that imports it does
+    not belong to it: on 31.12 one such test broke unseen in PR #6210.
+    """
+    wanted = tuple(modules)
+    found = []
+    for file in sorted((root / "tests").rglob("test_*.py")):
+        path = file.relative_to(root).as_posix()
+        if _imports_one(_imports(path, file.read_text(encoding="utf-8")), wanted):
+            found.append(path)
+    return tuple(found)
+
+
+def _imports_one(names: set[str], modules: tuple[str, ...]) -> bool:
+    """Whether one of these imported names lies in one of the modules."""
+    return any(f"{name}.".startswith(f"{module}.") for name in names for module in modules)
+
+
 def direct_importers(paths: Iterable[str], root: Path) -> tuple[str, ...]:
     """The source files that import one of these files themselves, not through others (issue #5864)."""
     users = _users(_sources(root))
