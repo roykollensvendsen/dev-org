@@ -21,6 +21,7 @@ OWN_TESTS = {"src/dev_org/steer/tests"}
 #: and ``transcript`` commands' tests now lie in the folder itself (epic #5765).
 COMMAND_TESTS = {
     "src/dev_org/agents/tests/test_session_history_wiring.py",
+    "src/dev_org/commands/doctor/tests/test_doctor_installed_copy.py",
     "src/dev_org/core/delivery_upkeep/tests/test_doctor_reads_no_machine_state.py",
     "src/dev_org/loop_control/tests/test_suggested_command_lines.py",
 }
