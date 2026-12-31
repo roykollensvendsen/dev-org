@@ -21,6 +21,7 @@ behaviour.
 | It puts pictures of the view on a pull request. | `pr_shots/` |
 | It drives the test project of the scenario run. | `scenario/` |
 | It reaches another machine over SSH. | `ssh_host.py` |
+| It claims one write for one pass, so two passes never file the same issue. | `once_claims.py` |
 | It stands in for a hosted service with local files. | `board_dir.py`, `github_dir.py`, `engine_script.py`, `local.py` |
 | It tells the time, which a setting may fix. | `clock.py` |
 | It keeps a board on Redmine. | `redmine.py`, `redmine_http.py` |
