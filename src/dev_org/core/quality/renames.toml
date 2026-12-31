@@ -458,7 +458,6 @@
 "quality_refresh" = "entries.cli.quality_refresh"
 "reconcilers" = "service.loop.reconcilers"
 "redaction" = "foundation.support.redaction"
-"rented_rows" = "service.hosts.rented_rows"
 "rest" = "entries.api.rest"
 "runtime" = "adapters.machines.runtime"
 "scenario_wiring" = "service.board.scenario_wiring"

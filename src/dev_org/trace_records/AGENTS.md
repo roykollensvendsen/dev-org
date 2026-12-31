@@ -13,6 +13,8 @@ trace does not reach the follow view's other parts (issue #5510).
 
 - `__init__.py`: says what the folder is, and holds no code.
 - `recovery.py`: the narrow issue/attempt/event store the trace fallback loads into.
+- `rented_rows.py`: the trace rows of a TrajRL machine rented and returned, and
+  the machines that run now.
 - `trace.py`: reads the trace and turns its records into tasks and events.
 - `trace_tail.py`: keeps the trace records `dev-org top` draws from.
 

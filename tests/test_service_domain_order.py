@@ -4,7 +4,7 @@ The folder plan of ADR-DEV-047 orders the service layer's domains settings,
 hosts, journal, loop, delivery, board; a sideways import points to an earlier
 domain. The board wiring imports only hosts and adapters, so its row sits in
 the hosts domain, and the rented machines' trace facts moved out of the
-delivery package into a hosts module of their own.
+delivery package to the trace readers of the state layer.
 """
 
 from __future__ import annotations

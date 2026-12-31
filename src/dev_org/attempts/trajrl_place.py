@@ -19,7 +19,6 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org import rented_rows
 from dev_org.agents.sandbox import room
 from dev_org.agents.sandbox.engine import RoomFiles, SandboxEngine, SandboxTimes
 from dev_org.agents.sandbox.trajrl_adapter import (
@@ -41,6 +40,7 @@ from dev_org.providers.trajrl import (
     verify_sign_in,
 )
 from dev_org.state import forms
+from dev_org.trace_records import rented_rows
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping

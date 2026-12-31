@@ -13,7 +13,6 @@ from __future__ import annotations
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from dev_org import rented_rows
 from dev_org.agents.ssh import NodeLanes
 from dev_org.agents.ssh.node import ssh_nodes
 from dev_org.providers.jobs import new_key, resolve_commit, run_job
@@ -21,6 +20,7 @@ from dev_org.providers.sandbox_io import SandboxIO
 from dev_org.providers.spend import SpendGuard
 from dev_org.runtime.capacity import InFlight, machine_places, with_draining
 from dev_org.runtime.disk_guard import disk_guard
+from dev_org.trace_records import rented_rows
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence, Sized
