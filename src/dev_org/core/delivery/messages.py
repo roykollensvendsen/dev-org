@@ -214,7 +214,7 @@ def apply_delivery_trailers(message: str, trailers: str) -> str:
     return "\n".join(subject_and_body) + "\n\n" + trailers + "\n"
 
 
-def _trailer_keys(message: str) -> list[str]:
+def trailer_keys(message: str) -> list[str]:
     """The keys of the message's trailer block, top-down.
 
     A trailer block is the last paragraph, when that paragraph is made only
@@ -267,7 +267,7 @@ def message_faults(
     if changed_lines > _BODY_LINES and not _body(message):
         faults.append("body_missing: Have a body when it changes more than 30 lines.")
     # trailers
-    if _trailer_keys(message)[: len(TRAILER_KEYS)] != list(TRAILER_KEYS):
+    if trailer_keys(message)[: len(TRAILER_KEYS)] != list(TRAILER_KEYS):
         faults.append("trailers: End with the trailers Issue, Attempt, Engine, Model and Session, in order.")
     # changelog_edited
     if any(_CHANGELOG_RE.match(pathlib.PurePosixPath(name).name) for name in file_names):
