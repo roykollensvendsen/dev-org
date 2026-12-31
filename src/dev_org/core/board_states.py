@@ -204,18 +204,30 @@ def fit_now(prefix: str, rest: str, limit: int = NOW_LIMIT) -> str:
     full = f"{prefix} {rest}".rstrip() if rest else prefix
     if len(full) <= limit:
         return full
-    room = limit - len(prefix) - 2  # one space and the ellipsis
-    if room <= 0:
+    room = limit - len(prefix) - 1  # the space after the prefix
+    if room <= 1:
         return prefix
-    return f"{prefix} {rest[:room].rstrip()}…"
+    return f"{prefix} {cut_at_word(rest, room)}"
+
+
+def cut_at_word(text: str, limit: int) -> str:
+    """``text`` in at most ``limit`` characters, cut after a whole word with ``…``.
+
+    A word too long to fit whole is the only one cut inside, so the line
+    still says something rather than only the ellipsis.
+    """
+    if len(text) <= limit:
+        return text
+    head = text[: limit - 1]
+    space = head.rfind(" ")
+    if text[limit - 1] != " " and space > 0:
+        head = head[:space]
+    return head.rstrip(" ,:;") + "…"
 
 
 def _ask(ask: str | None) -> str:
     """The question's short form: at most 25 characters, ``a question`` if none."""
-    words = (ask or "a question").strip()
-    if len(words) <= ASK_LIMIT:
-        return words
-    return words[: ASK_LIMIT - 1].rstrip() + "…"
+    return cut_at_word((ask or "a question").strip(), ASK_LIMIT)
 
 
 def _when(moment: datetime | None, now: datetime) -> str:
@@ -308,7 +320,7 @@ _NOW_FORMS: dict[str, Callable[[IssueFacts, datetime], tuple[str, str]]] = {
 def now_of(facts: IssueFacts, state: str, *, now: datetime, next_pick: bool = False) -> str:
     """The ``Now`` line of one state, in the forms and limit of BOARD-R19."""
     joint, rest = _NOW_FORMS[state](facts, now)
-    if next_pick and state == "ready":
+    if next_pick and STATE_COLUMN[state] == "Ready":
         rest = f"{rest}, next to be picked"
     separator = "" if joint in (":", ",") else " "
     return fit_now(f"{STATE_MARK[state]} {state}{separator}{joint}", rest)
@@ -378,7 +390,9 @@ def build_cards(facts: Iterable[IssueFacts], *, now: datetime) -> list[Card]:
     index = _next_pick(cards, by_number)
     if index is not None:
         card = cards[index]
-        marked = now_of(by_number[card.number], "ready", now=now, next_pick=True)
+        fact = by_number[card.number]
+        state = state_of(fact, now=now) or "ready"
+        marked = now_of(fact, state, now=now, next_pick=True)
         cards[index] = replace(card, now=marked)
     return cards
 
@@ -673,6 +687,7 @@ __all__ = [
     "Repair",
     "build_cards",
     "clock_at",
+    "cut_at_word",
     "fit_now",
     "held_by_pr",
     "now_of",

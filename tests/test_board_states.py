@@ -42,7 +42,7 @@ FORMS: dict[str, tuple[IssueFacts, str, str]] = {
     "needs you, an ask": (
         IssueFacts("1", labels=HUMAN, ask="Which of the two contracts should win here?"),
         "Needs you",
-        "? needs you: Which of the two contrac…",
+        "? needs you: Which of the two…",
     ),
     "needs you, no ask": (
         IssueFacts("1", labels=HUMAN),
