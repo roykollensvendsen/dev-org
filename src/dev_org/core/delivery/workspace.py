@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core import aborted_work
 from dev_org.core.branches import _branch_slug, delivery_branch
-from dev_org.core.delivery import history_rewrite
+from dev_org.core.delivery import fixed_branch, history_rewrite
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.messages import delivery_trailers
 from dev_org.core.workspace import preserve, rebase, worktrees
@@ -276,15 +276,15 @@ class WorkspaceStepsMixin:
             task, attempt, engine_turn=lambda mandate: turn(mandate=mandate), retrail=retrail
         )
 
-    @staticmethod
-    def _branch_for(task: Task, issue: dict[str, object]) -> str:
+    def _branch_for(self, task: Task, issue: dict[str, object]) -> str:
         """One branch per delivery, fixed for every attempt of the issue.
 
         The branch is ``devorg/<issue>-<slug>``, built from the issue's own
         short-name line (GIT-R1), or its title when there is none, so the
         branch names the issue it carries and reads as the work, not a
-        meaningless suffix. The name is deterministic: every attempt of the
-        same issue builds the identical branch (GIT-R2), so one issue has one
-        branch and one pull request.
+        meaningless suffix. A branch an earlier attempt made is kept, even
+        when the title changed since (GIT-R2, issue #6194), so one issue has
+        one branch and one pull request.
         """
-        return delivery_branch(task.external_id or task.id, slug=_branch_slug(issue))
+        named = delivery_branch(task.external_id or task.id, slug=_branch_slug(issue))
+        return fixed_branch.kept_branch(named, partial(self._git_at, self.workspace))
