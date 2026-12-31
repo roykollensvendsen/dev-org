@@ -290,7 +290,9 @@ def overview_lines(overview: Overview) -> list[str]:
     complete = overview.board_ok and overview.log_ok
     lines = [cli_view.alarm(needs, loop=overview.loop, sources=overview.sources, complete=complete, now=now)]
     lines.append(cli_view.read_line(overview.repo, now))
-    lines.extend([*cli_view.header(overview.loop, overview.sources, now=now), *overview.loop_lines()])
+    # A loop item in NEEDS YOU already ends on ``dev-org start``, so the header leaves it out (CLI-R17).
+    header = cli_view.header(overview.loop, overview.sources, now=now, command=paused is None)
+    lines.extend([*header, *overview.loop_lines()])
     if not overview.log_ok:
         # The durable log cannot be read, so the delivery facts below are from
         # the sources that could answer, never the live log. The alarm on line
