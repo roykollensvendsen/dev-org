@@ -18,8 +18,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "src" / "dev_org"
 SENTENCE_LIMIT = 200
-_PURPOSE = re.compile(r"^## What it is for[ \t]*\n+(.*?)(?:\n[ \t]*\n|\Z)", re.DOTALL | re.MULTILINE)
-_RESPONSIBILITY = re.compile(r"^Responsibility:[ \t]*(.*?)(?:\n[ \t]*\n|\Z)", re.DOTALL | re.MULTILINE)
+_PURPOSE = re.compile(r"^## What it is for[ \t]*\n+(.*)", re.DOTALL | re.MULTILINE)
+_RESPONSIBILITY = re.compile(r"^Responsibility:[ \t]*(.*)", re.DOTALL | re.MULTILINE)
+_HEADING = re.compile(r"^[ \t]*#{1,6}(?:[ \t]|$)")
 _SENTENCE = re.compile(r"(.+?[.!?])(?=\s|$)", re.DOTALL)
 _AND = re.compile(r"\band\b", re.IGNORECASE)
 
@@ -53,7 +54,17 @@ def _agent_files() -> list[Path]:
 
 def _opening_paragraph(text: str) -> str:
     match = _PURPOSE.search(text) or _RESPONSIBILITY.search(text)
-    return " ".join(match.group(1).split()) if match else ""
+    return _first_paragraph(match.group(1)) if match else ""
+
+
+def _first_paragraph(text: str) -> str:
+    """The lines up to the first blank line or heading, joined on single spaces."""
+    lines: list[str] = []
+    for line in text.splitlines():
+        if not line.strip() or _HEADING.match(line):
+            break
+        lines.append(line)
+    return " ".join(" ".join(lines).split())
 
 
 def first_sentence(text: str) -> str:
@@ -127,6 +138,17 @@ def test_the_first_sentence_is_read_from_the_job_section() -> None:
 
 def test_the_first_sentence_is_read_from_a_responsibility_line() -> None:
     assert first_sentence("# X\n\nResponsibility: one job (spec.md).\nMore.\n") == "one job (spec.md)."
+
+
+def test_an_empty_job_section_followed_by_a_heading_fails_and_names_the_file(tmp_path: Path) -> None:
+    guide = "## What it is for\n## Where it stands\nIt reads the board.\n"
+    agents = _module(tmp_path, "hollow", guide) / "AGENTS.md"
+    assert sentence_problem(agents) == f"{agents} states no job in a first sentence"
+
+
+def test_a_wrapped_line_opening_on_an_issue_number_stays_in_the_sentence() -> None:
+    text = "## What it is for\n\nIt watches lanes (issue\n#3613). More here.\n"
+    assert first_sentence(text) == "It watches lanes (issue #3613)."
 
 
 def test_a_file_without_a_job_statement_has_no_first_sentence() -> None:
