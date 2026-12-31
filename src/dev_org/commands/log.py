@@ -25,10 +25,10 @@ import sys
 from datetime import UTC, datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell
+from dev_org import cli_errors, cli_shell
 from dev_org.commands import log_follow
 from dev_org.commands.log_follow import FollowSettings, Window
-from dev_org.core.log_door import FileLogStore, LogError, LogRecord, log_view
+from dev_org.core.log_door import FileLogStore, LogError, LogReadRefusedError, LogRecord, log_view
 from dev_org.sinks.records import log_store
 
 if TYPE_CHECKING:
@@ -148,6 +148,9 @@ def _read(store: FileLogStore) -> list[LogRecord]:
     """Every record of the store, or the error of an unreadable log (LOG-R8)."""
     try:
         records = store.read_all()
+    except LogReadRefusedError as error:
+        # A refused read is the third answer of CLI-R8: an error and exit 4.
+        raise _refused(error) from None
     except LogError as error:
         # The page of an unreadable log is the error itself (LOG-R8): only
         # the error of CLI-R18, and the exit code 3.
@@ -302,6 +305,16 @@ def _unreadable(store: FileLogStore, error: LogError) -> cli_shell.CliError:
     if down_at is not None:
         why = f"{why} since {down_at:%H:%M}"
     return cli_shell.unreachable("the log cannot be read", why=why, next_step="dev-org doctor")
+
+
+def _refused(error: LogReadRefusedError) -> cli_shell.CliError:
+    """The answer when the system refuses this user the log (CLI-R8, exit 4)."""
+    return cli_errors.read_refused(
+        "the log",
+        level="file access",
+        reason=str(error),
+        allow="run it as the user that owns the log store",
+    )
 
 
 def _down_since(store: FileLogStore) -> datetime | None:
