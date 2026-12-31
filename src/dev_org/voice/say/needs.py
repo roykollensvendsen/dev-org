@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from dev_org.voice.say.common import without_questions
+
 
 def stall_need_line(stall: dict[str, Any]) -> str:
     """One open stall: its subject, rule and age, in the status view's words.
@@ -29,4 +31,5 @@ def stall_sentences(stalls: list[dict[str, Any]]) -> list[str]:
     if not stalls:
         return []
     count = stall_count_words(len(stalls))
-    return [f"{count[0].upper()}{count[1:]}.", *(f"{stall_need_line(s)}." for s in stalls)]
+    lines = (without_questions(stall_need_line(s)) for s in stalls)
+    return [f"{count[0].upper()}{count[1:]}.", *(f"{line}." for line in lines)]

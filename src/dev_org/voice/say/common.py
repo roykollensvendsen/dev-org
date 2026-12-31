@@ -143,6 +143,15 @@ def quote_text(text: str) -> str:
     return f'"{kept}" The rest is cut.'
 
 
+def without_questions(text: str) -> str:
+    """Record words to speak outside quotes, their own question marks taken out.
+
+    Only the closing sentence of a ``say`` may ask the owner (VOICE-R7); a
+    title or a reason spoken unquoted must not ask a second question.
+    """
+    return text.replace("?", "")
+
+
 def issue_phrase(issue: object, short_name: str | None = None, *, title: str | None = None) -> str:
     """An issue as voice says it (VOICE-R8): number and short name, then number alone.
 
@@ -158,7 +167,7 @@ def issue_phrase(issue: object, short_name: str | None = None, *, title: str | N
     if short_name:
         return f"issue {issue}, {short_name}"
     if title:
-        return f"issue {issue}, {cut_at_word(title, MAX_SHORT_NAME)}"
+        return f"issue {issue}, {cut_at_word(without_questions(title), MAX_SHORT_NAME)}"
     return f"issue {issue}"
 
 
@@ -232,7 +241,7 @@ def _mapping(value: object) -> dict[Any, Any]:
 
 def _clean_spoken(text: str) -> str:
     """Fixture words made safe to say: one line, only the allowed marks."""
-    cleaned = " ".join(text.replace('"', "'").split())
+    cleaned = without_questions(text.replace('"', "'"))
     return "".join(char if char.isalnum() or char in _ALLOWED_PUNCT else " " for char in cleaned).strip()
 
 
