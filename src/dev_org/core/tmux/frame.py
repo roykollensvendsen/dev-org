@@ -317,9 +317,13 @@ class DevorgFrame:
 
         ``TMUX-R2`` — an index is fixed once ``renumber-windows off`` is set.
         ``TMUX-R26`` — the destination is exact ``=devorg``; the window is
-        addressed by its window id.
+        addressed by its window id. ``TMUX-R24`` — ``-d`` keeps the current
+        window: without it the moved window became current, and the next
+        start wrote ``window-size`` onto that delivery's window.
         """
-        code, out = self.run(["tmux", "move-window", "-s", window_id, "-t", f"{session_target()}:{index}"])
+        code, out = self.run(
+            ["tmux", "move-window", "-d", "-s", window_id, "-t", f"{session_target()}:{index}"]
+        )
         if code != 0:
             return [f"{DEVORG}: cannot place a window at index {index}: {out.strip()}"]
         return []
