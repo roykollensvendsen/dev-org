@@ -177,6 +177,19 @@ def _mask_log_facts(data: dict[str, Any]) -> None:
     )
 
 
+def _mask_lost_facts(data: dict[str, Any]) -> None:
+    """Null what each lost source alone knows (VOICE-R13).
+
+    Readiness hangs on dependencies, which only the board knows, so a
+    lost board leaves the ready count unknown, as the status answer does.
+    """
+    lost = {item["source"] for item in data["unreachable"]}
+    if "log" in lost:
+        _mask_log_facts(data)
+    if "board" in lost:
+        data["ready_count"] = None
+
+
 def recap_answer(snapshot: dict[str, Any], now: datetime, args: dict[str, Any]) -> Answer:
     """A day, a night or yesterday: what was worked on, by state."""
     raw = args.get("period")
@@ -184,6 +197,5 @@ def recap_answer(snapshot: dict[str, Any], now: datetime, args: dict[str, Any]) 
     if period not in PERIODS:
         return _bad_period(raw)
     data = _recap_data(snapshot, now, str(period))
-    if any(item["source"] == "log" for item in data["unreachable"]):
-        _mask_log_facts(data)
+    _mask_lost_facts(data)
     return ("ok", None, data) if data["worked_on"] else ("nothing", None, data)
