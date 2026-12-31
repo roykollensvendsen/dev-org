@@ -37,6 +37,7 @@ tests = [
     "src/dev_org/voice/tests/test_voice_steer.py",
     "src/dev_org/voice/tests/test_voice_steer_facts.py",
     "src/dev_org/voice/tests/test_voice_time_limits.py",
+    "src/dev_org/voice/tests/test_voice_tool_limits.py",
     "src/dev_org/voice/tests/test_voice_unknown.py",
     "src/dev_org/voice/tests/test_voice_unknown_not_zero.py",
     "src/dev_org/voice/tests/test_voice_words_lane.py",
