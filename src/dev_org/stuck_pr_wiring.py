@@ -24,8 +24,12 @@ Rows = list[dict[str, object]]
 _FIELDS = "number,isDraft,body,createdAt,mergeable,statusCheckRollup"
 
 
-def _gh_open_prs(repo: str) -> Rows:
-    """The open pull requests as ``gh pr list`` prints them."""
+def open_prs(repo: str) -> Rows:
+    """The open pull requests as ``gh pr list`` prints them.
+
+    The loop reads them on every look below the limit too (issue #6280), so a
+    loop test replaces this one name to keep off the real GitHub (issue #6297).
+    """
     gh = shutil.which("gh") or "gh"
     command = [gh, "pr", "list", "--repo", repo, "--state", "open", "--limit", "100", "--json", _FIELDS]
     done = gh_app_run.run_gh(command, repo=repo, timeout=60)
@@ -33,13 +37,16 @@ def _gh_open_prs(repo: str) -> Rows:
 
 
 def reader[T](
-    repo: str, decide: Callable[[Rows], list[T]], read: Callable[[str], Rows] = _gh_open_prs
+    repo: str, decide: Callable[[Rows], list[T]], read: Callable[[str], Rows] | None = None
 ) -> Callable[[], list[T]]:
-    """The loop's ``stuck_prs`` seam: a fact that cannot be read means nothing is stuck."""
+    """The loop's ``stuck_prs`` seam: a fact that cannot be read means nothing is stuck.
+
+    Without ``read`` it reads :func:`open_prs` at call time, so a patched reader is seen.
+    """
 
     def _stuck() -> list[T]:
         try:
-            return decide(read(repo))
+            return decide((read or open_prs)(repo))
         except OSError, ValueError, subprocess.SubprocessError:
             return []
 
