@@ -17,7 +17,7 @@ _ISSUE = 7
 _LIMIT = 10
 _ANSWER = "nothing until you answer"
 _APPROVE = "nothing until you approve"
-_AGAIN = "nothing until you deliver it again"
+_SET_ASIDE = "set aside: nothing more starts"
 _ENDED = "nothing: the delivery has ended"
 _RESUMES = "attempt 3 when the loop resumes"
 
@@ -85,7 +85,7 @@ _SILENT = _record("delivery.finished")
         ("needs you", {"need_kind": "question"}, _ANSWER),
         ("needs you", {"need_kind": "approval"}, _APPROVE),
         ("needs you", {"need_kind": "split"}, _APPROVE),
-        ("needs you", {"need_kind": "stopped"}, _AGAIN),
+        ("needs you", {"need_kind": "stopped"}, _SET_ASIDE),
         ("needs you", {"need_kind": "another kind"}, "unknown"),
         ("partial", {}, _APPROVE),
         ("partial", {"need_kind": "split"}, _APPROVE),
@@ -110,7 +110,7 @@ _SILENT = _record("delivery.finished")
         ("checking", {"need_kind": "approval"}, "checks, then merge"),
         ("partial", {"need_kind": "question"}, _ANSWER),
         ("partial", {"need_kind": "stopped"}, _APPROVE),
-        ("failed", {"need_kind": "stopped"}, _AGAIN),
+        ("failed", {"need_kind": "stopped"}, _SET_ASIDE),
         ("waiting", {"need_kind": "approval", "pause": _PAUSE}, _APPROVE),
         ("done", {"need_kind": "question"}, _ANSWER),
     ],

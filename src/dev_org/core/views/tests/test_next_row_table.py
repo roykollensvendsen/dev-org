@@ -82,7 +82,11 @@ _NEXT_CASES: list[tuple[str, _Facts, str]] = [
     ("checking, loop stopped", replace(_CHECKING, loop_stopped=True), "no merge until dev-org start"),
     ("needs you, question", replace(_NEEDS_YOU, need_kind="question"), "nothing until you answer"),
     ("needs you, approval", replace(_NEEDS_YOU, need_kind="approval"), "nothing until you approve"),
-    ("needs you, stopped", replace(_NEEDS_YOU, need_kind="stopped"), "nothing until you deliver it again"),
+    (
+        "needs you, stopped",
+        replace(_NEEDS_YOU, need_kind="stopped"),
+        "set aside: nothing more starts",
+    ),
     ("needs you, other kind", replace(_NEEDS_YOU, need_kind="budget"), "unknown"),
     ("partial", replace(_BASE, state="partial", need_kind="split"), "nothing until you approve"),
     ("partial, no kind", replace(_BASE, state="partial"), "nothing until you approve"),

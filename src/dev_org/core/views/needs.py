@@ -263,8 +263,18 @@ def _stopped_needs(facts: _Facts, issue: int) -> tuple[str, _Commands]:
     """Stopped: the attempts are used up, or the operator stopped the delivery."""
     ask = facts.open_ask
     kind = facts.need_kind or "question"
-    sentences = _ask_or(ask, kind, f"{facts.failures} of {facts.of_limit} attempts failed.")
+    used_up = f"{facts.failures} of {facts.of_limit} attempts failed.{_last_cause(facts)}"
+    sentences = _ask_or(ask, kind, used_up)
     return sentences, _read_first_then(ask, "deliver it again", f"dev-org deliver {issue}")
+
+
+def _last_cause(facts: _Facts) -> str:
+    """Why the last attempt failed, as a sentence after a space; empty without a failed end (TMUX-R19)."""
+    finished = facts.finished
+    if finished is None or finished.payload.get("outcome") != "failed":
+        return ""
+    reason = _reason_words(_clean_text(finished.text)) or "it failed"
+    return " " + _sentence(f"Attempt {finished.attempt or facts.current_attempt} failed", reason)
 
 
 _NEED_STEPS = {
@@ -361,12 +371,16 @@ def _next_waiting(delivery: _Delivery) -> str:
     return _said_next(facts.finished) or "unknown"
 
 
+#: What dev-org does with work that used its last try: it sets it aside, and
+#: waits on nobody (DEL-R14), so the words name no step for the operator.
+_SET_ASIDE = "set aside: nothing more starts"
+
 #: The next step by what the delivery needs of the operator (TMUX-R17).
 _NEXT_BY_NEED: dict[str | None, str] = {
     "question": "nothing until you answer",
     "approval": "nothing until you approve",
     "split": "nothing until you approve",
-    "stopped": "nothing until you deliver it again",
+    "stopped": _SET_ASIDE,
 }
 
 #: The next step by state when no need above holds: fixed words, or how to word them (TMUX-R17).
