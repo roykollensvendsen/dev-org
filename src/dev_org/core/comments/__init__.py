@@ -100,11 +100,11 @@ DIRECT_OCCASIONS: dict[str, str] = {
     "pr_merged": DONE,
 }
 
-#: Every fault code, in the order BOARD-R6 reports them. The parser
-#: reports in this order; the ``not-a-slice`` note keeps it.
+#: Every fault code, in the order BOARD-R6 reports them; the ``not-a-slice`` note keeps it.
 FAULT_ORDER = (
     "no_type",
     "no_priority",
+    "two_priorities",
     "long_title",
     "bad_epic",
     "twice",
@@ -120,8 +120,7 @@ FAULT_ORDER = (
     "no_rule",
 )
 
-#: Codes that are notes, not faults (BOARD-R6): shown elsewhere, and
-#: never a reason to write a ``not-a-slice`` note.
+#: Codes that are notes (BOARD-R6): shown elsewhere, never a reason for a ``not-a-slice`` note.
 NOTE_CODES = frozenset({"long_title", "criteria_count", "too_many_files", "no_rule"})
 
 #: The words of each fault code where a fault carries no words of its
@@ -129,6 +128,7 @@ NOTE_CODES = frozenset({"long_title", "criteria_count", "too_many_files", "no_ru
 FAULT_WORDS: dict[str, str] = {
     "no_type": "not exactly one type label",
     "no_priority": "not exactly one priority",
+    "two_priorities": "more than one priority",
     "long_title": "title over 60 characters",
     "bad_epic": "is not an epic",
     "twice": "a section stands twice",

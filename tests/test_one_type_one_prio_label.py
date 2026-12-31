@@ -60,14 +60,19 @@ def test_a_wrong_count_of_type_labels_is_a_fault_naming_them(labels: tuple[str, 
 
 
 @pytest.mark.parametrize(
-    ("labels", "words"),
+    ("labels", "fault"),
     [
-        (("type:delivery",), "not exactly one priority (found none)"),
-        (("type:delivery", "prio:3", "prio:1"), "not exactly one priority (found prio:1, prio:3)"),
+        (("type:delivery",), ("no_priority", "not exactly one priority (found none)")),
+        (
+            ("type:delivery", "prio:3", "prio:1"),
+            ("two_priorities", "more than one priority (found prio:1, prio:3)"),
+        ),
     ],
 )
-def test_a_wrong_count_of_priority_labels_is_a_fault_naming_them(labels: tuple[str, ...], words: str) -> None:
-    assert _faults(labels) == [("no_priority", words)]
+def test_a_wrong_count_of_priority_labels_is_a_fault_naming_them(
+    labels: tuple[str, ...], fault: tuple[str, str]
+) -> None:
+    assert _faults(labels) == [fault]
 
 
 def test_one_type_and_one_priority_is_no_fault_and_an_epic_needs_no_priority() -> None:
@@ -95,5 +100,5 @@ def test_ready_check_prints_both_label_faults_in_fault_table_order(
     assert code == 1
     assert lines[1:3] == [
         "  not exactly one type label (found type:delivery, type:epic)",
-        "  not exactly one priority (found prio:1, prio:2)",
+        "  more than one priority (found prio:1, prio:2)",
     ]

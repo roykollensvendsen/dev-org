@@ -66,6 +66,7 @@ class IssueFault:
 _FAULT_WORDS: dict[str, str] = {
     "no_type": "not exactly one type label",
     "no_priority": "not exactly one priority",
+    "two_priorities": "more than one priority",
     "long_title": "title over 60 characters",
     "bad_epic": "is not an epic",
     "twice": "a section stands twice",

@@ -719,7 +719,7 @@ def test_the_loop_skips_a_ready_delivery_without_a_priority_and_says_so() -> Non
 def test_the_loop_skips_a_ready_delivery_with_two_priorities_naming_both() -> None:
     chosen, skips = _skips_of_one_look(("51", frozenset({"ready", "type:delivery", "prio:1", "prio:3"})))
     assert chosen is None
-    assert "not exactly one priority (found prio:1, prio:3)" in skips["51"]
+    assert "more than one priority (found prio:1, prio:3)" in skips["51"]
 
 
 def test_the_loop_reports_no_priority_fault_for_an_epic_without_one() -> None:

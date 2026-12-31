@@ -124,11 +124,18 @@ def type_label_fault(labels: Iterable[str]) -> str | None:
 
 
 def priority_label_fault(labels: Iterable[str]) -> str | None:
-    """Why a delivery's ``prio:`` labels are wrong, naming them, or None with exactly one (BOARD-R10)."""
-    found = {label for label in labels if label in PRIORITY_LABELS}
-    if len(found) == 1:
+    """Why a delivery has no ``prio:`` label, or None when it has one or more (BOARD-R10)."""
+    if any(label in PRIORITY_LABELS for label in labels):
         return None
-    return f"not exactly one priority (found {_found_words(found)})"
+    return "not exactly one priority (found none)"
+
+
+def two_priorities_fault(labels: Iterable[str]) -> str | None:
+    """Why a delivery has several ``prio:`` labels, naming them, or None with at most one (issue #6233)."""
+    found = {label for label in labels if label in PRIORITY_LABELS}
+    if len(found) <= 1:
+        return None
+    return f"more than one priority (found {_found_words(found)})"
 
 
 def held_for_human(labels: Collection[str]) -> bool:
@@ -227,6 +234,7 @@ __all__ = [
     "missing",
     "priority_label",
     "priority_label_fault",
+    "two_priorities_fault",
     "type_label_fault",
     "type_labels",
 ]
