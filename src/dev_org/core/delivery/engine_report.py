@@ -13,8 +13,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from dev_org.core.adapter_contracts.engine import REPORT_PATH
+
 #: The report's shape name, the only one dev-org reads.
 SCHEMA = "dev-org.engine-report.v1"
+
+#: The shell command that takes the report out of one commit's index (issue #6245).
+#: The branch rewrite before the push runs it on every delivery commit, so a
+#: report the engine committed with the rest of its work never reaches main.
+REPORT_UNSTAGE = f"git rm -q --cached --ignore-unmatch -- '{REPORT_PATH}'"
 
 #: The trace event naming a report field dev-org could not read (issue #1431).
 UNREAD_EVENT = "delivery.report_field_unread"
