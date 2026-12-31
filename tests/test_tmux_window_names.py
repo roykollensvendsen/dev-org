@@ -105,6 +105,8 @@ def server() -> Iterator[_Server]:
     code, out = private.run(["tmux", "new-session", "-d", "-s", DEVORG, "-n", "status"])
     assert code == 0, f"cannot start a private tmux server: {out.strip()}"
     private.run(["tmux", "set-option", "-t", DEVORG, "@devorg", "1"])
+    # dev-org marks the session's first window as its own too (TMUX-R25, issue #6193).
+    private.run(["tmux", "set-window-option", "-t", f"{DEVORG}:status", "@devorg", "1"])
     yield private
     private.run(["tmux", "kill-server"])
     shutil.rmtree(folder, ignore_errors=True)
