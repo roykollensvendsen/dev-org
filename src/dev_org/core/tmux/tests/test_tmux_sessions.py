@@ -24,6 +24,7 @@ from dev_org.core.tmux import (
     tmux_meets_requirements,
     tmux_version,
 )
+from dev_org.core.tmux.tests.fake_command import plain_command
 
 
 @pytest.fixture
@@ -228,11 +229,7 @@ class FakeTmux:
     def run(self, command: list[str]) -> tuple[int, str]:  # noqa: C901 - a tmux double's branches are the commands it must simulate
         """Answer like tmux: has-session 0/1, panes by target, others 0."""
         self.commands.append(command)
-        # Strip the dedicated-server prefix (``tmux -L <server> …``, t-GH-688)
-        # before matching, so the double answers the same on both servers.
-        if command[:2] == ["tmux", "-L"]:
-            command = ["tmux", *command[3:]]
-        command = _plain_targets(command)
+        command = plain_command(command)  # the same on both servers (t-GH-688)
         kind = command[:2]
         if kind == ["tmux", "has-session"]:
             return (0, "") if command[3] in self.sessions else (1, "no session")
@@ -287,15 +284,6 @@ class FakeTmux:
         if self.panes.get(window) is None or int(index) >= len(self.panes[window]):
             return (1, "no pane")
         return (0, _pane_state(self.panes[window][int(index)], dead=target in self.dead_panes))
-
-
-def _plain_targets(command: list[str]) -> list[str]:
-    """``command`` with each exact ``-t`` target (``=name``, ``=name:``) read as the double's plain name."""
-    plain = list(command)
-    for index in range(1, len(plain)):
-        if plain[index - 1] == "-t":
-            plain[index] = plain[index].removeprefix("=").removesuffix(":")
-    return plain
 
 
 def _pane_state(start_command: str, *, dead: bool) -> str:
