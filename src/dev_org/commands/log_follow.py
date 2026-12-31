@@ -83,9 +83,15 @@ def _now() -> datetime:
     return datetime.now(UTC).astimezone()
 
 
-def _exit_code(*, down: bool) -> int:
-    """Ctrl-C ends the follow; the code says whether the log was down (LOG-R19)."""
-    return int(cli_shell.Exit.UNREACHABLE if down else cli_shell.Exit.OK)
+def _end_on_ctrl_c(*, down: bool) -> int:
+    """Ctrl-C ends the follow: with 3 while the log is down, else as an interrupt (LOG-R19).
+
+    An interrupt is raised again, so the command's one boundary ends it
+    quietly with the shell's code 130 (CLI-R42), as every long-running command.
+    """
+    if down:
+        return int(cli_shell.Exit.UNREACHABLE)
+    raise KeyboardInterrupt
 
 
 def follow_json(
@@ -111,7 +117,7 @@ def follow_json(
             wait(POLL_S)
             stream.poll()
     except KeyboardInterrupt:
-        return _exit_code(down=stream.down)
+        return _end_on_ctrl_c(down=stream.down)
 
 
 class _JsonStream:
@@ -252,7 +258,7 @@ class _FollowView:
         except KeyboardInterrupt:
             if not self.terminal:
                 self._flush_group()
-            return _exit_code(down=self.down)
+            return _end_on_ctrl_c(down=self.down)
 
     def _poll(self, tail: LogTail) -> None:
         """One poll: read the store, place what is new, redraw the live line."""
