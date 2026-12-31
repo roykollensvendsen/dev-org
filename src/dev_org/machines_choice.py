@@ -13,9 +13,9 @@ from __future__ import annotations
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
+from dev_org import rented_rows
 from dev_org.agents.ssh import NodeLanes
 from dev_org.agents.ssh.node import ssh_nodes
-from dev_org.attempts import trajrl_machines, trajrl_place
 from dev_org.providers.jobs import new_key, resolve_commit, run_job
 from dev_org.providers.sandbox_io import SandboxIO
 from dev_org.providers.spend import SpendGuard
@@ -78,12 +78,12 @@ class _RentedMachines:
 
     @property
     def name(self) -> str:
-        return trajrl_place.NAME
+        return rented_rows.NAME
 
     def open_machines(
         self, events: Iterable[Mapping[str, object]], place: str
     ) -> dict[str, dict[str, object]]:
-        return trajrl_machines.open_machines(events, place)
+        return rented_rows.open_machines(events, place)
 
 
 def rented_machines() -> RentedMachines:

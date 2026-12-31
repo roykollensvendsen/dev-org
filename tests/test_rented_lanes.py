@@ -15,8 +15,7 @@ import pytest
 from tests import test_trajrl_place
 from tests.test_board_loop import issue
 
-from dev_org import cli, delivery_wiring, settings
-from dev_org.attempts import trajrl_machines
+from dev_org import cli, delivery_wiring, rented_rows, settings
 from dev_org.commands import engine_lanes_wiring, rented_lanes, rented_places, work
 from dev_org.commands import places as places_view
 from dev_org.commands import status as status_view
@@ -222,7 +221,7 @@ def test_a_lane_that_cannot_be_rented_is_refused_by_name(rig: _Rig, asked: str, 
 def _rent_and_die(rig: _Rig, machine: str) -> list[dict[str, object]]:
     """A machine that runs, and the row its process left."""
     (rig.folder / "rooms" / machine).mkdir(parents=True)
-    return [json.loads(json.dumps(trajrl_machines.rented_row("trajrl", machine, "GH-1")))]
+    return [json.loads(json.dumps(rented_rows.rented_row("trajrl", machine, "GH-1")))]
 
 
 def _give_back(events: list[dict[str, object]], alive: Callable[[int], bool]) -> list[str]:
@@ -247,4 +246,4 @@ def test_a_machine_that_does_not_end_stays_listed(rig: _Rig) -> None:
     assert _give_back(left, lambda _pid: False) == ["place.return_failed"]
     _drop_setting("program")
     assert _give_back(left, lambda _pid: False) == ["place.return_failed"]
-    assert list(trajrl_machines.open_machines(left, "trajrl")) == ["dev-org-1"]
+    assert list(rented_rows.open_machines(left, "trajrl")) == ["dev-org-1"]

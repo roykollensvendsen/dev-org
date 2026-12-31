@@ -13,8 +13,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from dev_org import engine_facts, settings
-from dev_org.attempts import trajrl_machines, trajrl_place
+from dev_org import engine_facts, rented_rows, settings
+from dev_org.attempts import trajrl_place
 from dev_org.commands import rented_places
 from dev_org.core.attempt_claim import pid_alive
 
@@ -124,7 +124,7 @@ def give_back_left(
 ) -> None:
     """Give back the TrajRL machines a process that died left running and billed."""
     name = trajrl_place.NAME
-    left = trajrl_machines.left_behind(events, name, alive)
+    left = rented_rows.left_behind(events, name, alive)
     if not left:
         return
     try:
@@ -133,7 +133,7 @@ def give_back_left(
         for machine in left:
             on_event("place.return_failed", {"place": name, "machine": machine, "why": str(error)})
         return
-    trajrl_machines.give_back(left, name, driver, on_event)
+    rented_rows.give_back(left, name, driver, on_event)
 
 
 def from_settings(
