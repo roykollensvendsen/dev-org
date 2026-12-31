@@ -65,6 +65,16 @@ def test_the_list_of_tests_is_not_copied_into_this_file() -> None:
     assert _copied(f"TESTS = {{{entry!r}}}\n", named) == {entry}
 
 
+def test_the_copy_that_clashed_in_pr_6476_is_seen() -> None:
+    """The hand-typed set of issue #6482, with the folder's own tests apart, is refused entry by entry."""
+    named = _named_tests()
+    others = sorted(named - {OWN_TESTS})
+    lines = "".join(f"    {entry!r},\n" for entry in others)
+    source = f"OWN_TESTS = {{{OWN_TESTS!r}}}\nCOMMAND_TESTS: set[str] = {{\n{lines}}}\n"
+    assert _copied(source, named) == named
+    assert _copied(source, named - {OWN_TESTS}) == set(others)
+
+
 def test_a_change_to_the_guide_alone_runs_the_guide_test() -> None:
     result = classify(["src/dev_org/steer/AGENTS.md"], "pull_request", read_modules(ROOT))
     assert result["code"] == "false", "the whole suite would run"
