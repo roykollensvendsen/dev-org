@@ -17,17 +17,6 @@ ROOT = Path(__file__).resolve().parents[4]
 STEER = "dev_org.steer"
 STEER_FILE = "src/dev_org/steer/__init__.py"
 OWN_TESTS = {"src/dev_org/steer/tests"}
-#: The tests outside the folder that import ``steer``: the ``steer``, ``session``
-#: and ``transcript`` commands' tests now lie in the folder itself (epic #5765).
-COMMAND_TESTS = {
-    "src/dev_org/agents/tests/test_session_history_wiring.py",
-    "src/dev_org/commands/doctor/tests/test_doctor_installed_copy.py",
-    "src/dev_org/commands/doctor/tests/test_isolation_note.py",
-    "src/dev_org/core/delivery/tests/test_started_session_id.py",
-    "src/dev_org/core/delivery_upkeep/tests/test_doctor_reads_no_machine_state.py",
-    "src/dev_org/loop_control/tests/test_suggested_command_lines.py",
-    "src/dev_org/settings/tests/test_one_project.py",
-}
 
 
 def _named_tests() -> set[str]:
@@ -51,7 +40,8 @@ def test_a_steer_change_runs_only_the_named_tests() -> None:
     result = classify([STEER_FILE], "pull_request", read_modules(ROOT))
     assert result["code"] == "false", "the whole suite would run"
     assert result["folders"] == "src/dev_org/steer"
-    assert set(result["tests"].split()) == OWN_TESTS | COMMAND_TESTS
+    # The list itself is read from module.toml, never copied here (issue #6482).
+    assert set(result["tests"].split()) == _named_tests()
 
 
 def test_a_change_to_the_guide_alone_runs_the_guide_test() -> None:
@@ -65,9 +55,8 @@ def test_every_test_that_imports_steer_is_named() -> None:
     missing = _unnamed(ROOT, named)
     assert missing == [], f"add to the tests in src/dev_org/steer/module.toml: {missing}"
     # Taken off the list, a test that imports the folder is reported by its name.
-    assert _unnamed(ROOT, named - {"src/dev_org/loop_control/tests/test_suggested_command_lines.py"}) == [
-        "src/dev_org/loop_control/tests/test_suggested_command_lines.py"
-    ]
+    taken = min(named - OWN_TESTS)
+    assert _unnamed(ROOT, named - {taken}) == [taken]
 
 
 def test_each_way_to_import_steer_is_seen(tmp_path: Path) -> None:
@@ -82,3 +71,11 @@ def test_each_way_to_import_steer_is_seen(tmp_path: Path) -> None:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(text)
     assert _unnamed(tmp_path, set()) == sorted(set(samples) - {"tests/test_command.py"})
+
+
+def test_the_list_is_kept_once_in_module_toml() -> None:
+    # A copy here made two deliveries that each add a test clash in this file
+    # too, where the conflict step cannot join them (PR #6476, issue #6482).
+    source = Path(__file__).read_text(encoding="utf-8")
+    copied = sorted(entry for entry in _named_tests() - OWN_TESTS if f'"{entry}"' in source)
+    assert copied == [], f"read these from src/dev_org/steer/module.toml instead: {copied}"
