@@ -7,12 +7,13 @@ the real command over a large journal and count the lines each look parses.
 
 from __future__ import annotations
 
+import itertools
 import json
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.commands import log_follow
 from dev_org.core.log import LOG_DIR_ENV, FileLogStore, LogRecord, LogTail
 from dev_org.core.log import tail as tail_module
 
@@ -30,6 +31,7 @@ def _large_journal(place: Path) -> dict[str, object]:
     """Write a journal of :data:`LINES` lines into ``place``; give the record kept back to append."""
     stored = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()]
     *course, merged = stored
+    assert isinstance(merged, dict)
     place.mkdir(parents=True, exist_ok=True)
     with (place / "events.jsonl").open("w", encoding="utf-8") as out:
         for seq in range(1, LINES + 1):
@@ -41,11 +43,13 @@ def _large_journal(place: Path) -> dict[str, object]:
 def _count_parses(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     """Count every journal line the tail parses, in a list of one number."""
     parsed = [0]
-    real = tail_module._record  # noqa: SLF001 - the one place a journal line is parsed
+    # The one place a journal line is parsed.
+    real = vars(tail_module)["_record"]
 
     def counted(line: bytes) -> LogRecord:
         parsed[0] += 1
-        return real(line)
+        record: LogRecord = real(line)
+        return record
 
     monkeypatch.setattr(tail_module, "_record", counted)
     return parsed
@@ -78,14 +82,14 @@ def test_a_look_with_no_new_lines_parses_no_line(
         if len(before_each_look) == 4:
             raise KeyboardInterrupt
 
-    monkeypatch.setattr(log_follow.time, "sleep", look_later)
+    monkeypatch.setattr(time, "sleep", look_later)
     code = cli.main(["follow", "--watch", "5"])
     assert code == 0
     # The start reads every line once; no look reads the whole store again.
     assert before_each_look[0] == LINES
     assert whole_reads[0] == 0
     # Look 1 found nothing new, look 2 the one merge, look 3 nothing again.
-    assert [b - a for a, b in zip(before_each_look, before_each_look[1:], strict=False)] == [0, 1, 0]
+    assert [b - a for a, b in itertools.pairwise(before_each_look)] == [0, 1, 0]
     assert "merged" in capsys.readouterr().out.splitlines()[-1]
 
 
