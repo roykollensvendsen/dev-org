@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import pathlib
 import shutil
+import threading
 from typing import TYPE_CHECKING
 
 from test_delivery_entry import _entry, _RecordingRunner
@@ -95,6 +96,25 @@ def test_a_missing_tmux_is_logged_once_for_the_whole_run(
     assert codes == [0, 0, 0]
     tmux_events = [record["event_type"] for record in log if str(record["event_type"]).startswith("tmux.")]
     assert tmux_events == [tmux_ending.TMUX_MISSING]
+
+
+def test_lanes_ending_together_still_log_one_missing_record(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Deliveries ending at once on several lanes (threads) of one run still write one record."""
+    log: list[dict[str, object]] = []
+    monkeypatch.setattr(tmux_ending, "MISSING", tmux_ending.MissingReport())
+
+    def end(n: int) -> None:
+        tmux_ending.remove_ended_view(
+            f"t-GH-{n}", remove=lambda _name: None, journal=log.append, present=lambda: False
+        )
+
+    lanes = [threading.Thread(target=end, args=(n,)) for n in range(8)]
+    for lane in lanes:
+        lane.start()
+    for lane in lanes:
+        lane.join()
+
+    assert [record["event_type"] for record in log] == [tmux_ending.TMUX_MISSING]
 
 
 def test_a_run_with_tmux_writes_no_missing_record(monkeypatch: pytest.MonkeyPatch) -> None:
