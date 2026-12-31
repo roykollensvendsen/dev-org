@@ -232,8 +232,11 @@ def _engine_less(pr: Mapping[str, object]) -> bool:
 
 #: The title mark of the fix issue a red diagnosis PR is handed to (issue #5441).
 DIAGNOSIS_FIX_MARK = "Fix the red diagnosis PR"
-#: The labels of that fix issue: a ready delivery, like a mend of main.
-DIAGNOSIS_FIX_LABELS = ("type:delivery", "engine:claude-code", READY_LABEL)
+#: The priority of that fix issue: the first, like a mend of main (issue #6386).
+DIAGNOSIS_FIX_PRIORITY = "prio:1"
+#: The labels of that fix issue: a ready delivery with one priority, like a mend of main.
+#: Without the priority the loop refused it on every look (issue #6386).
+DIAGNOSIS_FIX_LABELS = ("type:delivery", "engine:claude-code", READY_LABEL, DIAGNOSIS_FIX_PRIORITY)
 #: How far back a closed fix issue is looked for, to reopen it rather than file another.
 DIAGNOSIS_FIX_LOOKBACK = timedelta(days=30)
 
