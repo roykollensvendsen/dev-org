@@ -16,7 +16,7 @@ from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell
-from dev_org.core.log_door import FileLogStore, LogError, LogRecord, LogTail, log_view
+from dev_org.core.log_door import FileLogStore, LogError, LogRecord, LogTail, log_reading, log_view
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -222,6 +222,8 @@ class _FollowView:
         self.held_day: list[str] = []
         self.group_lines = 0
         self.down = False
+        #: The last good read of the store, so the live line can say ``stale`` (TMUX-R12).
+        self.last_good: datetime | None = None
         #: The reader of what the store gains, set when the polls start.
         self.tail: LogTail | None = None
         #: The live line's words and the tail version they were worked out for.
@@ -237,6 +239,7 @@ class _FollowView:
     def start(self, records: Sequence[LogRecord]) -> None:
         """Remember what was shown, and draw the first live line."""
         self.seen = last_seq(records)
+        self.last_good = self.clock()
         self._show_live(records)
 
     def run(self, tail: LogTail, sleep: Callable[[float], None]) -> int:
@@ -271,9 +274,10 @@ class _FollowView:
             # A follow that loses the log keeps its lines, and its live
             # line says so and retries (LOG-E15).
             self.down = True
-            self._live(f"now {self.clock():%H:%M:%S}, LOG DOWN, retrying")
+            self._live(self._with_state(f"now {self.clock():%H:%M:%S}, LOG DOWN, retrying"))
             return None
         self.down = False
+        self.last_good = self.clock()
         return list(fresh)
 
     def _take(self, fresh: Sequence[LogRecord]) -> None:
@@ -372,12 +376,17 @@ class _FollowView:
         if self.words is None or self.words[0] != version:
             records = tail.records if tail is not None else []
             self.words = (version, log_view.live_words(records))
-        return f"now {self.clock():%H:%M:%S}, {self.words[1]}"
+        return self._with_state(f"now {self.clock():%H:%M:%S}, {self.words[1]}")
 
     def _show_live(self, records: Sequence[LogRecord]) -> None:
         """Redraw the live line from the records just read."""
         if self.terminal:
-            self._live(log_view.live_line(records, now=self.clock()))
+            self._live(self._with_state(log_view.live_line(records, now=self.clock())))
+
+    def _with_state(self, text: str) -> str:
+        """The live line ending in the log's state, the word the truth bar says (TMUX-R12)."""
+        reading = log_reading(self.clock(), self.last_good, read_failed=self.down)
+        return f"{text}, log {reading.state}"
 
     def _live(self, text: str) -> None:
         """Rewrite the live line in place, on a terminal only."""
