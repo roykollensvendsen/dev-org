@@ -121,7 +121,7 @@ def test_every_look_tool_gives_up_at_nine_seconds_and_names_the_source_unknown(
     answer, _seconds = _timed(tool, clock, tmp_path)
     say = answer["say"]
     assert limits.source_limit(tool) == pytest.approx(9.0)
-    assert clock.seconds <= limits.source_limit(tool)
+    assert clock.seconds <= 9.0
     assert answer["reason"] == file_name.removesuffix(".json")
     assert answer["sources"][answer["reason"]] == "unreachable"
     assert say.startswith(f"I cannot read {SPOKEN[file_name]}: it did not answer in time.")
