@@ -300,3 +300,37 @@ def test_status_with_the_log_down_says_i_do_not_know_instead_of_zero() -> None:
     )
     assert "So I do not know what else has happened." in down["say"]
     assert check_say(down["say"]) == [], down["say"]
+
+
+#: The opening a lost loop puts first in the overview (VOICE-R35).
+_LOST_ALARM = "The loop is not running."
+#: A title long enough to be cut, for the most crowded lost-loop overview.
+_LONG_TITLE = "The order confirmation e-mail shows the delivery date"
+
+
+def _crowded(issue: dict[str, Any], number: int) -> dict[str, Any]:
+    """A copy of ``issue`` with its own number and a long title instead of a short name."""
+    return dict(issue, issue=number, short_name=None, title=_LONG_TITLE)
+
+
+def _crowded_lost_loop(answer: dict[str, Any]) -> dict[str, Any]:
+    """The lost-loop answer with five issues that ran and six that need the operator."""
+    data = answer["data"]
+    ran = data["was_running"][0]
+    needs = data["needs_you"]["issues"]
+    data["was_running"] = [_crowded(ran, 100 + index) for index in range(5)]
+    data["needs_you"]["issues"] = [_crowded(needs[index % 2], 200 + index) for index in range(6)]
+    data["needs_you"]["count"] = data["needs_you_count"] = 6
+    return answer
+
+
+def test_the_lost_loop_opening_keeps_the_say_within_its_rules() -> None:
+    """With the alarm first, a lost-loop overview still fits VOICE-R4 and VOICE-R10, even crowded."""
+    for simulated in (False, True):
+        answer = LookService(fixture_dir=_SHOP, variant="loop-killed").call("devorg_status", {})
+        answer["simulated"] = simulated
+        prefix = SIMULATED_PREFIX if simulated else ""
+        plain_say = build_say(answer)
+        for say in (plain_say, build_say(_crowded_lost_loop(answer))):
+            assert say.startswith(f"{prefix}{_LOST_ALARM} It ended 30 seconds ago"), say
+            assert check_say(say) == [], say
