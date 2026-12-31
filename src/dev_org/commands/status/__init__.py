@@ -155,7 +155,9 @@ def _watch() -> int:
             width=size.columns,
             utf8=not seen.view.ascii_marks,
         )
-        sys.stdout.write(windows.in_place_frame(drawn, clear=first))
+        # A state's mark takes its colour, unless NO_COLOR is set (TMUX-R9).
+        color = "NO_COLOR" not in os.environ
+        sys.stdout.write(windows.in_place_frame(drawn, clear=first, color=color))
         sys.stdout.flush()
         first = False
         return True
