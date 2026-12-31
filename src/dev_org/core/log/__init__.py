@@ -45,6 +45,7 @@ page (slice 3) builds on the same contract.
 
 from __future__ import annotations
 
+from dev_org.core.log.field_checks import LogReadRefusedError
 from dev_org.core.log.loop_log import LoopLog
 from dev_org.core.log.schema import (
     CLAIMED_FIELDS,
@@ -109,6 +110,7 @@ __all__ = [
     "FileLogStore",
     "InvalidRecordError",
     "LogError",
+    "LogReadRefusedError",
     "LogRecord",
     "LoopLog",
     "OperatorLogWriteRefusedError",
