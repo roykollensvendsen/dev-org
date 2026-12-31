@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import _live_trace_guard as guard
-from _nested_run import plain_env
+from _nested_run import child_pytest, isolated_env, plain_env
 
 if TYPE_CHECKING:
     import pytest
@@ -142,3 +142,20 @@ def test_no_trace_is_watched_when_the_suite_runs_inside_the_real_folders(
     monkeypatch.chdir(tmp_path / "work")
     assert guard.live_trace() is None
     assert guard.take(None) is None
+
+
+def test_the_backlog_regression_suite_leaves_the_live_trace_alone(tmp_path: Path) -> None:
+    """The backlog scenarios journal into their own folders, so the guard passes for them.
+
+    A child suite runs the backlog regression file with the repository's own
+    guards, the trace guard among them, against a live trace seeded with one line.
+    """
+    config = Path(os.environ["DEVORG_CONFIG_DIR"])
+    config.mkdir(parents=True, exist_ok=True)
+    trace = config / guard.TRACE_NAME
+    trace.write_text(SEEDED, encoding="utf-8")
+    env = isolated_env(tmp_path)
+    result = child_pytest(env, tmp_path, "-p", "no:randomly", "tests/test_backlog_suite.py", timeout=300)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "the operator's live trace" not in result.stdout
+    assert trace.read_text(encoding="utf-8") == SEEDED
