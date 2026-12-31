@@ -24,6 +24,9 @@ instead of passing silently:
    by hand (ADR-DEV-030, TUI-0, issue #1141).
 8. Every optional step on the board loop is set by a caller outside core/,
    so a merged hook never sits unwired (issue #1326).
+9. A file in a layer folder never imports a higher layer folder, and a domain
+   folder imports a sibling domain only when its module.toml lists it
+   (ADR-DEV-047, issue #6342; the rules sit in tests/_layer_folders.py).
 
 This file is the mechanism for the rules, so they are enforced on every
 push rather than carried in a reviewer's memory.
@@ -35,6 +38,7 @@ import ast
 import pathlib
 import re
 
+from tests import _layer_folders as layer_folders
 from tests import test_architecture_store as whole_store_list
 
 from dev_org.agents import CodexAdapter
@@ -689,3 +693,51 @@ def test_the_own_repository_rule_catches_a_sample(tmp_path: pathlib.Path) -> Non
     (tmp_path / "service.py").write_text(f'URL = "https://github.com/{OWN_REPOSITORY}/pull"\n')
     assert own_repository_holders(tmp_path) == ["commands/pick.py"]
 
+
+def test_no_layer_folder_imports_a_higher_layer_folder() -> None:
+    """The path shows the layer, so an import into a higher layer folder is refused (ADR-DEV-047)."""
+    upward = layer_folders.upward_imports(SRC)
+    assert not upward, "import a lower layer, or let the caller pass it in:\n" + "\n".join(upward)
+
+
+def test_every_sideways_import_between_domain_folders_is_declared() -> None:
+    """A sibling domain is imported only when the importing folder's module.toml lists it (ADR-DEV-047)."""
+    pairs = layer_folders.sideways_pairs(SRC)
+    assert pairs, "the guard sees no sideways import at all: it no longer reads the layer folders"
+    allowed = layer_folders.SIDEWAYS_ALLOWED
+    undeclared = sorted(pair for pair, declared in pairs.items() if not declared and pair not in allowed)
+    assert not undeclared, "list the sibling under uses in the importing module.toml:\n" + "\n".join(
+        undeclared
+    )
+    stale = sorted(pair for pair in allowed if pairs.get(pair, True))
+    assert not stale, f"declared or gone now; drop them from SIDEWAYS_ALLOWED: {stale}"
+
+
+def _layer_sample(src: pathlib.Path) -> None:
+    """A package with two layers and three domains, one sideways import declared and one not."""
+    for folder in ("core/flow", "core/merge", "core/log", "entries/top", "core/flow/tests"):
+        (src / folder).mkdir(parents=True)
+    (src / "core" / "flow" / "module.toml").write_text(
+        '[module]\nname = "dev_org.core.flow"\nuses = ["dev_org.core.log"]\n'
+    )
+    (src / "core" / "flow" / "run.py").write_text(
+        "from dev_org.core.log import write\nfrom dev_org.core.merge import gate\n"
+    )
+    (src / "core" / "flow" / "tests" / "test_run.py").write_text("from dev_org.entries.top import screen\n")
+    (src / "core" / "merge" / "gate.py").write_text("import dev_org.entries.top.screen\n")
+    (src / "core" / "plain.py").write_text(
+        "from dev_org.core.merge import gate\nfrom dev_org.service import wiring\n"
+    )
+    (src / "entries" / "top" / "screen.py").write_text("from dev_org.core.flow import run\n")
+
+
+def test_the_layer_folder_rules_catch_an_upward_and_an_undeclared_sideways_import(
+    tmp_path: pathlib.Path,
+) -> None:
+    src = tmp_path / "dev_org"
+    _layer_sample(src)
+    assert layer_folders.upward_imports(src) == ["core/merge/gate.py: dev_org.entries.top.screen"]
+    assert layer_folders.sideways_pairs(src) == {
+        "core/flow -> core/log": True,
+        "core/flow -> core/merge": False,
+    }
