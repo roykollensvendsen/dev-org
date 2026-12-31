@@ -27,6 +27,7 @@ from dev_org import cli_errors, cli_shell, cli_view, settings
 from dev_org.commands import durable_store, flow_hourly, flow_pace
 from dev_org.commands.log import parse_time
 from dev_org.core.flow import FlowView, check_gates, issue_cost, rate
+from dev_org.core.flow.events import flow_report
 from dev_org.core.limits import LimitsError, lanes_line, load_line
 from dev_org.loop_control import machine_room
 
@@ -79,6 +80,7 @@ def flow(args: argparse.Namespace) -> int:
     report["period_word"] = _period_word_arg(since, now=now)
     report["lanes"] = _lanes()
     report["load"] = _load()
+    report["check_time"] = flow_report(store.all_events())["check_time"]
     if as_stages:
         report["stages"] = view.stages(since)
     if as_json:
@@ -237,30 +239,31 @@ def _day_word(day: date, *, today: date) -> str:
     return ""
 
 
+#: The six rows of CLI-R38, in the order the page fixes.
+SIX_ROWS = ("now", "lead time", "at once", "conflicts", "checks", "stuck")
+
+
 def _six_rows(report: Mapping[str, object]) -> list[str]:
-    """The flow rows of CLI-R38, in order, one measure per row (t-GH-501)."""
+    """Line 1, then the six rows of CLI-R38 in their order, then the delivery work row (t-GH-501)."""
     queue = _section(report, "queue")
     parallel = _section(report, "parallelism")
     lead = _section(report, "lead_time_seconds")
-    conflicts = _section(report, "conflicts")
+    checks = _section(report, "check_time")
     ci = _section(report, "ci")
-    stuck = _section(report, "stuck")
-    delivery = _section(report, "delivery")
-
-    a = f"{report.get('merged', 0)} merged {_period_word(report)}, lead time {_dl(lead.get('median'))}"
-    b = (
-        f"now {queue.get('In progress', 0)} running, {queue.get('Waiting', 0)} waiting, "
-        f"{queue.get('Ready', 0)} ready, {queue.get('Completed', 0)} done"
+    values = (
+        (
+            f"{queue.get('In progress', 0)} running, {queue.get('Waiting', 0)} waiting, "
+            f"{queue.get('Ready', 0)} ready, {queue.get('Completed', 0)} done"
+        ),
+        _dl(lead.get("median")),
+        f"at most {parallel.get('max_concurrent', 0)} of {parallel.get('limit', 2)} running",
+        str(_section(report, "conflicts").get("count", 0)),
+        f"{_dl(checks.get('median_seconds'))}, {ci.get('currently_waiting', 0)} waiting",
+        str(_section(report, "stuck").get("count", 0)),
     )
-    c = f"at once at most {parallel.get('max_concurrent', 0)} of {parallel.get('limit', 2)} running"
-    d = f"conflicts {conflicts.get('count', 0)}"
-    e = (
-        f"checks {_dl(ci.get('median_seconds'))}, waiting {ci.get('currently_waiting', 0)}; "
-        f"stuck {stuck.get('count', 0)}"
-    )
-    f = f"stuck {stuck.get('count', 0)}; lead {_dl(lead.get('mean'))}"
-    g = _delivery_work_row(delivery)
-    return [a, b, c, d, e, f, g]
+    first = f"{report.get('merged', 0)} merged {_period_word(report)}, lead time {_dl(lead.get('median'))}"
+    rows = [f"{label:<12} {value}" for label, value in zip(SIX_ROWS, values, strict=True)]
+    return [first, *rows, _delivery_work_row(_section(report, "delivery"))]
 
 
 def _delivery_work_row(delivery: Mapping[str, object]) -> str:
