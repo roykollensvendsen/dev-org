@@ -214,7 +214,7 @@ def _status_say(data: dict[str, Any], ctx: dict[str, Any], opts: _Opts) -> str:
     sentences = _status_first_sentences(
         loop, needs_words(data.get("needs_you_count")), running.get("count"), now
     )
-    sentences.extend(_status_running_sentences(data, now, state))
+    sentences.extend(_status_running_sentences(data, now, state, opts))
     sentences.extend(_status_counts_sentences(data, opts, state))
     sentences.extend(_status_unknown_sentences(data, now))
     sentences.extend(_status_empty_sentences(data))
@@ -244,15 +244,16 @@ def _status_empty_sentences(data: dict[str, Any]) -> list[str]:
     ]
 
 
-def _status_running_sentences(data: dict[str, Any], now: datetime, state: object) -> list[str]:
-    """What runs (or waits for a paused loop), before the counts of the rest."""
+def _status_running_sentences(data: dict[str, Any], now: datetime, state: object, opts: _Opts) -> list[str]:
+    """What runs (or waits for a paused loop), at most three named, before the counts of the rest."""
     running = data.get("running", {}).get("issues", []) if isinstance(data.get("running"), dict) else []
     if running:
-        clauses = "; ".join(_running_clause(issue, now) for issue in running)
-        return [f"{_running_prefix(len(running), state)}: {clauses}."]
+        clauses = "; ".join(_running_clause(issue, now) for issue in running[: opts.max_needs])
+        return [f"{_running_prefix(len(running), state)}: {clauses}{_more_tail(len(running), opts)}."]
     waiting = data.get("waiting_for_loop") or []
     if len(waiting) > 1:
-        return [f"{len(waiting)} issues are waiting for the loop: {_join(_names(waiting))}."]
+        names = _join(_names(waiting[: opts.max_needs])) + _more_tail(len(waiting), opts)
+        return [f"{len(waiting)} issues are waiting for the loop: {names}."]
     if waiting:
         return [f"{_capitalised(issue_phrase(waiting[0]))}, is waiting: for the loop."]
     return []
@@ -368,7 +369,7 @@ def _whats_new_say(data: dict[str, Any], ctx: dict[str, Any], opts: _Opts) -> st
     ]
     items = data.get("items") or []
     sentences.extend(_new_item_sentences(data, items, opts))
-    sentences.extend(_still_waiting_sentences(data, items))
+    sentences.extend(_still_waiting_sentences(data, items, opts))
     return " ".join(sentence.strip() for sentence in sentences)
 
 
@@ -409,15 +410,16 @@ def _new_item_sentences(data: dict[str, Any], items: list[dict[str, Any]], opts:
     return sentences
 
 
-def _still_waiting_sentences(data: dict[str, Any], items: list[dict[str, Any]]) -> list[str]:
-    """What still waits on the operator, marked as before when none is new."""
+def _still_waiting_sentences(data: dict[str, Any], items: list[dict[str, Any]], opts: _Opts) -> list[str]:
+    """What still waits on the operator, at most three named, marked as before when none is new."""
     needs_items = data.get("needs_items") or []
     if not needs_items:
         return []
     new_needs = {item.get("issue") for item in items if item.get("group") == "needs_you"}
-    names = [issue_phrase(item) for item in needs_items]
+    names = [issue_phrase(item) for item in needs_items[: opts.max_needs]]
     before = ", as before" if not (new_needs & {item.get("issue") for item in needs_items}) else ""
-    return [f"Still waiting on you{before}: {_join(names, final=', and ')}."]
+    listed = _join(names, final=", and ") if len(names) == len(needs_items) else ", ".join(names)
+    return [f"Still waiting on you{before}: {listed}{_more_tail(len(needs_items), opts)}."]
 
 
 def _kind_noun(kind: str | None, count: int = 1) -> str:
