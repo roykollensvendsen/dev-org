@@ -68,7 +68,8 @@ def log(args: argparse.Namespace) -> int:
     and one event per line; neighbouring repeats fold into one line that
     shows time. Without --since the newest 200 events are shown; --since
     and --until look back over the page's time forms; --follow keeps
-    reading until Ctrl-C; --json prints the events as records, one object
+    reading until Ctrl-C, which ends it with 130, or with 3 while the
+    log cannot be read (LOG-R19); --json prints the events as records, one object
     per line. The narrow form (40 columns) is chosen when the terminal is
     narrower than 80 columns, or with --narrow.
     """

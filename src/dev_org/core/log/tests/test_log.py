@@ -1877,24 +1877,24 @@ def test_follow_prints_the_view_then_keeps_reading_until_ctrl_c(tmp_path, capsys
         if calls[0] > len(fed) + 1:
             raise KeyboardInterrupt
 
-    code = follow_view(
-        store,
-        records,
-        FollowSettings(
-            issue=13,
-            since=None,
-            project="example/shop",
-            read_at=READ_AT,
-            narrow=False,
-            color=False,
-            utf8=True,
-            clock=lambda: clock[0],
-            sleep=feed,
-            terminal=True,
-        ),
-    )
-    # Ctrl-C ends the follow with exit code 0.
-    assert code == 0
+    # Ctrl-C reaches the command's boundary, which ends it with 130 (CLI-R42).
+    with pytest.raises(KeyboardInterrupt):
+        follow_view(
+            store,
+            records,
+            FollowSettings(
+                issue=13,
+                since=None,
+                project="example/shop",
+                read_at=READ_AT,
+                narrow=False,
+                color=False,
+                utf8=True,
+                clock=lambda: clock[0],
+                sleep=feed,
+                terminal=True,
+            ),
+        )
     out = capsys.readouterr().out
     # The view is printed and line 1 is printed once.
     assert out.count("● #13 Prices show two decimals everywhere") == 1
@@ -1956,23 +1956,23 @@ def test_a_pipe_gets_the_same_lines_as_a_look_back(tmp_path, capsys) -> None:
         if calls[0] > len(fed):
             raise KeyboardInterrupt
 
-    code = follow_view(
-        store,
-        records,
-        FollowSettings(
-            issue=None,
-            since=None,
-            project="example/shop",
-            read_at=READ_AT,
-            narrow=False,
-            color=False,
-            utf8=True,
-            clock=lambda: READ_AT,
-            sleep=feed,
-            terminal=False,
-        ),
-    )
-    assert code == 0
+    with pytest.raises(KeyboardInterrupt):
+        follow_view(
+            store,
+            records,
+            FollowSettings(
+                issue=None,
+                since=None,
+                project="example/shop",
+                read_at=READ_AT,
+                narrow=False,
+                color=False,
+                utf8=True,
+                clock=lambda: READ_AT,
+                sleep=feed,
+                terminal=False,
+            ),
+        )
     out = capsys.readouterr().out
     # No live line, and no colour: the pipe gets the same lines as a look back.
     assert "now " not in out
@@ -2068,8 +2068,8 @@ def test_json_follow_is_a_stream_of_new_events(tmp_path, capsys) -> None:
         if calls[0] > 2:
             raise KeyboardInterrupt
 
-    code = follow_json(store, records, Window(issue=None, since=None, until=None), sleep=feed)
-    assert code == 0
+    with pytest.raises(KeyboardInterrupt):
+        follow_json(store, records, Window(issue=None, since=None, until=None), sleep=feed)
     objects = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [obj["event_type"] for obj in objects] == ["delivery.picked", "delivery.started"]
 

@@ -13,6 +13,7 @@ import types
 from datetime import UTC, datetime, tzinfo
 
 from dev_org import cli
+from dev_org.cli_shell import SIGINT_CODE
 from dev_org.commands import log as log_cmd
 from dev_org.commands import log_follow
 from dev_org.core import log as log_core
@@ -81,7 +82,7 @@ def test_follow_first_prints_the_whole_output_of_log(tmp_path, monkeypatch, caps
     assert cli.main(["log"]) == 0
     plain = capsys.readouterr().out
     _follow_with_one_new_event(store, monkeypatch)
-    assert cli.main(["log", "--follow"]) == 0
+    assert cli.main(["log", "--follow"]) == SIGINT_CODE
     followed = capsys.readouterr().out
     assert "The cart total includes shipping" in plain
     assert followed.startswith(plain)
@@ -93,7 +94,7 @@ def test_follow_prints_a_new_event_and_ctrl_c_ends_it_cleanly(tmp_path, monkeypa
     assert cli.main(["log"]) == 0
     plain = capsys.readouterr().out
     polls = _follow_with_one_new_event(store, monkeypatch)
-    assert cli.main(["log", "--follow"]) == 0
+    assert cli.main(["log", "--follow"]) == SIGINT_CODE
     captured = capsys.readouterr()
     assert polls == [1, 2, 3]
     added = captured.out.removeprefix(plain)
@@ -109,7 +110,7 @@ def test_neither_run_reads_or_writes_the_operators_log(tmp_path, monkeypatch, ca
     assert log_core.FileLogStore().place == tmp_path / "test-log"
     assert cli.main(["log"]) == 0
     _follow_with_one_new_event(store, monkeypatch)
-    assert cli.main(["log", "--follow"]) == 0
+    assert cli.main(["log", "--follow"]) == SIGINT_CODE
     out = capsys.readouterr().out
     assert "The operator's own event" not in out
     assert (operator_place() / "events.jsonl").read_bytes() == planted
