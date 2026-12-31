@@ -5,7 +5,7 @@ to test itself. The commands that reset, run and compare scenarios import
 this module and no other scenario module of the core, so a change inside
 those stays behind the door as long as the names below keep their meaning.
 The contracts a caller fulfils are here too: ``ScenarioBoard``,
-``ScenarioLoop`` and ``CaseWatch``. The caller picks the adapters behind
+``ScenarioLoop``, ``CaseWatch`` and ``CaseNotes``. The caller picks the adapters behind
 them (ADR-DEV-012), and the door imports none.
 """
 
@@ -15,6 +15,8 @@ from dev_org.core.scenario import ResetReport, Scenario, ScenarioBoard, Scenario
 from dev_org.core.scenario_compare import RunComparison, compare_newest, comparison_json, comparison_text
 from dev_org.core.scenario_history import append_run, history_text, read_history, run_record
 from dev_org.core.scenario_run import (
+    CaseNotes,
+    CaseReading,
     CaseRow,
     CaseWatch,
     ScenarioLoop,
@@ -25,6 +27,8 @@ from dev_org.core.scenario_run import (
 )
 
 __all__ = [
+    "CaseNotes",
+    "CaseReading",
     "CaseRow",
     "CaseWatch",
     "ResetReport",
