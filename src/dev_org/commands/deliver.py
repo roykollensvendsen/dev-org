@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import delivery_wiring, service
 from dev_org.cli_shell import CliError, issue_arg, result
-from dev_org.commands import deliver_guard, dry_run, stop_issue
+from dev_org.commands import deliver_guard, dry_run, stop_issue, wiring
 from dev_org.sinks.engine_refusal import journal_deliver_refusal
 
 if TYPE_CHECKING:
@@ -40,7 +40,12 @@ def deliver(args: argparse.Namespace) -> int:
         # DEL-R34: the dry run makes the checks a real start makes and gives
         # its verdict, framed ``would be refused``, while writing nothing. With
         # ``--place`` it lists every check made before renting (issue #2853).
-        return dry_run.deliver(issue, args)
+        return dry_run.deliver(
+            issue,
+            args,
+            guard=lambda: deliver_guard.guard_deliverable(issue, repo=args.repo),
+            wiring=wiring.delivery_wiring,
+        )
     # CLI-R27 / DEL-R33: the board checks come before any lease, engine
     # session or writing, so a real refusal is the whole answer in a moment.
     _guard_and_log(issue, repo=args.repo)
