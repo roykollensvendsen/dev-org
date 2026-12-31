@@ -23,6 +23,7 @@ from dev_org.core.backlog_groom import GroomNeed, serve_groom_needs
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow.hold_and_move_on import FAILURES_IN_A_ROW, HOLD_TIME, RULE
 from dev_org.core.idle_watch.idle_relief import check_relieved
+from dev_org.groom_wiring import GROOM_PARTS
 from dev_org.loop_wiring import groom_split, merge_pass
 from dev_org.loop_wiring.flow_watch import timed_split_hold_watch
 
@@ -115,12 +116,11 @@ def loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Loop:
     monkeypatch.setattr(merge_pass, "loop_blockage_check", lambda _repo: lambda: False)
     monkeypatch.setattr(flow_lessons, "responding_sink", lambda sink, *_where: sink)
     monkeypatch.setattr(work, "_groom_board", lambda _repo: built)
-    monkeypatch.setattr(work_groom, "_groom_board", lambda _repo: built)
     on_clock = partial(timed_split_hold_watch, now=lambda: built.now)
     monkeypatch.setattr(work, "timed_split_hold_watch", on_clock)
-    monkeypatch.setattr(work_groom, "TimedHolds", partial(groom_split.TimedHolds, clock=lambda: built.now))
+    parts = replace(GROOM_PARTS, timed_holds=partial(groom_split.TimedHolds, clock=lambda: built.now))
     built.check = vars(work)["_blockage_check"]("owner/repo", built.emit, fetch=lambda: built.issues)
-    built.failures = vars(work_groom.idle_groom_step("owner/repo"))["failures"]
+    built.failures = vars(work_groom.idle_groom_step("owner/repo", lambda _repo: built, parts))["failures"]
     return built
 
 

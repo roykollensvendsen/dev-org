@@ -50,7 +50,8 @@ def test_the_work_command_imports_no_engine_adapter() -> None:
     imports = set().union(*map(_imports, trees))
     assert not {name for name in imports if f"{name}.".startswith(("dev_org.agents.", "."))}
     assert "dev_org.engine_facts" in imports
-    assert set().union(*map(_asked_of_the_door, trees)) == set(OWNERS)
+    # The groom proposer is built in groom_wiring and handed to the command (issue #3322).
+    assert set().union(*map(_asked_of_the_door, trees)) == set(OWNERS) - {"GroomProposer", "claude_print"}
 
 
 def test_the_engine_door_offers_the_adapters_own_objects() -> None:
