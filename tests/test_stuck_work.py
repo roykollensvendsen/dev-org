@@ -1,8 +1,9 @@
 from dev_org.core import stuck_work
+from dev_org.core.board_loop import give_way
 
 
 def test_issue_failed_twice_is_picked_after_others() -> None:
-    order = stuck_work.give_way_order(["a", "b", "c"], {"a": 2, "b": 1})
+    order = give_way.give_way_order(["a", "b", "c"], {"a": 2, "b": 1})
     assert order == ["b", "c", "a"]
 
 

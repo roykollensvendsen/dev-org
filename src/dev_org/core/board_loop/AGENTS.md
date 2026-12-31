@@ -15,6 +15,7 @@ happens when one fails. A fault here stops all work. `loop_wiring/` and `command
 - `hub_pause.py`: pauses the loop while the hub lacks git, a key or a setting.
 - `look_pause.py`: pauses the loop from a failed look until one goes through.
 - `selection.py`: which issue is picked, and the reason every other one waits.
+- `give_way.py`: a pick that failed twice waits behind ready work of its priority.
 - `label_writes.py`: the label writes not yet on GitHub, tried at every look; each holds its issue.
 - `open_pr_limit.py`: at the open pull request limit, a lane only mends one.
 - `stuck_rows.py`: which open pull requests stand still, from GitHub's rows.
@@ -37,10 +38,8 @@ happens when one fails. A fault here stops all work. `loop_wiring/` and `command
 ## The steps of one look at the board
 
 1. `_cycle` runs the tmux tick. A full disk or a missing hub check ends the look.
-2. `_select_candidate` in `selection.py` fetches the board and leaves out issues already started, held
-   before a retry, without a free engine lane, or held by a live session. An unreadable list picks nothing.
-3. An engine that is down, or broken local checks, holds every issue (`_board_wide_wait`). Otherwise the
-   caller's `select_fn` chooses one, and each issue left waiting gets a `loop.skipped` event with its reason.
+2. `_select_candidate` in `selection.py` leaves out issues started, held before a retry, without a free lane, or held by a session; an unreadable board picks nothing.
+3. A down engine or broken local checks hold every issue (`_board_wide_wait`); else `select_fn` picks, and the rest get `loop.skipped`.
 4. `_cycle_pick` in `loop.py` asks whether the machine has room, then fills the free lanes. `_start_lane` runs each.
 5. A failed delivery goes to `_record_failure` in `accounting.py`, then frees its lane.
 6. `_run_upkeep` in `transit.py` runs the slow steps after the pick.

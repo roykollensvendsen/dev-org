@@ -10,9 +10,10 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dev_org.core import maintainers, stuck_work
+from dev_org.core import maintainers
 from dev_org.core.board import AttemptText, BoardIssue, held_reason, slice_reasons
 from dev_org.core.board_files import declared_files, held_by_open_prs, held_by_sessions, held_files
+from dev_org.core.board_loop.give_way import give_way
 from dev_org.core.board_loop.open_pr_limit import (
     StuckPr,
     limit_to_mending,
@@ -299,7 +300,7 @@ class IssueSelection:
                 pool, running_files=self._occupied_files(), age=age, on_skip=lambda _i, _r: None, peers=peers
             )
 
-        return stuck_work.give_way(chosen, candidates, self._failed_attempts, choose)
+        return give_way(chosen, candidates, self._failed_attempts, choose)
 
     def _peers(self, issues: list[BoardIssue], held: Mapping[str, str]) -> list[BoardIssue]:
         """The open board the selection judges holders against: not started, not held by a session.
