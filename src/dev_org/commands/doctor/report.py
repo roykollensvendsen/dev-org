@@ -37,7 +37,6 @@ def render(rows: list[Row], notes: list[Row], now: datetime) -> list[str]:
     is always drawn before them (DEL-R31).
     """
     missing = [row for row in rows if row.state == "MISSING"]
-    note_count = len([row for row in rows if row.state == "note"]) + 1 + len(notes)
     ordered = [row for row in rows if row.state != "MISSING"]
     ordered.append(Row(*ISOLATION_NOTE))
     ordered.extend(notes)
@@ -45,7 +44,7 @@ def render(rows: list[Row], notes: list[Row], now: datetime) -> list[str]:
     state_width = max(len(row.state) for row in ordered) + STATE_PAD
     zone = cli_view.zone_name(now)
     lines = [
-        _first_line(rows, note_count),
+        _heading(rows, notes),
         f"{REPO}, checked {cli_view.clock(now)} {zone}".rstrip(),
         "",
     ]
@@ -72,6 +71,14 @@ def _row_lines(row: Row, width: int, state_width: int) -> list[str]:
     if row.command:
         lines.append(f"  {row.command}")
     return lines
+
+
+def _heading(rows: list[Row], notes: list[Row]) -> str:
+    """Line 1 with its counts: only a note counts as one; a FAIL is named on its own (issue #6167)."""
+    note_count = len([row for row in [*rows, *notes] if row.state == "note"]) + 1
+    failing = len([row for row in notes if row.state == "FAIL"])
+    first = _first_line(rows, note_count)
+    return f"{first}, {failing} failing" if failing else first
 
 
 def _first_line(rows: list[Row], note_count: int) -> str:

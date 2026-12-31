@@ -36,6 +36,7 @@ from dev_org.commands.doctor.checks import (
     _version,
 )
 from dev_org.commands.doctor.credit_note import credit_note
+from dev_org.commands.doctor.loop_copy import loop_copy_row
 from dev_org.commands.doctor.report import generation_report
 
 if TYPE_CHECKING:
@@ -70,6 +71,7 @@ def doctor(args: argparse.Namespace) -> int:
         _leftover_process_note(),
         backup_note(),
         credit_note(),  # an engine whose provider account is empty (issue #5262)
+        loop_copy_row(),  # a loop run from a development checkout fails (DEL-R35, issue #6167)
         _lessons.doctor_note(REPO, _checks._run),
     )
     lines = report.render(rows, [row for row in found if row is not None], now)
