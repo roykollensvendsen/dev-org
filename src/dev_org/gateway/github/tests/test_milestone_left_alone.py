@@ -21,7 +21,10 @@ import pytest
 from tests.test_board_forbidden_writes import BOARD, REPO, GitHub, github
 
 from dev_org import cli, delivery_wiring, quality_refresh
-from dev_org.commands import work
+from dev_org.commands import approve, work
+from dev_org.core.split import SplitPart, SplitProposal, render_proposal_comment
+from dev_org.core.split.tests.split_board import CRITERIA, issue_body
+from dev_org.gateway.github.client import GitHubClient
 from dev_org.gateway.github.tests.test_board_never_does import (
     READY,
     READY_BODY,
@@ -197,6 +200,67 @@ def test_an_issue_without_a_milestone_is_picked_like_any_other(
     # BOARD-R15: the same priority and size, so the lower number goes first, milestone or not.
     # Were a missing milestone to push an issue back or forward, "first" or "second" would pick #31.
     assert picked == [f"GH-{READY}"]
+
+
+# -- the split --------------------------------------------------------------------------------------
+
+#: The parent, too large for one delivery: six criteria, split in three parts. Part 1 keeps it.
+PARENT = "16"
+MORE = ("The file names the shop at the top.", "The file is named after the day it was made.")
+PARENT_BODY = issue_body((*CRITERIA, *MORE))
+PROPOSAL = SplitProposal(
+    kind="split",
+    attempt=1,
+    pr=None,
+    parts=(
+        SplitPart(part=1, criteria=(1, 2), issue=int(PARENT)),
+        SplitPart(part=2, criteria=(3, 4), title="The order file has one row for each order line"),
+        SplitPart(part=3, criteria=(5, 6), title="The order file says whose and from when it is"),
+    ),
+)
+
+
+def _with_a_proposal(github: GitHub, monkeypatch: pytest.MonkeyPatch) -> list[Call]:
+    """Let the parent wait for the owner's yes; GitHub answers its milestones and makes new issues."""
+    calls: list[Call] = []
+    others, answer = github.rest, GitHub.issue
+    comment = render_proposal_comment(PROPOSAL, first_paragraph="**Needs you: a split.** Proposed.")
+
+    def rest(request: urllib.request.Request) -> object:
+        call = _rest_call(request)
+        calls.append(call)
+        made = 100 + sum(1 for seen in calls if (seen.method, seen.path) == ("POST", f"/repos/{REPO}/issues"))
+        answers = {
+            ("GET", f"/repos/{REPO}/milestones"): MILESTONES,
+            ("GET", f"/repos/{REPO}/issues/{PARENT}/comments"): [{"body": comment}],
+            ("POST", f"/repos/{REPO}/issues"): {"number": made},
+        }
+        known = answers.get((call.method, call.path))
+        return others(request) if known is None else known
+
+    def issue(self: GitHub, number: str) -> dict[str, object]:
+        return {**answer(self, number), **({"body": PARENT_BODY} if number == PARENT else {})}
+
+    monkeypatch.setitem(BOARD, PARENT, ["type:delivery", "prio:3", "ready", "needs:split"])
+    monkeypatch.setattr(GitHub, "issue", issue)
+    _in_the_iteration(monkeypatch)
+    monkeypatch.setattr(GitHubClient, "_call_once", staticmethod(rest))
+    return calls
+
+
+def test_a_split_copies_the_parents_milestone_to_each_slice(
+    github: GitHub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = _with_a_proposal(github, monkeypatch)
+
+    assert approve.approve(cli.build_parser().parse_args(["approve", PARENT, "--repo", REPO])) == 0
+
+    created = [call for call in calls if (call.method, call.path) == ("POST", f"/repos/{REPO}/issues")]
+    assert [call.sent["title"] for call in created] == [part.title for part in PROPOSAL.parts[1:]]
+    # Each new slice is made in the parent's iteration, the number GitHub gives ``Iteration 3``.
+    assert [call.sent.get("milestone") for call in created] == [ITERATION["number"]] * len(created)
+    # Making a slice in that milestone is the only milestone call the split sends.
+    assert milestone_writes(calls) == [str(call) for call in created]
 
 
 #: One made-up call for each way to touch a milestone, and calls that look alike and stay allowed.
