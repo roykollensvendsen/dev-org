@@ -8,8 +8,11 @@ would, and check each case of the issue's acceptance criteria.
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dev_org.backlog import differences as differences_module
 from dev_org.backlog.differences import FIELDS, UNKNOWN, WHOLE_TASK, Difference, differences
 from dev_org.backlog.fill import StoredIssue, task_for
 
@@ -109,6 +112,40 @@ def test_issues_that_could_not_be_read_give_unknown_never_an_empty_list() -> Non
     """A failed read is unknown, even when the store is empty too."""
     assert differences(None, _StubStore()) == UNKNOWN
     assert differences(None, _StubStore(task_for(ISSUE))) == UNKNOWN
+
+
+def _imported_modules() -> set[str]:
+    """Every module the comparison's own source imports, by its full name."""
+    tree = ast.parse(Path(differences_module.__file__).read_text(encoding="utf-8"))
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            names.add(node.module or "")
+        if isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+    return names
+
+
+def test_the_comparison_imports_no_tracker_and_no_disk() -> None:
+    """Criterion 3: the module imports only the fill, the store's types and the standard typing helpers."""
+    allowed = {
+        "__future__",
+        "collections.abc",
+        "dataclasses",
+        "typing",
+        "dev_org.backlog.fill",
+        "dev_org.state.models",
+        "dev_org.state.store",
+    }
+    assert _imported_modules() <= allowed
+
+
+def test_the_comparison_only_reads_the_store_it_is_handed() -> None:
+    """Comparing two copies that differ asks the stub store for no save."""
+    store = _StubStore(_changed(title="Old title"), task_for(StoredIssue(number=9, title="Only stored")))
+    found = differences([ISSUE], store)
+    assert found != UNKNOWN
+    assert store.saves == []
 
 
 def test_an_empty_read_of_a_full_store_lists_every_stored_task() -> None:
