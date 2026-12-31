@@ -63,6 +63,10 @@ def test_every_test_that_imports_steer_is_named() -> None:
     named = _named_tests()
     missing = _unnamed(ROOT, named)
     assert missing == [], f"add to the tests in src/dev_org/steer/module.toml: {missing}"
+    # Taken off the list, a test that imports the folder is reported by its name.
+    assert _unnamed(ROOT, named - {"src/dev_org/core/delivery/tests/test_started_session_id.py"}) == [
+        "src/dev_org/core/delivery/tests/test_started_session_id.py"
+    ]
 
 
 def test_each_way_to_import_steer_is_seen(tmp_path: Path) -> None:
