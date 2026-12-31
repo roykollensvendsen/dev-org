@@ -14,7 +14,7 @@ import functools
 from typing import TYPE_CHECKING, Any
 
 from dev_org import quality_refresh
-from dev_org.commands import learning_wiring, wiring, workspace_round
+from dev_org.commands import learning_wiring, quality, wiring, workspace_round
 from dev_org.commands.diagnosis_wiring import InOrder
 from dev_org.core.delivery_door import default_workspace
 from dev_org.core.review_retry import noting_returns
@@ -31,7 +31,14 @@ if TYPE_CHECKING:
     #: The loop's event sink: an event type and its payload.
     Sink = Callable[[str, dict[str, object]], None]
 
-__all__ = ["after_merge", "branch_update_on", "merge_step", "step_and_timer"]
+#: The quality command's steps the background refresh runs after each merge (issue #6435).
+QUALITY_HISTORY = quality_refresh.History(
+    documents_of=quality.documents_of,
+    kept_or_measured=quality.kept_or_measured,
+    record_in_history=quality.record_in_history,
+)
+
+__all__ = ["QUALITY_HISTORY", "after_merge", "branch_update_on", "merge_step", "step_and_timer"]
 
 
 def after_merge(
@@ -40,7 +47,8 @@ def after_merge(
     """The merge pass followed by the learning step, the worktree clean-up and the quality refresh."""
     learned_merge = learning_wiring.after_each_merge(merge_pass, learn)
     swept_merge = workspace_round.sweeping(learned_merge, repo, on_event)
-    return quality_refresh.after_each_merge(swept_merge, quality_refresh.loop_refresher(default_workspace()))
+    refresher = quality_refresh.loop_refresher(default_workspace(), QUALITY_HISTORY)
+    return quality_refresh.after_each_merge(swept_merge, refresher)
 
 
 def merge_step(
