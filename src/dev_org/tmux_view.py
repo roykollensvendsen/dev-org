@@ -18,7 +18,7 @@ import sys
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions, live
+from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions, live, tmux_available
 from dev_org.sinks import records as _sinks
 from dev_org.state import forms
 from dev_org.state.trace_file import append_record
@@ -51,6 +51,8 @@ def apply_tmux_view(
     gate closes again.
     """
     sessions: list[str] = []
+    if not tmux_available():  # no tmux: the delivery's end says so once (TMUX-R30)
+        return sessions
     try:
         if not TmuxSessions().operator_asked():
             return sessions
