@@ -18,15 +18,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import gh_app_run, settings
+from dev_org.core.comments import FAULT_WORDS, SPLIT, STOPPED, comment_kind, newest_not_a_slice_codes
 from dev_org.gateway.scenario.board import GhScenarioBoard
 from dev_org.gateway.scenario.watch import GhCaseWatch
 from dev_org.trace_records.trace import read_trace
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Iterable, Mapping, Sequence
 
     from dev_org.core.adapter_contracts.scenario import CaseObservation, CaseWatch
-    from dev_org.core.scenario_door import ScenarioBoard
+    from dev_org.core.scenario_door import CaseNotes, ScenarioBoard
 
 
 def attempts_ended(records: Iterable[Mapping[str, object]], number: str, since: datetime) -> int:
@@ -67,6 +68,28 @@ class RigCaseWatch:
         if number not in self._ended:
             self._ended[number] = attempts_ended(read_trace(self._trace), number, self._since)
         return replace(seen, attempts_ended=self._ended[number])
+
+
+class IssueNotes:
+    """dev-org's own notes on an issue, read by the comment rules the review side keeps (issue #6436)."""
+
+    def split(self, comments: Sequence[str]) -> bool:
+        """Whether the issue carries dev-org's split note."""
+        return any(comment_kind(body) == SPLIT for body in comments)
+
+    def stopped(self, comments: Sequence[str]) -> bool:
+        """Whether the issue carries dev-org's stop note."""
+        return any(comment_kind(body) == STOPPED for body in comments)
+
+    def faults(self, comments: Sequence[str]) -> str:
+        """The faults the newest refusal note names, in the words ``issue-check`` uses, or nothing."""
+        codes = newest_not_a_slice_codes(comments) or ()
+        return "; ".join(FAULT_WORDS.get(code, code) for code in codes)
+
+
+def case_notes() -> CaseNotes:
+    """The reader of dev-org's notes a scenario run judges each case by."""
+    return IssueNotes()
 
 
 def scenario_board(repo: str) -> ScenarioBoard:

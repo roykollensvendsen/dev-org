@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from dev_org import scenario_wiring
 from dev_org.checkout_staleness import checkout_head
 from dev_org.core.scenario_door import (
+    CaseReading,
     ScenarioError,
     append_run,
     compare_newest,
@@ -130,7 +131,8 @@ def run_command(
     started = datetime.now(UTC).isoformat(timespec="seconds")
     try:
         loop = LOOP_FACTORY() if LOOP_FACTORY else ScriptedLoop(seams)
-        rows = run(board(repo), loaded, loop, WATCH_FACTORY(repo), deadline(limit, CLOCK))
+        reading = CaseReading(WATCH_FACTORY(repo), scenario_wiring.case_notes())
+        rows = run(board(repo), loaded, loop, reading, deadline(limit, CLOCK))
     except RuntimeError as error:
         sys.stdout.write(f"{_PREFIX} run of {repo} stopped: {error}\n")
         return 1

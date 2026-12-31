@@ -1,8 +1,9 @@
 """A scenario run: reset, drive the loop until every case ends, report expected and actual (issue #1348).
 
-The run knows only two contracts: ``ScenarioLoop`` (take one look, stop) and
-``CaseWatch`` (what happened to one issue so far). The caller picks the
-adapters: the scripted-engine loop of the command, or stand-ins in the tests.
+The run knows only three contracts: ``ScenarioLoop`` (take one look, stop),
+``CaseWatch`` (what happened to one issue so far) and ``CaseNotes`` (what
+dev-org's own notes on it say). The caller picks the adapters: the
+scripted-engine loop of the command, or stand-ins in the tests.
 """
 
 from __future__ import annotations
@@ -11,18 +12,19 @@ from dataclasses import asdict, dataclass, replace
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.adapter_contracts.scenario import PENDING, CaseObservation, CaseWatch
-from dev_org.core.comments import FAULT_WORDS, SPLIT, STOPPED, comment_kind, newest_not_a_slice_codes
 from dev_org.core.scenario import reset
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from dev_org.core.scenario import Scenario, ScenarioBoard, ScenarioCase
 
 __all__ = [
     "PENDING",
     "TIMED_OUT",
+    "CaseNotes",
     "CaseObservation",
+    "CaseReading",
     "CaseRow",
     "CaseWatch",
     "ScenarioLoop",
@@ -51,6 +53,38 @@ class ScenarioLoop(Protocol):
         ...
 
 
+class CaseNotes(Protocol):
+    """What a run reads in dev-org's own notes on an issue; the caller passes the reader (issue #6436).
+
+    The run never imports how review notes are written or read, so judging
+    a scenario does not depend on the merge side's code.
+    """
+
+    def split(self, comments: Sequence[str]) -> bool:
+        """Whether the issue carries dev-org's note that it was split."""
+        ...
+
+    def stopped(self, comments: Sequence[str]) -> bool:
+        """Whether the issue carries dev-org's note that it stopped work there."""
+        ...
+
+    def faults(self, comments: Sequence[str]) -> str:
+        """The faults the newest refusal note names, in the words ``issue-check`` uses, or nothing."""
+        ...
+
+
+@dataclass(frozen=True)
+class CaseReading:
+    """How a run reads each case: the watch on its issue and the reader of dev-org's notes there."""
+
+    watch: CaseWatch
+    notes: CaseNotes
+
+    def judged(self, number: str) -> CaseObservation:
+        """What became of the issue so far, with the outcome dev-org's notes give it."""
+        return _judged(self.watch.observe(number), self.notes)
+
+
 @dataclass(frozen=True)
 class CaseRow:
     """One line of the report: expected, actual, and the time of each step."""
@@ -75,7 +109,7 @@ def _span(start: float | None, end: float | None) -> float | None:
     return round(end - start, 3)
 
 
-def _judged(seen: CaseObservation) -> CaseObservation:
+def _judged(seen: CaseObservation, notes: CaseNotes) -> CaseObservation:
     """The observation with the outcome dev-org's own notes and attempts give it.
 
     A split note decides first: an issue that carries one was split, whatever
@@ -84,32 +118,21 @@ def _judged(seen: CaseObservation) -> CaseObservation:
     names its fault is the end. A stopped issue stays open too, and its note
     is the end of it: dev-org starts no more attempts there.
     """
-    if _carries(seen, SPLIT):
+    if notes.split(seen.comments):
         return replace(seen, outcome="split")
     if seen.outcome == "merged" and seen.attempts_ended > 1:
         return replace(seen, outcome="merged-after-retry")
-    if seen.outcome == PENDING and _carries(seen, STOPPED):
+    if seen.outcome == PENDING and notes.stopped(seen.comments):
         return replace(seen, outcome="stopped")
-    if seen.outcome == PENDING and _fault_named(seen):
+    if seen.outcome == PENDING and notes.faults(seen.comments):
         return replace(seen, outcome="refused")
     return seen
 
 
-def _carries(seen: CaseObservation, kind: str) -> bool:
-    """Whether the issue carries a note of dev-org's of this kind."""
-    return any(comment_kind(body) == kind for body in seen.comments)
-
-
-def _fault_named(seen: CaseObservation) -> str:
-    """The faults dev-org's newest refusal note names, in the words ``issue-check`` uses, or nothing."""
-    codes = newest_not_a_slice_codes(seen.comments) or ()
-    return "; ".join(FAULT_WORDS.get(code, code) for code in codes)
-
-
-def _row(case: ScenarioCase, issue: str, seen: CaseObservation) -> CaseRow:
+def _row(case: ScenarioCase, issue: str, seen: CaseObservation, notes: CaseNotes) -> CaseRow:
     """The report row for one case; a refused one passes only for the reason it expects."""
     expected_reason = case.reason if case.outcome == "refused" else ""
-    actual_reason = (_fault_named(seen) or NO_REASON) if seen.outcome == "refused" else ""
+    actual_reason = (notes.faults(seen.comments) or NO_REASON) if seen.outcome == "refused" else ""
     return CaseRow(
         key=case.key,
         issue=issue,
@@ -134,15 +157,19 @@ def run(
     board: ScenarioBoard,
     scenario: Scenario,
     loop: ScenarioLoop,
-    watch: CaseWatch,
+    reading: CaseReading,
     timed_out: Callable[[], bool],
 ) -> list[CaseRow]:
-    """Reset, look until every case has ended or ``timed_out`` says so, stop the loop, report."""
+    """Reset, look until every case has ended or ``timed_out`` says so, stop the loop, report.
+
+    ``reading`` watches each issue and reads dev-org's own notes on it,
+    which decide a split, stopped or refused outcome.
+    """
     filed = reset(board, scenario).filed
     seen: dict[str, CaseObservation] = {}
     try:
         while True:
-            seen = {key: _judged(watch.observe(number)) for key, number in filed.items()}
+            seen = {key: reading.judged(number) for key, number in filed.items()}
             if all(obs.outcome != PENDING for obs in seen.values()) or timed_out():
                 break
             loop.look()
@@ -153,7 +180,7 @@ def run(
         obs = seen.get(case.key, CaseObservation())
         if obs.outcome == PENDING:
             obs = replace(obs, outcome=TIMED_OUT)
-        rows.append(_row(case, filed[case.key], obs))
+        rows.append(_row(case, filed[case.key], obs, reading.notes))
     return rows
 
 
