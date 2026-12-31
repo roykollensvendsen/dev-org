@@ -54,9 +54,9 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
 
-from dev_org.identity import voice_token_valid
+from dev_org.identity import voice_token, voice_token_valid
 from dev_org.state import forms
-from dev_org.voice.codes import CODE_ALPHABET, CODE_LENGTH
+from dev_org.voice.codes import CODE_ALPHABET, CODE_LENGTH, CodeStore, TokenHolder
 from dev_org.voice.instruction import (
     INSTRUCTION_TEXT,
     TOOL_DECLARATIONS,
@@ -139,6 +139,14 @@ def _token_check(arguments: argparse.Namespace) -> TokenValid:
     if token_file:
         return lambda: voice_token_valid(Path(token_file))
     return None if arguments.simulate is not None else voice_token_valid
+
+
+def _token_holder(arguments: argparse.Namespace) -> TokenHolder | None:
+    """Who holds a code: the same token the check reads, nothing when simulated (VOICE-R18)."""
+    token_file = arguments.voice_token_file or os.environ.get("DEVORG_VOICE_TOKEN_FILE")
+    if token_file:
+        return lambda: voice_token(Path(token_file))
+    return None if arguments.simulate is not None else voice_token
 
 
 def _voice_marked(arguments: argparse.Namespace) -> bool:
@@ -454,7 +462,13 @@ def _plugin_from(argv: list[str] | None) -> VoicePlugin:
         last_asked=_moment(arguments.last_asked or os.environ.get("DEVORG_VOICE_LAST_ASKED")),
         simulated=arguments.simulate is not None,
     )
-    return VoicePlugin(service, token_valid=_token_check(arguments), voice_marked=_voice_marked(arguments))
+    steer_service = SteerService(
+        service,
+        codes=CodeStore(holder=_token_holder(arguments)),
+        token_valid=_token_check(arguments),
+        voice_marked=_voice_marked(arguments),
+    )
+    return VoicePlugin(service, steer_service=steer_service)
 
 
 def main(argv: list[str] | None = None) -> None:
