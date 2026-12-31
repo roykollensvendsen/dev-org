@@ -15,6 +15,8 @@ from dev_org.core.flow.rate import DROPPED, RECOVERED
 from dev_org.core.flow.response import LESSON_LABELS, FlowResponse, already_met, open_lessons
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+#: The sink's parts when the response itself is replaced and never opens a board.
+_NO_PARTS = flow_lessons.FlowLessonParts(lambda _repo: None)
 TEST = "tests/test_tmux_views.py::test_views_leave_no_server"
 #: The problem as a response names it: the finding's kind and the failing test.
 PROBLEM = f"same-test-fails ({TEST})"
@@ -170,17 +172,23 @@ def test_the_loop_sink_answers_a_fall_and_never_fails_the_loop(
     seen: list[str] = []
     board, started = _Board(), list[str]()
     records = _fall(NOW, "Issue is only partly done")
-    monkeypatch.setattr(flow_lessons, "_response", lambda _repo, _trace: _response(records, board, started))
-    sink = flow_lessons.responding_sink(lambda kind, _payload: seen.append(kind), "o/r", tmp_path / "t")
+    monkeypatch.setattr(
+        flow_lessons, "_response", lambda _repo, _trace, _parts: _response(records, board, started)
+    )
+    sink = flow_lessons.responding_sink(
+        lambda kind, _payload: seen.append(kind), "o/r", tmp_path / "t", _NO_PARTS
+    )
     sink("loop.cycle", {})
     assert not started
     monkeypatch.setattr(flow_lessons, "datetime", type("_Clock", (), {"now": staticmethod(lambda _tz: NOW)}))
     sink(DROPPED, {})
     assert len(started) == 1
     monkeypatch.setattr(
-        flow_lessons, "_response", lambda _repo, _trace: (_ for _ in ()).throw(RuntimeError("no key"))
+        flow_lessons, "_response", lambda _repo, _trace, _parts: (_ for _ in ()).throw(RuntimeError("no key"))
     )
-    flow_lessons.responding_sink(lambda kind, _payload: seen.append(kind), "o/r", tmp_path / "t")(DROPPED, {})
+    flow_lessons.responding_sink(lambda kind, _payload: seen.append(kind), "o/r", tmp_path / "t", _NO_PARTS)(
+        DROPPED, {}
+    )
     assert seen[-1] == "flow.response_failed"
 
 

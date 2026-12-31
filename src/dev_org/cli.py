@@ -99,9 +99,11 @@ from dev_org.commands import who as _who
 from dev_org.commands import wiring as _wiring
 from dev_org.commands import work as _work
 from dev_org.commands import workload as _workload
+from dev_org.commands.flow_lessons import FlowLessonParts
 from dev_org.commands.work_groom import GroomParts
 from dev_org.completion import COMMAND_HELP
 from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
+from dev_org.loop_wiring import merge_gateway as _merge_gateway
 from dev_org.loop_wiring.groom_split import SPLIT_STEPS, TimedHolds
 from dev_org.loop_wiring.kept_partial import GitKeptPartial
 from dev_org.loop_wiring.stopped_step import BoardStopped
@@ -366,6 +368,9 @@ GROOM_PARTS = GroomParts(
     stopped=_groom_stopped,
 )
 
+# The flow response's board, opened here so the flow lessons know only its shape (issue #3322).
+FLOW_LESSON_PARTS = FlowLessonParts(board=_merge_gateway.merge_adapter)
+
 
 _reexport_service()
 del _reexport_service
@@ -374,6 +379,7 @@ del _reexport_service
 _wiring.hand_in(_delivery_wiring)
 _wiring.hand_in_attempt_parts(_look_wiring.ATTEMPT_PARTS)
 _wiring.hand_in_groom_parts(GROOM_PARTS)
+_wiring.hand_in_flow_lesson_parts(FLOW_LESSON_PARTS)
 
 
 def _refuse_inside_engine(command: str, *, again: str | None = None, reads_only: bool = False) -> None:

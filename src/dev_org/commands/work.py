@@ -456,7 +456,9 @@ def _wire_lanes(args: argparse.Namespace, limits: Limits, at_once: int, on_event
         )
 
     # An issue whose attempts fail three times in a row gets its own diagnosis (issue #1152).
-    deliver = flow_lessons.diagnosing_deliver(deliver_once, on_event, args.repo, trace)
+    deliver = flow_lessons.diagnosing_deliver(
+        deliver_once, on_event, args.repo, trace, wiring.flow_lesson_parts()
+    )
     # A running delivery's room is added back to the count (issue #1102).
     deliver = (in_flight := InFlight()).wrap(wired.releasing(deliver))
     # After its own lanes the loop fills each reachable ssh node's (issue #1729).
@@ -532,7 +534,7 @@ def _blockage_check(
         flow_rate.FlowWatch(
             read=lambda: flow_rate.read_flow_records(trace),
             # A fall files its own lesson issues (issue #1149).
-            emit=flow_lessons.responding_sink(on_event, repo, trace),
+            emit=flow_lessons.responding_sink(on_event, repo, trace, wiring.flow_lesson_parts()),
             lanes=lanes,
         ),
     )
@@ -602,7 +604,9 @@ def _build_loop(
             engine_label.hold_rule(args),
             loop_retry_gate(args.repo).selecting(ready_on_ci_round.skipping_waiting(pick)),
         ),
-        on_event=loop_stall_facts.unexplained_idle_sink(on_event, lambda: flow_lessons._adapter(args.repo)),
+        on_event=loop_stall_facts.unexplained_idle_sink(
+            on_event, lambda: flow_lessons._adapter(args.repo, wiring.flow_lesson_parts())
+        ),
         stop_requested=loop_handover.guarded_stop(hub.wrap(loop_control._loop_stop_marker())),
         reconcile=loop_merge_pass.reconcile_hook(args.repo, durable_store.open_store(read_only=True)),
         max_concurrent=lanes.at_once,
