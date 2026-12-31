@@ -11,24 +11,23 @@ folder is left alone, and that the session report counts the reads.
 from __future__ import annotations
 
 import os
-import pwd
 import subprocess
 import sys
 import uuid
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import conftest
 import live_state_writes
+import pytest
 from _nested_run import plain_env
 
 from dev_org import service
 
-if TYPE_CHECKING:
-    import pytest
+#: Every test here names the operator's real config folder on purpose, to prove the guard catches it.
+pytestmark = pytest.mark.real_home
 
 #: The operator's real config folder, from the account rather than ``HOME``.
-_REAL_CONFIG = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".config" / "dev-org"
+_REAL_CONFIG = Path(conftest.OPERATOR_HOME) / ".config" / "dev-org"
 
 #: A child test that opens a file that cannot exist under the real folder, so no real key is read.
 _READER = """
