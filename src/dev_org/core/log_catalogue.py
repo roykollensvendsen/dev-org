@@ -432,3 +432,28 @@ EVENT_CATALOGUE: dict[str, dict[str, object]] = json.loads(
   }
 }"""
 )
+
+#: The word of a line whose event the catalogue lacks (LOG-R3).
+UNKNOWN_EVENT_WORD = "unknown event"
+
+
+def catalogue_words(event_type: str) -> tuple[str, ...]:
+    """The words a line of this event may show in its word column (LOG-R14).
+
+    An event the catalogue lacks may show only ``unknown event``.
+    """
+    entry = EVENT_CATALOGUE.get(event_type)
+    words = entry.get("words") if entry is not None else None
+    if not isinstance(words, list) or not words:
+        return (UNKNOWN_EVENT_WORD,)
+    return tuple(word for word in words if isinstance(word, str))
+
+
+def kept_word(event_type: str, stored: object) -> str:
+    """A stored word when the catalogue gives it to this event, else ``""``.
+
+    A reader keeps no word the catalogue lacks, so no view prints one.
+    """
+    if isinstance(stored, str) and stored in catalogue_words(event_type):
+        return stored
+    return ""

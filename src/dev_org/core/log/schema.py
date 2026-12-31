@@ -29,7 +29,7 @@ from dev_org.core.log.field_checks import (
     _is_int,
     _is_timestamp,
 )
-from dev_org.core.log_catalogue import EVENT_CATALOGUE
+from dev_org.core.log_catalogue import EVENT_CATALOGUE, kept_word
 
 #: What other modules take from here. ``InvalidRecordError``, ``LogError``,
 #: ``_invalid`` and ``_is_int`` are defined in ``field_checks`` and passed on.
@@ -523,7 +523,7 @@ class LogRecord:
             causation_id=_read_text(data, "causation_id", "") or None,
             payload=payload,
             ids=_read_ids(data),
-            word=_read_text(data, "word", "") or word_for(event_type, payload),
+            word=kept_word(event_type, data.get("word")) or word_for(event_type, payload),
             text=_read_text(data, "text", _fallback_text(event_type)),
             details=_read_lines(data, "details"),
             extra=_read_extra(data),
