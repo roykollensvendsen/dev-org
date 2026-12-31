@@ -14,124 +14,18 @@ from __future__ import annotations
 
 import json
 import pathlib
-import re
 from typing import TYPE_CHECKING
 
 from dev_org.core import ready_on_ci_round
 from dev_org.core.carry_over import MAX_FAILING_TESTS
 from dev_org.core.ci_reason_lines import MOST_LINES
-from dev_org.core.junit_results import JUNIT_FAILED
+from dev_org.core.junit_results import failures
 from dev_org.core.verdicts import SKIPPED_HERE
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from dev_org.core.lifecycle import AttemptOutcome
-
-#: A pytest summary line naming one failed test and its error.
-_FAILED_TEST = re.compile(r"^(?:FAILED|ERROR)\s+(\S+)(?:\s+-\s+(.*))?$")
-#: A line that reads like an error, the first one wins.
-_ERROR_LINE = re.compile(r"error|failed|assert|traceback|exception|timed out", re.IGNORECASE)
-#: The most failures a prompt names, so a broken suite does not flood it.
-MOST_NAMED = 12
-
-
-def _first_error_line(tail: list[str]) -> str:
-    """The first line of a check's output that reads like an error, else its first line."""
-    lines = [line.strip() for line in tail if line.strip()]
-    for line in lines:
-        if _ERROR_LINE.search(line):
-            return line
-    return lines[0] if lines else "(no output)"
-
-
-def _check_failures(result: object) -> list[dict[str, str]]:
-    """One failed check followed by the tests its output names; nothing when it passed or is malformed."""
-    if not isinstance(result, dict) or result.get("passed"):
-        return []
-    raw_tail = result.get("tail")
-    tail = [str(line) for line in raw_tail] if isinstance(raw_tail, list) else []
-    check = {"kind": "check", "name": str(result.get("command", "")), "error": _first_error_line(tail)}
-    matches = [match for line in tail if (match := _FAILED_TEST.match(line.strip()))]
-    return [
-        check,
-        *({"kind": "test", "name": m.group(1), "error": m.group(2) or "(no message)"} for m in matches),
-    ]
-
-
-def failures(verification: dict[str, object]) -> list[dict[str, str]]:
-    """The failed checks and tests of one verification, each with its first error line."""
-    raw = verification.get("results")
-    results = raw if isinstance(raw, list) else []
-    found = [item for result in results for item in _check_failures(result)]
-    if found and not any(item["kind"] == "test" for item in found):  # a count-only summary (issue #1175)
-        found += junit_failures(verification) or located_failures(results)
-    return found[:MOST_NAMED]
-
-
-#: pytest's closing count when it counted a failed or errored test, as ``1 failed`` (issue #5567).
-_PYTEST_COUNTED = re.compile(r"\b[1-9]\d* (?:failed|errors?)\b")
-#: A traceback's location line, as ``tests/test_x.py:310: AssertionError``.
-_LOCATION = re.compile(r"^([\w./-]+\.py):\d+: \S.*$")
-
-
-def counted_failures(results: list[object]) -> bool:
-    """Whether a failed check's output holds pytest's count of a failed or errored test."""
-    return any(_PYTEST_COUNTED.search(line) for line in _failed_tails(results))
-
-
-def failed_on_tests(result: object) -> bool:
-    """Whether one failed check's output names a failed test or holds pytest's count of one (DEL-R63)."""
-    lines = [line.strip() for line in _failed_tails([result])]
-    return any(_FAILED_TEST.match(line) or _PYTEST_COUNTED.search(line) for line in lines)
-
-
-def located_failures(results: list[object]) -> list[dict[str, str]]:
-    """The test files a counted failure's traceback names, each with its location line (issue #5567).
-
-    PR #1270 printed only ``1 failed`` and ``tests/test_documented_commands.py:310:
-    AssertionError``; that line still tells the retry where to look.
-    """
-    if not counted_failures(results):
-        return []
-    lines = dict.fromkeys(line.strip() for line in _failed_tails(results))
-    found = [(match.group(1), line) for line in lines if (match := _LOCATION.match(line))]
-    return [{"kind": "test", "name": name, "error": line} for name, line in found]
-
-
-def _failed_tails(results: list[object]) -> list[str]:
-    """Every output line of the checks that failed, in order."""
-    failed = [result for result in results if isinstance(result, dict) and not result.get("passed")]
-    tails = [result.get("tail") for result in failed]
-    return [str(line) for tail in tails if isinstance(tail, list) for line in tail]
-
-
-def results_of(verification: dict[str, object]) -> list[object]:
-    """The verification's check results; anything but a list reads as none."""
-    raw = verification.get("results")
-    return raw if isinstance(raw, list) else []
-
-
-def junit_failures(verification: dict[str, object]) -> list[dict[str, str]]:
-    """The failed tests the checks' JUnit file named, as the delivery put them in ``verification``."""
-    raw = verification.get(JUNIT_FAILED)
-    cases = raw if isinstance(raw, list) else []
-    return [
-        {k: str(v) for k, v in case.items()} for case in cases if isinstance(case, dict) and "name" in case
-    ]
-
-
-def test_source(verification: dict[str, object]) -> str:
-    """Where a verification's failing test names come from.
-
-    That is ``output``, ``junit``, ``traceback`` (issue #5567) or ``unknown``.
-    """
-    results = results_of(verification)
-    if any(_FAILED_TEST.match(line.strip()) for line in _failed_tails(results)):
-        return "output"
-    if junit_failures(verification):
-        return "junit"
-    return "traceback" if located_failures(results) else "unknown"
 
 
 def _record_path(git: Callable[..., str], branch: str) -> pathlib.Path:

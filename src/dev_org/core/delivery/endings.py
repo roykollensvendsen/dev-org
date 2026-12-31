@@ -18,7 +18,6 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core import attempt_count, ci_budget, step_ins
-from dev_org.core.checks_handback import HEAD_NOT_CHECKED
 from dev_org.core.comments import render_done_comment
 from dev_org.core.delivery import evidence as evidence_reading
 from dev_org.core.delivery.errors import DeliveryError
@@ -30,6 +29,7 @@ from dev_org.core.delivery.ports import (
     PartialReleaseGateway,
     PrFinalizeGateway,
 )
+from dev_org.core.junit_results import HEAD_NOT_CHECKED
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import READY_LABEL as LABEL_READY
 from dev_org.core.verdicts import tick_criteria_in_body

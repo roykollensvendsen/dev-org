@@ -10,10 +10,10 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
-from dev_org.core.checks_handback import HEAD_NOT_CHECKED
 from dev_org.core.delivery import endings
 from dev_org.core.delivery.attempt import AttemptMixin
 from dev_org.core.delivery.late_checks import SKIPPED
+from dev_org.core.junit_results import HEAD_NOT_CHECKED
 from dev_org.core.lifecycle import attempt_outcome
 from dev_org.core.views import log_view
 from dev_org.sinks.record_builders import RECORD_BUILDERS, FollowedEvent

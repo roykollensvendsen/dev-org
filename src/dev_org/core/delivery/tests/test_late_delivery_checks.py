@@ -6,7 +6,7 @@ import subprocess
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.core import checks_handback, draft_body
+from dev_org.core import checks_handback, draft_body, junit_results
 from dev_org.core.delivery import late_checks
 from dev_org.core.delivery.attempt import _a_check_failed
 from dev_org.core.delivery.checks import ChecksMixin
@@ -180,7 +180,7 @@ def test_a_rerun_that_did_not_run_says_the_head_was_not_checked_locally(tmp_path
 
     verification = checks.run(late=_past())
 
-    assert verification[checks_handback.HEAD_NOT_CHECKED] is True
+    assert verification[junit_results.HEAD_NOT_CHECKED] is True
     assert JUNIT_FAILED not in verification  # the earlier run's file is not this head's result
     outcome = attempt_outcome(evidence=(), checks_failed=_a_check_failed(verification))
     facts = draft_body.ended_facts(verification, outcome)
@@ -200,7 +200,7 @@ def test_a_run_whose_checks_ran_reads_its_junit_file_and_says_nothing_of_an_unch
 
     verification = checks.run(late=time.monotonic() + 3600)
 
-    assert checks_handback.HEAD_NOT_CHECKED not in verification
+    assert junit_results.HEAD_NOT_CHECKED not in verification
     assert JUNIT_FAILED in verification
     assert draft_body.ended_facts(verification, attempt_outcome(evidence=()))["head_checked_locally"] is True
     assert "not checked locally" not in _checked_text(verification, "401e1f8d2abc")
@@ -238,7 +238,7 @@ def test_a_late_delivery_still_runs_its_lint_gate_and_records_it_as_run(tmp_path
     lint = next(item for item in results if item["command"] == "lint-gate")
     assert not late_checks.is_skipped(lint)
     assert lint["passed"] is False
-    assert checks_handback.HEAD_NOT_CHECKED not in verification
+    assert junit_results.HEAD_NOT_CHECKED not in verification
 
 
 def test_a_late_failing_lint_opens_a_draft_naming_the_rule_and_file(tmp_path: pathlib.Path) -> None:
