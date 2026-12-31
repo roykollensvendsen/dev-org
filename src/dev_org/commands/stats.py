@@ -13,9 +13,8 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, settings
-from dev_org.commands import stats_github, stats_repairs
+from dev_org.commands import stats_github, stats_repairs, stats_series
 from dev_org.settings import load_limits
-from dev_org.tui import stats_series
 
 if TYPE_CHECKING:
     import argparse

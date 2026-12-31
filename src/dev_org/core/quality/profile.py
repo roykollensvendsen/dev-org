@@ -341,7 +341,14 @@ _NAMED_ENTRIES = {
     "entries.commands.scenario": ("scenario_run",),
     "entries.commands.show": ("show_kept_pull",),
     "entries.commands.spec_check": ("spec_touches_files",),
-    "entries.commands.stats": ("stats_github", "stats_repairs"),
+    "entries.commands.stats": (
+        "stats_bottleneck",
+        "stats_checks",
+        "stats_github",
+        "stats_models",
+        "stats_repairs",
+        "stats_series",
+    ),
     "entries.commands.stop": ("stop_continuation", "stop_issue", "stop_issue_wiring"),
     "entries.commands.transcript": ("transcript_journal",),
     "entries.commands.work": (
