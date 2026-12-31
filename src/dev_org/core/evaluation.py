@@ -27,7 +27,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.ci_waiting import CiWaiter, CiWaitRecords
 from dev_org.core.lifecycle import LifecycleRecords, TaskLifecycle
 from dev_org.state.models import Task
 from dev_org.state.store import InMemoryStore
@@ -35,9 +34,43 @@ from dev_org.state.store import InMemoryStore
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from dev_org.state.models import CiWaitCondition
 
-class ReplayRecords(LifecycleRecords, CiWaitRecords, Protocol):
-    """The records one replay is kept in: those of the lifecycle and of the CI waiter."""
+
+class ReplayRecords(LifecycleRecords, Protocol):
+    """The records one replay is kept in: those of the lifecycle and the CI wait conditions."""
+
+    def get_wait_condition(self, task_id: str) -> CiWaitCondition | None:
+        """The CI wait condition held for a task, or None."""
+        ...
+
+    def save_wait_condition(self, condition: CiWaitCondition) -> None:
+        """Keep a CI wait condition."""
+        ...
+
+
+class ReplayWaiter(Protocol):
+    """What a replay asks of the CI waiter: hold a task at CI, then reconcile it."""
+
+    def wait_for_ci(self, *, task: Task, repo: str, sha: str, check_name: str, next_action: str) -> None:
+        """Put the task in Waiting on the named check."""
+        ...
+
+    def reconcile(self, *, task_id: str) -> str | None:
+        """Ask the CI adapter once and wake the task when its result is in."""
+        ...
+
+
+class MakeWaiter(Protocol):
+    """Builds the CI waiter a replay measures; the caller passes the real one (issue #6436).
+
+    The evaluator never imports how a task waits for CI, so judging a new
+    generation does not depend on the merge side's code.
+    """
+
+    def __call__(self, *, lifecycle: TaskLifecycle, ci: CountingCi, store: ReplayRecords) -> ReplayWaiter:
+        """A waiter over the replay's own lifecycle, counting CI double and records."""
+        ...
 
 
 @runtime_checkable
@@ -136,10 +169,12 @@ class ReplayEvaluator:
     def __init__(
         self,
         *,
+        make_waiter: MakeWaiter,
         make_store: Callable[[], ReplayRecords] | None = None,
         default_interval: timedelta = DEFAULT_INTERVAL,
     ) -> None:
-        """Bind the evaluator to a store factory and the default cadence."""
+        """Bind the evaluator to the CI waiter it measures, a store factory and the default cadence."""
+        self._make_waiter = make_waiter
         self._make_store = make_store or InMemoryStore
         self.default_interval = default_interval
 
@@ -204,7 +239,7 @@ class ReplayEvaluator:
         # A task that arrives while CI has not finished yet.
         store.save_task(task)
         lifecycle.dispatch(task)
-        waiter = CiWaiter(lifecycle=lifecycle, ci=ci, store=store)
+        waiter = self._make_waiter(lifecycle=lifecycle, ci=ci, store=store)
         waiter.wait_for_ci(
             task=task,
             repo="roykollensvendsen/dev-org",
@@ -242,9 +277,11 @@ __all__ = [
     "CLOCK_STEP",
     "DEFAULT_INTERVAL",
     "CountingCi",
+    "MakeWaiter",
     "ReconciliationPolicy",
     "ReplayEvaluator",
     "ReplayEvent",
     "ReplayRecords",
     "ReplayReport",
+    "ReplayWaiter",
 ]
