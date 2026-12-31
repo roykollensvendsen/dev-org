@@ -2,6 +2,7 @@
 
 - ``names``: the session, server and mark names every part shares.
 - ``version``: whether the installed tmux is there and new enough.
+- ``missing``: saying once that tmux is missing, and again only after it came back.
 - ``frame``: the one ``devorg`` session with its fixed and delivery windows.
 - ``own``: marking a window dev-org made, and reading a window's own mark.
 - ``claim``: claiming an unmarked ``devorg`` session on dev-org's own server.
@@ -16,6 +17,7 @@ a wrong one can kill the operator's shared tmux server.
 
 from __future__ import annotations
 
+from dev_org.core.tmux.missing import MISSING, TMUX_MISSING, MissingTmux
 from dev_org.core.tmux.names import DEVORG, DEVORG_TMUX_SERVER, OWNED_MARK, TmuxResult
 from dev_org.core.tmux.sessions import TmuxSessions
 from dev_org.core.tmux.version import tmux_available, tmux_meets_requirements, tmux_version
@@ -23,7 +25,10 @@ from dev_org.core.tmux.version import tmux_available, tmux_meets_requirements, t
 __all__ = [
     "DEVORG",
     "DEVORG_TMUX_SERVER",
+    "MISSING",
     "OWNED_MARK",
+    "TMUX_MISSING",
+    "MissingTmux",
     "TmuxResult",
     "TmuxSessions",
     "tmux_available",

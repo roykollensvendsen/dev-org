@@ -31,6 +31,8 @@ every session on it (AGENTS.md at the root, issue #330, t-GH-688).
   the exact-target helpers every `-t` goes through (TMUX-R26).
   Imports none of its siblings, so the folder has no import cycle.
 - `version.py` - whether the installed tmux is there and new enough.
+- `missing.py` - writes one `tmux.missing` record for each time tmux goes
+  missing, shared by the loop's tick and every delivery's end (TMUX-R30).
 - `frame.py` - the one `devorg` session with its fixed and delivery windows.
 - `own.py` - gives a window dev-org made its `@devorg` mark, and reads
   whether a window carries that mark itself (issue #6193).
