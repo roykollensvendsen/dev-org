@@ -111,6 +111,7 @@ def test_the_view_is_removed_at_the_end_under_a_stop_request(
         return None
 
     monkeypatch.setattr(tmux_ending, "real_remover", lambda: remove)
+    monkeypatch.setattr(tmux_ending, "real_present", lambda: lambda: True)
     args, _captured, _ = _entry(monkeypatch, tmp_path, runner=_RecordingRunner)
     monkeypatch.setattr(settings, "engine_model", lambda: "engy/model")
 
