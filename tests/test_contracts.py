@@ -13,11 +13,13 @@ from dev_org.commands import check
 from dev_org.commands.check import _gates
 from dev_org.core.contracts import (
     CONTRACT_CHANGE_LABEL,
+    ContractTest,
     Declared,
     consumer_tests,
     contract_change,
     declared,
     read_contract_tests,
+    untested_uses,
     version_problems,
 )
 
@@ -156,3 +158,14 @@ def test_the_aggregate_gate_turns_red_when_a_contract_test_fails() -> None:
 def test_a_change_without_a_contract_file_is_no_contract_change(tmp_path: Path) -> None:
     _repo(tmp_path, "hello")
     assert contract_change(["shop/engine/api.py"], _modules(), read_contract_tests(tmp_path)) == []
+
+
+def test_a_use_counts_as_tested_only_by_a_marked_test_in_the_consumers_folder() -> None:
+    view = declared("src/shop/view", CONSUMER_TOML.format(version=1))
+    elsewhere = "src/shop/engine/tests/test_side.py"
+    tests = [ContractTest(elsewhere, "shop.engine", "engine", 1)]
+    assert [(module.name, use) for module, use in untested_uses([view], tests)] == [
+        ("shop.view", "shop.engine:engine@1")
+    ]
+    tests.append(ContractTest("src/shop/view/tests/test_engine.py", "shop.engine", "engine", 1))
+    assert untested_uses([view], tests) == []
