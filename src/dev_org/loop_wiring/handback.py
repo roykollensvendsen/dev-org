@@ -19,13 +19,12 @@ from dev_org.core.ci_handback import (
     releasing,
     review_or_ci,
 )
-from dev_org.core.ci_only_failure import CiOnlyFailures
 from dev_org.core.ci_rerun_skip import local_failures_on
 from dev_org.core.ci_unreachable import UnreachableReruns
 from dev_org.core.main_green_queue import MainGreenQueue
 from dev_org.core.quality.deliveries import read_trace
 from dev_org.core.red_pr_sweep import noting
-from dev_org.core.repeated_red import RepeatedRed
+from dev_org.core.repeated_red import CiOnlyFailures, RepeatedRed
 from dev_org.core.review_retry import CONFLICTS_RETURNED, ReviewRetry
 from dev_org.gateway.github_ci_handback import (
     give_up_on,
