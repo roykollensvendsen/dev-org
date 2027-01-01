@@ -15,7 +15,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from dev_org.core import attempt_count, ci_budget
 from dev_org.core.comments import render_done_comment
@@ -28,16 +28,19 @@ from dev_org.core.delivery.ports import (
     MergedGateway,
     PartialReleaseGateway,
     PrFinalizeGateway,
+    SplitNoteGateway,
 )
 from dev_org.core.junit_results import HEAD_NOT_CHECKED
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import READY_LABEL as LABEL_READY
+from dev_org.core.split import TimeoutNoteFields, write_timeout_note
 from dev_org.core.verdicts import tick_criteria_in_body
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable, Mapping
 
+    from dev_org.core.comments import CommentBoard
     from dev_org.core.lifecycle import AttemptOutcome
 
 #: The state field value that closes an issue on the board (GIT-R24 step 1).
@@ -288,6 +291,50 @@ def mark_waiting_for_split(run: Run, gateway: DeliveryGateway) -> None:
         run.event("delivery.split_wait_mark_failed", {"error": str(error)})
         return
     run.event("delivery.split_wait_marked", {"label": LABEL_NEEDS_SPLIT})
+
+
+@dataclass(frozen=True)
+class SplitNote:
+    """What the ``split`` note of an attempt out of time is written from (BOARD-R28 step 4)."""
+
+    outcome: AttemptOutcome
+    answer: Mapping[str, object] | None
+    pr: str
+    attempt: int
+
+
+def write_split_note(run: Run, gateway: DeliveryGateway, note: SplitNote) -> None:
+    """Write the time-out's ``split`` note on the issue once, best-effort (issue #6521).
+
+    The note holds the engine's proposal when it meets BOARD-R29, and says
+    ``No split is proposed.`` otherwise; the split module decides which and
+    words it. The note names the attempt in a hidden line, so a second look
+    at the same ending writes no second note. A gateway without comments,
+    or a failed write, leaves the delivery as it was and is journaled.
+    """
+    number = run.external_id.removeprefix("GH-")
+    if not isinstance(gateway, SplitNoteGateway) or not number.isdigit():
+        return
+    fields = TimeoutNoteFields(
+        issue=int(number),
+        verdicts=evidence_reading.verdicts_from_outcome(note.outcome),
+        pr=_number_or_none(note.pr),
+        attempt=note.attempt,
+        when=datetime.now(UTC),
+        ending=run.attempt_id,
+    )
+    try:
+        posted = write_timeout_note(cast("CommentBoard", gateway), fields, note.answer)
+    except (RuntimeError, OSError, ValueError) as error:  # a failed note must not fail the delivery
+        run.event("delivery.split_note_failed", {"error": str(error)})
+        return
+    run.event("delivery.split_note_written" if posted.posted else "delivery.split_note_kept", {"pr": note.pr})
+
+
+def _number_or_none(pr: str) -> int | None:
+    """A pull request's number from its name (``PR-12``, ``#12`` or ``12``), or None."""
+    digits = pr.rsplit("-", 1)[-1].lstrip("#")
+    return int(digits) if digits.isdigit() else None
 
 
 def finish_merged(
