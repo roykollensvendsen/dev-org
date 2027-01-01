@@ -770,7 +770,7 @@ def test_bad_inputs_are_refused_in_words(tmp_path: pathlib.Path) -> None:
         assert_say_rules(answer, simulated=True)
         assert answer["outcome"] == "bad_input"
         assert answer["reason"] == "bad_input"
-    assert say_of(answers[0]) == "I can recap today, last night, or yesterday. Nothing was read."
+    assert say_of(answers[0]).endswith("Nothing was read. Ask me for today, last night, or yesterday.")
 
 
 def test_plain_start_answers_without_the_simulated_prefix(
