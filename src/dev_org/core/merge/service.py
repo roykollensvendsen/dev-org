@@ -449,6 +449,7 @@ class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):
             return MergedPullRequest(
                 merged=bool(raw.get("merged")),
                 merge_commit=str(raw.get("merge_commit") or ""),
+                merged_by=str(raw.get("merged_by") or ""),
             )
         return MergedPullRequest(merged=self._pr_merged(pr))
 

@@ -29,6 +29,8 @@ _MARKS = (f'"{_MERGED}"'.encode(), f'"{_ENDED}"'.encode())
 
 #: Who a merge record names when a person merged the pull request (GIT-R23).
 _BY_HAND = "operator"
+#: The rule of a merge by hand, whose ``by`` is the operator's login.
+_BY_HAND_RULE = "by_hand"
 
 
 @dataclass(frozen=True)
@@ -93,7 +95,14 @@ class MergedIssues:
             self._delivered.add(pr)
         elif kind == _MERGED and issue:
             moment = at if at.tzinfo else at.replace(tzinfo=UTC)
-            self._merges[issue] = Merge(pr, str(payload.get("by") or ""), moment.isoformat())
+            self._merges[issue] = Merge(pr, _merger(payload), moment.isoformat())
+
+
+def _merger(payload: Mapping[str, object]) -> str:
+    """Who merged; a merge by hand reads as the operator, whatever login it names (issue #6557)."""
+    if payload.get("rule") == _BY_HAND_RULE:
+        return _BY_HAND
+    return str(payload.get("by") or "")
 
 
 __all__ = ["Merge", "MergedIssues"]
