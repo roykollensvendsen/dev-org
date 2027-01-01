@@ -200,8 +200,9 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
 
     def _mandate(self, run: _Run, review_amendment: str) -> str:
         """The engine's mandate: the issue, the architecture brief, last time's failures, a review."""
+        directive = self.architecture_directive()
         root = self._active_dir()
-        directive = self.architecture_directive() + module_brief(run.issue, root)
+        directive += module_brief(run.issue, root)
         # A folder already at its most entries is named before the engine adds a file there (issue #6593).
         directive += full_folder_note(parse_issue(run.issue_text).expected_files, root)
         # A continued draft's prompt names what failed last time (issue #944).
