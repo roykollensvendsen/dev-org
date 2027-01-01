@@ -29,8 +29,9 @@ from typing import TYPE_CHECKING, Protocol
 from dev_org import cli_errors, cli_shell
 from dev_org import steer as _steer
 from dev_org.cli_shell import Exit, issue_arg, text_arg
-from dev_org.commands import durable_store, message_wiring, privilege, status
+from dev_org.commands import durable_store, message_wiring, privilege, say_through_hub, status
 from dev_org.core.message_channel import MessageChannel, MessageEvents
+from dev_org.state import forms
 from dev_org.state.models import Event
 from dev_org.state.store import TaskStore
 
@@ -268,25 +269,43 @@ def say(args: argparse.Namespace) -> int:
     """
     number = str(issue_arg(getattr(args, "issue", "") or None, command="say"))
     text = text_arg(list(getattr(args, "words", [])), command="say", noun="your words")
-    privilege.gate_privileged("say")
+    dry_run = bool(getattr(args, "dry_run", False))
+    token = say_through_hub.client_token()
+    if token is not None:
+        # A client that is not the hub says its words only through the hub (CLI-R40).
+        lines = say_through_hub.say(number, text, token=token, path=forms.api_socket_path(), dry_run=dry_run)
+    else:
+        privilege.gate_privileged("say")
+        lines = _say_here(number, text, dry_run=dry_run)
+    for line in lines:
+        cli_shell.result(line)
+    return int(Exit.OK)
+
+
+def _say_here(number: str, text: str, *, dry_run: bool) -> list[str]:
+    """Say the words through this machine's own log; return the lines to print."""
     store = _say_store()
     task = durable_store.task_of(store, number)
     running = _running_session(store, task) if task is not None else None
     if task is None or running is None:
         raise _nothing_runs(number)
-    if getattr(args, "dry_run", False):
-        cli_shell.result(f'would say to #{number}: "{text}"')
-        cli_shell.result("nothing was sent")
-        return int(Exit.OK)
+    if dry_run:
+        return [f'would say to #{number}: "{text}"', "nothing was sent"]
     session_id, attempt_id = running
     now = _now()
     _send(session_id, text, number)
     store.append_event(_said(task, attempt_id=attempt_id, session_id=session_id, text=text, now=now))
     after = status.issue_now(number)
     first = status.done_line(f"said to #{number}", now)
-    for line in [first, *after.lines, "  the session has your words:", f'  "{text}"']:
-        cli_shell.result(line)
-    return int(Exit.OK)
+    return [first, *after.lines, "  the session has your words:", f'  "{text}"']
 
 
-__all__ = ["answer", "say"]
+def say_on_hub(number: str, text: str, *, dry_run: bool) -> dict[str, object]:
+    """The hub's ``dev-org say`` for a client, as the answer the socket sends back (CLI-R40)."""
+    try:
+        return say_through_hub.said(_say_here(number, text, dry_run=dry_run))
+    except cli_shell.CliError as error:
+        return say_through_hub.refused(error)
+
+
+__all__ = ["answer", "say", "say_on_hub"]
