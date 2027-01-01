@@ -1,0 +1,143 @@
+diff --git a/src/dev_org/core/board/issues/backlog_graph/tests/test_backlog_graph.py b/src/dev_org/core/board/issues/backlog_graph/tests/test_backlog_graph.py
+index 88eb3a44f..0b32ff193 100644
+--- a/src/dev_org/core/board/issues/backlog_graph/tests/test_backlog_graph.py
++++ b/src/dev_org/core/board/issues/backlog_graph/tests/test_backlog_graph.py
+@@ -183,7 +183,7 @@ def test_the_quality_measure_lists_no_backlog_graph_file_as_taking_the_whole_sto
+     assert quality_history.whole_store([adapter.read(root, path) for path in files]) == []
+     wide = tmp_path / "dev_org" / "core" / "backlog_graph"
+     wide.mkdir(parents=True)
+-    (wide / "wide.py").write_text("from dev_org.state import Store\n", encoding="utf-8")
++    (wide / "wide.py").write_text("from dev_org.foundation.state import Store\n", encoding="utf-8")
+     found = quality_history.whole_store([adapter.read(tmp_path / "dev_org", wide / "wide.py")])
+     assert found == ["core/backlog_graph/wide.py"]
+ 
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_loop_wiring_whole_store_count.py b/src/dev_org/core/observe/quality/quality/tests/test_loop_wiring_whole_store_count.py
+index 330da9132..8de38d229 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_loop_wiring_whole_store_count.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_loop_wiring_whole_store_count.py
+@@ -19,10 +19,17 @@ def _wiring(imports: tuple[str, ...], type_imports: tuple[str, ...] = ()) -> Fil
+ 
+ def test_loop_wiring_taking_the_whole_store_raises_the_count() -> None:
+     """A loop wiring file that takes ``Store``, even for type checks only, is counted."""
+-    assert whole_store([_wiring(("state.store.Store",))]) == ["service/loop/loop_wiring/merge_pass.py"]
+-    assert whole_store([_wiring((), ("state.store.Store",))]) == ["service/loop/loop_wiring/merge_pass.py"]
++    assert whole_store([_wiring(("foundation.state.store.Store",))]) == [
++        "service/loop/loop_wiring/merge_pass.py"
++    ]
++    assert whole_store([_wiring((), ("foundation.state.store.Store",))]) == [
++        "service/loop/loop_wiring/merge_pass.py"
++    ]
+ 
+ 
+ def test_loop_wiring_on_record_contracts_is_not_counted() -> None:
+     """A loop wiring file naming only the small record contracts adds nothing."""
+-    assert whole_store([_wiring(("state.store.TaskStore",), ("state.store.EventStore",))]) == []
++    assert (
++        whole_store([_wiring(("foundation.state.store.TaskStore",), ("foundation.state.store.EventStore",))])
++        == []
++    )
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_quality_history.py b/src/dev_org/core/observe/quality/quality/tests/test_quality_history.py
+index a595c2d10..62d9f9ab1 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_quality_history.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_quality_history.py
+@@ -112,14 +112,14 @@ def test_the_daily_measure_records_the_files_that_take_the_whole_store(
+     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+ ) -> None:
+     """The real ``--record`` keeps them: type-only imports count, the store and the entries do not."""
+-    typed = "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from dev_org.state.store import Store\n"
+-    narrow = "from dev_org.state.store import InMemoryStore\n"
++    typed = "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from dev_org.foundation.state.store import Store\n"
++    narrow = "from dev_org.foundation.state.store import InMemoryStore\n"
+     files = {
+         "core/typed.py": typed,
+-        "core/plain.py": "from dev_org.state import Store\n",
++        "core/plain.py": "from dev_org.foundation.state import Store\n",
+         "core/narrow.py": narrow,
+-        "state/backup.py": typed,
+-        "service.py": typed,
++        "foundation/state/backup.py": typed,
++        "service/loop/service.py": typed,
+     }
+     for name, text in files.items():
+         path = tmp_path / "src" / "dev_org" / name
+@@ -135,7 +135,9 @@ def test_the_daily_measure_records_the_files_that_take_the_whole_store(
+ 
+ 
+ def test_the_whole_store_is_not_known_when_an_adapter_leaves_the_imports_out() -> None:
+-    facts = [FileFacts(path="core/a.go", lines=1, functions=(), classes=(), imports=("state.Store",))]
++    facts = [
++        FileFacts(path="core/a.go", lines=1, functions=(), classes=(), imports=("foundation.state.Store",))
++    ]
+     assert quality_history.whole_store(facts) is None
+ 
+ 
+diff --git a/src/dev_org/foundation/state/tests/test_architecture_store.py b/src/dev_org/foundation/state/tests/test_architecture_store.py
+index 31bad79ca..03e003c4e 100644
+--- a/src/dev_org/foundation/state/tests/test_architecture_store.py
++++ b/src/dev_org/foundation/state/tests/test_architecture_store.py
+@@ -70,12 +70,12 @@ def _write(src: pathlib.Path, name: str, source: str) -> None:
+ 
+ def test_a_new_whole_store_holder_is_refused(tmp_path: pathlib.Path) -> None:
+     tmp_path = tmp_path / "dev_org"
+-    _write(tmp_path, "core/new.py", '"""New."""\n\nfrom dev_org.state.store import Store\n')
+-    _write(tmp_path, "core/old.py", "from dev_org.state import Store\n")
+-    _write(tmp_path, "core/narrow.py", "from dev_org.state.store import TaskStore\n")
++    _write(tmp_path, "core/new.py", '"""New."""\n\nfrom dev_org.foundation.state.store import Store\n')
++    _write(tmp_path, "core/old.py", "from dev_org.foundation.state import Store\n")
++    _write(tmp_path, "core/narrow.py", "from dev_org.foundation.state.store import TaskStore\n")
+     # The store's own folder and the files that join the parts are not counted.
+-    _write(tmp_path, "state/inner.py", "from dev_org.state.store import Store\n")
+-    _write(tmp_path, "service.py", "from dev_org.state.store import Store\n")
++    _write(tmp_path, "foundation/state/inner.py", "from dev_org.foundation.state.store import Store\n")
++    _write(tmp_path, "service/loop/service.py", "from dev_org.foundation.state.store import Store\n")
+ 
+     (refusal,) = new_holders(tmp_path, allowed=("core/old.py",))
+     assert refusal.startswith("core/new.py:3 takes the whole Store")
+@@ -85,19 +85,19 @@ def test_a_new_whole_store_holder_is_refused(tmp_path: pathlib.Path) -> None:
+ 
+ def test_a_made_up_module_taking_only_small_contracts_is_accepted(tmp_path: pathlib.Path) -> None:
+     tmp_path = tmp_path / "dev_org"
+-    source = "from dev_org.state.store import AttemptStore, EventStore, TaskStore\n"
++    source = "from dev_org.foundation.state.store import AttemptStore, EventStore, TaskStore\n"
+     _write(tmp_path, "core/made_up.py", source)
+ 
+     assert new_holders(tmp_path, allowed=()) == []
+-    _write(tmp_path, "core/made_up.py", source + "from dev_org.state.store import Store\n")
++    _write(tmp_path, "core/made_up.py", source + "from dev_org.foundation.state.store import Store\n")
+     (refusal,) = new_holders(tmp_path, allowed=())
+     assert refusal.startswith("core/made_up.py:2 takes the whole Store and is not on the allowed list")
+ 
+ 
+ def test_the_allowed_list_names_only_real_holders(tmp_path: pathlib.Path) -> None:
+     tmp_path = tmp_path / "dev_org"
+-    _write(tmp_path, "core/held.py", "from dev_org.state import Store\n")
+-    _write(tmp_path, "core/narrowed.py", "from dev_org.state.store import TaskStore\n")
++    _write(tmp_path, "core/held.py", "from dev_org.foundation.state import Store\n")
++    _write(tmp_path, "core/narrowed.py", "from dev_org.foundation.state.store import TaskStore\n")
+ 
+     assert stale_entries(tmp_path, ("core/held.py", "core/narrowed.py")) == ["core/narrowed.py"]
+     assert list(ALLOWED) == sorted(ALLOWED)
+@@ -105,9 +105,7 @@ def test_the_allowed_list_names_only_real_holders(tmp_path: pathlib.Path) -> Non
+ 
+ def test_a_type_checking_import_counts_as_a_holder(tmp_path: pathlib.Path) -> None:
+     tmp_path = tmp_path / "dev_org"
+-    source = (
+-        "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from dev_org.state.store import Store\n"
+-    )
++    source = "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from dev_org.foundation.state.store import Store\n"
+     _write(tmp_path, "core/typed.py", source)
+ 
+     assert _measured(tmp_path) == ["core/typed.py"]
+diff --git a/tests/test_narrow_store_status.py b/tests/test_narrow_store_status.py
+index 727984d9c..0e3c242e1 100644
+--- a/tests/test_narrow_store_status.py
++++ b/tests/test_narrow_store_status.py
+@@ -59,7 +59,7 @@ def test_the_overview_asks_only_for_its_reads_and_the_settling_writes() -> None:
+ #: The gather files of status, health and show that issue #4398 names.
+ _GATHER_FILES = ("gather.py", "health_gather.py", "show_gather.py")
+ #: A type-only import of the whole contract, which the quality measure counts too.
+-_TYPED_WHOLE_STORE = "\nif TYPE_CHECKING:\n    from dev_org.state.store import Store\n"
++_TYPED_WHOLE_STORE = "\nif TYPE_CHECKING:\n    from dev_org.foundation.state.store import Store\n"
+ 
+ 
+ def test_the_quality_measure_refuses_a_whole_store_in_each_gather_file(tmp_path: pathlib.Path) -> None:

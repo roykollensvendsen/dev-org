@@ -1,0 +1,48 @@
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet.py b/src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet.py
+index efab5b4ea..bba71e07a 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet.py
+@@ -55,6 +55,18 @@ def base_of(root: pathlib.Path, mainline: tuple[str, ...] = MAINLINES) -> str |
+     return None
+ 
+ 
++#: Why the ratchet passes over the commit of the layer-folder move once (ADR-DEV-047).
++BEFORE_THE_MOVE = (
++    "the base main predates the layer-folder move (ADR-DEV-047): its modules cannot be compared"
++    " name by name with the moved ones, so the ratchet skips this once"
++)
++
++
++def before_the_folder_move(root: pathlib.Path, commit: str) -> bool:
++    """Whether ``commit`` still has the old flat layout: no ``src/dev_org/foundation/`` folder."""
++    return _git(root, "cat-file", "-e", f"{commit}:{SCOPE}/foundation").returncode != 0
++
++
+ def moved_modules(root: pathlib.Path, commit: str) -> dict[str, str]:
+     """Each module whose file Git sees renamed since ``commit``, to the module the file now sits in."""
+     done = _git(root, "diff", "-M", "--name-status", "-z", commit, "--", SCOPE)
+@@ -666,6 +678,8 @@ def mainline(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict[str, Any],
+     base = base_of(ROOT)
+     if base is None:
+         pytest.skip("no main to find the branch's base; fetch main to run the quality ratchet")
++    if before_the_folder_move(ROOT, base):
++        pytest.skip(BEFORE_THE_MOVE)
+     return measure_at(ROOT, base, tmp_path_factory.mktemp("base")), moved_modules(ROOT, base)
+ 
+ 
+diff --git a/tests/test_complexity_ratchet.py b/tests/test_complexity_ratchet.py
+index e25509010..0147b24bc 100644
+--- a/tests/test_complexity_ratchet.py
++++ b/tests/test_complexity_ratchet.py
+@@ -325,6 +325,11 @@ def test_the_changed_source_stays_at_or_below_the_main_it_started_from() -> None
+     base = base_of(ROOT)
+     if base is None:
+         pytest.skip("no main to find the branch's base; fetch main to run the ratchet")
++    if _git(ROOT, "cat-file", "-e", f"{base}:{SCOPE}/foundation").returncode != 0:
++        pytest.skip(
++            "the base main predates the layer-folder move (ADR-DEV-047): its files cannot be compared"
++            " path by path with the moved ones, so the ratchet skips this once"
++        )
+     problems = compare_with_base(ROOT, base)
+     assert not problems, "a change raised a measure above the main it started from; undo it:\n" + describe(
+         problems

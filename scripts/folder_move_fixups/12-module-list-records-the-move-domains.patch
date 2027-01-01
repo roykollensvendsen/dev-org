@@ -1,0 +1,33 @@
+diff --git a/tests/test_module_uses_declared.py b/tests/test_module_uses_declared.py
+index 37e59d4b8..cd9b459fd 100644
+--- a/tests/test_module_uses_declared.py
++++ b/tests/test_module_uses_declared.py
+@@ -25,9 +25,15 @@ FIRST_RECORDED = frozenset(
+     {"dev_org.adapters.agents", "dev_org.adapters.gateway", "dev_org.adapters.gateway.board_read"}
+ )
+ 
++#: The domain folders the layer-folder move made without uses (ADR-DEV-047, 1 Jan 2027):
++#: listing them would switch on an import check their code never had. Never add a name.
++MOVE_RECORDED = frozenset(
++    {"dev_org.service.board", "dev_org.service.delivery", "dev_org.service.hosts", "dev_org.service.journal"}
++)
++
+ #: The modules still allowed to leave their uses undeclared. Only ever shrinks.
+-#: Empty since issue #2413 declared the gateway's uses.
+-NOT_YET_DECLARED: frozenset[str] = frozenset()
++#: Emptied by issue #2413, which declared the gateway's uses; the move's four domains joined it.
++NOT_YET_DECLARED: frozenset[str] = MOVE_RECORDED
+ 
+ #: The command that prints a module's imports; ``{name}`` is the module.
+ IMPORTS_COMMAND = "uv run python -m tests.test_module_uses_declared {name}"
+@@ -60,8 +66,8 @@ def stale_entries(modules: list[module_map.Module], allowed: frozenset[str]) ->
+ def readded_entries(allowed: frozenset[str]) -> list[str]:
+     """A line for each listed name that was not among the modules first recorded."""
+     return [
+-        f"{name} was not on the list when issue #2331 recorded it, so it may not be added"
+-        for name in sorted(allowed - FIRST_RECORDED)
++        f"{name} was not on the list when issue #2331 or the folder move recorded it, so it may not be added"
++        for name in sorted(allowed - FIRST_RECORDED - MOVE_RECORDED)
+     ]
+ 
+ 
