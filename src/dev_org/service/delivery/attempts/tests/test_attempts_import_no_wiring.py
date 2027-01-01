@@ -10,7 +10,7 @@ import ast
 import pathlib
 import tomllib
 
-from dev_org.foundation.state.trace_records.trace import read_trace
+from dev_org.foundation.state.trace_records.trace import iter_trace
 from dev_org.service.delivery import attempt_time, delivery_wiring
 from dev_org.service.delivery.attempts import run
 
@@ -56,4 +56,4 @@ def test_the_engine_run_reads_the_trace_through_its_seams_not_the_follow_package
     declared = tomllib.loads((ATTEMPTS / "module.toml").read_text(encoding="utf-8"))
     assert not list(filter(_reaches_the_trace, declared["module"]["uses"]))
     assert delivery_wiring.issue_attempt_time.func is attempt_time.for_issue
-    assert delivery_wiring.issue_attempt_time.keywords == {"read": read_trace}
+    assert delivery_wiring.issue_attempt_time.keywords == {"read": iter_trace}
