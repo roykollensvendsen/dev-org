@@ -60,8 +60,11 @@ def test_a_folder_board_with_no_ready_issue_still_looks_once_and_exits_zero(
 
     assert look(seam, cet(9, 0, 5)) == 0
 
-    kinds = [kind for kind, _ in _loop_records(seam)]
-    assert kinds == ["loop.started", "loop.stopped"]
+    records = _loop_records(seam)
+    assert [kind for kind, _ in records] == ["loop.started", "loop.stopped"]
+    assert records[-1][1] == loop_start.ONCE_ASKER["by"]  # LOG-R26 holds with nothing to pick
+    stopped = next(r for r in seam.log.read_all() if r.event_type == "loop.stopped")
+    assert not stopped.payload.get("runs_on")  # no attempt was started, so none runs on
 
 
 class _Delivery:
