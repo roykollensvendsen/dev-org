@@ -38,6 +38,14 @@ class RestRecords(EntryRecords, CommsRecords, Protocol):
         ...
 
 
+class SayWords(Protocol):
+    """The hub's own ``dev-org say``: the issue and words in, the answer to print out."""
+
+    def __call__(self, number: str, text: str, *, dry_run: bool) -> dict[str, Any]:
+        """Say ``text`` to issue ``number``, or only say what would be said."""
+        ...
+
+
 class RestService:
     """REST-facing use cases, sharing identity and use cases with MCP (A77).
 
@@ -47,15 +55,26 @@ class RestService:
     with the same denial-by-default rule MCP applies.
     """
 
-    def __init__(self, *, store: RestRecords, policy: PolicyEngine, ledger: str | Path | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        store: RestRecords,
+        policy: PolicyEngine,
+        ledger: str | Path | None = None,
+        say_words: SayWords | None = None,
+    ) -> None:
         """Bind the REST service to the store, policy, and the shared entry service.
 
         ``ledger`` is the issued-token ledger session tokens are checked
         against; the default is the state folder's own (issue #271).
+        ``say_words`` runs the hub's own ``dev-org say`` and returns its
+        answer; the caller chooses it (CLI-R40). Without it the service
+        takes no words for a delivery.
         """
         self.store = store
         self.policy = policy
         self.ledger = ledger
+        self.say_words = say_words
         self._entries = EntryService(store=store, policy=policy, source="rest")
 
     def _principal(self, claims: dict[str, Any] | None) -> PrincipalContext:
@@ -84,6 +103,18 @@ class RestService:
         self._session(token)
         rows = self.store.events_after(int(after_seq), limit=max(1, min(int(limit), 500)))
         return [event.model_dump(mode="json") for event in rows]
+
+    def say(self, token: str | None, issue: str, text: str, *, dry_run: bool = False) -> dict[str, Any]:
+        """Send: the operator's words into one issue's running delivery (CLI-R40).
+
+        The hub says them as ``dev-org say`` does there, and answers with the
+        lines to print, or the refusal the hub's own command would give.
+        """
+        self._session(token)
+        if self.say_words is None:
+            msg = "this hub takes no words for a delivery"
+            raise LookupError(msg)
+        return self.say_words(str(issue), str(text), dry_run=dry_run)
 
     def inbox(self, token: str | None, session_id: str) -> list[dict[str, Any]]:
         """Read: the durable messages addressed to ``session_id``'s role."""
