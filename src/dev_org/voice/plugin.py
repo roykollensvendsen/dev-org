@@ -104,14 +104,27 @@ def _default_fixture() -> Path:
     return package_root / "example" / "shop"
 
 
-def _state_dir(arguments: argparse.Namespace) -> Path:
-    """The folder holding the whats-new mark, when the caller gives one."""
+def _state_dir(arguments: argparse.Namespace) -> Path | None:
+    """The folder holding the whats-new mark, when the caller gives one.
+
+    A simulated start given none keeps its mark in memory, so it never
+    reads dev-org's own state folder (VOICE-R30, BOX-R7).
+    """
     if arguments.state_dir:
         return Path(arguments.state_dir)
     env_state = os.environ.get("DEVORG_VOICE_STATE_DIR")
     if env_state:
         return Path(env_state)
-    return forms.state_dir()
+    return None if arguments.simulate is not None else forms.state_dir()
+
+
+def _refuse_unknown_variant(fixture_dir: Path, variant: str | None) -> None:
+    """Stop a start whose variant the fixture does not hold, naming those it does (VOICE-R30)."""
+    if not variant or (fixture_dir / "variants" / f"{variant}.json").is_file():
+        return
+    names = sorted(path.stem for path in (fixture_dir / "variants").glob("*.json"))
+    message = f"dev-org voice: no such variant: {variant}; the variants are: {', '.join(names) or 'none'}"
+    raise SystemExit(message)
 
 
 def _moment(raw: str | None) -> datetime | None:
@@ -454,9 +467,12 @@ def _parser() -> argparse.ArgumentParser:
 def _plugin_from(argv: list[str] | None) -> VoicePlugin:
     """The plug-in the command line and the environment ask for; a flag wins over the environment."""
     arguments = _parser().parse_args(argv)
+    fixture_dir = _records_dir(arguments)
+    variant = arguments.variant or arguments.simulate or None
+    _refuse_unknown_variant(fixture_dir, variant)
     service = LookService(
-        fixture_dir=_records_dir(arguments),
-        variant=arguments.variant or arguments.simulate or None,
+        fixture_dir=fixture_dir,
+        variant=variant,
         clock=_moment(arguments.clock or os.environ.get("DEVORG_CLOCK")),
         state_dir=_state_dir(arguments),
         last_asked=_moment(arguments.last_asked or os.environ.get("DEVORG_VOICE_LAST_ASKED")),
