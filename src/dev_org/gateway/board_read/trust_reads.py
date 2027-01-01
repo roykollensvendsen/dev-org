@@ -86,6 +86,14 @@ def _is_ready_event(node: dict[str, Any]) -> bool:
     return node.get("__typename") == "LabeledEvent" and named == READY_LABEL
 
 
+def newest_ready_actor(issue: dict[str, Any]) -> str | None:
+    """Who made the newest add of ``ready`` in one issue's answer ("" for a deleted account), or None."""
+    ready_events = [n for n in _nodes(issue, "timelineItems") if _is_ready_event(n)]
+    if not ready_events:
+        return None
+    return _login(max(ready_events, key=lambda n: str(n.get("createdAt") or "")), "actor")
+
+
 def _edits(issue: dict[str, Any]) -> list[tuple[str, str]]:
     """Every title rename and body edit of one issue, as (time, login)."""
     renames = [n for n in _nodes(issue, "timelineItems") if n.get("__typename") == "RenamedTitleEvent"]

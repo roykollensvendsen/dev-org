@@ -206,6 +206,8 @@ DELIVERY_LINT_COMMAND = "uv run ruff check --output-format concise --quiet . && 
 #: The board and gateway the run reads here (issue #3920); the board wiring builds both.
 delivery_board = _board_wiring.delivery_board
 delivery_gateway = _board_wiring.delivery_gateway
+#: Who last added ``ready``, which the runner asks before its engine runs (issue #6594).
+ready_author_reader = _board_wiring.ready_author_reader
 CONFIG_DIR = settings.CONFIG_DIR
 #: The time an issue's next attempt gets, read from the trace by the follow
 #: package's reader (issue #5310): bound here, so the engine run needs neither.
