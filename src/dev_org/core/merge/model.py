@@ -74,11 +74,13 @@ class MergedPullRequest:
     list, so the pass can tell a merge from a closure. ``merged`` is what the
     gateway positively confirms: only that is written down as ``pr.merged``.
     ``merge_commit`` is the merge commit's SHA, for the event the catalogue
-    names.
+    names. ``merged_by`` is the login GitHub names as the merger, empty when
+    it names none (issue #6557).
     """
 
     merged: bool = False
     merge_commit: str = ""
+    merged_by: str = ""
 
 
 @dataclass(frozen=True)

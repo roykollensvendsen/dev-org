@@ -49,6 +49,17 @@ def merged_comment_written(bodies: Sequence[str], pr: int | str) -> bool:
     return any(marker in body for body in bodies)
 
 
+def merger_words(by: str, rule: str) -> str:
+    """Who merged, as the comment's first line names them.
+
+    A merge by hand names the operator's login GitHub gave (issue #6557), so
+    the line reads ``the operator (login)``.
+    """
+    if by in MERGER_WORDS:
+        return MERGER_WORDS[by]
+    return f"the operator ({by})" if rule == "by_hand" and by else by
+
+
 def render_merged_comment(merge: Mapping[str, object], merged_at: datetime) -> str:
     """The merged comment, from the payload of the ``pr.merged`` event.
 
@@ -60,7 +71,7 @@ def render_merged_comment(merge: Mapping[str, object], merged_at: datetime) -> s
     rule = str(merge.get("rule") or "")
     when = comments.format_absolute_time(merged_at)
     sentences = [
-        f"Merged by {MERGER_WORDS.get(by, by)} on {when}: pull request #{pr} is now on main.",
+        f"Merged by {merger_words(by, rule)} on {when}: pull request #{pr} is now on main.",
         MERGE_RULE_LINES.get(rule, f"Rule: {rule}."),
         f"Approved by: {merge.get('approved_by') or NO_APPROVAL}.",
         "Needs you: nothing.",

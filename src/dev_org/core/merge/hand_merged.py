@@ -4,8 +4,9 @@ The merge pass writes down only the merges it armed. A pull request the
 operator merged on GitHub left the open list unseen, so its issue never said
 why it went in. Every pass now keeps each open PR in ``MergeState.seen_open``.
 One gone at the next pass that the service never armed, and that GitHub
-confirms merged, gets its ``pr.merged`` and merged comment with ``by:
-operator`` and the rule ``by_hand``. Replacing ``seen_open`` with this pass's
+confirms merged, gets its ``pr.merged`` and merged comment with ``by`` the
+login GitHub names as its merger (``operator`` when it names none, issue
+#6557) and the rule ``by_hand``. Replacing ``seen_open`` with this pass's
 open list is what keeps the same merge from being written twice.
 """
 
@@ -41,7 +42,8 @@ def record_hand_merged(
     for pr in [number for number in seen_open if number not in open_now and number not in armed]:
         merged = facts(pr)
         if merged.merged:
-            write({"pr": pr, "merge_commit": merged.merge_commit, "by": HAND_ACTOR, "rule": HAND_RULE})
+            by = merged.merged_by or HAND_ACTOR
+            write({"pr": pr, "merge_commit": merged.merge_commit, "by": by, "rule": HAND_RULE})
             written.append(pr)
     seen_open.clear()
     seen_open.update(open_now)
