@@ -13,7 +13,7 @@ from dev_org.core.board_files import EXPERT_LIMIT
 if TYPE_CHECKING:
     import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[4]
 FOLDER = ROOT / "src" / "dev_org" / "attempts"
 GUIDE = FOLDER / "AGENTS.md"
 
