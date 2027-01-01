@@ -52,7 +52,7 @@ def _hold_health_still(monkeypatch: pytest.MonkeyPatch, folder: pathlib.Path) ->
     monkeypatch.setattr(health, "_loop_running", lambda: True)
     monkeypatch.setattr(health, "_blocked", lambda: None)
     monkeypatch.setattr(health, "_merge_pass_heartbeat", lambda **_: None)
-    monkeypatch.setattr(service, "read_trace_records", lambda _path: [])
+    monkeypatch.setattr(service, "records_of", lambda _path, _kinds: [])
     # The work rows read the trace from the settings' folder (issue #4490).
     monkeypatch.setattr(settings, "CONFIG_DIR", folder)
     seen = now - timedelta(minutes=10, seconds=30)
