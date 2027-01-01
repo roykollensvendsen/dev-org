@@ -104,6 +104,7 @@
 "tests/test_sync_documented_output.py" = ["docs/"]
 "tests/test_system_diagrams.py" = ["docs/"]
 "tests/test_text_only_check_time.py" = ["decisions/", "docs/", "skills/"]
+"tests/test_text_or_code_paths.py" = ["decisions/", "docs/", "skills/"]
 "tests/test_tui_module_time.py" = ["src/dev_org/tui/module.toml"]
 "tests/test_tui_suite_time.py" = ["src/dev_org/tui/AGENTS.md", "src/dev_org/tui/module.toml"]
 "tests/test_unstated_decisions.py" = ["decisions/"]
