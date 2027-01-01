@@ -76,10 +76,10 @@ def test_a_real_start_checks_the_login_token_and_is_not_marked(start: Callable[.
 
 def test_a_named_variant_wins_over_the_simulated_one(start: Callable[..., VoicePlugin]) -> None:
     simulated = start("--simulate", "no-credit").service
-    named = start("--simulate", "no-credit", "--variant", "other").service
+    named = start("--simulate", "no-credit", "--variant", "empty").service
     assert simulated is not None
     assert named is not None
-    assert (simulated.variant, named.variant) == ("no-credit", "other")
+    assert (simulated.variant, named.variant) == ("no-credit", "empty")
 
 
 def test_a_flag_wins_over_the_environment(
