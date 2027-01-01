@@ -79,6 +79,7 @@ uses = [
     "dev_org.core.board.issues.waiting_conflicts",
     "dev_org.core.delivery.workspace.workspace",
     "dev_org.foundation.state.trace_records.trace",
+    "dev_org.foundation.state.trace_records.trace_window",
     "dev_org.adapters.gateway.github",
     "dev_org.service.hosts.gh_app_run",
     "dev_org.foundation.support.git_run",
