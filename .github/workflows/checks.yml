@@ -746,7 +746,7 @@ jobs:
       # message (issue #4920). It runs only when the group jobs ran: a
       # docs-only pull request skips them, so no report exists to count and
       # the count would always fall short.
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.checks.result == 'success'
         with:
           pattern: junit-*
@@ -761,7 +761,7 @@ jobs:
       # combines them, then prints the total. The download is scoped to the code
       # path, exactly like the replay check above, because a docs-only change
       # never runs the group jobs and so uploads no coverage to combine.
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.changes.outputs.code == 'true'
         with:
           pattern: coverage-*
@@ -842,7 +842,7 @@ jobs:
         with:
           ref: main              # the newest main, not only the commit just checked
           persist-credentials: false   # the push below carries the app's token
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: junit-*
           path: junit
