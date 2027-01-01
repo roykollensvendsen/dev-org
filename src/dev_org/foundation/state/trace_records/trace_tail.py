@@ -73,12 +73,18 @@ def _midnight(now: datetime) -> datetime:
     return now.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
-def _dates(midnight: datetime, now: datetime) -> tuple[bytes, ...]:
-    """Every calendar date a moment from midnight to now can carry, in any time zone."""
+def _may_matter(midnight: datetime, now: datetime) -> re.Pattern[bytes]:
+    """A pattern for a line that may matter: a delivery's start or end, or a record from today.
+
+    Today is every calendar date a moment from midnight to now can carry, in
+    any time zone. One pattern searches a line in a single pass, where a check per date took
+    most of a first read of a 600 MB trace (issue #6664).
+    """
     first = (midnight.astimezone(UTC) - timedelta(days=1)).date()
     last = (now.astimezone(UTC) + timedelta(days=1)).date()
     days = (last - first).days
-    return tuple(str(first + timedelta(days=n)).encode() for n in range(days + 1))
+    dates = [re.escape(str(first + timedelta(days=n))) for n in range(days + 1)]
+    return re.compile("|".join([r"delivery\.", r"loop\.picked", *dates]).encode())
 
 
 class TraceTail:
@@ -121,7 +127,7 @@ class TraceTail:
         if size < self.offset:
             self._restart()  # the trace was rotated or cut short: read it again from the top
         if size > self.offset:
-            self._take(self._whole_lines(size), midnight, _dates(midnight, now))
+            self._take(self._whole_lines(size), midnight, _may_matter(midnight, now))
         return [*self._running(now), *self.today]
 
     def _turn_day(self, midnight: datetime) -> None:
@@ -148,10 +154,10 @@ class TraceTail:
                 self.offset += end
                 yield from chunk[:end].splitlines()
 
-    def _take(self, lines: Iterable[bytes], midnight: datetime, dates: tuple[bytes, ...]) -> None:
+    def _take(self, lines: Iterable[bytes], midnight: datetime, may_matter: re.Pattern[bytes]) -> None:
         """Keep each line that parses to a record the screens may need."""
         for line in lines:
-            record = _parse(line, dates)
+            record = _parse(line, may_matter)
             if record is not None:
                 self._keep(record, midnight)
 
@@ -168,19 +174,12 @@ def _since(record: Record, moment: datetime) -> bool:
     return found is not None and found >= moment
 
 
-def _may_matter(line: bytes, dates: tuple[bytes, ...]) -> bool:
-    """Whether a line can be a delivery's start or end, or a record from today.
+def _parse(line: bytes, may_matter: re.Pattern[bytes]) -> Record | None:
+    """The record one trace line holds, or None for a line that cannot matter or parse.
 
     Most of a long trace is older days; only lines that may matter are parsed.
     """
-    if b"delivery." in line or b"loop.picked" in line:
-        return True
-    return any(d in line for d in dates)
-
-
-def _parse(line: bytes, dates: tuple[bytes, ...]) -> Record | None:
-    """The record one trace line holds, or None for a line that cannot matter or parse."""
-    if not _may_matter(line, dates):
+    if may_matter.search(line) is None:
         return None
     try:
         record = json.loads(line)
