@@ -112,8 +112,9 @@ DATA_FOLDERS = {"core/repository_templates": "core/plan/repository/repository_te
 #: Entries of ``src/dev_org`` that stay where they are without a row.
 STAYS = {"py.typed", "schemas", "core/tests", "_version.py"}
 
-#: Tracked files the rewrite leaves alone: dated records, the history, the table itself, this script.
-SKIP_PREFIXES = ("CHANGELOG.md", "docs/changelog/")
+#: Tracked files the rewrite leaves alone: dated records, the history, the kept test evidence,
+#: the table itself, this script and its recorded fixups, which are written against the moved tree.
+SKIP_PREFIXES = ("CHANGELOG.md", "docs/changelog/", "evidence/", "scripts/folder_move_fixups/")
 TEXT_SUFFIXES = {
     ".py",
     ".md",
@@ -1855,7 +1856,13 @@ def add_domain_modules(summary: Summary) -> list[Path]:
                 ]
             else:
                 lines += ["uses = [", *[f'    "{u}",' for u in sorted(uses)], "]"]
-            lines.append("")
+            lines += [
+                "",
+                "# Who looks after the domain folder: read by dev-org who and the delivery brief.",
+                "[maintainers]",
+                'module_expert = "AGENTS.md"',
+                "",
+            ]
             toml.write_text("\n".join(lines))
             made.append(toml)
             guide = folder / "AGENTS.md"

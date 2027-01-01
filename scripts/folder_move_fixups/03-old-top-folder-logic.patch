@@ -1,0 +1,901 @@
+diff --git a/src/dev_org/adapters/agents/tests/test_status_in_flight_line.py b/src/dev_org/adapters/agents/tests/test_status_in_flight_line.py
+index 780cc412c..29b942ec6 100644
+--- a/src/dev_org/adapters/agents/tests/test_status_in_flight_line.py
++++ b/src/dev_org/adapters/agents/tests/test_status_in_flight_line.py
+@@ -82,7 +82,7 @@ def test_a_partial_record_names_only_what_the_log_journals() -> None:
+ 
+ def test_the_status_module_no_longer_counts_line_two_over_ten() -> None:
+     """The quality measure lists no render function of the status module over complexity ten."""
+-    doc = quality.measure(RENDER.parents[2], adapter=PythonAdapter())
++    doc = quality.measure(RENDER.parents[3], adapter=PythonAdapter())
+     status = next(module for module in doc["modules"] if module["module"] == "entries.commands.status")
+     named = [entry["function"] for entry in status["complex"]["over_10"]]
+-    assert not [name for name in named if name.startswith("commands/status/render.py:")]
++    assert not [name for name in named if name.startswith("entries/commands/status/render.py:")]
+diff --git a/src/dev_org/adapters/gateway/github/tests/test_ci_job_log_tests_place.py b/src/dev_org/adapters/gateway/github/tests/test_ci_job_log_tests_place.py
+index 8ec1562a4..b3aaac447 100644
+--- a/src/dev_org/adapters/gateway/github/tests/test_ci_job_log_tests_place.py
++++ b/src/dev_org/adapters/gateway/github/tests/test_ci_job_log_tests_place.py
+@@ -7,7 +7,7 @@ from pathlib import Path
+ from dev_org.entries.commands import tests_owners
+ 
+ HERE = Path(__file__).parent
+-ROOT = HERE.parents[4]
++ROOT = HERE.parents[5]
+ MOVED = ("test_ci_handback_long_log.py", "test_ci_job_log_redirect.py")
+ FIXTURE = "ci_job_log_run_51772332503_checks_3_14_2.txt"
+ 
+diff --git a/src/dev_org/adapters/machines/providers/tests/test_sandbox_job.py b/src/dev_org/adapters/machines/providers/tests/test_sandbox_job.py
+index 0e7230902..d7f7af820 100644
+--- a/src/dev_org/adapters/machines/providers/tests/test_sandbox_job.py
++++ b/src/dev_org/adapters/machines/providers/tests/test_sandbox_job.py
+@@ -131,7 +131,7 @@ def test_a_job_runs_once_through_the_door(
+ 
+ def test_the_quality_measure_finds_no_shortcut_in_the_sandbox_command() -> None:
+     """``dev-org quality --json`` lists no import of the sandbox command that skips its door."""
+-    src = Path(sandbox_cmd.__file__).parents[1]
++    src = Path(sandbox_cmd.__file__).parents[2]
+     doc = quality.measure(src, adapter=PythonAdapter(), profile=quality_profile.load(src.parents[1]))
+     modules = {m["module"]: m for m in doc["modules"]}
+ 
+diff --git a/src/dev_org/core/delivery/checks/module_tests.py b/src/dev_org/core/delivery/checks/module_tests.py
+index 129e24bb6..3c310c09a 100644
+--- a/src/dev_org/core/delivery/checks/module_tests.py
++++ b/src/dev_org/core/delivery/checks/module_tests.py
+@@ -149,12 +149,26 @@ def _is_code(path: str) -> bool:
+ def _narrow(paths: Sequence[str], modules: Sequence[Module]) -> list[Module] | None:
+     """The modules whose tests cover a change of these code files, or None for the whole suite."""
+     touched = [_touched(path, modules) for path in paths]
+-    reached = affected(set().union(*touched), modules)
++    direct = set().union(*touched)
++    # A domain folder's module.toml lists uses for the folder guard, not tests (ADR-DEV-047):
++    # a change does not reach other modules through it, nor widen the choice to the suite.
++    through = [m for m in modules if m in direct or m.tests or not _is_domain(m)]
++    reached = affected(direct, through)
+     if not all(touched) or not all(module.tests for module in reached):
+         return None
+     return reached
+ 
+ 
++#: The layer folders of ADR-DEV-047; a folder right inside one is a domain folder.
++LAYER_FOLDERS = ("foundation", "model", "adapters", "core", "service", "entries")
++
++
++def _is_domain(module: Module) -> bool:
++    """Whether a module is a domain folder, as ``src/dev_org/entries/commands``."""
++    parts = Path(module.folder).parts
++    return len(parts) == PACKAGE_DEPTH + 2 and parts[-2] in LAYER_FOLDERS
++
++
+ def _chosen(reached: Sequence[Module]) -> dict[str, str]:
+     """The folders and the named tests of the modules a change reaches, as two of the job's outputs."""
+     tests = {test for module in reached for test in (*module.tests, *module.guards)}
+diff --git a/src/dev_org/core/delivery/steps/delivery/local_tests.py b/src/dev_org/core/delivery/steps/delivery/local_tests.py
+index 9a76bae40..ae25a0de0 100644
+--- a/src/dev_org/core/delivery/steps/delivery/local_tests.py
++++ b/src/dev_org/core/delivery/steps/delivery/local_tests.py
+@@ -92,25 +92,28 @@ def module_list_tests(paths: Sequence[str], root: pathlib.Path) -> tuple[str, ..
+         shared = (root / "tests").glob("test_*_module_tests.py")
+         found = [*shared, *(root / "src").rglob("test_*_module_tests.py")]
+         return tuple(sorted(test.relative_to(root).as_posix() for test in found))
+-    names = {_top_module(path) for path in paths} - {""}
++    folders = {folder for path in paths for folder in _module_folders(path)}
+     # A module's list test lies in tests/ or, since epic #5765, in the module's own tests/ folder.
+     named = (
+         place
+-        for name in names
++        for folder in folders
+         for place in (
+-            f"tests/test_{name}_module_tests.py",
+-            f"src/dev_org/{name}/tests/test_{name}_module_tests.py",
++            f"tests/test_{folder.name}_module_tests.py",
++            f"{folder}/tests/test_{folder.name}_module_tests.py",
+         )
+     )
+     return tuple(sorted(test for test in named if (root / test).is_file()))
+ 
+ 
+-def _top_module(path: str) -> str:
+-    """The folder under ``src/dev_org/`` a changed file sits in; empty for any other file."""
++def _module_folders(path: str) -> list[PurePosixPath]:
++    """Each folder under ``src/dev_org/`` a changed file sits in; empty for any other file.
++
++    The layer folders nest a module below its layer and domain (ADR-DEV-047).
++    """
+     parts = PurePosixPath(path).parts
+-    if parts[:2] != ("src", "dev_org") or not parts[3:]:
+-        return ""
+-    return parts[2]
++    if parts[:2] != ("src", "dev_org"):
++        return []
++    return [PurePosixPath(*parts[:end]) for end in range(3, len(parts))]
+ 
+ 
+ def with_red(tests: Sequence[str], red_files: Iterable[str]) -> tuple[str, ...]:
+diff --git a/src/dev_org/core/delivery/workspace/workspace/tests/test_audit_door.py b/src/dev_org/core/delivery/workspace/workspace/tests/test_audit_door.py
+index d6ad49227..aa27c1840 100644
+--- a/src/dev_org/core/delivery/workspace/workspace/tests/test_audit_door.py
++++ b/src/dev_org/core/delivery/workspace/workspace/tests/test_audit_door.py
+@@ -76,13 +76,13 @@ def test_the_audit_command_imports_only_the_audit_door() -> None:
+ 
+ 
+ def test_the_audit_door_knows_no_adapter() -> None:
+-    """The door imports only core modules, never the gateway or an engine (ADR-DEV-012)."""
++    """The door imports only core modules, its model included, never the gateway or an engine (ADR-DEV-012)."""
+     ours = {
+         name
+         for name in _modules(SRC / "core" / "observe" / "watch" / "audit_door.py")
+         if name.startswith("dev_org")
+     }
+-    assert {name for name in ours if not name.startswith("dev_org.core")} == set()
++    assert {name for name in ours if not name.startswith(("dev_org.core", "dev_org.model"))} == set()
+ 
+ 
+ @pytest.mark.parametrize(("name", "origin"), ORIGINS.items())
+diff --git a/src/dev_org/core/observe/flow/flow/tests/test_flow_same_test_hold.py b/src/dev_org/core/observe/flow/flow/tests/test_flow_same_test_hold.py
+index 2e3766116..4a7ac1604 100644
+--- a/src/dev_org/core/observe/flow/flow/tests/test_flow_same_test_hold.py
++++ b/src/dev_org/core/observe/flow/flow/tests/test_flow_same_test_hold.py
+@@ -79,9 +79,12 @@ def test_the_relief_payload_names_the_issue_the_test_the_attempts_and_the_rule()
+ 
+ 
+ def test_the_rule_imports_nothing_outside_the_core_and_the_state() -> None:
++    """The core here is the core and its model, the two folders the old ``dev_org.core`` became."""
+     tree = ast.parse(Path(same_test_hold.__file__).read_text(encoding="utf-8"))
+     own = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
+     own |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+     project = {name for name in own if name.startswith("dev_org")}
+     assert project
+-    assert all(name.startswith(("dev_org.core", "dev_org.foundation.state")) for name in project)
++    assert all(
++        name.startswith(("dev_org.core", "dev_org.model", "dev_org.foundation.state")) for name in project
++    )
+diff --git a/src/dev_org/core/observe/quality/quality/history.py b/src/dev_org/core/observe/quality/quality/history.py
+index e05b65c91..ba192cac5 100644
+--- a/src/dev_org/core/observe/quality/quality/history.py
++++ b/src/dev_org/core/observe/quality/quality/history.py
+@@ -31,9 +31,11 @@ TREND_MEASURES = ("grade", "lines", "cc_max", "over_10", "functions_over_80", "c
+ #: The system measure that lists the files taking the whole record store (issue #3095, epic #2917).
+ WHOLE_STORE = "whole_store"
+ #: The names the record store's whole contract is imported by.
+-STORE_NAMES = frozenset({"state.Store", "state.store.Store"})
++STORE_NAMES = frozenset({"foundation.state.Store", "foundation.state.store.Store"})
+ #: The files that join dev-org's parts together, where taking the whole store is meant.
+-STORE_ENTRIES = frozenset({"service.py", "entries/api/rest/service.py", "entries/api/mcp/service.py"})
++STORE_ENTRIES = frozenset(
++    {"service/loop/service.py", "entries/api/rest/service.py", "entries/api/mcp/service.py"}
++)
+ 
+ 
+ def whole_store(facts: Iterable[FileFacts]) -> list[str] | None:
+@@ -54,7 +56,7 @@ def _all_imports(file: FileFacts) -> frozenset[str] | None:
+ 
+ 
+ def _joins_store(path: str) -> bool:
+-    return path.startswith("state/") or path in STORE_ENTRIES
++    return path.startswith("foundation/state/") or path in STORE_ENTRIES
+ 
+ 
+ def big_functions(facts: Iterable[FileFacts], profile: Profile) -> list[dict[str, Any]]:
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_interface_shortcuts_note.py b/src/dev_org/core/observe/quality/quality/tests/test_interface_shortcuts_note.py
+index 3b523c943..4e3f84930 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_interface_shortcuts_note.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_interface_shortcuts_note.py
+@@ -188,7 +188,7 @@ def _imported_modules(dotted: str) -> set[str]:
+ 
+ def _imports_an_adapter(dotted: str) -> bool:
+     parts = (name.split(".") for name in _imported_modules(dotted))
+-    return any(len(p) > 1 and p[0] == "dev_org" and p[1] in ADAPTER_LAYERS for p in parts)
++    return any(len(p) > 2 and p[:2] == ["dev_org", "adapters"] and p[2] in ADAPTER_LAYERS for p in parts)
+ 
+ 
+ def test_owner_imports_the_adapter_column_is_what_the_owners_import() -> None:
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_machines_front.py b/src/dev_org/core/observe/quality/quality/tests/test_machines_front.py
+index 8d0404a91..14f153930 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_machines_front.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_machines_front.py
+@@ -25,6 +25,10 @@ NAMED = ("entries.commands.places", "entries.cli.upkeep", "entries.cli.cli_shell
+ MACHINES = ("dev_org.machines", "dev_org.adapters.machines.providers", "dev_org.adapters.machines.runtime")
+ 
+ 
++#: The core the door may use, under the folders the old ``dev_org.core`` was split into (ADR-DEV-047).
++CORE = ("dev_org.core", "dev_org.model")
++
++
+ def _imports(path: Path) -> list[str]:
+     names: list[str] = []
+     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+@@ -54,11 +58,11 @@ def test_the_named_commands_import_no_machines_module() -> None:
+ 
+ 
+ def test_the_door_depends_only_on_the_core() -> None:
+-    """AC2: the door imports only the standard library and the core itself."""
++    """AC2: the door imports only the standard library and the core itself, its model included."""
+     outside = [
+         n
+         for n in _imports(Path(machines_door.__file__))
+-        if n.startswith("dev_org") and not n.startswith("dev_org.core")
++        if n.startswith("dev_org") and not n.startswith(CORE)
+     ]
+     assert outside == []
+ 
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_quality_profile_layers.py b/src/dev_org/core/observe/quality/quality/tests/test_quality_profile_layers.py
+index 1b6271578..ba73fa8d5 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_quality_profile_layers.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_quality_profile_layers.py
+@@ -1,4 +1,4 @@
+-"""Every module directly under the package has a layer by name (issue #4882).
++"""Every measured module has a layer by name, its own or its top folder's (issue #4882).
+ 
+ A module the layer map leaves out falls to the default bottom layer, and
+ every import it takes from above counts as upward. On 26.12 that turned the
+@@ -9,22 +9,32 @@ from __future__ import annotations
+ 
+ import pathlib
+ 
++from dev_org.adapters.agents.quality_python import PythonAdapter
++from dev_org.core.observe.quality.quality.measure import module_of, only_marks_a_package
+ from dev_org.core.observe.quality.quality.profile import CLEAN
+ 
+ #: The measured package.
+ PACKAGE = pathlib.Path(__file__).resolve().parents[7] / "src" / "dev_org"
+ 
+ 
+-def top_modules(package: pathlib.Path) -> list[str]:
+-    """The modules directly under ``package``: its Python files and its sub-packages."""
+-    files = [p.stem for p in package.glob("*.py") if not p.name.startswith("_")]
+-    folders = [p.name for p in package.iterdir() if p.is_dir() and any(p.glob("*.py"))]
+-    return sorted(files + folders)
++def measured_modules(package: pathlib.Path) -> list[str]:
++    """The modules the quality measure finds in ``package``, below its grouping folders (ADR-DEV-047).
++
++    An init that only marks a grouping folder as a package is no module, as in the measure.
++    """
++    adapter = PythonAdapter()
++    names = {
++        module_of(path.relative_to(package))
++        for path in adapter.files(package)
++        if path.name != "__init__.py"
++        or not only_marks_a_package(path.relative_to(package), adapter.read(package, path))
++    }
++    return sorted(name for name in names if not name.startswith("_"))
+ 
+ 
+ def unplaced(package: pathlib.Path, members: dict[str, str]) -> list[str]:
+-    """The top modules of ``package`` that ``members`` gives no layer."""
+-    return [m for m in top_modules(package) if m not in members]
++    """The modules of ``package`` that ``members`` gives no layer, by their own name or their top folder's."""
++    return [m for m in measured_modules(package) if m not in members and m.split(".")[0] not in members]
+ 
+ 
+ def test_every_top_module_has_its_layer_in_the_map() -> None:
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_status_commands_no_shortcut.py b/src/dev_org/core/observe/quality/quality/tests/test_status_commands_no_shortcut.py
+index b2117b322..85b838a92 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_status_commands_no_shortcut.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_status_commands_no_shortcut.py
+@@ -19,6 +19,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[7]
+ SOURCE = ROOT / "src" / "dev_org"
+ STATUS = SOURCE / "entries" / "commands" / "status"
+ MODULE = "entries.commands.status"
++#: The layer folder the agents, gateway and machines adapters sit in (ADR-DEV-047).
++ADAPTERS = "adapters"
+ 
+ 
+ def _imports(path: pathlib.Path) -> list[str]:
+@@ -30,7 +32,11 @@ def _imports(path: pathlib.Path) -> list[str]:
+ 
+ def _adapter_imports(path: pathlib.Path) -> list[str]:
+     names = [name for name in _imports(path) if name.startswith("dev_org.")]
+-    return [name for name in names if name.split(".")[1] in shortcuts.ADAPTERS]
++    return [
++        name
++        for name in names
++        if tuple(name.split(".")[1:3]) in {(ADAPTERS, one) for one in shortcuts.ADAPTERS}
++    ]
+ 
+ 
+ def test_no_status_command_file_imports_the_gateway_or_the_agents() -> None:
+@@ -41,19 +47,24 @@ def test_no_status_command_file_imports_the_gateway_or_the_agents() -> None:
+ 
+ 
+ def _from_dev_org(path: pathlib.Path) -> set[str]:
++    """Each dev_org module or name a ``from dev_org... import`` of ``path`` takes, dotted in full."""
+     tree = ast.parse(path.read_text(encoding="utf-8"))
+-    nodes = [node for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module == "dev_org"]
+-    return {alias.name for node in nodes for alias in node.names}
++    nodes = [
++        node
++        for node in ast.walk(tree)
++        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "dev_org"
++    ]
++    return {f"{node.module}.{alias.name}" for node in nodes for alias in node.names}
+ 
+ 
+ def test_the_status_gatherers_take_github_through_the_board_wiring() -> None:
+     # The board reader comes from the wiring that builds it (issue #4490),
+     # not through the whole service.
+     for name in ("gather.py", "health_gather.py"):
+-        assert "board_wiring" in _from_dev_org(STATUS / name), name
++        assert "dev_org.service.hosts.board_wiring" in _from_dev_org(STATUS / name), name
+     # The show gatherer opens the log through its own door (issue #4060) and
+     # asks GitHub through the service layer's gh_app_run wiring.
+-    assert "gh_app_run" in _from_dev_org(STATUS / "show_gather.py")
++    assert "dev_org.service.hosts.gh_app_run" in _from_dev_org(STATUS / "show_gather.py")
+ 
+ 
+ def _shortcut_lines() -> list[dict[str, object]]:
+diff --git a/src/dev_org/core/plan/modules/module_experts.py b/src/dev_org/core/plan/modules/module_experts.py
+index f236637d7..02b858b2e 100644
+--- a/src/dev_org/core/plan/modules/module_experts.py
++++ b/src/dev_org/core/plan/modules/module_experts.py
+@@ -18,7 +18,7 @@ from __future__ import annotations
+ from dataclasses import dataclass
+ from typing import TYPE_CHECKING, Protocol
+ 
+-from dev_org.core.plan.modules.module_scope import MODULE_ROOT, ModuleScope
++from dev_org.core.plan.modules.module_scope import MODULE_ROOT, ModuleScope, module_folders
+ 
+ if TYPE_CHECKING:
+     from collections.abc import Callable
+@@ -58,11 +58,12 @@ def expert_brief(module: str) -> str:
+ 
+ def module_of(path: str) -> str | None:
+     """The module whose folder holds a repository path, or None."""
++    holders = [(folder, name) for name, folder in module_folders().items() if path.startswith(folder)]
++    if holders:
++        return max(holders)[1]
+     prefix = f"{MODULE_ROOT}/"
+-    if not path.startswith(prefix):
+-        return None
+     rest = path.removeprefix(prefix)
+-    if "/" not in rest:
++    if not path.startswith(prefix) or "/" not in rest:
+         return None
+     return rest.split("/", 1)[0]
+ 
+diff --git a/src/dev_org/core/plan/modules/module_scope.py b/src/dev_org/core/plan/modules/module_scope.py
+index d4205171b..864f7eb49 100644
+--- a/src/dev_org/core/plan/modules/module_scope.py
++++ b/src/dev_org/core/plan/modules/module_scope.py
+@@ -8,14 +8,18 @@ changed a file outside it is refused before a pull request opens, naming
+ the files. A change to the contract between modules is a manager's issue
+ and carries no module label, so it keeps the whole repository.
+ 
+-This module is pure: it reads an issue's labels and a list of changed
+-paths, and decides. It runs no git and opens nothing; the delivery passes
+-the facts in and turns a refusal into its own error.
++This module reads an issue's labels and a list of changed paths, and
++decides. It runs no git; the one file it opens is the move's table of
++where each module's folder went (ADR-DEV-047). The delivery passes the
++facts in and turns a refusal into its own error.
+ """
+ 
+ from __future__ import annotations
+ 
++import functools
++import tomllib
+ from dataclasses import dataclass
++from pathlib import Path
+ from typing import TYPE_CHECKING
+ 
+ from dev_org.core.plan.modules import maintainers
+@@ -23,7 +27,6 @@ from dev_org.model.slices.slice_parser import parse_issue
+ 
+ if TYPE_CHECKING:
+     from collections.abc import Iterable
+-    from pathlib import Path
+ 
+ MODULE_LABEL_PREFIX = "module:"
+ """The label prefix that gives an issue to one module's agent."""
+@@ -31,6 +34,25 @@ MODULE_LABEL_PREFIX = "module:"
+ MODULE_ROOT = "src/dev_org"
+ """Where the module folders live, relative to the repository root."""
+ 
++#: The table of ADR-DEV-047: each module's name before the layer-folder move, and its dotted place after.
++RENAMES = Path(__file__).resolve().parents[2] / "observe" / "quality" / "quality" / "renames.toml"
++
++
++@functools.cache
++def module_folders() -> dict[str, str]:
++    """Each module label's folder, relative to the repository root, with a slash.
++
++    A module label keeps the name the module had before the layer-folder move
++    (ADR-DEV-047); the move's own table says which folder that name went to.
++    """
++    renames = tomllib.loads(RENAMES.read_text(encoding="utf-8"))["renames"]
++    package = Path(__file__).resolve().parents[3]
++    return {
++        name: f"{MODULE_ROOT}/{place.replace('.', '/')}/"
++        for name, place in renames.items()
++        if (package / place.replace(".", "/")).is_dir()
++    }
++
+ 
+ class ModuleScopeError(RuntimeError):
+     """A module agent's delivery changed files outside its module's folder."""
+@@ -45,7 +67,7 @@ class ModuleScope:
+     @property
+     def folder(self) -> str:
+         """The module's folder, relative to the repository root, with a slash."""
+-        return f"{MODULE_ROOT}/{self.name}/"
++        return module_folders().get(self.name, f"{MODULE_ROOT}/{self.name}/")
+ 
+     @property
+     def agent_file(self) -> str:
+diff --git a/src/dev_org/entries/tui/tests/test_tui_quality.py b/src/dev_org/entries/tui/tests/test_tui_quality.py
+index a1271042f..de4940c79 100644
+--- a/src/dev_org/entries/tui/tests/test_tui_quality.py
++++ b/src/dev_org/entries/tui/tests/test_tui_quality.py
+@@ -40,7 +40,7 @@ PACKAGE = Path(__file__).resolve().parents[3]
+ 
+ @functools.cache
+ def _measured() -> str:
+-    return json.dumps(core_quality.measure(PACKAGE / "tui", adapter=python_adapter()))
++    return json.dumps(core_quality.measure(PACKAGE / "entries" / "tui", adapter=python_adapter()))
+ 
+ 
+ def _doc() -> dict[str, Any]:
+@@ -135,7 +135,7 @@ def test_the_quality_tab_summary_draws_system_and_layers() -> None:
+ @pytest.mark.speed
+ def test_switching_to_the_quality_tab_and_moving_its_rows_stays_inside_a_fifth_of_a_second() -> None:
+     # A larger real document: the commands, some 70 modules, every layer folded out.
+-    doc = core_quality.measure(PACKAGE / "commands", adapter=python_adapter())
++    doc = core_quality.measure(PACKAGE / "entries" / "commands", adapter=python_adapter())
+     # From the last layer up, Enter folds each layer out and Up reaches the one above it.
+     keys = (
+         ["tab"] * 5
+@@ -340,8 +340,8 @@ def test_the_quality_line_leads_with_the_painful_modules_by_name() -> None:
+         "grade": "B",
+         "grades": {"coupling": "E"},
+         "upward_imports": 7,
+-        "zone_of_pain": ["model.board.board", "runtime", "state"],
+-        "painful": ["state", "model.board.board"],
++        "zone_of_pain": ["model.board.board", "adapters.machines.runtime", "foundation.state"],
++        "painful": ["foundation.state", "model.board.board"],
+         "painful_count": 2,
+     }
+ 
+@@ -361,7 +361,7 @@ def test_the_quality_line_leads_with_the_painful_modules_by_name() -> None:
+             return str(tab.query_one("#quality_why").render())
+ 
+     line = asyncio.run(drawn())
+-    assert "2 painful to change (state, core.board), 7 imports up the layers" in line
++    assert "2 painful to change (foundation.state, model.board.board), 7 imports up the layers" in line
+     assert line.index("painful") < line.index("3 in the zone of pain")
+     assert "0 painful to change, 7 imports" in quality_rows.bottleneck({"system": {**system, "painful": []}})
+ 
+diff --git a/src/dev_org/foundation/policy/tests/test_policy_guide.py b/src/dev_org/foundation/policy/tests/test_policy_guide.py
+index f490f1e93..1700b32bb 100644
+--- a/src/dev_org/foundation/policy/tests/test_policy_guide.py
++++ b/src/dev_org/foundation/policy/tests/test_policy_guide.py
+@@ -14,7 +14,7 @@ if TYPE_CHECKING:
+     import pytest
+ 
+ FOLDER = Path(__file__).resolve().parents[1]
+-ROOT = FOLDER.parents[2]
++ROOT = FOLDER.parents[3]
+ GUIDE = FOLDER / "AGENTS.md"
+ 
+ 
+@@ -48,7 +48,7 @@ def test_the_guide_covers_purpose_files_steps_use_and_skills() -> None:
+         "Skills it loads",
+     ]
+     assert [heading for heading, text in sections.items() if not text.strip()] == []
+-    # The order PolicyEngine.evaluate asks in, which src/dev_org/policy/tests/test_policy_steps.py pins.
++    # The order PolicyEngine.evaluate asks in, which src/dev_org/foundation/policy/tests/test_policy_steps.py pins.
+     steps = re.findall(r"^\d\. \*\*(.+?)\*\*", sections["From a request to an answer"], flags=re.MULTILINE)
+     assert steps == [
+         "No rule",
+diff --git a/src/dev_org/service/journal/follow/tests/test_follow.py b/src/dev_org/service/journal/follow/tests/test_follow.py
+index 5b134abd9..9ed5d660c 100644
+--- a/src/dev_org/service/journal/follow/tests/test_follow.py
++++ b/src/dev_org/service/journal/follow/tests/test_follow.py
+@@ -367,12 +367,13 @@ def test_follow_reads_the_durable_log_only_through_its_events(monkeypatch: pytes
+ 
+ def test_follow_takes_only_the_record_contracts_it_calls() -> None:
+     """The daily measure lists no follow file, and the module declares no whole state layer (issue #3233)."""
+-    root = Path(follow_watch.__file__).parent.parent
+-    files = sorted(f for f in (root / "follow").rglob("*.py") if "tests" not in f.parts)
++    follow = Path(follow_watch.__file__).parent
++    root = follow.parents[2]
++    files = sorted(f for f in follow.rglob("*.py") if "tests" not in f.parts)
+     facts = [quality_python.facts(ast.parse(f.read_text()), f.relative_to(root), "dev_org", 1) for f in files]
+     assert quality_history.whole_store(facts) == []
+-    assert quality_history.whole_store([*facts, _whole_store_file()]) == ["follow/wide.py"]
+-    uses = tomllib.loads((root / "follow" / "module.toml").read_text())["module"]["uses"]
++    assert quality_history.whole_store([*facts, _whole_store_file()]) == ["service/journal/follow/wide.py"]
++    uses = tomllib.loads((follow / "module.toml").read_text())["module"]["uses"]
+     assert "dev_org.foundation.state" not in uses
+ 
+ 
+@@ -405,7 +406,7 @@ def _store_aliases(tree: ast.Module) -> list[ast.alias]:
+ def _whole_store_file() -> FileFacts:
+     """A made-up follow file that takes the whole store, to show the measure finds one."""
+     tree = ast.parse("from dev_org.foundation.state.store import Store\n")
+-    return quality_python.facts(tree, Path("follow/wide.py"), "dev_org", 1)
++    return quality_python.facts(tree, Path("service/journal/follow/wide.py"), "dev_org", 1)
+ 
+ 
+ def test_no_follow_module_names_the_whole_store() -> None:
+diff --git a/src/dev_org/service/journal/follow/tests/test_follow_guide.py b/src/dev_org/service/journal/follow/tests/test_follow_guide.py
+index 5ddd3fc97..6f50f85c5 100644
+--- a/src/dev_org/service/journal/follow/tests/test_follow_guide.py
++++ b/src/dev_org/service/journal/follow/tests/test_follow_guide.py
+@@ -67,7 +67,7 @@ def test_the_way_from_trace_line_to_step_names_code_that_exists() -> None:
+     }
+     assert [name for name in stages if f"`{name}`" not in text] == []
+     for name, file in stages.items():
+-        code = (FOLDER.parent / file).read_text(encoding="utf-8")
++        code = (ROOT / "src" / "dev_org" / file).read_text(encoding="utf-8")
+         assert re.search(rf"^(?:def |class )?{name}\b", code, flags=re.MULTILINE), f"{file} lacks {name}"
+ 
+ 
+diff --git a/src/dev_org/service/journal/sinks/tests/test_loop_sink.py b/src/dev_org/service/journal/sinks/tests/test_loop_sink.py
+index 5dc1bab7f..e220db8e2 100644
+--- a/src/dev_org/service/journal/sinks/tests/test_loop_sink.py
++++ b/src/dev_org/service/journal/sinks/tests/test_loop_sink.py
+@@ -122,7 +122,7 @@ def test_the_sinks_module_lists_only_the_state_modules_it_writes() -> None:
+ 
+ def test_the_quality_measure_counts_no_sink_as_taking_the_whole_store() -> None:
+     """``dev-org quality`` reads the sinks as the system does and lists none of them (issue #4198)."""
+-    root = pathlib.Path(str(sink_records.__file__)).parents[1]
++    root = pathlib.Path(str(sink_records.__file__)).parents[3]
+     adapter = quality_reading.adapter_for(root.parents[1])
+     sinks = [path for path in adapter.files(root) if path.parent.name == "sinks"]
+     assert sinks, "the reader found no file of the sinks"
+@@ -150,7 +150,7 @@ def test_merge_pass_and_escalation_take_only_small_contracts() -> None:
+ def test_the_quality_measure_counts_no_loop_wiring_holder() -> None:
+     """The quality measure lists neither the merge pass nor the escalation as a holder (epic #2917)."""
+     wiring = pathlib.Path(str(_loop_merge_pass.__file__)).parent
+-    root = wiring.parent  # the measure knows an import only when it reads from the package's own folder
++    root = wiring.parents[2]  # the measure knows an import only when it reads from the package's own folder
+     adapter = quality_reading.adapter_for(root.parents[1])
+     facts = [adapter.read(root, wiring / name) for name in ("escalation.py", "merge_pass.py")]
+     assert [fact.path for fact in facts] == [
+diff --git a/tests/test_architecture_adapter_imports.py b/tests/test_architecture_adapter_imports.py
+index 3ed93cc35..27e2f3685 100644
+--- a/tests/test_architecture_adapter_imports.py
++++ b/tests/test_architecture_adapter_imports.py
+@@ -20,8 +20,9 @@ from dev_org.core.observe.quality.quality import profile as quality_profile
+ SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
+ CORE = SRC / "core"
+ CONTRACTS = "dev_org.model.contracts.adapter_contracts"
+-#: The packages that hold adapters, which the core and the service never import.
+-ADAPTER_LAYERS = ("agents", "gateway", "machines", "providers", "runtime")
++#: The packages that hold adapters, which the core and the service never import; the
++#: machines family (``providers``, ``runtime``) sits inside ``machines`` (ADR-DEV-047).
++ADAPTER_LAYERS = ("agents", "gateway", "machines")
+ #: Where the contract of each moved module now lives (ADR-DEV-043). The engine
+ #: protocol also carried the language contract; the engine one stands for both.
+ CONTRACT_FOR: dict[str, str] = {
+@@ -50,7 +51,7 @@ def _imported(node: ast.Import | ast.ImportFrom) -> list[str]:
+ 
+ def _is_adapter(module: str) -> bool:
+     parts = module.split(".")
+-    return parts[0] == "dev_org" and len(parts) > 1 and parts[1] in ADAPTER_LAYERS
++    return parts[:2] == ["dev_org", "adapters"] and len(parts) > 2 and parts[2] in ADAPTER_LAYERS
+ 
+ 
+ def adapter_import_lines(source: str, name: str) -> list[str]:
+@@ -103,16 +104,16 @@ def test_a_planted_core_import_of_the_engine_protocol_is_refused_by_name(tmp_pat
+     (core / "delivery").mkdir(parents=True)
+     (core / "delivery" / "board.py").write_text(
+         "from dev_org.core import labels\n"
+-        "from dev_org.agents.protocol import AgentAdapter\n"
++        "from dev_org.adapters.agents.protocol import AgentAdapter\n"
+         "def f():\n"
+-        "    import dev_org.runtime.podman\n",
++        "    import dev_org.adapters.machines.runtime.podman\n",
+         encoding="utf-8",
+     )
+     service = tmp_path / "service.py"
+-    service.write_text("from dev_org.gateway.scenario_contract import Case\n", encoding="utf-8")
+-    use = "-> use dev_org.core.adapter_contracts"
++    service.write_text("from dev_org.adapters.gateway.scenario_contract import Case\n", encoding="utf-8")
++    use = f"-> use {CONTRACTS}"
+     assert core_adapter_imports(core, service) == [
+-        f"core/delivery/board.py:2: imports dev_org.agents.protocol.AgentAdapter {use}.engine instead",
+-        f"core/delivery/board.py:4: imports dev_org.runtime.podman {use} instead",
+-        f"service.py:1: imports dev_org.gateway.scenario_contract.Case {use}.scenario instead",
++        f"core/delivery/board.py:2: imports dev_org.adapters.agents.protocol.AgentAdapter {use}.engine instead",
++        f"core/delivery/board.py:4: imports dev_org.adapters.machines.runtime.podman {use} instead",
++        f"service.py:1: imports dev_org.adapters.gateway.scenario_contract.Case {use}.scenario instead",
+     ]
+diff --git a/tests/test_interfaces_import_no_adapter.py b/tests/test_interfaces_import_no_adapter.py
+index 5d1a2b6c1..1c900514f 100644
+--- a/tests/test_interfaces_import_no_adapter.py
++++ b/tests/test_interfaces_import_no_adapter.py
+@@ -24,6 +24,16 @@ ADAPTER_PACKAGES = ("agents", "gateway", "providers", "runtime")
+ CLEAN_INTERFACES = ("tui", "voice", "rest", "mcp")
+ #: Every interface layer: the clean ones and the commands (the README drawing is checked against it).
+ INTERFACE_PACKAGES = ("commands", *CLEAN_INTERFACES)
++#: Where each interface sits below the package, in the layer folders of ADR-DEV-047.
++FOLDER_OF = {
++    "commands": "entries/commands",
++    "tui": "entries/tui",
++    "voice": "entries/voice",
++    "rest": "entries/api/rest",
++    "mcp": "entries/api/mcp",
++}
++#: The layer folder every adapter package sits in (ADR-DEV-047).
++ADAPTER_LAYER = ("dev_org", "adapters")
+ 
+ # Command files that import an adapter today; a file leaves this list once it
+ # reaches the outside world through the core instead.
+@@ -60,8 +70,7 @@ def _imported_names(node: ast.Import | ast.ImportFrom, path: pathlib.Path, root:
+ 
+ 
+ def _is_adapter(name: str) -> bool:
+-    parts = name.split(".")
+-    return len(parts) > 1 and parts[0] == "dev_org" and parts[1] in ADAPTER_PACKAGES
++    return tuple(name.split(".")[:2]) == ADAPTER_LAYER
+ 
+ 
+ def _imports(path: pathlib.Path) -> list[ast.Import | ast.ImportFrom]:
+@@ -86,14 +95,14 @@ def breaches(root: pathlib.Path, folders: tuple[str, ...]) -> list[str]:
+     """The adapter imports in the non-test files of ``folders`` below ``root``."""
+     found: list[str] = []
+     for folder in folders:
+-        for path in _sources(root / folder):
++        for path in _sources(root / FOLDER_OF.get(folder, folder)):
+             found.extend(adapter_imports(path, root))
+     return found
+ 
+ 
+ def commands_importing_an_adapter(root: pathlib.Path = PACKAGE) -> set[str]:
+     """The command files, relative to ``commands/``, that import an adapter."""
+-    folder = root / "commands"
++    folder = root / FOLDER_OF["commands"]
+     return {path.relative_to(folder).as_posix() for path in _sources(folder) if adapter_imports(path, root)}
+ 
+ 
+@@ -134,7 +143,7 @@ VIEW_TESTS_IMPORTING_AN_ADAPTER: frozenset[str] = frozenset(
+ 
+ def view_tests_importing_an_adapter(root: pathlib.Path = PACKAGE) -> set[str]:
+     """The files of the view's test folder, relative to it, that import an adapter."""
+-    folder = root / "tui" / "tests"
++    folder = root / FOLDER_OF["tui"] / "tests"
+     files = sorted(folder.rglob("*.py"))
+     return {path.relative_to(folder).as_posix() for path in files if adapter_imports(path, root)}
+ 
+@@ -149,10 +158,10 @@ def test_the_view_s_tests_import_no_adapter_but_the_listed_ones() -> None:
+ 
+ def test_the_view_test_rule_catches_a_test_that_imports_an_adapter(tmp_path: pathlib.Path) -> None:
+     root = tmp_path / "dev_org"
+-    tests = root / "tui" / "tests"
++    tests = root / "entries" / "tui" / "tests"
+     tests.mkdir(parents=True)
+-    (tests / "test_bad.py").write_text("from dev_org.agents.quality_python import complexity\n")
+-    (tests / "test_good.py").write_text("from dev_org.tui.tests.complexity_door import complexity\n")
++    (tests / "test_bad.py").write_text("from dev_org.adapters.agents.quality_python import complexity\n")
++    (tests / "test_good.py").write_text("from dev_org.entries.tui.tests.complexity_door import complexity\n")
+     assert view_tests_importing_an_adapter(root) == {"test_bad.py"}
+ 
+ 
+@@ -161,35 +170,37 @@ from __future__ import annotations
+ 
+ import typing
+ 
+-import dev_org.agents.acp
+-from dev_org.gateway import GitHubAdapter
+-from ..providers import catalogue
+-from .. import runtime
++import dev_org.adapters.agents.acp
++from dev_org.adapters.gateway import GitHubAdapter
++from ...adapters.machines.providers import catalogue
++from ... import adapters
+ from dev_org.core import ExtensionLifecycle
+ from ..core.quality import measure
+ 
+ if typing.TYPE_CHECKING:
+-    from dev_org.gateway.protocol import Gateway
++    from dev_org.adapters.gateway.protocol import Gateway
+ 
+ 
+ def later() -> None:
+-    from dev_org.agents import CodexAdapter
++    from dev_org.adapters.agents import CodexAdapter
+ """
+ 
+ 
+ def test_the_interface_rule_catches_a_sample_of_each_import(tmp_path: pathlib.Path) -> None:
+     root = tmp_path / "dev_org"
+-    view = root / "tui" / "screen.py"
++    view = root / "entries" / "tui" / "screen.py"
+     view.parent.mkdir(parents=True)
+     view.write_text(SAMPLE)
+-    (root / "tui" / "tests").mkdir()
+-    (root / "tui" / "tests" / "test_screen.py").write_text("from dev_org.agents import CodexAdapter\n")
++    (root / "entries" / "tui" / "tests").mkdir()
++    (root / "entries" / "tui" / "tests" / "test_screen.py").write_text(
++        "from dev_org.adapters.agents import CodexAdapter\n"
++    )
+     found = breaches(root, ("tui",))
+     assert found == [
+-        "tui/screen.py:5 dev_org.agents.acp",
+-        "tui/screen.py:6 dev_org.gateway",
+-        "tui/screen.py:7 dev_org.providers",
+-        "tui/screen.py:8 dev_org.runtime",
+-        "tui/screen.py:13 dev_org.gateway.protocol",
+-        "tui/screen.py:17 dev_org.agents",
++        "entries/tui/screen.py:5 dev_org.adapters.agents.acp",
++        "entries/tui/screen.py:6 dev_org.adapters.gateway",
++        "entries/tui/screen.py:7 dev_org.adapters.machines.providers",
++        "entries/tui/screen.py:8 dev_org.adapters",
++        "entries/tui/screen.py:13 dev_org.adapters.gateway.protocol",
++        "entries/tui/screen.py:17 dev_org.adapters.agents",
+     ]
+diff --git a/tests/test_machines_door_no_pass_through.py b/tests/test_machines_door_no_pass_through.py
+index c9908d8cd..ac64ba165 100644
+--- a/tests/test_machines_door_no_pass_through.py
++++ b/tests/test_machines_door_no_pass_through.py
+@@ -40,9 +40,9 @@ def test_the_machines_door_defines_every_name_it_offers() -> None:
+ 
+ 
+ def _outside_the_machines(path: Path) -> bool:
+-    """Whether ``path`` lies outside the machines layer's own packages."""
+-    top = "dev_org." + path.relative_to(SRC).parts[0]
+-    return top not in MACHINES
++    """Whether ``path`` lies outside the machines layer's own packages, which sit in their layer folder."""
++    dotted = ".".join(("dev_org", *path.relative_to(SRC).with_suffix("").parts))
++    return not any(dotted == package or dotted.startswith(package + ".") for package in MACHINES)
+ 
+ 
+ def test_no_module_outside_the_machines_only_re_exports_them() -> None:
+diff --git a/tests/test_module_map.py b/tests/test_module_map.py
+index 2b7ebbae0..a4d05e4c2 100644
+--- a/tests/test_module_map.py
++++ b/tests/test_module_map.py
+@@ -108,7 +108,9 @@ def test_proposed_modules_name_each_other_and_form_no_cycle() -> None:
+ def test_core_modules_use_no_adapter_or_composition_module() -> None:
+     rows = _table("Proposed modules")
+     core = {row[0] for row in rows if row[1].startswith("src/dev_org/core/")}
+-    outer = {row[0] for row in rows if not row[1].startswith("src/dev_org/core/")}
++    # The core's own folder and the layers below it (ADR-DEV-047): model/ holds what core/ shared.
++    inner = ("src/dev_org/core/", "src/dev_org/model/", "src/dev_org/foundation/")
++    outer = {row[0] for row in rows if not row[1].startswith(inner)}
+     allowed_outer = {"state", "policy", "agents-contract"}
+     for row in rows:
+         if row[0] in core:
+diff --git a/tests/test_scenario_contract.py b/tests/test_scenario_contract.py
+index 210b3a9a8..142ede695 100644
+--- a/tests/test_scenario_contract.py
++++ b/tests/test_scenario_contract.py
+@@ -27,7 +27,8 @@ def _imported_modules(path: Path) -> list[str]:
+ 
+ 
+ def test_the_scenario_watch_reads_only_the_core_s_contracts() -> None:
+-    core = [name for name in _imported_modules(_WATCH) if name.startswith("dev_org.core")]
++    # The core's contracts sit in the model layer below it since the folder move (ADR-DEV-047).
++    core = [name for name in _imported_modules(_WATCH) if name.startswith(("dev_org.core", "dev_org.model"))]
+     assert core == ["dev_org.model.contracts.adapter_contracts.scenario"]
+ 
+ 
+diff --git a/tests/test_scenario_door.py b/tests/test_scenario_door.py
+index ce08b0218..83689299d 100644
+--- a/tests/test_scenario_door.py
++++ b/tests/test_scenario_door.py
+@@ -18,11 +18,14 @@ if TYPE_CHECKING:
+ 
+     import pytest
+ 
+-DOOR = rules.CORE / "generation" / "scenarios" / "scenario_door.py"
+-COMMANDS = ("scenario.py", "scenario_run.py")
++SCENARIOS = rules.CORE / "generation" / "scenarios"
++DOOR = SCENARIOS / "scenario_door.py"
++COMMANDS = ("scenario/__init__.py", "scenario/scenario_run.py")
+ #: Every scenario module of the core that the door hides, also one added later.
+ BEHIND_THE_DOOR = tuple(
+-    f"dev_org.core.{path.stem}" for path in sorted(rules.CORE.glob("scenario*")) if path != DOOR
++    f"dev_org.core.generation.scenarios.{path.stem}"
++    for path in sorted(SCENARIOS.glob("scenario*"))
++    if path != DOOR
+ )
+ 
+ SCENARIO = """
+@@ -95,15 +98,15 @@ class StandInRig:
+ 
+ def test_the_scenario_commands_import_only_the_door(tmp_path: pathlib.Path) -> None:
+     """AC1: the three commands use the door and name no module behind it, also not for a type."""
+-    assert "dev_org.core.scenario" in BEHIND_THE_DOOR
++    assert "dev_org.core.generation.scenarios.scenario" in BEHIND_THE_DOOR
+     commands = rules.SRC / "entries" / "commands"
+     assert rules.forbidden_imports(commands, BEHIND_THE_DOOR) == []
+-    through = rules.forbidden_imports(commands, ("dev_org.core.scenario_door",))
++    through = rules.forbidden_imports(commands, ("dev_org.core.generation.scenarios.scenario_door",))
+     assert {line.split(":")[0] for line in through} == set(COMMANDS)
+-    late = "if TYPE_CHECKING:\n    from dev_org.core.scenario_run import CaseRow\n"
++    late = "if TYPE_CHECKING:\n    from dev_org.core.generation.scenarios.scenario_run import CaseRow\n"
+     (tmp_path / "late.py").write_text(late, encoding="utf-8")
+     assert rules.forbidden_imports(tmp_path, BEHIND_THE_DOOR) == [
+-        "late.py: imports dev_org.core.scenario_run.CaseRow"
++        "late.py: imports dev_org.core.generation.scenarios.scenario_run.CaseRow"
+     ]
+ 
+ 
+@@ -111,7 +114,7 @@ def test_the_scenario_door_knows_no_adapter() -> None:
+     """AC2: the door imports no adapter layer and nothing from the commands."""
+     assert adapter_imports(DOOR) == []
+     upward = rules.forbidden_imports(rules.CORE, ("dev_org.entries.commands",))
+-    assert not [line for line in upward if line.startswith(f"{DOOR.name}:")]
++    assert not [line for line in upward if line.startswith(f"{DOOR.relative_to(rules.CORE)}:")]
+ 
+ 
+ def _printed(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str]:
+diff --git a/tests/test_service_gateway_wiring.py b/tests/test_service_gateway_wiring.py
+index 46c0e2160..fb8c6cf4c 100644
+--- a/tests/test_service_gateway_wiring.py
++++ b/tests/test_service_gateway_wiring.py
+@@ -38,7 +38,7 @@ def gateway_import_lines(source: str, name: str) -> list[str]:
+ 
+ 
+ def _is_gateway(module: str) -> bool:
+-    return module.split(".")[:2] == ["dev_org", "gateway"]
++    return module.split(".")[:3] == ["dev_org", "adapters", "gateway"]
+ 
+ 
+ def test_the_service_imports_no_gateway_module() -> None:
+diff --git a/tests/test_system_diagrams.py b/tests/test_system_diagrams.py
+index ebf873f19..eb0bd2449 100644
+--- a/tests/test_system_diagrams.py
++++ b/tests/test_system_diagrams.py
+@@ -17,18 +17,19 @@ PAGE = DOCS / "system-diagrams.md"
+ OVERVIEW = DOCS / "system-overview.puml"
+ SRC = ROOT / "src" / "dev_org"
+ 
+-_PATH = re.compile(r"\b((?:core|agents|gateway|state|loop_wiring|loop_control)/[\w/]+(?:\.py)?)")
++#: A module path under one of the six layer folders (ADR-DEV-047).
++_PATH = re.compile(r"\b((?:foundation|model|adapters|core|service|entries)/[\w/]+(?:\.py)?)")
+ 
+ RUNNING_PARTS = {
+-    "core/board_loop": "board loop",
+-    "core/delivery": "delivery runner",
+-    "core/delivery/checks": "delivery checks",
+-    "agents/claude_code": "Claude Code",
+-    "agents/acp": "OpenCode",
+-    "core/ci_handback": "CI hand-back",
+-    "core/merge": "merge pass",
+-    "core/backlog_groom": "backlog groomer",
+-    "core/flow": "flow watch",
++    "core/board/loop/board_loop": "board loop",
++    "core/delivery/steps/delivery": "delivery runner",
++    "core/delivery/steps/delivery/checks": "delivery checks",
++    "adapters/agents/claude_code": "Claude Code",
++    "adapters/agents/acp": "OpenCode",
++    "core/merge/ci/ci_handback": "CI hand-back",
++    "core/merge/steps/merge": "merge pass",
++    "model/backlog/backlog_groom": "backlog groomer",
++    "core/observe/flow/flow": "flow watch",
+ }
+ 
+ PLANNED = ("Worker API", "webhook", "Podman", "A2A")
+diff --git a/tests/test_work_command_no_shortcut.py b/tests/test_work_command_no_shortcut.py
+index 10cc99a7f..e9d406c40 100644
+--- a/tests/test_work_command_no_shortcut.py
++++ b/tests/test_work_command_no_shortcut.py
+@@ -21,7 +21,8 @@ def _imports(path: str) -> list[str]:
+ 
+ def test_the_work_command_holds_no_shortcut_into_an_adapter_layer() -> None:
+     names = _imports(str(work.__file__))
+-    layers = {name.split(".")[1] for name in names if name.startswith("dev_org.")}
++    # The adapter layers sit in the adapters folder since the folder move (ADR-DEV-047).
++    layers = {name.split(".")[2] for name in names if name.startswith("dev_org.adapters.")}
+     assert not layers & shortcuts.ADAPTERS
+     assert not [name for name in names if name.startswith("dev_org.adapters.gateway")]
+ 
+@@ -51,9 +52,13 @@ def _is_door(part: str) -> bool:
+ 
+ 
+ def test_the_work_command_imports_only_doors() -> None:
+-    """Every core name the work command takes comes through a door (issue #3939)."""
++    """Every core name the work command takes comes through a door (issue #3939).
++
++    The module a name is taken from is the part before the name: the core's
++    modules sit in area and domain folders since the folder move (ADR-DEV-047).
++    """
+     imports = _core_imports(str(work.__file__))
+-    shortcuts_left = [name for name in imports if not _is_door(name.split(".")[2])]
++    shortcuts_left = [name for name in imports if not _is_door(name.rsplit(".", 2)[-2])]
+     assert imports
+     assert not shortcuts_left, "take these through a core door: " + ", ".join(shortcuts_left)
+ 
