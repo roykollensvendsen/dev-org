@@ -359,7 +359,9 @@ class GitHubPullsMixin(GitHubClient):
         data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
         if not (data.get("merged") or data.get("merged_at")):
             return None
-        return {"merged": True, "merge_commit": str(data.get("merge_commit_sha") or "")}
+        merger = data.get("merged_by")
+        login = str(merger.get("login") or "") if isinstance(merger, dict) else ""
+        return {"merged": True, "merge_commit": str(data.get("merge_commit_sha") or ""), "merged_by": login}
 
     def pr_merge_status(self, *, pr: str) -> dict[str, object]:
         """Whether one PR can still merge, as GitHub sees it.
