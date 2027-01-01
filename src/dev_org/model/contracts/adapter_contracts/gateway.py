@@ -97,6 +97,17 @@ class ClosedRefusedError(RuntimeError):
     """
 
 
+class BehindMainRefusedError(RuntimeError):
+    """GitHub will not merge a pull request because its branch is behind main (issue #6688).
+
+    GitHub answers "Base branch was modified" or "Head branch is out of date".
+    The adapter asks once more, for the moment another PR lands; a second
+    such answer means the branch stays behind, as PR #6665 was on 01.01. The
+    merge pass updates that branch and passes the pull request over instead
+    of ending.
+    """
+
+
 @runtime_checkable
 class MergeAdapter(Protocol):
     """The PR merge contract (t-GH-266): read PRs, arm auto-merge, rebase.
@@ -127,7 +138,8 @@ class MergeAdapter(Protocol):
     def arm_auto_merge(self, *, pr: str, actor: str, context: Mapping[str, object]) -> None:
         """Arm GitHub auto-merge for one PR (``gh pr merge --auto --rebase``).
 
-        Raises ``RebaseRefusedError`` when GitHub cannot rebase the branch.
+        Raises ``RebaseRefusedError`` when GitHub cannot rebase the branch,
+        and ``BehindMainRefusedError`` when the branch stays behind main.
         """
         ...
 
@@ -156,4 +168,11 @@ class MergeAdapter(Protocol):
         ...
 
 
-__all__ = ["Gateway", "GitPrAdapter", "MergeAdapter", "PartialReleaseAdapter", "RebaseRefusedError"]
+__all__ = [
+    "BehindMainRefusedError",
+    "Gateway",
+    "GitPrAdapter",
+    "MergeAdapter",
+    "PartialReleaseAdapter",
+    "RebaseRefusedError",
+]
