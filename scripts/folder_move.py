@@ -1797,15 +1797,38 @@ def apply_fixups(summary: Summary) -> bool:
     """Apply every recorded fixup patch in name order; False, and nothing more, when one does not apply."""
     if not FIXUPS.is_dir():
         return True
+    tracked = git("ls-files").splitlines()
     for patch in sorted(FIXUPS.glob("*.patch")):
+        text = _follow_moved_files(patch.read_text(encoding="utf-8"), tracked)
         done = subprocess.run(
-            ["git", "apply", "--index", str(patch)], capture_output=True, text=True, check=False
+            ["git", "apply", "--index", "-"], input=text, capture_output=True, text=True, check=False
         )
         if done.returncode != 0:
             print(f"the fixup {patch.name} does not apply: {done.stderr.strip()[:400]}", file=sys.stderr)
             return False
         summary.counts["fixups applied"] += 1
     return True
+
+
+def _follow_moved_files(text: str, tracked: list[str]) -> str:
+    """The patch with each file main has moved since it was written pointed at the file's new place.
+
+    Main keeps moving test files into their module's folder while the move
+    waits, so a patch may name a path that is gone. A file is followed only
+    when exactly one tracked file has its name; otherwise the patch is left
+    to fail, and the run stops.
+    """
+    present = set(tracked)
+    by_name: dict[str, list[str]] = {}
+    for path in tracked:
+        by_name.setdefault(Path(path).name, []).append(path)
+    for old in sorted(set(re.findall(r"^diff --git a/(\S+) b/\S+$", text, flags=re.MULTILINE))):
+        places = by_name.get(Path(old).name, [])
+        if old in present or len(places) != 1:
+            continue
+        new = places[0]
+        text = re.sub(rf"(diff --git a/| b/|--- a/|\+\+\+ b/){re.escape(old)}(?=\s)", rf"\g<1>{new}", text)
+    return text
 
 
 def add_domain_modules(summary: Summary) -> list[Path]:
