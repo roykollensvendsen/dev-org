@@ -1,4 +1,4 @@
-"""Every ``--help`` has the parts of CLI-R29, in their order (issue #6129).
+"""Every ``--help`` has the parts of CLI-R29, in their order (issues #6129, #6611).
 
 Purpose, usage, at most three sentences, examples, options, exit codes, see
 also. The test walks the command table of CLI-R30, so a new command is read
@@ -30,6 +30,9 @@ _HEADINGS = (
 
 #: Every part of a page, in the order CLI-R29 gives them.
 _ORDER = ("purpose", "usage", "sentences", *(part for _, part in _HEADINGS))
+
+#: The parts every page must have: all but the sentences, which may be none.
+_REQUIRED = tuple(part for part in _ORDER if part != "sentences")
 
 
 @functools.cache
@@ -75,7 +78,7 @@ def _fault(page: str) -> str | None:
     """Why ``page`` breaks CLI-R29, or ``None`` when it keeps it."""
     parts = dict(_parts(page))
     names = [name for name, _ in _parts(page)]
-    missing = [part for part in ("purpose", "usage", "exit codes") if part not in parts]
+    missing = [part for part in _REQUIRED if part not in parts]
     if missing:
         return f"it has no {missing[0]} part"
     told = len(sentences(parts.get("sentences", "")))
@@ -99,6 +102,24 @@ def test_every_command_help_has_its_parts_in_order(
     assert not broken, "\n".join(broken)
 
 
+def test_every_see_also_names_a_command_of_the_table(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """CLI-R29: a command a page sends the reader to is one they can type."""
+    monkeypatch.setenv("COLUMNS", str(HELP_WIDTH))
+    unknown: list[str] = []
+    for name in COMMANDS:
+        seen = dict(_parts(_page(name, capsys)))["see also"]
+        unknown += [f"dev-org {name} --help: {item}" for item in _seen_commands(seen) if item not in COMMANDS]
+    assert unknown == []
+
+
+def _seen_commands(part: str) -> list[str]:
+    """The command words a see-also part names, its line breaks read as spaces."""
+    items = " ".join(part.removeprefix("See also:").split()).split(", ")
+    return [item.removeprefix("dev-org ") for item in items]
+
+
 _GOOD = (
     "say what it does\n\nusage: dev-org x [-h]\n\nOne sentence. Two.\n\n"
     "Examples\n  dev-org x\n\nOptions:\n  -h, --help  help\n\nExit codes: 0 done.\nSee also: dev-org y"
@@ -113,16 +134,24 @@ def test_the_check_passes_a_page_in_order() -> None:
 def test_the_check_names_a_part_out_of_order() -> None:
     """CLI-R29: a part before one it should follow is named with the part it follows."""
     swapped = (
-        "say it\n\nusage: dev-org x\n\nOptions:\n  -h  help\n\nExamples\n  dev-org x\nExit codes: 0 done."
+        "say it\n\nusage: dev-org x\n\nOptions:\n  -h  help\n\nExamples\n  dev-org x\n"
+        "Exit codes: 0 done.\nSee also: dev-org y"
     )
     assert _fault(swapped) == "its examples part stands after its options part"
-    usage_first = "usage: dev-org x\n\nsay it\n\nExit codes: 0 done."
+    usage_first = _GOOD.replace("say what it does\n\n", "", 1)
     assert _fault(usage_first) == "it has no purpose part"
 
 
 def test_the_check_names_a_missing_exit_code_part() -> None:
     """CLI-R29: a page without exit codes is named for that part."""
     assert _fault(_GOOD.replace("Exit codes: 0 done.\n", "")) == "it has no exit codes part"
+
+
+def test_the_check_names_a_missing_examples_or_see_also_part() -> None:
+    """CLI-R29: a page without examples, or without the commands to see also, is named for that part."""
+    assert _fault(_GOOD.replace("Examples\n  dev-org x\n\n", "")) == "it has no examples part"
+    assert _fault(_GOOD.replace("\nSee also: dev-org y", "")) == "it has no see also part"
+    assert _fault(_GOOD.replace("Options:\n  -h, --help  help\n\n", "")) == "it has no options part"
 
 
 def test_the_check_refuses_more_than_three_sentences_before_the_examples() -> None:
