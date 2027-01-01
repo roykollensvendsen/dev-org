@@ -10,6 +10,7 @@ today only ``core/`` is a layer folder, and its sub-folders are its domains.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -120,3 +121,30 @@ def sideways_pairs(src: pathlib.Path) -> dict[str, bool]:
 #: Seeded on 31.12.2026 with today's pairs: all 19 between the domain folders of ``core/`` are
 #: declared already, so it starts empty, and the scripted move of ADR-DEV-047 writes ``uses`` lines.
 SIDEWAYS_ALLOWED: dict[str, str] = {}
+
+#: Imports into a higher layer folder, as ``file: target``, each with its reason; the list may only shrink.
+#: The scripted move of ADR-DEV-047 writes the ones it finds and does not cut code to remove them.
+UPWARD_ALLOWED: dict[str, str] = {}
+
+_UNDECLARED = re.compile(r"^(\S+) \((.+?)\) imports (\S+), which it does not declare$")
+
+
+def excused(src: pathlib.Path, line: str) -> bool:
+    """Whether a module check's refusal is a sideways or upward import the lists above allow.
+
+    The refusal names the module, the file's name and the target; the file
+    may sit in a folder below the module's own.
+    """
+    match = _UNDECLARED.match(line)
+    if match is None:
+        return False
+    module, file_name, target = match.groups()
+    folder = "/".join(module.split(".")[1:])
+    own, other = place_of(src, tuple(folder.split("/"))), place_of(src, tuple(target.split("."))[1:])
+    if own is None or other is None:
+        return False
+    if _is_sideways(own, other):
+        return f"{own.domain_path} -> {other.domain_path}" in SIDEWAYS_ALLOWED
+    return other.rank > own.rank and any(
+        key.startswith(f"{folder}/") and key.endswith(f"/{file_name}: {target}") for key in UPWARD_ALLOWED
+    )
