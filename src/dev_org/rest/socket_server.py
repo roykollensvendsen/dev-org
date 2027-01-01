@@ -53,10 +53,15 @@ def _dispatch(service: RestService, request: dict[str, Any]) -> object:
     if route == "send":
         return service.send(token, params)
     if route == "say":
-        issue, text = str(params.get("issue") or ""), str(params.get("text") or "")
-        return service.say(token, issue, text, dry_run=bool(params.get("dry_run")))
+        return _say(service, token, params)
     msg = f"unknown route {route!r}; known routes: {', '.join(ROUTES)}"
     raise ValueError(msg)
+
+
+def _say(service: RestService, token: str | None, params: dict[str, Any]) -> object:
+    """Run the hub's own ``dev-org say`` for the issue and words in ``params``."""
+    issue, text = str(params.get("issue") or ""), str(params.get("text") or "")
+    return service.say(token, issue, text, dry_run=bool(params.get("dry_run")))
 
 
 def answer(service: RestService, line: bytes) -> dict[str, Any]:
