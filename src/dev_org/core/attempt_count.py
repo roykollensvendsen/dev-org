@@ -12,11 +12,17 @@ from __future__ import annotations
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org.core.draft_end import FAILURE_LIMIT
-from dev_org.core.step_ins import STOP_REASON, STOPPED_PREFIX
-
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+#: The failed attempts in a row after which a kept draft is closed and the operator is asked.
+#: It lives here, the leaf rule that counts, so the board loop and the draft end read one
+#: number without the loop importing the merge side (issue #6434).
+FAILURE_LIMIT = 3
+#: The reason an attempt ends with when the operator stopped it; a stop is not a failure.
+STOP_REASON = "stopped_by_operator"
+#: How an ending reason starts when the attempt was stopped, as a provider refusal is (DEL-R20).
+STOPPED_PREFIX = "stopped: "
 
 #: The end reasons that are not failures: the attempt was stopped on purpose.
 UNCOUNTED_REASONS = frozenset({STOP_REASON, "stopped"})
