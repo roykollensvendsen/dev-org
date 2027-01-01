@@ -62,6 +62,7 @@ from dev_org.core.delivery_identity import DELIVERY_AUTHOR_NAME as DELIVERY_AUTH
 from dev_org.core.delivery_identity import delivery_identity as delivery_identity
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
+from dev_org.core.trusted_text import refuse_untrusted_ready
 from dev_org.core.workspace import worktrees
 from dev_org.policy.engine import CREATE_PR, PUBLISH_BRANCH, PolicyEngine, Rule
 from dev_org.state import forms
@@ -286,6 +287,7 @@ class DeliveryRunner(AttemptClaimMixin, AttemptMixin):
         self._ended_facts: dict[str, object] = {}  # a draft's failing tests and criteria (issue #1117)
         self._delivery_branch = ""  # the issue's branch, once this attempt has named it (issue #2783)
         self._continued_pr: str | None = None  # the kept draft this attempt continues (issue #942)
+        self.ready_author_of: Callable[[str], str | None] | None = None  # who added ``ready`` (issue #6594)
 
     def _emit(self, record: dict[str, object]) -> None:
         """Send one trace record to the event sink, best-effort.
@@ -454,6 +456,10 @@ class DeliveryRunner(AttemptClaimMixin, AttemptMixin):
         branch = self._delivery_branch = self._branch_for(task, issue)
         # Aborted work is kept before any checkout (issue #1103); preserved work is reapplied (t-GH-459).
         try:
+            # A stranger's ``ready`` never starts the engine (DEL-R39, issue #6594).
+            refuse_untrusted_ready(
+                issue, external_id, ready_author=self.ready_author_of, owner=self.operator_login
+            )
             # A retry whose PR merged or whose issue closed since the pick stops here (issue #2470).
             stop_after_merge(self.gateway, external_id, emit=self._emit, error=DeliveryError)
             self._ensure_clean_workspace(branch, task=task, attempt=attempt, external_id=external_id)

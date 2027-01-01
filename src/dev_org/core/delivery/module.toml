@@ -52,6 +52,7 @@ uses = [
     "dev_org.core.split",
     "dev_org.core.step_ins",
     "dev_org.core.stranded_drafts",
+    "dev_org.core.trusted_text",
     "dev_org.core.verdicts",
     "dev_org.core.workspace",
     "dev_org.git_run",
