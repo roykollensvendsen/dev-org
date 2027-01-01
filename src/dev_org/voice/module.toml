@@ -43,6 +43,7 @@ tests = [
     "src/dev_org/voice/tests/test_voice_say_order.py",
     "src/dev_org/voice/tests/test_voice_say_steer.py",
     "src/dev_org/voice/tests/test_voice_seen_and_checked.py",
+    "src/dev_org/voice/tests/test_voice_simulate.py",
     "src/dev_org/voice/tests/test_voice_steer.py",
     "src/dev_org/voice/tests/test_voice_steer_facts.py",
     "src/dev_org/voice/tests/test_voice_steer_recheck.py",
