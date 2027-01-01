@@ -39,7 +39,8 @@ caller runs that engine and hands its answer, or a callable, in.
    marked `needs:split`. A title that alone is too long is shortened instead.
 2. Propose: the caller's engine answers, and `validate_proposal` checks it.
    The idle lane's proposals enter here instead, through `fit.py`, and a
-   timed-out attempt's through `post_timeout_split_note` in `__init__.py`.
+   timed-out attempt's through `write_timeout_note` in `__init__.py`, which
+   the delivery calls once per ending and which reads a broken answer as none.
 3. Ask: `render.py` lays out the comment, and the issue waits for the owner.
 4. Carry out: `carry_out_split` reads the newest proposal and checks it again,
    and checks that no delivery is in flight. Then `carry_steps.py` creates the
