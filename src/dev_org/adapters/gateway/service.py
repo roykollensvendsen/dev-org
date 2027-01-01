@@ -308,6 +308,11 @@ class GatewayService:
             raise RuntimeError(msg)
         step(run_id=run_id)
 
+    def head_lacks_commit(self, *, pr: str, sha: str) -> bool:
+        """Whether PR ``pr``'s head lacks commit ``sha``; False when the adapter cannot tell (issue #6686)."""
+        step = self._adapter_call("head_lacks_commit")
+        return bool(step(pr=pr, sha=sha)) if step is not None else False
+
     def main_head_sha(self) -> str:
         """The base branch head, for rebase-after-merge detection."""
         return str(self._merge_adapter().main_head_sha())

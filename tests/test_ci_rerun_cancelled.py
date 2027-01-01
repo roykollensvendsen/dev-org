@@ -57,6 +57,8 @@ class _GitHub(GitHubCiMixin, GitHubPullsMixin):
             job = path.rsplit("/", 1)[1]
             steps = [{"name": "Run tests", "conclusion": "failure"}]
             return {"id": job, "run_id": self.run_id, "run_attempt": self.attempt, "steps": steps}
+        if path.startswith("/repos/o/r/compare/"):
+            return {"behind_by": 0}  # the head holds the layer-folder move (issue #6686)
         raise AssertionError(path)
 
     def _required_check_names(self) -> frozenset[str]:
