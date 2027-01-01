@@ -137,9 +137,8 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
     "stop": {
         "purpose": "stop the loop, or end one issue's attempt now",
         "examples": ("dev-org stop", "dev-org stop 13 --dry-run", "dev-org stop 13"),
-        "exit": ((0, "stopped or already stopped"), (1, "no attempt running"), (5, "not built yet")),
+        "exit": ((0, "stopped or already stopped"), (1, "no attempt running")),
         "see_also": ("dev-org start", "dev-org status"),
-        "not_built": True,
     },
     "deliver": {
         "purpose": "deliver one issue now",
@@ -278,6 +277,19 @@ def not_built(name: str) -> bool:
     return bool(entry and entry.get("not_built"))
 
 
+def not_built_commands() -> tuple[str, ...]:
+    """Every command this page marks as named by the specification and not built yet (CLI-R32)."""
+    return tuple(name for name in _COMMAND_HELP if not_built(name))
+
+
+def not_built_block() -> str:
+    """The lines ``dev-org --help`` shows for the commands not built yet, each marked (CLI-R32)."""
+    lines = [
+        f"  {name:<12} {_COMMAND_HELP[name]['purpose']} (not built yet)" for name in not_built_commands()
+    ]
+    return "Named by the specification, not built yet:\n" + "\n".join(lines) + "\n" if lines else ""
+
+
 def exit_codes(name: str) -> tuple[tuple[int, str], ...]:
     """Each exit code ``name`` can answer with and its meaning, as its help says them.
 
@@ -407,6 +419,8 @@ __all__ = [
     "examples_block",
     "exit_codes",
     "not_built",
+    "not_built_block",
+    "not_built_commands",
     "old_name_warning",
     "old_option_warning",
     "ordered_page",

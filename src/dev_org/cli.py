@@ -443,6 +443,8 @@ class _Parser(argparse.ArgumentParser):
         match = _INVALID_COMMAND.search(message)
         if match:
             typed = match.group(1)
+            if typed in _help.not_built_commands():
+                raise cli_shell.not_built(typed)
             if typed in COMMAND_CLASSES:
                 # A classed command not built yet still refuses an engine (exit 4).
                 _refuse_inside_engine(typed)
@@ -543,6 +545,7 @@ def _workflow_epilog() -> str:
         "  review  dev-org follow --task t-GH-77  (that delivery's distinct steps)\n"
         "  merge   the delivery opens its own pull request; merge it on the board\n"
         f"Reports and administration: {_help.REPORTS}\n"
+        f"{_help.not_built_block()}"
         "Completion:\n"
         '  bash   eval "$(dev-org completion bash)"   (add to ~/.bashrc)\n'
         "  zsh    source <(dev-org completion zsh)    (add to ~/.zshrc)\n"
