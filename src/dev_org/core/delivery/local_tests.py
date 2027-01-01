@@ -44,7 +44,7 @@ GUARDS = (
     "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py",
     "src/dev_org/core/quality/tests/test_quality_ratchet.py",
     "tests/test_every_git_call_has_a_time_limit.py",
-    "tests/test_folder_size.py",
+    "src/dev_org/core/quality/tests/test_folder_size.py",
 )
 
 #: Changed files that can affect every test. The whole suite does not fit in a

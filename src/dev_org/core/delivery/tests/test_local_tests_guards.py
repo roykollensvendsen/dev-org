@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 TIME_LIMIT = "tests/test_every_git_call_has_a_time_limit.py"
 STEER_LIST = "src/dev_org/steer/tests/test_steer_module_tests.py"
-FOLDER_SIZE = "tests/test_folder_size.py"
+FOLDER_SIZE = "src/dev_org/core/quality/tests/test_folder_size.py"
 
 
 def _project(root: pathlib.Path) -> pathlib.Path:

@@ -1,7 +1,7 @@
 """How many entries each source folder holds, the most it may hold, and which ones are full.
 
 ADR-DEV-047, rule 4 (issue #6342): a folder you scan on screen stays short.
-``tests/test_folder_size.py`` fails a folder above its count, and the delivery
+``tests/test_folder_size.py`` in this folder fails a folder above its count, and the delivery
 brief names the full folders among an issue's expected files before the engine
 adds a file there (issue #6593). Both read the counts below, so they cannot differ.
 """

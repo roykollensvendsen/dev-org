@@ -26,7 +26,7 @@ from dev_org.core.quality.folder_size import (
     too_long,
 )
 
-ROOT = pathlib.Path(__file__).parent.parent
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 SRC = ROOT / "src" / "dev_org"
 
 
@@ -72,3 +72,9 @@ def test_the_folder_size_rule_warns_fails_and_lets_an_allowed_count_fall(tmp_pat
         "pkg/gone",
         "pkg/short",
     ]
+
+
+def test_the_folder_size_tests_are_kept_beside_the_quality_module() -> None:
+    """The quality module owns these tests, so they sit in its folder, not the shared one (issue #6621)."""
+    assert pathlib.Path(__file__).resolve().parent == SRC / "core" / "quality" / "tests"
+    assert not (ROOT / "tests" / "test_folder_size.py").exists()
