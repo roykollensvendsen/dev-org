@@ -26,7 +26,7 @@ LINT = "uv run ruff check ."
 FORMAT = "uv run ruff format --check ."
 TYPES = "uv run mypy src"
 SUITE = (
-    "mkdir -p .devorg && uv run --all-extras pytest -q "
+    "mkdir -p .devorg && uv run --all-extras pytest -q -p no:cacheprovider -p randomly "
     '-n 3 --splits 4 --group 2 -p randomly --randomly-seed=7 -m "not speed" --junitxml=.devorg/junit.xml'
 )
 ALONE = "uv run --all-extras python scripts/run_tests_alone.py"
