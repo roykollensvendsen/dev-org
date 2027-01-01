@@ -2,7 +2,8 @@
 
 The step itself, with its GitHub parts, is built in
 ``dev_org.service.loop.loop_wiring.merge_step``. This file adds only what lives among the
-commands: after each merge pass, hard-won deliveries are asked what they taught
+commands. Before each merge pass, rented machines with no record are ended
+(issue #6662). After it, hard-won deliveries are asked what they taught
 (issue #5798), closed issues' worktrees go (issue #1788), and main's newest
 commit is measured once in the background (issue #1791).
 It imports no adapter.
@@ -19,8 +20,11 @@ from dev_org.entries.cli import learning_wiring, quality_refresh
 from dev_org.entries.commands import quality, wiring
 from dev_org.entries.commands.diagnose.diagnosis_wiring import InOrder
 from dev_org.entries.commands.work import workspace_round
+from dev_org.service import settings
+from dev_org.service.delivery.attempts import trajrl_machines
 from dev_org.service.loop.loop_wiring import merge_step as _merge_step
 from dev_org.service.loop.loop_wiring.merge_step import branch_update_on
+from dev_org.service.loop.loop_wiring.rented_names import RentedNames
 
 if TYPE_CHECKING:
     import argparse
@@ -45,11 +49,23 @@ __all__ = ["QUALITY_HISTORY", "after_merge", "branch_update_on", "merge_step", "
 def after_merge(
     merge_pass: Callable[[], str], repo: str, on_event: Sink, learn: Callable[[], None]
 ) -> Callable[[], str]:
-    """The merge pass followed by the learning step, the worktree clean-up and the quality refresh."""
-    learned_merge = learning_wiring.after_each_merge(merge_pass, learn)
+    """The merge pass after the look for lost machines, then learning, worktree clean-up and quality."""
+    learned_merge = learning_wiring.after_each_merge(ending_lost_machines(merge_pass, on_event), learn)
     swept_merge = workspace_round.sweeping(learned_merge, repo, on_event)
     refresher = quality_refresh.loop_refresher(default_workspace(), QUALITY_HISTORY)
     return quality_refresh.after_each_merge(swept_merge, refresher)
+
+
+def ending_lost_machines(merge_pass: Callable[[], str], on_event: Sink) -> Callable[[], str]:
+    """The merge pass, each time after rented machines with no record are ended (DEL-R57, issue #6662)."""
+    rented = RentedNames(settings.CONFIG_DIR / "follow.jsonl")
+    sweep = trajrl_machines.unrecorded_sweep(rented.at)
+
+    def looked() -> str:
+        sweep.look(on_event)
+        return merge_pass()
+
+    return looked
 
 
 def merge_step(

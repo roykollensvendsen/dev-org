@@ -19,6 +19,7 @@ uses = [
     "dev_org.adapters.machines.providers.sandbox_io",
     "dev_org.adapters.machines.providers.spend",
     "dev_org.adapters.machines.providers.trajrl",
+    "dev_org.adapters.machines.providers.unrecorded_sweep",
     "dev_org.service.delivery.attempt_records",
     "dev_org.service.loop.cli_errors",
     "dev_org.foundation.support.profile",
