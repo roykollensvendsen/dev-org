@@ -699,8 +699,8 @@ Today: `follow --task` and `follow --since` print the degraded-source banner (t-
 **CLI-R19** `target` What only the engine reported ends with `(claimed)`, and a transcript says in its header whose account it is. See CLI-E4 and CLI-E7.
 Today: `tmux` marks engine-reported progress `(claimed)`, and `transcript` says whose account it is (CLI-R23). No test names this rule.
 
-**CLI-R20** `target` An issue is shown as running only while its attempt is in flight: from `started` until its pull request opens or the attempt ends. The local checks and the push after the engine's turn count as running. It is shown as quiet after 10 minutes without a sign of life. See CLI-E1.
-Today: `status` lists running deliveries under RUNNING (CLI-R11), but no test names this rule.
+**CLI-R20** `built` An issue is shown as running only while its attempt is in flight: from `started` until its pull request opens or the attempt ends. The local checks and the push after the engine's turn count as running. It is shown as quiet after 10 minutes without a sign of life. See CLI-E1.
+Proof: `src/dev_org/entries/commands/status/tests/test_running_only_in_flight.py::test_status_lists_the_issue_under_running_from_start_through_checks_and_push`, `src/dev_org/entries/commands/status/tests/test_running_only_in_flight.py::test_status_moves_the_issue_out_of_running_when_its_pull_request_opens`, `src/dev_org/entries/commands/status/tests/test_running_only_in_flight.py::test_status_moves_the_issue_out_of_running_when_its_attempt_ends_without_one`, `src/dev_org/entries/commands/status/tests/test_running_only_in_flight.py::test_status_shows_the_issue_quiet_after_ten_minutes_without_a_sign` and `src/dev_org/entries/commands/status/tests/test_running_only_in_flight.py::test_status_shows_the_issue_running_again_at_the_next_sign`.
 
 ### What each command holds
 
