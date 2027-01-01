@@ -84,7 +84,8 @@ def test_a_look_with_no_new_lines_parses_no_line(
 
     monkeypatch.setattr(time, "sleep", look_later)
     code = cli.main(["follow", "--watch", "5"])
-    assert code == 0
+    # ``follow --watch`` is ``log --follow``: Ctrl-C ends it with 130 (LOG-R19, CLI-R42).
+    assert code == 130
     # The start reads every line once; no look reads the whole store again.
     assert before_each_look[0] == LINES
     assert whole_reads[0] == 0
