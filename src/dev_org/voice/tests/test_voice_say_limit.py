@@ -164,12 +164,19 @@ def _named_before_more(sentences: list[str], index: int) -> int:
     """How many issues a list named before its "and N more" in sentence ``index``.
 
     The list stands in the same sentence, or, when that sentence names none,
-    in the sentences before it.
+    in the sentences before it. A paused loop named after the rest belongs
+    to the list too (VOICE-R15).
     """
     here = set(_ISSUE.findall(sentences[index]))
     if here:
         return len(here)
-    return len({number for sentence in sentences[:index] for number in _ISSUE.findall(sentence)})
+    before = {number for sentence in sentences[:index] for number in _ISSUE.findall(sentence)}
+    return len(before) + _loop_named_after(sentences, index)
+
+
+def _loop_named_after(sentences: list[str], index: int) -> int:
+    """1 when a paused loop is named after sentence ``index``, as the last item of a needs list."""
+    return int(any(sentence.startswith("The loop is") for sentence in sentences[index + 1 :]))
 
 
 def _unfounded_counts(sentences: list[str], counts: set[int]) -> list[str]:

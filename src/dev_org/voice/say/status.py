@@ -29,7 +29,7 @@ from dev_org.voice.say.common import (
     parse_time,
     quote_text,
 )
-from dev_org.voice.say.needs import stall_sentences
+from dev_org.voice.say.needs import needs_spoken, stall_sentences
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -554,12 +554,21 @@ def _needs_me_say(data: dict[str, Any], ctx: dict[str, Any], opts: _Opts) -> str
     stalls = stall_sentences(data.get("stalls") or [])
     if not items:
         return " ".join(stalls) or "Nothing needs you."
-    sentences = [_needs_count_sentence(data, items)]
-    for item in items[: opts.max_needs]:
-        sentences.extend(_needs_item_sentences(item, now, opts, with_issue=False))
-    if len(items) > opts.max_needs:
-        sentences.append(f"And {len(items) - opts.max_needs} more need you.")
+    sentences = [_needs_count_sentence(data, items), *_needs_list_sentences(items, now, opts)]
     return " ".join([*sentences, *stalls])
+
+
+def _needs_list_sentences(items: list[dict[str, Any]], now: datetime, opts: _Opts) -> list[str]:
+    """The items named in order, the count of the rest, then a paused loop (VOICE-R15)."""
+    spoken = needs_spoken(items, opts.max_needs)
+    more = [f"And {spoken.more} more need you."] if spoken.more else []
+    sentences: list[str] = []
+    for item in spoken.named:
+        sentences.extend(_needs_item_sentences(item, now, opts, with_issue=False))
+    sentences.extend(more)
+    for item in spoken.loop:
+        sentences.extend(_needs_item_sentences(item, now, opts, with_issue=False))
+    return sentences
 
 
 def _needs_count_sentence(data: dict[str, Any], items: list[dict[str, Any]]) -> str:
