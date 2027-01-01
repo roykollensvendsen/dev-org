@@ -185,6 +185,13 @@ class IssueNow:
     #: when the log could not be read, ``unknown`` when the board could not.
     counted: str = "exact"
 
+    @property
+    def known_count(self) -> int | None:
+        """The count, or None when nothing certain can be said: a 0 that may be too low tells nothing."""
+        if self.counted == "at_least":
+            return self.needs_you or None
+        return self.needs_you if self.counted == "exact" else None
+
 
 def _counted(seen: Overview) -> str:
     """How far the overview's NEEDS YOU count can be trusted (BOX-R6)."""
@@ -227,14 +234,14 @@ def closing_line(after: IssueNow) -> str:
 
     The count is the one NEEDS YOU shows. When the board cannot be read the
     count is ``unknown``; when only the log cannot, it may be too low and
-    reads ``at least``.
+    reads ``at least``, or ``unknown`` when nothing was found.
     """
-    if after.counted == "unknown":
-        return "unknown how many need you now: the board cannot be read"
-    line = needs_you_line(after.needs_you)
-    if after.counted == "at_least":
-        return f"at least {line}: the log cannot be read"
-    return line
+    if after.counted == "exact":
+        return needs_you_line(after.needs_you)
+    source = "board" if after.counted == "unknown" else "log"
+    if after.known_count is None:
+        return f"unknown how many need you now: the {source} cannot be read"
+    return f"at least {needs_you_line(after.known_count)}: the {source} cannot be read"
 
 
 __all__ = [
