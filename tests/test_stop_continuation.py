@@ -11,7 +11,7 @@ import json
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.commands import stop_issue
+from dev_org.commands import status, stop_issue
 from dev_org.core.ci_handback import Continuation, running_continuation
 
 if TYPE_CHECKING:
@@ -37,6 +37,8 @@ def _state(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathlib.P
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("DEVORG_LOG_DIR", str(tmp_path / "log"))
     monkeypatch.delenv("DEVORG_BOARD_DIR", raising=False)
+    # The stop's closing count reads the board; here nothing else needs the operator.
+    monkeypatch.setattr(status, "needs_you_numbers", frozenset)
     return tmp_path / "state" / "dev-org"
 
 
