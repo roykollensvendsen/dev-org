@@ -101,6 +101,7 @@ from dev_org.entries.commands import workload as _workload
 from dev_org.entries.commands.flow.flow_lessons import FlowLessonParts
 from dev_org.entries.commands.iteration import iteration_wiring as _iteration_wiring
 from dev_org.entries.commands.merge import MergeParts, PullRequestReader
+from dev_org.entries.commands.stop import stop_issue_wiring as _stop_issue_wiring
 from dev_org.entries.commands.work.work_groom import GroomParts
 from dev_org.entries.tui import command as _top
 from dev_org.foundation.policy.owner_only import COMMAND_CLASSES
@@ -238,7 +239,8 @@ def _stop_then_count(args: argparse.Namespace) -> int:
     """``dev-org stop``; a real stop of one issue ends with the count of what still needs the operator."""
     code = _stop.stop(args)
     if getattr(args, "issue", None) and not getattr(args, "dry_run", False):
-        _say_needs_you(args.issue, command="stop")
+        number = cli_shell.issue_arg(str(args.issue), command="stop")
+        cli_shell.result(_stop_issue_wiring.closing_count(number, hub=_status.needs_you_numbers))
     return code
 
 

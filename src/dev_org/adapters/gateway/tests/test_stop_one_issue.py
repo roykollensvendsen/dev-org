@@ -170,7 +170,7 @@ def _make_rig(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, script: S
     monkeypatch.setenv(CLOCK_ENV, _at("08:00:00"))
     monkeypatch.setattr(service, "_gh", _no_hub)
     # The closing count of what needs you (CLI-R25) never reads the real board here.
-    monkeypatch.setattr(status, "issue_now", lambda _n: status.IssueNow(lines=[], needs_you=0))
+    monkeypatch.setattr(status, "needs_you_numbers", frozenset)
     return tmp_path
 
 
