@@ -28,7 +28,6 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from dev_org.voice.codes import CodeStore, OpenCode
-from dev_org.voice.look import LookService, parse_issue
 from dev_org.voice.say import build_say
 from dev_org.voice.steer_facts import (
     _RUNNING_STATES,
@@ -54,6 +53,8 @@ from dev_org.voice.steer_facts import (
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from dev_org.voice.look import LookService
+
 #: Whether the caller holds a valid voice token: given, or asked each call.
 TokenValid = bool | Callable[[], bool] | None
 
@@ -64,6 +65,17 @@ SEEN_TIMEOUT_SECONDS = 5.0
 #: How long `text` may be and still be read back whole (VOICE-R16).
 MAX_TEXT_LENGTH = 160
 _LOOP_ACTIONS = ("start", "stop")
+
+
+def _issue_number(value: object) -> int | None:
+    """The issue a steer call names, only as a whole number (VOICE-R36).
+
+    A look reads ``"#13"`` kindly, but a steer changes something, so
+    ``"#13"``, ``"13"`` or a short name never picks an issue here.
+    """
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value if value > 0 else None
 
 
 def _bad_input(
@@ -274,7 +286,7 @@ class SteerService:
         lost = _lost_sources(snapshot)
         if lost:
             data: dict[str, Any] = {"action": action, "loop": _loop_context(snapshot)}
-            number = parse_issue(args.get("issue"))
+            number = _issue_number(args.get("issue"))
             found = _find(snapshot, number)
             if found is not None:
                 data["issue"] = number
@@ -309,7 +321,7 @@ class SteerService:
     ) -> dict[str, Any]:
         """Answer or say, step one: validate, then read back."""
         action = STEP1_ACTIONS[tool]
-        number = parse_issue(args.get("issue"))
+        number = _issue_number(args.get("issue"))
         bad = _bad_input(action, args, number, snapshot)
         if bad is not None:
             reason, data = bad

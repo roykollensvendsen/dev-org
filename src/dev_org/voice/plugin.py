@@ -49,10 +49,11 @@ import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
+from pydantic import WithJsonSchema
 
 from dev_org.identity import OpenTokenFileError, voice_token, voice_token_valid
 from dev_org.state import forms
@@ -72,6 +73,12 @@ from dev_org.voice.steer import SteerService, TokenValid
 #: (VOICE-E16). The frozen text lives in :mod:`dev_org.voice.instruction`
 #: and equals the page; this name keeps the plug-in's own public face.
 INSTRUCTIONS = INSTRUCTION_TEXT
+
+#: An issue input: published as a whole number only (VOICE-R36), so the
+#: assistant never sends a short name. A word sent anyway still reaches
+#: the tool, which refuses it with a step (VOICE-R33) rather than a bare
+#: validation error.
+IssueNumber = Annotated[int | str, WithJsonSchema({"type": "integer"})]
 
 #: The form of the one code a steer step one hands out (VOICE-R18): the
 #: same alphabet and length the code store uses.
@@ -345,11 +352,11 @@ class VoicePlugin:
         """What is new in dev-org since I asked."""
         return self._look("devorg_whats_new", {})
 
-    def needs_me(self, issue: int | str | None = None) -> dict[str, Any]:
+    def needs_me(self, issue: IssueNumber | None = None) -> dict[str, Any]:
         """What waits on me in dev-org."""
         return self._look("devorg_needs_me", {"issue": issue} if issue is not None else {})
 
-    def delivery(self, issue: int | str) -> dict[str, Any]:
+    def delivery(self, issue: IssueNumber) -> dict[str, Any]:
         """Progress of one dev-org issue."""
         return self._look("devorg_delivery", {"issue": issue})
 
@@ -363,7 +370,7 @@ class VoicePlugin:
 
     def answer(
         self,
-        issue: int | str | None = None,
+        issue: IssueNumber | None = None,
         text: str | None = None,
         code: str | None = None,
     ) -> dict[str, Any]:
@@ -379,7 +386,7 @@ class VoicePlugin:
 
     def say(
         self,
-        issue: int | str | None = None,
+        issue: IssueNumber | None = None,
         text: str | None = None,
         code: str | None = None,
     ) -> dict[str, Any]:
