@@ -18,14 +18,6 @@ from dev_org.foundation.state.trace_records import trace
 SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
 WHOLE = re.compile(r"\bread_trace(_records)?\(")
 
-#: Callers whose readers still take the whole list; each waits on a follow-up issue.
-STILL_WHOLE = frozenset(
-    {
-        "entries/commands/diagnose/__init__.py",
-        "entries/commands/flow/flow_lessons.py",
-    }
-)
-
 
 def _callers() -> set[str]:
     """Every source file outside the tests that calls a whole-trace reader."""
@@ -41,7 +33,15 @@ def _callers() -> set[str]:
 
 
 def test_no_command_calls_a_whole_trace_reader() -> None:
-    assert _callers() <= STILL_WHOLE
+    assert _callers() == set()
+
+
+def test_records_naming_keeps_only_the_lines_that_name_the_text(tmp_path: Path) -> None:
+    path = tmp_path / "follow.jsonl"
+    rows = [{"task_id": "t-GH-12"}, {"task_id": "t-GH-99"}, {"attempt_id": "a-t-GH-12-x"}]
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows) + "{GH-12 broken\n", encoding="utf-8")
+    assert trace.records_naming(path, "GH-12") == [rows[0], rows[2]]
+    assert trace.records_naming(tmp_path / "missing.jsonl", "GH-12") == []
 
 
 def test_the_emptiness_check_reads_one_record(tmp_path: Path) -> None:
