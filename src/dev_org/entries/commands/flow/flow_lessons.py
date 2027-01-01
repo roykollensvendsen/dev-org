@@ -19,10 +19,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.core.delivery.failures.issue_diagnosis import IssueBoard, IssueDiagnosis
-from dev_org.core.observe.flow.flow.rate import DROPPED
+from dev_org.core.observe.flow.flow.rate import DROPPED, RECENT
 from dev_org.core.observe.flow.flow.response import FlowResponse
-from dev_org.entries.commands.diagnose import last_words, read_trace
+from dev_org.entries.commands.diagnose import LOOKBACK, last_words
 from dev_org.foundation.state import forms
+from dev_org.foundation.state.trace_records.trace import records_naming
+from dev_org.foundation.state.trace_records.trace_window import read_trace_since
 from dev_org.service.delivery import session_history_wiring
 
 if TYPE_CHECKING:
@@ -97,17 +99,20 @@ def diagnosing_deliver[T](
 ) -> Callable[[T], object]:
     """The delivery, plus an issue diagnosis after its third failed attempt in a row (issue #1152)."""
     watch: list[IssueDiagnosis] = []
+    current = [""]
 
     def run(issue: T) -> object:
         result = deliver(issue)
         number = str(getattr(issue, "external_id", "") or "").removeprefix("GH-")
         if not number.isdigit():
             return result
+        current[0] = number
         try:
             if not watch:
                 watch.append(
                     IssueDiagnosis(
-                        read=lambda: read_trace(trace),
+                        # Every record of one issue names its number, so only those are read (issue #6718).
+                        read=lambda: records_naming(trace, current[0]),
                         board=_adapter(repo, parts),
                         emit=emit,
                         last_words=_last_words,
@@ -135,9 +140,14 @@ def _adapter(repo: str, parts: FlowLessonParts) -> IssueBoard:
     return adapter
 
 
+def _recent(trace: Path) -> list[dict[str, object]]:
+    """The records the flow response reads: its window, and a day before it (issue #6718)."""
+    return read_trace_since(trace, datetime.now(UTC) - RECENT - LOOKBACK)
+
+
 def _response(repo: str, trace: Path, parts: FlowLessonParts) -> FlowResponse:
     return FlowResponse(
-        read=lambda: read_trace(trace),
+        read=lambda: _recent(trace),
         board=_adapter(repo, parts),
         investigate=start_investigation,
         last_words=_last_words,

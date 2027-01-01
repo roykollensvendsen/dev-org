@@ -110,7 +110,7 @@ def test_every_lesson_touched_is_journalled_with_key_and_number(monkeypatch: pyt
         AT - timedelta(hours=2), AT, {}, (), (Finding("model-calls-fail", "x", (1,), ("a",), evidence),)
     )
     monkeypatch.setattr(flow_response, "diagnose", lambda *_a, **_k: diagnosis)
-    monkeypatch.setattr("dev_org.entries.commands.flow.flow_lessons.read_trace", lambda _t: [])
+    monkeypatch.setattr("dev_org.entries.commands.flow.flow_lessons._recent", lambda _t: [])
     sink = responding_sink(
         lambda kind, facts: events.append((kind, facts)), "o/r", Path(), FlowLessonParts(lambda _repo: board)
     )

@@ -76,6 +76,21 @@ def records_of(path: pathlib.Path, kinds: Collection[str]) -> list[dict[str, obj
     return list(iter_kinds(path, kinds))
 
 
+def records_naming(path: pathlib.Path, text: str) -> list[dict[str, object]]:
+    """The trace records whose line holds ``text``, such as one issue's number, in the order written.
+
+    A line without it is passed over unparsed, so only the few records a reader
+    of one issue needs are ever held (issue #6718).
+    """
+    needle = text.encode()
+    try:
+        with path.open("rb") as lines:
+            found = (parse_line(line) for line in lines if needle in line)
+            return [record for record in found if record is not None]
+    except OSError:
+        return []
+
+
 def has_records(path: pathlib.Path) -> bool:
     """Whether the trace holds a readable record; it reads no further than the first one."""
     return next(iter_trace(path), None) is not None
