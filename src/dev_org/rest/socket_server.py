@@ -8,9 +8,10 @@ connect. Every request carries an issued session token (issue #271); the
 service refuses a missing or wrong one.
 
 The wire form is one JSON object per line each way. A request is
-``{"route": "events" | "inbox" | "send", "token": "...", "params": {...}}``;
+``{"route": "events" | "inbox" | "send" | "say", "token": "...", "params": {...}}``;
 ``events`` with ``"log": true`` pages through the records ``dev-org log``
 prints, from ``start``, so a client prints the same page (CLI-R40);
+``say`` takes ``issue`` and ``text`` and runs the hub's own ``dev-org say``;
 an answer is ``{"ok": true, "result": ...}`` or ``{"ok": false, "error": "..."}``.
 The client side, :func:`dev_org.state.local_api_client.request`, needs only
 the socket path and the token, so a session-profile process never opens the database.
@@ -31,7 +32,7 @@ if TYPE_CHECKING:
     from dev_org.rest.service import RestService
 
 #: The routes a local client may call, each a RestService method.
-ROUTES = ("events", "inbox", "send")
+ROUTES = ("events", "inbox", "send", "say")
 
 
 def _dispatch(service: RestService, request: dict[str, Any]) -> object:
@@ -51,6 +52,9 @@ def _dispatch(service: RestService, request: dict[str, Any]) -> object:
         return service.inbox(token, str(params.get("session_id") or ""))
     if route == "send":
         return service.send(token, params)
+    if route == "say":
+        issue, text = str(params.get("issue") or ""), str(params.get("text") or "")
+        return service.say(token, issue, text, dry_run=bool(params.get("dry_run")))
     msg = f"unknown route {route!r}; known routes: {', '.join(ROUTES)}"
     raise ValueError(msg)
 
