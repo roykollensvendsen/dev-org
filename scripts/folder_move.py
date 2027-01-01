@@ -133,6 +133,7 @@ DOTTED = re.compile(r"(?<![\w.])dev_org(?:\.[A-Za-z_]\w*)+")
 LINE_LIMIT = 110
 PATH = re.compile(r"(?<![\w/.])(?:src/dev_org(?:/[\w.\-]+)*|dev_org(?:/[\w.\-]+)+)/?")
 #: A string that is one path below the package, as ``"commands/audit.py"`` or ``"providers/"``.
+INNER_IN_TEXT = re.compile(r"(?<![\w/.\-])[a-z_]+(?:/[\w\-]+)*/[\w\-]+(?:\.py|/)(?![\w/])")
 INNER = re.compile(r"[a-z_]+(?:/[\w.\-]+)*(?:\.py|/)")
 
 
@@ -353,7 +354,16 @@ def rewrite_text(text: str, plan: Plan, summary: Summary, *, kind: str) -> str:
             summary.counts["paths"] += 1
         return new
 
-    return PATH.sub(path, DOTTED.sub(dotted, text))
+    def inner(match: re.Match[str]) -> str:
+        rel = match.group(0).rstrip("/")
+        new = plan.files.get(rel) or plan.folders.get(rel)
+        if new is None or new == rel:
+            return match.group(0)
+        summary.counts["package paths"] += 1
+        return new + ("/" if match.group(0).endswith("/") else "")
+
+    text = PATH.sub(path, DOTTED.sub(dotted, text))
+    return text if kind == "string" else INNER_IN_TEXT.sub(inner, text)
 
 
 # --------------------------------------------------------------------------- Python files
@@ -456,10 +466,8 @@ def rewrite_python(text: str, plan: Plan, summary: Summary, rel: str) -> str:
             continue
         if tok.type == tokenize.STRING or tok.type == getattr(tokenize, "FSTRING_MIDDLE", -1):
             end = starts[tok.end[0] - 1] + tok.end[1]
-            old = text[start:end]
-            new = rewrite_text(old, plan, summary, kind="string")
-            new = _inner_path(new, plan, summary)
-            if new != old:
+            new = _string(text[start:end], plan, summary, in_test="tests" in Path(rel).parts)
+            if new != text[start:end]:
                 edits.append((start, end, new))
         i += 1
     for start, end, new in sorted(edits, reverse=True):
@@ -502,6 +510,8 @@ def _joined(node: ast.expr, known: dict[str, str]) -> tuple[str, str, list[ast.C
     values = [str(c.value) for c in strings]
     if isinstance(base, ast.Name) and base.id in known:
         prefix, tail = known[base.id], strings
+    elif _package_files(base) is not None:
+        prefix, tail = str(_package_files(base)), strings
     elif "dev_org" in values and values.index("dev_org") > 0 and values[values.index("dev_org") - 1] == "src":
         cut = values.index("dev_org") + 1
         prefix, tail = "", strings[cut:]
@@ -509,6 +519,18 @@ def _joined(node: ast.expr, known: dict[str, str]) -> tuple[str, str, list[ast.C
         return None
     spelled = "/".join(p for p in [prefix, *(str(c.value) for c in tail)] if p)
     return prefix, spelled, tail
+
+
+def _package_files(node: ast.expr) -> str | None:
+    """The folder below src/dev_org of ``resources.files("dev_org.x")``, or None for any other expression."""
+    if not (
+        isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) == "files"
+    ):
+        return None
+    arg = node.args[0] if len(node.args) == 1 else None
+    if not (isinstance(arg, ast.Constant) and isinstance(arg.value, str) and arg.value.startswith(PACKAGE)):
+        return None
+    return "/".join(arg.value.split(".")[1:])
 
 
 def path_joins(
@@ -638,12 +660,26 @@ def _unit_of(rel: str, plan: Plan) -> tuple[str, str, str] | None:
     return None
 
 
+def _string(old: str, plan: Plan, summary: Summary, *, in_test: bool) -> str:
+    """One string literal with its names and paths pointed at the new places."""
+    new = _inner_path(rewrite_text(old, plan, summary, kind="string"), plan, summary)
+    return _measured_name(new, plan, summary) if in_test else new
+
+
+def _measured_name(literal: str, plan: Plan, summary: Summary) -> str:
+    """In a test, a string that is exactly a dotted measured module name, as ``"core.labels"``, renamed."""
+    body = literal[1:-1] if literal[:1] in "\"'" and literal[-1:] == literal[:1] else ""
+    if "." not in body or body not in plan.table or plan.table[body] == body:
+        return literal
+    summary.counts["measured names in tests"] += 1
+    return literal[0] + plan.table[body] + literal[-1]
+
+
 def _inner_path(literal: str, plan: Plan, summary: Summary) -> str:
-    """A string literal that is exactly one moved file or folder below the package, pointed at its new place."""
+    """A string that is exactly one moved file or folder below the package, pointed at its new place."""
     body = literal.strip("\"'")
-    if literal[:1] not in "\"'" or not INNER.fullmatch(body) or "/" not in body.rstrip("/"):
-        if not (body.endswith("/") and INNER.fullmatch(body)):
-            return literal
+    if literal[:1] not in "\"'" or not INNER.fullmatch(body) or "/" not in body:
+        return literal
     rel = body.rstrip("/")
     if rel not in plan.files and rel not in plan.folders:
         return literal
@@ -656,6 +692,27 @@ def _inner_path(literal: str, plan: Plan, summary: Summary) -> str:
 
 def _after_dot(tokens: list[tokenize.TokenInfo], i: int) -> bool:
     return i > 0 and tokens[i - 1].string == "."
+
+
+def relative_links(text: str, plan: Plan, summary: Summary, rel: str) -> str:
+    """Keep a guide's ``../`` links that leave its package on the same file, one step further per folder."""
+    moved = _unit_of(rel, plan)
+    if moved is None:
+        return text
+    old_file, unit_old, unit_new = moved
+    delta = len(Path(unit_new).parts) - len(Path(unit_old).parts)
+    inside = len(Path(old_file).parts) - len(Path(unit_old).parts) - 1  # folders below the unit
+    if delta == 0:
+        return text
+
+    def link(match: re.Match[str]) -> str:
+        ups = match.group(1).count("../")
+        if ups <= inside:
+            return match.group(0)
+        summary.counts["relative links"] += 1
+        return match.group(0).replace(match.group(1), match.group(1) + "../" * delta, 1)
+
+    return re.sub(r"\]\(((?:\.\./)+)", link, text)
 
 
 def wrap_long_lines(old: str, new: str, summary: Summary) -> str:
@@ -895,7 +952,16 @@ def add_domain_modules(summary: Summary) -> list[Path]:
             ]
             toml.write_text("\n".join(lines))
             made.append(toml)
-    summary.counts["domain module.toml files added"] += len(made)
+            guide = folder / "AGENTS.md"
+            if not guide.exists():
+                guide.write_text(
+                    f"# {layer}/{domain}\n\n## What it is for\n\n{domains[domain]}\n\n"
+                    f"A domain folder of the {layer} layer (ADR-DEV-047). Its `module.toml` lists the\n"
+                    "sibling domains and lower layers its code may import; each folder inside it keeps\n"
+                    "its own guide.\n"
+                )
+                made.append(guide)
+    summary.counts["domain module.toml and guide files added"] += len(made)
     return made
 
 
@@ -1011,6 +1077,7 @@ def rewrite(plan: Plan, summary: Summary) -> list[str]:
             kind = "config" if path.suffix in {".toml", ".json", ".yml", ".yaml"} else "text"
             new = rewrite_pyproject(old, plan, summary) if rel == "pyproject.toml" else old
             new = rewrite_text(new, plan, summary, kind=kind)
+            new = relative_links(new, plan, summary, rel) if path.suffix == ".md" else new
         if new != old:
             path.write_text(new)
             changed.append(rel)
