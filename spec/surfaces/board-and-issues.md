@@ -331,7 +331,7 @@ How to read it, issue by issue:
 | waiting | `Waiting` | someone else first | `… waiting for #12 to merge` |
 | done | `Done` | nobody | `✓ done: PR #21 merged at 09:20` |
 
-**BOARD-R18** `target` The state of an issue must be the first row of this table that holds. An epic, and an issue closed without a merge, has no state. Today: `state_of` in `src/dev_org/model/board/board_states.py` gives the first row that holds, and the board keeper uses it at every look; `tests/test_board_states.py::test_each_form_lands_in_its_column_with_its_line` proves each state, and `tests/test_board_states.py::test_an_issue_without_a_card_has_no_state` the epic and the issue closed without a merge. Row 6 has no rule and no test: an issue that carries `stopped` waits only when no later row holds. No test yet puts two rows against each other to prove the order. See BOARD-E12.
+**BOARD-R18** `target` The state of an issue must be the first row of this table that holds. An epic, and an issue closed without a merge, has no state. Today: `state_of` in `src/dev_org/model/board/board_states.py` gives the first row that holds, and the board keeper uses it at every look; `tests/test_board_states.py::test_each_form_lands_in_its_column_with_its_line` proves each state, and `tests/test_board_states.py::test_an_issue_without_a_card_has_no_state` the epic and the issue closed without a merge. Three tests in the same file prove the place of row 6: `test_a_stopped_label_waits_before_ready_and_checking`, `test_needs_you_comes_before_a_stopped_label` and `test_a_running_attempt_comes_before_a_stopped_label`. No test yet proves the order of the other rows. See BOARD-E12.
 
 | Order | The fact | State | Known from |
 |---|---|---|---|
