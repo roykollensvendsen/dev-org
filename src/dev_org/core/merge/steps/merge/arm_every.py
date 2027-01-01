@@ -42,6 +42,7 @@ from dev_org.core.merge.steps.merge.conflict_resolve import (
 from dev_org.core.merge.steps.merge.conflict_restart import restart_or_set_aside
 from dev_org.core.merge.steps.merge.human_overdue import forget_human_waits, note_human_wait, waits_for_human
 from dev_org.core.merge.steps.merge.likeness_overdue import forget_likeness_waits, note_likeness_wait
+from dev_org.core.merge.steps.merge.move_recheck import BEFORE_MOVE, move_hold
 from dev_org.core.merge.steps.merge.review_ask import ask_for_review, review_ask_due
 from dev_org.model.contracts.adapter_contracts.conflict import ConflictHandOff
 from dev_org.model.contracts.adapter_contracts.gateway import (
@@ -165,8 +166,9 @@ class ArmEvery:
         """Leave ``pr`` alone for the first reason that applies, in order, or arm it.
 
         The reasons, in order: disarmed as stuck, refused by the gates, in
-        conflict or failed on GitHub, and not updated on main. In shadow mode
-        the first candidate's shadow round is returned instead of arming.
+        conflict or failed on GitHub, last checked before the layer-folder
+        move, and not updated on main. In shadow mode the first candidate's
+        shadow round is returned instead of arming.
         """
         if pr.number in walk.stuck:
             return None
@@ -180,9 +182,27 @@ class ArmEvery:
             return None
         if self.state.shadow_active():
             return self._shadow_round(pr, decision)
+        if self._rechecked_after_move(pr, walk):
+            return None
         if self._updated(pr, walk, behind=status is not None and status.behind):
             self._arm_taken(pr, decision, walk)
         return None
+
+    def _rechecked_after_move(self, pr: PullRequest, walk: _Walk) -> bool:
+        """Leave ``pr`` unarmed when its checks predate the layer-folder move, and start new ones (#6686).
+
+        It is armed on a later pass, never in this one: GitHub may still call
+        the old head clean, and an arm would then merge it at once.
+        """
+        hold = move_hold(self.gateway, pr.number)
+        if not hold:
+            return False
+        if hold == BEFORE_MOVE:
+            if not self._updated(pr, walk, behind=True):
+                return True  # the refusal is named and handed on already
+            self._record("merge.updated", {"pr": pr.number, "reason": hold}, f"PR #{pr.number} {hold}")
+        walk.passed_over.append(f"#{pr.number} ({hold})")
+        return True
 
     def _arm_taken(self, pr: PullRequest, decision: MergeDecision, walk: _Walk) -> None:
         """Arm ``pr``; hand it back when GitHub cannot rebase it, and go on (issue #4727).

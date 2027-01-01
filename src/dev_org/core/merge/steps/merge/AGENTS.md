@@ -21,8 +21,7 @@ this folder (slice M1, issue #1637).
   be armed; they only decide, never act (slice M2, issue #2185).
 - `protected_approval.py`: whether the operator's approval of a protected PR still holds after a push (issue #5976).
 - `conflict_pass.py`: `ConflictPass`, repairing or closing one conflicted own pull request per pass.
-- `arm_every.py`: `ArmEvery`, the service's step that arms every gated pull
-  request in one pass; it calls the conflict files below.
+- `arm_every.py`: `ArmEvery`, arming every gated pull request in one pass; it calls the conflict files below.
 - `partial_release.py`: `PartialRelease`, the service's step that releases a
   stale partial draft (a draft dev-org opened but did not finish): it tags the
   work, closes the draft and lets the issue be picked again (issue #2079).
@@ -35,6 +34,7 @@ this folder (slice M1, issue #1637).
 - `conflict_duplicate.py`: closing a conflicted diagnosis PR whose issue a merged PR delivered (issue #5277).
 - `conflict_restart.py`: closing an own PR no step could take, issue restarted.
 - `likeness_overdue.py`, `human_overdue.py`: naming a long wait for the likeness check, or for a person under needs:human, in Needs you (#3798, #5704).
+- `move_recheck.py`: whether a PR was last checked before the layer-folder move, so it gets new checks first (issue #6686).
 - `superseded.py`: closing an open PR another merged one delivered, branch kept (issue #3261).
 - `auto_merged.py`: the `pr.merged` of a PR GitHub's auto-merge merged (issue #4380).
 - `merged_record.py`: the one `pr.merged` and merged comment every merge leaves (issue #5544).

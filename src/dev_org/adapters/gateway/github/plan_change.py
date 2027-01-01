@@ -1,10 +1,11 @@
-"""Read on GitHub whether main changed given files since a pull request's head left it (issue #6121).
+"""Read on GitHub what main has that a pull request's head lacks (issues #6121, #6686).
 
 A draft cut before main changed how its checks are chosen (the check plan,
 the change sorter, the CI workflow or the type checker's settings) is
 checked under the old plan, and can fail for a reason main already fixed.
 The core names the files that decide the plan; this mixin only answers
-whether main touched one of them in commits the pull request's head lacks.
+whether main touched one of them in commits the pull request's head lacks,
+or whether the head lacks one named commit.
 """
 
 from __future__ import annotations
@@ -15,6 +16,10 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     JSON = dict[str, Any]
+
+
+#: How the client words GitHub's answer that a commit or a comparison does not exist.
+_NOT_FOUND = " -> 404:"
 
 
 def main_touched(compare: JSON, paths: Iterable[str]) -> bool:
@@ -53,3 +58,20 @@ class GitHubPlanChangeMixin:
         if not head:
             return False
         return main_touched(self._api("GET", f"/repos/{self.repo}/compare/{head}...{base}"), paths)
+
+    def head_lacks_commit(self, *, pr: str, sha: str) -> bool:
+        """Whether the PR's head does not hold main's commit ``sha`` (issue #6686).
+
+        A repository without that commit answers 404 to the comparison, and
+        nothing is missing there, so the answer is no.
+        """
+        head, _ = _head_and_base(self._api("GET", f"/repos/{self.repo}/pulls/{pr}"))
+        if not head:
+            return False
+        try:
+            compare = self._api("GET", f"/repos/{self.repo}/compare/{sha}...{head}")
+        except RuntimeError as error:
+            if _NOT_FOUND in str(error):
+                return False
+            raise
+        return int(compare.get("behind_by") or 0) > 0
