@@ -4,10 +4,9 @@ Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
 
 ## What it is for
 
-The loop is the long-running program that picks issues and delivers them. This
-folder asks it to stop, records whether it should run, looks once at the board,
-and restarts after running work has finished. A wrong change here can stop all
-deliveries. The loop itself is `dev-org work --loop`; nothing here launches it.
+The loop, `dev-org work --loop`, picks issues and delivers them. This folder
+asks it to stop, records whether it should run, looks once at the board, and
+restarts after work has finished; a lost loop is started again by the keeper.
 
 ## What is here
 
@@ -20,6 +19,7 @@ deliveries. The loop itself is `dev-org work --loop`; nothing here launches it.
 - `checks_pause.py`: the broken-checks pause, which `start` lifts once main passes.
 - `refusal_pause.py`: a provider refusal's pause, which `start` lifts before a reset.
 - `machine_room.py`: the machine's room for deliveries and its disk space.
+- `keeper.py`: starts a lost loop within 60 s from the lock and stop marker (DEL-R17).
 - `install_copy.py`: whether the loop runs an installed copy or a checkout (DEL-R35).
 
 ## The stop marker
