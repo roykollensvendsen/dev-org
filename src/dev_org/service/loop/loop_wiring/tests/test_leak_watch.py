@@ -94,6 +94,6 @@ def test_health_shows_the_kept_leak_verdict(
     monkeypatch.setattr(health, "_loop_running", lambda: True)
     monkeypatch.setattr(health, "_blocked", lambda: None)
     monkeypatch.setattr(health, "_merge_pass_heartbeat", lambda **_: None)
-    monkeypatch.setattr("dev_org.service.loop.service.read_trace_records", lambda _path: [])
+    monkeypatch.setattr("dev_org.service.loop.service.records_of", lambda _path, _kinds: [])
     assert health.health(argparse.Namespace()) == 0
     assert "test leaks: unknown (2 runs unread)" in capsys.readouterr().out.splitlines()

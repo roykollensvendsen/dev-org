@@ -620,7 +620,7 @@ def test_the_health_screen_answers_the_morning_model_question(monkeypatch, capsy
     monkeypatch.setattr(health, "_loop_running", lambda: True)
     monkeypatch.setattr(health, "_blocked", lambda: None)
     monkeypatch.setattr(health, "_merge_pass_heartbeat", lambda **_: None)
-    monkeypatch.setattr(health.service, "read_trace_records", lambda _path: records)
+    monkeypatch.setattr(health.service, "records_of", lambda _path, _kinds: records)
     assert health.health(argparse.Namespace()) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[-2:] == [
@@ -652,7 +652,7 @@ def _hold_the_health_seams(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(health, "_loop_running", lambda: True)
     monkeypatch.setattr(health, "_blocked", lambda: None)
     monkeypatch.setattr(health, "_merge_pass_heartbeat", lambda **_: None)
-    monkeypatch.setattr(service, "read_trace_records", lambda _path: [])
+    monkeypatch.setattr(service, "records_of", lambda _path, _kinds: [])
 
 
 def _spy_on_the_door(monkeypatch: pytest.MonkeyPatch) -> list[str]:

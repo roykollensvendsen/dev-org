@@ -73,7 +73,8 @@ from dev_org.entries.commands.status.render import (
     overview_lines,
 )
 from dev_org.entries.commands.status.standing_trace import StandingTrace
-from dev_org.foundation.state.trace_records.trace import RawTraceTail, read_trace_records
+from dev_org.entries.commands.status.trace_kinds import STATUS_KINDS
+from dev_org.foundation.state.trace_records.trace import RawTraceTail, records_of
 from dev_org.service import settings
 
 if TYPE_CHECKING:
@@ -106,7 +107,7 @@ def status(args: argparse.Namespace) -> int:
         overview = read_overview([], getattr(args, "repo", None))
         cli_shell.result(json.dumps(overview_document(overview)))
         return 0
-    records = read_trace_records(settings.CONFIG_DIR / "follow.jsonl")
+    records = records_of(settings.CONFIG_DIR / "follow.jsonl", STATUS_KINDS)
     seen = read_overview(records, getattr(args, "repo", ""))
     lines = overview_lines(seen)
     _show_hint(seen)

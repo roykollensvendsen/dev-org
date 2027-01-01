@@ -17,7 +17,7 @@ from dev_org.service.loop import service
 
 def credit_note() -> Row | None:
     """A note naming every engine out of credit and since when, else None."""
-    empty = empty_engines(service.read_trace_records(settings.CONFIG_DIR / "follow.jsonl"))
+    empty = empty_engines(service.iter_trace(settings.CONFIG_DIR / "follow.jsonl"))
     if not empty:
         return None
     found = "; ".join(f"{engine} is out of credit since {since}" for engine, since in empty.items())
