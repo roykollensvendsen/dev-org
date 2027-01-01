@@ -37,6 +37,7 @@ import contextlib
 import hashlib
 import json
 import os
+import platform
 import subprocess
 import time
 import uuid
@@ -56,6 +57,7 @@ from dev_org.adapters.machines.providers.sandbox_io import (
     UnsupportedOperation,
 )
 from dev_org.adapters.machines.providers.trajrl import PinnedProgram, ProgramRefused, admit
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -70,7 +72,7 @@ OFFERED = frozenset({"create", "describe", "exec", "put", "get", "end", "live"})
 #: default is two minutes; a driven job keeps its own budget from the spec).
 DEFAULT_TIMEOUT_S = 600
 
-#: How long TrajRL may take to name its prices or the account's balance, in seconds.
+#: How long TrajRL may take to name its prices, its machines or the account's balance, in seconds.
 PRICE_TIMEOUT_S = 60
 
 #: TrajRL starts a machine only when the balance pays every running one for this many hours.
@@ -92,9 +94,13 @@ _START = (
 )
 
 #: A machine name suffix the CLI accepts (the trial's names were short and
-#: plain). The name is derived from the idempotency key so the same key
-#: always returns the same machine, never a second owner.
-_NAME_SLUG = 8
+#: plain): first which dev-org made the machine, then a part derived from the
+#: idempotency key, so the same key always returns the same machine, never a
+#: second owner.
+_MARK_SLUG = 3
+_KEY_SLUG = 5
+#: The file that tells one Linux machine from another; a container may lack it.
+_MACHINE_ID = Path("/etc/machine-id")
 
 
 #: The subcommands that unlock a disk, and those that log in to the machine.
@@ -168,10 +174,26 @@ class Credit:
     burn_per_hour: Decimal
 
 
+def _letters(text: str, count: int) -> str:
+    """``count`` lower-case letters and digits that always come out the same for ``text``."""
+    return base64.b32encode(hashlib.sha256(text.encode()).digest()).decode().lower()[:count]
+
+
+def machine_mark() -> str:
+    """How every machine name of this dev-org starts (DEL-R57, issue #6662).
+
+    Several hubs may rent on one account. The mark comes from this machine and
+    its settings folder, so no hub takes another hub's machine for its own.
+    """
+    machine = platform.node()
+    with contextlib.suppress(OSError):
+        machine += _MACHINE_ID.read_text(encoding="utf-8").strip()
+    return f"dev-org-{_letters(f'{machine} {forms.config_dir()}', _MARK_SLUG)}"
+
+
 def _machine_name(idempotency_key: str) -> str:
-    """A stable TrajRL machine name for an idempotency key."""
-    digest = hashlib.sha256(idempotency_key.encode()).hexdigest()
-    return f"dev-org-{digest[:_NAME_SLUG]}"
+    """A stable TrajRL machine name for an idempotency key, carrying this dev-org's mark."""
+    return machine_mark() + _letters(idempotency_key, _KEY_SLUG)
 
 
 def removal(name: str) -> tuple[str, ...]:
@@ -290,8 +312,11 @@ class TrajrlAdapter:
         return completed
 
     def _json(self, *args: str) -> object:
-        """Run the pinned program and return its one JSON object on stdout."""
-        completed = self._run(*args)
+        """Run the pinned program and return its one JSON object on stdout.
+
+        The loop asks for the status at every look, so a silent TrajRL is given up on soon.
+        """
+        completed = self._run(*args, timeout_s=PRICE_TIMEOUT_S)
         if not completed.stdout.strip():
             return None
         data: object = json.loads(completed.stdout)
@@ -493,5 +518,6 @@ __all__ = [
     "TrajrlAdapter",
     "TrajrlRun",
     "_machine_name",
+    "machine_mark",
     "removal",
 ]
