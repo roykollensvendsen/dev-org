@@ -11,8 +11,10 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 from dev_org import cli
-from dev_org.commands import approve, privilege, status, stop_issue, stop_issue_wiring
-from dev_org.core.split import ApproveResult
+from dev_org.core.plan.slices.split import ApproveResult
+from dev_org.entries.cli import privilege
+from dev_org.entries.commands import approve, status
+from dev_org.entries.commands.stop import stop_issue, stop_issue_wiring
 
 if TYPE_CHECKING:
     import pathlib
