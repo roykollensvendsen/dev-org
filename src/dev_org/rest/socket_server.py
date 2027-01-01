@@ -12,8 +12,8 @@ The wire form is one JSON object per line each way. A request is
 ``events`` with ``"log": true`` pages through the records ``dev-org log``
 prints, from ``start``, so a client prints the same page (CLI-R40);
 an answer is ``{"ok": true, "result": ...}`` or ``{"ok": false, "error": "..."}``.
-The client side, :func:`dev_org.local_api_client.request`, needs only the
-socket path and the token, so a session-profile process never opens the database.
+The client side, :func:`dev_org.state.local_api_client.request`, needs only
+the socket path and the token, so a session-profile process never opens the database.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ import socketserver
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.local_api_client import MAX_LINE
+from dev_org.state.local_api_client import MAX_LINE
 
 if TYPE_CHECKING:
     from dev_org.rest.service import RestService
