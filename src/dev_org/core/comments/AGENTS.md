@@ -27,6 +27,9 @@ the module's, not an engine's.
 - `out_of_draft.py`: the comment a pull request gets when dev-org takes it out
   of draft (GIT-R20). Callers import it from this file, and it imports
   nothing from the package.
+- `operator_comments.py`: which issue comments an attempt carries to the
+  engine -- only the operator's since the last question -- and the
+  `untrusted_text` record for each one left out (BOARD-R12, DEL-R39).
 - `sentences.py`: the sentence helpers every kind is laid out with -- times,
   durations, wrapping and quotes. It imports nothing from the package.
 - `tests/`: the module's own tests (issue #6065); run only them with
@@ -43,8 +46,9 @@ that owns splitting; this folder keeps only the writer and its formats.
 
 ## What it may use
 
-Only what `uses` in `module.toml` lists: the label names, the slice parser and
-the verdicts, all in core's common part. The board is only the
+Only what `uses` in `module.toml` lists: the label names, the slice parser,
+the verdicts and dev-org's own logins with the untrusted reason
+(`board_holds`), all in core's common part. The board is only the
 `CommentBoard` contract here; choosing the concrete adapter is the caller's
 job (ADR-DEV-011, ADR-DEV-012).
 

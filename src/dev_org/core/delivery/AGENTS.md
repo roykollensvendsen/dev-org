@@ -35,7 +35,7 @@ responsibility at a time out of `__init__.py` into a small file of its own.
   pull request, and the partial release it ends with (`AttemptMixin`).
 - `collect_first.py`: a redelivery collects the suite before its push (issue #5528).
 - `fix_proof.py`: whether a bug fix's new tests fail on the code before the fix.
-- `stopped_note.py`, `operator_comments.py`: the `stopped` note (BOARD-R23); only the operator's comments reach the engine (BOARD-R12).
+- `stopped_note.py`: the `stopped` note after the last failure (BOARD-R23).
 - `on_main.py`: a branch with nothing ahead of main after the rebase asks for
   no pull request: its issue closes, naming the merged one, on proof the work
   is on main (own commits or the engine's word); else the attempt fails.
