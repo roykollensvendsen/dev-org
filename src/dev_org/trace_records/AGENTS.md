@@ -17,6 +17,8 @@ trace does not reach the follow view's other parts (issue #5510).
   the machines that run now.
 - `trace.py`: reads the trace and turns its records into tasks and events.
 - `trace_tail.py`: keeps the trace records `dev-org top` draws from.
+- `trace_window.py`: reads the records of the last few hours from the end of
+  the trace, for a loop step that looks only at what happened lately.
 
 ## How `trace.py` and `trace_tail.py` differ
 
@@ -27,7 +29,9 @@ trace does not reach the follow view's other parts (issue #5510).
 
 ## Rules for a change
 
-- Never read the whole trace on each refresh of a screen: it can pass 100 MB.
+- Never read the whole trace on each refresh of a screen: it can pass 600 MB.
+- Never hold the whole trace: stream it with `iter_trace` and keep only what
+  you need, or read the recent hours with `read_trace_since` (issue #6664).
 - Skip a line that cannot be read; never fail on it or invent a record.
 - Keep an event's id the same on every read (`event_from_trace`), or a rebuilt
   log holds the event twice.

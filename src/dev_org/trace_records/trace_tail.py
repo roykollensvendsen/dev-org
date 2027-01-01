@@ -15,9 +15,12 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator
     from pathlib import Path
 
 Record = dict[str, object]
+#: How much of the file one step of a read takes in.
+BLOCK = 1 << 20
 
 #: The loop's trace marks a delivery's start with ``loop.picked``; ``delivery.started``
 #: is the event store's name for it, kept for traces that carry it.
@@ -127,16 +130,25 @@ class TraceTail:
             self.today = [r for r in self.today if _since(r, midnight)]
         self.midnight = midnight
 
-    def _whole_lines(self, size: int) -> list[bytes]:
-        """The whole lines appended since the last read; a line still being written waits."""
+    def _whole_lines(self, size: int) -> Iterator[bytes]:
+        """The whole lines appended since the last read; a line still being written waits.
+
+        It reads a block at a time, so a first read of a 600 MB trace never
+        holds the whole file (issue #6664).
+        """
+        rest = b""
         with self.path.open("rb") as handle:
             handle.seek(self.offset)
-            chunk = handle.read(size - self.offset)
-        end = chunk.rfind(b"\n") + 1
-        self.offset += end
-        return chunk[:end].splitlines()
+            left = size - self.offset
+            while left > 0 and (block := handle.read(min(BLOCK, left))):
+                left -= len(block)
+                chunk = rest + block
+                end = chunk.rfind(b"\n") + 1
+                rest = chunk[end:]
+                self.offset += end
+                yield from chunk[:end].splitlines()
 
-    def _take(self, lines: list[bytes], midnight: datetime, dates: tuple[bytes, ...]) -> None:
+    def _take(self, lines: Iterable[bytes], midnight: datetime, dates: tuple[bytes, ...]) -> None:
         """Keep each line that parses to a record the screens may need."""
         for line in lines:
             record = _parse(line, dates)
