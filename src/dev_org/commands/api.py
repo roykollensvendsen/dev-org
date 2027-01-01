@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_errors
 from dev_org.commands import durable_store
+from dev_org.commands.answer import say_on_hub
 from dev_org.policy.engine import PolicyEngine
 from dev_org.profile import ProfileError, resolve_profile
 from dev_org.rest.service import RestService
@@ -47,7 +48,7 @@ def api(args: argparse.Namespace) -> int:
     store = durable_store.open_store()
     if store is None:
         raise cli_errors.log_unreadable()
-    rest = RestService(store=store, policy=PolicyEngine(version="1.0", rules=[]))
+    rest = RestService(store=store, policy=PolicyEngine(version="1.0", rules=[]), say_words=say_on_hub)
     with LocalApiServer(socket_path, rest) as server:
         sys.stdout.write(f"dev-org api: serving on {server.socket_path} (mode 600); Ctrl-C stops." + "\n")
         with contextlib.suppress(KeyboardInterrupt):
