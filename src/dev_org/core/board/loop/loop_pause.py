@@ -45,20 +45,20 @@ def standing_pause(trace: Path, loop_started: datetime | None = None) -> Standin
     killed writes no end to its pause, so a pause from before then is over.
     """
     try:
-        newest = next(_deciding_records(trace), None)
+        newest = next(newest_first(trace, _DECIDING), None)
     except OSError:
         return None
     if newest is None or newest["event_type"] != PAUSED:
         return None
-    since = _moment(newest.get("occurred_at"))
+    since = moment(newest.get("occurred_at"))
     if since is not None and loop_started is not None and since < loop_started:
         return None
     return StandingPause(since=since, cause=_cause(newest.get("payload")))
 
 
-def _deciding_records(trace: Path) -> Iterator[dict[str, object]]:
-    """The records that open or end a pause, the newest first."""
-    names = [kind.encode() for kind in _DECIDING]
+def newest_first(trace: Path, kinds: tuple[str, ...]) -> Iterator[dict[str, object]]:
+    """The trace's records of the given kinds, the newest first; a torn line is passed by."""
+    names = [kind.encode() for kind in kinds]
     for line in _lines_from_the_end(trace):
         if not any(name in line for name in names):
             continue  # most lines: not worth decoding
@@ -66,7 +66,7 @@ def _deciding_records(trace: Path) -> Iterator[dict[str, object]]:
             record = json.loads(line)
         except ValueError:
             continue
-        if isinstance(record, dict) and record.get("event_type") in _DECIDING:
+        if isinstance(record, dict) and record.get("event_type") in kinds:
             yield record
 
 
@@ -92,7 +92,7 @@ def _cause(payload: object) -> str:
     return " ".join(str(words).split())
 
 
-def _moment(value: object) -> datetime | None:
+def moment(value: object) -> datetime | None:
     """The time a record carries, or None when it cannot be read."""
     try:
         moment = datetime.fromisoformat(str(value))
@@ -101,4 +101,4 @@ def _moment(value: object) -> datetime | None:
     return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
 
 
-__all__ = ["StandingPause", "standing_pause"]
+__all__ = ["StandingPause", "moment", "newest_first", "standing_pause"]
