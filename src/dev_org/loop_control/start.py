@@ -12,8 +12,10 @@ from __future__ import annotations
 
 import contextlib
 import os
+import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org import loop_events, settings
 from dev_org.core import loop_lock as _loop_lock
@@ -216,19 +218,54 @@ def _start_once_default(
         if getattr(args, "max_concurrent", None) is not None
         else start_limits.running_at_once
     )
+    sink = loop_events.loop_event_sink()
     loop = attempts.make_loop(
         fetch=lambda: attempts.fetch(args.repo),
         deliver=deliver,
-        on_event=loop_events.loop_event_sink(),
+        on_event=sink,
         max_concurrent=concurrent,
         measure_delivery=attempts.measure_delivery(args.repo),
     )
     loop.stuck_prs = attempts.stuck_prs(args.repo)  # at the limit, mend one (issue #4808)
-    chosen = loop.run_once()
-    if chosen is None:
+    if _look_once(loop, sink) is None:
         print("dev-org start: no clear eligible issue to deliver right now.")  # noqa: T201
-        return 0
     return 0
+
+
+#: Who asks one look's loop to stop: the operator, with this command (LOG-R26).
+ONCE_ASKER: dict[str, object] = {"asker": "operator", "by": "dev-org start --once"}
+
+
+class _OneLook(Protocol):
+    """The part of the board loop one look runs."""
+
+    def run_once(self) -> object:
+        """Fetch, choose, and deliver one issue to its end; the issue, or None."""
+        ...
+
+
+def _look_once(loop: _OneLook, emit: Callable[[str, dict[str, object]], None]) -> object:
+    """One look between ``loop.started`` and ``loop.stopped``; returns the issue it chose, or None.
+
+    The look runs a delivery it starts to its end (its pull request opened)
+    before it returns, so the stop after it never cuts an attempt (DEL-R19).
+    """
+    emit("loop.started", {"started_by": "dev-org", "pid": os.getpid()})
+    began = time.monotonic()
+    try:
+        return loop.run_once()
+    finally:
+        emit(
+            "loop.stopped",
+            {
+                "reason": "one look",
+                "ran_s": int(time.monotonic() - began),
+                "last_event_at": datetime.now(UTC).isoformat(timespec="seconds"),
+                "runs_on": [],
+                "pid": os.getpid(),
+                "requested_by": ONCE_ASKER,
+            },
+        )
 
 
 # -- the loop's switches: start, stop, one look, and one issue's stop
