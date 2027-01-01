@@ -24,6 +24,7 @@ tests = [
     "src/dev_org/voice/tests/test_voice_frozen_surface.py",
     "src/dev_org/voice/tests/test_voice_identity.py",
     "src/dev_org/voice/tests/test_voice_issue_named_once.py",
+    "src/dev_org/voice/tests/test_voice_issue_number_only.py",
     "src/dev_org/voice/tests/test_voice_look.py",
     "src/dev_org/voice/tests/test_voice_look_data.py",
     "src/dev_org/voice/tests/test_voice_lost_loop.py",
