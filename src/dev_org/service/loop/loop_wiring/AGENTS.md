@@ -44,6 +44,7 @@ The tick never starts a tmux server, and nothing here kills one.
 a new conflict with main moves neither, so read such facts after `loop_merge_snapshots`, never in `_judge_pr`.
 A failed read there is kept too: reviews that could not be read stay empty until the PR changes.
 In a test, give a PR whose files or reviews change a new `head_sha` or `updated_at`; with either one empty it is always reread.
+Settled stall facts are kept in `stall_memory.py` until the head, `updated_at` or main moves, or ten minutes pass (issue #6716).
 
 ## Where a step's fault is caught
 

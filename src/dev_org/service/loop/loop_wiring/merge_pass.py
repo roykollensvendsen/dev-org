@@ -44,6 +44,7 @@ from dev_org.service.loop import loop_events
 from dev_org.service.loop.loop_wiring import stall_facts
 from dev_org.service.loop.loop_wiring.arm_parts import LISTING, MERGE_RUN, REVIEW_ASKS, STALL_READS
 from dev_org.service.loop.loop_wiring.merged_issues import MergedIssues
+from dev_org.service.loop.loop_wiring.stall_memory import StallFactsMemory
 from dev_org.service.loop.reconcilers import (
     AttemptOnClosedIssueReconciler,
     BranchWithoutPrReconciler,
@@ -102,6 +103,7 @@ def loop_merge_pass(
     door = loop_merge_front(gateway_type)
     kept_pulls = ClosedPulls()  # a copy of each pull request that leaves the open list (issue #5029)
     verdicts = VerdictMemory()  # an unchanged pull request is not judged again (issue #6683)
+    stall_kept = StallFactsMemory()  # nor are its checks and conflict read again (issue #6716)
 
     def _pass() -> str:
         adapter = door.adapter(repo)
@@ -123,8 +125,8 @@ def loop_merge_pass(
         keep_gone_pulls(kept_pulls, snapshots, adapter)
         run_once, record = service.run_once, service.on_event
         # GitHub's list holds neither checks nor conflicts, so the watch's facts are read here (issue #2677).
-        read = stall_facts.with_stall_facts
-        snapshots = stall_read(lambda: read(snapshots, adapter))
+        # An unchanged, settled pull request keeps the facts the last pass read (issue #6716).
+        snapshots = stall_read(lambda: stall_kept.facts(snapshots, adapter))
         snapshots = mark_awaited(snapshots, reviews_asked(service))
         now = datetime.now(UTC)
         snapshots = timed(REVIEW_ASKS, ask_after_fix)(snapshots, adapter, asked_after_fix, record, now)
