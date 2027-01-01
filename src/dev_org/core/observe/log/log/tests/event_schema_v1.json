@@ -1,0 +1,333 @@
+{
+  "events": {
+    "board.repaired": {
+      "conditional": {},
+      "required": {
+        "cause": "text",
+        "now": "text",
+        "was": "text"
+      }
+    },
+    "branch.pushed": {
+      "conditional": {},
+      "required": {
+        "branch": "text",
+        "commit": "commit",
+        "rebased_at": "time"
+      }
+    },
+    "checks.local": {
+      "conditional": {},
+      "required": {
+        "command": "text",
+        "duration_s": "int",
+        "failed": "str_list",
+        "outcome": "text"
+      }
+    },
+    "cleanup.done": {
+      "conditional": {},
+      "required": {
+        "created_by": "text",
+        "left_alone": "removed",
+        "removed": "removed"
+      }
+    },
+    "delivery.finished": {
+      "conditional": {
+        "PARTIAL": {
+          "criteria": "counted(met,of)"
+        }
+      },
+      "required": {
+        "duration_s": "int",
+        "kept": "counted(commits,uncommitted_files)",
+        "next": "text",
+        "outcome": "text",
+        "reason": "text",
+        "used": "used"
+      }
+    },
+    "delivery.picked": {
+      "conditional": {},
+      "required": {
+        "priority": "int",
+        "reason": "text",
+        "title": "text"
+      }
+    },
+    "delivery.quiet": {
+      "conditional": {},
+      "required": {
+        "ends_by": "time",
+        "engine_alive": "bool_or_none",
+        "last_sign_at": "time",
+        "silent_s": "int"
+      }
+    },
+    "delivery.refused": {
+      "conditional": {},
+      "required": {
+        "detail": "object",
+        "reason": "text"
+      }
+    },
+    "delivery.started": {
+      "conditional": {},
+      "required": {
+        "branch": "text",
+        "ends_by": "time",
+        "engine": "text",
+        "engine_session": "named_text",
+        "failures": "int",
+        "kept": "counted(commits,uncommitted_files)",
+        "model": "text",
+        "node": "text",
+        "of": "int"
+      }
+    },
+    "delivery.work": {
+      "conditional": {},
+      "required": {
+        "commits": "int",
+        "files_changed": "int",
+        "lines_added": "int",
+        "lines_removed": "int",
+        "pr": "int"
+      }
+    },
+    "inbox.decided": {
+      "conditional": {},
+      "required": {
+        "decided_by": "text",
+        "decision": "text"
+      }
+    },
+    "issue.closed": {
+      "conditional": {},
+      "required": {
+        "attempts": "int",
+        "board_state": "text",
+        "commits": "int",
+        "duration_s": "int",
+        "pr": "int",
+        "used": "used"
+      }
+    },
+    "issue.edited": {
+      "conditional": {},
+      "required": {
+        "by": "text",
+        "change": "str_list",
+        "next": "text"
+      }
+    },
+    "loop.cycle_failed": {
+      "conditional": {},
+      "required": {
+        "error": "text",
+        "in_a_row": "any",
+        "pause_s": "int",
+        "stage": "any"
+      }
+    },
+    "loop.idle": {
+      "conditional": {},
+      "required": {
+        "held_by": "int_list",
+        "reason": "text",
+        "repeat": "flag",
+        "running": "int_list",
+        "waiting": "int_list"
+      }
+    },
+    "loop.paused": {
+      "conditional": {},
+      "required": {
+        "reason": "text",
+        "resumes": "text"
+      }
+    },
+    "loop.resumed": {
+      "conditional": {},
+      "required": {
+        "by": "text",
+        "paused_s": "int"
+      }
+    },
+    "loop.started": {
+      "conditional": {},
+      "required": {
+        "attempt_minutes": "int",
+        "attempts": "int",
+        "interval_s": "int",
+        "running_at_once": "int",
+        "started_by": "text",
+        "version": "text"
+      }
+    },
+    "loop.stopped": {
+      "conditional": {},
+      "required": {
+        "last_event_at": "time",
+        "ran_s": "int",
+        "reason": "text",
+        "runs_on": "int_list"
+      }
+    },
+    "loop.unhealthy": {
+      "conditional": {},
+      "required": {
+        "in_a_row": "any",
+        "since_at": "time"
+      }
+    },
+    "operator.answered": {
+      "conditional": {},
+      "required": {
+        "asked_event": "event_ref",
+        "by": "text",
+        "kind": "text",
+        "text": "text"
+      }
+    },
+    "operator.asked": {
+      "conditional": {},
+      "required": {
+        "answer_with": "text",
+        "asks": "text",
+        "kind": "text",
+        "read_first": "text"
+      }
+    },
+    "operator.said": {
+      "conditional": {},
+      "required": {
+        "session": "text",
+        "text": "text"
+      }
+    },
+    "pr.blocked": {
+      "conditional": {},
+      "required": {
+        "detail": "object",
+        "pr": "int",
+        "reason": "text"
+      }
+    },
+    "pr.checks": {
+      "conditional": {},
+      "required": {
+        "commit": "commit",
+        "duration_s": "int",
+        "failed": "str_list",
+        "outcome": "text",
+        "passed": "int",
+        "pr": "int",
+        "total": "int"
+      }
+    },
+    "pr.merged": {
+      "conditional": {},
+      "required": {
+        "approved_by": "text",
+        "by": "text",
+        "merge_commit": "commit",
+        "pr": "int",
+        "rule": "text"
+      }
+    },
+    "pr.opened": {
+      "conditional": {},
+      "required": {
+        "draft": "bool_or_none",
+        "labels": "str_list",
+        "pr": "int",
+        "url": "text"
+      }
+    },
+    "session.ended": {
+      "conditional": {},
+      "required": {
+        "commits": "int",
+        "duration_s": "int",
+        "ended_by": "text",
+        "stop_reason": "text",
+        "used": "used"
+      }
+    },
+    "session.engine_error": {
+      "conditional": {},
+      "required": {
+        "error": "text",
+        "gave_up": "bool_or_none",
+        "kind": "text",
+        "model": "text",
+        "provider": "text",
+        "status": "text"
+      }
+    },
+    "session.usage": {
+      "conditional": {},
+      "required": {
+        "latency_ms": "int",
+        "model": "text",
+        "provider": "text",
+        "request_id": "text",
+        "tokens_in": "int",
+        "tokens_out": "int",
+        "tokens_per_s": "int"
+      }
+    },
+    "source.back": {
+      "conditional": {},
+      "required": {
+        "down_s": "int",
+        "kept_events": "int",
+        "source": "text"
+      }
+    },
+    "source.lost": {
+      "conditional": {},
+      "required": {
+        "error": "text",
+        "source": "text"
+      }
+    },
+    "work.committed": {
+      "conditional": {},
+      "required": {
+        "by": "text",
+        "commit": "commit",
+        "files_changed": "int",
+        "subject": "text"
+      }
+    },
+    "work.edited": {
+      "conditional": {},
+      "required": {
+        "files": "str_list"
+      }
+    }
+  },
+  "record_fields": [
+    "attempt",
+    "causation_id",
+    "claimed",
+    "details",
+    "event_id",
+    "event_type",
+    "ids",
+    "issue",
+    "occurred_at",
+    "payload",
+    "project",
+    "recorded_at",
+    "schema",
+    "seq",
+    "source",
+    "text",
+    "word"
+  ],
+  "schema": "dev-org.event.v1"
+}
