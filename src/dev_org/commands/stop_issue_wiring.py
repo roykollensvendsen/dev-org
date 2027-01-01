@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import workspace_wiring
+from dev_org.commands import status
 from dev_org.commands import stop_issue as command
 from dev_org.workspace_wiring import BOARD_DIR_ENV
 
@@ -23,9 +24,15 @@ __all__ = ["BOARD_DIR_ENV", "seams", "stop_issue"]
 
 
 def seams() -> command.StopSeams:
-    """The clock, and the board folder's cards when ``DEVORG_BOARD_DIR`` names one."""
+    """The clock, the board folder's cards when ``DEVORG_BOARD_DIR`` names one, and the needs-you reader.
+
+    The reader is the status overview's own, so a stop ends on the count
+    ``dev-org answer`` and ``dev-org status`` give (CLI-R25).
+    """
     clock = workspace_wiring.clock()
-    return command.StopSeams(board=workspace_wiring.folder_cards(clock), clock=clock)
+    return command.StopSeams(
+        board=workspace_wiring.folder_cards(clock), clock=clock, needs_you=status.needs_you_numbers
+    )
 
 
 def stop_issue(args: argparse.Namespace, *, number: int) -> int:

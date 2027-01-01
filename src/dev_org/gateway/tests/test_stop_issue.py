@@ -19,7 +19,7 @@ from typing import Any, ClassVar
 import pytest
 
 from dev_org import attempt_records, cli, workspace_wiring
-from dev_org.commands import stop_issue, stop_issue_wiring
+from dev_org.commands import status, stop_issue, stop_issue_wiring
 from dev_org.core.board_states import BoardWriteError
 from dev_org.gateway.board_dir import BoardDirError
 
@@ -86,6 +86,7 @@ def _store(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> dict[str,
     monkeypatch.setattr(stop_issue, "save_attempts", lambda _place, data: saved.append(data))
     monkeypatch.setattr(stop_issue, "FileLogStore", _FakeLog)
     monkeypatch.delenv(stop_issue_wiring.BOARD_DIR_ENV, raising=False)
+    monkeypatch.setattr(status, "needs_you_numbers", frozenset)  # the closing count, off the real board
     _FakeLog.appended = []
     return attempts
 
@@ -137,6 +138,7 @@ def test_a_stop_ends_an_attempt_stored_before_the_file_had_its_own_module(
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("DEVORG_LOG_DIR", str(tmp_path / "log"))
     monkeypatch.delenv(stop_issue_wiring.BOARD_DIR_ENV, raising=False)
+    monkeypatch.setattr(status, "needs_you_numbers", frozenset)  # the closing count, off the real board
     stored = attempt_records.state_dir() / "attempts.json"
     stored.parent.mkdir(parents=True)
     # Written out as text, the way the attempts package left it, so no code of today shapes it.
