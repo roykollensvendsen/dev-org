@@ -62,6 +62,9 @@ MOVED = {
     ),
     "service/loop/service.py": "from dev_org.core.delivery.steps import delivery\n",
     "entries/commands/__init__.py": "",
+    "entries/__init__.py": '"""What a person or another program starts."""\n',
+    "core/merge/__init__.py": '"""Getting a pull request onto main."""\n',
+    "core/merge/ci/__init__.py": '"""The CI runs of a pull request."""\n',
     "entries/commands/work/__init__.py": "from dev_org.service.loop import service\n",
     "entries/commands/work/loop_drain.py": "from dev_org.entries.commands import work\n",
 }
@@ -73,6 +76,8 @@ def _measure(tmp_path: Path, name: str, files: Mapping[str, str], *, groups: boo
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(text)
     profile = CLEAN if groups else replace(CLEAN, groups={})
+    if name == "moved":  # the commands folder the profile splits has moved too
+        profile = replace(profile, split=("core", "entries.commands"))
     doc: dict[str, Any] = quality.measure(root, adapter=PythonAdapter(), profile=profile)
     return doc
 
@@ -111,6 +116,12 @@ def test_a_file_named_like_a_grouped_folder_stays_in_its_package() -> None:
     assert (
         quality.module_of(Path("model/user.py")) == "model"
     )  # a project's own model package stays one module
+
+
+def test_an_init_that_only_marks_a_grouping_folder_is_no_module(tmp_path: Path) -> None:
+    moved = _modules(_measure(tmp_path, "moved", MOVED))
+    assert not {"entries", "core.merge", "core.merge.ci.__init__"} & moved
+    assert "entries.commands.work" in moved  # an init with code stays its module
 
 
 def test_every_new_path_in_the_rename_table_is_its_own_module() -> None:

@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.quality.measure import import_edges, module_of
+from dev_org.core.quality.measure import import_edges, module_of, only_marks_a_package
 from dev_org.core.quality.paths import FIELD as PATH_FIELD
 from dev_org.core.quality.profile import CLEAN, Profile
 
@@ -34,7 +34,9 @@ def edges_of(root: Path, adapter: LanguageAdapter, profile: Profile = CLEAN) -> 
     """The import graph between the modules under ``root``, read as the quality measure reads it."""
     read: dict[str, list[FileFacts]] = defaultdict(list)
     for path in adapter.files(root):
-        read[module_of(path.relative_to(root), profile)].append(adapter.read(root, path))
+        facts = adapter.read(root, path)
+        if not only_marks_a_package(path.relative_to(root), facts, profile):
+            read[module_of(path.relative_to(root), profile)].append(facts)
     return import_edges(read, profile)
 
 

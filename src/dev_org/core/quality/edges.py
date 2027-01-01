@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.quality.measure import import_edges, module_of, target_module
+from dev_org.core.quality.measure import import_edges, module_of, only_marks_a_package, target_module
 from dev_org.core.quality.profile import CLEAN, Profile
 from dev_org.core.quality.propagation import removal_gains
 
@@ -98,7 +98,8 @@ def by_module(facts: Iterable[FileFacts], profile: Profile = CLEAN) -> dict[str,
     """The read files of each module, by the module the profile puts each file in."""
     read: dict[str, list[FileFacts]] = defaultdict(list)
     for item in facts:
-        read[module_of(Path(item.path), profile)].append(item)
+        if not only_marks_a_package(Path(item.path), item, profile):
+            read[module_of(Path(item.path), profile)].append(item)
     return read
 
 
