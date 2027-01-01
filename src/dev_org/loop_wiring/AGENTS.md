@@ -38,6 +38,19 @@ caller hands in the store, the board read and the gateway service.
 a fact says so or does nothing; it never guesses and never stops the loop.
 The tick never starts a tmux server, and nothing here kills one.
 
+## Where a step's fault is caught
+
+An unexpected error in a step is caught by the board loop, not here
+(`core/board_loop/transit.py`, DEL-R47). It catches `Exception` and lets
+`KeyboardInterrupt` through. Do not add a `try/except Exception` around a
+whole step in this folder: it would hide the error, and the loop would write
+no record of it. Issue #6609 found the guard already there, and a test in
+`tests/test_tmux_tick_fault.py` checks the tick has no guard of its own.
+The tick writes two kinds of record when it fails. During a look it is one
+`loop.cycle_failed` that names `tmux_tick`. Between looks it is
+`loop.tmux_tick_failed`. A test that counts the records of one look must
+count only the first kind.
+
 ## Skills it loads
 
 - [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
