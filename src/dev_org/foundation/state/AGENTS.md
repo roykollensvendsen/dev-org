@@ -43,11 +43,11 @@ them, and its folders' paths. Every module may build on it, so a change here can
 - `trace_records/rented_rows.py`: which rented TrajRL machines run now, read from the trace.
 - `trace_records/trace.py`: the recovery trace a follow view falls back on, read into events.
 - `trace_records/trace_tail.py`: the loop's trace read a piece at a time, for the `follow` document.
+- `trace_records/trace_window.py`: the records of the last few hours, read from the end of the trace.
 
 ## How a record is written and read back
 
-The caller builds a model from `models.py`, which checks the fields. `save_` methods replace the row with the same ID; `append_event` only adds, and the database refuses a delete.
-`PostgresStore` saves the model as JSON and commits at once, all or none inside `atomic()`. Reads such as `get_task` rebuild the model from that JSON, so a new field needs a default; opening a `PostgresStore` creates missing tables unless `read_only`, and a later change is an entry in `MIGRATIONS`.
+The caller builds a model from `models.py`, which checks the fields. `save_` methods replace the row with the same ID; `append_event` only adds, and the database refuses a delete. `PostgresStore` saves the model as JSON and commits at once, all or none inside `atomic()`. Reads such as `get_task` rebuild the model from that JSON, so a new field needs a default; opening a `PostgresStore` creates missing tables unless `read_only`, and a later change is an entry in `MIGRATIONS`.
 
 ## What it may use
 
