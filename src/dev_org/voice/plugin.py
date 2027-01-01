@@ -54,7 +54,7 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
 
-from dev_org.identity import voice_token, voice_token_valid
+from dev_org.identity import OpenTokenFileError, voice_token, voice_token_valid
 from dev_org.state import forms
 from dev_org.voice.codes import CODE_ALPHABET, CODE_LENGTH, CodeStore, TokenHolder
 from dev_org.voice.instruction import (
@@ -471,8 +471,21 @@ def _plugin_from(argv: list[str] | None) -> VoicePlugin:
     return VoicePlugin(service, steer_service=steer_service)
 
 
+def _refuse_open_token_file(argv: list[str] | None) -> None:
+    """Read the token once at start, so a file others can read stops the plug-in (VOICE-R26)."""
+    holder = _token_holder(_parser().parse_args(argv))
+    if holder is None:
+        return
+    try:
+        holder()
+    except OpenTokenFileError as error:
+        message = f"dev-org voice: {error}"
+        raise SystemExit(message) from error
+
+
 def main(argv: list[str] | None = None) -> None:
     """Start the plug-in on standard input and output, as the bridge does."""
+    _refuse_open_token_file(argv)
     server = build_server(_plugin_from(argv))
     asyncio.run(server.run_stdio_async())
 
