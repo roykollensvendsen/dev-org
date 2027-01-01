@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from dev_org.core.board.loop.board_loop.fix_first import WaitingFix, hold_for_fixes, journal_change
 from dev_org.core.board.loop.board_loop.open_pr_limit import (
     StuckPr,
     limit_to_mending,
@@ -62,6 +63,8 @@ class IssueSelection:
     _diagnosis_held: tuple[frozenset[str], ...] = ()
     #: This look's files of open pull requests whose issue has no ``## Actual files`` (issue #6101).
     _pr_held: tuple[frozenset[str], ...] = ()
+    #: The loop's own sent-back pull requests no lane fixes yet, as the last look found them (issue #6675).
+    _waiting_fixes: tuple[WaitingFix, ...] = ()
     #: When each stuck pull request was handed back below the limit (issue #6280).
     _stuck_handbacks: StuckHandbacks
     #: This look's copy of ``engine_lanes``, asking each engine's gate once (issue #4053).
@@ -240,6 +243,8 @@ class IssueSelection:
 
         # At the open pull request limit a lane mends a sent-back PR, never starts new work (issue #4671).
         candidates = limit_to_mending(candidates, open_prs, self.open_pr_limit, report_skip)
+        # While three of its own pull requests wait for a fix, a lane starts nothing new (issue #6675).
+        candidates = hold_for_fixes(candidates, self._note_fixes(issues), report_skip)
         # Below the limit a stuck PR no delivery holds goes back first, never left to wait (issue #6280).
         chosen = self._mend_below_limit(open_prs, issues, held, age, peers)
         if chosen is None:
@@ -254,6 +259,22 @@ class IssueSelection:
             chosen = chosen or self._mend_at_limit(open_prs, issues, held, age, peers)
         self._report_waiting_reasons(issues, chosen=chosen, held=held)
         return candidates, chosen
+
+    def _note_fixes(self, issues: list[BoardIssue]) -> tuple[WaitingFix, ...]:
+        """The sent-back pull requests no lane fixes yet; a change in the hold is journaled (issue #6675)."""
+        answered = {} if self.review_retry is None else self.review_retry.answered
+        fixes = tuple(
+            WaitingFix(issue.external_id, getattr(answered.get(issue.external_id), "pr", None))
+            for issue in issues
+            if issue.continues_own_pr and self._pickable_fix(issue)
+        )
+        journal_change(self._waiting_fixes, fixes, self._emit)
+        self._waiting_fixes = fixes
+        return fixes
+
+    def _pickable_fix(self, issue: BoardIssue) -> bool:
+        """Whether no lane has taken this fix yet: not started this run and not running."""
+        return issue.external_id not in self._started and issue_number(issue) not in self._running_issues
 
     def _mend_below_limit(
         self,

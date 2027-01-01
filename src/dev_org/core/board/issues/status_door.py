@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Protocol
 from dev_org.core.board.issues import ready_faults as _ready_faults
 from dev_org.core.board.issues.ready_faults import ReadyFault
 from dev_org.core.board.issues.work_view import STALE_AFTER, WorkRecords, WorkView
+from dev_org.core.board.loop import fix_hold as _fix_hold
 from dev_org.core.board.loop import loop_handover as _loop_handover
 from dev_org.core.board.loop import loop_pause as _loop_pause
 from dev_org.core.observe.flow.flow import rate as _flow_rate
@@ -67,6 +68,7 @@ __all__ = [
     "ready_faults",
     "remembered_stalls",
     "select",
+    "standing_fix_hold",
     "standing_pause",
 ]
 
@@ -114,6 +116,11 @@ def dead_picker(trace: Path) -> _loop_handover.DeadPicker | None:
 def standing_pause(trace: Path) -> _loop_pause.StandingPause | None:
     """The pause the loop now stands on, read from ``trace``, or None (issue #5664)."""
     return _loop_pause.standing_pause(trace, _loop_handover.picking_since())
+
+
+def standing_fix_hold(trace: Path) -> _fix_hold.StandingFixHold | None:
+    """The hold for fixes the loop now stands on, read from ``trace``, or None (issue #6675)."""
+    return _fix_hold.standing_fix_hold(trace, _loop_handover.picking_since())
 
 
 def flow_lines(trace: Path, now: datetime | None = None) -> list[str]:
