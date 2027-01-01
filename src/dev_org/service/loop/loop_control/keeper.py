@@ -14,6 +14,8 @@ How to start the loop is the caller's choice: it hands ``start`` in.
 
 from __future__ import annotations
 
+import subprocess
+import sys
 import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -66,6 +68,28 @@ def keep_once(parts: KeeperParts) -> bool:
     return True
 
 
+def start_loop_process() -> subprocess.Popen[bytes]:
+    """Start ``dev-org work --loop`` detached, its output in the log folder.
+
+    The new session outlives the keeper, so stopping the keeper never stops the loop.
+    """
+    log = forms.log_dir() / "keeper-loop.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("ab") as out:
+        return subprocess.Popen(
+            [sys.executable, "-m", "dev_org.cli", "work", "--loop"],
+            stdin=subprocess.DEVNULL,
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+
+
+def installed_parts() -> KeeperParts:
+    """The parts ``dev-org keep`` runs with: the real lock, the real marker, a real start."""
+    return KeeperParts(start=start_loop_process)
+
+
 def keep(parts: KeeperParts, *, rounds: int | None = None, every_s: float = CHECK_EVERY_S) -> int:
     """Look every ``every_s`` seconds, ``rounds`` times or for ever; returns how many starts.
 
@@ -81,4 +105,13 @@ def keep(parts: KeeperParts, *, rounds: int | None = None, every_s: float = CHEC
     return started
 
 
-__all__ = ["CHECK_EVERY_S", "RESTART_WITHIN_S", "KeeperParts", "is_lost", "keep", "keep_once"]
+__all__ = [
+    "CHECK_EVERY_S",
+    "RESTART_WITHIN_S",
+    "KeeperParts",
+    "installed_parts",
+    "is_lost",
+    "keep",
+    "keep_once",
+    "start_loop_process",
+]
