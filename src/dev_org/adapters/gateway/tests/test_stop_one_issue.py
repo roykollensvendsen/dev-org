@@ -23,6 +23,7 @@ from dev_org.adapters.gateway.clock import CLOCK_ENV
 from dev_org.adapters.gateway.engine_script import SCRIPT_ENV
 from dev_org.adapters.gateway.github_dir import GITHUB_DIR_ENV
 from dev_org.core.observe.log.log import FileLogStore
+from dev_org.entries.commands import status
 from dev_org.entries.commands.deliver import deliver_guard
 from dev_org.service.delivery import attempt_records, delivery_wiring
 from dev_org.service.loop import service
@@ -168,6 +169,8 @@ def _make_rig(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, script: S
     monkeypatch.setenv("DEVORG_LOG_DIR", str(tmp_path / "log"))
     monkeypatch.setenv(CLOCK_ENV, _at("08:00:00"))
     monkeypatch.setattr(service, "_gh", _no_hub)
+    # The closing count of what needs you (CLI-R25) never reads the real board here.
+    monkeypatch.setattr(status, "issue_now", lambda _n: status.IssueNow(lines=[], needs_you=0))
     return tmp_path
 
 

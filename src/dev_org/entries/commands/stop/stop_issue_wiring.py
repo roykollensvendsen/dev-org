@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org.entries.commands import status
 from dev_org.entries.commands.stop import stop_issue as command
 from dev_org.service.hosts import workspace_wiring
 from dev_org.service.hosts.workspace_wiring import BOARD_DIR_ENV
@@ -19,7 +20,7 @@ from dev_org.service.hosts.workspace_wiring import BOARD_DIR_ENV
 if TYPE_CHECKING:
     import argparse
 
-__all__ = ["BOARD_DIR_ENV", "seams", "stop_issue"]
+__all__ = ["BOARD_DIR_ENV", "needs_you_line", "seams", "stop_issue"]
 
 
 def seams() -> command.StopSeams:
@@ -31,3 +32,12 @@ def seams() -> command.StopSeams:
 def stop_issue(args: argparse.Namespace, *, number: int) -> int:
     """``dev-org stop <issue>`` with the adapters this machine is set up for."""
     return command.stop_issue(args, number=number, seams=seams())
+
+
+def needs_you_line(number: int) -> str:
+    """The closing line of a stop: how many things need the operator now (CLI-R25).
+
+    It reads the board through the overview, so it lives here with the wiring,
+    never in the stop package's stand-alone parts.
+    """
+    return status.needs_you_line(status.issue_now(str(number)).needs_you)

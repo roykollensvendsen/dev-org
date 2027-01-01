@@ -49,7 +49,10 @@ def stop(args: argparse.Namespace) -> int:
     # its stand-alone parts must not load the wiring that reaches the gateway.
     from dev_org.entries.commands.stop import stop_issue_wiring  # noqa: PLC0415
 
-    return stop_issue_wiring.stop_issue(args, number=number)
+    code = stop_issue_wiring.stop_issue(args, number=number)
+    # CLI-R25: the operator learns at once whether anything else waits.
+    cli_shell.result(stop_issue_wiring.needs_you_line(number))
+    return code
 
 
 def _show(number: int | None) -> int:
