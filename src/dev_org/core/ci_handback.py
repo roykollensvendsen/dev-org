@@ -22,6 +22,7 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
+from dev_org.core.ci_only_failure import ONLY_ON_CI_EVENT, CiOnlyFailures
 from dev_org.core.ci_rerun_skip import (
     RERUN_REFUSED_EVENT,
     RERUN_SKIPPED_EVENT,
@@ -145,6 +146,8 @@ class CiHandback:
     refresh: Callable[[RedRun], object] | None = None
     #: Holds an issue whose attempts fail the same test the same way twice in a row (issue #3526).
     repeats: RepeatedRed | None = None
+    #: Stops a PR whose red runs fail first on one test only on CI, three in a row (issue #6573).
+    only_on_ci: CiOnlyFailures | None = None
     #: What people wrote on the PR and its issue since the last attempt, as brief text (issue #3699).
     #: It is told the red run and the issue's external id, as ``GH-12``.
     comments: Callable[[RedRun, str], str] | None = None
@@ -308,6 +311,19 @@ class CiHandback:
         self._trace(REPEAT_HELD_EVENT, red, issue=issue, reason="the same tests failed the same way twice")
         return True
 
+    def _only_on_ci(self, red: RedRun, issue: str) -> bool:
+        """Whether the PR keeps failing one test only on CI, so it is stopped instead (issue #6573)."""
+        if self.only_on_ci is None:
+            return False
+        local = self.local_failures(red) if self.local_failures is not None else ()
+        found = self.only_on_ci.found(red, failure_messages(red.log), local)
+        if found is None:
+            return False
+        self.gave_up.add(red.pr)
+        self.only_on_ci.stop(issue, red.pr, found.comment())
+        self._trace(ONLY_ON_CI_EVENT, red, issue=issue, test=found.test, count=found.count)
+        return True
+
     def _repeat_note(self, red: RedRun, issue: str) -> str:
         """Name the tests that failed on this issue's last hand-back too (issue #5054)."""
         tests = failing_tests(red.log)
@@ -320,7 +336,7 @@ class CiHandback:
             self.emit(event, {**_red_payload(red), **extra})
 
     def _hand_back(self, red: RedRun, issue: str) -> SentBack | None:
-        if self._repeated(red, issue):
+        if self._only_on_ci(red, issue) or self._repeated(red, issue):
             return None
         done = self.turns.get(red.pr, 0)
         if done < MAX_TURNS:
