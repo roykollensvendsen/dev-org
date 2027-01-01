@@ -127,7 +127,7 @@ def conflict_step_on(board: Callable[[], GitHubAdapter], on_event: Sink) -> Call
         return hand_on_any(gateway, pr, lambda kind, payload, _message: on_event(kind, payload))
 
     # A PR cut before the folder move is carried across it first (issue #6679).
-    return carrying_first(hand_on, Path.cwd(), on_event)
+    return carrying_first(hand_on, board, Path.cwd(), on_event)
 
 
 def loop_red_sweep(board: Callable[[], GitHubAdapter], on_event: Sink) -> RedPrSweep:

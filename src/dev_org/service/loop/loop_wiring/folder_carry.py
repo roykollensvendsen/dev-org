@@ -39,15 +39,15 @@ def _run(args: list[str], root: Path) -> ProgramRun | None:
         return None
 
 
-def head_branch(pr: str, root: Path) -> str:
-    """The head branch of pull request ``pr``, or an empty text when it cannot be read."""
-    done = _run(["gh", "pr", "view", pr, "--json", "headRefName", "-q", ".headRefName"], root)
-    return done.stdout.strip() if done is not None and done.exit_code == 0 else ""
+def head_branch(pr: str, github: object) -> str:
+    """The head branch of pull request ``pr`` as GitHub reports it, or an empty text when unknown."""
+    read = getattr(github, "pr_head", None)
+    head = read(pr=pr) if callable(read) else {}
+    return str(head.get("branch") or "") if isinstance(head, dict) else ""
 
 
-def carry_pr(pr: str, root: Path, on_event: Sink) -> bool:
+def carry_pr(pr: str, branch: str, root: Path, on_event: Sink) -> bool:
     """Carry pull request ``pr`` across the move when it was cut before it; whether it came across."""
-    branch = head_branch(pr, root)
     if not branch or not (root / CARRY_SCRIPT).is_file():
         return False
     fetched = _run(["git", "fetch", "-q", "origin", "main", branch], root)
@@ -61,11 +61,13 @@ def carry_pr(pr: str, root: Path, on_event: Sink) -> bool:
     return True
 
 
-def carrying_first(hand_on: Callable[[str], str], root: Path, on_event: Sink) -> Callable[[str], str]:
+def carrying_first(
+    hand_on: Callable[[str], str], board: Callable[[], object], root: Path, on_event: Sink
+) -> Callable[[str], str]:
     """``hand_on``, tried only after a carry across the folder move did not bring the PR across."""
 
     def step(pr: str) -> str:
-        if carry_pr(pr, root, on_event):
+        if carry_pr(pr, head_branch(pr, board()), root, on_event):
             return "the folder move carry"
         return hand_on(pr)
 
