@@ -126,7 +126,8 @@ def test_the_replayed_pr_3255_conflict_is_not_named_while_the_merge_pass_still_w
 
 @pytest.mark.parametrize(
     "hub",
-    [{"draft": True}, {"labels": ("needs:human",)}, {"paths": ("dev-org-specification.md",)}],
+    # Other files come with another head; the merge pass judges a PR again only on a change (issue #6683).
+    [{"draft": True}, {"labels": ("needs:human",)}, {"paths": ("dev-org-specification.md",), "head": "spec"}],
     ids=["draft", "held", "protected"],
 )
 def test_a_draft_or_held_pull_request_is_not_named(conflicted: shared.Loop, hub: dict[str, object]) -> None:
