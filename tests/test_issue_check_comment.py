@@ -153,7 +153,7 @@ class TestBrokenBody:
         code = _run(monkeypatch, fake_gh, "5", BROKEN, {"type:delivery", "ready"})
         assert code == 0
         (comment,) = fake_gh.comments
-        assert comment["body"].startswith(gate.MARKER)
+        assert comment["body"].endswith(gate.MARKER)
         assert "no Depends on list" in comment["body"]
 
     def test_a_broken_body_loses_ready_and_the_comment_says_so(self, monkeypatch, fake_gh) -> None:

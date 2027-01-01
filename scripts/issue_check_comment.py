@@ -112,6 +112,36 @@ def remove_label(repo: str, number: str, label: str) -> None:
     _run_gh(["-X", "DELETE", f"/repos/{repo}/issues/{number}/labels/{label}"])
 
 
+def _own_comment(comments: list[dict[str, object]]) -> str | None:
+    """The id of the comment this script wrote on the issue before, if any.
+
+    The marker is looked for anywhere in the body: comments now end with it,
+    and older ones opened with it.
+    """
+    for comment in comments:
+        body_of = comment.get("body", "")
+        if isinstance(body_of, str) and MARKER in body_of:
+            return str(comment["id"])
+    return None
+
+
+def comment_body(faults: list[str], *, removed_ready: bool) -> str:
+    """The verdict comment in the form of BOARD-R24.
+
+    Its first paragraph holds the whole message, every fault included, so it
+    makes sense read aloud alone. The list and the way out follow, and the
+    hidden marker is the last line.
+    """
+    count = "one fault" if len(faults) == 1 else f"{len(faults)} faults"
+    summary = f"This issue cannot be picked, because its body has {count}: {'; '.join(faults)}."
+    if removed_ready:
+        summary += " The `ready` label was removed."
+    lines = [summary, ""]
+    lines += [f"- {fault}" for fault in faults]
+    lines += ["", "Fix the body to follow the grammar; this comment will then be removed.", MARKER]
+    return "\n".join(lines)
+
+
 def main() -> int:
     """Judge one issue body and keep its board entry in step, exiting cleanly."""
     repo = _env_required("GH_REPO")
@@ -120,15 +150,7 @@ def main() -> int:
     labels = {label.strip() for label in os.environ.get("ISSUE_LABELS", "").split(",") if label.strip()}
 
     faults = _body_faults(body)
-
-    # Find the comment this script wrote on the issue before, if any, so we
-    # edit it in place instead of adding a new post on every edit.
-    own: str | None = None
-    for comment in list_comments(repo, number):
-        body_of = comment.get("body", "")
-        if isinstance(body_of, str) and body_of.startswith(MARKER):
-            own = str(comment["id"])
-            break
+    own = _own_comment(list_comments(repo, number))
 
     if not faults:
         # The body follows the grammar (notes may stand); nothing holds the
@@ -146,13 +168,7 @@ def main() -> int:
         remove_label(repo, number, READY_LABEL)
         removed_ready = True
 
-    lines = [MARKER, "", "This issue's body breaks the slice grammar, so it cannot be picked:", ""]
-    lines += [f"- {fault}" for fault in faults]
-    if removed_ready:
-        lines += ["", "The `ready` label was removed.", ""]
-    lines += ["Fix the body to follow the grammar; this comment will then be removed."]
-    new_body = "\n".join(lines)
-
+    new_body = comment_body(faults, removed_ready=removed_ready)
     if own is not None:
         edit_comment(repo, own, new_body)
     else:
