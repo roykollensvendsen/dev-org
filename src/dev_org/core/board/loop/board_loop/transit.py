@@ -33,6 +33,9 @@ if TYPE_CHECKING:
     from dev_org.core.board.loop.loop_cycle import SplitCadence
     from dev_org.model.board.board import BoardIssue
 
+    #: The caller's refill: the look's issues and the files in flight (issue #1531).
+    type Refill = Callable[[list[BoardIssue], list[str]], object]
+
 #: How old the last merge pass may grow before the upkeep runs one between its steps (issue #3977).
 MERGE_GAP_S = 180.0
 
@@ -59,6 +62,7 @@ class TransitSteps:
     _sent_back_board: list[BoardIssue] | None
     _upkeep_reads_sent_back: bool
     _started: set[str]
+    _round: int
     _running_issues: list[int]
     _split_cadence: SplitCadence
     _split_step: BoundedStep
@@ -100,6 +104,24 @@ class TransitSteps:
         """
         if self.tmux_tick is not None:
             guarded_step("tmux_tick", self.tmux_tick, self._emit)
+
+    def guard_refill(self, refill: Refill) -> Refill:
+        """The caller's refill; a fault is one ``loop.cycle_failed`` naming ``refill`` (DEL-R47, issue #6722).
+
+        The refill runs inside the pick, so a fault let out would cost the look its pick.
+        A look may pick several times; a lasting fault is written once per look.
+        """
+        written_in: list[int] = []
+
+        def once_a_look(event_type: str, payload: dict[str, object]) -> None:
+            if self._round not in written_in:
+                written_in[:] = [self._round]
+                self._emit(event_type, payload)
+
+        def guarded(issues: list[BoardIssue], files: list[str]) -> None:
+            guarded_step("refill", lambda: refill(issues, files), once_a_look)
+
+        return guarded
 
     def _run_merge_pass(self) -> None:
         """Run the caller's merge pass, best-effort.

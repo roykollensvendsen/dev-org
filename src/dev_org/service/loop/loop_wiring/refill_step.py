@@ -30,8 +30,11 @@ def idle_refill_step(
     open_board: Callable[[], GitHubAdapter],
     read_open: Callable[[], list[BoardIssue]],
     reads: tuple[Callable[[], str], Callable[[], list[Hotspot]], Callable[[], str]],
-) -> RefillStep:
+) -> Callable[[list[BoardIssue], list[str]], object]:
     """The refill step on Claude Code and the GitHub board; opened at the first filing.
+
+    It comes inside the loop's guard, so a fault the step does not catch itself
+    is one ``loop.cycle_failed`` naming ``refill`` and never costs a pick (issue #6722).
 
     ``read_open`` reads every open issue, because the loop's selection is
     never handed the ones already being delivered (issue #3001). ``reads``
@@ -62,7 +65,7 @@ def idle_refill_step(
 
     module_map, hotspots, specification = reads
     source = RefillSource(ask=ask, module_map=module_map, hotspots=hotspots, specification=specification)
-    return RefillStep(
+    step = RefillStep(
         source=source,
         file_issue=file_issue,
         emit=loop.on_event,
@@ -72,3 +75,4 @@ def idle_refill_step(
         read_decisions=lambda: read_statuses(Path.cwd() / "decisions"),
         see_board=source.see_board,
     )
+    return loop.guard_refill(step)
