@@ -591,7 +591,7 @@ def _needs_line(outcome: AttemptOutcome, number: str) -> str:
     if outcome.complete:
         return "Needs you: nothing. dev-org merges this when the checks here are green."
     if outcome.kind == OUTCOME_PARTIAL and outcome.all_checked:
-        return f"Needs you: one more run. Every criterion is checked; to finish: dev-org deliver {number}."
+        return f"Needs you: one more run. Every criterion is checked; then: dev-org deliver {number}."
     if outcome.kind == OUTCOME_PARTIAL:
         return f"Needs you: a split. Read the proposal on #{number}, then: dev-org approve {number}."
     if outcome.kind == OUTCOME_STOPPED:
@@ -603,20 +603,17 @@ def _written_line(now: datetime, *, checks_passed: bool, checks_ran: bool) -> st
     """The third opening line: when the body was written (GIT-R12).
 
     The line gives the day and the minute in the operator's zone, and what
-    had happened by then, so a stale body says its own age. When no check
-    has run yet the line says so (``before the checks here ran``), and the
-    checks' own result writes the line again.
+    had happened by then, so a stale body says its own age. A push writes
+    ``before the checks here ran`` (the checks on the pull request's page),
+    and their result writes the line again; only local checks that failed
+    say so instead. Passed local checks are already on the status line.
     """
     local = now.astimezone(_OSLO_TZ)
     zone = "CEST" if local.dst() else "CET"
     day = f"{local.day} {local.strftime('%b')}"
     minute = local.strftime("%H:%M")
-    if not checks_ran:
-        when = "before the checks here ran"
-    elif checks_passed:
-        when = "after the local checks passed"
-    else:
-        when = "after the local checks failed"
+    failed_here = checks_ran and not checks_passed
+    when = "after the local checks failed" if failed_here else "before the checks here ran"
     return f"Written by dev-org on {day} at {minute} {zone}, {when}."
 
 
