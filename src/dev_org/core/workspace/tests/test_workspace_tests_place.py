@@ -9,7 +9,7 @@ from dev_org.core import maintainers
 
 HERE = Path(__file__).parent
 ROOT = maintainers.default_root()
-MOVED = ("test_workspace_worktrees.py", "test_state_removal_bounds.py")
+MOVED = ("test_workspace_worktrees.py", "test_state_removal_bounds.py", "test_workspace_guide.py")
 
 
 def test_the_test_owners_list_no_moved_workspace_file_in_the_shared_folder() -> None:
