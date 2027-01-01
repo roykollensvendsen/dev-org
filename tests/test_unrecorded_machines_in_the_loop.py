@@ -7,7 +7,9 @@ the real ones. The TrajRL program is the fake that the place's own tests use.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import string
 from typing import TYPE_CHECKING
 
 import pytest
@@ -82,6 +84,21 @@ def test_a_look_that_cannot_read_ends_nothing_and_still_merges(
     assert told["kind"] == "place.unread"
     assert len(rig.machines()) == 1
     assert "merge pass" in ran
+
+
+def test_a_machine_named_before_the_marks_is_left_alone(
+    rig: _Rig, ran: list[str], trace: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Old names were eight hex digits; no hub's mark can start one, so no look ends it."""
+    old = "dev-org-" + hashlib.sha256(b"an old key").hexdigest()[:8]
+    _runs(rig, old)
+    assert trace.exists()
+    assert _look() == []
+    assert [room.name for room in rig.machines()] == [old]
+    assert "merge pass" in ran
+    for hub in range(200):
+        monkeypatch.setenv("DEVORG_CONFIG_DIR", str(trace.parent / f"hub {hub}"))
+        assert machine_mark()[len("dev-org-")] not in string.hexdigits
 
 
 def test_a_hub_that_rents_nothing_asks_nobody(rig: _Rig, ran: list[str], trace: pathlib.Path) -> None:
