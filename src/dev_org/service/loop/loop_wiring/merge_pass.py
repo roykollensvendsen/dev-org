@@ -24,6 +24,7 @@ from dev_org.core.board.loop.reconcile import ReconcileOperation, Reconciler
 from dev_org.core.delivery.workspace import processes, workspace
 from dev_org.core.generation.switch.protected_paths import protected_changes_digest, protected_classes_for
 from dev_org.core.merge.gate import ci_hold, merge_pass_clock, stale_review
+from dev_org.core.merge.gate.merge_pass_clock import timed
 from dev_org.core.merge.gate.pr_risk import risk_facts
 from dev_org.core.merge.gate.review_facts import review_summary
 from dev_org.core.merge.steps.merge import MergeFront, MergeStateStore, make_merge_policy
@@ -41,6 +42,7 @@ from dev_org.service.journal.sinks import records as _sinks
 from dev_org.service.loop import loop_control as _loop_control
 from dev_org.service.loop import loop_events
 from dev_org.service.loop.loop_wiring import stall_facts
+from dev_org.service.loop.loop_wiring.arm_parts import LISTING, MERGE_RUN, REVIEW_ASKS, STALL_READS
 from dev_org.service.loop.loop_wiring.merged_issues import MergedIssues
 from dev_org.service.loop.reconcilers import (
     AttemptOnClosedIssueReconciler,
@@ -111,33 +113,41 @@ def loop_merge_pass(
         # Each open epic's progress list is kept true, and the open issues it read are kept (issue #5671).
         open_issues = epics(adapter, sink) if epics is not None else None
         service = door.service(adapter, store, on_event=sink, delivery_running=delivery_running)
+        # Each part of arming counts its own seconds in merge.pass_timed (issue #6716).
         try:
-            snapshots = stale_review.ask_again(
-                loop_merge_snapshots(adapter, verdicts), adapter, service.on_event
-            )
+            listed = timed(LISTING, loop_merge_snapshots)(adapter, verdicts)
+            snapshots = timed(REVIEW_ASKS, stale_review.ask_again)(listed, adapter, service.on_event)
         except Exception as error:  # noqa: BLE001 - a read failure must not arm anything or stop the loop
             return f"merge skipped: the pull requests cannot be read: {error}"
         merge_pass_clock.note_open_prs(len(snapshots))
         keep_gone_pulls(kept_pulls, snapshots, adapter)
         run_once, record = service.run_once, service.on_event
         # GitHub's list holds neither checks nor conflicts, so the watch's facts are read here (issue #2677).
-        # A fault there names the stall watch in the look's record, not the merge (issue #5551).
         read = stall_facts.with_stall_facts
-        snapshots = in_stage(STALL_WATCH, lambda: read(snapshots, adapter))
+        snapshots = stall_read(lambda: read(snapshots, adapter))
         snapshots = mark_awaited(snapshots, reviews_asked(service))
-        snapshots = ask_after_fix(snapshots, adapter, asked_after_fix, record, datetime.now(UTC))
+        now = datetime.now(UTC)
+        snapshots = timed(REVIEW_ASKS, ask_after_fix)(snapshots, adapter, asked_after_fix, record, now)
         snapshots = verdicts.fresh_first(snapshots)  # one just turned green is armed first (issue #6683)
-        lanes = in_stage(STALL_WATCH, lambda: stall_lanes(attempts, adapter, sink))
+        lanes = stall_read(lambda: stall_lanes(attempts, adapter, sink))
         # Read after the pass, which reloads the state another pass may have saved meanwhile (issue #3707).
         live = stall_watch.LiveFacts(
             lanes=lanes,
             released_since=lambda: released_drafts(service),
             delivery_running=delivery_running,
-            merged=in_stage(STALL_WATCH, lambda: merged.rows(open_issues)),
+            merged=stall_read(lambda: merged.rows(open_issues)),
         )
-        return stall_watch.watched_pass(snapshots, adapter, run_once, record, live)
+        return timed(MERGE_RUN, stall_watch.watched_pass)(snapshots, adapter, run_once, record, live)
 
     return _pass
+
+
+def stall_read[T](step: Callable[[], T]) -> T:
+    """One of the stall watch's reads, its seconds counted as such (issue #6716).
+
+    A fault there names the stall watch in the look's record, not the merge (issue #5551).
+    """
+    return in_stage(STALL_WATCH, timed(STALL_READS, step))
 
 
 def loop_merge_front(gateway_type: Callable[..., MergeGateway]) -> MergeFront[GitHubAdapter]:
