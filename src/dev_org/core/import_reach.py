@@ -413,6 +413,25 @@ def undeclared_readers(root: Path) -> dict[str, tuple[str, ...]]:
     return missing
 
 
+def missing_rows(root: Path) -> str:
+    """The next step when shared tests read watched paths the table does not give them; empty when none.
+
+    Each row is written as the table takes it, with the paths the test already
+    declares, so it can be pasted over the old row (issue #6612).
+    """
+    missing = undeclared_readers(root)
+    if not missing:
+        return ""
+    declared = declared_readers(root)
+    rows = [_row(test, (*declared.get(test, ()), *gap)) for test, gap in missing.items()]
+    return f"Next step: add or replace these rows under [readers] in {READERS_TABLE}:\n" + "\n".join(rows)
+
+
+def _row(test: str, paths: tuple[str, ...]) -> str:
+    """One line of the readers table: `"tests/test_a.py" = ["docs/", "skills/"]`."""
+    return f'"{test}" = [' + ", ".join(f'"{path}"' for path in paths) + "]"
+
+
 def _uncovered(named: tuple[str, ...], read: tuple[str, ...]) -> tuple[str, ...]:
     """The watched paths no declared path covers or lies in: a test may declare one page of `docs/`."""
     return tuple(path for path in named if not any(_covers(path, one) or _covers(one, path) for one in read))
