@@ -13,11 +13,12 @@ import json
 import os
 import shutil
 import subprocess
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.adapters.gateway.github import GitHubAdapter
 from dev_org.core.delivery.attempts.escalation import (
+    REPEAT_WINDOW_S,
     EscalationPolicy,
     EscalationProbe,
     EscalationState,
@@ -28,7 +29,7 @@ from dev_org.core.delivery.attempts.escalation import (
     standing_alarm_case,
 )
 from dev_org.foundation.state.trace_file import append_record
-from dev_org.foundation.state.trace_records.trace import read_trace_records
+from dev_org.foundation.state.trace_records.trace_window import read_trace_since
 from dev_org.foundation.support import hub_repo
 from dev_org.service import settings
 from dev_org.service.journal.sinks import records as _sinks
@@ -169,8 +170,11 @@ def escalation_probe(merge_snapshots: MergeSnapshots) -> EscalationProbe:
     standing alarm). A fact that cannot be read means that case is not stuck,
     so the loop never acts on a guess.
     """
-    records = read_trace_records(settings.CONFIG_DIR / "follow.jsonl")
     now = datetime.now(UTC)
+    merge_bound_s = env_int("DEVORG_ESCALATION_MERGE_SILENT_S", 3 * 60 * 60)
+    # Only the hours the cases look at, read from the end: the whole trace passes 600 MB (issue #6664).
+    since = now - timedelta(seconds=max(REPEAT_WINDOW_S, merge_bound_s))
+    records = read_trace_since(settings.CONFIG_DIR / "follow.jsonl", since)
     case = repeated_failure_case(records, now=now, attempts=3)
     if case is not None:
         log_lines = recent_log_lines(records, limit=8)
@@ -178,7 +182,7 @@ def escalation_probe(merge_snapshots: MergeSnapshots) -> EscalationProbe:
     case = no_merge_case(
         records,
         now=now,
-        bound_s=env_int("DEVORG_ESCALATION_MERGE_SILENT_S", 3 * 60 * 60),
+        bound_s=merge_bound_s,
         has_mergeable_work=escalation_has_mergeable(merge_snapshots),
     )
     if case is not None:
