@@ -140,6 +140,7 @@ def test_start_refuses_a_live_loop_of_another_generation_and_starts_when_it_is_d
     monkeypatch.setattr(hub_checks, "first_missing_for_the_loop", lambda _facts: None)
     monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda _repo: [])
     monkeypatch.setattr(stuck_pr_wiring, "open_prs", lambda _repo: [])  # each look reads them (issue #6297)
+    monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: ())  # each look makes them (#6501)
     with _loop_process("2.0.0") as other:
         assert cli.main(command) == 1
         assert "generation 2 still has a delivery running" in capsys.readouterr().out
