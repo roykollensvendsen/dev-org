@@ -30,7 +30,7 @@ from dev_org.entries.commands.status.gather import AT_ONCE as AT_ONCE
 from dev_org.entries.commands.status.gather import ATTEMPT_BUDGET as ATTEMPT_BUDGET
 from dev_org.entries.commands.status.gather import MAX_SHOWN as MAX_SHOWN
 from dev_org.entries.commands.status.gather import Entry as Entry
-from dev_org.entries.commands.status.gather import Overview, needs_you_count, read_overview
+from dev_org.entries.commands.status.gather import Overview, needs_you_count, needs_you_numbers, read_overview
 from dev_org.entries.commands.status.gather import _attempt_of as _attempt_of
 from dev_org.entries.commands.status.gather import _board as _board
 from dev_org.entries.commands.status.gather import _board_read_at as _board_read_at
@@ -207,8 +207,7 @@ def done_line(done: str, now: datetime) -> str:
 
 def needs_you_line(count: int) -> str:
     """The closing line of ``answer``: ``N need you now``, also when N is 0 (CLI-R25)."""
-    word = "needs" if count == 1 else "need"
-    return f"{count} {word} you now"
+    return cli_view.needs_you_line(count)
 
 
 __all__ = [
@@ -221,6 +220,7 @@ __all__ = [
     "needs_you_count",
     "needs_you_line",
     "needs_you_lines",
+    "needs_you_numbers",
     "overview_document",
     "overview_lines",
     "read_overview",
