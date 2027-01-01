@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org.core.tmux.names import DEVORG, TmuxResult, as_int, window_target
-from dev_org.core.views.delivery_window import delivery_layout
+from dev_org.core.views import windows
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -32,7 +32,7 @@ def fit_transcript_pane(run: Callable[[list[str]], TmuxResult], window_id: str, 
     width = as_int(out.strip()) if code == 0 else None
     if width is None:
         return []
-    layout = delivery_layout(width)
+    layout = windows.delivery_layout(width)
     marked = _marked_pane(run, window_id)
     if layout.transcript and marked is None:
         return _open(run, window_id, layout.transcript_width, command)
