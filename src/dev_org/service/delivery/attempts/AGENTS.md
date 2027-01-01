@@ -21,8 +21,8 @@ in place of the real ones (GEN-R44).
 - `trajrl_place.py`: the rented TrajRL machine of `--place trajrl`, held
   against the owner's daily spending cap and the account's balance.
 - `trajrl_checks.py`: a dry run's checks, each listed; rents and reserves nothing.
-- `trajrl_machines.py`: the trace rows of a machine rented and returned, the
-  machines that run now, and giving back those of a process that died.
+- `trajrl_machines.py`: gives back the machines of a process that died, and
+  builds the sweep that ends those with no record.
 - `sandbox_job.py`: `dev-org sandbox run`'s door: one guarded job, one room.
 - `steps.py`: the seamed look: starts an attempt, plays the engine's due
   steps and writes each to the log. `Seams` is what the caller hands in.
