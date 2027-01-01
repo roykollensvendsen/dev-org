@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org import cli_shell
+from dev_org import cli_shell, cli_view
 from dev_org.attempt_records import duration_s, is_running, load_attempts, save_attempts, state_dir
 from dev_org.core.attempt_claim import release_stopped
 from dev_org.core.board_states import BoardWriteError
@@ -26,6 +26,7 @@ from dev_org.state import forms
 if TYPE_CHECKING:
     import argparse
     import pathlib
+    from collections.abc import Callable
     from datetime import datetime
 
 
@@ -45,12 +46,32 @@ class StopClock(Protocol):
         ...
 
 
+def _count_unread() -> frozenset[str] | None:
+    """The reader of a stop whose wiring gave none: the count is unknown."""
+    return None
+
+
 @dataclass(frozen=True)
 class StopSeams:
-    """The outside world of one stop, chosen by the wiring: no board when none is set."""
+    """The outside world of one stop, chosen by the wiring: no board when none is set.
+
+    ``needs_you`` reads the issues that need the operator, None when it cannot.
+    """
 
     board: CardBoard | None
     clock: StopClock
+    needs_you: Callable[[], frozenset[str] | None] = field(default=_count_unread)
+
+
+#: The closing line when the count cannot be read: never 0 (BOX-R6).
+COUNT_UNKNOWN = "how many need you now is unknown: the board could not be read"
+
+
+def needs_you_after_stop(number: int, needs_you: frozenset[str] | None) -> str:
+    """The closing line of a stop (CLI-R25): the count, with the stopped issue in it."""
+    if needs_you is None:
+        return COUNT_UNKNOWN
+    return cli_view.needs_you_line(len(needs_you | {str(number)}))
 
 
 def stop_issue(args: argparse.Namespace, *, number: int, seams: StopSeams) -> int:
@@ -173,4 +194,5 @@ def end_attempt_stopped(
     _say(f"dev-org stop: #{number} stopped; the work stays on its branch")
     _say(f"  needs you: stopped by you at {now:%H:%M}")
     _say(f"  next: dev-org deliver {number}")
+    _say(needs_you_after_stop(number, seams.needs_you()))
     return 0
