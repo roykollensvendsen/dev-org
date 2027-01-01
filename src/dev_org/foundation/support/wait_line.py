@@ -11,8 +11,7 @@ or the command prints ``--json``, it writes nothing at all, so a pipe or a
 file stays byte for byte what it was. The clock and the redraw thread are
 seams, so a test drives the line by hand and never sleeps.
 
-It imports only the line-fitting helpers, so the shell and any command may
-use it.
+It imports nothing from dev-org, so the shell and any command may use it.
 """
 
 from __future__ import annotations
@@ -20,8 +19,6 @@ from __future__ import annotations
 import threading
 import time
 from typing import TYPE_CHECKING, Self
-
-from dev_org.foundation.support.text_fit import STANDARD_WIDTH, cut, display_width, view_width
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -31,6 +28,8 @@ if TYPE_CHECKING:
 SHOW_AFTER = 1.0
 #: How often the running line is redrawn.
 REDRAW_EVERY = 0.25
+#: The most columns a line may take (CLI-R14).
+WIDEST = 80
 
 
 def is_terminal(stream: TextIO) -> bool:
@@ -41,19 +40,22 @@ def is_terminal(stream: TextIO) -> bool:
         return False
 
 
-def wait_text(what: str, seconds: float, width: int = STANDARD_WIDTH) -> str:
+def wait_text(what: str, seconds: float) -> str:
     """The line itself: what is awaited and the whole seconds so far."""
-    return _fitted("waiting for ", what, f"… {max(int(seconds), 0)}s", width)
+    return _fitted("waiting for ", what, f"… {max(int(seconds), 0)}s")
 
 
-def ending_text(what: str, seconds: float, width: int = STANDARD_WIDTH) -> str:
+def ending_text(what: str, seconds: float) -> str:
     """The line a shown wait leaves behind: what was awaited and for how long."""
-    return _fitted("waited for ", what, f" {max(int(seconds), 0)}s", width)
+    return _fitted("waited for ", what, f" {max(int(seconds), 0)}s")
 
 
-def _fitted(before: str, what: str, after: str, width: int) -> str:
-    """One line of at most ``width`` columns; only the name is cut, never the time (CLI-R14)."""
-    return f"{before}{cut(what, width - len(before) - len(after))}{after}"
+def _fitted(before: str, what: str, after: str) -> str:
+    """One line within :data:`WIDEST`; only the name is cut, never the time (CLI-R14)."""
+    room = WIDEST - len(before) - len(after)
+    if len(what) > room:
+        what = what[: room - 1].rstrip() + "…"
+    return f"{before}{what}{after}"
 
 
 class WaitLine:
@@ -103,7 +105,7 @@ class WaitLine:
         shown = self._width > 0
         self.clear()
         if shown and not isinstance(exc, KeyboardInterrupt):
-            self._write(f"{ending_text(self._what, seconds, view_width(stream=self._stream))}\n")
+            self._write(f"{ending_text(self._what, seconds)}\n")
 
     def tick(self) -> None:
         """Redraw the line in place, once the wait has passed :data:`SHOW_AFTER`."""
@@ -112,12 +114,11 @@ class WaitLine:
         seconds = self._clock() - self._started
         if seconds <= SHOW_AFTER:
             return
-        text = wait_text(self._what, seconds, view_width(stream=self._stream))
+        text = wait_text(self._what, seconds)
         with self._lock:
-            drawn = display_width(text)
-            pad = " " * max(self._width - drawn, 0)
+            pad = " " * max(self._width - len(text), 0)
             self._write(f"\r{text}{pad}")
-            self._width = drawn
+            self._width = len(text)
 
     def clear(self) -> None:
         """Erase the line; nothing is written when nothing was drawn."""
