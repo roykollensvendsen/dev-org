@@ -189,6 +189,17 @@ def asking_on(gateway: Callable[[], _Asker]) -> Callable[[str, str], None]:
     return ask
 
 
+def stopping_on(gateway: Callable[[], _Asker]) -> Callable[[str, str, str], None]:
+    """Stop a PR that fails only on CI: the comment on its issue, ``needs:human`` on the PR (issue #6573)."""
+
+    def stop(issue: str, pr: str, comment: str) -> None:
+        github = gateway()
+        github.add_issue_comment(issue.removeprefix("GH-"), comment)
+        github.add_issue_label(pr, NEEDS_HUMAN_LABEL)
+
+    return stop
+
+
 class _Releaser(Protocol):
     def remove_issue_label(self, external_id: str, label: str) -> None: ...
 

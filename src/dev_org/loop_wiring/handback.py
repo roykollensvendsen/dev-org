@@ -19,6 +19,7 @@ from dev_org.core.ci_handback import (
     releasing,
     review_or_ci,
 )
+from dev_org.core.ci_only_failure import CiOnlyFailures
 from dev_org.core.ci_rerun_skip import local_failures_on
 from dev_org.core.ci_unreachable import UnreachableReruns
 from dev_org.core.main_green_queue import MainGreenQueue
@@ -34,7 +35,7 @@ from dev_org.gateway.github_ci_handback import (
     red_run_source,
     rerun_on,
 )
-from dev_org.gateway.github_sent_back import asking_on, sent_back_source, unasking_on
+from dev_org.gateway.github_sent_back import asking_on, sent_back_source, stopping_on, unasking_on
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -87,6 +88,8 @@ def review_retry(board: Board, on_event: Sink, refresh: Callable[[RedRun], None]
         stuck=asking_on(board),
         # Two attempts failing the same test the same way put the issue in Needs you (issue #3526).
         repeats=RepeatedRed(hold=asking_on(board)),
+        # Three red runs failing first on one test, with local checks passed, stop the PR (issue #6573).
+        only_on_ci=CiOnlyFailures(records=lambda: read_trace(trace), stop=stopping_on(board)),
         # Tests the delivery already saw fail locally go back without a rerun (issue #2283).
         local_failures=local_failures_on(lambda: read_trace(trace)),
     )
