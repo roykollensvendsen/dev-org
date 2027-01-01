@@ -18,6 +18,7 @@ from dev_org.core.delivery import endings, fix_proof
 from dev_org.core.delivery import evidence as evidence_reading
 from dev_org.core.delivery.closing_report import against_closing, engine_closing
 from dev_org.core.delivery.errors import DeliveryError
+from dev_org.core.delivery.helper_usage import claimed_money, claimed_part
 from dev_org.core.delivery.pricing import provider_of
 from dev_org.core.delivery.session_model import read_session_usage, session_model
 from dev_org.core.engine_error import engine_error_record as error_record
@@ -82,8 +83,8 @@ class AttemptStepsMixin:
         recorded.add(session_id)
         usage = read_session_usage(self.engine)  # a usage read never fails the delivery
         self.model = session_model(usage, self.model)  # the model the session ran on (issue #1445)
-        tokens_in = _usage_part(usage, "tokens_in")
-        tokens_out = _usage_part(usage, "tokens_out")
+        tokens_in = claimed_part(usage, "tokens_in")  # helper sessions counted in (issue #6500)
+        tokens_out = claimed_part(usage, "tokens_out")
         latency_ms = _usage_part(usage, "latency_ms")
         request_id = found if isinstance(found := getattr(usage, "request_id", None), str) else None
         payload: dict[str, object] = {
@@ -97,6 +98,7 @@ class AttemptStepsMixin:
             "retries": _usage_part(usage, "retries"),  # calls retried before they worked (t-GH-834)
             "phase": self.phase,
             "session_id": session_id,
+            "money": claimed_money(usage),  # the engine's own word, never a settings price (DEL-R43)
             **_price_fields(self.price),
         }
         self._attempt_usage(attempt.id).append(payload)  # the pull request's details name it (DEL-R43)
