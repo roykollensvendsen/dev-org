@@ -13,7 +13,6 @@ uses = [
     "dev_org.core.attempt_claim",
     "dev_org.core.attempt_count",
     "dev_org.core.board",
-    "dev_org.core.board_holds",
     "dev_org.core.board_files",
     "dev_org.core.branches",
     "dev_org.core.cargo_results",

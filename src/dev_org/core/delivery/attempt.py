@@ -29,6 +29,7 @@ from dev_org.core.actual_files_record import record as record_actual_files
 from dev_org.core.adapter_contracts.engine import DeliveryPartialError, EngineError, ModelUnknownError
 from dev_org.core.checks_handback import Room, hand_back_red_checks, red_check_decision, room_at_red
 from dev_org.core.ci_handback import stop_after_merge
+from dev_org.core.comments import operator_comments
 from dev_org.core.comments.out_of_draft import ChecksRun
 from dev_org.core.delivery import (
     check_tests,
@@ -37,7 +38,6 @@ from dev_org.core.delivery import (
     history_rewrite,
     late_checks,
     on_main,
-    operator_comments,
 )
 from dev_org.core.delivery.attempt_steps import AttemptStepsMixin
 from dev_org.core.delivery.checks import ChecksMixin

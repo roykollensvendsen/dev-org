@@ -7,6 +7,7 @@
 [module]
 name = "dev_org.core.comments"
 uses = [
+    "dev_org.core.board_holds",
     "dev_org.core.labels",
     "dev_org.core.slice_parser",
     "dev_org.core.verdicts",
