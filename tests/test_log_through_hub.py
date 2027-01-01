@@ -19,7 +19,6 @@ import pytest
 from dev_org import cli, issued_tokens
 from dev_org.commands import api as api_command
 from dev_org.commands import log as log_command
-from dev_org.commands import log_hub
 from dev_org.core.log import make_record
 from dev_org.policy.engine import PolicyEngine
 from dev_org.rest.service import RestService
@@ -96,7 +95,7 @@ def test_a_session_prints_the_hubs_page_through_the_socket(
     on_hub = capsys.readouterr().out.splitlines()
     assert any("GH-8" in line or "#8" in line for line in on_hub)
     _as_session(monkeypatch, issued_tokens.issue("session", "s-1", path=folder / "issued-tokens.jsonl"))
-    monkeypatch.setattr(log_hub, "PAGE", 2)  # three events take two pages
+    monkeypatch.setattr(log_command, "HUB_PAGE", 2)  # three events take two pages
     assert cli.main(["log"]) == 0
     on_client = capsys.readouterr().out.splitlines()
     assert on_client[_HEADER:] == on_hub[_HEADER:]
