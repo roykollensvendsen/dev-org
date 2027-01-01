@@ -11,6 +11,8 @@ Given the lanes' room, a main red from a known test holds nothing until one of
 its bounds is reached, and ``main.red`` names that bound (issue #4492).
 A new watch takes its red state from the journal, so the first green look after
 a restart still writes ``main.green`` (issue #6159).
+Just before it files, the watch asks again for an open issue of the same title,
+so two loops that see one red main file one issue (issue #6706).
 """
 
 from __future__ import annotations
@@ -58,6 +60,10 @@ class MainWatchGateway(Protocol):
 
     def file_main_issue(self, *, title: str, body: str, labels: Sequence[str]) -> str:
         """File the watch's issue; return its number."""
+        ...
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Write one comment on an issue."""
         ...
 
     def open_revert_pr(self, *, merge: main_watch.Merge, reason: str) -> str:
@@ -215,14 +221,28 @@ class MainWatchStep:
         payload: dict[str, object],
         merges: Sequence[main_watch.Merge],
     ) -> None:
-        """Reopen the recent issue of the same failing test as flaky, or file a new one (issue #5827)."""
+        """Comment on the open issue of the same title, reopen a recent one (#5827), or file one."""
         self.just_filed = True
-        if self._reopened(newest, payload, merges):
+        if self._already_filed(action.title, newest, payload) or self._reopened(newest, payload, merges):
             return
         self.watch_issue = self.gateway.file_main_issue(
             title=action.title, body=action.body, labels=action.labels
         )
         payload["filed"] = self.watch_issue
+
+    def _already_filed(self, title: str, newest: main_watch.MainRun, payload: dict[str, object]) -> bool:
+        """Comment on an open issue of the same title instead of filing it again; False when none is open.
+
+        The look began by asking for an open issue, but its reads since then take up to
+        a minute, and a second loop may have filed meanwhile (issue #6706).
+        """
+        number = self.gateway.open_issue_titled(title)
+        if number is None:
+            return False
+        self.watch_issue = number
+        self.gateway.add_issue_comment(number, main_watch.same_red_note(newest))
+        payload["commented"] = number
+        return True
 
     def _reopened(
         self, newest: main_watch.MainRun, payload: dict[str, object], merges: Sequence[main_watch.Merge]

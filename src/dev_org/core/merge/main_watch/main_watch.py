@@ -302,6 +302,15 @@ def green_note(green: MainRun) -> str:
     )
 
 
+def same_red_note(red: MainRun) -> str:
+    """The comment on an open issue that already names this red run's failing test (issue #6706)."""
+    run = f"run {red.run_id}" if red.run_id else "the run"
+    return (
+        f"Main is red: {run} at {red.sha[:12]} failed the same test "
+        f"({red.finished:%H:%M} UTC). This issue already covers it, so the watch files no second one."
+    )
+
+
 def revert_closed_note(green: MainRun) -> str:
     """The comment that closes a watch revert once main is green without it (issue #3640)."""
     run = f"run {green.run_id}" if green.run_id else "the run"
