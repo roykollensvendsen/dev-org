@@ -1,0 +1,96 @@
+diff --git a/src/dev_org/adapters/agents/tests/test_quality_reading.py b/src/dev_org/adapters/agents/tests/test_quality_reading.py
+index 4591ca42d..2c1a3eb36 100644
+--- a/src/dev_org/adapters/agents/tests/test_quality_reading.py
++++ b/src/dev_org/adapters/agents/tests/test_quality_reading.py
+@@ -23,10 +23,23 @@ QUALITY_ADAPTERS = {
+ 
+ 
+ def _from_names(node: ast.ImportFrom) -> set[str]:
+-    """``from dev_org import x`` names the module ``x``, as from the agents; any other names its module."""
+-    if node.module in ("dev_org", AGENTS):
+-        return {f"{node.module}.{alias.name}" for alias in node.names}
+-    return {node.module or ""}
++    """``from <package> import x`` names the module ``x`` when it is one; any other names its module.
++
++    The layer folders hold the modules in domain packages (ADR-DEV-047), so a door
++    is imported as ``from dev_org.service.journal import quality_reading``; a name
++    from inside a module's own package, as a quality adapter's, names that package.
++    """
++    module = node.module or ""
++    if module == "dev_org" or (module.startswith("dev_org.") and module.count(".") <= 2):
++        folder = SRC.parent.joinpath(*module.split("."))
++        found = {
++            f"{module}.{alias.name}"
++            for alias in node.names
++            if (folder / f"{alias.name}.py").is_file() or (folder / alias.name).is_dir()
++        }
++        if found:
++            return found
++    return {module}
+ 
+ 
+ def _imported(path: Path) -> set[str]:
+@@ -42,7 +55,7 @@ def _imported(path: Path) -> set[str]:
+ 
+ def _quality_adapters(path: Path) -> set[str]:
+     """The quality adapters ``path`` imports, or a module inside one of them."""
+-    return {n for n in _imported(path) if ".".join(n.split(".")[:3]) in QUALITY_ADAPTERS}
++    return {n for n in _imported(path) if ".".join(n.split(".")[:4]) in QUALITY_ADAPTERS}
+ 
+ 
+ def _write(root: Path, files: dict[str, str]) -> Path:
+@@ -79,9 +92,9 @@ def test_each_checkout_gets_its_own_language_adapter(tmp_path: Path) -> None:
+ def test_the_language_door_sits_in_the_service_layer() -> None:
+     """Issue #3572 AC3: the door's imports of the adapters and the core point down, never up."""
+     clean = quality_profile.CLEAN
+-    layer = clean.layer_of("quality_reading")
++    layer = clean.layer_of("service.journal.quality_reading")
+     assert layer == "service"
+     for lower in ("agents", "core"):
+         assert clean.ranks[lower] < clean.ranks[layer]
+         assert lower in clean.paths[layer]
+-    assert clean.ranks[layer] < clean.ranks[clean.layer_of("commands")]
++    assert clean.ranks[layer] < clean.ranks[clean.layer_of("entries.commands")]
+diff --git a/tests/test_check_isolation.py b/tests/test_check_isolation.py
+index cdbd8b159..fdb836eaf 100644
+--- a/tests/test_check_isolation.py
++++ b/tests/test_check_isolation.py
+@@ -35,9 +35,9 @@ import pathlib
+ import conftest
+ import pytest
+ 
+-from dev_org import loop_control, service
+-from dev_org.core.log import LOG_DIR_ENV
+-from dev_org.state import forms
++from dev_org.core.observe.log.log import LOG_DIR_ENV
++from dev_org.foundation.state import forms
++from dev_org.service.loop import loop_control, service
+ 
+ 
+ def _as_worker() -> None:
+diff --git a/tests/test_live_snapshot_names_worker.py b/tests/test_live_snapshot_names_worker.py
+index 4a5edef37..7911ee079 100644
+--- a/tests/test_live_snapshot_names_worker.py
++++ b/tests/test_live_snapshot_names_worker.py
+@@ -48,7 +48,7 @@ def test_a_run_with_one_worker_gives_todays_message(tmp_path: Path) -> None:
+     assert guard.message(_OWN, found, candidates) == (
+         f"{_OWN} touched dev-org's real folders (DEL-R38, BOX-R7): "
+         + "; ".join(found)
+-        + "; give the test folders of its own through dev_org.state.forms"
++        + "; give the test folders of its own through dev_org.foundation.state.forms"
+     )
+ 
+ 
+diff --git a/tests/test_wait_line_only_on_terminal.py b/tests/test_wait_line_only_on_terminal.py
+index 3034f8a38..1758b2e83 100644
+--- a/tests/test_wait_line_only_on_terminal.py
++++ b/tests/test_wait_line_only_on_terminal.py
+@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(not hasattr(os, "openpty"), reason="needs a pseu
+ #: The command under test: a wait on a slow source, then one result line.
+ SLOW_COMMAND = """
+ import time
+-from dev_org import cli_shell
++from dev_org.entries.cli import cli_shell
+ 
+ def slow_source():
+     time.sleep(1.8)

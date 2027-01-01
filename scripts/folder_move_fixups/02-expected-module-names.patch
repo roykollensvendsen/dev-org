@@ -1,0 +1,1293 @@
+diff --git a/src/dev_org/adapters/agents/tests/test_engine_facts_door.py b/src/dev_org/adapters/agents/tests/test_engine_facts_door.py
+index b0c49192c..4477c22d6 100644
+--- a/src/dev_org/adapters/agents/tests/test_engine_facts_door.py
++++ b/src/dev_org/adapters/agents/tests/test_engine_facts_door.py
+@@ -83,5 +83,5 @@ def test_the_engine_door_sits_in_the_service_layer() -> None:
+     """AC3: the profile names the door's layer, and nothing it imports is above it."""
+     assert quality_profile.CLEAN.members["service.delivery.engine_facts"] == "service"
+     doc = measure.measure(SOURCE, adapter=PythonAdapter())
+-    door = next(m for m in doc["modules"] if m["module"] == "engine_facts")
++    door = next(m for m in doc["modules"] if m["module"] == "service.delivery.engine_facts")
+     assert (door["layer"], door["upward_imports"]) == ("service", 0)
+diff --git a/src/dev_org/adapters/agents/tests/test_scenario_steps.py b/src/dev_org/adapters/agents/tests/test_scenario_steps.py
+index e37292c94..17ace2c30 100644
+--- a/src/dev_org/adapters/agents/tests/test_scenario_steps.py
++++ b/src/dev_org/adapters/agents/tests/test_scenario_steps.py
+@@ -242,5 +242,5 @@ def test_no_scenario_function_is_over_ten() -> None:
+         assert "noqa" not in path.read_text(encoding="utf-8"), path
+         functions = PythonAdapter().read(path.parents[2], path).functions or ()
+         steps |= {f"{path.parent.name}::{function.name}": function.complexity or 0 for function in functions}
+-    assert {"core::_parse_case", "commands::scenario"} <= steps.keys()
++    assert {"scenarios::_parse_case", "scenario::scenario"} <= steps.keys()
+     assert {name: count for name, count in steps.items() if count > _LIMIT} == {}
+diff --git a/src/dev_org/adapters/agents/tests/test_session_history_wiring.py b/src/dev_org/adapters/agents/tests/test_session_history_wiring.py
+index 833ee67df..441d6e59b 100644
+--- a/src/dev_org/adapters/agents/tests/test_session_history_wiring.py
++++ b/src/dev_org/adapters/agents/tests/test_session_history_wiring.py
+@@ -30,8 +30,8 @@ READERS = (
+     "entries.commands.diagnose",
+     "entries.commands.transcript",
+     "entries.commands.flow.flow_lessons",
+-    "service",
+-    "session_history_wiring",
++    "service.loop.service",
++    "service.delivery.session_history_wiring",
+ )
+ 
+ 
+@@ -75,7 +75,10 @@ def _service_attributes(tree: ast.Module) -> set[str]:
+ 
+ def _parse(module: str) -> ast.Module:
+     """Parse one source module named by its dotted path under ``dev_org``."""
+-    return ast.parse((SRC / f"{module.replace('.', '/')}.py").read_text(encoding="utf-8"))
++    path = SRC / f"{module.replace('.', '/')}.py"
++    if not path.is_file():
++        path = SRC / module.replace(".", "/") / "__init__.py"  # a module that is its folder's package
++    return ast.parse(path.read_text(encoding="utf-8"))
+ 
+ 
+ def test_no_reader_reaches_the_session_adapter_through_the_service() -> None:
+@@ -83,7 +86,7 @@ def test_no_reader_reaches_the_session_adapter_through_the_service() -> None:
+     adapters = {"dev_org.adapters.agents.session_history", "dev_org.adapters.agents.session_store"}
+     moved = set(session_history_wiring.__all__)
+ 
+-    assert not _imported(_parse("service")) & adapters
++    assert not _imported(_parse("service.loop.service")) & adapters
+     for command in READERS[:4]:
+         assert not _service_attributes(_parse(command)) & moved, command
+ 
+@@ -97,7 +100,7 @@ def test_the_measure_counts_no_shortcut_or_upward_import_for_the_session_reader(
+     assert set(records) == set(READERS)
+     assert {name: m["upward_imports"] for name, m in records.items()} == dict.fromkeys(READERS, 0)
+     assert [line for m in records.values() for line in m["shortcut_lines"]] == []
+-    assert records["session_history_wiring"]["layer"] == "service"
++    assert records["service.delivery.session_history_wiring"]["layer"] == "service"
+ 
+ 
+ def test_dev_org_transcript_prints_what_the_wiring_reads(
+diff --git a/src/dev_org/adapters/gateway/tests/test_pr_shots.py b/src/dev_org/adapters/gateway/tests/test_pr_shots.py
+index 6c9c1f652..4ae41ee7d 100644
+--- a/src/dev_org/adapters/gateway/tests/test_pr_shots.py
++++ b/src/dev_org/adapters/gateway/tests/test_pr_shots.py
+@@ -85,7 +85,7 @@ def test_the_pictures_are_taken_from_main_and_from_the_head(tmp_path: Path) -> N
+     runner = _runner({delivery.main_checkout: before, delivery.head_checkout: after}, ran)
+     assert pr_shots.post(FakeGitHub(), delivery, lambda _e: None, runner)
+     assert [cwd for _, cwd in ran] == [delivery.main_checkout, delivery.head_checkout]
+-    shots_cmd = ["uv", "run", "--all-extras", "python", "-m", "dev_org.tui.shots"]
++    shots_cmd = ["uv", "run", "--all-extras", "python", "-m", "dev_org.entries.tui.shots"]
+     assert all(cmd[:6] == shots_cmd for cmd, _ in ran)
+ 
+ 
+diff --git a/src/dev_org/adapters/gateway/tests/test_stop_issue.py b/src/dev_org/adapters/gateway/tests/test_stop_issue.py
+index 8dbdac42a..6a344cd11 100644
+--- a/src/dev_org/adapters/gateway/tests/test_stop_issue.py
++++ b/src/dev_org/adapters/gateway/tests/test_stop_issue.py
+@@ -33,12 +33,12 @@ from datetime import datetime, timezone
+ 
+ class _NoGateway(importlib.abc.MetaPathFinder):
+     def find_spec(self, name, path=None, target=None):
+-        if name == "dev_org.gateway" or name.startswith("dev_org.gateway."):
++        if name == "dev_org.adapters.gateway" or name.startswith("dev_org.adapters.gateway."):
+             raise ImportError("gateway refused: " + name)
+         return None
+ 
+ sys.meta_path.insert(0, _NoGateway())
+-from dev_org.commands import stop_issue
++from dev_org.entries.commands.stop import stop_issue
+ 
+ class Board:
+     cards = []
+@@ -57,8 +57,8 @@ print(json.dumps({
+     "code": code,
+     "cards": Board.cards,
+     "phase": stop_issue.load_attempts(state)["17"]["phase"],
+-    "gateway": sorted(m for m in sys.modules if m.startswith("dev_org.gateway")),
+-    "attempts": sorted(m for m in sys.modules if m.startswith("dev_org.attempts")),
++    "gateway": sorted(m for m in sys.modules if m.startswith("dev_org.adapters.gateway")),
++    "attempts": sorted(m for m in sys.modules if m.startswith("dev_org.service.delivery.attempts")),
+ }))
+ """
+ 
+diff --git a/src/dev_org/core/board/loop/board_loop/tests/test_board_loop_module_uses.py b/src/dev_org/core/board/loop/board_loop/tests/test_board_loop_module_uses.py
+index 89e00da41..3946c982d 100644
+--- a/src/dev_org/core/board/loop/board_loop/tests/test_board_loop_module_uses.py
++++ b/src/dev_org/core/board/loop/board_loop/tests/test_board_loop_module_uses.py
+@@ -54,19 +54,19 @@ def test_the_board_loop_lists_exactly_the_modules_it_imports(tmp_path: pathlib.P
+ 
+     declared = _sample(tmp_path) / DECLARED_USES
+     text = declared.read_text()
+-    declared.write_text(text.replace("uses = [\n", 'uses = [\n    "dev_org.core.money",\n'))
+-    assert unused_uses(module_map.read_module(declared)) == ["dev_org.core.money"]
+-    declared.write_text(text.replace('    "dev_org.core.limits",\n', ""))
++    declared.write_text(text.replace("uses = [\n", 'uses = [\n    "dev_org.model.results.money",\n'))
++    assert unused_uses(module_map.read_module(declared)) == ["dev_org.model.results.money"]
++    declared.write_text(text.replace('    "dev_org.core.board.loop.limits",\n', ""))
+     missing = undeclared_imports(declared.parent, modules)
+     assert missing, "an import whose entry was taken off the list is not refused"
+-    assert all(" imports dev_org.core.limits." in line for line in missing)
++    assert all(" imports dev_org.core.board.loop.limits." in line for line in missing)
+ 
+ 
+ def test_an_unlisted_import_from_the_board_loop_is_refused(tmp_path: pathlib.Path) -> None:
+     sample = _sample(tmp_path)
+-    (sample / "stray.py").write_text("from dev_org.settings import Setting\n")
++    (sample / "stray.py").write_text("from dev_org.service.settings import Setting\n")
+     assert undeclared_imports(sample, module_map.read_modules(SRC)) == [
+-        "dev_org.core.board_loop (stray.py) imports dev_org.settings.Setting, which it does not declare",
++        f"{NAME} (stray.py) imports dev_org.service.settings.Setting, which it does not declare",
+     ]
+ 
+ 
+diff --git a/src/dev_org/core/delivery/attempts/delivery_upkeep/tests/test_delivery_scratch.py b/src/dev_org/core/delivery/attempts/delivery_upkeep/tests/test_delivery_scratch.py
+index ad713c8ab..f6c4b8334 100644
+--- a/src/dev_org/core/delivery/attempts/delivery_upkeep/tests/test_delivery_scratch.py
++++ b/src/dev_org/core/delivery/attempts/delivery_upkeep/tests/test_delivery_scratch.py
+@@ -23,7 +23,7 @@ def test_the_scratch_checks_live_in_their_own_file(
+ ) -> None:
+     """The four checks come from the scratch module, which the doctor patches."""
+     for function in (clean_scratch, directory_usage, scratch_pause_reason, scratch_warning):
+-        assert function.__module__ == "dev_org.core.delivery_upkeep.scratch"
++        assert function.__module__ == "dev_org.core.delivery.attempts.delivery_upkeep.scratch"
+         assert getattr(delivery_package, function.__name__) is function
+ 
+     # the module's own name is the seam tests replace
+diff --git a/src/dev_org/core/observe/flow/flow/tests/test_flow_folder.py b/src/dev_org/core/observe/flow/flow/tests/test_flow_folder.py
+index 200af887e..e37fcc38f 100644
+--- a/src/dev_org/core/observe/flow/flow/tests/test_flow_folder.py
++++ b/src/dev_org/core/observe/flow/flow/tests/test_flow_folder.py
+@@ -143,10 +143,10 @@ def test_an_unlisted_import_from_the_merge_rate_module_is_refused(tmp_path: Path
+     sample = tmp_path / "flow"
+     sample.mkdir()
+     shutil.copy(CORE / "observe" / "flow" / "flow" / DECLARED_USES, sample / DECLARED_USES)
+-    (sample / "fine.py").write_text("from dev_org.core.labels import READY_LABEL\n")
+-    (sample / "stray.py").write_text("from dev_org.settings import Setting\n")
++    (sample / "fine.py").write_text("from dev_org.model.names.labels import READY_LABEL\n")
++    (sample / "stray.py").write_text("from dev_org.service.settings import Setting\n")
+     assert undeclared_imports(sample, module_map.read_modules(SRC)) == [
+-        "dev_org.core.flow (stray.py) imports dev_org.settings.Setting, which it does not declare",
++        f"{NAME} (stray.py) imports dev_org.service.settings.Setting, which it does not declare",
+     ]
+ 
+ 
+diff --git a/src/dev_org/core/observe/log/log/tests/test_log_module_uses.py b/src/dev_org/core/observe/log/log/tests/test_log_module_uses.py
+index 4e13f10cc..a77a60c2f 100644
+--- a/src/dev_org/core/observe/log/log/tests/test_log_module_uses.py
++++ b/src/dev_org/core/observe/log/log/tests/test_log_module_uses.py
+@@ -43,8 +43,8 @@ def test_an_unlisted_import_from_the_journal_is_refused(tmp_path: pathlib.Path)
+     sample = tmp_path / "log"
+     sample.mkdir()
+     shutil.copy(LOG / DECLARED_USES, sample / DECLARED_USES)
+-    (sample / "fine.py").write_text("from dev_org.core.log_catalogue import EVENT_CATALOGUE\n")
+-    (sample / "stray.py").write_text("from dev_org.settings import Setting\n")
++    (sample / "fine.py").write_text("from dev_org.core.observe.log.log_catalogue import EVENT_CATALOGUE\n")
++    (sample / "stray.py").write_text("from dev_org.service.settings import Setting\n")
+     assert undeclared_imports(sample, module_map.read_modules(SRC)) == [
+-        "dev_org.core.log (stray.py) imports dev_org.settings.Setting, which it does not declare",
++        f"{NAME} (stray.py) imports dev_org.service.settings.Setting, which it does not declare",
+     ]
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_commands_reach_github_through_core.py b/src/dev_org/core/observe/quality/quality/tests/test_commands_reach_github_through_core.py
+index 54ba20811..8b70c9af3 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_commands_reach_github_through_core.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_commands_reach_github_through_core.py
+@@ -47,7 +47,7 @@ def test_no_command_file_imports_the_gateway() -> None:
+ 
+ def test_the_merge_and_status_commands_read_github_through_core_doors() -> None:
+     assert "dev_org.core.merge.gate.merge_door" in _imports(COMMANDS / "merge" / "__init__.py")
+-    assert "dev_org.core" in _imports(COMMANDS / "status" / "gather.py")
++    assert "dev_org.core.board.issues" in _imports(COMMANDS / "status" / "gather.py")
+ 
+ 
+ def test_the_board_door_knows_only_the_core_board_contract() -> None:
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_coupling_drafts.py b/src/dev_org/core/observe/quality/quality/tests/test_coupling_drafts.py
+index 034c84d87..1e4c455c2 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_coupling_drafts.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_coupling_drafts.py
+@@ -26,14 +26,16 @@ if TYPE_CHECKING:
+ Events = list[tuple[str, dict[str, object]]]
+ 
+ LABEL_EDGE = Edge(0.97, "core.plan.groom.groom_door", "model.backlog.backlog_groom", ("HUMAN_LABEL",))
+-SPLIT_EDGE = Edge(0.59, "service", "loop_wiring", ("merge_pass", "tmux.apply_tmux_view"))
++SPLIT_EDGE = Edge(
++    0.59, "service.loop.service", "service.loop.loop_wiring", ("merge_pass", "tmux.apply_tmux_view")
++)
+ SMALL_EDGE = Edge(0.19, "core.a", "core.b", ("thing",))
+ FILES = {
+     "core.plan.groom.groom_door": "src/dev_org/core/plan/groom/groom_door.py",
+     "model.backlog.backlog_groom": "src/dev_org/model/backlog/backlog_groom.py",
+     "model.names.labels": "src/dev_org/model/names/labels.py",
+-    "service": "src/dev_org/service/__init__.py",
+-    "loop_wiring": "src/dev_org/service/loop/loop_wiring/__init__.py",
++    "service.loop.service": "src/dev_org/service/loop/service.py",
++    "service.loop.loop_wiring": "src/dev_org/service/loop/loop_wiring/__init__.py",
+ }
+ 
+ 
+@@ -86,7 +88,7 @@ def test_the_top_import_becomes_a_move_to_the_module_its_name_points_to() -> Non
+     )
+     assert number == "501"
+     [(title, body, labels)] = board.filed
+-    assert title == "Move HUMAN_LABEL from core.backlog_groom to core.labels"
++    assert title == "Move HUMAN_LABEL from model.backlog.backlog_groom to model.names.labels"
+     assert "0.97 points" in body
+     assert "src/dev_org/model/names/labels.py" in body
+     assert parse_body(body).faults == ()
+@@ -106,7 +108,7 @@ def test_the_top_import_becomes_a_move_to_the_module_its_name_points_to() -> Non
+ 
+ def test_names_with_no_one_home_become_a_note_that_a_split_is_needed() -> None:
+     title, body = draft(SPLIT_EDGE, Ranking(edges=[SPLIT_EDGE], files=FILES))
+-    assert title == "Split what service needs out of loop_wiring"
++    assert title == "Split what service.loop.service needs out of service.loop.loop_wiring"
+     assert "a split" in body
+     assert "0.59 points" in body
+     assert parse_body(body).faults == ()
+@@ -115,7 +117,7 @@ def test_names_with_no_one_home_become_a_note_that_a_split_is_needed() -> None:
+ 
+ 
+ def test_board_loop_edge_with_no_cut_becomes_an_analysis_for_the_strongest_engine() -> None:
+-    edge = Edge(0.3, "attempts", "core.board.loop.board_loop", ("BoardLoop",))
++    edge = Edge(0.3, "service.delivery.attempts", "core.board.loop.board_loop", ("BoardLoop",))
+     ranking = Ranking(edges=[edge], files={"model.board.board": "b.py", "core.board.loop.board_loop": "l.py"})
+     title, body = draft(edge, ranking)
+     assert title.startswith("Find the cut ")
+@@ -130,13 +132,17 @@ def test_board_loop_edge_with_no_cut_becomes_an_analysis_for_the_strongest_engin
+ def test_an_import_an_open_issue_names_is_passed_over() -> None:
+     board = Board()
+     named = BoardIssue(
+-        "4203", "Cut a coupling", body="Move it out of `core/backlog_groom.py` in core.groom_door."
++        "4203",
++        "Cut a coupling",
++        body="Move it out of `model/backlog/backlog_groom.py` in core.plan.groom.groom_door.",
+     )
+     draft_coupling_issue([named], drafter(board, [LABEL_EDGE, SPLIT_EDGE]), lambda *_: None)
+-    assert [title for title, _body, _labels in board.filed] == ["Split what service needs out of loop_wiring"]
++    assert [title for title, _body, _labels in board.filed] == [
++        "Split what service.loop.service needs out of service.loop.loop_wiring"
++    ]
+ 
+ 
+-WIRING_EDGE = Edge(1.2, "board_wiring", "gateway", ("GitHubBoard",))
++WIRING_EDGE = Edge(1.2, "service.hosts.board_wiring", "adapters.gateway", ("GitHubBoard",))
+ 
+ 
+ def test_an_import_made_by_a_wiring_module_is_passed_over_for_the_next() -> None:
+@@ -144,19 +150,20 @@ def test_an_import_made_by_a_wiring_module_is_passed_over_for_the_next() -> None
+     board = Board()
+     draft_coupling_issue([], drafter(board, [WIRING_EDGE, LABEL_EDGE]), lambda *_: None)
+     assert [title for title, _body, _labels in board.filed] == [
+-        "Move HUMAN_LABEL from core.backlog_groom to core.labels"
++        "Move HUMAN_LABEL from model.backlog.backlog_groom to model.names.labels"
+     ]
+ 
+ 
+ def test_a_ranking_of_only_wiring_imports_drafts_nothing() -> None:
+     board, events = Board(), []
+-    nested = Edge(0.8, "entries.commands.quality.coupling_wiring", "gateway", ("x",))
++    nested = Edge(0.8, "entries.commands.quality.coupling_wiring", "adapters.gateway", ("x",))
+     step = drafter(board, [WIRING_EDGE, nested])
+     assert draft_coupling_issue([], step, lambda k, p: events.append((k, p))) is None
+     assert board.filed == []
+     [(kind, payload)] = events
+     assert kind == coupling_drafts.SKIPPED
+-    assert "board_wiring -> gateway, commands.coupling_wiring -> gateway" in str(payload["reason"])
++    wiring = "service.hosts.board_wiring -> adapters.gateway, entries.commands.quality.coupling_wiring -> adapters.gateway"
++    assert wiring in str(payload["reason"])
+ 
+ 
+ def test_enough_ready_issues_for_the_lanes_drafts_nothing() -> None:
+@@ -171,7 +178,9 @@ def test_enough_ready_issues_for_the_lanes_drafts_nothing() -> None:
+ def test_at_most_two_drafts_a_day() -> None:
+     board, days = Board(), Days()
+     step = drafter(
+-        board, [LABEL_EDGE, SPLIT_EDGE, Edge(0.5, "rest", "service", ("EntryService",))], days=days
++        board,
++        [LABEL_EDGE, SPLIT_EDGE, Edge(0.5, "entries.api.rest", "service.loop.service", ("EntryService",))],
++        days=days,
+     )
+     open_issues: list[BoardIssue] = []
+     for _round in range(3):
+@@ -205,7 +214,7 @@ def test_the_loops_own_groom_round_drafts_on_its_board(
+         groom_after_empty_look([], loop.idle_groom, lambda k, p: events.append((k, p)), lane_free=False)
+     # The same import is not drafted twice, even before the board shows the first issue.
+     assert [title for title, _body, _labels in board.filed] == [
+-        "Move HUMAN_LABEL from core.backlog_groom to core.labels"
++        "Move HUMAN_LABEL from model.backlog.backlog_groom to model.names.labels"
+     ]
+     [(_title, body, _labels)] = board.filed
+     assert parse_body(body).faults == ()  # what dev-org issue-check --file judges
+@@ -250,7 +259,12 @@ def test_the_loop_drafts_two_a_day_and_never_one_worth_less_than_a_fifth_of_a_po
+     monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path))
+     board = Board()
+     monkeypatch.setattr(work, "_groom_board", lambda _repo: board)
+-    ranked = [LABEL_EDGE, SPLIT_EDGE, Edge(0.5, "rest", "service", ("EntryService",)), SMALL_EDGE]
++    ranked = [
++        LABEL_EDGE,
++        SPLIT_EDGE,
++        Edge(0.5, "entries.api.rest", "service.loop.service", ("EntryService",)),
++        SMALL_EDGE,
++    ]
+     monkeypatch.setattr(coupling_wiring, "kept_ranking", lambda: Ranking(ranked, FILES))
+     loop = BoardLoop(fetch=list, deliver=lambda _issue: None)
+     work.wire_steps(loop, "owner/repo")
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_quality_groom.py b/src/dev_org/core/observe/quality/quality/tests/test_quality_groom.py
+index a6e5edcc8..85461fe75 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_quality_groom.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_quality_groom.py
+@@ -42,8 +42,8 @@ def test_a_cleanup_issue_names_module_measure_values_and_skill() -> None:
+     assert found is not None
+     assert found.module == "model.board.board"
+     ((title, body),) = filed
+-    assert title == "Clean up complexity in core.board"
+-    assert "functions over the complexity limit in core.board drop from 3 to 2" in body
++    assert title == "Clean up complexity in model.board.board"
++    assert "functions over the complexity limit in model.board.board drop from 3 to 2" in body
+     assert "skills/dev-org-reduce-complexity" in body
+     for section in ("## Why", "## Acceptance criteria", "## Expected files", "## Depends on"):
+         assert section in body
+@@ -56,7 +56,7 @@ def test_an_open_cleanup_issue_is_not_filed_twice() -> None:
+         doc,
+         {},
+         {},
+-        open_titles=["Clean up complexity in core.board"],
++        open_titles=["Clean up complexity in model.board.board"],
+         file=lambda t, _b: filed.append(t),
+     )
+     assert filed == ["Clean up complexity in core.quiet"]
+@@ -116,7 +116,7 @@ def test_coupling_files_painful_and_unstable_modules_by_users_times_changes() ->
+     assert [title for title, _body in _file_all(doc, changes)] == [
+         "Clean up coupling in service",
+         "Clean up coupling in state",
+-        "Clean up coupling in core.labels",
++        "Clean up coupling in model.names.labels",
+     ]
+ 
+ 
+@@ -135,13 +135,13 @@ def test_a_coupling_issue_names_users_changes_distance_and_the_skill() -> None:
+     )
+     (_, service), (_, board) = _file_all(doc, {"model.board.board": 17, "service": 62})
+     assert (
+-        "Coupling is the system's bottleneck grade, and core.board is in the zone of pain: "
++        "Coupling is the system's bottleneck grade, and model.board.board is in the zone of pain: "
+         "many modules use it, and it has little abstract code to shield them. "
+-        "Modules that use core.board: 24. Changes to it on main in 30 days: 17. "
++        "Modules that use model.board.board: 24. Changes to it on main in 30 days: 17. "
+         "Its distance D from the ideal balance of stable and abstract: 0.83. "
+         "Use the skill skills/dev-org-narrow-contract."
+     ) in board
+-    assert "- [ ] 1. The distance D in core.board drops from 0.83 to 0.7." in board
++    assert "- [ ] 1. The distance D in model.board.board drops from 0.83 to 0.7." in board
+     assert "service breaks the stability rule: it imports a module that is less stable" in service
+     assert "Modules that use service: 48. Changes to it on main in 30 days: 62." in service
+     assert "stable and abstract: 0.15." in service
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_quality_groom_keys.py b/src/dev_org/core/observe/quality/quality/tests/test_quality_groom_keys.py
+index 967e851a9..b193ee202 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_quality_groom_keys.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_quality_groom_keys.py
+@@ -48,9 +48,10 @@ def _body(finding_key: str) -> str:
+ 
+ def test_the_key_is_measure_module_and_pair_and_rides_in_the_body() -> None:
+     (finding,) = quality_groom.findings(
+-        _doc(_complex("model.board.board", 3, "D", pair="core.board->gateway.gh")), "complexity"
++        _doc(_complex("model.board.board", 3, "D", pair="model.board.board->adapters.gateway.gh")),
++        "complexity",
+     )
+-    assert finding.key == "complexity|core.board|core.board->gateway.gh"
++    assert finding.key == "complexity|model.board.board|model.board.board->adapters.gateway.gh"
+     _title, body = quality_groom.issue_text(finding)
+     assert quality_groom.key_of(body) == finding.key
+     assert quality_groom.key_of("no key here") is None
+@@ -58,13 +59,13 @@ def test_the_key_is_measure_module_and_pair_and_rides_in_the_body() -> None:
+ 
+ def test_a_finding_with_an_open_issue_is_never_filed_again() -> None:
+     doc = _doc(_complex("model.board.board", 3, "D"), _complex("core.quiet", 2, "C"))
+-    fake = _Board(OpenCleanup(7, _body("complexity|core.board|")), limit=5)
++    fake = _Board(OpenCleanup(7, _body("complexity|model.board.board|")), limit=5)
+     quality_groom.groom(doc, {}, {}, fake.board)
+     assert [t for t, _b, _p in fake.filed] == ["Clean up complexity in core.quiet"]
+     assert fake.closed == []
+     again = _Board(
+         *(OpenCleanup(i, b) for i, (_t, b, _p) in enumerate(fake.filed, 8)),
+-        OpenCleanup(7, _body("complexity|core.board|")),
++        OpenCleanup(7, _body("complexity|model.board.board|")),
+         limit=5,
+     )
+     quality_groom.groom(doc, {}, {}, again.board)
+@@ -74,7 +75,8 @@ def test_a_finding_with_an_open_issue_is_never_filed_again() -> None:
+ def test_a_finding_that_is_gone_closes_its_issue_with_the_measurement() -> None:
+     doc = _doc(_complex("model.board.board", 3, "D"))
+     fake = _Board(
+-        OpenCleanup(9, _body("complexity|core.fixed|")), OpenCleanup(7, _body("complexity|core.board|"))
++        OpenCleanup(9, _body("complexity|core.fixed|")),
++        OpenCleanup(7, _body("complexity|model.board.board|")),
+     )
+     done = quality_groom.groom(doc, {}, {}, fake.board)
+     assert done.closed == [9]
+@@ -127,7 +129,7 @@ def test_a_coupling_finding_is_filed_once_and_closed_only_when_it_is_gone() -> N
+     first = _Board()
+     quality_groom.groom(doc, {"model.board.board": 4}, {}, first.board)
+     ((_title, body, _prio),) = first.filed
+-    assert quality_groom.key_of(body) == "coupling|core.board|"
++    assert quality_groom.key_of(body) == "coupling|model.board.board|"
+     for changes in ({"model.board.board": 7}, {}):  # other counts, and a month without a change
+         again = _Board(OpenCleanup(7, body))
+         quality_groom.groom(doc, changes, {}, again.board)
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_quality_profile.py b/src/dev_org/core/observe/quality/quality/tests/test_quality_profile.py
+index 7588b59fe..b14c69321 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_quality_profile.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_quality_profile.py
+@@ -26,11 +26,12 @@ BRANCHY = (
+ 
+ def _tree(root: Path) -> Path:
+     """A dev_org-like package: state, core.a (one complex function), cli importing core.a."""
+-    (root / "state").mkdir(parents=True)
++    (root / "foundation" / "state").mkdir(parents=True)
+     (root / "core").mkdir()
+-    (root / "state" / "__init__.py").write_text("")
++    # the store's package holds code, as the real one does: an empty init there only groups (ADR-DEV-047)
++    (root / "foundation" / "state" / "__init__.py").write_text("class Store:\n    pass\n")
+     (root / "core" / "__init__.py").write_text("")
+-    (root / "core" / "a.py").write_text("from dev_org.state import thing\n\n\n" + BRANCHY)
++    (root / "core" / "a.py").write_text("from dev_org.foundation.state import thing\n\n\n" + BRANCHY)
+     (root / "cli.py").write_text("from dev_org.core import a\n\n\nclass Port:\n    pass\n")
+     return root
+ 
+@@ -43,11 +44,11 @@ def test_the_python_adapter_keeps_today_s_numbers(tmp_path: Path) -> None:
+     (func,) = facts.functions or ()
+     assert (func.complexity, func.arguments, func.flag_arguments) == (13, 2, 1)
+     assert (func.lines, func.body_lines) == (26, 25)
+-    assert facts.imports == ("state.thing",)
++    assert facts.imports == ("foundation.state.thing",)
+     doc = quality.measure(root, adapter=adapter)
+     mods = {m["module"]: m for m in doc["modules"]}
+     assert (mods["core.a"]["cc_max"], mods["core.a"]["over_10"], mods["core.a"]["functions"]) == (13, 1, 1)
+-    assert (mods["core.a"]["layer"], mods["state"]["layer"], mods["cli"]["layer"]) == (
++    assert (mods["core.a"]["layer"], mods["foundation.state"]["layer"], mods["cli"]["layer"]) == (
+         "core",
+         "state",
+         "commands",
+@@ -144,19 +145,25 @@ def test_the_document_names_its_profile_and_leaves_the_unmeasured_null(tmp_path:
+ 
+ 
+ SOURCE = Path(__file__).resolve().parents[7] / "src" / "dev_org"
+-SHARED_HELPERS = ("actual_files", "dependency_graph", "junit_results", "generation_lock")
++SHARED_HELPERS = (
++    "model.results.actual_files",
++    "model.board.dependency_graph",
++    "model.results.junit_results",
++    "model.results.generation_lock",
++)
+ 
+ 
+ def test_the_shared_helpers_are_core_common_so_their_users_import_nothing_upward() -> None:
+     profile = quality_profile.CLEAN
+     for name in SHARED_HELPERS:
+-        assert profile.layer_of(f"core.{name}") == "core-common", name
++        assert profile.layer_of(name) == "core-common", name
+     doc = quality.measure(SOURCE, adapter=PythonAdapter())
+     upward = {m["module"]: m["upward_imports"] for m in doc["modules"]}
+-    assert {name: upward[name] for name in ("model.board.board", "model.board.lifecycle", "state")} == {
++    names = ("model.board.board", "model.board.lifecycle", "foundation.state")
++    assert {name: upward[name] for name in names} == {
+         "model.board.board": 0,
+         "model.board.lifecycle": 0,
+-        "state": 0,
++        "foundation.state": 0,
+     }
+ 
+ 
+@@ -164,9 +171,15 @@ def test_the_four_once_real_upward_imports_are_gone() -> None:
+     """The store, the runtime, the service and loop control import nothing above them (issue #2229)."""
+     doc = quality.measure(SOURCE, adapter=PythonAdapter())
+     upward = {m["module"]: m["upward_imports"] for m in doc["modules"]}
+-    names = ("state", "runtime", "service", "loop_control", "cli_errors")
++    names = (
++        "foundation.state",
++        "adapters.machines.runtime",
++        "service.loop.service",
++        "service.loop.loop_control",
++        "service.loop.cli_errors",
++    )
+     assert {name: upward[name] for name in names} == dict.fromkeys(names, 0)
+-    assert quality_profile.CLEAN.layer_of("cli_errors") == "service"
++    assert quality_profile.CLEAN.layer_of("service.loop.cli_errors") == "service"
+ 
+ 
+ def _upward_from_core_common(root: Path) -> list[str]:
+@@ -176,9 +189,9 @@ def _upward_from_core_common(root: Path) -> list[str]:
+     known = {quality.module_of(p.relative_to(root), profile) for p in adapter.files(root)}
+     floor = profile.ranks["core-common"]
+     wrong = []
+-    for module, layer in sorted(profile.members.items()):
+-        path = root / "core" / f"{module.removeprefix('core.')}.py"
+-        if layer != "core-common" or not path.exists():
++    for path in sorted(adapter.files(root)):
++        module = quality.module_of(path.relative_to(root), profile)
++        if profile.layer_of(module) != "core-common":
+             continue
+         for name in adapter.read(root, path).imports or ():
+             target = quality.target_module(name, known, profile)
+@@ -195,13 +208,16 @@ def test_no_core_common_module_imports_a_higher_layer() -> None:
+ 
+ def test_the_core_common_check_names_a_helper_that_imports_upward(tmp_path: Path) -> None:
+     root = tmp_path / "dev_org"
+-    (root / "core").mkdir(parents=True)
+-    (root / "core" / "labels.py").write_text("from dev_org.core.merge import x\n")
+-    (root / "core" / "merge.py").write_text("x = 1\n")
+-    assert _upward_from_core_common(root) == ["core.labels imports dev_org.core.merge.x (layer core)"]
++    (root / "model" / "names").mkdir(parents=True)
++    (root / "core" / "merge" / "steps").mkdir(parents=True)
++    (root / "model" / "names" / "labels.py").write_text("from dev_org.core.merge.steps.merge import x\n")
++    (root / "core" / "merge" / "steps" / "merge.py").write_text("x = 1\n")
++    assert _upward_from_core_common(root) == [
++        "model.names.labels imports dev_org.core.merge.steps.merge.x (layer core)"
++    ]
+ 
+ 
+-COMPOSITION = ("attempts", "loop_wiring", "service")
++COMPOSITION = ("service.delivery.attempts", "service.loop.loop_wiring", "service.loop.service")
+ 
+ 
+ def test_the_composition_modules_share_the_service_layer() -> None:
+@@ -223,31 +239,32 @@ MODULE_MAP = SOURCE.parents[1] / "docs" / "design" / "module-map.md"
+ # The top-level modules issue #2219 placed by their job.
+ PLACED_BY_JOB = frozenset(
+     {
+-        "quality_refresh",
+-        "quality_backfill",
+-        "attempt_time",
+-        "checkout_staleness",
+-        "hub_facts",
+-        "sinks",
+-        "steer",
+-        "gh_auth",
+-        "workspace_wiring",
+-        "engine_choice",
+-        "loop_control",
+-        "service",
+-        "runtime",
+-        "state",
++        "entries.cli.quality_refresh",
++        "service.journal.quality_backfill",
++        "service.delivery.attempt_time",
++        "service.loop.checkout_staleness",
++        "service.hosts.hub_facts",
++        "service.journal.sinks",
++        "service.delivery.steer",
++        "service.hosts.gh_auth",
++        "service.hosts.workspace_wiring",
++        "service.delivery.engine_choice",
++        "service.loop.loop_control",
++        "service.loop.service",
++        "adapters.machines.runtime",
++        "foundation.state",
+     }
+ )
+ 
+ 
+ def _folders_cut_out_of_the_service() -> set[str]:
+-    """The top folder each service slice (S1, S2, ...) of the module map moves code into."""
++    """The measured module each service slice (S1, S2, ...) of the module map moves code into, by its first path."""
+     folders = set()
+     for line in MODULE_MAP.read_text().splitlines():
+         cells = [cell.strip() for cell in line.split("|")]
+         if len(cells) > 3 and cells[1][:1] == "S" and cells[1][1:].isdigit():
+-            folders.add(cells[3].split(",")[0].split("/")[0])
++            first = cells[3].split(",")[0].split()[0]
++            folders.add(quality.module_of(Path(first + "__init__.py" if first.endswith("/") else first)))
+     return folders
+ 
+ 
+@@ -259,7 +276,7 @@ def test_no_module_cut_out_of_the_service_falls_to_the_bottom_layer() -> None:
+     ratchet on that count alone, as it did for the loop wiring.
+     """
+     folders = _folders_cut_out_of_the_service()
+-    assert {"attempts", "loop_wiring"} <= folders
++    assert {"service.delivery.attempts", "service.loop.loop_wiring"} <= folders
+     profile = quality_profile.CLEAN
+     fallen = {f for f in folders if profile.layer_of(f) == profile.default_layer}
+     assert not fallen
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_quality_trial_with_adds.py b/src/dev_org/core/observe/quality/quality/tests/test_quality_trial_with_adds.py
+index 5fae9fba2..3b1aff3fb 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_quality_trial_with_adds.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_quality_trial_with_adds.py
+@@ -105,7 +105,11 @@ def _groom_graph() -> trial.Graph:
+ 
+ def test_the_31_12_plan_with_its_new_module_predicts_no_fall() -> None:
+     graph = _groom_graph()
+-    specs = ("groom_wiring:loop_wiring", "groom_wiring:core.groom", "commands.work_groom:groom_wiring")
++    specs = (
++        "groom_wiring:loop_wiring",
++        "groom_wiring:core.groom",
++        "entries.commands.work.work_groom:groom_wiring",
++    )
+     adds = [trial.added_import(graph, spec) for spec in specs]
+     bare = trial.cut(graph, "entries.commands.work.work_groom", "loop_wiring", {})
+     planned = trial.cut_and_add(graph, "entries.commands.work.work_groom", "loop_wiring", adds, {})
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_stall_memory.py b/src/dev_org/core/observe/quality/quality/tests/test_stall_memory.py
+index 62a1b8e1b..d6e76c172 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_stall_memory.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_stall_memory.py
+@@ -51,8 +51,8 @@ def _imported(path: Path) -> set[str]:
+ 
+ 
+ def test_the_memory_needs_only_the_folder_list_and_the_watch_keeps_no_copy() -> None:
+-    edges = _edges("core.observe.watch.stall_memory", "core.observe.watch.stall", "state")
+-    assert [dst for src, dst in edges if src == "core.observe.watch.stall_memory"] == ["state"]
++    edges = _edges("core.observe.watch.stall_memory", "core.observe.watch.stall", "foundation.state")
++    assert [dst for src, dst in edges if src == "core.observe.watch.stall_memory"] == ["foundation.state"]
+     assert ("core.observe.watch.stall", "core.observe.watch.stall_memory") in edges
+     defined = {
+         node.name if isinstance(node, ast.FunctionDef) else getattr(node.targets[0], "id", "")
+@@ -78,15 +78,18 @@ def test_no_reader_of_the_stall_memory_loads_the_watch() -> None:
+ 
+ 
+ def test_follow_no_longer_reaches_the_stall_folder_through_its_imports() -> None:
+-    edges = _edges("follow", "core.observe.watch.stall", "core.observe.watch.stall_memory")
+-    assert ("follow", "core.observe.watch.stall") not in edges
+-    assert ("follow", "core.observe.watch.stall_memory") in edges
++    edges = _edges("service.journal.follow", "core.observe.watch.stall", "core.observe.watch.stall_memory")
++    assert ("service.journal.follow", "core.observe.watch.stall") not in edges
++    assert ("service.journal.follow", "core.observe.watch.stall_memory") in edges
+ 
+ 
+ def test_neither_follow_nor_the_flow_diagnosis_reaches_the_stall_watch() -> None:
+     """The two edges whose removal lowers the propagation cost by 0.35 points stay gone."""
+     edges = _edges(
+-        "follow", "core.observe.flow.flow", "core.observe.watch.stall", "core.observe.watch.stall_memory"
++        "service.journal.follow",
++        "core.observe.flow.flow",
++        "core.observe.watch.stall",
++        "core.observe.watch.stall_memory",
+     )
+     assert [src for src, dst in edges if dst == "core.observe.watch.stall"] == []
+     assert ("core.observe.flow.flow", "core.observe.watch.stall_memory") not in edges
+diff --git a/src/dev_org/core/plan/slices/split/tests/test_split_module_uses.py b/src/dev_org/core/plan/slices/split/tests/test_split_module_uses.py
+index 71e1d1091..b1fb0d7b7 100644
+--- a/src/dev_org/core/plan/slices/split/tests/test_split_module_uses.py
++++ b/src/dev_org/core/plan/slices/split/tests/test_split_module_uses.py
+@@ -37,8 +37,8 @@ def test_an_unlisted_import_from_the_issue_splitter_is_refused(tmp_path: pathlib
+     sample = tmp_path / "split"
+     sample.mkdir()
+     shutil.copy(SPLIT / DECLARED_USES, sample / DECLARED_USES)
+-    (sample / "fine.py").write_text("from dev_org.core.labels import READY_LABEL\n")
+-    (sample / "stray.py").write_text("from dev_org.core.limits import Limits\n")
++    (sample / "fine.py").write_text("from dev_org.model.names.labels import READY_LABEL\n")
++    (sample / "stray.py").write_text("from dev_org.core.board.loop.limits import Limits\n")
+     assert undeclared_imports(sample, module_map.read_modules(SRC)) == [
+-        "dev_org.core.split (stray.py) imports dev_org.core.limits.Limits, which it does not declare",
++        f"{NAME} (stray.py) imports dev_org.core.board.loop.limits.Limits, which it does not declare",
+     ]
+diff --git a/src/dev_org/entries/tui/tests/test_tui_quality_jobs.py b/src/dev_org/entries/tui/tests/test_tui_quality_jobs.py
+index 5d0fb8d84..01baf2185 100644
+--- a/src/dev_org/entries/tui/tests/test_tui_quality_jobs.py
++++ b/src/dev_org/entries/tui/tests/test_tui_quality_jobs.py
+@@ -120,7 +120,7 @@ def test_a_job_sentence_with_an_and_is_marked() -> None:
+     assert unsaid[8].plain == "not written down"
+     # A large file's groups fold out in the file's colour, with their lines.
+     ((key, row),) = quality_jobs.groups(mixed)
+-    assert key.startswith("core.activation/f")
++    assert key.startswith("core.generation.switch.activation/f")
+     assert str(row[0].style) == quality_jobs.IN_FILE
+     assert row[2].plain == "120"
+     assert quality_jobs.fold(frozenset({"a"}), "a/p0") == frozenset()
+diff --git a/src/dev_org/foundation/policy/tests/test_policy_module_uses.py b/src/dev_org/foundation/policy/tests/test_policy_module_uses.py
+index 59fa16796..3d8a61e7d 100644
+--- a/src/dev_org/foundation/policy/tests/test_policy_module_uses.py
++++ b/src/dev_org/foundation/policy/tests/test_policy_module_uses.py
+@@ -45,17 +45,20 @@ def test_the_policy_declares_its_uses_and_they_are_printed(capsys: pytest.Captur
+     assert unused_uses(policy) == []
+     assert cli.main(["modules"]) == 0
+     assert (
+-        "\ndev_org.policy\n  -> dev_org.foundation.state.models [module]\ndev_org." in capsys.readouterr().out
++        "\ndev_org.foundation.policy\n  -> dev_org.foundation.state.models [module]\ndev_org."
++        in capsys.readouterr().out
+     )
+ 
+ 
+ def test_an_unlisted_import_and_an_unused_listed_module_are_refused(tmp_path: pathlib.Path) -> None:
+     sample = _sample(tmp_path)
+-    (sample / "stray.py").write_text("from dev_org.settings import Setting\n")
++    (sample / "stray.py").write_text("from dev_org.service.settings import Setting\n")
+     assert undeclared_imports(sample, module_map.read_modules(SRC)) == [
+-        "dev_org.policy (stray.py) imports dev_org.settings.Setting, which it does not declare",
++        "dev_org.foundation.policy (stray.py) imports dev_org.service.settings.Setting, which it does not declare",
+     ]
+ 
+     declared = sample / DECLARED_USES
+-    declared.write_text(declared.read_text().replace("uses = [\n", 'uses = [\n    "dev_org.core.labels",\n'))
+-    assert unused_uses(module_map.read_module(declared)) == ["dev_org.core.labels"]
++    declared.write_text(
++        declared.read_text().replace("uses = [\n", 'uses = [\n    "dev_org.model.names.labels",\n')
++    )
++    assert unused_uses(module_map.read_module(declared)) == ["dev_org.model.names.labels"]
+diff --git a/src/dev_org/foundation/state/tests/test_pg_store.py b/src/dev_org/foundation/state/tests/test_pg_store.py
+index a44a62787..39d157e89 100644
+--- a/src/dev_org/foundation/state/tests/test_pg_store.py
++++ b/src/dev_org/foundation/state/tests/test_pg_store.py
+@@ -400,8 +400,8 @@ def test_the_postgresql_files_live_in_their_own_folder_with_no_old_address() ->
+ #: An import that still reads one of the store's files from ``state`` itself, not from ``state.pg``.
+ _PARTS = "|".join(PG_PARTS)
+ OLD_IMPORT = re.compile(
+-    rf"dev_org\.state\.({_PARTS})\b"
+-    rf"|from dev_org\.state import (\([^)]*|[^\n]*)\b({_PARTS})\b"
++    rf"dev_org\.foundation\.state\.({_PARTS})\b"
++    rf"|from dev_org\.foundation\.state import (\([^)]*|[^\n]*)\b({_PARTS})\b"
+     rf"|from \.({_PARTS}) import"
+ )
+ 
+diff --git a/src/dev_org/foundation/state/tests/test_state_module_uses.py b/src/dev_org/foundation/state/tests/test_state_module_uses.py
+index 9c54d678d..b5d52feb2 100644
+--- a/src/dev_org/foundation/state/tests/test_state_module_uses.py
++++ b/src/dev_org/foundation/state/tests/test_state_module_uses.py
+@@ -30,9 +30,11 @@ def test_an_import_from_the_state_folder_into_another_module_is_refused(tmp_path
+     sample = tmp_path / "state"
+     sample.mkdir()
+     (sample / DECLARED_USES).write_text((STATE / DECLARED_USES).read_text())
+-    (sample / "fine.py").write_text("from dev_org.state import forms\n")
+-    (sample / "bad.py").write_text("from dev_org.settings import keys\nimport dev_org.core.limits\n")
++    (sample / "fine.py").write_text("from dev_org.foundation.state import forms\n")
++    (sample / "bad.py").write_text(
++        "from dev_org.service.settings import keys\nimport dev_org.core.board.loop.limits\n"
++    )
+     assert undeclared_imports(sample, []) == [
+-        "dev_org.state (bad.py) imports dev_org.core.limits, which it does not declare",
+-        "dev_org.state (bad.py) imports dev_org.settings.keys, which it does not declare",
++        "dev_org.foundation.state (bad.py) imports dev_org.core.board.loop.limits, which it does not declare",
++        "dev_org.foundation.state (bad.py) imports dev_org.service.settings.keys, which it does not declare",
+     ]
+diff --git a/src/dev_org/foundation/state/trace_records/tests/test_trace_records_outside_follow.py b/src/dev_org/foundation/state/trace_records/tests/test_trace_records_outside_follow.py
+index 0bf3f2725..fb68d740b 100644
+--- a/src/dev_org/foundation/state/trace_records/tests/test_trace_records_outside_follow.py
++++ b/src/dev_org/foundation/state/trace_records/tests/test_trace_records_outside_follow.py
+@@ -47,14 +47,14 @@ def test_the_old_files_are_gone_from_follow() -> None:
+ 
+ def test_the_guard_finds_an_old_path(tmp_path: pathlib.Path) -> None:
+     lines = (
+-        "from dev_org.follow import trace",
+-        "import dev_org.follow.recovery",
+-        "from dev_org.follow import needs",
++        "from dev_org.service.journal.follow import trace",
++        "import dev_org.service.journal.follow.recovery",
++        "from dev_org.service.journal.follow import needs",
+     )
+     (tmp_path / "reader.py").write_text("\n".join(lines) + "\n", encoding="utf-8")
+     assert old_path_imports(tmp_path) == [
+-        "reader.py: dev_org.follow.trace",
+-        "reader.py: dev_org.follow.recovery",
++        "reader.py: dev_org.service.journal.follow.trace",
++        "reader.py: dev_org.service.journal.follow.recovery",
+     ]
+ 
+ 
+diff --git a/src/dev_org/service/delivery/steer/tests/test_steer_session_record.py b/src/dev_org/service/delivery/steer/tests/test_steer_session_record.py
+index e6eef92a9..0c4c30302 100644
+--- a/src/dev_org/service/delivery/steer/tests/test_steer_session_record.py
++++ b/src/dev_org/service/delivery/steer/tests/test_steer_session_record.py
+@@ -113,6 +113,6 @@ def test_an_unreadable_log_is_refused_not_empty(monkeypatch: pytest.MonkeyPatch)
+ def test_no_function_that_guards_steering_is_too_complex() -> None:
+     """The ``steer`` module keeps the limit of 10, measured as ``dev-org quality`` does."""
+     doc = quality.measure(PACKAGE, adapter=PythonAdapter())
+-    (row,) = [m for m in doc["modules"] if m["module"] == "steer"]
++    (row,) = [m for m in doc["modules"] if m["module"] == "service.delivery.steer"]
+     assert row["functions"] > 0
+     assert row["complex"]["over_10"] == []
+diff --git a/src/dev_org/service/journal/follow/tests/test_follow_module_uses.py b/src/dev_org/service/journal/follow/tests/test_follow_module_uses.py
+index 99fa7c838..23c69967a 100644
+--- a/src/dev_org/service/journal/follow/tests/test_follow_module_uses.py
++++ b/src/dev_org/service/journal/follow/tests/test_follow_module_uses.py
+@@ -55,15 +55,17 @@ def test_the_follow_code_lists_exactly_the_modules_it_imports(tmp_path: pathlib.
+     assert unused_uses(follow) == [], "listed under uses, but no file of the follow code imports it"
+ 
+     declared = _sample(tmp_path) / DECLARED_USES
+-    declared.write_text(declared.read_text().replace("uses = [\n", 'uses = [\n    "dev_org.core.limits",\n'))
+-    assert unused_uses(module_map.read_module(declared)) == ["dev_org.core.limits"]
++    declared.write_text(
++        declared.read_text().replace("uses = [\n", 'uses = [\n    "dev_org.core.board.loop.limits",\n')
++    )
++    assert unused_uses(module_map.read_module(declared)) == ["dev_org.core.board.loop.limits"]
+ 
+ 
+ def test_an_unlisted_import_from_the_follow_code_is_refused(tmp_path: pathlib.Path) -> None:
+     sample = _sample(tmp_path)
+-    (sample / "stray.py").write_text("from dev_org.core.limits import Limits\n")
++    (sample / "stray.py").write_text("from dev_org.core.board.loop.limits import Limits\n")
+     assert undeclared_imports(sample, module_map.read_modules(SRC)) == [
+-        "dev_org.follow (stray.py) imports dev_org.core.limits.Limits, which it does not declare",
++        "dev_org.service.journal.follow (stray.py) imports dev_org.core.board.loop.limits.Limits, which it does not declare",
+     ]
+ 
+ 
+diff --git a/src/dev_org/service/journal/follow/tests/test_follow_module_work.py b/src/dev_org/service/journal/follow/tests/test_follow_module_work.py
+index e140d5db6..18274b389 100644
+--- a/src/dev_org/service/journal/follow/tests/test_follow_module_work.py
++++ b/src/dev_org/service/journal/follow/tests/test_follow_module_work.py
+@@ -46,7 +46,7 @@ def test_a_modules_work_stands_working_then_pr_then_ready_then_merged() -> None:
+         claimed={2},
+     )
+     # Issue 2 is claimed and has a pull request: the stronger state counts. Issue 21 was closed unmerged.
+-    assert [(w["issue"], w["state"], w["pr"]) for w in work["tui"]] == [
++    assert [(w["issue"], w["state"], w["pr"]) for w in work["entries.tui"]] == [
+         (2, "working", 33),
+         (3, "pr", 30),
+         (9, "ready", None),
+@@ -89,7 +89,11 @@ def test_the_board_the_claims_and_the_date_give_the_state(
+     }
+     work = module_work.read("o/r", _board(board), NOW)
+     assert work is not None
+-    assert [(w["issue"], w["state"]) for w in work["tui"]] == [(1, "working"), (2, "ready"), (3, "merged")]
++    assert [(w["issue"], w["state"]) for w in work["entries.tui"]] == [
++        (1, "working"),
++        (2, "ready"),
++        (3, "merged"),
++    ]
+ 
+ 
+ def test_an_unanswered_board_is_unknown_and_not_no_work(monkeypatch: pytest.MonkeyPatch) -> None:
+diff --git a/tests/test_attempts_loop_from_caller.py b/tests/test_attempts_loop_from_caller.py
+index 983e6df32..1db81daea 100644
+--- a/tests/test_attempts_loop_from_caller.py
++++ b/tests/test_attempts_loop_from_caller.py
+@@ -47,8 +47,8 @@ class _FakeLoop:
+ def test_the_attempts_no_longer_import_the_board_loop() -> None:
+     """AC1, AC3: no import edge runs from the attempts to the board loop."""
+     edges = edges_of(SRC / "dev_org", PythonAdapter())
+-    assert ("attempts", "core.board.loop.board_loop") not in edges
+-    assert ("look_wiring", "core.board.loop.board_loop") in edges
++    assert ("service.delivery.attempts", "core.board.loop.board_loop") not in edges
++    assert ("service.board.look_wiring", "core.board.loop.board_loop") in edges
+ 
+ 
+ def test_the_look_runs_the_loop_its_caller_builds(seam: types.SimpleNamespace) -> None:
+diff --git a/tests/test_cli_shell_attempt_mark.py b/tests/test_cli_shell_attempt_mark.py
+index 26b7533dc..3b2cefadb 100644
+--- a/tests/test_cli_shell_attempt_mark.py
++++ b/tests/test_cli_shell_attempt_mark.py
+@@ -42,7 +42,7 @@ def test_the_shell_reads_the_attempt_mark_from_the_core() -> None:
+ def test_the_shell_holds_no_shortcut() -> None:
+     """AC2: the quality measure over the whole package lists no shortcut in the shell."""
+     modules = quality.measure(ROOT, None, adapter=PythonAdapter())["modules"]
+-    assert [m["shortcut_lines"] for m in modules if m["module"] == "cli_shell"] == [[]]
++    assert [m["shortcut_lines"] for m in modules if m["module"] == "entries.cli.cli_shell"] == [[]]
+ 
+ 
+ def test_the_shell_row_is_marked_done() -> None:
+diff --git a/tests/test_command_durable_store.py b/tests/test_command_durable_store.py
+index dd669e12d..5a5b218bd 100644
+--- a/tests/test_command_durable_store.py
++++ b/tests/test_command_durable_store.py
+@@ -106,7 +106,9 @@ def test_no_module_outside_the_service_calls_its_private_store_helpers() -> None
+ 
+ def test_the_commands_that_only_open_the_store_do_not_import_the_service() -> None:
+     """These commands depend on the store door, not the whole service."""
+-    service_import = re.compile(r"^from dev_org(?: import .*\bservice\b|\.service import)", re.MULTILINE)
++    service_import = re.compile(
++        r"^from dev_org\.service\.loop(?: import .*\bservice\b|\.service import)", re.MULTILINE
++    )
+     found = [
+         name
+         for name in STORE_ONLY
+@@ -122,5 +124,5 @@ FAN_IN_BEFORE = 52
+ def test_the_quality_measure_counts_fifteen_fewer_modules_on_the_service() -> None:
+     """The number `dev-org quality --json` reports fell by at least fifteen."""
+     doc = quality.measure(SOURCE, adapter=PythonAdapter())
+-    (service,) = [m for m in doc["modules"] if m["module"] == "service"]
++    (service,) = [m for m in doc["modules"] if m["module"] == "service.loop.service"]
+     assert service["fan_in"] <= FAN_IN_BEFORE - 15
+diff --git a/tests/test_command_helpers_import_no_verb.py b/tests/test_command_helpers_import_no_verb.py
+index 025b2b186..685fc57ef 100644
+--- a/tests/test_command_helpers_import_no_verb.py
++++ b/tests/test_command_helpers_import_no_verb.py
+@@ -20,9 +20,9 @@ SOURCE = Path(__file__).resolve().parents[1] / "src" / "dev_org"
+ #: Per module, the modules ``dev-org quality --json`` must show no edge to.
+ REFUSED = {
+     "entries.cli.dry_run": ("entries.commands.deliver.deliver_guard", "entries.commands.wiring"),
+-    "quality_refresh": ("entries.commands.quality",),
+-    "entries.commands.stats": ("tui",),
+-    "entries.commands.stats.stats_series": ("tui",),
++    "entries.cli.quality_refresh": ("entries.commands.quality",),
++    "entries.commands.stats": ("entries.tui",),
++    "entries.commands.stats.stats_series": ("entries.tui",),
+ }
+ 
+ 
+@@ -33,6 +33,9 @@ def _edges_of(module: str) -> set[str]:
+     paths = adapter.files(SOURCE)
+     known = {quality.module_of(p.relative_to(SOURCE), profile) for p in paths}
+     path = SOURCE / (module.replace(".", "/") + ".py")
++    if not path.is_file():
++        # A verb with helpers of its own is a package, whose module is its ``__init__.py``.
++        path = path.with_suffix("") / "__init__.py"
+     imports = adapter.read(SOURCE, path).imports or ()
+     targets = (quality.target_module(name, known, profile) for name in imports)
+     return {target for target in targets if target and target != module}
+diff --git a/tests/test_draft_steps_import_order.py b/tests/test_draft_steps_import_order.py
+index 86610acca..3fcee66f7 100644
+--- a/tests/test_draft_steps_import_order.py
++++ b/tests/test_draft_steps_import_order.py
+@@ -18,6 +18,8 @@ SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
+ RENAMES = tomllib.loads((SRC / "core" / "observe" / "quality" / "quality" / "renames.toml").read_text())[
+     "renames"
+ ]
++#: Every measured module by the name it has in the layer folders: the rename table's new names.
++MEASURED = frozenset(RENAMES.values())
+ #: The two modules the draft steps' shared reading moved into.
+ MOVED_DOWN = ("model.results.junit_results", "model.board.board_holds")
+ #: The layers a model module may import (ADR-DEV-047, rule 1).
+@@ -25,11 +27,11 @@ BELOW_OR_MODEL = ("foundation", "model")
+ 
+ 
+ def _measured(target: str) -> str | None:
+-    """The measured module (a rename-table key) a dotted import name falls in, longest first."""
++    """The measured module (a rename-table new name) a dotted import name falls in, longest first."""
+     parts = target.removeprefix("dev_org.").split(".")
+     for n in range(len(parts), 0, -1):
+         key = ".".join(parts[:n])
+-        if key in RENAMES:
++        if key in MEASURED:
+             return key
+     return None
+ 
+@@ -51,6 +53,7 @@ def test_the_draft_steps_import_no_delivery_or_audit_module() -> None:
+ def test_the_moved_modules_sit_in_the_model_layer_and_import_only_below() -> None:
+     """AC2: each moved module's row is in the model layer, and it imports only foundation or model."""
+     for module in MOVED_DOWN:
+-        assert RENAMES[module].split(".")[0] == "model", module
+-        layers = {RENAMES[target].split(".")[0] for target in _imported_modules(module)}
++        assert module in MEASURED, module
++        assert module.split(".")[0] == "model", module
++        layers = {target.split(".")[0] for target in _imported_modules(module)}
+         assert layers <= set(BELOW_OR_MODEL), (module, layers)
+diff --git a/tests/test_issue_4084_acceptance.py b/tests/test_issue_4084_acceptance.py
+index bc3f2cd82..f7681f88d 100644
+--- a/tests/test_issue_4084_acceptance.py
++++ b/tests/test_issue_4084_acceptance.py
+@@ -40,9 +40,11 @@ VIEWS = (
+ )
+ 
+ #: The views that needed nothing else from the service and dropped it.
+-NO_SERVICE = ("stats.py", "flow_pace.py", "flow_hourly.py")
++NO_SERVICE = ("stats/__init__.py", "flow/flow_pace.py", "flow/flow_hourly.py")
+ 
+-_SERVICE_IMPORT = re.compile(r"^from dev_org(?: import .*\bservice\b|\.service import)", re.MULTILINE)
++_SERVICE_IMPORT = re.compile(
++    r"^from dev_org\.service\.loop(?: import .*\bservice\b|\.service import)", re.MULTILINE
++)
+ 
+ #: The service's fan-in in ``dev-org quality --json`` before this issue.
+ FAN_IN_BEFORE = 17
+@@ -101,5 +103,5 @@ def test_criterion_3_the_service_has_fewer_modules_leaning_on_it() -> None:
+     """Fan-in is lower by one for each view that no longer imports the service."""
+     assert [name for name in NO_SERVICE if _SERVICE_IMPORT.search(_text(name))] == []
+     doc = quality.measure(SOURCE, adapter=PythonAdapter())
+-    (service,) = [m for m in doc["modules"] if m["module"] == "service"]
++    (service,) = [m for m in doc["modules"] if m["module"] == "service.loop.service"]
+     assert service["fan_in"] <= FAN_IN_BEFORE - len(NO_SERVICE)
+diff --git a/tests/test_live_sessions.py b/tests/test_live_sessions.py
+index 7a4ae1ba3..ec3e2e487 100644
+--- a/tests/test_live_sessions.py
++++ b/tests/test_live_sessions.py
+@@ -128,7 +128,7 @@ def test_importing_the_delivery_package_again_would_raise_the_propagation_cost()
+         module = quality.module_of(path.relative_to(package))
+         read.setdefault(module, []).append(adapter.read(package, path))
+     edges = set(quality.import_edges(read))
+-    old_import = ("loop_control", "core.delivery.steps.delivery")
++    old_import = ("service.loop.loop_control", "core.delivery.steps.delivery")
+     assert set(old_import) <= set(read)
+     assert old_import not in edges
+     saved = _propagation_cost(edges | {old_import}, set(read)) - _propagation_cost(edges, set(read))
+diff --git a/tests/test_machines_door.py b/tests/test_machines_door.py
+index 148f3ce62..8f2bd04fc 100644
+--- a/tests/test_machines_door.py
++++ b/tests/test_machines_door.py
+@@ -25,9 +25,9 @@ MACHINES = {name for name, layer in quality_profile.CLEAN.members.items() if lay
+ 
+ def test_no_command_imports_the_machines_layer() -> None:
+     """AC1: the measure finds no command shortcut into the runtime or the providers."""
+-    assert {"providers", "runtime"} == MACHINES
++    assert {"adapters.machines.providers", "adapters.machines.runtime"} == MACHINES
+     doc = measure.measure(rules.SRC, adapter=PythonAdapter())
+-    commands = [m for m in doc["modules"] if m["module"].startswith("commands.")]
++    commands = [m for m in doc["modules"] if m["module"].startswith("entries.commands.")]
+     assert commands
+     assert not [s for m in commands for s in m["shortcut_lines"] if s["to"] in MACHINES]
+ 
+@@ -36,17 +36,19 @@ def test_the_core_door_imports_no_adapter_and_the_choice_sits_in_the_service_lay
+     """AC2: the door names no adapter, even for a type; the service layer picks the adapters."""
+     shutil.copy(rules.SRC / "model" / "machines" / "machines_door.py", tmp_path)
+     assert rules.forbidden_imports(tmp_path, (*rules.MACHINES, *rules.ENGINES_AND_BOARDS)) == []
+-    assert quality_profile.CLEAN.layer_of("core.machines_door") == "core-common"
+-    assert quality_profile.CLEAN.layer_of("machines_choice") == "service"
++    assert quality_profile.CLEAN.layer_of("model.machines.machines_door") == "core-common"
++    assert quality_profile.CLEAN.layer_of("service.hosts.machines_choice") == "service"
+ 
+ 
+ def test_the_architecture_rule_catches_a_command_that_imports_the_machines_again(tmp_path: Path) -> None:
+     """AC3: the rule tests/test_architecture.py holds the commands to names a new direct import."""
+-    (tmp_path / "late.py").write_text("from dev_org.runtime.capacity import machine_places\n")
++    (tmp_path / "late.py").write_text(
++        "from dev_org.adapters.machines.runtime.capacity import machine_places\n"
++    )
+     (tmp_path / "old.py").write_text("import dev_org.machines\n")
+-    (tmp_path / "ok.py").write_text("from dev_org.core.machines_door import JobRequest\n")
++    (tmp_path / "ok.py").write_text("from dev_org.model.machines.machines_door import JobRequest\n")
+     assert rules.forbidden_imports(tmp_path, rules.FORBIDDEN_IMPORTS["commands"]) == [
+-        "late.py: imports dev_org.runtime.capacity.machine_places",
++        "late.py: imports dev_org.adapters.machines.runtime.capacity.machine_places",
+         "old.py: imports dev_org.machines",
+     ]
+ 
+@@ -93,7 +95,7 @@ def test_the_providers_raise_the_refusal_the_core_names() -> None:
+ 
+ 
+ #: The two engine-side imports node work held before it used the door (issue #3532).
+-OLD_NODE_IMPORTS = "from dev_org.agents.ssh import NodeLanes\nfrom dev_org.agents.ssh.node import ssh_nodes\n"
++OLD_NODE_IMPORTS = "from dev_org.adapters.agents.ssh import NodeLanes\nfrom dev_org.adapters.agents.ssh.node import ssh_nodes\n"
+ 
+ 
+ def _imported(module: Any) -> set[str]:
+@@ -107,9 +109,9 @@ def test_node_work_gets_its_ssh_lanes_through_the_door(
+ ) -> None:
+     """Issue #3532 AC1: no engine-side import is left, and the door's choice supplies machines and lanes."""
+     imported = _imported(node_work) | _imported(node_work_wiring)
+-    assert not [name for name in imported if name.startswith("dev_org.agents")]
+-    assert "dev_org.core.machines_door" in _imported(node_work)
+-    assert "dev_org.machines_choice" in _imported(node_work_wiring)
++    assert not [name for name in imported if name.startswith("dev_org.adapters.agents")]
++    assert "dev_org.model.machines.machines_door" in _imported(node_work)
++    assert "dev_org.service.hosts.machines_choice" in _imported(node_work_wiring)
+     asked: list[str] = []
+ 
+     def lanes_running(command: str) -> Any:
+@@ -140,8 +142,8 @@ def test_node_work_adds_no_shortcut_and_its_old_imports_would_add_two(tmp_path:
+     assert names == []
+     before = tmp_path / "dev_org"
+     shutil.copytree(rules.SRC, before, ignore=shutil.ignore_patterns("__pycache__"))
+-    with (before / "commands" / "node_work.py").open("a", encoding="utf-8") as command:
++    with (before / "entries" / "commands" / "work" / "node_work.py").open("a", encoding="utf-8") as command:
+         command.write(OLD_NODE_IMPORTS)
+     old_count, old_names = _shortcuts(before)
+-    assert old_names == ["agents.ssh.NodeLanes", "agents.ssh.node.ssh_nodes"]
++    assert old_names == ["adapters.agents.ssh.NodeLanes", "adapters.agents.ssh.node.ssh_nodes"]
+     assert old_count - count == 2
+diff --git a/tests/test_machines_door_commands.py b/tests/test_machines_door_commands.py
+index cf6834d84..4368dc9d1 100644
+--- a/tests/test_machines_door_commands.py
++++ b/tests/test_machines_door_commands.py
+@@ -78,7 +78,7 @@ def test_no_command_imports_the_machines_adapter(modules: dict[str, dict[str, An
+     shortcuts = [
+         (name, line["to"])
+         for name, module in modules.items()
+-        if name.startswith("commands.")
++        if name.startswith("entries.commands.")
+         for line in module["shortcut_lines"]
+         if line["to"] in layer
+     ]
+@@ -100,12 +100,12 @@ def test_the_machine_commands_answer_as_before_through_the_door(
+         str, local_lanes=1, on_event=lambda _kind, _payload: None, settings_file=settings_file
+     )
+     assert (isinstance(deliver, NodeLanes), width) == (True, 3)
+-    assert "dev_org.core.machines_door" in _imports(Path(node_work.__file__))
++    assert "dev_org.model.machines.machines_door" in _imports(Path(node_work.__file__))
+ 
+ 
+ def test_the_door_adds_no_cycle_and_no_upward_import(modules: dict[str, dict[str, Any]]) -> None:
+     """AC3: the door and the commands sit in no cycle, and none imports up the layers."""
+-    checked = {name: m for name, m in modules.items() if name.startswith("commands.")}
++    checked = {name: m for name, m in modules.items() if name.startswith("entries.commands.")}
+     checked["model.machines.machines_door"] = modules["model.machines.machines_door"]
+     assert [name for name, m in checked.items() if m["in_cycle"]] == []
+     assert [name for name, m in checked.items() if m["upward_imports"]] == []
+diff --git a/tests/test_module_tests_steps.py b/tests/test_module_tests_steps.py
+index 3c0ddd8aa..3cb2fa265 100644
+--- a/tests/test_module_tests_steps.py
++++ b/tests/test_module_tests_steps.py
+@@ -38,7 +38,7 @@ _CASES: dict[str, tuple[tuple[str, ...], str, dict[str, str]]] = {
+         {
+             "code": "false",
+             "docs": "true",
+-            "folders": "src/dev_org/log src/dev_org/foundation/state",
++            "folders": "src/dev_org/foundation/state src/dev_org/log",
+             "tests": "tests/test_forms.py tests/test_log.py tests/test_state.py",
+         },
+     ),
+diff --git a/tests/test_quality_adapter_choice.py b/tests/test_quality_adapter_choice.py
+index b97a48325..efb9b567d 100644
+--- a/tests/test_quality_adapter_choice.py
++++ b/tests/test_quality_adapter_choice.py
+@@ -44,7 +44,7 @@ def _json(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, r
+ 
+ def test_the_service_layer_door_picks_each_checkouts_adapter_and_its_own_calls(tmp_path: Path) -> None:
+     """Issue #3600 AC1: the door sits in the service layer and answers for both languages."""
+-    assert quality_profile.CLEAN.members["quality_reading"] == "service"
++    assert quality_profile.CLEAN.members["service.journal.quality_reading"] == "service"
+     crate = _tree(tmp_path / "crate", CRATE)
+     rust = quality_reading.adapter_for(crate)
+     assert isinstance(rust, RustAdapter)
+diff --git a/tests/test_rented_lanes.py b/tests/test_rented_lanes.py
+index 16df0f9f3..d9d6fb20f 100644
+--- a/tests/test_rented_lanes.py
++++ b/tests/test_rented_lanes.py
+@@ -159,7 +159,7 @@ def test_places_shows_the_lanes_asked_for_those_running_and_their_machines(
+     _ask_lanes()
+     starts: list[dict[str, object]] = []
+     vars(rig)["started"] = starts
+-    seam = "dev_org.delivery_wiring.record_session_start"
++    seam = "dev_org.service.delivery.delivery_wiring.record_session_start"
+     monkeypatch.setattr(seam, lambda start, **_: starts.append(start))
+     monkeypatch.setattr("dev_org.service.delivery.delivery_wiring.apply_tmux_view", lambda **_: None)
+     seen: list[list[str]] = []
+diff --git a/tests/test_scenario_wiring.py b/tests/test_scenario_wiring.py
+index cfcbc397a..90d442101 100644
+--- a/tests/test_scenario_wiring.py
++++ b/tests/test_scenario_wiring.py
+@@ -102,7 +102,7 @@ def test_the_scenario_commands_import_no_adapter() -> None:
+ 
+ def test_no_command_imports_the_scenario_adapters() -> None:
+     """AC1: the building sits in the service layer, and no command names the two adapters."""
+-    assert quality_profile.CLEAN.layer_of("scenario_wiring") == "service"
++    assert quality_profile.CLEAN.layer_of("service.board.scenario_wiring") == "service"
+     found = [
+         f"{path.name}: {name}"
+         for path in sorted(COMMANDS.rglob("*.py"))
+@@ -121,7 +121,7 @@ def test_the_measure_lists_no_shortcut_for_the_scenario_commands() -> None:
+         "entries.commands.scenario.scenario_run",
+     }
+     assert [line for m in scenario for line in m["shortcut_lines"]] == []
+-    wiring = [m for m in doc["modules"] if m["module"] == "scenario_wiring"]
++    wiring = [m for m in doc["modules"] if m["module"] == "service.board.scenario_wiring"]
+     assert [m["layer"] for m in wiring] == ["service"]
+ 
+ 
+diff --git a/tests/test_service_domain_order.py b/tests/test_service_domain_order.py
+index c306db301..e92bffab3 100644
+--- a/tests/test_service_domain_order.py
++++ b/tests/test_service_domain_order.py
+@@ -18,6 +18,8 @@ SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
+ RENAMES = tomllib.loads((SRC / "core" / "observe" / "quality" / "quality" / "renames.toml").read_text())[
+     "renames"
+ ]
++#: The measured modules by their names after the move.
++MEASURED = frozenset(RENAMES.values())
+ #: The service layer's domains, bottom first (ADR-DEV-047).
+ ORDER = (
+     "service.settings",
+@@ -28,28 +30,33 @@ ORDER = (
+     "service.board",
+ )
+ #: The importers the issue names.
+-IMPORTERS = ("service", "entry_service", "delivery_wiring", "machines_choice")
++IMPORTERS = (
++    "service.loop.service",
++    "service.loop.entry_service",
++    "service.delivery.delivery_wiring",
++    "service.hosts.machines_choice",
++)
+ 
+ 
+ def _measured(target: str) -> str | None:
+-    """The measured module (a rename-table key) a dotted import name falls in, longest first."""
++    """The measured module (a new name in the rename table) a dotted import name falls in, longest first."""
+     parts = target.removeprefix("dev_org.").split(".")
+     for n in range(len(parts), 0, -1):
+         key = ".".join(parts[:n])
+-        if key in RENAMES:
++        if key in MEASURED:
+             return key
+     return None
+ 
+ 
+ def _imported_modules(module: str) -> set[str]:
+-    """The measured modules one top-level module imports."""
++    """The measured modules one module file imports."""
+     path = SRC.joinpath(*module.split(".")).with_suffix(".py")
+     return {key for target in module_map.dev_org_targets(path) if (key := _measured(target))}
+ 
+ 
+ def _domain(module: str) -> int | None:
+     """Where a module's row falls in the service order, or None outside the service layer."""
+-    found = [i for i, name in enumerate(ORDER) if RENAMES[module].startswith(f"{name}.")]
++    found = [i for i, name in enumerate(ORDER) if module.startswith(f"{name}.")]
+     return found[0] if found else None
+ 
+ 
+@@ -63,5 +70,5 @@ def _later_imports(importer: str) -> list[str]:
+ def test_the_loop_delivery_and_machine_choice_import_no_later_domain() -> None:
+     """AC1: no edge to board wiring or to the attempts package points up the domain order."""
+     assert {importer: _later_imports(importer) for importer in IMPORTERS} == {i: [] for i in IMPORTERS}
+-    assert "attempts" not in _imported_modules("machines_choice")
+-    assert _domain("board_wiring") == ORDER.index("service.hosts")
++    assert "service.delivery.attempts" not in _imported_modules("service.hosts.machines_choice")
++    assert _domain("service.hosts.board_wiring") == ORDER.index("service.hosts")
+diff --git a/tests/test_service_no_loop_wiring.py b/tests/test_service_no_loop_wiring.py
+index b570735f9..4e66f8f90 100644
+--- a/tests/test_service_no_loop_wiring.py
++++ b/tests/test_service_no_loop_wiring.py
+@@ -30,7 +30,8 @@ from dev_org.service.loop.loop_wiring import tmux as loop_tmux
+ if TYPE_CHECKING:
+     from collections.abc import Callable, Iterable, Mapping
+ 
+-PACKAGE = pathlib.Path(service.__file__).parent
++#: The package root: the service module sits in its layer and domain folders (ADR-DEV-047).
++PACKAGE = pathlib.Path(service.__file__).parents[2]
+ 
+ 
+ def _loaded_by(module: str) -> set[str]:
+@@ -115,10 +116,12 @@ def test_the_old_import_would_raise_the_propagation_cost(monkeypatch: pytest.Mon
+     monkeypatch.setattr(propagation, "reach", keep_graph)
+     measured = quality.measure(PACKAGE, adapter=PythonAdapter())
+     names = [row["module"] for row in measured["modules"]]
+-    assert "loop_wiring" in names
++    assert "service.loop.loop_wiring" in names
+     assert "service.loop.loop_wiring" not in graph["service.loop.service"]
+ 
+-    with_old_import = graph | {"service": graph["service.loop.service"] | {"loop_wiring"}}
++    with_old_import = graph | {
++        "service.loop.service": graph["service.loop.service"] | {"service.loop.loop_wiring"}
++    }
+     old_cost = propagation.cost(count_reach(with_old_import, names).values(), len(names))
+ 
+     assert old_cost is not None
+diff --git a/tests/test_sync_documented_output.py b/tests/test_sync_documented_output.py
+index 3d043fb3e..1118e3b55 100644
+--- a/tests/test_sync_documented_output.py
++++ b/tests/test_sync_documented_output.py
+@@ -28,7 +28,7 @@ if TYPE_CHECKING:
+ ROOT = pathlib.Path(__file__).parent.parent
+ PAGE = ROOT / "docs" / "design" / "module-map.md"
+ SOURCE = ROOT / "src" / "dev_org"
+-WORKSPACE = "core/workspace/module.toml"
++WORKSPACE = "core/delivery/workspace/workspace/module.toml"
+ 
+ 
+ def _copy(tmp_path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
+@@ -66,19 +66,19 @@ def _prints(source: pathlib.Path) -> str:
+ 
+ def test_a_new_use_makes_the_page_stale_until_the_rewrite(tmp_path: pathlib.Path) -> None:
+     page, source = _copy(tmp_path)
+-    _add_use(source, "dev_org.core.ready_pr_guard")
++    _add_use(source, "dev_org.core.merge.drafts.ready_pr_guard")
+     assert _page_says(page) != _prints(source), "the copy must be stale before the rewrite"
+     assert sync_script.main(["--check", "--page", str(page), "--source", str(source)]) == 1
+     assert sync_script.main(["--page", str(page), "--source", str(source)]) == 0
+     assert _page_says(page) == _prints(source)
+-    assert "  -> dev_org.core.ready_pr_guard [module]" in page.read_text()
++    assert "  -> dev_org.core.merge.drafts.ready_pr_guard [module]" in page.read_text()
+     assert sync_script.main(["--check", "--page", str(page), "--source", str(source)]) == 0
+ 
+ 
+ def test_the_rewrite_leaves_the_rest_of_the_page_alone(tmp_path: pathlib.Path) -> None:
+     page, source = _copy(tmp_path)
+     before = page.read_text()
+-    _add_use(source, "dev_org.core.ready_pr_guard")
++    _add_use(source, "dev_org.core.merge.drafts.ready_pr_guard")
+     sync_script.sync(page, source)
+     after = page.read_text()
+     line = f"\n{sync_script.COMMAND}\n"
+@@ -90,7 +90,7 @@ def test_the_rewrite_leaves_the_rest_of_the_page_alone(tmp_path: pathlib.Path) -
+ 
+ def test_the_stale_check_names_the_rewrite_command(tmp_path: pathlib.Path) -> None:
+     page, source = _copy(tmp_path)
+-    _add_use(source, "dev_org.core.ready_pr_guard")
++    _add_use(source, "dev_org.core.merge.drafts.ready_pr_guard")
+     run = subprocess.run(
+         [
+             sys.executable,

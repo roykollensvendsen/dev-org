@@ -1,0 +1,641 @@
+diff --git a/.githooks/pre-commit b/.githooks/pre-commit
+index 32690e2e4..804db2538 100755
+--- a/.githooks/pre-commit
++++ b/.githooks/pre-commit
+@@ -33,7 +33,7 @@ set -e
+ root="$(git rev-parse --show-toplevel)"
+ 
+ # The limit is written once, in the module the guard test reads it from too.
+-limit="$(sed -n 's/^EXPERT_LIMIT = \([0-9][0-9]*\)$/\1/p' "$root/src/dev_org/core/board_files.py" 2>/dev/null || true)"
++limit="$(sed -n 's/^EXPERT_LIMIT = \([0-9][0-9]*\)$/\1/p' "$root/src/dev_org/model/board/board_files.py" 2>/dev/null || true)"
+ if [ -n "$limit" ]; then
+     # The staged text is judged, since that is what the commit will hold.
+     too_long="$(git diff --cached --name-only --diff-filter=d -- 'src/**/AGENTS.md' 'experts/*.md' |
+diff --git a/scripts/night-watch.sh b/scripts/night-watch.sh
+index cab57b537..2c7869e71 100644
+--- a/scripts/night-watch.sh
++++ b/scripts/night-watch.sh
+@@ -402,7 +402,7 @@ restart_need_line() {
+ 
+ #: Whether a merged pull request in the window asks for a restart (DEL-R58).
+ #: dev-org merges its own pull requests with ``gh pr merge --auto --rebase``
+-#: (src/dev_org/core/merge.py, ADR-DEV-011/012), so the pull request's body
++#: (src/dev_org/core/merge/steps/merge/__init__.py, ADR-DEV-011/012), so the pull request's body
+ #: never lands in the range's commits — the commit-body read above cannot see
+ #: a rebase-merged description. The body of a merged pull request lives in
+ #: GitHub, so this asks GitHub itself: one bounded ``gh pr list`` reads the
+diff --git a/src/dev_org/adapters/agents/tests/test_session_history.py b/src/dev_org/adapters/agents/tests/test_session_history.py
+index 655d08cfb..48cd7c4b7 100644
+--- a/src/dev_org/adapters/agents/tests/test_session_history.py
++++ b/src/dev_org/adapters/agents/tests/test_session_history.py
+@@ -118,8 +118,8 @@ def test_the_service_no_longer_hands_out_the_session_reader() -> None:
+     assert "dev_org.adapters.agents.session_store" not in text
+     assert not moved & set(service.__all__)
+     assert not moved & set(vars(service))
+-    for command in ("session", "diagnose", "transcript"):
+-        source = (ROOT / f"src/dev_org/entries/commands/{command}.py").read_text(encoding="utf-8")
++    for command in ("session.py", "diagnose/__init__.py", "transcript/__init__.py"):
++        source = (ROOT / f"src/dev_org/entries/commands/{command}").read_text(encoding="utf-8")
+         assert "session_history_wiring" in source, command
+         assert "service.opencode_session_store" not in source, command
+ 
+@@ -166,7 +166,8 @@ def test_the_session_wiring_sits_in_the_service_layer() -> None:
+     """The quality profile counts the wiring as service, so the commands take no shortcut (issue #4035)."""
+     layers = Profile()
+ 
+-    assert layers.layer_of("session_history_wiring") == layers.layer_of("look_wiring") == "service"
++    wiring, look = "service.delivery.session_history_wiring", "service.board.look_wiring"
++    assert layers.layer_of(wiring) == layers.layer_of(look) == "service"
+ 
+ 
+ def test_the_guide_gives_the_reading_and_the_showing_one_line_each() -> None:
+diff --git a/src/dev_org/adapters/gateway/github/tests/test_gh_run_narrow_token.py b/src/dev_org/adapters/gateway/github/tests/test_gh_run_narrow_token.py
+index 9c52048fa..a096e45dc 100644
+--- a/src/dev_org/adapters/gateway/github/tests/test_gh_run_narrow_token.py
++++ b/src/dev_org/adapters/gateway/github/tests/test_gh_run_narrow_token.py
+@@ -37,7 +37,7 @@ def _gateway_imports(source: str) -> list[str]:
+ 
+ 
+ def test_gh_app_run_imports_nothing_from_the_gateway() -> None:
+-    assert _gateway_imports((_SRC / "gh_app_run.py").read_text()) == []
++    assert _gateway_imports(Path(gh_app_run.__file__).read_text()) == []
+ 
+ 
+ def test_gh_token_imports_nothing_from_the_gateway() -> None:
+diff --git a/src/dev_org/adapters/gateway/tests/test_likeness_base.py b/src/dev_org/adapters/gateway/tests/test_likeness_base.py
+index 7746f97a8..28581a8e8 100644
+--- a/src/dev_org/adapters/gateway/tests/test_likeness_base.py
++++ b/src/dev_org/adapters/gateway/tests/test_likeness_base.py
+@@ -185,7 +185,9 @@ def _delivery_checkout(tmp_path: Path) -> tuple[Path, str]:
+ def test_the_pictures_section_draws_before_at_the_merge_base_not_today_main(tmp_path: Path) -> None:
+     checkout, head = _delivery_checkout(tmp_path)
+     host, events = DescriptionHost(), list[dict[str, object]]()
+-    step = AfterDelivery(host, lambda _pr: ["src/dev_org/tui/view.py"], checkout, events.append, _real_runner)
++    step = AfterDelivery(
++        host, lambda _pr: ["src/dev_org/entries/tui/view.py"], checkout, events.append, _real_runner
++    )
+     step(pr="7", head=head)
+     before = [content for path, content in host.files.items() if "/before/" in path]
+     assert len(before) == 1, events
+diff --git a/src/dev_org/adapters/gateway/tests/test_loop_commands_without_service.py b/src/dev_org/adapters/gateway/tests/test_loop_commands_without_service.py
+index 543b58897..600bd6e04 100644
+--- a/src/dev_org/adapters/gateway/tests/test_loop_commands_without_service.py
++++ b/src/dev_org/adapters/gateway/tests/test_loop_commands_without_service.py
+@@ -54,7 +54,7 @@ def test_the_freed_commands_no_longer_import_the_service() -> None:
+ 
+ def test_the_service_loses_the_freed_commands_and_the_one_look_wiring() -> None:
+     """AC2: eight commands drop the service, and the one-look wiring no longer needs it (issue #5088)."""
+-    files = [*_FREED, "loop_once"]
++    files = [*_FREED, "work/loop_once"]
+     importing = [
+         name for name in files if "dev_org.service.loop.service" in _imported_names(_COMMANDS / f"{name}.py")
+     ]
+diff --git a/src/dev_org/adapters/gateway/tests/test_pr_shots_screens.py b/src/dev_org/adapters/gateway/tests/test_pr_shots_screens.py
+index 7f8c48a2a..88d615d2e 100644
+--- a/src/dev_org/adapters/gateway/tests/test_pr_shots_screens.py
++++ b/src/dev_org/adapters/gateway/tests/test_pr_shots_screens.py
+@@ -130,7 +130,7 @@ def test_settings_list_screens_and_dev_org_lists_its_own(
+     own = screens.parse(settings.project_screens(settings.OWN_REPO))
+     assert [s.name for s in own] == ["terminal view", "dev-org status", "dev-org quality"]
+     assert all("{out}" in s.command for s in own)
+-    assert own[0].changed_by(["src/dev_org/tui/app.py"])
++    assert own[0].changed_by(["src/dev_org/entries/tui/app.py"])
+     assert not own[1].changed_by(["README.md"])
+ 
+ 
+diff --git a/src/dev_org/core/delivery/steps/delivery/tests/test_check_tail_keeps_gate_report.py b/src/dev_org/core/delivery/steps/delivery/tests/test_check_tail_keeps_gate_report.py
+index cd9c647d3..c744e20d5 100644
+--- a/src/dev_org/core/delivery/steps/delivery/tests/test_check_tail_keeps_gate_report.py
++++ b/src/dev_org/core/delivery/steps/delivery/tests/test_check_tail_keeps_gate_report.py
+@@ -67,7 +67,7 @@ def test_a_failed_gate_keeps_its_report_from_the_gate_line_on(tmp_path: pathlib.
+     tail = _Runner(tmp_path, RUFF_FAILURE).tail()
+     assert tail[0] == "gate failed: uv run ruff check . && uv run ruff format --check ."
+     assert "E501 Line too long (111 > 110)" in tail
+-    assert "   --> src/dev_org/core/flow/same_test_hold.py:213:111" in tail
++    assert "   --> src/dev_org/core/observe/flow/flow/same_test_hold.py:213:111" in tail
+ 
+ 
+ def test_the_hand_back_prompt_names_the_file_and_the_rule(tmp_path: pathlib.Path) -> None:
+diff --git a/src/dev_org/core/delivery/steps/delivery/tests/test_late_delivery_checks.py b/src/dev_org/core/delivery/steps/delivery/tests/test_late_delivery_checks.py
+index d23f47968..35396f8e6 100644
+--- a/src/dev_org/core/delivery/steps/delivery/tests/test_late_delivery_checks.py
++++ b/src/dev_org/core/delivery/steps/delivery/tests/test_late_delivery_checks.py
+@@ -249,7 +249,7 @@ def test_a_late_failing_lint_opens_a_draft_naming_the_rule_and_file(tmp_path: pa
+     assert _a_check_failed(verification)  # a failed check keeps the pull request a draft
+     text = _checked_text(verification, "acba5d7580a1")
+     assert "F401" in text
+-    assert "src/dev_org/backlog/tests/test_backlog_close.py:18" in text
++    assert "src/dev_org/foundation/archive/backlog/tests/test_backlog_close.py:18" in text
+ 
+ 
+ def test_an_early_delivery_does_not_run_the_lint_gate_twice(tmp_path: pathlib.Path) -> None:
+diff --git a/src/dev_org/core/delivery/steps/delivery/tests/test_rebase_handback.py b/src/dev_org/core/delivery/steps/delivery/tests/test_rebase_handback.py
+index 8e785b2ce..061c99270 100644
+--- a/src/dev_org/core/delivery/steps/delivery/tests/test_rebase_handback.py
++++ b/src/dev_org/core/delivery/steps/delivery/tests/test_rebase_handback.py
+@@ -152,7 +152,7 @@ def test_a_hand_back_fix_is_rebased_onto_the_latest_main(
+             step()
+         raise _StopAfterRepublishError
+ 
+-    delivery = "dev_org.core.delivery.attempt"  # where the attempt runs (issue #2326)
++    delivery = "dev_org.core.delivery.steps.delivery.attempt"  # where the attempt runs (issue #2326)
+     monkeypatch.setattr(f"{delivery}.hand_back_red_checks", fake_hand_back)
+     monkeypatch.setattr(f"{delivery}.refuse_strays", lambda *_a, **_k: None)
+     monkeypatch.setattr(f"{delivery}.rewrite_generated", lambda *_a, **_k: [])
+diff --git a/src/dev_org/core/merge/steps/merge/tests/test_merge_is_a_rebase.py b/src/dev_org/core/merge/steps/merge/tests/test_merge_is_a_rebase.py
+index 573299910..b1e174ea1 100644
+--- a/src/dev_org/core/merge/steps/merge/tests/test_merge_is_a_rebase.py
++++ b/src/dev_org/core/merge/steps/merge/tests/test_merge_is_a_rebase.py
+@@ -25,7 +25,7 @@ from dev_org.core.merge.steps.merge import MergePolicy, MergeService, MergeState
+ if TYPE_CHECKING:
+     from collections.abc import Iterator, Mapping, Sequence
+ 
+-GATEWAY = pathlib.Path(__file__).resolve().parents[5] / "gateway"
++GATEWAY = pathlib.Path(__file__).resolve().parents[5] / "adapters" / "gateway"
+ OTHER_FLAGS = frozenset({"--squash", "--merge"})
+ METHOD_KEYS = frozenset({"merge_method", "mergeMethod"})
+ REBASE_VALUES = frozenset({"'rebase'", "'REBASE'"})
+diff --git a/src/dev_org/core/merge/steps/merge/tests/test_merge_is_rebase.py b/src/dev_org/core/merge/steps/merge/tests/test_merge_is_rebase.py
+index d925ea1ea..8e52f9ea0 100644
+--- a/src/dev_org/core/merge/steps/merge/tests/test_merge_is_rebase.py
++++ b/src/dev_org/core/merge/steps/merge/tests/test_merge_is_rebase.py
+@@ -24,7 +24,7 @@ if TYPE_CHECKING:
+     import pytest
+ 
+ MERGE_DIR = pathlib.Path(__file__).resolve().parents[1]
+-PULLS = MERGE_DIR.parents[1] / "gateway" / "github" / "pulls.py"
++PULLS = MERGE_DIR.parents[3] / "adapters" / "gateway" / "github" / "pulls.py"
+ OTHER_METHODS = {"--squash", "--merge"}
+ 
+ 
+@@ -151,7 +151,7 @@ def test_the_scan_catches_a_squash(tmp_path: pathlib.Path) -> None:
+ 
+ def test_the_rule_page_names_this_test_as_the_proof_of_git_r21() -> None:
+     """Criterion 3: the GIT-R21 rule on the commits and pull requests page names these tests."""
+-    page = MERGE_DIR.parents[3] / "spec" / "surfaces" / "commits-and-pull-requests.md"
++    page = MERGE_DIR.parents[5] / "spec" / "surfaces" / "commits-and-pull-requests.md"
+     rule = page.read_text(encoding="utf-8").split("**GIT-R21**", 1)[1].split("**GIT-R22**", 1)[0]
+     here = "src/dev_org/core/merge/steps/merge/tests/test_merge_is_rebase.py"
+ 
+diff --git a/src/dev_org/core/observe/flow/flow/tests/test_flow_ends.py b/src/dev_org/core/observe/flow/flow/tests/test_flow_ends.py
+index 9be6b7a83..bfb8a766b 100644
+--- a/src/dev_org/core/observe/flow/flow/tests/test_flow_ends.py
++++ b/src/dev_org/core/observe/flow/flow/tests/test_flow_ends.py
+@@ -24,14 +24,16 @@ def _flow_imports(path: str) -> list[tuple[str, str]]:
+ 
+ 
+ def test_issue_diagnosis_borrows_no_private_name() -> None:
+-    imported = _flow_imports("issue_diagnosis.py")
++    imported = _flow_imports("delivery/failures/issue_diagnosis.py")
+ 
+     assert ("dev_org.core.observe.flow.flow.ends", "end_of") in imported
+     assert [pair for pair in imported if pair[1].startswith("_")] == []
+ 
+ 
+ def test_the_ends_file_does_not_import_the_diagnosis() -> None:
+-    assert [module for module, _name in _flow_imports("flow/ends.py") if module.endswith("diagnosis")] == []
++    assert [
++        module for module, _name in _flow_imports("observe/flow/flow/ends.py") if module.endswith("diagnosis")
++    ] == []
+ 
+ 
+ def test_a_delivery_ended_record_reads_as_one_finished_attempt() -> None:
+diff --git a/src/dev_org/core/observe/log/log/tests/test_log_tests_place.py b/src/dev_org/core/observe/log/log/tests/test_log_tests_place.py
+index b0866a64c..e2b4a727a 100644
+--- a/src/dev_org/core/observe/log/log/tests/test_log_tests_place.py
++++ b/src/dev_org/core/observe/log/log/tests/test_log_tests_place.py
+@@ -11,7 +11,7 @@ from pathlib import Path
+ from dev_org.entries.commands import tests_owners
+ 
+ HERE = Path(__file__).parent
+-ROOT = HERE.parents[4]
++ROOT = HERE.parents[6]
+ STATE_TESTS = ROOT / "src" / "dev_org" / "foundation" / "state" / "tests"
+ MOVED = {
+     "test_log.py": HERE,
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_entry_service_module.py b/src/dev_org/core/observe/quality/quality/tests/test_entry_service_module.py
+index cf683e494..3036963cc 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_entry_service_module.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_entry_service_module.py
+@@ -15,9 +15,9 @@ _FORBIDDEN = (
+     "dev_org.core.delivery.steps.delivery",
+     "dev_org.foundation.state.pg",
+ )
+-_PACKAGE = _SOURCE.parent
++_PACKAGE = _SOURCE.parents[2]
+ #: The two entries that drive the entry service (issue #4776).
+-_ENTRIES = (_PACKAGE / "rest" / "service.py", _PACKAGE / "mcp" / "service.py")
++_ENTRIES = tuple(_PACKAGE / "entries" / "api" / entry / "service.py" for entry in ("rest", "mcp"))
+ 
+ 
+ def _imported_modules(source: pathlib.Path = _SOURCE) -> list[str]:
+diff --git a/src/dev_org/core/plan/slices/split/tests/test_split_tests_place.py b/src/dev_org/core/plan/slices/split/tests/test_split_tests_place.py
+index 60a1bc9a5..1e1090bf3 100644
+--- a/src/dev_org/core/plan/slices/split/tests/test_split_tests_place.py
++++ b/src/dev_org/core/plan/slices/split/tests/test_split_tests_place.py
+@@ -5,7 +5,7 @@ from __future__ import annotations
+ from pathlib import Path
+ 
+ HERE = Path(__file__).parent
+-ROOT = HERE.parents[4]
++ROOT = HERE.parents[6]
+ MOVED = (
+     "test_split_proposal.py",
+     "test_split_proposal_rules.py",
+@@ -16,7 +16,7 @@ MOVED = (
+     "test_split_module_uses.py",
+ )
+ #: The bounded proposal test reads the board loop, so it lies with the flow tests.
+-BOUNDED = HERE.parents[1] / "flow" / "tests" / "test_split_proposal_bounded.py"
++BOUNDED = HERE.parents[3] / "observe" / "flow" / "flow" / "tests" / "test_split_proposal_bounded.py"
+ #: A test in the shared folder whose name starts so belongs in this folder.
+ PREFIXES = ("test_split_proposal", "test_split_render", "test_split_carry")
+ 
+diff --git a/src/dev_org/entries/tui/tests/shots.py b/src/dev_org/entries/tui/tests/shots.py
+index 05300f6ab..280743c81 100644
+--- a/src/dev_org/entries/tui/tests/shots.py
++++ b/src/dev_org/entries/tui/tests/shots.py
+@@ -13,7 +13,7 @@ import os
+ import pathlib
+ import tempfile
+ 
+-ROOT = pathlib.Path(__file__).resolve().parents[4]
++ROOT = pathlib.Path(__file__).resolve().parents[5]
+ #: The committed pictures, read by the PR picture tool and the likeness check.
+ COMMITTED = ROOT / "docs" / "design" / "tui-demo" / "shots" / "real"
+ #: The setting that lets a run write over the committed pictures.
+diff --git a/src/dev_org/entries/tui/tests/test_likeness_picture_code.py b/src/dev_org/entries/tui/tests/test_likeness_picture_code.py
+index 1ae87e496..af247ab4d 100644
+--- a/src/dev_org/entries/tui/tests/test_likeness_picture_code.py
++++ b/src/dev_org/entries/tui/tests/test_likeness_picture_code.py
+@@ -69,7 +69,7 @@ def _pass(github: RecordedGitHub, tmp_path: Path) -> dict[str, object]:
+ 
+ @pytest.mark.parametrize("name", ["shots.py", "shots_tabs.py"])
+ def test_a_picture_code_only_pr_with_the_same_screens_is_not_held(tmp_path: Path, name: str) -> None:
+-    github = RecordedGitHub([PICTURE_CODE[0], f"src/dev_org/tui/{name}"], SAME)
++    github = RecordedGitHub([PICTURE_CODE[0], f"src/dev_org/entries/tui/{name}"], SAME)
+     for _ in range(2):
+         assert not _pass(github, tmp_path).get("needs_human")
+     assert github.labels == [LIKENESS_LABEL]
+@@ -79,23 +79,23 @@ def test_a_picture_code_only_pr_with_the_same_screens_is_not_held(tmp_path: Path
+ @pytest.mark.parametrize(
+     ("files", "head", "named", "unnamed"),
+     [
+-        (["src/dev_org/tui/needs.py"], {**SAME, "needs@80": "New row"}, "needs@80", "org@80"),
++        (["src/dev_org/entries/tui/needs.py"], {**SAME, "needs@80": "New row"}, "needs@80", "org@80"),
+         (PICTURE_CODE, {**SAME, "needs@80": "New row"}, "needs@80", "org@80"),
+-        (["src/dev_org/tui/upkeep.py"], {**SAME, "tab-upkeep@120": "x"}, "tab-upkeep", "tab-stats"),
++        (["src/dev_org/entries/tui/upkeep.py"], {**SAME, "tab-upkeep@120": "x"}, "tab-upkeep", "tab-stats"),
+         (
+-            [*PICTURE_CODE, "src/dev_org/tui/stats.py"],
++            [*PICTURE_CODE, "src/dev_org/entries/tui/stats.py"],
+             {**SAME, "tab-stats@120": "x"},
+             "tab-stats",
+             "versions",
+         ),
+         (
+-            [*PICTURE_CODE, "src/dev_org/tui/shots_stats.json"],
++            [*PICTURE_CODE, "src/dev_org/entries/tui/shots_stats.json"],
+             {**SAME, "stats-main-red@120": "x"},
+             "stats-main-red",
+             "versions",
+         ),
+         (["docs/design/tui-demo/shots/real/project-shop.svg"], SAME, "tab-stats", "versions"),
+-        (["src/dev_org/tui/needs.py"], None, "needs, follow", "@80"),
++        (["src/dev_org/entries/tui/needs.py"], None, "needs, follow", "@80"),
+     ],
+ )
+ def test_a_held_pr_gets_one_comment_naming_the_screens(
+@@ -119,14 +119,14 @@ def test_picture_code_passes_the_gate_and_a_real_screen_change_is_held(tmp_path:
+ 
+ 
+ def test_a_comment_too_long_for_github_still_names_the_screens(tmp_path: Path) -> None:
+-    github = RecordedGitHub(["src/dev_org/tui/needs.py"], {**SAME, "needs@80": "x" * 70_000})
++    github = RecordedGitHub(["src/dev_org/entries/tui/needs.py"], {**SAME, "needs@80": "x" * 70_000})
+     _pass(github, tmp_path)
+     assert "needs@80" in github.comments[0]
+     assert len(github.comments[0]) < 65_536
+ 
+ 
+ def test_the_wait_comment_is_never_read_as_the_persons_words(tmp_path: Path) -> None:
+-    github = RecordedGitHub(["src/dev_org/tui/upkeep.py"], SAME)
++    github = RecordedGitHub(["src/dev_org/entries/tui/upkeep.py"], SAME)
+     _pass(github, tmp_path)
+ 
+     class Comments:
+diff --git a/src/dev_org/entries/tui/tests/test_likeness_same_screens.py b/src/dev_org/entries/tui/tests/test_likeness_same_screens.py
+index f19facdc5..b417fc5dc 100644
+--- a/src/dev_org/entries/tui/tests/test_likeness_same_screens.py
++++ b/src/dev_org/entries/tui/tests/test_likeness_same_screens.py
+@@ -328,7 +328,7 @@ class PicturingGitHub(RenderingGitHub):
+ @pytest.mark.parametrize("tab", ["tab-stats", "tab-upkeep"])
+ def test_a_changed_stats_or_upkeep_tab_keeps_the_pr_held_with_both_pictures(tmp_path: Path, tab: str) -> None:
+     github = PicturingGitHub(tab)
+-    github.files = [STATS_BOX if tab == "tab-stats" else "src/dev_org/tui/upkeep.py"]
++    github.files = [STATS_BOX if tab == "tab-stats" else "src/dev_org/entries/tui/upkeep.py"]
+     held = _pass(github, tmp_path)  # type: ignore[arg-type]
+     assert held["needs_human"]
+     assert github.labels == []
+diff --git a/src/dev_org/foundation/state/tests/test_architecture_whole_store.py b/src/dev_org/foundation/state/tests/test_architecture_whole_store.py
+index ae38e3283..7c86e5479 100644
+--- a/src/dev_org/foundation/state/tests/test_architecture_whole_store.py
++++ b/src/dev_org/foundation/state/tests/test_architecture_whole_store.py
+@@ -22,8 +22,8 @@ from dev_org.foundation.state.tests.test_architecture_store_contracts import (
+ )
+ 
+ FOLDERS = {
+-    "core/delivery": pathlib.Path(delivery.__file__).parent,
+-    "core/workspace": pathlib.Path(workspace.__file__).parent,
++    "core/delivery/steps/delivery": pathlib.Path(delivery.__file__).parent,
++    "core/delivery/workspace/workspace": pathlib.Path(workspace.__file__).parent,
+ }
+ #: The shared test folder at the root of the repository, which holds the delivery tests.
+ TESTS = SRC.parents[1] / "tests"
+diff --git a/src/dev_org/foundation/state/tests/test_check_backup_leftovers.py b/src/dev_org/foundation/state/tests/test_check_backup_leftovers.py
+index 22da685f6..964484a6f 100644
+--- a/src/dev_org/foundation/state/tests/test_check_backup_leftovers.py
++++ b/src/dev_org/foundation/state/tests/test_check_backup_leftovers.py
+@@ -19,7 +19,7 @@ TWO_HOURS = 2 * 3600
+ # Enter the check's own keeper of the log, say so, and wait to be terminated.
+ _RUNNING_CHECK = """
+ import sys, time, pathlib
+-from dev_org.commands import check
++from dev_org.entries.commands import check
+ with check._trace_kept(pathlib.Path(sys.argv[1])):
+     print("ready", flush=True)
+     time.sleep(60)
+diff --git a/src/dev_org/foundation/state/tests/test_hub_store.py b/src/dev_org/foundation/state/tests/test_hub_store.py
+index 3a66c800f..eb6106350 100644
+--- a/src/dev_org/foundation/state/tests/test_hub_store.py
++++ b/src/dev_org/foundation/state/tests/test_hub_store.py
+@@ -21,7 +21,7 @@ SOURCE = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org"
+ #: The callers that once opened the store each in their own way.
+ CALLERS = (
+     "entries/cli/durable_store.py",
+-    "service.py",
++    "service/loop/service.py",
+     "service/delivery/steer/__init__.py",
+     "service/journal/sinks/records.py",
+ )
+diff --git a/src/dev_org/foundation/state/tests/test_narrow_store_lifecycle.py b/src/dev_org/foundation/state/tests/test_narrow_store_lifecycle.py
+index 948cb207e..3869352bb 100644
+--- a/src/dev_org/foundation/state/tests/test_narrow_store_lifecycle.py
++++ b/src/dev_org/foundation/state/tests/test_narrow_store_lifecycle.py
+@@ -26,7 +26,7 @@ from dev_org.foundation.state.store import (
+ )
+ from dev_org.model.board.lifecycle import IN_PROGRESS, LifecycleRecords, TaskLifecycle
+ 
+-CORE = Path(__file__).resolve().parents[5] / "src" / "dev_org" / "core"
++SRC = Path(__file__).resolve().parents[5] / "src" / "dev_org"
+ 
+ 
+ def _operations(*contracts: type) -> set[str]:
+@@ -58,8 +58,12 @@ def _names_used(path: Path) -> set[str]:
+ 
+ 
+ def test_the_three_services_do_not_take_the_whole_store() -> None:
+-    files = ("lifecycle.py", "handover.py", "snapshot.py")
+-    assert [name for name in files if "Store" in _names_used(CORE / name)] == []
++    files = (
++        "model/board/lifecycle.py",
++        "core/delivery/attempts/handover.py",
++        "core/run/machines/snapshot.py",
++    )
++    assert [name for name in files if "Store" in _names_used(SRC / name)] == []
+ 
+     lifecycle_needs = _operations(TaskStore, AttemptStore, ReservationStore, EventStore)
+     assert get_protocol_members(LifecycleRecords) == lifecycle_needs
+diff --git a/src/dev_org/service/delivery/steer/tests/test_steer_wiring.py b/src/dev_org/service/delivery/steer/tests/test_steer_wiring.py
+index 60b4d63ad..8e92df3a3 100644
+--- a/src/dev_org/service/delivery/steer/tests/test_steer_wiring.py
++++ b/src/dev_org/service/delivery/steer/tests/test_steer_wiring.py
+@@ -25,7 +25,7 @@ from dev_org.service.delivery import steer
+ from dev_org.service.loop import service
+ 
+ SERVICE = pathlib.Path(__file__).resolve().parents[6] / "src" / "dev_org" / "service" / "loop" / "service.py"
+-COMMAND = SERVICE.parent / "commands" / "steer.py"
++COMMAND = SERVICE.parents[2] / "entries" / "commands" / "steer.py"
+ TASK = "t-GH-3870"
+ TEXT = "Please look at the failing test."
+ 
+diff --git a/src/dev_org/service/loop/loop_control/tests/test_start_names_install.py b/src/dev_org/service/loop/loop_control/tests/test_start_names_install.py
+index 81e064a77..6b4af9b8b 100644
+--- a/src/dev_org/service/loop/loop_control/tests/test_start_names_install.py
++++ b/src/dev_org/service/loop/loop_control/tests/test_start_names_install.py
+@@ -80,5 +80,7 @@ def test_an_untracked_copy_inside_a_checkout_counts_as_installed(tmp_path: Path)
+ 
+ 
+ def test_the_live_loop_hands_its_start_the_install_reader() -> None:
+-    source = (install_copy.PACKAGE_DIR / "commands" / "work.py").read_text(encoding="utf-8")
++    source = (install_copy.PACKAGE_DIR / "entries" / "commands" / "work" / "__init__.py").read_text(
++        encoding="utf-8"
++    )
+     assert "reasons.install = install_copy.install_facts" in source
+diff --git a/src/dev_org/service/loop/loop_wiring/tests/test_commands_merge_coverage.py b/src/dev_org/service/loop/loop_wiring/tests/test_commands_merge_coverage.py
+index a46f7333b..5ee142ac1 100644
+--- a/src/dev_org/service/loop/loop_wiring/tests/test_commands_merge_coverage.py
++++ b/src/dev_org/service/loop/loop_wiring/tests/test_commands_merge_coverage.py
+@@ -59,9 +59,9 @@ def _pass_with(
+ def test_waiting_a_terminal_view_pr_waits_for_the_likeness_check(
+     isolated: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+ ) -> None:
+-    adapter = FilesAdapter([_pr("9")], ["src/dev_org/tui/screen.py"])
++    adapter = FilesAdapter([_pr("9")], ["src/dev_org/entries/tui/screen.py"])
+     out = _pass_with(isolated, monkeypatch, capsys, adapter)
+-    assert "PR #9 waits for the likeness check (src/dev_org/tui/screen.py)" in out
++    assert "PR #9 waits for the likeness check (src/dev_org/entries/tui/screen.py)" in out
+     assert adapter.armed == []
+ 
+ 
+diff --git a/tests/test_board_front.py b/tests/test_board_front.py
+index a06ade2cb..ffca55b1e 100644
+--- a/tests/test_board_front.py
++++ b/tests/test_board_front.py
+@@ -69,7 +69,7 @@ def test_no_status_command_imports_an_adapter() -> None:
+         if name.startswith(("dev_org.adapters.gateway", "dev_org.adapters.agents"))
+     ]
+     assert found == []
+-    assert "dev_org.core" in _imports(folder / "show_object.py")
++    assert "dev_org.core.board.issues" in _imports(folder / "show_object.py")
+ 
+ 
+ def test_the_board_front_knows_only_the_core_board_contract() -> None:
+diff --git a/tests/test_commands_get_wiring_from_cli.py b/tests/test_commands_get_wiring_from_cli.py
+index 7d7729b0d..dea999f68 100644
+--- a/tests/test_commands_get_wiring_from_cli.py
++++ b/tests/test_commands_get_wiring_from_cli.py
+@@ -18,7 +18,8 @@ from dev_org.service.board import look_wiring
+ from dev_org.service.delivery import delivery_wiring
+ 
+ _COMMANDS = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "entries" / "commands"
+-_HANDED = ("loop_once", "sandbox", "dry_run")
++#: The three commands, by their file below the package's ``entries`` folder.
++_HANDED = ("commands/work/loop_once", "commands/sandbox", "cli/dry_run")
+ 
+ 
+ def _imported_names(path: pathlib.Path) -> set[str]:
+@@ -38,7 +39,7 @@ def test_the_three_commands_no_longer_import_the_delivery_wiring() -> None:
+     importing = [
+         name
+         for name in _HANDED
+-        if "dev_org.service.delivery.delivery_wiring" in _imported_names(_COMMANDS.parents[1] / f"{name}.py")
++        if "dev_org.service.delivery.delivery_wiring" in _imported_names(_COMMANDS.parent / f"{name}.py")
+     ]
+     assert importing == []
+ 
+diff --git a/tests/test_graph_door.py b/tests/test_graph_door.py
+index 6dcc95b93..aa175fff8 100644
+--- a/tests/test_graph_door.py
++++ b/tests/test_graph_door.py
+@@ -59,7 +59,7 @@ def test_graph_commands_import_no_core_module_but_the_door() -> None:
+ 
+ def test_the_door_offers_exactly_what_the_commands_use() -> None:
+     """The door offers the names the two commands use, and no others."""
+-    used = _door_names("graph") | _door_names("graph_detail")
++    used = _door_names("graph/__init__") | _door_names("graph/graph_detail")
+     assert used == set(graph_door.__all__)
+ 
+ 
+diff --git a/tests/test_groom_folder.py b/tests/test_groom_folder.py
+index 2be682513..3dee50e53 100644
+--- a/tests/test_groom_folder.py
++++ b/tests/test_groom_folder.py
+@@ -97,7 +97,7 @@ def test_no_top_level_job_of_the_agents_is_the_groomer() -> None:
+     facts = [adapter.read(SRC, path) for path in adapter.files(SRC) if path.is_relative_to(AGENTS)]
+     groups = import_groups(facts)
+     for old, new in MOVED.items():
+-        [group] = [group for group in groups if f"agents/{old}.py" in group]
+-        assert f"agents/{new.replace('.', '/')}.py" in group
+-        outside = {path for path in group if not path.startswith("agents/groom/")}
+-        assert outside <= {f"agents/{name}.py" for name in MOVED}
++        [group] = [group for group in groups if f"adapters/agents/{old}.py" in group]
++        assert f"adapters/agents/{new.replace('.', '/')}.py" in group
++        outside = {path for path in group if not path.startswith("adapters/agents/groom/")}
++        assert outside <= {f"adapters/agents/{name}.py" for name in MOVED}
+diff --git a/tests/test_issue_edit.py b/tests/test_issue_edit.py
+index 72fc60e0e..22d70da52 100644
+--- a/tests/test_issue_edit.py
++++ b/tests/test_issue_edit.py
+@@ -121,7 +121,7 @@ def _imports(path: pathlib.Path) -> list[str]:
+ def test_the_command_reaches_the_board_through_the_core_door_alone() -> None:
+     names = _imports(ROOT / "src" / "dev_org" / "entries" / "commands" / "issue_edit.py")
+ 
+-    assert "dev_org.core" in names
++    assert "dev_org.core.board.issues" in names
+     assert not [
+         name for name in names if name.startswith(("dev_org.adapters.gateway", "dev_org.adapters.agents"))
+     ]
+diff --git a/tests/test_loop_wiring_record_contracts.py b/tests/test_loop_wiring_record_contracts.py
+index 63bc123b7..1f3308758 100644
+--- a/tests/test_loop_wiring_record_contracts.py
++++ b/tests/test_loop_wiring_record_contracts.py
+@@ -34,9 +34,9 @@ def test_no_loop_wiring_module_takes_the_whole_store() -> None:
+ 
+     measured = {fact.path for fact in facts}
+     assert {
+-        "service/loop/loop_wiring/merge_pass.py",
+-        "service/loop/loop_wiring/escalation.py",
+-        "service/loop/loop_wiring/tmux.py",
++        "loop_wiring/merge_pass.py",
++        "loop_wiring/escalation.py",
++        "loop_wiring/tmux.py",
+     } <= measured
+     assert whole_store(facts) == []
+ 
+@@ -45,7 +45,7 @@ def test_the_guard_sees_a_store_taken_for_types_only(tmp_path: Path) -> None:
+     root = tmp_path / "dev_org"
+     (root / "loop_wiring").mkdir(parents=True)
+     (root / "loop_wiring" / "late.py").write_text(
+-        "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from dev_org.state import Store\n",
++        "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from dev_org.foundation.state import Store\n",
+         encoding="utf-8",
+     )
+ 
+diff --git a/tests/test_machine_room.py b/tests/test_machine_room.py
+index 9156cdd74..f08fcfebf 100644
+--- a/tests/test_machine_room.py
++++ b/tests/test_machine_room.py
+@@ -71,7 +71,7 @@ def test_the_module_list_shows_the_front_door_s_use_of_the_runtime() -> None:
+ 
+     The drawn page is not compared: main redraws it, never a delivery (issue #4315).
+     """
+-    modules = read_modules(COMMANDS.parent)
++    modules = read_modules(COMMANDS.parents[1])
+     loop_control = next(module for module in modules if module.name == "dev_org.service.loop.loop_control")
+     assert loop_control.uses is not None
+     assert Use("dev_org.adapters.machines.runtime") in loop_control.uses
+diff --git a/tests/test_modules_command.py b/tests/test_modules_command.py
+index aed583730..427f345d3 100644
+--- a/tests/test_modules_command.py
++++ b/tests/test_modules_command.py
+@@ -76,7 +76,7 @@ def test_a_use_of_a_contract_is_an_edge_labelled_with_its_contract_and_version(
+ def test_a_folder_lists_the_same_files_the_brief_gives(capsys: pytest.CaptureFixture[str]) -> None:
+     """``dev-org modules FOLDER`` prints the folder's files as the brief lists them (issue #4317)."""
+     root = maintainers.default_root()
+-    folder = root / "src" / "dev_org" / "loop_wiring"
++    folder = root / "src" / "dev_org" / "service" / "loop" / "loop_wiring"
+     assert cli.main(["modules", str(folder)]) == 0
+     printed = capsys.readouterr().out.splitlines()
+ 
+diff --git a/tests/test_narrow_entry_folders.py b/tests/test_narrow_entry_folders.py
+index 8d3a31708..c861095b4 100644
+--- a/tests/test_narrow_entry_folders.py
++++ b/tests/test_narrow_entry_folders.py
+@@ -27,7 +27,8 @@ if TYPE_CHECKING:
+     import pytest
+ 
+ FOLDERS = [pathlib.Path(str(entry.__file__)).parent for entry in (rest, mcp)]
+-SRC = FOLDERS[0].parent
++#: The package root, three folders above an entry folder: entries/api/rest (ADR-DEV-047).
++SRC = FOLDERS[0].parents[2]
+ #: A person who may look but has no mandate to change anything.
+ OBSERVER = {
+     "actor_id": "human-1",
+diff --git a/tests/test_quality_folder.py b/tests/test_quality_folder.py
+index fa1cf147e..f53209ed4 100644
+--- a/tests/test_quality_folder.py
++++ b/tests/test_quality_folder.py
+@@ -7,13 +7,15 @@ import re
+ from pathlib import Path
+ 
+ SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
+-#: The one quality file kept at the top of the core on purpose: the commands' door (issue #3916).
++#: The one quality file kept beside the quality folder on purpose: the commands' door (issue #3916).
+ DOOR = "quality_door"
++#: The core folder that holds the quality folder and its door (ADR-DEV-047).
++DOOR_FOLDER = SRC / "core" / "observe" / "quality"
+ OLD_PATH = re.compile(r"dev_org\.core\.quality_(?!door\b)\w+|from dev_org\.core import quality\b")
+ 
+ 
+ def test_no_quality_file_is_left_at_the_top_of_the_core() -> None:
+-    assert sorted(path.name for path in (SRC / "core").glob("quality*.py")) == [f"{DOOR}.py"]
++    assert sorted(path.name for path in DOOR_FOLDER.glob("quality*.py")) == [f"{DOOR}.py"]
+ 
+ 
+ def test_no_module_imports_a_quality_file_from_its_old_place() -> None:
+diff --git a/tests/test_quality_python_move.py b/tests/test_quality_python_move.py
+index 0939d3358..a8f9a483c 100644
+--- a/tests/test_quality_python_move.py
++++ b/tests/test_quality_python_move.py
+@@ -64,7 +64,7 @@ def printed_document(checkout: Path) -> dict[str, Any]:
+ 
+ def test_the_python_reader_lives_in_one_folder_and_nothing_names_its_old_files() -> None:
+     root = Path(__file__).resolve().parents[1]
+-    agents = root / "src" / "dev_org" / "agents"
++    agents = root / "src" / "dev_org" / "adapters" / "agents"
+     assert sorted(p.name for p in (agents / "quality_python").glob("*.py")) == ["__init__.py", "jobs.py"]
+     assert not list(agents.glob("quality_python*.py"))
+     here = Path(__file__).resolve()
+diff --git a/tests/test_suite_without_tools.py b/tests/test_suite_without_tools.py
+index 5ae224e21..72cafda42 100644
+--- a/tests/test_suite_without_tools.py
++++ b/tests/test_suite_without_tools.py
+@@ -44,7 +44,7 @@ def _run_without_tools(tmp_path: pathlib.Path, *arguments: str) -> subprocess.Co
+ 
+ 
+ def test_the_live_pilot_is_skipped_where_gh_is_not_installed(tmp_path: pathlib.Path) -> None:
+-    r = _run_without_tools(tmp_path, "src/dev_org/state/tests/test_live_pilot.py")
++    r = _run_without_tools(tmp_path, "src/dev_org/foundation/state/tests/test_live_pilot.py")
+     report = r.stdout + r.stderr
+     assert r.returncode == 0, report
+     assert "gh is not installed or not authenticated" in report
