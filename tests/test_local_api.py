@@ -21,10 +21,10 @@ import pytest
 from dev_org import issued_tokens, profile
 from dev_org.commands import api as api_command
 from dev_org.commands import durable_store
-from dev_org.local_api_client import request
 from dev_org.policy.engine import PolicyEngine
 from dev_org.rest.service import RestService
 from dev_org.rest.socket_server import LocalApiServer
+from dev_org.state.local_api_client import request
 from dev_org.state.models import ClientSession, Task
 from dev_org.state.store import InMemoryStore
 

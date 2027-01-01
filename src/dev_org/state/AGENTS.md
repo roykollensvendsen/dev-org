@@ -30,6 +30,7 @@ them, and its folders' paths. Every module may build on it, so a change here can
 - `backup_check.py`: proves the newest dump restores into a database of its own (ADR-DEV-046).
 - `created_things.py`: `CreatedThings`, the record of what dev-org made, written before first use (DEL-R36).
 - `forms.py`: every folder, file and branch name dev-org keeps, defined once.
+- `local_api_client.py`: `request`, the client's side of the hub's local socket; it imports nothing of dev-org.
 - `trace_file.py`: safe writes to the loop's trace, `follow.jsonl`.
 - `trace_event.py`: `event_from_trace`, one trace record made an `Event`.
 - `generations.py`: the installed generations' folders and their record files.
