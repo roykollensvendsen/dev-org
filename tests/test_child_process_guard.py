@@ -17,6 +17,9 @@ import pytest
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+#: The in-process run's plugins; the hang guard's backstop needs a real stderr, which it captures.
+_PLUGINS = ("-p", "_child_process_guard", "-p", "no:cacheprovider", "-o", "test_time_limit=0")
+
 _LEAVES_SLEEP = """
 import subprocess
 
@@ -45,7 +48,7 @@ def test_a_background_sleep_fails_the_test_and_is_ended(pytester: pytest.Pyteste
     """AC1-AC3: the guard names the test and the command line, and ends only that sleep."""
     before = guard.process_ids()
     pytester.makepyfile(test_leaves=_LEAVES_SLEEP)
-    result = pytester.runpytest_inprocess("-p", "_child_process_guard", "-p", "no:cacheprovider")
+    result = pytester.runpytest_inprocess(*_PLUGINS)
     result.assert_outcomes(passed=1, errors=1)
     result.stdout.fnmatch_lines(["*test_leaves_a_sleep left 1 child process(es) running*pid *: sleep 30*"])
     new = guard.process_ids() - before
@@ -56,7 +59,7 @@ def test_a_background_sleep_fails_the_test_and_is_ended(pytester: pytest.Pyteste
 def test_a_test_whose_child_has_exited_passes(pytester: pytest.Pytester) -> None:
     """AC3: a child that ended before the test returned leaves nothing to report."""
     pytester.makepyfile(test_waits=_WAITS_FOR_CHILD)
-    result = pytester.runpytest_inprocess("-p", "_child_process_guard", "-p", "no:cacheprovider")
+    result = pytester.runpytest_inprocess(*_PLUGINS)
     result.assert_outcomes(passed=1)
 
 
@@ -118,9 +121,8 @@ def test_a_tmux_leftover_fails_the_test_and_is_never_signalled(pytester: pytest.
     # suite's own ``tests/test_tmux.py`` when that ran first.
     pytester.makepyfile(test_guard_leaves_tmux=_LEAVES_TMUX.format(socket=str(socket)))
     # The tmux guard of issue #5412 would end the server first; this checks the child guard alone.
-    plugins = ["-p", "_child_process_guard", "-p", "no:_tmux_leftovers", "-p", "no:cacheprovider"]
     try:
-        result = pytester.runpytest_inprocess(*plugins)
+        result = pytester.runpytest_inprocess(*_PLUGINS, "-p", "no:_tmux_leftovers")
         result.assert_outcomes(passed=1, errors=1)
         result.stdout.fnmatch_lines(
             ["*left * child process(es) running*(left running, never signalled): tmux -S*"]
