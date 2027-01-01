@@ -15,68 +15,19 @@ from __future__ import annotations
 import pathlib
 import warnings
 
+from dev_org.core.quality import folder_size
+from dev_org.core.quality.folder_size import (
+    ALLOWED,
+    FAIL_ABOVE,
+    WARN_ABOVE,
+    folder_sizes,
+    long_folders,
+    stale_allowances,
+    too_long,
+)
+
 ROOT = pathlib.Path(__file__).parent.parent
 SRC = ROOT / "src" / "dev_org"
-#: Above this many entries a folder is reported, but passes.
-WARN_ABOVE = 20
-#: Above this many entries a folder fails, unless the allow-list holds it.
-FAIL_ABOVE = 30
-#: Folders of tests and of saved screen pictures, which nobody scans as part of the map.
-NOT_COUNTED = frozenset({"tests", "snapshots"})
-
-#: The source folders longer than 30 entries on 31.12.2026, at that count. A count may fall,
-#: never rise; an entry whose folder is gone or back at 30 or under is dropped from the list.
-ALLOWED: dict[str, int] = {
-    "dev_org": 75,
-    "dev_org/agents": 47,
-    # Four stats helpers moved here out of the view (issue #6435); a split is owed.
-    "dev_org/commands": 137,
-    "dev_org/core": 264,
-    "dev_org/core/delivery": 53,
-    "dev_org/core/flow": 50,
-    "dev_org/tui": 46,
-}
-
-
-def _skipped(name: str) -> bool:
-    """A cache or hidden entry, which nobody reads in the folder."""
-    return name.startswith(".") or name == "__pycache__"
-
-
-def _counted(name: pathlib.PurePath) -> bool:
-    """Whether a folder is part of the map: no cache, hidden, test or snapshot folder on its path."""
-    return not any(_skipped(part) or part in NOT_COUNTED for part in name.parts)
-
-
-def folder_sizes(src: pathlib.Path) -> dict[str, int]:
-    """Each source folder under ``src`` and ``src`` itself, named from its parent, by its entries."""
-    folders = [src, *(path for path in src.rglob("*") if path.is_dir())]
-    sizes = {}
-    for folder in folders:
-        name = folder.relative_to(src.parent)
-        if _counted(name):
-            sizes[name.as_posix()] = sum(1 for entry in folder.iterdir() if not _skipped(entry.name))
-    return sizes
-
-
-def too_long(sizes: dict[str, int], allowed: dict[str, int]) -> list[str]:
-    """Each folder above the failing limit and above its allowed count."""
-    over = {name: count for name, count in sizes.items() if count > FAIL_ABOVE}
-    return [
-        f"{name}: {count} entries, at most {allowed.get(name, FAIL_ABOVE)}"
-        for name, count in sorted(over.items())
-        if count > allowed.get(name, FAIL_ABOVE)
-    ]
-
-
-def stale_allowances(sizes: dict[str, int], allowed: dict[str, int]) -> list[str]:
-    """Each allow-list entry whose folder is gone or no longer above the failing limit."""
-    return sorted(name for name in allowed if sizes.get(name, 0) <= FAIL_ABOVE)
-
-
-def long_folders(sizes: dict[str, int]) -> list[str]:
-    """Each folder above the warning limit, as ``name (count)``."""
-    return [f"{name} ({count})" for name, count in sorted(sizes.items()) if count > WARN_ABOVE]
 
 
 def test_no_folder_grows_past_thirty_entries_or_its_allowed_count() -> None:
@@ -88,6 +39,12 @@ def test_no_folder_grows_past_thirty_entries_or_its_allowed_count() -> None:
     long = long_folders(sizes)
     if long:
         warnings.warn(f"folders above {WARN_ABOVE} entries: {', '.join(long)}", stacklevel=1)
+
+
+def test_the_rule_reads_its_counts_from_the_one_source_the_brief_reads() -> None:
+    """The counts live in the quality folder, so the test and the delivery brief agree (issue #6593)."""
+    assert ALLOWED is folder_size.ALLOWED
+    assert folder_sizes.__module__ == "dev_org.core.quality.folder_size"
 
 
 def _sample(src: pathlib.Path) -> None:
