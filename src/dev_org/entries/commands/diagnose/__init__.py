@@ -12,7 +12,7 @@ from __future__ import annotations
 import glob
 import json
 from collections.abc import Iterator, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.core.observe.flow.flow import merge_side
@@ -21,11 +21,15 @@ from dev_org.entries.cli import cli_shell, cli_view
 from dev_org.entries.commands.log import parse_time
 from dev_org.foundation.state import forms
 from dev_org.foundation.state.trace_records.trace import read_trace
+from dev_org.foundation.state.trace_records.trace_window import read_trace_since
 from dev_org.service.delivery import session_history_wiring
 
 if TYPE_CHECKING:
     import argparse
     from pathlib import Path
+
+#: How far before the window the trace is read: a re-pick needs the ready PR before it (issue #6718).
+LOOKBACK = timedelta(days=1)
 
 
 def _assistant_text(entry: Mapping[str, object]) -> str:
@@ -168,7 +172,8 @@ def diagnose_cmd(args: argparse.Namespace) -> int:
         raise cli_shell.usage(
             f'cannot read "{typed}" as a time for --since', next_step="dev-org diagnose flow --since 2h"
         )
-    records = read_trace(forms.config_dir() / "follow.jsonl")
+    trace = forms.config_dir() / "follow.jsonl"
+    records: list[Mapping[str, object]] = list(read_trace_since(trace, since - LOOKBACK))
     ended = _ended_since(records, since)
     projects = session_history_wiring.claude_code_projects_path()
     by_issue = last_words(projects, ended)
