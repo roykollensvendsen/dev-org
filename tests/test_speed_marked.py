@@ -110,6 +110,14 @@ def test_every_speed_named_test_carries_the_speed_marker() -> None:
     )
 
 
+def test_every_exempt_name_belongs_to_one_speed_named_test() -> None:
+    """Issue #6742: an exemption left behind by a renamed test would excuse the next test of that name."""
+    sources = [p.read_text(encoding="utf-8") for folder in FOLDERS for p in folder.rglob("test_*.py")]
+    found = {name: sum(source.count(f"\ndef {name}(") for source in sources) for name in NOT_TIMED}
+    assert found == dict.fromkeys(NOT_TIMED, 1)
+    assert [name for name in NOT_TIMED if not SPEED_NAME.search(name)] == []
+
+
 def test_the_view_responsiveness_skill_says_a_timed_test_carries_the_speed_marker() -> None:
     """The skill that asks for keys "within 0.2 s" must name the marker its tests need.
 
