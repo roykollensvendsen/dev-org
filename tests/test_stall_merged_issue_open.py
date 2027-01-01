@@ -91,7 +91,7 @@ def loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Loop:
         (merge_step, "loop_red_sweep", lambda *_: lambda: None),
         (leak_watch, "daily_upkeep", lambda *_: None),
         (merge_pass, "GitHubAdapter", lambda **_: built.github),
-        (merge_pass, "loop_merge_snapshots", lambda _adapter: []),
+        (merge_pass, "loop_merge_snapshots", lambda _adapter, _verdicts=None: []),
         (merge_pass, "merge_event_sink", lambda: record),
         (merge_front, "MergeService", lambda **_: service),
     ):

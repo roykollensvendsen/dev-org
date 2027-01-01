@@ -242,7 +242,7 @@ def test_unfinished_checks_are_named_once_and_released_once(loop: Loop, checks: 
     [
         {"draft": True},
         {"labels": ("needs:human",)},
-        {"paths": ("dev-org-specification.md",)},
+        {"paths": ("dev-org-specification.md",), "head": "spec"},  # other files come with another head
         {"checks": None},
         {"protection_readable": False},
         {"checks": {**DONE, "extra": "in_progress"}},
