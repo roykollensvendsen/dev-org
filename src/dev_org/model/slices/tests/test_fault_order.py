@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import json
+import re
 from argparse import Namespace
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.entries.commands import issue_check
-from dev_org.model.slices.slice_parser import parse_body
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.slices.slice_parser import FAULT_ORDER, parse_body
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     import pytest
 
 #: Three faults, written in the reverse of the table's order: a dependency line
@@ -75,3 +78,33 @@ def test_issue_check_prints_the_faults_in_the_parsers_order(
     assert code == 1
     assert printed == [fault.words for fault in parse_body(THREE_FAULTS).faults]
     assert printed == ["does not say why", "a file line is not a path", "no Depends on list"]
+
+
+def test_every_form_of_issue_check_keeps_the_parsers_order(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A file, one issue on the board and the sweep of all issues list the same faults alike."""
+    body_file = tmp_path / "body.md"
+    body_file.write_text(THREE_FAULTS, encoding="utf-8")
+    labels = frozenset({"type:delivery", "prio:1"})
+    issue = BoardIssue(external_id="7", title="Prices", labels=labels, body=THREE_FAULTS)
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda _repo: [issue])
+
+    def reported(**chosen: object) -> dict[str, list[object]]:
+        assert issue_check.issue_check(Namespace(json=True, **chosen)) == 1
+        answer: dict[str, list[object]] = json.loads(capsys.readouterr().out)
+        return answer
+
+    expected = [fault.words for fault in parse_body(THREE_FAULTS).faults]
+    assert reported(path=str(body_file))["faults"] == expected
+    assert reported(issue="7")["faults"] == expected
+    assert reported(scan_all=True)["broken"] == [{"external_id": "7", "faults": expected}]
+
+
+def test_the_parsers_order_is_the_order_of_the_specifications_table() -> None:
+    """Every code of the BOARD-R6 table is known to the parser, in the table's order."""
+    page = Path(__file__).resolve().parents[5] / "spec" / "surfaces" / "board-and-issues.md"
+    rule = page.read_text(encoding="utf-8").split("**BOARD-R6**", 1)[1].split("**Example BOARD-E5.**", 1)[0]
+    table = re.findall(r"^\| `(\w+)` \|", rule, re.MULTILINE)
+    assert table
+    assert [code for code in FAULT_ORDER if code in table] == table
