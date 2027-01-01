@@ -181,6 +181,16 @@ class IssueNow:
 
     lines: list[str]
     needs_you: int
+    #: How far the count can be trusted (BOX-R6): ``exact``, ``at_least``
+    #: when the log could not be read, ``unknown`` when the board could not.
+    counted: str = "exact"
+
+
+def _counted(seen: Overview) -> str:
+    """How far the overview's NEEDS YOU count can be trusted (BOX-R6)."""
+    if not seen.board_ok:
+        return "unknown"
+    return "exact" if seen.log_ok else "at_least"
 
 
 def issue_now(number: str) -> IssueNow:
@@ -188,15 +198,16 @@ def issue_now(number: str) -> IssueNow:
 
     When the board cannot be read, or no longer holds the issue, the lines
     are empty: the command still says what it did. The overview reads a lost
-    board as no issues at all, so it never raises here.
+    board as no issues at all, so it never raises here; ``counted`` says so.
     """
     seen = read_overview([])
     needs_you = len(seen.blocks.get("needs_you", []))
+    counted = _counted(seen)
     for entries in seen.blocks.values():
         for entry in entries:
             if entry[0].external_id == number:
-                return IssueNow(lines=entry_lines(entry, seen.view), needs_you=needs_you)
-    return IssueNow(lines=[], needs_you=needs_you)
+                return IssueNow(lines=entry_lines(entry, seen.view), needs_you=needs_you, counted=counted)
+    return IssueNow(lines=[], needs_you=needs_you, counted=counted)
 
 
 def done_line(done: str, now: datetime) -> str:
@@ -211,9 +222,25 @@ def needs_you_line(count: int) -> str:
     return f"{count} {word} you now"
 
 
+def closing_line(after: IssueNow) -> str:
+    """The closing line of a change to one issue, never a false 0 (CLI-R25, BOX-R6).
+
+    The count is the one NEEDS YOU shows. When the board cannot be read the
+    count is ``unknown``; when only the log cannot, it may be too low and
+    reads ``at least``.
+    """
+    if after.counted == "unknown":
+        return "unknown how many need you now: the board cannot be read"
+    line = needs_you_line(after.needs_you)
+    if after.counted == "at_least":
+        return f"at least {line}: the log cannot be read"
+    return line
+
+
 __all__ = [
     "IssueNow",
     "Overview",
+    "closing_line",
     "done_line",
     "entry_document",
     "issue_now",
