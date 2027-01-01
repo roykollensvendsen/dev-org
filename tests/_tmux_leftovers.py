@@ -126,10 +126,17 @@ def still_running(found: dict[int, Path]) -> dict[int, Path]:
 
 
 def complaint(test: str, found: dict[int, Path]) -> str:
-    """The failure that names the test and each tmux server it left running."""
+    """The failure that names the test and each tmux server it left running.
+
+    Servers are counted by socket, not by process: while tmux starts its server
+    it forks, and for a moment the parent and the daemonised child both hold the
+    one socket. On the CI runner both were seen, which made one left server
+    read as two (issue #5412).
+    """
     listed = "; ".join(f"pid {pid} on {socket}" for pid, socket in found.items())
+    servers = len(set(found.values()))
     return (
-        f"{test} left {len(found)} tmux server(s) running: {listed}. They were ended through "
+        f"{test} left {servers} tmux server(s) running: {listed}. They were ended through "
         "their sockets; end the server a command starts before the test returns (issue #5412)"
     )
 

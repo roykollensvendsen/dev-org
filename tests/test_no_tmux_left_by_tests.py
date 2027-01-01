@@ -108,3 +108,10 @@ def test_attach_and_tmux_in_the_command_tests_leave_no_tmux_server(tmp_path: pat
     assert code == 0, output
     assert f"{len(_STARTERS)} passed" in output, output
     assert not left, f"tmux still running with the child run's mark: {left}"
+
+
+def test_two_processes_on_one_socket_count_as_one_left_server() -> None:
+    """While tmux forks its server, parent and child hold one socket: one server (issue #5412)."""
+    socket = pathlib.Path("left-x/tmux")
+    text = _tmux_leftovers.complaint("t.py::test_x", {3867: socket, 3868: socket})
+    assert "left 1 tmux server(s) running: pid 3867 on left-x/tmux; pid 3868" in text
