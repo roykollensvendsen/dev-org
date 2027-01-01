@@ -39,7 +39,7 @@ from dev_org.core.delivery.steps.delivery.checks import last_check_time_from
 from dev_org.core.delivery.steps.delivery.git_auth import PUSH_FAILED
 from dev_org.core.delivery.steps.delivery.red_tests import red_tests_from
 from dev_org.foundation.state import forms
-from dev_org.foundation.state.trace_records.trace import read_trace as _read_trace
+from dev_org.foundation.state.trace_records.trace import iter_trace as _iter_trace
 from dev_org.foundation.support.profile import mandate_refusal
 from dev_org.model.results.check_extras import UV_RUN
 from dev_org.service import settings
@@ -216,7 +216,7 @@ ready_author_reader = _board_wiring.ready_author_reader
 CONFIG_DIR = settings.CONFIG_DIR
 #: The time an issue's next attempt gets, read from the trace by the follow
 #: package's reader (issue #5310): bound here, so the engine run needs neither.
-issue_attempt_time = functools.partial(_attempt_time.for_issue, read=_read_trace)
+issue_attempt_time = functools.partial(_attempt_time.for_issue, read=_iter_trace)
 
 
 def _verb(args: argparse.Namespace) -> str:
