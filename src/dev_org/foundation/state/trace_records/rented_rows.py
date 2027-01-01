@@ -18,6 +18,9 @@ if TYPE_CHECKING:
 NAME = "trajrl"
 RENTED = "place.rented"
 RETURNED = "place.returned"
+#: A machine that could not be ended, and a place whose machines could not be read.
+RETURN_FAILED = "place.return_failed"
+UNREAD = "place.unread"
 
 
 def rented_row(place: str, machine: str, external_id: str) -> dict[str, object]:
@@ -54,4 +57,14 @@ def left_behind(
     return [name for name, rented in machines.items() if not alive(int(str(rented.get("pid", 0))))]
 
 
-__all__ = ["NAME", "RENTED", "RETURNED", "left_behind", "open_machines", "rented_row", "returned_row"]
+__all__ = [
+    "NAME",
+    "RENTED",
+    "RETURNED",
+    "RETURN_FAILED",
+    "UNREAD",
+    "left_behind",
+    "open_machines",
+    "rented_row",
+    "returned_row",
+]
