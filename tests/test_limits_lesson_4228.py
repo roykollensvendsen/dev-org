@@ -15,15 +15,15 @@ import argparse
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from tests.test_limits import _attempt_events
 from tests.test_limits_lesson_3426 import _write, budgets
 
-from dev_org import service
-from dev_org.attempts import run
-from dev_org.commands import evidence_split
-from dev_org.commands.diagnose import read_trace
-from dev_org.core import limits
-from dev_org.core.flow import diagnosis as flow_diagnosis
+from dev_org.core.board.loop import limits
+from dev_org.core.observe.flow.flow import diagnosis as flow_diagnosis
+from dev_org.core.observe.flow.flow.tests.attempt_trace import attempt_events as _attempt_events
+from dev_org.entries.commands.diagnose import read_trace
+from dev_org.entries.commands.work import evidence_split
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.delivery.attempts import run
 
 if TYPE_CHECKING:
     import pathlib
@@ -68,9 +68,9 @@ def test_the_delivery_entry_gives_issue_4200_more_time_after_a_second_late_run(
     """The real delivery entry starts the third attempt with an hour, after 30 minutes for the second."""
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
     _write(tmp_path, _attempt_events(4200, *_LATE, pr=False))
-    assert run.run_delivery(service, args, external_id="GH-4200") == 0
+    assert run.run_delivery(delivery_wiring, args, external_id="GH-4200") == 0
     _write(tmp_path, [*_attempt_events(4200, *_LATE, pr=False), *_attempt_events(4200, *_AGAIN, pr=False)])
-    assert run.run_delivery(service, args, external_id="GH-4200") == 0
+    assert run.run_delivery(delivery_wiring, args, external_id="GH-4200") == 0
     assert budgets == [1800, 3600]
 
 
@@ -81,7 +81,7 @@ def test_issue_4200_today_keeps_the_30_minutes_its_late_run_fitted_in(
     trace = _write(tmp_path, _attempt_events(4200, *_LATE, pr=False))
     assert evidence_split.time_split_issues(limits.parse_limits(""), ["4200"], trace) == ()
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
-    assert run.run_delivery(service, args, external_id="GH-4200") == 0
+    assert run.run_delivery(delivery_wiring, args, external_id="GH-4200") == 0
     assert budgets == [1800]
 
 
