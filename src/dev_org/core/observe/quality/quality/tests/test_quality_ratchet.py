@@ -55,18 +55,6 @@ def base_of(root: pathlib.Path, mainline: tuple[str, ...] = MAINLINES) -> str | 
     return None
 
 
-#: Why the ratchet passes over the commit of the layer-folder move once (ADR-DEV-047).
-BEFORE_THE_MOVE = (
-    "the base main predates the layer-folder move (ADR-DEV-047): its modules cannot be compared"
-    " name by name with the moved ones, so the ratchet skips this once"
-)
-
-
-def before_the_folder_move(root: pathlib.Path, commit: str) -> bool:
-    """Whether ``commit`` still has the old flat layout: no ``src/dev_org/foundation/`` folder."""
-    return _git(root, "cat-file", "-e", f"{commit}:{SCOPE}/foundation").returncode != 0
-
-
 def moved_modules(root: pathlib.Path, commit: str) -> dict[str, str]:
     """Each module whose file Git sees renamed since ``commit``, to the module the file now sits in."""
     done = _git(root, "diff", "-M", "--name-status", "-z", commit, "--", SCOPE)
@@ -678,8 +666,6 @@ def mainline(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict[str, Any], 
     base = base_of(ROOT)
     if base is None:
         pytest.skip("no main to find the branch's base; fetch main to run the quality ratchet")
-    if before_the_folder_move(ROOT, base):
-        pytest.skip(BEFORE_THE_MOVE)
     return measure_at(ROOT, base, tmp_path_factory.mktemp("base")), moved_modules(ROOT, base)
 
 
