@@ -6,7 +6,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[6]
 HERE = Path(__file__).resolve().parent
-MOVED = ("test_health.py", "test_cli_show.py")
+MOVED = (
+    "test_health.py",
+    "test_cli_show.py",
+    "test_health_facts.py",
+    "test_health_one_screen.py",
+    "test_health_same_output.py",
+)
 
 
 def test_the_health_and_show_tests_lie_in_the_status_folder_and_nowhere_else() -> None:

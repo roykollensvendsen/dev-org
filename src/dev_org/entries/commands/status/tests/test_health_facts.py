@@ -30,7 +30,7 @@ def _facts(issues: list[BoardIssue]) -> health_render.HealthFacts:
         blocked=None,
         repo="roykollensvendsen/dev-org",
         now=NOW,
-        style=health_render._Style(width=80, ascii_marks=True, colour=False),  # noqa: SLF001 - the view drawn plain for the test
+        style=health_render._Style(width=80, ascii_marks=True, colour=False),
     )
 
 
@@ -47,14 +47,12 @@ def _ready_issue() -> BoardIssue:
 def test_the_next_line_is_its_own_function_of_one_facts_object() -> None:
     """A ready issue draws the next-pick row from the record, not a caller."""
     facts = _facts([_ready_issue()])
-    assert health_render._next_lines(facts) == [  # noqa: SLF001 - the private writer under test
-        "next   #1 (prio 1) ready, priority 1"
-    ]
+    assert health_render._next_lines(facts) == ["next   #1 (prio 1) ready, priority 1"]
 
 
 def test_the_next_line_names_nothing_ready_from_a_facts_object() -> None:
     """An empty board draws the nothing-is-ready row from the same record."""
-    assert health_render._next_lines(_facts([])) == ["next   nothing is ready"]  # noqa: SLF001
+    assert health_render._next_lines(_facts([])) == ["next   nothing is ready"]
 
 
 def test_render_takes_one_frozen_record_of_facts_and_style() -> None:
