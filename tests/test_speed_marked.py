@@ -28,6 +28,8 @@ NOT_TIMED = {
     "test_bl2_a_gh_hang_is_reported_within_a_bound",
     # "Within a minute" is the plugin's own rule on recorded times, not a clock.
     "test_whats_new_mark_moves_only_after_ok_or_nothing_and_repeats_within_a_minute",
+    # The minute is counted on the merge pass's fake clock, stepped by the test (issue #6732).
+    "test_the_arm_step_takes_under_a_minute_with_nine_unchanged_pull_requests",
 }
 
 
