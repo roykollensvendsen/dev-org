@@ -45,7 +45,7 @@ from dev_org.settings import scratch_dir as _scratch_dir
 from dev_org.sinks import loop_journal as _loop_journal
 from dev_org.state import forms
 from dev_org.tmux_view import apply_tmux_view, record_session_start
-from dev_org.trace_records.trace import read_trace as _read_trace
+from dev_org.trace_records.trace import iter_trace as _iter_trace
 
 if TYPE_CHECKING:
     import argparse
@@ -211,7 +211,7 @@ ready_author_reader = _board_wiring.ready_author_reader
 CONFIG_DIR = settings.CONFIG_DIR
 #: The time an issue's next attempt gets, read from the trace by the follow
 #: package's reader (issue #5310): bound here, so the engine run needs neither.
-issue_attempt_time = functools.partial(_attempt_time.for_issue, read=_read_trace)
+issue_attempt_time = functools.partial(_attempt_time.for_issue, read=_iter_trace)
 
 
 def _verb(args: argparse.Namespace) -> str:
