@@ -22,8 +22,11 @@ trace does not reach the follow view's other parts (issue #5510).
 
 ## How `trace.py` and `trace_tail.py` differ
 
-- `trace.py` gives every record. `read_trace` and `load_trace` read the whole
-  file; `RawTraceTail` reads what was added.
+- `trace.py` gives every record. `iter_trace` streams the whole file,
+  `records_of` keeps only the event types a command names, and `has_records`
+  stops at the first record; `RawTraceTail` reads what was added.
+  `read_trace` and `read_trace_records` hold every record and are for tests
+  only (issue #6718).
 - `trace_tail.py` gives only today's records and the start of each delivery still
   running. `TraceTail` reads what was added, up to the last whole line.
 

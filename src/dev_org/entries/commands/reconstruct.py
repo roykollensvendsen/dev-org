@@ -73,7 +73,7 @@ def _add_missing_events(conn: psycopg.Connection, trace: pathlib.Path) -> tuple[
     """
     try:
         store = service.PostgresStore(conn)
-        events = events_that_count(follow_trace.read_trace_records(trace))
+        events = events_that_count(follow_trace.iter_trace(trace))
         return store.reconstruct_events(events), len(events)
     except Exception:  # noqa: BLE001 - a reconstruction must never crash the CLI
         raise cli_errors.log_unreadable() from None

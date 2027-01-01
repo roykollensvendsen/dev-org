@@ -17,13 +17,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.core.plan.slices.split import size
-from dev_org.foundation.state.trace_records.trace import read_trace_records
+from dev_org.foundation.state.trace_records.trace import iter_trace
 from dev_org.foundation.support.graph import Digraph
 from dev_org.service.hosts import gh_app_run
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
 #: How far back the measure reads.
 WINDOW = timedelta(days=14)
@@ -77,7 +77,7 @@ def _paths(files: object) -> tuple[str, ...]:
 
 
 def deliveries(
-    records: Sequence[Mapping[str, object]],
+    records: Iterable[Mapping[str, object]],
     files: Mapping[str, tuple[str, ...]],
     bodies: Mapping[str, str],
     since: datetime,
@@ -100,7 +100,7 @@ def load_history(
 ) -> list[size.Delivery]:
     """The last 14 days of deliveries, read from the trace the caller names and GitHub."""
     since = datetime.now(UTC) - WINDOW
-    records = read_trace_records(trace)
+    records = iter_trace(trace)
     files, bodies = gh(repo, since)
     return deliveries(records, files, bodies, since)
 

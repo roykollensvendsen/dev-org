@@ -16,7 +16,7 @@ from dev_org.core.board.loop.limits import split_for_time
 from dev_org.core.observe.flow.flow.diagnosis import DEFAULT_BUDGET_S, issues_durations
 from dev_org.core.plan.groom import split_evidence
 from dev_org.foundation.state.trace_records import trace as follow_trace
-from dev_org.foundation.state.trace_records.trace import read_trace
+from dev_org.foundation.state.trace_records.trace import iter_trace
 from dev_org.service import settings
 from dev_org.service.hosts import board_wiring
 
@@ -72,7 +72,7 @@ def delivery_ending_evidence(
     size and is skipped, unless it ended on a dev-org step: that ending is
     kept, so a time-out read for the same issue is not made up (issue #2273).
     """
-    records = follow_trace.read_trace_records(trace or settings.CONFIG_DIR / "follow.jsonl")
+    records = follow_trace.iter_trace(trace or settings.CONFIG_DIR / "follow.jsonl")
     endings: dict[str, list[split_evidence.AttemptEnding]] = {}
     on_main: tuple[str, ...] = ()
     for record in records:
@@ -147,7 +147,7 @@ def time_split_issues(
     The durations are measured the way the flow diagnosis measures them, against
     its time, so the issues the diagnosis calls late are the ones split here.
     """
-    records = read_trace(trace or settings.CONFIG_DIR / "follow.jsonl")
+    records = iter_trace(trace or settings.CONFIG_DIR / "follow.jsonl")
     numbered = [external_id for external_id in external_ids if external_id.isdigit()]
     by_number = issues_durations(records, [int(external_id) for external_id in numbered])
     durations = {external_id: by_number[int(external_id)] for external_id in numbered}

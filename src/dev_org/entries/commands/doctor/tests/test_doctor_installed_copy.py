@@ -95,7 +95,8 @@ def test_the_trace_read_is_the_temporary_one(
 ) -> None:
     """The row reads the trace under the config folder the test set, never the operator's (DEL-R38)."""
     read: list[Path] = []
-    monkeypatch.setattr(loop_copy.service, "read_trace_records", lambda path: read.append(path) or [])
+    monkeypatch.setattr(loop_copy.service, "records_of", lambda path, _kinds: read.append(path) or [])
+    monkeypatch.setattr(loop_copy.service, "iter_trace", lambda path: read.append(path) or iter(()))
     _doctor(monkeypatch, capsys, tmp_path)
     assert read
     assert set(read) == {tmp_path / "follow.jsonl"}

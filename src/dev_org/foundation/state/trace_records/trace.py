@@ -18,7 +18,7 @@ from dev_org.foundation.state.trace_event import event_from_trace
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Collection, Iterator, Mapping
 
 
 class TraceRecords(TaskStore, AttemptStore, EventStore, Protocol):
@@ -50,13 +50,44 @@ def parse_line(line: bytes) -> dict[str, object] | None:
     return record if isinstance(record, dict) else None
 
 
+def iter_kinds(path: pathlib.Path, kinds: Collection[str]) -> Iterator[dict[str, object]]:
+    """Each record of the trace whose event type is one of ``kinds``, streamed (issue #6718).
+
+    A line that does not hold one of the names as text is passed over unparsed,
+    so a reader of a few event types spends no time on the rest of the trace.
+    The type is read from ``event_type``, or ``type`` on an older record.
+    """
+    names = frozenset(kinds)
+    needles = tuple(name.encode() for name in names)
+    try:
+        with path.open("rb") as lines:
+            for line in lines:
+                if not any(needle in line for needle in needles):
+                    continue
+                record = parse_line(line)
+                if record is not None and (record.get("event_type") or record.get("type")) in names:
+                    yield record
+    except OSError:
+        return
+
+
+def records_of(path: pathlib.Path, kinds: Collection[str]) -> list[dict[str, object]]:
+    """The trace records of the event types in ``kinds``, in the order written."""
+    return list(iter_kinds(path, kinds))
+
+
+def has_records(path: pathlib.Path) -> bool:
+    """Whether the trace holds a readable record; it reads no further than the first one."""
+    return next(iter_trace(path), None) is not None
+
+
 def read_trace(path: pathlib.Path) -> list[Mapping[str, object]]:
-    """Every readable event of the trace; an unreadable line is skipped."""
+    """Every readable event of the trace, for a test only: no command may hold the whole trace."""
     return list(iter_trace(path))
 
 
 def read_trace_records(trace: pathlib.Path) -> list[dict[str, object]]:
-    """Every well-formed JSONL record in the trace; malformed lines are skipped."""
+    """Every well-formed record of the trace, for a test only: no command may hold the whole trace."""
     return list(iter_trace(trace))
 
 
