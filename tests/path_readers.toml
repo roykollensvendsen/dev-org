@@ -11,6 +11,7 @@
 # paths it reads.
 
 [readers]
+"src/dev_org/attempts/tests/test_attempts_guide.py" = ["src/dev_org/attempts/"]
 "src/dev_org/core/quality/tests/test_architecture_diagram.py" = ["docs/"]
 "src/dev_org/core/workspace/tests/test_workspace_guide.py" = ["src/dev_org/core/workspace/"]
 "tests/test_4317_folder_file_listing.py" = ["src/dev_org/loop_wiring/"]
@@ -19,7 +20,6 @@
 "tests/test_agent_files.py" = ["skills/", "src/dev_org/tui/AGENTS.md"]
 "tests/test_agents_guide.py" = ["src/dev_org/agents/"]
 "tests/test_architecture_improvement_skill.py" = ["skills/"]
-"tests/test_attempts_guide.py" = ["src/dev_org/attempts/"]
 "tests/test_check_gates_per_module.py" = ["docs/"]
 "tests/test_ci_changes_module_guards.py" = ["docs/"]
 "tests/test_ci_database_gate.py" = ["decisions/"]
