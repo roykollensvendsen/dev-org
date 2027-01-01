@@ -32,7 +32,7 @@ def _checkout(root: Path, folders: dict[str, int]) -> Path:
     return root
 
 
-def _mandate(root: Path, files: list[str], monkeypatch: pytest.MonkeyPatch) -> str:
+def _mandate(root: Path, files: list[str], monkeypatch: pytest.MonkeyPatch, comments: str = "") -> str:
     """The mandate the attempt gives its engine for an issue whose expected files are ``files``."""
     monkeypatch.setattr(retry_failures, "note", lambda *_: "")
     body = "## Why\n\nx\n\n## Expected files\n\n" + "".join(f"- {name}\n" for name in files)
@@ -43,7 +43,7 @@ def _mandate(root: Path, files: list[str], monkeypatch: pytest.MonkeyPatch) -> s
         _active_dir=lambda: root,
         _git=None,
         _continued_pr=None,
-        _operator_comments=lambda _run: "",
+        _operator_comments=lambda _run: comments,
     )
     return str(vars(AttemptMixin)["_mandate"](runner, run, ""))
 
@@ -68,3 +68,14 @@ def test_a_folder_off_the_list_is_full_at_thirty(tmp_path: Path, monkeypatch: py
     mandate = _mandate(root, files, monkeypatch)
     assert mandate.count(FULL) == 1
     assert f"`src/dev_org/core/quality`: {FULL}" in mandate
+
+
+def test_the_operator_comments_reach_the_mandate_beside_the_full_folder_note(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The stand-in runner answers the comment step, whose absence turned main red (issue #6620)."""
+    root = _checkout(tmp_path, {"src/dev_org/core/delivery": ALLOWED["dev_org/core/delivery"]})
+    files = ["src/dev_org/core/delivery/new.py"]
+    mandate = _mandate(root, files, monkeypatch, comments="\n\nOperator: keep it small.\n")
+    assert "Operator: keep it small." in mandate
+    assert f"`src/dev_org/core/delivery`: {FULL}" in mandate
