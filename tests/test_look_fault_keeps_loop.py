@@ -177,7 +177,7 @@ def stall_watch_raising(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Call
     monkeypatch.setattr(merge_pass, "loop_merge_front", lambda _gateway: _Door())
     monkeypatch.setattr(merge_pass, "merge_event_sink", lambda: lambda _kind, _payload: None)
     monkeypatch.setattr(merge_pass, "MergeStateStore", object)
-    monkeypatch.setattr(merge_pass, "loop_merge_snapshots", lambda _adapter: [])
+    monkeypatch.setattr(merge_pass, "loop_merge_snapshots", lambda _adapter, _verdicts=None: [])
     monkeypatch.setattr(merge_pass, "keep_gone_pulls", lambda *_args: None)
     monkeypatch.setattr(stale_review, "ask_again", lambda snapshots, *_args: snapshots)
     monkeypatch.setattr(stall_facts, "with_stall_facts", raising)
