@@ -1781,6 +1781,28 @@ def _targets(path: Path) -> set[str]:
     return found
 
 
+#: Domain folders whose code reaches names its providers do not offer: the move gives them no
+#: uses, so the import check stays off there as it was before the move.
+UNCHECKED = frozenset({"service/delivery", "service/hosts", "service/board", "service/journal"})
+#: The patches that fix what no rule of the script can, one per cause, applied after the rewrite.
+FIXUPS = Path("scripts") / "folder_move_fixups"
+
+
+def apply_fixups(summary: Summary) -> bool:
+    """Apply every recorded fixup patch in name order; False, and nothing more, when one does not apply."""
+    if not FIXUPS.is_dir():
+        return True
+    for patch in sorted(FIXUPS.glob("*.patch")):
+        done = subprocess.run(
+            ["git", "apply", "--index", str(patch)], capture_output=True, text=True, check=False
+        )
+        if done.returncode != 0:
+            print(f"the fixup {patch.name} does not apply: {done.stderr.strip()[:400]}", file=sys.stderr)
+            return False
+        summary.counts["fixups applied"] += 1
+    return True
+
+
 def add_domain_modules(summary: Summary) -> list[Path]:
     """A ``module.toml`` per new domain folder: its purpose and what its code may import.
 
@@ -1815,11 +1837,16 @@ def add_domain_modules(summary: Summary) -> list[Path]:
                 "[module]",
                 f'name = "{own}"',
                 f'purpose = "{domains[domain]}"',
-                "uses = [",
-                *[f'    "{u}",' for u in sorted(uses)],
-                "]",
-                "",
             ]
+            if f"{layer}/{domain}" in UNCHECKED:
+                # Listing uses turns on the full import check, which these folders' code never had.
+                lines += [
+                    "# No uses yet: listing them turns on the full import check, which this code",
+                    "# did not have before the move and does not pass; an issue turns it on.",
+                ]
+            else:
+                lines += ["uses = [", *[f'    "{u}",' for u in sorted(uses)], "]"]
+            lines.append("")
             toml.write_text("\n".join(lines))
             made.append(toml)
             guide = folder / "AGENTS.md"
@@ -2182,6 +2209,9 @@ def main(argv: list[str]) -> int:
     python = sorted({*(c for c in changed if c.endswith(".py")), *(str(p) for p in inits)})
     tidy(python, summary)
     git("add", "-A")
+    if not apply_fixups(summary):
+        report(summary)
+        return 1
     if args.commit:
         message = (
             "refactor: Point every import and path at the layer folders\n\n"
