@@ -81,6 +81,7 @@ def _tmux_tick() -> None:
         window_commands={
             "status": tmux_view.overview_view_command(),
             "loop": tmux_view.log_window_command(),
+            "transcript": tmux_view.transcript_window_command(),
         },
         server=DEVORG_TMUX_SERVER,
     )

@@ -97,6 +97,7 @@ def _ensure_tmux_frame(start: dict[str, object] | None) -> list[str]:
         window_commands={
             "status": overview_view_command(),
             "loop": log_window_command(),
+            "transcript": transcript_window_command(),
         },
         server=DEVORG_TMUX_SERVER,
     )
@@ -295,7 +296,12 @@ def _transcript_command(issue: int) -> str:
     the issue by number, and its task is ``t-GH-<issue>`` by the loop's own
     naming (the drill-in task id, as ``_issue_number`` reads it back).
     """
-    loop = f"while true; do clear; dev-org session --task t-GH-{issue} 2>/dev/null; sleep 5; done"
+    return transcript_window_command().replace("{issue}", str(issue))
+
+
+def transcript_window_command() -> str:
+    """The transcript pane's command with ``{issue}`` left for the window's own issue (TMUX-R20)."""
+    loop = "while true; do clear; dev-org session --task t-GH-{issue} 2>/dev/null; sleep 5; done"
     return f"sh -c {shlex.quote(loop)}"
 
 
