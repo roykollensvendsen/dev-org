@@ -12,6 +12,8 @@ hold acts first, so issue #863 is held for a set time by a trace record alone,
 and no label is written. No engine is started: the groomer after the replay
 is a double that fails only on issue #863 and reads its failure count and the
 timed holds from the replay's trace, as the work loop's groom step does.
+A second replay runs that night's idle lane at every look, so the test sees
+it ask for issue #863 until the hold, and groom a waiting issue at the next look.
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ import subprocess
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 from dev_org.core.backlog_groom import GroomNeed, serve_groom_needs
 from dev_org.core.board import BoardIssue
@@ -127,7 +129,8 @@ class Replay:
         self.watches = (
             timed_split_hold_watch(self.trace, listed, self.emit, now=lambda: self.now),
             split_hold_watch(self.trace, listed, board, self.emit),
-            split_lift_watch(self.trace, listed, board, self.emit),
+            # The lift is built on the wall clock; the replay hands it its own (issue #6548).
+            replace(split_lift_watch(self.trace, listed, board, self.emit), clock=lambda: self.now),
         )
 
     def emit(self, kind: str, payload: dict[str, object]) -> None:
@@ -141,7 +144,7 @@ class Replay:
         with self.trace.open("a", encoding="utf-8") as out:
             out.write(json.dumps(record) + "\n")
 
-    def run(self) -> Replay:
+    def run(self) -> Self:
         for record in self.records:
             self.now = _at(record)
             self._append(record)
@@ -204,6 +207,44 @@ class Groomer:
         return self.proposed
 
 
+@dataclass
+class NightLane:
+    """The idle lane of 21 December: it counts no failures, so only a hold keeps it off issue #863.
+
+    Today's groomer also gives way after one refusal (issue #4941); this
+    double leaves that out, so the replay shows what the flow watch frees alone.
+    """
+
+    asked: list[str] = field(default_factory=list)
+
+    def __call__(self, need: GroomNeed) -> bool:
+        self.asked.append(need.issue.external_id)
+        if need.issue.external_id == BLOCKER:
+            raise ValueError(ERROR)
+        return True
+
+
+@dataclass
+class GroomingReplay(Replay):
+    """The replay with the night's idle lane grooming at every look, before the holds run."""
+
+    #: Each look's lane: when it looked, the issues it asked for, and what it wrote.
+    looks: list[tuple[datetime, list[str], list[str]]] = field(default_factory=list)
+
+    def _pass_ended(self) -> None:
+        lane, held = NightLane(), TimedHolds(self.trace, clock=lambda: self.now)
+        before = len(self.of("backlog.split_proposed"))
+        serve_groom_needs([i for i in self.board.listed() if not held(i)], lane, self._groomed)
+        wrote = [str(p["external_id"]) for _, p in self.of("backlog.split_proposed")[before:]]
+        self.looks.append((self.now, lane.asked, wrote))
+        super()._pass_ended()
+
+    def _groomed(self, kind: str, payload: dict[str, object]) -> None:
+        """Keep a written proposal on the trace; the recorded failures already stand for the lane's own."""
+        if kind == "backlog.split_proposed":
+            self.emit(kind, payload)
+
+
 def test_the_replay_names_issue_863_as_the_blocker_within_15_minutes(tmp_path: Path) -> None:
     """Acceptance 1: ``flow.idle`` names issue #863 as the proposal the four issues wait on, in time."""
     replay = Replay(tmp_path / "trace.jsonl").run()
@@ -235,6 +276,42 @@ def test_the_replay_holds_issue_863_with_evidence_and_the_groomer_reaches_the_fo
     assert groomer.passes(replay.board, len(WAITING) + 1) == list(WAITING)
     assert BLOCKER not in groomer.asked
     assert groomer.handed == []
+
+
+def test_the_look_after_the_hold_grooms_one_of_the_four(tmp_path: Path) -> None:
+    """Acceptance 2: until the hold every look asks for issue #863; the next look grooms a waiting issue."""
+    replay = GroomingReplay(tmp_path / "trace.jsonl").run()
+    [(held_at, _)] = replay.of("flow.relieved")
+    before = [(asked, wrote) for at, asked, wrote in replay.looks if at <= held_at]
+    assert before
+    assert all(asked == [BLOCKER] and not wrote for asked, wrote in before)
+    at, asked, wrote = next(look for look in replay.looks if look[0] > held_at)
+    assert at - held_at <= INTERVAL
+    assert BLOCKER not in asked
+    assert len(wrote) == 1
+    assert wrote[0] in WAITING
+    assert replay.of("backlog.split_proposed")[0][0] == at
+
+
+def test_the_grooming_replay_uses_stand_ins_only_and_repeats_exactly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Acceptance 3: no process, no wall clock, and two runs in one process record the same."""
+
+    def refused(*_args: object, **_kwargs: object) -> None:
+        message = "the replay must start no process and read no wall clock"
+        raise AssertionError(message)
+
+    monkeypatch.setattr(subprocess, "Popen", refused)
+    monkeypatch.setattr(subprocess, "run", refused)
+    first = GroomingReplay(tmp_path / "first.jsonl").run()
+    second = GroomingReplay(tmp_path / "second.jsonl").run()
+    assert first.events == second.events
+    assert first.looks == second.looks
+    assert first.trace.read_text(encoding="utf-8") == second.trace.read_text(encoding="utf-8")
+    times = [at for at, _, _ in first.events]
+    assert min(times) >= _at(first.records[0])
+    assert max(times) <= _at(first.records[-1])
 
 
 def test_the_hold_of_issue_863_undoes_itself_when_its_time_is_up(tmp_path: Path) -> None:
