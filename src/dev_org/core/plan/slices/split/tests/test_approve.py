@@ -29,6 +29,7 @@ from dev_org.core.plan.slices.split.tests.split_board import issue_body as _body
 from dev_org.core.plan.slices.split.tests.split_board import timeout_board as _timeout_board
 from dev_org.entries.cli.cli_shell import CliError, Exit
 from dev_org.entries.commands import approve as approve_command
+from dev_org.entries.commands import status as status_module
 from dev_org.model.slices.slice_parser import Criterion, parse_slice
 
 
@@ -216,6 +217,7 @@ def test_the_approve_command_carries_out_the_split(
     board = _timeout_board()
     monkeypatch.setattr(approve_command, "_board_for", lambda _repo: board)
     monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", lambda _command: False)
+    monkeypatch.setattr(status_module, "issue_now", lambda _n: status_module.IssueNow(lines=[], needs_you=0))
     code = approve_command.approve(argparse.Namespace(issue="16", repo="owner/repo", dry_run=False))
     assert code == 0
     assert "split #16 into #23" in capsys.readouterr().out
