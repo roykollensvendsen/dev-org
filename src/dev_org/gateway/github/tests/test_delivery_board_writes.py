@@ -219,6 +219,8 @@ def delivery(origin: Path, github: GitHub, tmp_path: Path, monkeypatch: pytest.M
     monkeypatch.setattr(delivery_wiring, "_run_delivery", REAL_DELIVERY)
     monkeypatch.setattr(delivery_wiring, "delivery_clone_remote", lambda _repo: str(origin))
     monkeypatch.setattr(delivery_wiring, "apply_tmux_view", lambda **_: None)
+    # The owner added ``ready``; this made-up GitHub has no GraphQL to ask (issue #6594).
+    monkeypatch.setattr(delivery_wiring, "ready_author_reader", lambda repo: lambda _id: repo.split("/")[0])
     # The project's own check always passes, and it runs without the sealed box, which needs Podman.
     monkeypatch.setattr(settings, "project_check_commands", lambda _repo: ("true",))
     monkeypatch.setattr(attempt_run, "CheckBox", lambda **_: run_check)

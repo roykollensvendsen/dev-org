@@ -61,6 +61,7 @@ __all__ = [
     "install_hooks",
     "memory_journal",
     "open_prs",
+    "ready_author_reader",
     "show_board",
     "show_pull_requests",
 ]
@@ -92,6 +93,13 @@ def closed_states_reader() -> Callable[[str, AbstractSet[str]], dict[str, str]]:
     """The dependency-state reader ``dev-org ready-check`` hands the board door (issues #3531, #3920)."""
     return lambda repo, numbers: _dependency_reads.closed_dependency_states(
         shutil.which("gh") or "gh", repo, numbers, run=gh_app_run.run_gh
+    )
+
+
+def ready_author_reader(repo: str) -> Callable[[str], str | None]:
+    """Who last added ``ready`` to an issue, asked by the delivery right before its engine (issue #6594)."""
+    return lambda external_id: _board_reads.ready_author(
+        shutil.which("gh") or "gh", repo, external_id, run=gh_app_run.run_gh
     )
 
 

@@ -25,7 +25,7 @@ from dev_org import engine_facts, gh_app_run, hub_facts, settings
 from dev_org.attempts import dispatch, lease_takeover, trajrl_checks, trajrl_place
 from dev_org.attempts.records import issue_records
 from dev_org.core import delivery_hooks, tmux_ending
-from dev_org.core.delivery_error import DeliveryError
+from dev_org.core.delivery_error import DeliveryError, DeliveryRefusedError
 from dev_org.core.limits import LimitsError
 from dev_org.runtime.check_box import CheckBox
 from dev_org.settings import claude_code_budget as _claude_code_budget
@@ -376,6 +376,8 @@ def _runner(run: _Run, gateway: Any, engine: Any, durable_sink: Any) -> Any:
     runner.lint_commands = () if own_checks else (seams.DELIVERY_LINT_COMMAND,)
     # A redelivery also runs the tests its pull request is red on in CI (issue #5501).
     runner.red_tests_of = functools.partial(seams.red_tests, trace)
+    # A stranger's ``ready`` is refused before the engine runs (DEL-R39, issue #6594).
+    runner.ready_author_of = seams.ready_author_reader(run.args.repo)
     runner.check_runner = CheckBox(git_dir=run.workspace / ".git", forbidden=(forms.config_dir(),))
     return runner
 
@@ -405,14 +407,26 @@ def _record_start(run: _Run, engine: Any, durable_sink: Any) -> str:
 
 def _report_failure(run: _Run, error: DeliveryError) -> None:
     """Print why the delivery failed, with the model step for an unknown model (CLI-R7)."""
-    refusal = getattr(error, "refusal", None)
-    if refusal is None or refusal.reason != "model_unknown":
+    lines = _refusal_lines(run, error)
+    if lines is None:
         print(f"dev-org deliver: {error}")  # noqa: T201
         return
+    short, why, step = lines
+    print(f"error: {short}")  # noqa: T201
+    print(f"  why:  {why}")  # noqa: T201
+    print(f"  next: {step}")  # noqa: T201
+
+
+def _refusal_lines(run: _Run, error: DeliveryError) -> tuple[str, str, str] | None:
+    """The error, why and next lines of a refusal, or None for a failure that is none."""
+    if isinstance(error, DeliveryRefusedError):  # such as a stranger's ``ready`` (issue #6594)
+        return error.refusal.error, error.refusal.why, error.refusal.next
+    refusal = getattr(error, "refusal", None)
+    if refusal is None or refusal.reason != "model_unknown":
+        return None
     number = run.external_id.removeprefix("GH-")
-    print(f"error: {run.external_id} was not delivered")  # noqa: T201
-    print(f"  why:  model unknown: {refusal.words}")  # noqa: T201
-    print(f"  next: dev-org deliver {number} --model <a model the provider knows>")  # noqa: T201
+    step = f"dev-org deliver {number} --model <a model the provider knows>"
+    return f"{run.external_id} was not delivered", f"model unknown: {refusal.words}", step
 
 
 def _deliver(run: _Run, runner: Any, after: Any, task_id: str) -> int:
