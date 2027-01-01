@@ -14,10 +14,10 @@ from dev_org.core.board.loop.limits import Limits, attempt_time_for
 from dev_org.core.observe.flow.flow.diagnosis import DEFAULT_BUDGET_S, issue_durations
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping
     from pathlib import Path
 
-    TraceReader = Callable[[Path], Sequence[Mapping[str, object]]]
+    TraceReader = Callable[[Path], Iterable[Mapping[str, object]]]
 
 
 def for_issue(limits: Limits, trace: Path, external_id: str, *, read: TraceReader) -> int:

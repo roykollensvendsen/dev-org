@@ -184,13 +184,21 @@ def _unfinished_ends(records: list[Mapping[str, object]], wanted: set[int]) -> l
     return sorted((e for e in ends if e.outcome in {"draft", "no-pr"}), key=lambda e: e.at)
 
 
+def _of_an_attempt(record: Mapping[str, object]) -> bool:
+    """Whether a record can weigh in an attempt's length: it names an attempt, or ends a delivery.
+
+    Only these are kept, so a streamed 600 MB trace holds about one record in a hundred (issue #6664).
+    """
+    return bool(record.get("attempt_id")) or record.get("event_type") == "delivery.ended"
+
+
 def issues_durations(records: Iterable[Mapping[str, object]], issues: Iterable[int]) -> dict[int, list[int]]:
     """:func:`issue_durations` for many issues, reading the trace once (issue #5986).
 
     Reading it once per issue took 5.3 seconds an issue on a trace of 1.4
     million records, so the split step over 204 open issues outlived the loop.
     """
-    every = list(records)
+    every = [r for r in records if _of_an_attempt(r)]
     wanted = set(issues)
     unfinished = _unfinished_ends(every, wanted)
     durations = _durations(every, unfinished)
