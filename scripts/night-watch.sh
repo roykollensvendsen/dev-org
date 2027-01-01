@@ -1117,14 +1117,14 @@ run_pin_trial() {
     return 1
 }
 
-#: Grow and restart the delivery loop: if it is not running, start it (never
-#: over a live delivery); otherwise restart it on a code advance, and kill and
-#: restart a genuinely stuck one (silent-past-the-bound with no live session).
-#: A loop that refused a stale checkout gets the rig synced first (t-GH-1404).
+#: Start a loop that is not running (never over a live delivery), restart one on a code advance or stuck;
+#: a stale checkout is synced first (t-GH-1404), and the operator's pause touches nothing (issue #6640).
 . "$SCRIPT_DIR/night-watch-stale-sync.sh" 2>/dev/null || stale_sync_before_start() { return 0; }
 . "$SCRIPT_DIR/night-watch-block-lift.sh" 2>/dev/null || lift_measured_block() { return 0; }
+. "$SCRIPT_DIR/night-watch-pause.sh" 2>/dev/null || loop_paused() { return 1; }
 ensure_loop_healthy() {
     stop_lingering_loop  # a loop alive long after its loop.stopped is ended first (issue #5731)
+    loop_paused && return 0
     if ! loop_running; then
         [ "${NIGHT_WATCH_NO_START:-0}" = "1" ] && return 0  # test hook: a --health test never starts the real loop
         stale_sync_before_start && start_loop_without_stepping_on_live_delivery; return 0

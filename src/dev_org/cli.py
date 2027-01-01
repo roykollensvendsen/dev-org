@@ -108,6 +108,7 @@ from dev_org.commands.work_groom import GroomParts
 from dev_org.completion import COMMAND_HELP
 from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
 from dev_org.core.merge import make_merge_policy
+from dev_org.loop_control import pause as _pause
 from dev_org.loop_wiring import merge_gateway as _merge_gateway
 from dev_org.loop_wiring.groom_split import SPLIT_STEPS, TimedHolds
 from dev_org.loop_wiring.kept_partial import GitKeptPartial
@@ -180,6 +181,7 @@ COMMANDS: tuple[str, ...] = (
     "needs",
     "next",
     "node",
+    "pause",
     "places",
     "project",
     "epics-file",
@@ -188,6 +190,7 @@ COMMANDS: tuple[str, ...] = (
     "reconstruct",
     "ready-check",
     "restart",
+    "resume",
     "roles",
     "sandbox",
     "say",
@@ -261,6 +264,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "needs": _needs.needs,
     "next": _next.next_cmd,
     "node": _node.node,
+    "pause": _pause.pause,
     "places": _places.places,
     "project": _project.project,
     "epics-file": _epics_file.epics_file,
@@ -269,6 +273,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "reconstruct": _reconstruct.reconstruct,
     "ready-check": _ready_check.ready_check,
     "restart": _restart.restart,
+    "resume": _pause.resume,
     "roles": _roles.roles_cmd,
     "sandbox": _sandbox.sandbox,
     "say": _answer.say,

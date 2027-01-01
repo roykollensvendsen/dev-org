@@ -570,6 +570,8 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     ),
     "steer": (_TASK, _ATTEMPT, _TEXT, *_IDENTITY),
     "stop": (_DRY_RUN,),
+    "pause": (Option(("--reason",), "why the loop is paused, shown in the watch's log and in status"),),
+    "resume": (Option(("--force",), "start the loop even on a hub the checks refuse", action="store_true"),),
     "thread": (Option(("--thread",), "the thread id (a question's message id)", dest="thread_id"),),
     "tmux": (Option(("--apply",), "create or update real devorg- tmux sessions", action="store_true"),),
     "transcript": (
