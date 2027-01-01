@@ -28,6 +28,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from dev_org.entries.voice.codes import CodeStore, OpenCode
+from dev_org.entries.voice.records_write import write_json
 from dev_org.entries.voice.say import build_say
 from dev_org.entries.voice.steer_facts import (
     _RUNNING_STATES,
@@ -153,7 +154,7 @@ def _append_log_event(log_path: Path, event: dict[str, Any]) -> None:
         if isinstance(loaded, dict) and isinstance(loaded.get("events"), list):
             log_data = loaded
     log_data["events"] = [*log_data["events"], event]
-    log_path.write_text(json.dumps(log_data, indent=2) + "\n")
+    write_json(log_path, log_data)
 
 
 def _loop_after(action: str, snapshot: dict[str, Any], now: datetime) -> dict[str, Any]:
@@ -181,7 +182,7 @@ def _write_loop_file(loop_path: Path, new_loop: dict[str, Any]) -> None:
         if isinstance(loaded_loop, dict):
             base_loop = loaded_loop
     base_loop.update(new_loop)
-    loop_path.write_text(json.dumps(base_loop, indent=2) + "\n")
+    write_json(loop_path, base_loop)
 
 
 class SteerService:
@@ -566,7 +567,7 @@ class SteerService:
                 labels = issue.get("labels")
                 if isinstance(labels, list):
                     issue["labels"] = [label for label in labels if label != "needs:human"]
-        board_path.write_text(json.dumps(loaded, indent=2) + "\n")
+        write_json(board_path, loaded)
 
 
 __all__ = ["MAX_TEXT_LENGTH", "SEEN_TIMEOUT_SECONDS", "SteerService", "TokenValid"]
