@@ -336,6 +336,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
     ),
     "interrupt": (),
+    "keep": (Option(("--once",), "look once: start the loop if it is lost, then exit", action="store_true"),),
     "iteration": (Option(("--repo",), "the repository whose milestone to read", default=_REPO_DEFAULT),),
     "issue-size": (_REPO, Option(("--json",), "print the measure as JSON", action="store_true")),
     "issue": (

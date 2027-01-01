@@ -51,6 +51,7 @@ COMMAND_HELP: dict[str, str] = {
     "issue": "edit an issue's body through dev-org, once the slice grammar passes it",
     "issue-check": "check an issue body against the slice grammar, or sweep every open issue",
     "issue-size": "which issue traits made deliveries end unfinished in the last 14 days",
+    "keep": "start a lost loop again within 60 s; --once: look once, then exit",
     "iteration": "print one iteration's report from the board and the log",
     "knowledge": "share or query a durable knowledge item (experience memory)",
     "lessons": "list the written lessons by category, with counts",
