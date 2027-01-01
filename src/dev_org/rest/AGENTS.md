@@ -20,10 +20,12 @@ of its own. `dev-org api serve` starts it, on the operator's hub only.
 
 1. **Connection**: the socket file has mode 0600, so only its owner connects.
 2. **Request**: `answer` reads one JSON object from one line.
-3. **Route**: `_dispatch` knows only `events`, `inbox` and `send`.
+3. **Route**: `_dispatch` knows only `events`, `inbox`, `send` and `say`.
 4. **Caller**: `RestService` checks the token before it reads or writes.
 5. **Work**: `events` reads the log; with `"log": true`, the page `dev-org log`
-   prints, from the reader `api serve` passes in. The rest use `SessionComms`.
+   prints, from the reader `api serve` passes in. `inbox` and `send` use
+   `SessionComms`; `say` runs the hub's own `dev-org say`, which `api serve`
+   passes in.
 
 `queue_delay` and `perform_action` go to `EntryService`, the service all entries
 share, which asks the access rules. No socket route reaches them yet.
