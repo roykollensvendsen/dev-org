@@ -5,9 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from dev_org.core import attempt_count
+from dev_org.core.attempt_count import FAILURE_LIMIT
 from dev_org.core.board import BoardIssue, wait_reasons
 from dev_org.core.delivery.stopped_note import last_allowed
-from dev_org.core.draft_end import FAILURE_LIMIT
 from dev_org.core.idle_groom_round import groom_after_empty_look
 from dev_org.core.set_aside import SET_ASIDE_EVENT, aside_of, came_back, waits_for
 from dev_org.loop_wiring.stopped_step import BoardStopped

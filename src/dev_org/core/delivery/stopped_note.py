@@ -17,11 +17,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, cast, runtime_checkable
 
+from dev_org.core.attempt_count import FAILURE_LIMIT
 from dev_org.core.branches import _issue_number
 from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.comments import AttemptsFailedFacts, CommentBoard, post_attempts_failed
 from dev_org.core.delivery import on_main
-from dev_org.core.draft_end import FAILURE_LIMIT
 from dev_org.core.draft_retry import OpenPrLookup
 
 if TYPE_CHECKING:

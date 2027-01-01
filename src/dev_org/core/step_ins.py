@@ -19,7 +19,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.attempt_count import STOP_REASON, STOPPED_PREFIX
+from dev_org.core.attempt_count import STOP_REASON
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
