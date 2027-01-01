@@ -1,0 +1,14 @@
+diff --git a/src/dev_org/foundation/state/AGENTS.md b/src/dev_org/foundation/state/AGENTS.md
+index 8cfe5e388..2c4ba7c88 100644
+--- a/src/dev_org/foundation/state/AGENTS.md
++++ b/src/dev_org/foundation/state/AGENTS.md
+@@ -51,8 +51,7 @@ The caller builds a model from `models.py`, which checks the fields. `save_` met
+ 
+ ## What it may use
+ 
+-No other dev-org module: `uses` in `module.toml` is empty, and `tests/test_architecture.py` refuses such an import.
+-Let the caller pass in what is needed. A new store method goes in its record's contract and both stores; `src/dev_org/foundation/state/tests/test_store_contract.py` runs the same checks on each.
++No other dev-org module: `uses` in `module.toml` is empty, and `tests/test_architecture.py` refuses such an import. Let the caller pass in what is needed. A new store method goes in its record's contract and both stores; `src/dev_org/foundation/state/tests/test_store_contract.py` runs the same checks on each.
+ 
+ ## Skills it loads
+ 
