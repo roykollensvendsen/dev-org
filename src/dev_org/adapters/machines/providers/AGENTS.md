@@ -25,12 +25,12 @@ is `src/dev_org/adapters/agents/sandbox/trajrl_adapter.py`, not a file here.
 
 **Real rules and checks that contact no vendor themselves:**
 - `spend.py`: `SpendGuard`, the daily spending cap.
+- `unrecorded_sweep.py`: ends dev-org's machines that have no record.
 - `job_request.py`: only passes on `JobRequest` from `model/machines/machines_door.py`.
 - `contracts.py`: the profiles, reports and protocols the backends share.
 - `trajrl/pinned.py`: `admit` refuses a changed vendor program, an expired
   sign-in or a machine with no measured launch policy.
-- `attestation/intel_tdx.py`, `attestation/nvidia.py`: check a report's form;
-  they check who signed it only when the vendor's own tool is installed.
+- `attestation/intel_tdx.py`, `attestation/nvidia.py`: check a report's form, and its signer with the vendor's tool.
 - `attestation/common.py`: the shared error and how strong a check was.
 - `attestation/__init__.py`: `verify` picks the check; no rental calls it yet.
 - `__init__.py`, `trajrl/__init__.py`: only pass on names.
@@ -52,7 +52,7 @@ is `src/dev_org/adapters/agents/sandbox/trajrl_adapter.py`, not a file here.
 
 ## What it may use
 
-Only `uses` in `module.toml`: the journal and the core's job values. Never `agents/` or `gateway/`.
+Only `uses` in `module.toml`: the journal, the rental rows' names and the core's job values. Never `agents/` or `gateway/`.
 
 ## Skills it loads
 
