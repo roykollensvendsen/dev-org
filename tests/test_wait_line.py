@@ -7,13 +7,11 @@ from __future__ import annotations
 
 import contextlib
 import io
-from typing import TYPE_CHECKING
+
+import pytest
 
 from dev_org.entries.cli import cli_shell
 from dev_org.foundation.support.wait_line import WaitLine
-
-if TYPE_CHECKING:
-    import pytest
 
 
 class FakeTerminal(io.StringIO):
@@ -67,6 +65,23 @@ def test_the_ending_line_counts_to_the_end_of_the_wait_not_to_the_last_redraw() 
     assert stream.getvalue().endswith("\rwaited for GitHub 7s\n")
 
 
+@pytest.mark.parametrize(("columns", "width"), [("200", 80), ("80", 80), ("60", 40)])
+def test_a_long_name_is_cut_so_every_line_fits_and_keeps_its_time(
+    monkeypatch: pytest.MonkeyPatch, columns: str, width: int
+) -> None:
+    monkeypatch.setenv("COLUMNS", columns)
+    stream, clock = FakeTerminal(), FakeClock()
+    with WaitLine("the board of " + "x" * 200, stream=stream, clock=clock, threaded=False) as line:
+        clock.now = 754.0
+        line.tick()
+    moving, _wiped, ending = stream.getvalue().split("\r")[1:]
+    assert len(moving) == len(ending.rstrip("\n")) == width
+    assert moving.startswith("waiting for the board of x")
+    assert moving.endswith("x…… 754s")
+    assert ending.startswith("waited for the board of x")
+    assert ending.endswith("x… 754s\n")
+
+
 def test_a_wait_that_fails_still_says_how_long_it_took() -> None:
     assert _stopped_by(OSError()).endswith("\rwaited for GitHub 2s\n")
 
@@ -90,16 +105,12 @@ def _stopped_by(error: BaseException) -> str:
     return stream.getvalue()
 
 
-def test_a_wait_of_a_second_or_less_draws_nothing() -> None:
-    stream = FakeTerminal()
-    _wait(stream, steps=(0.4, 1.0))
-    assert stream.getvalue() == ""
-
-
-def test_a_pipe_gets_nothing_for_the_wait() -> None:
-    stream = FakeTerminal(tty=False)
-    _wait(stream)
-    assert stream.getvalue() == ""
+def test_a_short_wait_and_a_pipe_or_file_get_nothing_at_all() -> None:
+    terminal, pipe = FakeTerminal(), FakeTerminal(tty=False)
+    _wait(terminal, steps=(0.4, 1.0))
+    _wait(pipe)
+    assert terminal.getvalue() == ""
+    assert pipe.getvalue() == ""
 
 
 def test_json_output_on_a_terminal_gets_nothing_for_the_wait() -> None:
