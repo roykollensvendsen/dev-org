@@ -24,6 +24,8 @@ import textwrap
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
+from dev_org.entries.cli.help_examples import SHOWN, Shown
+
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Iterable
@@ -351,18 +353,26 @@ def _same_words(sentence: str, purpose: str) -> bool:
     return sentence.rstrip(".").casefold() == purpose.rstrip(".").casefold()
 
 
+def _shown(name: str) -> Shown:
+    """The examples and see-also commands of ``name``: from its written block, else from the shared table."""
+    written = _COMMAND_HELP.get(name)
+    if written is None:
+        return SHOWN.get(name, Shown((), ()))
+    return Shown(_strings(written.get("examples")), _strings(written.get("see_also")))
+
+
 def examples_block(name: str) -> str:
     """The examples part of ``name``'s help, or empty when none is written."""
-    shown = _strings(_COMMAND_HELP.get(name, {}).get("examples"))
-    return "\n".join(["Examples", *(f"  {example}" for example in shown)]) if shown else ""
+    examples = _shown(name).examples
+    return "\n".join(["Examples", *(f"  {example}" for example in examples)]) if examples else ""
 
 
 def _closing(name: str) -> str:
     """The exit codes of ``name``, then the commands to see also when it names any."""
     lines = [shared_exit_codes_help(name)]
-    seen = _strings(_COMMAND_HELP.get(name, {}).get("see_also"))
-    if seen:
-        lines.append("See also: " + ", ".join(str(item) for item in seen))
+    see_also = _shown(name).see_also
+    if see_also:
+        lines.append("See also: " + ", ".join(see_also))
     return "\n".join(lines)
 
 
@@ -407,9 +417,9 @@ def plain_words(text: str) -> str:
     return _CITATION.sub("", text)
 
 
-def _strings(value: object) -> tuple[object, ...]:
+def _strings(value: object) -> tuple[str, ...]:
     """A stored tuple of strings, or the empty tuple when the value is not one."""
-    return tuple(cast("Iterable[object]", value)) if value else ()
+    return tuple(cast("Iterable[str]", value)) if value else ()
 
 
 __all__ = [
