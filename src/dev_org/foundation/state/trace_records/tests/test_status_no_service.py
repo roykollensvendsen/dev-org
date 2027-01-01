@@ -45,7 +45,7 @@ def test_no_status_command_file_imports_the_service() -> None:
 
 
 def test_each_name_comes_from_the_module_that_defines_it() -> None:
-    assert vars(status)["read_trace_records"] is trace.read_trace_records
+    assert vars(status)["records_of"] is trace.records_of
     assert vars(status)["RawTraceTail"] is trace.RawTraceTail
     assert vars(health_gather)["load_trace"] is trace.load_trace
     assert vars(health_gather)["RecoveryStore"] is recovery.RecoveryStore

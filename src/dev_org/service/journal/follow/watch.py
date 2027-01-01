@@ -21,8 +21,9 @@ from dev_org.foundation.state.trace_records.recovery import RecoveryStore
 from dev_org.foundation.state.trace_records.trace import (
     TraceRecords,
     _parse_ts,
+    has_records,
+    iter_trace,
     load_trace,
-    read_trace_records,
 )
 from dev_org.foundation.support import text_fit
 from dev_org.foundation.support.profile import hub_credentialed, require_hub_dsn
@@ -165,14 +166,14 @@ def _delivery_finished(events: list[Event], stop_task: str | None) -> bool:
 
 
 def _recovery_trace_has_events(trace: pathlib.Path) -> bool:
-    """Whether the recovery trace holds any well-formed event."""
-    return bool(read_trace_records(trace))
+    """Whether the recovery trace holds any well-formed event; it reads at most one record."""
+    return has_records(trace)
 
 
 def _trace_latest_occurred(trace: pathlib.Path) -> datetime | None:
     """The newest ``occurred_at`` of the recovery trace, or None when empty."""
     newest: datetime | None = None
-    for record in read_trace_records(trace):
+    for record in iter_trace(trace):
         occurred = record.get("occurred_at")
         if not occurred:
             continue

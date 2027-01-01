@@ -25,9 +25,7 @@ INSTALL_COMMAND = f"uv tool install git+https://github.com/{REPO}"
 
 def _newest_start(trace: Path) -> dict[str, object] | None:
     """The payload of the newest ``loop.started`` record in the trace, or None."""
-    starts = [
-        record for record in service.read_trace_records(trace) if record.get("event_type") == "loop.started"
-    ]
+    starts = service.records_of(trace, {"loop.started"})
     if not starts:
         return None
     payload = starts[-1].get("payload")
