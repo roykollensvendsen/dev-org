@@ -90,6 +90,9 @@ allowed-confusables = ["›"]
 "scripts/record_view_durations.py" = ["S603"]
 # The script that looks for tests coupled by their order starts pytest.
 "scripts/order_check.py" = ["S603"]
+# The one-go folder move of ADR-DEV-047 prints its summary, starts git and ruff, and is
+# one long codemod run once; it leaves with the move.
+"scripts/folder_move.py" = ["T201", "S603", "S607", "C901", "PLR0912", "PLR0913", "PLR0917"]
 "conftest.py" = ["S101", "ANN", "D1", "PLR2004", "INP001", "S603", "S607", "E501"]
 "tests/*" = ["S101", "ANN", "D1", "PLR2004", "INP001", "S603", "S607", "E501"]
 # The scenario modules under tests/backlog/ are test support code written by
