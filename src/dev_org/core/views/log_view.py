@@ -279,14 +279,17 @@ def live_words(records: Sequence[LogRecord]) -> str:
 def fold_key(record: LogRecord) -> str | None:
     """The key that makes neighbouring records fold into one line (LOG-R17).
 
-    ``edited`` lines of one attempt fold together, and ``idle`` lines with
-    the same words; every other event never folds. None means the record
+    ``edited`` lines of one attempt fold together, ``idle`` lines with
+    the same words, and ``no_place`` waits of one issue for one resource
+    (issue #6634); every other event never folds. None means the record
     stands on its own line.
     """
     if record.event_type == "work.edited":
         return f"edited:{record.issue}:{record.attempt}"
     if record.event_type == "loop.idle":
         return f"idle:{record.text}"
+    if record.event_type == "loop.no_place":
+        return f"no_place:{record.issue}:{record.payload.get('resource')}:{record.text}"
     return None
 
 
@@ -296,7 +299,8 @@ def fold(records: Sequence[LogRecord], read_at: datetime) -> list[LogRecord]:
     A fold shows time, never a count of looks (LOG-R17). Neighbouring
     ``edited`` lines of one attempt become ``<n> edits in <k> files, last
     at HH:MM:SS`` at the time of the first; neighbouring ``idle`` lines
-    with the same words end in ``; again at HH:MM:SS``. Any other line
+    with the same words end in ``; again at HH:MM:SS``; neighbouring
+    ``no_place`` waits end in the span they lasted, ``; for 12 min``. Any other line
     between them ends the fold, and ``--json`` never folds.
     """
     out: list[LogRecord] = []
@@ -336,7 +340,24 @@ def _folded(group: Sequence[LogRecord], read_at: datetime) -> LogRecord:
                 files.update(item for item in listed if isinstance(item, str))
         text = f"{_counted(len(group), 'edit')} in {_counted(len(files), 'file')}, last at {when}"
         return dataclasses.replace(first, text=text)
+    if first.event_type == "loop.no_place":
+        return dataclasses.replace(first, text=f"{first.text}; for {_span(group, read_at)}")
     return dataclasses.replace(first, text=f"{first.text}; again at {when}")
+
+
+def _span(group: Sequence[LogRecord], read_at: datetime) -> str:
+    """How long a run of waits lasted, first to last: ``40 s``, ``12 min`` or ``2 h 5 min``."""
+    start = local_time(group[0].occurred_at, read_at.tzinfo)
+    end = local_time(group[-1].occurred_at, read_at.tzinfo)
+    seconds = int((end - start).total_seconds()) if start is not None and end is not None else 0
+    if seconds < _MINUTE:
+        return f"{seconds} s"
+    hours, minutes = divmod(seconds // _MINUTE, _MINUTE)
+    return f"{hours} h {minutes} min" if hours else f"{minutes} min"
+
+
+#: Seconds in a minute, and minutes in an hour.
+_MINUTE = 60
 
 
 def _counted(number: int, noun: str) -> str:
