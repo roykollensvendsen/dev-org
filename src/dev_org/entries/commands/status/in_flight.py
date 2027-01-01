@@ -16,12 +16,14 @@ if TYPE_CHECKING:
 
     from dev_org.foundation.state.models import Event
 
-#: The steps after the engine's turn that keep an attempt in flight.
-FINISH_STEPS = frozenset({"checks.local", "branch.pushed"})
+#: The end of the engine's turn and the steps after it, which keep an attempt
+#: in flight. The turn's end counts because ``checks.local`` is written only
+#: when the checks are over, so nothing newer stands while they work.
+FINISH_STEPS = frozenset({"session.ended", "checks.local", "branch.pushed"})
 
-#: The markers that close a session or end the attempt; a finish step counts
-#: only when it comes after the newest of them.
-CLOSERS = frozenset({"session.ended", "delivery.finished", "loop.delivered", "loop.failed", "attempt.died"})
+#: The markers that end the attempt; a finish step counts only when it comes
+#: after the newest of them.
+CLOSERS = frozenset({"delivery.finished", "loop.delivered", "loop.failed", "attempt.died"})
 
 #: What one attempt's events say: its pull request opened, it is finishing
 #: after the engine's turn, or nothing beyond the supervisor's own reading.
