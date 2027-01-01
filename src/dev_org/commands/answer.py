@@ -22,7 +22,6 @@ words into issue 13's running engine session and records them as
 
 from __future__ import annotations
 
-import os
 import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
@@ -33,7 +32,7 @@ from dev_org.cli_errors import Code
 from dev_org.cli_shell import Exit, issue_arg, text_arg
 from dev_org.commands import durable_store, message_wiring, privilege, status
 from dev_org.core.message_channel import MessageChannel, MessageEvents
-from dev_org.profile import hub_credentialed
+from dev_org.profile import hub_client_token
 from dev_org.state import forms
 from dev_org.state.local_api_client import request
 from dev_org.state.models import Event
@@ -41,7 +40,6 @@ from dev_org.state.store import TaskStore
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Mapping
     from pathlib import Path
 
     from dev_org.state.models import Attempt, Task
@@ -276,7 +274,7 @@ def say(args: argparse.Namespace) -> int:
     number = str(issue_arg(getattr(args, "issue", "") or None, command="say"))
     text = text_arg(list(getattr(args, "words", [])), command="say", noun="your words")
     dry_run = bool(getattr(args, "dry_run", False))
-    token = client_token()
+    token = hub_client_token()
     if token is not None:
         # A client that is not the hub says its words only through the hub (CLI-R40).
         lines = say_through_hub(number, text, token=token, path=forms.api_socket_path(), dry_run=dry_run)
@@ -320,20 +318,6 @@ def say_on_hub(number: str, text: str, *, dry_run: bool) -> dict[str, object]:
 # answers with the lines to print, or with the refusal its command would give.
 # Only the hub keeps the ledger of issued tokens, so a token that was revoked or
 # has ended (CLI-R41) is refused there.
-
-#: The variable a client's session token is read from.
-SESSION_VARIABLE = "DEVORG_SESSION_TOKEN"
-
-
-def client_token(env: Mapping[str, str] | None = None) -> str | None:
-    """The session token of a client that speaks through the hub, or None on the hub.
-
-    The hub, and a node with its own token, say the words themselves.
-    """
-    env = dict(os.environ) if env is None else env
-    if hub_credentialed(env) or env.get("DEVORG_NODE_TOKEN"):
-        return None
-    return env.get(SESSION_VARIABLE) or None
 
 
 def _refusal(error: cli_errors.CliError) -> dict[str, object]:
@@ -390,4 +374,4 @@ def _hub_lines(result: dict[str, Any]) -> list[str]:
     )
 
 
-__all__ = ["answer", "client_token", "say", "say_on_hub", "say_through_hub"]
+__all__ = ["answer", "say", "say_on_hub", "say_through_hub"]
