@@ -35,6 +35,8 @@ REQUIRED = ("docs", "tests")
 DONE = {"docs": "success", "tests": "success"}
 HANGS = {"docs": "success", "tests": "in_progress"}
 NEVER_STARTED = {"docs": "success"}
+#: What belongs to the pull request itself, so a change to it moves its last update on GitHub.
+PULL_FIELDS = {"head", "draft", "labels", "paths"}
 
 
 class Clock(datetime):
@@ -58,6 +60,12 @@ class Hub:
     labels: tuple[str, ...] = ()
     paths: tuple[str, ...] = ("src/dev_org/cli.py",)
     protection_readable: bool = True
+    #: Moved by every change to the pull request, as GitHub does (issue #6732).
+    updated_at: datetime = START
+
+    def main_sha(self) -> str:
+        """Main's head commit, which stays put here."""
+        return "main"
 
     def pull(self) -> dict[str, object]:
         """The pull request as GitHub's own answer holds it."""
@@ -71,7 +79,7 @@ class Hub:
             "labels": [{"name": name} for name in self.labels],
             "auto_merge": None,
             "mergeable_state": "blocked",
-            "updated_at": START.isoformat(),
+            "updated_at": self.updated_at.isoformat(),
         }
 
     def runs(self) -> dict[str, object]:
@@ -98,7 +106,7 @@ class Hub:
         return (
             self.pull()
             if path.endswith("/pulls/7")
-            else {"number": 7, "state": "open", "object": {"sha": "main"}}
+            else {"number": 7, "state": "open", "object": {"sha": self.main_sha()}}
         )
 
     def many(self, path: str) -> list[dict[str, object]]:
@@ -192,9 +200,12 @@ class Loop:
 
     def at(self, minutes: int, **hub: object) -> None:
         """One pass this many minutes after the start, after GitHub changed as given."""
+        now = START + timedelta(minutes=minutes)
         for name, value in hub.items():
             setattr(self.hub, name, value)
-        self.patch.setattr(Clock, "instant", START + timedelta(minutes=minutes))
+        if PULL_FIELDS & hub.keys():
+            self.hub.updated_at = now
+        self.patch.setattr(Clock, "instant", now)
         self.run()
 
     def flow(self, event: str) -> list[Mapping[str, object]]:
