@@ -672,11 +672,14 @@ def _continuable(peer: BoardIssue) -> bool:
     return peer.has_open_pr and not peer.has_ready_pr and not peer.labels & NO_RERUN_LABELS
 
 
-def _pick_key(issue: BoardIssue) -> tuple[int, int]:
-    """Priority band then issue number: the order of BOARD-R15."""
+def _pick_key(issue: BoardIssue) -> tuple[int, int, int]:
+    """A sent-back pull request's fix first, then priority band and number (BOARD-R15, issue #6675).
+
+    On 01.01 five red pull requests waited up to five hours while new issues took every lane.
+    """
     label = priority_label(issue.labels)
     band = int(label.removeprefix("prio:")) if label is not None else 9
-    return band, _number(issue)
+    return (0 if issue.continues_own_pr else 1), band, _number(issue)
 
 
 @dataclass(frozen=True)
