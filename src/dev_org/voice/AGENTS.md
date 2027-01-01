@@ -27,7 +27,8 @@ loop behind a spoken yes. The voice bridge starts it as a plug-in.
 - `steer.py`: the three steer tools.
 - `steer_facts.py`: reads the facts a steer answer needs out of one snapshot.
 - `say/`: turns an answer's fields into the words that are spoken.
-  - `say/needs.py`: an open stall's count and line, in the status view's words.
+  - `say/needs.py`: an open stall's count and line, in the status view's
+    words, and which needs are named when the list is cut.
 - `codes.py`: the one-time codes behind a spoken yes.
 
 ## What it may use
