@@ -678,7 +678,8 @@ def _measured_name(literal: str, plan: Plan, summary: Summary) -> str:
 def _inner_path(literal: str, plan: Plan, summary: Summary) -> str:
     """A string that is exactly one moved file or folder below the package, pointed at its new place."""
     body = literal.strip("\"'")
-    if literal[:1] not in "\"'" or not INNER.fullmatch(body) or "/" not in body:
+    # A lone folder such as "agents/" is left alone: the profile names grouped entries that way.
+    if literal[:1] not in "\"'" or not INNER.fullmatch(body) or "/" not in body.rstrip("/"):
         return literal
     rel = body.rstrip("/")
     if rel not in plan.files and rel not in plan.folders:
