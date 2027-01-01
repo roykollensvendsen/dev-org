@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from dev_org.core.log import LogRecord
 from dev_org.core.report import REPORT_JSON, Report, iteration_dir, read_report, render, write_report
 from dev_org.core.report.iteration_close import IterationSources, build_report
+from dev_org.core.step_ins import count_step_ins
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -100,3 +101,18 @@ def test_the_json_twin_holds_the_rows_and_old_reports_still_load(tmp_path: Path)
     assert old.step_ins is None
     assert old.deliveries.operator_step_ins.value == len(STEP_INS)
     assert HEADING not in render(old)
+
+
+def test_the_report_counts_step_ins_by_the_step_in_counters_rule() -> None:
+    """The report's rows of words, answers and stops agree with the counter of GEN-R25 (issue #6528)."""
+    records = (*STEP_INS, APPROVAL)
+    events = [{"name": r.event_type, "issue": r.issue, **r.payload} for r in records]
+    counts = count_step_ins(events=events)
+    kinds = [row.kind for row in _report(*records, *STARTED).step_ins or ()]
+
+    assert (kinds.count("said"), kinds.count("answered"), kinds.count("stopped")) == (
+        counts.said,
+        counts.answered,
+        counts.stopped,
+    )
+    assert counts.said + counts.answered + counts.stopped == 3

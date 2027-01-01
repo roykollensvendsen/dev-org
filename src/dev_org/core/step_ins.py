@@ -9,8 +9,10 @@ gives both. An edit by the operator to a slice's body after it was marked
 ready is one as well (GEN-R47).
 
 The record counts them (GEN-R39): this module is the count, the record is
-its reader. A rescue commit — a commit dev-org makes for work the engine
-left uncommitted — is not a step-in (spec/generations.md, the words).
+its reader. The iteration report asks :func:`event_step_in` which log
+events are step-ins, so the report and the count share one rule. A rescue
+commit — a commit dev-org makes for work the engine left uncommitted — is
+not a step-in (spec/generations.md, the words).
 """
 
 from __future__ import annotations
@@ -101,19 +103,30 @@ def count_step_ins(
     )
 
 
+def event_step_in(name: str, payload: Mapping[str, Any]) -> str | None:
+    """The kind of step-in one log event is, or ``None`` when it is none (GEN-R25).
+
+    ``said`` for the operator's words, ``answered`` for an answer that is
+    not an approval, ``stopped`` for an attempt ending with the operator's
+    stop. Whether the event belongs to a delivery is the caller's check.
+    """
+    if name == "operator.said":
+        return "said"
+    if name == "operator.answered":
+        return None if payload.get("kind") == "approval" else "answered"
+    if name == END_EVENT and _stop_reason(payload) == STOP_REASON:
+        return "stopped"
+    return None
+
+
 def _count_events(events: Iterable[Mapping[str, Any]]) -> tuple[int, int, int]:
     """The step-ins the log events hold: said, answered and stopped."""
-    said = answered = stopped = 0
+    counts = {"said": 0, "answered": 0, "stopped": 0}
     for event in events:
-        name = str(event.get("name", ""))
-        if name == "operator.said" and _issue_of(event) is not None:
-            said += 1
-        elif name == "operator.answered" and event.get("kind") != "approval":
-            if _issue_of(event) is not None:
-                answered += 1
-        elif name == END_EVENT and _stop_reason(event) == STOP_REASON:
-            stopped += 1
-    return said, answered, stopped
+        kind = event_step_in(str(event.get("name", "")), event)
+        if kind == "stopped" or (kind is not None and _issue_of(event) is not None):
+            counts[kind] += 1
+    return counts["said"], counts["answered"], counts["stopped"]
 
 
 def _is_foreign_commit(commit: Mapping[str, Any], known: set[str]) -> bool:
