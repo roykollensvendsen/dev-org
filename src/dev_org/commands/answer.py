@@ -22,21 +22,27 @@ words into issue 13's running engine session and records them as
 
 from __future__ import annotations
 
+import os
 import uuid
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org import cli_errors, cli_shell
 from dev_org import steer as _steer
+from dev_org.cli_errors import Code
 from dev_org.cli_shell import Exit, issue_arg, text_arg
-from dev_org.commands import durable_store, message_wiring, privilege, say_through_hub, status
+from dev_org.commands import durable_store, message_wiring, privilege, status
 from dev_org.core.message_channel import MessageChannel, MessageEvents
+from dev_org.profile import hub_credentialed
+from dev_org.rest.socket_server import request
 from dev_org.state import forms
 from dev_org.state.models import Event
 from dev_org.state.store import TaskStore
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Mapping
+    from pathlib import Path
 
     from dev_org.state.models import Attempt, Task
 
@@ -270,10 +276,10 @@ def say(args: argparse.Namespace) -> int:
     number = str(issue_arg(getattr(args, "issue", "") or None, command="say"))
     text = text_arg(list(getattr(args, "words", [])), command="say", noun="your words")
     dry_run = bool(getattr(args, "dry_run", False))
-    token = say_through_hub.client_token()
+    token = client_token()
     if token is not None:
         # A client that is not the hub says its words only through the hub (CLI-R40).
-        lines = say_through_hub.say(number, text, token=token, path=forms.api_socket_path(), dry_run=dry_run)
+        lines = say_through_hub(number, text, token=token, path=forms.api_socket_path(), dry_run=dry_run)
     else:
         privilege.gate_privileged("say")
         lines = _say_here(number, text, dry_run=dry_run)
@@ -303,9 +309,85 @@ def _say_here(number: str, text: str, *, dry_run: bool) -> list[str]:
 def say_on_hub(number: str, text: str, *, dry_run: bool) -> dict[str, object]:
     """The hub's ``dev-org say`` for a client, as the answer the socket sends back (CLI-R40)."""
     try:
-        return say_through_hub.said(_say_here(number, text, dry_run=dry_run))
+        return {"done": True, "lines": _say_here(number, text, dry_run=dry_run)}
     except cli_shell.CliError as error:
-        return say_through_hub.refused(error)
+        return _refusal(error)
 
 
-__all__ = ["answer", "say", "say_on_hub"]
+# ``dev-org say`` on a client that is not the hub (CLI-R40). A client holds a
+# session token and never the log store's address or password, so it hands the
+# issue and the words to the hub's local socket. The hub runs ``say_on_hub`` and
+# answers with the lines to print, or with the refusal its command would give.
+# Only the hub keeps the ledger of issued tokens, so a token that was revoked or
+# has ended (CLI-R41) is refused there.
+
+#: The variable a client's session token is read from.
+SESSION_VARIABLE = "DEVORG_SESSION_TOKEN"
+
+
+def client_token(env: Mapping[str, str] | None = None) -> str | None:
+    """The session token of a client that speaks through the hub, or None on the hub.
+
+    The hub, and a node with its own token, say the words themselves.
+    """
+    env = dict(os.environ) if env is None else env
+    if hub_credentialed(env) or env.get("DEVORG_NODE_TOKEN"):
+        return None
+    return env.get(SESSION_VARIABLE) or None
+
+
+def _refusal(error: cli_errors.CliError) -> dict[str, object]:
+    """The hub's answer when its ``dev-org say`` refused: the refusal, exit code included."""
+    return {
+        "done": False,
+        "message": error.message,
+        "why": error.why,
+        "next": error.next,
+        "exit": int(error.exit),
+        "code": error.code.value,
+    }
+
+
+def say_through_hub(number: str, text: str, *, token: str, path: Path, dry_run: bool) -> list[str]:
+    """Hand the words for issue ``number`` to the hub at ``path``; return the lines to print.
+
+    An unreachable hub changes nothing and exits 3 naming it; a refused token exits 4.
+    """
+    try:
+        reply = request(path, "say", token, issue=number, text=text, dry_run=dry_run)
+    except (OSError, ValueError) as error:
+        raise cli_errors.unreachable(
+            "nothing was said: the hub cannot be reached",
+            why=f"the hub's socket {path} cannot be reached: {error}",
+            next_step="start dev-org api serve on the hub, then say it again",
+        ) from None
+    if reply.get("refused"):
+        raise cli_errors.not_allowed(
+            "the hub refused your words",
+            why=f"token check: {reply.get('error')}",
+            next_step="ask the operator for a new session token",
+        )
+    result = reply.get("result")
+    if not reply.get("ok") or not isinstance(result, dict):
+        raise cli_errors.failed(
+            "nothing was said through the hub",
+            why=f"the hub's socket {path} answered: {reply.get('error') or 'no answer'}",
+            next_step="dev-org doctor on the hub",
+        )
+    return _hub_lines(result)
+
+
+def _hub_lines(result: dict[str, Any]) -> list[str]:
+    """The lines of a said answer, or the hub's refusal raised as the same error."""
+    if result.get("done"):
+        return [str(line) for line in result.get("lines") or []]
+    raise cli_errors.CliError(
+        str(result.get("message") or "the hub did not say your words"),
+        why=result.get("why"),
+        next_step=result.get("next"),
+        exit_code=Exit(int(result.get("exit") or Exit.FAILED)),
+        code=Code(str(result.get("code") or Code.FAILED.value)),
+    )
+
+
+__all__ = ["answer", "client_token", "say", "say_on_hub", "say_through_hub"]
