@@ -114,6 +114,42 @@ def revoke(subject: str, *, path: str | Path | None = None, now: datetime | None
     _append(ledger_path(path), {"revoked_subject": subject, "revoked_at": _stamp(now or datetime.now(UTC))})
 
 
+def _issued(rows: list[dict[str, Any]], token: str, kind: TokenKind) -> dict[str, Any] | None:
+    """The first issued record of ``kind`` whose hash is ``token``'s."""
+    wanted = token_hash(token)
+    return next((r for r in rows if r.get("kind") == kind and r.get("token_hash") == wanted), None)
+
+
+def _check(
+    token: str | None, kind: TokenKind, path: str | Path | None, now: datetime | None
+) -> tuple[dict[str, Any] | None, str]:
+    """The issued record ``token`` matches and an empty reason, or no record and why it is refused."""
+    if not token:
+        return None, "no token was given"
+    rows = _records(ledger_path(path))
+    row = _issued(rows, token, kind)
+    if row is None:
+        return None, f"not an issued {kind} token"
+    subject = str(row.get("subject"))
+    if any(str(r.get("revoked_subject")) == subject for r in rows if r.get("revoked_subject")):
+        return None, "the token was taken back"
+    ends = datetime.fromisoformat(str(row["expires_at"]))
+    if ends <= (now or datetime.now(UTC)):
+        return None, f"the token has expired; it ended {ends.astimezone(UTC):%Y-%m-%d %H:%M} UTC"
+    return row, ""
+
+
+def refusal(
+    token: str | None,
+    kind: TokenKind,
+    *,
+    path: str | Path | None = None,
+    now: datetime | None = None,
+) -> str:
+    """Why ``token`` is refused as a ``kind`` token: missing, wrong, taken back or expired; else empty."""
+    return _check(token, kind, path, now)[1]
+
+
 def lookup(
     token: str | None,
     kind: TokenKind,
@@ -122,21 +158,7 @@ def lookup(
     now: datetime | None = None,
 ) -> dict[str, Any] | None:
     """The issued record ``token`` matches, or None when it is wrong, expired or revoked."""
-    if not token:
-        return None
-    rows = _records(ledger_path(path))
-    revoked = {str(row["revoked_subject"]) for row in rows if row.get("revoked_subject")}
-    wanted = token_hash(token)
-    moment = now or datetime.now(UTC)
-    for row in rows:
-        if row.get("kind") != kind or row.get("token_hash") != wanted:
-            continue
-        if str(row.get("subject")) in revoked:
-            return None
-        if datetime.fromisoformat(str(row["expires_at"])) <= moment:
-            return None
-        return row
-    return None
+    return _check(token, kind, path, now)[0]
 
 
 def valid(token: str | None, kind: TokenKind, *, path: str | Path | None = None) -> bool:
@@ -164,6 +186,7 @@ __all__ = [
     "lookup",
     "proves_actor",
     "read_private",
+    "refusal",
     "revoke",
     "token_hash",
     "valid",
