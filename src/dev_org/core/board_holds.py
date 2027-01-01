@@ -28,6 +28,12 @@ if TYPE_CHECKING:
 #: as ``gh issue list --json author`` names it.
 DEVORG_LOGINS = frozenset({"dev-org-app[bot]", "app/dev-org-app", "dev-org-app"})
 
+#: The two wait reasons of the guard on whose text reaches the engine (DEL-R39).
+READY_BY_OTHER_REASON = "ready set by someone else"
+EDITED_BY_OTHER_REASON = "edited by someone else"
+#: The reason code a delivery refused, or a comment left out, by that guard is logged with.
+UNTRUSTED_TEXT = "untrusted_text"
+
 #: The skip reason of an issue from outside that the owner has not accepted.
 INBOX_REASON = "waits for the owner in the inbox"
 
