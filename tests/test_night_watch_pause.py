@@ -92,6 +92,17 @@ def test_a_pause_without_a_reason_is_refused(tmp_path: pathlib.Path) -> None:
     assert _watch_rounds(tmp_path, rounds=1) == ["loop started"]
 
 
+def test_a_damaged_pause_record_still_holds_the_loop_off(tmp_path: pathlib.Path) -> None:
+    """AC1: a record that cannot be read still pauses, for a reason the watch and status call unknown."""
+    place = forms.loop_pause_path()
+    place.parent.mkdir(parents=True, exist_ok=True)
+    place.write_text("not json\n", encoding="utf-8")
+    assert _watch_rounds(tmp_path, rounds=1) == ["paused: reason unknown"]
+    held = loop_pause.read_pause()
+    assert held is not None
+    assert held.reason == "reason unknown"
+
+
 def test_status_shows_the_pause_and_its_reason_while_it_lasts() -> None:
     """AC2: the status header names the pause, its reason, and the command that lifts it."""
     assert cli.main(["pause", "--reason", "folder move"]) == 0
