@@ -99,6 +99,22 @@ def read_contract_tests(root: Path) -> list[ContractTest]:
     )
 
 
+def untested_uses(modules: Iterable[Declared], tests: Iterable[ContractTest]) -> list[tuple[Declared, str]]:
+    """Each contract use, as ``module:contract@N``, with no marked test in the consumer's folder (RUN-R5)."""
+    marked = {(test.path, f"{test.provider}:{test.contract}@{test.version}") for test in tests}
+    return [
+        (module, use)
+        for module in modules
+        for use in (f"{target}:{name}@{version}" for target, name, version in module.uses)
+        if not _has_test_in(module.folder, use, marked)
+    ]
+
+
+def _has_test_in(folder: str, use: str, marked: set[tuple[str, str]]) -> bool:
+    """Whether a test file below ``folder`` carries the mark for ``use``."""
+    return any(path.startswith(folder + "/") for path, name in marked if name == use)
+
+
 def touched_providers(changed: Iterable[str], modules: Iterable[Declared]) -> list[Declared]:
     """The modules that provide a contract and own one of the changed paths."""
     paths = list(changed)
@@ -247,5 +263,6 @@ __all__ = [
     "read_contract_tests",
     "touched_contracts",
     "touched_providers",
+    "untested_uses",
     "version_problems",
 ]
