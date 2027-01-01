@@ -57,6 +57,7 @@ def test_approve_with_nothing_waiting_says_so_and_exits_0(
     [
         (_overview(0, board_ok=False), "unknown how many need you now: the board cannot be read"),
         (_overview(2, log_ok=False), "at least 2 need you now: the log cannot be read"),
+        (_overview(0, log_ok=False), "unknown how many need you now: the log cannot be read"),
     ],
 )
 def test_approve_never_shows_a_count_it_could_not_read_as_0(
