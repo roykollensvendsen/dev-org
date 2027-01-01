@@ -35,7 +35,7 @@ class _NoLog:
 def _needing(monkeypatch: pytest.MonkeyPatch, count: int) -> None:
     """An overview whose NEEDS YOU block holds ``count`` other issues."""
     entries = [(SimpleNamespace(external_id=str(900 + n)),) for n in range(count)]
-    seen = SimpleNamespace(blocks={"needs_you": entries}, view=None)
+    seen = SimpleNamespace(blocks={"needs_you": entries}, board_ok=True, log_ok=True, view=None)
     monkeypatch.setattr(status, "read_overview", lambda _argv: seen)
 
 
