@@ -376,9 +376,22 @@ def _offer_paragraph(issue: int, reasons: Sequence[str]) -> str:
     return f"**Needs you: a split.** #{issue} has too much work for one slice to finish: {joined}."
 
 
+#: The words that open the note for an issue the owner asked to split (BOARD-R49).
+OWNER_ASK_WORDS = "The operator asked for a split of"
+
+
 def _operator_ask_paragraph(issue: int) -> str:
     """The opening of the note for an issue the operator asked to split."""
-    return f"**Needs you: a split.** The operator asked for a split of #{issue}."
+    return f"**Needs you: a split.** {OWNER_ASK_WORDS} #{issue}."
+
+
+def owner_asked_split(comments: Sequence[str]) -> bool:
+    """Whether the owner asked for this split with ``needs:split``, read from the note it got.
+
+    Grooming carries out only a split dev-org proposed on its own (BOARD-R53);
+    one the owner asked for waits for ``dev-org approve`` (BOARD-R49).
+    """
+    return any(OWNER_ASK_WORDS in " ".join(comment.split()) for comment in comments)
 
 
 # -- carrying a proposal out (BOARD-R30) -----------------------------------
