@@ -5,7 +5,7 @@ mode 600 file in the settings folder, never in ``src/``. Without that file the
 hub has no connection string, the log store shows as down, and ``dev-org
 doctor`` names the file and the exact command that writes it. The scan that
 keeps a password out of the source, the tests and the scripts is in
-``test_no_store_password_in_source.py`` (LOG-R30).
+``tests/test_no_store_password_in_source.py`` (LOG-R30).
 """
 
 from __future__ import annotations
