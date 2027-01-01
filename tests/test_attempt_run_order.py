@@ -71,6 +71,7 @@ class _Runner(AttemptMixin):
             setattr(self, name, double)
         self._continued_pr = continued
         self._attempt_number = 1
+        self.operator_login = None  # no login: no comment reaches the engine (BOARD-R12)
         self.engine_budget_s = 30
         self.events: list[dict[str, object]] = []
         names = (
