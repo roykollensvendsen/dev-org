@@ -28,6 +28,7 @@ BLOCK = [
     "  -> dev_org.model.machines.machines_door [module]",
     "  -> dev_org.foundation.support.git_run [module]",
     "  -> dev_org.foundation.state.operation_journal [module]",
+    "  -> dev_org.foundation.state.trace_records.rented_rows [module]",
 ]
 
 
