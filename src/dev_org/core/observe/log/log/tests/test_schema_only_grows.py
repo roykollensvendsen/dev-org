@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import copy
 import json
+import subprocess
+import sys
 import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -190,3 +192,15 @@ def test_only_adding_passes_and_says_how_to_record_it() -> None:
     assert "event 'task.renamed'" in message
     assert "loop.started required: field 'host'" in message
     assert HOW_TO_ADD in message
+
+
+def test_the_command_it_gives_writes_the_live_shape_to_the_kept_file() -> None:
+    """The command the messages give prints the live shape and points at the kept file."""
+    command = HOW_TO_ADD.splitlines()[1]
+    code = command.split('"')[1]
+    target = command.rsplit("> ", 1)[1]
+    printed = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=60
+    ).stdout
+    assert json.loads(printed) == event_schema()
+    assert KEPT.parents[7] / target == KEPT
