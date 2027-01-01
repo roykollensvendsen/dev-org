@@ -247,6 +247,30 @@ def _close_merged(
     # A failed write raises before ``issue.closed``, so the next look moves it again.
     if board.card_column(issue) != "Done":
         board.write_card(issue, "Done", f"✓ done: PR #{pr} merged at {now:%H:%M}")
+    _write_issue_closed(number, state, look)
+    removed, left_alone = _clean_up(number, state, look, github=github)
+    look.emit(
+        "cleanup.done",
+        {"removed": removed, "left_alone": left_alone, "created_by": "@devorg"},
+        issue=issue,
+        attempt=attempt,
+        at=now,
+        text="working copy, local branch, the branch on GitHub",
+        details=_left_alone_lines(left_alone),
+    )
+    state["phase"] = "done"
+    look.found.append(f"#{number} merged: PR #{pr}")
+    look.found.append(f"#{number} closed: the board shows done")
+
+
+def _write_issue_closed(number: str, state: dict[str, Any], look: SeamedLook) -> None:
+    """Write ``issue.closed`` once: a look that starts again after a failed clean-up writes none (GIT-R24)."""
+    if state.get("closed_written"):
+        return
+    issue = int(number)
+    attempt = int(state.get("attempt") or 1)
+    pr = str(state.get("pr") or "")
+    now = look.now
     duration = duration_s(str(state.get("started_at") or ""), now)
     look.emit(
         "issue.closed",
@@ -264,19 +288,7 @@ def _close_merged(
         claimed=("used",),
         text=f"done in {duration}s, 1 attempt; the board shows done",
     )
-    removed, left_alone = _clean_up(number, state, look, github=github)
-    look.emit(
-        "cleanup.done",
-        {"removed": removed, "left_alone": left_alone, "created_by": "@devorg"},
-        issue=issue,
-        attempt=attempt,
-        at=now,
-        text="working copy, local branch, the branch on GitHub",
-        details=_left_alone_lines(left_alone),
-    )
-    state["phase"] = "done"
-    look.found.append(f"#{number} merged: PR #{pr}")
-    look.found.append(f"#{number} closed: the board shows done")
+    state["closed_written"] = True
 
 
 def _left_alone_lines(left_alone: list[dict[str, str]]) -> tuple[str, ...]:
