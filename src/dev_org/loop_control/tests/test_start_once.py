@@ -1,0 +1,121 @@
+"""``dev-org start --once`` makes one look, then stops as ``stop`` does (CLI-R39, issue #6635).
+
+The look on a folder board writes ``loop started`` and then ``loop stopped``,
+and the stop names who asked for it (LOG-R26). A delivery the look started is
+never cut: on the real board the look returns only once its pull request is
+open, and on the folder board it runs on after the stop (DEL-R19).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from typing import TYPE_CHECKING
+
+from dev_org import loop_events
+from dev_org.attempts.records import _seamed_issues
+from dev_org.core.board_loop import BoardLoop
+from dev_org.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter
+from dev_org.gateway.clock import Clock
+from dev_org.gateway.github_dir import GitHubDirAdapter
+from dev_org.gateway.tests.test_seams import cet, look, seam
+from dev_org.loop_control import start as loop_start
+
+if TYPE_CHECKING:
+    import types
+    from collections.abc import Callable
+
+    import pytest
+
+__all__ = ["seam"]
+
+
+def _loop_records(seam: types.SimpleNamespace) -> list[tuple[str, str]]:
+    """The log's loop lines and the one look's pick, as (event type, words), oldest first."""
+    kinds = {"loop.started", "loop.stopped", "delivery.picked"}
+    return [(r.event_type, r.text) for r in seam.log.read_all() if r.event_type in kinds]
+
+
+def test_one_look_on_a_folder_board_starts_then_stops_the_loop_naming_who_asked(
+    seam: types.SimpleNamespace, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """AC1: one ready issue, one look: ``loop started``, the pick, then ``loop stopped`` by the command."""
+    assert look(seam, cet(9, 0, 5)) == 0
+
+    records = _loop_records(seam)
+    assert [kind for kind, _ in records] == ["loop.started", "delivery.picked", "loop.stopped"]
+    assert records[-1][1] == loop_start.ONCE_ASKER["by"]  # LOG-R26: the stop names who asked
+    assert "the loop looked once and stopped" in capsys.readouterr().out
+    stopped = next(r for r in seam.log.read_all() if r.event_type == "loop.stopped")
+    assert stopped.payload["runs_on"] == [11]  # the attempt it started runs on after the stop
+
+
+def test_a_folder_board_with_no_ready_issue_still_looks_once_and_exits_zero(
+    seam: types.SimpleNamespace,
+) -> None:
+    """AC3: with nothing ready, the look still opens and closes the loop once, and exits 0."""
+    issue = seam.board_dir / "issues" / "11.json"
+    raw = json.loads(issue.read_text(encoding="utf-8"))
+    raw["labels"] = [{"name": "prio:1"}, {"name": "type:delivery"}]  # no longer ready
+    issue.write_text(json.dumps(raw), encoding="utf-8")
+
+    assert look(seam, cet(9, 0, 5)) == 0
+
+    kinds = [kind for kind, _ in _loop_records(seam)]
+    assert kinds == ["loop.started", "loop.stopped"]
+
+
+class _Delivery:
+    """A delivery run that opens its pull request before it returns, and notes each step."""
+
+    def __init__(self, steps: list[str]) -> None:
+        """Share the step list with the event sink, so the order of both is one."""
+        self.steps = steps
+
+    def __call__(
+        self, _args: argparse.Namespace, *, external_id: str, _delivered: Callable[..., None]
+    ) -> int:
+        """Run the delivery to its end: the pull request is open when it returns."""
+        self.steps.append(f"delivery of {external_id} runs")
+        self.steps.append("pull request opened")
+        _delivered({"pr": 21, "url": "https://example.invalid/pull/21"})
+        return 0
+
+
+def _parts(seam: types.SimpleNamespace) -> loop_start.AttemptParts:
+    """The attempt parts of the real look, reading the folder board instead of the hub."""
+    clock = Clock()
+    board = BoardDirAdapter(str(seam.board_dir), clock)
+    github = GitHubDirAdapter(str(seam.github_dir), clock)
+    return loop_start.AttemptParts(
+        load=lambda _place: {},
+        look=lambda *_args: 1,
+        engine_processes=list,
+        measure_delivery=lambda _repo: None,
+        make_loop=BoardLoop,
+        stuck_prs=lambda _repo: list,
+        fetch=lambda _repo: _seamed_issues(board, github, None),
+        ensure_labels=lambda _repo: (),
+    )
+
+
+def test_the_look_returns_only_after_its_delivery_opened_its_pull_request(
+    seam: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC2: the delivery the look started runs to its pull request before the stop and the exit."""
+    monkeypatch.delenv(BOARD_DIR_ENV)  # the default look: the loop ``work`` runs, not the seamed one
+    steps: list[str] = []
+
+    def sink(event_type: str, _payload: dict[str, object]) -> None:
+        steps.append(event_type)
+
+    monkeypatch.setattr(loop_events, "loop_event_sink", lambda: sink)
+    monkeypatch.setattr(loop_start, "other_generation_runs", lambda _attempts: False)
+    args = argparse.Namespace(repo="example/shop", max_concurrent=1, dry_run=False)
+
+    code = loop_start.start_once(args, _parts(seam), lambda: None, _Delivery(steps))
+
+    assert code == 0
+    assert steps.index("loop.started") < steps.index("delivery of GH-11 runs")
+    assert steps.index("pull request opened") < steps.index("loop.delivered") < steps.index("loop.stopped")
+    assert steps[-1] == "loop.stopped"  # nothing of the look happens after its stop
