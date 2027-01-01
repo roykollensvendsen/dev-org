@@ -5,6 +5,7 @@ A fake terminal and a fake clock drive the line by hand, so no test sleeps.
 
 from __future__ import annotations
 
+import contextlib
 import io
 from typing import TYPE_CHECKING
 
@@ -49,15 +50,44 @@ def _wait(stream: FakeTerminal, *, quiet: bool = False, steps: tuple[float, ...]
             line.tick()
 
 
-def test_a_wait_over_a_second_on_a_terminal_draws_one_line_and_clears_it() -> None:
+def test_a_shown_wait_ends_with_one_line_in_place_of_the_moving_line() -> None:
     stream = FakeTerminal()
     _wait(stream)
-    written = stream.getvalue()
-    assert "\n" not in written
-    assert written.count("\r") >= 3
-    frames = [part for part in written.split("\r") if part.strip()]
-    assert frames == ["waiting for the board… 1s", "waiting for the board… 3s"]
-    assert written.endswith("\r" + " " * len(frames[-1]) + "\r")
+    moving, last = "waiting for the board… 1s", "waiting for the board… 3s"
+    wiped = " " * len(last)
+    assert stream.getvalue() == f"\r{moving}\r{last}\r{wiped}\rwaited for the board 3s\n"
+
+
+def test_the_ending_line_counts_to_the_end_of_the_wait_not_to_the_last_redraw() -> None:
+    stream, clock = FakeTerminal(), FakeClock()
+    with WaitLine("GitHub", stream=stream, clock=clock, threaded=False) as line:
+        clock.now = 2.0
+        line.tick()
+        clock.now = 7.4
+    assert stream.getvalue().endswith("\rwaited for GitHub 7s\n")
+
+
+def test_a_wait_that_fails_still_says_how_long_it_took() -> None:
+    assert _stopped_by(OSError()).endswith("\rwaited for GitHub 2s\n")
+
+
+def test_a_wait_stopped_with_ctrl_c_is_wiped_and_adds_no_line() -> None:
+    written = _stopped_by(KeyboardInterrupt())
+    assert "waited for" not in written
+    assert written.endswith(" \r")
+
+
+def _stopped_by(error: BaseException) -> str:
+    """What the terminal got from a shown wait that ``error`` stopped."""
+    stream, clock = FakeTerminal(), FakeClock()
+    with (
+        contextlib.suppress(type(error)),
+        WaitLine("GitHub", stream=stream, clock=clock, threaded=False) as line,
+    ):
+        clock.now = 2.0
+        line.tick()
+        raise error
+    return stream.getvalue()
 
 
 def test_a_wait_of_a_second_or_less_draws_nothing() -> None:

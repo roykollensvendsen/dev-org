@@ -3,8 +3,8 @@
 A small program waits on a slow test source inside the shell's ``waiting``
 line, then prints one result. It runs twice in a real process: once with
 stderr on a pseudo-terminal, once with stderr on a pipe. The terminal run
-must show the moving line; the pipe run must get no line and no carriage
-return; stdout must be the same in both.
+must show the moving line and end with how long the wait took; the pipe run
+must get no line and no carriage return; stdout must be the same in both.
 """
 
 from __future__ import annotations
@@ -83,11 +83,12 @@ def test_on_a_terminal_the_slow_wait_shows_one_moving_line_with_the_time(
     on_terminal: tuple[bytes, bytes],
 ) -> None:
     text = on_terminal[1].decode()
-    frames = [part for part in text.split("\r") if part.strip()]
+    *frames, ending = [part for part in text.split("\r") if part.strip()]
     assert frames, f"no moving line on the terminal: {text!r}"
     assert set(frames) == {"waiting for the slow source… 1s"}
-    assert "\n" not in text
-    assert text.endswith("\r")
+    assert ending in {"waited for the slow source 1s", "waited for the slow source 2s"}
+    assert text.endswith(f"\r{ending}\r\n")
+    assert text.count("\n") == 1
 
 
 def test_into_a_pipe_the_slow_wait_writes_no_line_and_no_carriage_return(

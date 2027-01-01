@@ -312,7 +312,7 @@ def waiting(what: str, *, json_output: bool = False, stream: TextIO | None = Non
 
     ``with waiting("the board", json_output=args.json):`` shows what is awaited
     and the seconds so far once the wait passes a second, on a terminal only,
-    and clears the line before the result. With ``--json`` it writes nothing.
+    then leaves one line saying how long it took. With ``--json`` it writes nothing.
     """
     return WaitLine(what, stream=stream if stream is not None else sys.stderr, quiet=json_output)
 
