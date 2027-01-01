@@ -79,25 +79,6 @@ def run_alone(name: str, cwd: pathlib.Path | None = None) -> Outcome:
     return Outcome(name, passed=False, seconds=seconds, first_failure=first, report=report)
 
 
-#: Why the gate passes over the commit of the layer-folder move once (ADR-DEV-047).
-BEFORE_THE_MOVE = (
-    "the merge base predates the layer-folder move (ADR-DEV-047), which changes every"
-    " test file's imports; running each of them alone would outlast CI's job, so this skips once"
-)
-
-
-def before_the_folder_move(base: str, cwd: pathlib.Path | None = None) -> bool:
-    """Whether the merge base with ``base`` still has the old flat layout: no ``src/dev_org/foundation/``."""
-    merge_base = _git(["merge-base", base, "HEAD"], cwd)
-    found = subprocess.run(
-        ["git", "cat-file", "-e", f"{merge_base}:src/dev_org/foundation"],
-        cwd=cwd,
-        capture_output=True,
-        check=False,
-    )
-    return found.returncode != 0
-
-
 def main(argv: list[str]) -> int:
     """Run every changed test file alone; exit 1 when any of them fails."""
     base = argv[0] if argv else "origin/main"
@@ -105,9 +86,6 @@ def main(argv: list[str]) -> int:
         ["git", "rev-parse", "-q", "--verify", base], capture_output=True, check=False
     ).returncode:
         sys.stdout.write(f"run_tests_alone: {base} is not fetched; skipped" + "\n")
-        return 0
-    if before_the_folder_move(base):
-        sys.stdout.write(f"run_tests_alone: {BEFORE_THE_MOVE}" + "\n")
         return 0
     outcomes = [run_alone(name) for name in changed_test_files(base)]
     for outcome in outcomes:
