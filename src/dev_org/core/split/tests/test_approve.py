@@ -19,6 +19,7 @@ import pytest
 
 from dev_org.cli_shell import CliError, Exit
 from dev_org.commands import approve as approve_command
+from dev_org.commands import status
 from dev_org.core.slice_parser import Criterion, parse_slice
 from dev_org.core.split import (
     SplitError,
@@ -216,6 +217,8 @@ def test_the_approve_command_carries_out_the_split(
     board = _timeout_board()
     monkeypatch.setattr(approve_command, "_board_for", lambda _repo: board)
     monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: False)
+    # The closing count of what needs you (CLI-R25) never reads the real board here.
+    monkeypatch.setattr(status, "issue_now", lambda _n: status.IssueNow(lines=[], needs_you=0))
     code = approve_command.approve(argparse.Namespace(issue="16", repo="owner/repo", dry_run=False))
     assert code == 0
     assert "split #16 into #23" in capsys.readouterr().out
