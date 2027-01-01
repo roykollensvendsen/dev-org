@@ -46,6 +46,10 @@ UNWIRED_CORE: dict[str, str] = {
             "workspace_prune",
         ]
     },
+    "dev_org.core.step_ins": (
+        "the step-in counter no command calls; it was reached only through a "
+        "constant that moved to the failure count (issue #6528)"
+    ),
     "dev_org.core.inbox": (
         "the board read holds a stranger's issue already; journalling the "
         "owner's accept or turn-down waits on who added the label (issue #4376)"
