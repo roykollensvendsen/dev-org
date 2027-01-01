@@ -15,7 +15,8 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.report.engine_errors import EngineErrors, engine_errors
 from dev_org.core.report.model import Count, Deliveries, IdleSpells, Relief, StoppedMost, _int
-from dev_org.core.report.step_in_rows import ANSWERED, EDITED, SAID, STOPPED, StepInRow
+from dev_org.core.report.step_in_rows import EDITED, StepInRow
+from dev_org.core.step_ins import event_step_in
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -164,13 +165,13 @@ def _count_committed(fold: _Fold, seen: _Seen) -> None:
 
 def _count_operator_spoke(fold: _Fold, seen: _Seen) -> None:
     """``operator.answered`` or ``operator.said``: a step-in that repairs, unless it approves (GEN-R25)."""
-    answered = seen.record.event_type == "operator.answered"
-    if answered and seen.record.payload.get("kind") == "approval":
+    kind = event_step_in(seen.record.event_type, seen.record.payload)
+    if kind is None:
         return
     in_flight = _in_flight(fold.attempts, seen.record.issue, seen.when)
     if not in_flight:
         return
-    _add_step_in(fold, seen, ANSWERED if answered else SAID)
+    _add_step_in(fold, seen, kind)
     for other in in_flight:
         other.repaired = True
 
@@ -230,8 +231,9 @@ def _count_session_ended(fold: _Fold, seen: _Seen) -> None:
 def _count_finished(fold: _Fold, seen: _Seen) -> None:
     """``delivery.finished``: an attempt ends, with the reason it gives; the operator's stop is a step-in."""
     reason = seen.record.payload.get("reason")
-    if reason == "stopped_by_operator":
-        _add_step_in(fold, seen, STOPPED)
+    kind = event_step_in(seen.record.event_type, seen.record.payload)
+    if kind is not None:
+        _add_step_in(fold, seen, kind)
     attempt = seen.attempt
     if attempt is None:
         return
