@@ -286,3 +286,13 @@ def _check_field_type(event_type: str, field_name: str, value: object) -> None:
     # A null field passes; a field with no named type is carried as built.
     if value is not None and check is not None:
         check(event_type, field_name, value)
+
+
+def payload_field_type(field_name: str) -> str:
+    """The type one payload field is checked as, named by its check ("any" when unchecked)."""
+    check = _NEVER_NULL_CHECKS.get(field_name) or _check_for(field_name)
+    if check is None:
+        return "any"
+    parts = getattr(check, "keywords", {}).get("parts", ())
+    name = getattr(check, "func", check).__name__.removeprefix("_check_")
+    return f"{name}({','.join(parts)})" if parts else name

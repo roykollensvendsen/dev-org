@@ -17,8 +17,8 @@ LOG-R and a number, are on [the log page](../../../../../../spec/surfaces/log.md
 - `field_checks.py`: checks one payload field's value, and holds the table that
   picks the check by the field's name. It never imports `schema.py`.
 - `payload_fields.py`: names which payload field holds a number, text or list.
-- `store.py`: owns the storage. `FileLogStore` numbers each record, appends it
-  to `events.jsonl`, and keeps it in `kept.jsonl` while that cannot be written.
+- `event_shape.py`: lists every event's required fields and types, as data.
+- `store.py`: `FileLogStore` appends each record to `events.jsonl`, or `kept.jsonl`.
 - `tail.py`: `LogTail` reads only the lines written since a live view's last look.
 - `secret_mask.py`: masks every secret in a record before it is stored.
 - `loop_log.py`: `LoopLog` writes the loop's own records, start to stop.
