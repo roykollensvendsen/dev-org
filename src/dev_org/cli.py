@@ -215,11 +215,37 @@ COMMANDS: tuple[str, ...] = (
     "workload",
 )
 
+
+def _say_needs_you(raw: object, *, command: str) -> None:
+    """The closing line of a change to one issue: how many things need the operator now (CLI-R25).
+
+    It is said here, where the status view is already wired in, so neither
+    command has to reach the board's overview itself.
+    """
+    number = str(cli_shell.issue_arg(str(raw), command=command))
+    cli_shell.result(_status.needs_you_line(_status.issue_now(number).needs_you))
+
+
+def _approve_then_count(args: argparse.Namespace) -> int:
+    """``dev-org approve <issue>``, ending with the count of what still needs the operator."""
+    code = _approve.approve(args)
+    _say_needs_you(args.issue, command="approve")
+    return code
+
+
+def _stop_then_count(args: argparse.Namespace) -> int:
+    """``dev-org stop``; a real stop of one issue ends with the count of what still needs the operator."""
+    code = _stop.stop(args)
+    if getattr(args, "issue", None) and not getattr(args, "dry_run", False):
+        _say_needs_you(args.issue, command="stop")
+    return code
+
+
 #: command name -> the handler that runs it; shared by dispatch and by the
 #: per-command help descriptions build_parser attaches.
 _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "answer": _answer.answer,
-    "approve": _approve.approve,
+    "approve": _approve_then_count,
     "attach": _attach.attach,
     "audit": _audit.audit,
     "backup": _backup.backup,
@@ -287,7 +313,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "start": _start.start,
     "status": _status.status,
     "steer": _steer.steer,
-    "stop": _stop.stop,
+    "stop": _stop_then_count,
     "top": _top.top,
     "thread": _thread.thread,
     "tmux": _tmux.tmux,
