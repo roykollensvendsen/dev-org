@@ -51,6 +51,7 @@ def _stoppable(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> None:
     attempts: dict[str, dict[str, Any]] = {"17": {"phase": "running", "attempt": 1}}
     for name in ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME"):
         monkeypatch.setenv(name, str(tmp_path / name.lower()))
+    monkeypatch.setenv("DEVORG_LOG_DIR", str(tmp_path / "log"))
     monkeypatch.setattr(stop_issue, "state_dir", lambda: tmp_path)
     monkeypatch.setattr(stop_issue, "load_attempts", lambda _place: attempts)
     monkeypatch.setattr(stop_issue, "save_attempts", lambda _place, _data: None)
