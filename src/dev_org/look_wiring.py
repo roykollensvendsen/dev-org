@@ -68,6 +68,11 @@ def seamed_look(args: argparse.Namespace, board_dir: str, github_dir: str, scrip
     return start_once_seamed(args, look_seams(clock, board_dir, github_dir, script), make_loop=BoardLoop)
 
 
+def _ensure_labels(repo: str) -> tuple[str, ...]:
+    """Create the BOARD-R9 labels ``repo`` lacks, read at call time so a patched creator is seen."""
+    return board_wiring.ensure_loop_labels(repo)
+
+
 #: The attempt parts loop control's start, restart and update run (issue
 #: #2493): the caller hands them in, so loop control never imports attempts.
 #: They sit beside the seamed look they run (issue #4107).
@@ -79,4 +84,5 @@ ATTEMPT_PARTS = AttemptParts(
     make_loop=BoardLoop,
     stuck_prs=stuck_pr_wiring.stuck_reader,
     fetch=lambda repo: board_wiring.fetch_open_issues(repo),  # noqa: PLW0108 - read at call time so a patched reader is seen
+    ensure_labels=_ensure_labels,
 )
