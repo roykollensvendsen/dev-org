@@ -316,9 +316,10 @@ def test_a_hub_delivery_lands_in_the_hubs_log_and_names_its_project(
     assert events.exists()
     records = [json.loads(line) for line in events.read_text(encoding="utf-8").splitlines() if line]
     kinds = [record["event_type"] for record in records]
-    assert kinds == ["delivery.picked", "delivery.started"]
+    # The one look opens and closes the loop around its pick (CLI-R39, LOG-R26).
+    assert kinds == ["loop.started", "delivery.picked", "delivery.started", "loop.stopped"]
     assert all(record["project"] == "example/shop" for record in records)
-    picked = records[0]
+    picked = records[1]
     assert picked["payload"]["title"] == "The cart total includes shipping"
 
     # The operator's log place, in the temporary home, has no line.
