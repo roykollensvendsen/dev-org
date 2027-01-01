@@ -75,6 +75,13 @@ class SessionUsage:
     retries: int | None = None
     #: The model the session itself says it ran on, ``None`` when it named none (issue #1445).
     model: str | None = None
+    #: The money the engine says the session cost, a decimal string, ``None`` when unknown (DEL-R43).
+    cost_amount: str | None = None
+    #: The currency of ``cost_amount``, such as ``USD``, ``None`` when unknown.
+    cost_currency: str | None = None
+    #: The helper sessions the engine started for this one, such as a sub-agent (issue #6500).
+    #: Their tokens and money count in the session's claimed total.
+    helpers: tuple[SessionUsage, ...] = ()
 
 
 class Capabilities:
