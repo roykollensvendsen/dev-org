@@ -113,7 +113,7 @@ DATA_FOLDERS = {"core/repository_templates": "core/plan/repository/repository_te
 STAYS = {"py.typed", "schemas", "core/tests", "_version.py"}
 
 #: Tracked files the rewrite leaves alone: dated records, the history, the table itself, this script.
-SKIP_PREFIXES = ("decisions/", "CHANGELOG.md", "docs/changelog/")
+SKIP_PREFIXES = ("CHANGELOG.md", "docs/changelog/")
 TEXT_SUFFIXES = {
     ".py",
     ".md",
@@ -127,13 +127,20 @@ TEXT_SUFFIXES = {
     ".ini",
     ".rst",
     ".html",
+    ".puml",
+    ".mmd",
 }
+#: Files without a suffix that name modules by path: the recorded test times.
+TEXT_NAMES = {".test_durations"}
+#: Decision records keep their words; only a path to a file that moved is pointed at its new place,
+#: since a record names the test that enforces it.
+RECORDS = "decisions/"
 
 DOTTED = re.compile(r"(?<![\w.])dev_org(?:\.[A-Za-z_]\w*)+")
 LINE_LIMIT = 110
-PATH = re.compile(r"(?<![\w/.])(?:src/dev_org(?:/[\w.\-]+)*|dev_org(?:/[\w.\-]+)+)/?")
+PATH = re.compile(r"(?:(?<=\.\./)|(?<![\w/.]))(?:src/dev_org(?:/[\w.\-]+)*|dev_org(?:/[\w.\-]+)+)/?")
 #: A string that is one path below the package, as ``"commands/audit.py"`` or ``"providers/"``.
-INNER_IN_TEXT = re.compile(r"(?<![\w/.\-])[a-z_]+(?:/[\w\-]+)*/[\w\-]+(?:\.py|/)(?![\w/])")
+INNER_IN_TEXT = re.compile(r"(?<![\w/.\-])[a-z_]+(?:/[\w\-]+)*/[\w\-]+(?:\.py|/)?(?![\w/\-]|\.\w)")
 INNER = re.compile(r"[a-z_]+(?:/[\w.\-]+)*(?:\.py|/)")
 
 
@@ -147,6 +154,10 @@ class Summary:
     files_changed: set[str] = field(default_factory=set)
     unresolved: Counter[str] = field(default_factory=Counter)
     notes: list[str] = field(default_factory=list)
+    #: Sideways imports against the domain order, as ``layer/a -> layer/b``, counted by import.
+    against: Counter[str] = field(default_factory=Counter)
+    #: Imports into a higher layer, as ``file: target`` below the package.
+    upward: set[str] = field(default_factory=set)
 
 
 def git(*args: str, capture: bool = True) -> str:
@@ -175,6 +186,8 @@ class Plan:
     old_modules: set[str]
     #: Each file's new path under src/dev_org back to its old one.
     reverse: dict[str, str] = field(default_factory=dict)
+    #: For each module by its old dotted name, the module-level names it sets to folders below the package.
+    anchors: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 def read_table(path: Path) -> dict[str, str]:
@@ -357,6 +370,8 @@ def rewrite_text(text: str, plan: Plan, summary: Summary, *, kind: str) -> str:
     def inner(match: re.Match[str]) -> str:
         rel = match.group(0).rstrip("/")
         new = plan.files.get(rel) or plan.folders.get(rel)
+        if new is None and not match.group(0).endswith((".py", "/")):
+            new = _mapped_rel(rel, plan)  # a folder or a module named without its suffix
         if new is None or new == rel:
             return match.group(0)
         summary.counts["package paths"] += 1
@@ -426,6 +441,7 @@ def rewrite_python(text: str, plan: Plan, summary: Summary, rel: str) -> str:
     except SyntaxError:
         summary.unresolved[f"{rel}: not Python 3 syntax, rewritten as text"] += 1
         return rewrite_text(text, plan, summary, kind="text")
+    in_test = "tests" in Path(rel).parts
     starts = _offsets(text)
     edits: list[tuple[int, int, str]] = []
     spans: list[tuple[int, int]] = []
@@ -439,9 +455,24 @@ def rewrite_python(text: str, plan: Plan, summary: Summary, rel: str) -> str:
                 edit = _import_from_edit(node, text, starts, plan, summary)
                 if edit is not None:
                     edits.append(edit)
-    joined, joined_spans = path_joins(tree, text, starts, plan, summary)
-    edits += joined
-    spans += joined_spans
+    items = ItemEdits()
+    fake, real = fake_scopes(tree, starts) if in_test else ([], [])
+    for found_edits, found_spans in (
+        path_joins(tree, text, starts, plan, summary, in_test=in_test, items=items),
+        dotted_templates(tree, text, starts, plan, summary, items, rel, fake),
+    ):
+        edits += found_edits
+        spans += found_spans
+    spans += [(start, end) for start, (end, _, _) in items.edits.items()]
+    if in_test:
+        found_edits, found_spans = one_word_names(tree, starts, plan, summary, fake + spans)
+        edits += found_edits
+        spans += found_spans
+    for start, (end, new, _why) in items.edits.items():
+        if start in items.clashes:
+            summary.unresolved[f"{rel}: a listed item is used both as a path and as a dotted name"] += 1
+        else:
+            edits.append((start, end, new))
     edits += file_parents(tree, starts, plan, summary, rel)
     tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
     i = 0
@@ -465,8 +496,13 @@ def rewrite_python(text: str, plan: Plan, summary: Summary, rel: str) -> str:
             i = j + 1
             continue
         if tok.type == tokenize.STRING or tok.type == getattr(tokenize, "FSTRING_MIDDLE", -1):
+            sample = any(a <= start < b for a, b in fake) and not any(a <= start < b for a, b in real)
+            if sample:
+                summary.counts["strings left in sample trees"] += 1
+                i += 1
+                continue
             end = starts[tok.end[0] - 1] + tok.end[1]
-            new = _string(text[start:end], plan, summary, in_test="tests" in Path(rel).parts)
+            new = _string(text[start:end], plan, summary, in_test=in_test, rel=rel)
             if new != text[start:end]:
                 edits.append((start, end, new))
         i += 1
@@ -499,26 +535,44 @@ def _strings(parts: list[ast.expr]) -> list[ast.Constant]:
     return found
 
 
-def _joined(node: ast.expr, known: dict[str, str]) -> tuple[str, str, list[ast.Constant]] | None:
-    """For a join under src/dev_org: its base folder, the path it spells, and the strings after the base.
+def _joined(
+    node: ast.expr, known: dict[str, str], real_names: set[str] | None, imports: dict[str, str], plan: Plan
+) -> tuple[str, str, list[ast.Constant], Anchor | None] | None:
+    """A join under src/dev_org: its base folder, its path, its strings after the base, and its anchor.
 
-    The base is either a name this file set to a folder under src/dev_org, or
-    the strings "src" / "dev_org" inside the join itself.
+    The base is a name this file set to a folder under src/dev_org, a
+    package's ``resources.files``, ``Path(module.__file__)`` walked up, or the
+    strings "src" / "dev_org" inside the join itself after a real base.
     """
     base, rights = _chain(node)
     strings = _strings(rights)
     values = [str(c.value) for c in strings]
+    anchor = None
+    attribute = (
+        f"{base.value.id}.{base.attr}"
+        if isinstance(base, ast.Attribute) and isinstance(base.value, ast.Name)
+        else None
+    )
     if isinstance(base, ast.Name) and base.id in known:
         prefix, tail = known[base.id], strings
+    elif attribute is not None and attribute in known:
+        prefix, tail = known[attribute], strings
     elif _package_files(base) is not None:
         prefix, tail = str(_package_files(base)), strings
-    elif "dev_org" in values and values.index("dev_org") > 0 and values[values.index("dev_org") - 1] == "src":
+    elif (anchor := _anchor(base, imports, plan)) is not None:
+        prefix, tail = anchor.old_dir, strings
+    elif (
+        "dev_org" in values
+        and values.index("dev_org") > 0
+        and values[values.index("dev_org") - 1] == "src"
+        and _real_base(base, real_names)
+    ):
         cut = values.index("dev_org") + 1
         prefix, tail = "", strings[cut:]
     else:
         return None
     spelled = "/".join(p for p in [prefix, *(str(c.value) for c in tail)] if p)
-    return prefix, spelled, tail
+    return prefix, spelled, tail, anchor
 
 
 def _package_files(node: ast.expr) -> str | None:
@@ -533,28 +587,112 @@ def _package_files(node: ast.expr) -> str | None:
     return "/".join(arg.value.split(".")[1:])
 
 
-def path_joins(
-    tree: ast.Module, source: str, starts: list[int], plan: Plan, summary: Summary
-) -> tuple[list[tuple[int, int, str]], list[tuple[int, int]]]:
-    """Edits for paths under src/dev_org joined part by part, as ``ROOT / "src" / "dev_org" / "x.py"``."""
+def known_folders(
+    tree: ast.Module, plan: Plan, real_names: set[str] | None, imports: dict[str, str], *, everywhere: bool
+) -> tuple[dict[str, str], dict[str, str]]:
+    """The names a file sets to a folder below the package, before the move and (for an anchor) after it.
+
+    A name imported from another module that sets it counts too, as does
+    ``rules.CORE`` for ``from tests import test_architecture as rules``.
+    """
     known: dict[str, str] = {}
+    known_new: dict[str, str] = {}
     for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            for alias in node.names:
+                local = alias.asname or alias.name
+                if alias.name in plan.anchors.get(node.module, {}):
+                    known[local] = plan.anchors[node.module][alias.name]
+                for name, rel in plan.anchors.get(f"{node.module}.{alias.name}", {}).items():
+                    known[f"{local}.{name}"] = rel
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.asname:
+                    for name, rel in plan.anchors.get(alias.name, {}).items():
+                        known[f"{alias.asname}.{name}"] = rel
+    nodes = ast.walk(tree) if everywhere else iter(tree.body)
+    for node in nodes:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
             rights = _chain(node.value)[1]
-            found = _joined(node.value, known) if rights and len(_strings(rights)) == len(rights) else None
+            if not rights:
+                anchor = _anchor(node.value, imports, plan)
+                if anchor is not None:
+                    known[node.targets[0].id] = anchor.old_dir
+                    known_new[node.targets[0].id] = anchor.new_dir
+                continue
+            whole = len(_strings(rights)) == len(rights)
+            found = _joined(node.value, known, real_names, imports, plan) if whole else None
             if found is not None:
                 known[node.targets[0].id] = found[1]
-    roots = [name for name, rel in known.items() if rel == ""]
+    return known, known_new
+
+
+def module_anchors(plan: Plan) -> None:
+    """Fill in which module-level names each module sets to a folder below the package, for its importers."""
+    for rel in git("ls-files", "-z", "*.py").split("\0"):
+        if not rel or not Path(rel).is_file():
+            continue
+        if rel.startswith(f"{SRC}/"):
+            old = plan.reverse.get(rel[len(str(SRC)) + 1 :])
+            if old is None:
+                continue
+            parts = Path(old).with_suffix("").parts
+            dotted = ".".join([PACKAGE, *(parts[:-1] if parts[-1] == "__init__" else parts)])
+        elif rel.startswith("tests/"):
+            dotted = ".".join(Path(rel).with_suffix("").parts)
+        else:
+            continue
+        text = Path(rel).read_text()
+        if '"dev_org"' not in text and "__file__" not in text:
+            continue
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            continue
+        in_test = "tests" in Path(rel).parts
+        real_names = _module_names(tree) if in_test else None
+        known, known_new = known_folders(
+            tree, plan, real_names, _imported_modules(tree, plan), everywhere=False
+        )
+        # A name for the moved module's own folder means a new place; only fixed folders travel.
+        mine = {name: rel for name, rel in known.items() if "." not in name and name not in known_new}
+        if mine:
+            plan.anchors[dotted] = mine
+
+
+def path_joins(
+    tree: ast.Module,
+    source: str,
+    starts: list[int],
+    plan: Plan,
+    summary: Summary,
+    *,
+    in_test: bool,
+    items: ItemEdits,
+) -> tuple[list[tuple[int, int, str]], list[tuple[int, int]]]:
+    """Edits for paths under src/dev_org joined part by part, as ``ROOT / "src" / "dev_org" / "x.py"``.
+
+    A join that ends in a name taken from a list, as ``SRC / "commands" /
+    f"{name}.py"``, has the list's items pointed at their new places too; in a
+    test, a join from a temporary folder or a parameter is a sample and stays.
+    """
+    real_names = _module_names(tree) if in_test else None
+    imports = _imported_modules(tree, plan)
+    known, known_new = known_folders(tree, plan, real_names, imports, everywhere=True)
+    roots = [name for name, rel in known.items() if rel == "" and known_new.get(name, "") == ""]
+    found_bindings, assigned = bindings(tree), _assigned(tree)
     inner = {id(n.left) for n in ast.walk(tree) if isinstance(n, ast.BinOp)}
     edits: list[tuple[int, int, str]] = []
     spans: list[tuple[int, int]] = []
     for node in ast.walk(tree):
         if not (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div)) or id(node) in inner:
             continue
-        found = _joined(node, known)
-        if found is None or not found[2]:
+        found = _joined(node, known, real_names, imports, plan)
+        if found is None:
             continue
-        prefix, spelled, tail = found
+        prefix, spelled, tail, anchor = found
+        base, rights = _chain(node)
+        variable = rights[len(_strings(rights))] if len(rights) > len(_strings(rights)) else None
         new = _mapped_rel(spelled, plan)
         if new is None:
             new = _scattered(spelled, plan)
@@ -562,25 +700,69 @@ def path_joins(
                 summary.unresolved[
                     f"joined path src/dev_org/{spelled} (its files scatter; written as {new})"
                 ] += 1
-        if new == spelled:
-            continue
-        new_prefix = (_mapped_rel(prefix, plan) or _scattered(prefix, plan)) if prefix else ""
-        start = _span(tail[0], starts)[0]
-        end = _span(tail[-1], starts)[1]
-        if new_prefix and not new.startswith(new_prefix + "/"):
-            if not roots:
-                summary.unresolved[f"joined path src/dev_org/{spelled} leaves its base folder {prefix}"] += 1
-                continue
-            start = _span(_chain(node)[0], starts)[0]
-            rest = new.split("/")
-            text = " / ".join([roots[0], *(f'"{p}"' for p in rest)])
-        else:
-            rest = new[len(new_prefix) + 1 :].split("/") if new_prefix else new.split("/")
-            text = " / ".join(f'"{p}"' for p in rest)
-        spans.append((start, end))
-        if source[start:end] != text:
-            edits.append((start, end, text))
-            summary.counts["joined paths"] += 1
+        edit: tuple[int, int, str] | None = None
+        if anchor is not None:
+            if new != spelled or anchor.new_file != anchor.old_file:
+                start = _span(base, starts)[0]
+                end = _span(tail[-1], starts)[1] if tail else _span(base, starts)[1]
+                text = _to_package_root(anchor, source, starts) + "".join(
+                    f' / "{p}"' for p in new.split("/") if p
+                )
+                edit = (start, end, text)
+        elif tail and new != spelled:
+            if isinstance(base, ast.Name) and base.id in known_new:
+                new_prefix = known_new[base.id]
+            else:
+                new_prefix = (_mapped_rel(prefix, plan) or _scattered(prefix, plan)) if prefix else ""
+            start = _span(tail[0], starts)[0]
+            end = _span(tail[-1], starts)[1]
+            if new_prefix and not new.startswith(new_prefix + "/"):
+                if not roots:
+                    summary.unresolved[
+                        f"joined path src/dev_org/{spelled} leaves its base folder {prefix}"
+                    ] += 1
+                    continue
+                start = _span(base, starts)[0]
+                text = " / ".join([roots[0], *(f'"{p}"' for p in new.split("/"))])
+            else:
+                rest = new[len(new_prefix) + 1 :].split("/") if new_prefix else new.split("/")
+                text = " / ".join(f'"{p}"' for p in rest)
+            edit = (start, end, text)
+        elif not tail and not anchor:
+            new = known_new.get(base.id, new) if isinstance(base, ast.Name) else new
+        shape = _template(variable) if variable is not None else None
+        if shape is not None:
+            var, pre, post = shape
+            listed = listed_paths(var, pre, post, spelled, new, found_bindings, assigned, plan)
+            if listed is None and anchor is None:
+                # The listed items land in several folders: name each from the package's root.
+                listed = listed_paths(var, pre, post, spelled, "", found_bindings, assigned, plan)
+                base_new = known_new.get(base.id, "") if isinstance(base, ast.Name) else ""
+                base_new = base_new or (
+                    (_mapped_rel(prefix, plan) or _scattered(prefix, plan)) if prefix else ""
+                )
+                if listed is not None and not base_new and tail:
+                    edit = (_span(tail[0], starts)[0], _span(variable, starts)[0], "")
+                elif listed is not None and base_new:
+                    # Walk the base up to the package's root, as far as the base itself moved down.
+                    up = len(Path(base_new).parts)
+                    start, end = _span(base, starts)
+                    parent = ".parent" if up == 1 else f".parents[{up - 1}]"
+                    edit = (start, _span(variable, starts)[0], f"{source[start:end]}{parent} / ")
+            if listed is None:
+                summary.unresolved[
+                    f"joined path src/dev_org/{spelled}/{pre}{{{var}}}{post}: "
+                    "its listed items fit no one folder"
+                ] += 1
+            for item, text in listed or []:
+                if text != item.value:
+                    items.add(item, f'"{text}"', "path", starts)
+                    summary.counts["listed paths"] += 1
+        if edit is not None:
+            spans.append(edit[:2])
+            if source[edit[0] : edit[1]] != edit[2]:
+                edits.append(edit)
+                summary.counts["joined paths"] += 1
     return edits, spans
 
 
@@ -660,10 +842,34 @@ def _unit_of(rel: str, plan: Plan) -> tuple[str, str, str] | None:
     return None
 
 
-def _string(old: str, plan: Plan, summary: Summary, *, in_test: bool) -> str:
+def _string(old: str, plan: Plan, summary: Summary, *, in_test: bool, rel: str = "") -> str:
     """One string literal with its names and paths pointed at the new places."""
+    snippet = _snippet(old, plan, summary, rel)
+    if snippet is not None:
+        return snippet
     new = _inner_path(rewrite_text(old, plan, summary, kind="string"), plan, summary)
     return _measured_name(new, plan, summary) if in_test else new
+
+
+def _snippet(literal: str, plan: Plan, summary: Summary, rel: str) -> str | None:
+    """A string that holds Python source importing dev_org, with its imports rewritten as code; else None."""
+    match = re.fullmatch(r"([rRuU]?)('\'\'|\"\"\"|'|\")(.*)\2", literal, re.DOTALL)
+    if match is None or not SNIPPET.search(match.group(3)):
+        return None
+    prefix, quote, body = match.groups()
+    escaped = "\n" not in body and "\\n" in body
+    code = body.replace("\\n", "\n") if escaped else body
+    if "\\" in code and not prefix:
+        return None
+    try:
+        ast.parse(code)
+    except SyntaxError:
+        return None
+    new = rewrite_python(code, plan, summary, f"{rel}:snippet")
+    if new == code:
+        return literal
+    summary.counts["source in strings"] += 1
+    return prefix + quote + (new.replace("\n", "\\n") if escaped else new) + quote
 
 
 def _measured_name(literal: str, plan: Plan, summary: Summary) -> str:
@@ -724,6 +930,7 @@ def wrap_long_lines(old: str, new: str, summary: Summary) -> str:
     except SyntaxError:
         return new
     prose: set[int] = set()
+    summaries: set[int] = set()
     for node in ast.walk(tree):
         body = getattr(node, "body", None)
         if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and body:
@@ -734,11 +941,18 @@ def wrap_long_lines(old: str, new: str, summary: Summary) -> str:
                 and isinstance(first.value.value, str)
             ):
                 prose.update(range(first.lineno + 1, (first.end_lineno or first.lineno) + 1))
+                if first.lineno == first.end_lineno:
+                    summaries.add(first.lineno)
     lines = new.split("\n")
     out = []
     for number, line in enumerate(lines, start=1):
         if len(line) <= LINE_LIMIT or line in before:
             out.append(line)
+            continue
+        split = _split_summary(line) if number in summaries else None
+        if split is not None:
+            out += split
+            summary.counts["long lines wrapped"] += 1
             continue
         indent = line[: len(line) - len(line.lstrip())]
         comment = line.lstrip().startswith("#")
@@ -749,6 +963,661 @@ def wrap_long_lines(old: str, new: str, summary: Summary) -> str:
         else:
             out.append(line)  # code is wrapped by the formatter; what is still long is reported after it
     return "\n".join(out)
+
+
+# --------------------------------------------------------------------------- tests with trees of their own
+
+#: Calls that write a file or a folder: a test function that makes one builds a tree of its own.
+WRITERS = frozenset({"write_text", "write_bytes", "mkdir", "touch", "copytree", "symlink_to", "copyfile"})
+#: The pytest fixtures that hand a test a temporary folder.
+TMP_NAMES = frozenset({"tmp_path", "tmpdir", "tmp_path_factory"})
+#: Calls whose first argument names real code even inside such a test, as a mock target does.
+REAL_CALLS = frozenset(
+    {"setattr", "delattr", "patch", "import_module", "find_spec", "run_module", "__import__"}
+)
+#: Python source in a string: an import of dev_org, or an import on a later line.
+SNIPPET = re.compile(r"^\s*(?:from|import)\s+dev_org\b|(?:\n|\\n)\s*(?:from|import)\s+\w", re.MULTILINE)
+#: A key that spells a file or a folder of a sample tree.
+TREE_KEY = re.compile(r"[\w.\-]+(?:/[\w.\-]+)*\.(?:py|toml|md|json)|[\w.\-]+/[\w./\-]*")
+
+
+def _callee(call: ast.Call) -> str:
+    func = call.func
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return func.id if isinstance(func, ast.Name) else ""
+
+
+def _functions(tree: ast.AST) -> list[ast.FunctionDef | ast.AsyncFunctionDef]:
+    return [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+
+
+def _whole_span(node: ast.FunctionDef | ast.AsyncFunctionDef, starts: list[int]) -> tuple[int, int]:
+    """A function's span with its decorators, where a parametrized sample sits."""
+    first = min([d.lineno for d in node.decorator_list] + [node.lineno])
+    return starts[first - 1], _span(node, starts)[1]
+
+
+def _is_snippet(node: ast.AST) -> bool:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return bool(SNIPPET.search(node.value))
+    if isinstance(node, ast.JoinedStr):
+        return any(_is_snippet(v) for v in node.values)
+    return False
+
+
+def _is_tree_spec(value: ast.AST) -> bool:
+    """A literal that spells the files of a sample tree: a dict keyed by paths to source, or source."""
+    if isinstance(value, ast.Dict):
+        keys = [k for k in value.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)]
+        if (
+            not keys
+            or len(keys) != len(value.keys)
+            or not all(TREE_KEY.fullmatch(str(k.value)) for k in keys)
+        ):
+            return False
+        # An allow-list keyed by real paths holds reasons or counts; a sample tree holds source.
+        return all(
+            (isinstance(v, ast.Constant) and isinstance(v.value, str) and (v.value == "" or _is_snippet(v)))
+            or isinstance(v, (ast.Name, ast.JoinedStr, ast.BinOp))
+            for v in value.values
+        )
+    return _is_snippet(value)
+
+
+def fake_scopes(tree: ast.Module, starts: list[int]) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
+    """In a test file: the spans of code that build a sample tree, and the strings there that name real code.
+
+    A function that writes files, hands its temporary folder to a helper,
+    calls a function that does either, or takes one as a fixture, builds its
+    own tree; so does a module-level literal that spells
+    one. Their strings name that sample, not the real package, and stay as
+    they are. A mock target or an import by name inside them is real code.
+    """
+    functions = _functions(tree)
+    calls = {id(f): {_callee(c) for c in ast.walk(f) if isinstance(c, ast.Call)} for f in functions}
+    # A helper handed the temporary folder itself, as ``_tree(tmp_path, {...})``, builds a tree there.
+    handed = {
+        id(f)
+        for f in functions
+        for c in ast.walk(f)
+        if isinstance(c, ast.Call)
+        and _callee(c) not in {"str", "Path", "setenv", "chdir", "fspath"}
+        and any(isinstance(a, ast.Name) and a.id in TMP_NAMES for a in c.args)
+    }
+    writers = {f.name for f in functions if calls[id(f)] & WRITERS or id(f) in handed}
+    while True:
+        more = {f.name for f in functions if calls[id(f)] & writers} - writers
+        if not more:
+            break
+        writers |= more
+    spans = []
+    for f in functions:
+        params = {a.arg for a in (*f.args.posonlyargs, *f.args.args, *f.args.kwonlyargs)}
+        if f.name in writers or params & writers:
+            spans.append(_whole_span(f, starts))
+    for node in tree.body:
+        value = node.value if isinstance(node, (ast.Assign, ast.AnnAssign)) else None
+        if value is not None and _is_tree_spec(value):
+            spans.append(_span(node, starts))
+    real = [
+        _span(n.args[0], starts)
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call) and _callee(n) in REAL_CALLS and n.args
+    ]
+    return spans, real
+
+
+def _module_names(tree: ast.Module) -> set[str]:
+    """The names a test file binds at module level, and the upper-case names it imports: real anchors."""
+    names: set[str] = set()
+    for node in tree.body:
+        targets = node.targets if isinstance(node, ast.Assign) else [getattr(node, "target", None)]
+        names |= {t.id for t in targets if isinstance(t, ast.Name)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            names |= {a.asname or a.name for a in node.names if (a.asname or a.name).isupper()}
+    return names
+
+
+def _real_base(base: ast.expr, real_names: set[str] | None) -> bool:
+    """Whether the base of a path join is the real checkout, not a temporary or a parameter."""
+    if real_names is None:
+        return True
+    found = {n.id for n in ast.walk(base) if isinstance(n, ast.Name)}
+    if found & TMP_NAMES:
+        return False
+    if isinstance(base, ast.Name):
+        return base.id in real_names
+    anchored = any(
+        (isinstance(n, ast.Name) and n.id == "__file__")
+        or (isinstance(n, ast.Attribute) and n.attr in {"__file__", "cwd"})
+        for n in ast.walk(base)
+    )
+    return anchored or bool(found & real_names)
+
+
+def _imported_modules(tree: ast.Module, plan: Plan) -> dict[str, str]:
+    """Each name a file binds to a dev_org module, with the module's old dotted name ('' for the package)."""
+    found: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == PACKAGE and alias.asname is None:
+                    found[PACKAGE] = ""
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            module = node.module
+            if module != PACKAGE and not module.startswith(PACKAGE + "."):
+                continue
+            base = module.removeprefix(PACKAGE).removeprefix(".")
+            for alias in node.names:
+                full = f"{base}.{alias.name}" if base else alias.name
+                if full in plan.old_modules:
+                    found[alias.asname or alias.name] = full
+    return found
+
+
+def _module_file(dotted: str, plan: Plan) -> str | None:
+    rel = dotted.replace(".", "/")
+    for candidate in (f"{rel}.py", f"{rel}/__init__.py") if rel else ("__init__.py",):
+        if candidate in plan.files:
+            return candidate
+    return None
+
+
+@dataclass
+class Anchor:
+    """``Path(module.__file__)`` and the folder above it that a join starts from."""
+
+    call: ast.expr
+    old_file: str
+    old_dir: str
+    new_dir: str
+    new_file: str
+
+
+def _anchor(node: ast.expr, imports: dict[str, str], plan: Plan) -> Anchor | None:
+    """For ``Path(module.__file__).parent...``: the folder it names, before and after the move."""
+    steps = 0
+    while True:
+        if isinstance(node, ast.Attribute) and node.attr == "parent":
+            steps, node = steps + 1, node.value
+        elif (
+            isinstance(node, ast.Subscript)
+            and isinstance(node.value, ast.Attribute)
+            and node.value.attr == "parents"
+            and isinstance(node.slice, ast.Constant)
+            and isinstance(node.slice.value, int)
+        ):
+            steps, node = steps + node.slice.value + 1, node.value.value
+        else:
+            break
+    call = node
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "resolve":
+        node = node.func.value
+    if not (isinstance(node, ast.Call) and len(node.args) == 1) or steps == 0:
+        return None
+    arg = node.args[0]
+    if not (isinstance(arg, ast.Attribute) and arg.attr == "__file__" and isinstance(arg.value, ast.Name)):
+        return None
+    dotted = imports.get(arg.value.id)
+    old_file = None if dotted is None else _module_file(dotted, plan)
+    if old_file is None:
+        return None
+    old_parents, new_file = Path(old_file).parents, plan.files[old_file]
+    new_parents = Path(new_file).parents
+    if steps > len(old_parents) or steps > len(new_parents):
+        return None
+    old_dir, new_dir = str(old_parents[steps - 1]), str(new_parents[steps - 1])
+    return Anchor(
+        call, old_file, "" if old_dir == "." else old_dir, "" if new_dir == "." else new_dir, new_file
+    )
+
+
+def _to_package_root(anchor: Anchor, source: str, starts: list[int]) -> str:
+    """The anchor's call, walked up to src/dev_org from the module's new place."""
+    start, end = _span(anchor.call, starts)
+    up = len(Path(anchor.new_file).parts)
+    return source[start:end] + (".parent" if up == 1 else f".parents[{up - 1}]")
+
+
+# --------------------------------------------------------------------------- names taken from a list
+
+
+def _assigned(tree: ast.Module) -> dict[str, ast.expr]:
+    found: dict[str, ast.expr] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    found[target.id] = node.value
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            found[node.target.id] = node.value
+    return found
+
+
+#: How many names and calls a list is followed through.
+MAX_DEPTH = 4
+
+
+def _elements(
+    expr: ast.expr, assigned: dict[str, ast.expr], index: int | None, depth: int = 0
+) -> list[ast.expr]:
+    """The literal items a loop over ``expr`` takes (the ``index``-th of each tuple), by names and calls."""
+    if depth > MAX_DEPTH:
+        return []
+    if isinstance(expr, ast.Name):
+        return _elements(assigned[expr.id], assigned, index, depth + 1) if expr.id in assigned else []
+    if isinstance(expr, ast.Call):
+        name = _callee(expr)
+        if name in {"sorted", "tuple", "list", "set", "frozenset", "reversed"} and expr.args:
+            return _elements(expr.args[0], assigned, index, depth + 1)
+        if name in {"items", "keys", "values"} and isinstance(expr.func, ast.Attribute):
+            inner = expr.func.value
+            inner = assigned.get(inner.id, inner) if isinstance(inner, ast.Name) else inner
+            if isinstance(inner, ast.Dict):
+                if name == "keys" or (name == "items" and index == 0):
+                    return [k for k in inner.keys if k is not None]
+                if name == "values" or (name == "items" and index == 1):
+                    return list(inner.values)
+            return []
+        return []
+    if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add):
+        return _elements(expr.left, assigned, index, depth + 1) + _elements(
+            expr.right, assigned, index, depth + 1
+        )
+    if isinstance(expr, ast.Dict):
+        return [k for k in expr.keys if k is not None] if index in (None, 0) else []
+    if isinstance(expr, (ast.Tuple, ast.List, ast.Set)):
+        found: list[ast.expr] = []
+        for item in expr.elts:
+            if isinstance(item, ast.Starred):
+                found += _elements(item.value, assigned, index, depth + 1)
+            elif index is None:
+                found.append(item)
+            elif isinstance(item, (ast.Tuple, ast.List)) and len(item.elts) > index:
+                found.append(item.elts[index])
+            elif isinstance(item, ast.Call) and _callee(item) == "param" and len(item.args) > index:
+                found.append(item.args[index])
+        return found
+    return []
+
+
+def bindings(tree: ast.Module) -> dict[str, list[tuple[ast.expr, int | None]]]:
+    """Each loop variable and parametrized argument of a file, with what it iterates over."""
+    found: dict[str, list[tuple[ast.expr, int | None]]] = defaultdict(list)
+
+    def bind(target: ast.expr, iterable: ast.expr) -> None:
+        if isinstance(target, ast.Name):
+            found[target.id].append((iterable, None))
+        elif isinstance(target, ast.Tuple):
+            for i, item in enumerate(target.elts):
+                if isinstance(item, ast.Name):
+                    found[item.id].append((iterable, i))
+
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.For, ast.comprehension)):
+            bind(node.target, node.iter)
+        elif isinstance(node, ast.Call) and _callee(node) == "parametrize" and len(node.args) > 1:
+            names = node.args[0]
+            if isinstance(names, ast.Constant) and isinstance(names.value, str):
+                listed = [n.strip() for n in names.value.split(",") if n.strip()]
+            elif isinstance(names, (ast.Tuple, ast.List)):
+                listed = [str(n.value) for n in names.elts if isinstance(n, ast.Constant)]
+            else:
+                continue
+            for i, name in enumerate(listed):
+                found[name].append((node.args[1], None if len(listed) == 1 else i))
+    return found
+
+
+@dataclass
+class ItemEdits:
+    """Edits to the literal items of lists that joins and templates take names from, one per item."""
+
+    edits: dict[int, tuple[int, str, str]] = field(default_factory=dict)
+    clashes: set[int] = field(default_factory=set)
+
+    def add(self, node: ast.expr, new: str, why: str, starts: list[int]) -> None:
+        """Replace one item's literal; a second, different text for it is a clash."""
+        start, end = _span(node, starts)
+        old = self.edits.get(start)
+        if old is not None and old[1] != new:
+            self.clashes.add(start)
+        self.edits[start] = (end, new, why)
+
+
+def _template(node: ast.expr) -> tuple[str, str, str] | None:
+    """For ``name`` or ``f"{name}.py"``: the variable and the text before and after it."""
+    if isinstance(node, ast.Name):
+        return node.id, "", ""
+    if not isinstance(node, ast.JoinedStr):
+        return None
+    values = node.values
+    pre = post = ""
+    if values and isinstance(values[0], ast.Constant):
+        pre, values = str(values[0].value), values[1:]
+    if values and isinstance(values[-1], ast.Constant):
+        post, values = str(values[-1].value), values[:-1]
+    if len(values) != 1 or not isinstance(values[0], ast.FormattedValue):
+        return None
+    value = values[0]
+    if not isinstance(value.value, ast.Name) or value.format_spec is not None or value.conversion != -1:
+        return None
+    return value.value.id, pre, post
+
+
+def _strings_of(items: list[ast.expr]) -> list[ast.Constant] | None:
+    if not items or not all(isinstance(i, ast.Constant) and isinstance(i.value, str) for i in items):
+        return None
+    return items  # type: ignore[return-value]
+
+
+def listed_paths(
+    var: str, pre: str, post: str, old_prefix: str, new_prefix: str, found: dict, assigned: dict, plan: Plan
+) -> list[tuple[ast.Constant, str]] | None:
+    """For a join ``base / <old_prefix> / f"{pre}{var}{post}"``: each listed item and its new text.
+
+    Only a list whose every item names a file or folder under the old prefix
+    is taken; None when no such list is found, or an item lands outside the
+    new prefix.
+    """
+    for iterable, index in found.get(var, []):
+        items = _strings_of(_elements(iterable, assigned, index))
+        if items is None:
+            continue
+        olds = ["/".join(p for p in (old_prefix, f"{pre}{i.value}{post}") if p) for i in items]
+        news = [_mapped_rel(o, plan) for o in olds]
+        if not all(
+            o in plan.files
+            or o in plan.folders
+            or o + ".py" in plan.files
+            or any(f.startswith(o + "/") for f in plan.files)
+            for o in olds
+        ):
+            continue
+        if any(n is None for n in news):
+            return None
+        out = []
+        for item, new in zip(items, news, strict=True):
+            if new is None:
+                return None
+            if new_prefix and not new.startswith(new_prefix + "/"):
+                return None
+            rest = new[len(new_prefix) + 1 :] if new_prefix else new
+            if not (rest.startswith(pre) and rest.endswith(post)):
+                return None
+            out.append((item, rest[len(pre) : len(rest) - len(post) if post else None]))
+        return out
+    return []
+
+
+def listed_names(
+    var: str, head: str, post: str, found: dict, assigned: dict, plan: Plan
+) -> tuple[str, list[tuple[ast.Constant, str]]] | None:
+    """For a template ``f"dev_org.<head>.{var}<post>"``: the new head and each listed item's new text."""
+    for iterable, index in found.get(var, []):
+        items = _strings_of(_elements(iterable, assigned, index))
+        if items is None:
+            continue
+        olds = [".".join(p for p in (head, f"{i.value}{post}") if p) for i in items]
+        if not all(
+            o.split(".")[0] in {m.split(".")[0] for m in plan.old_modules}
+            and _is_module(f"{PACKAGE}.{o}", plan)
+            for o in olds
+        ):
+            continue
+        news = [map_dotted(f"{PACKAGE}.{o}", plan).removeprefix(PACKAGE + ".") for o in olds]
+        new_head = map_dotted(f"{PACKAGE}.{head}", plan).removeprefix(PACKAGE + ".") if head else ""
+        if not all(n.startswith(new_head + ".") for n in news if new_head):
+            new_head = ""
+        out = []
+        for item, new in zip(items, news, strict=True):
+            rest = new[len(new_head) + 1 :] if new_head else new
+            if post and not rest.endswith(post):
+                return None
+            out.append((item, rest[: len(rest) - len(post)] if post else rest))
+        return new_head, out
+    return None
+
+
+#: The names a test gives what the quality measure keys by module: a one-word key there is a module name.
+MEASURED = frozenset({"members", "modules", "mods", "graph", "upward", "by_module", "measured"})
+
+
+def _container(node: ast.expr) -> str:
+    """The last name of what an expression looks up in: ``CLEAN.members`` gives ``members``."""
+    while isinstance(node, (ast.Subscript, ast.Call)):
+        node = node.value if isinstance(node, ast.Subscript) else node.func
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return node.id if isinstance(node, ast.Name) else ""
+
+
+def one_word_names(
+    tree: ast.Module, starts: list[int], plan: Plan, summary: Summary, fake: list[tuple[int, int]]
+) -> tuple[list[tuple[int, int, str]], list[tuple[int, int]]]:
+    """In a test, a one-word measured module name, as ``"tui"``, where it is looked up or compared.
+
+    The quality measure names a module by its dotted path below the package,
+    so ``modules["tui"]`` becomes ``modules["entries.tui"]``. Only a word the
+    table renames counts, and only as a key looked up in, or tested against,
+    a map the test names as the measure's, or in a module-level list named
+    for modules whose every item is such a name.
+    """
+    renamed = {old: new for old, new in plan.table.items() if "." not in old and new != old}
+    chosen: dict[int, ast.Constant] = {}
+
+    def take(node: ast.AST) -> None:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in renamed:
+            chosen[id(node)] = node
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Subscript) and _container(node.value) in MEASURED:
+            take(node.slice)
+        elif isinstance(node, ast.Compare) and any(_container(c) in MEASURED for c in node.comparators):
+            take(node.left)
+    for node in tree.body:
+        target = node.targets[0] if isinstance(node, ast.Assign) else getattr(node, "target", None)
+        value = getattr(node, "value", None)
+        named = isinstance(target, ast.Name) and re.search(r"MODULE|NAMED|MEMBER", target.id)
+        if named and isinstance(value, (ast.Tuple, ast.List, ast.Set)) and value.elts:
+            words = [e for e in value.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+            if len(words) == len(value.elts) and all(w.value in plan.table for w in words):
+                for word in words:
+                    take(word)
+    edits, spans = [], []
+    for node in chosen.values():
+        start, end = _span(node, starts)
+        if any(a <= start < b for a, b in fake):
+            continue
+        spans.append((start, end))
+        edits.append((start, end, f'"{renamed[str(node.value)]}"'))
+        summary.counts["one-word names in tests"] += 1
+    return edits, spans
+
+
+def dotted_templates(
+    tree: ast.Module,
+    source: str,
+    starts: list[int],
+    plan: Plan,
+    summary: Summary,
+    items: ItemEdits,
+    rel: str,
+    fake: list[tuple[int, int]],
+) -> tuple[list[tuple[int, int, str]], list[tuple[int, int]]]:
+    """Edits for ``f"dev_org.core.{name}"`` built over a listed name, through the rename table."""
+    found, assigned = bindings(tree), _assigned(tree)
+    edits, spans = [], []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.JoinedStr) or not node.values:
+            continue
+        first = node.values[0]
+        if not (isinstance(first, ast.Constant) and str(first.value).startswith(PACKAGE + ".")):
+            continue
+        if any(a <= _span(node, starts)[0] < b for a, b in fake):
+            continue
+        pre = str(first.value)
+        head = pre[len(PACKAGE) + 1 :].rstrip(".")
+        shape = _template(node)
+        split = head and map_dotted(f"{PACKAGE}.{head}", plan) == f"{PACKAGE}.{head}"
+        result = None
+        if shape is not None and pre.endswith(".") and re.fullmatch(r"[\w.]+", pre):
+            var, _, post = shape
+            result = listed_names(var, head, post, found, assigned, plan)
+        if result is None:
+            if split and head.split(".")[0] in {n.split(".")[0] for n in plan.names}:
+                line = node.lineno
+                summary.unresolved[
+                    f'{rel}:{line}: a name built as f"{pre}{{...}}" has no listed names to rename'
+                ] += 1
+            continue
+        start, end = _span(node, starts)
+        spans.append((start, end))
+        new_head, listed = result
+        if new_head != head:
+            quote = source[start + 1] if source[start] in "fF" else '"'
+            text = f"f{quote}{PACKAGE}.{new_head + '.' if new_head else ''}{{{var}}}{post}{quote}"  # type: ignore[possibly-undefined]
+            edits.append((start, end, text))
+        for item, new in listed:
+            if new != item.value:
+                items.add(item, f'"{new}"', "name", starts)
+        summary.counts["names built from a list"] += 1
+    return edits, spans
+
+
+#: The width the specification pages keep to; a page whose lines all fit it keeps fitting it.
+PAGE_WIDTH = 80
+
+
+def wrap_markdown(old: str, new: str, summary: Summary) -> str:
+    """Break a prose line the rewrite pushed past 80 columns, in a page whose lines all fitted before."""
+    if any(len(line) > PAGE_WIDTH for line in old.splitlines()):
+        return new
+    out, fenced = [], False
+    for whole in new.split("\n"):
+        line = whole
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        if fenced or len(line) <= PAGE_WIDTH or line.lstrip().startswith(("|", "#")):
+            out.append(line)
+            continue
+        lead = re.match(r"\s*(?:[-*] |\d+\. |> )?", line)
+        indent = (
+            " " * len(lead.group(0))
+            if lead and not line.lstrip().startswith(">")
+            else (lead.group(0) if lead else "")
+        )
+        while len(line) > PAGE_WIDTH:
+            cut = line.rfind(" ", len(indent) + 1, PAGE_WIDTH + 1)
+            if cut <= len(indent):
+                break
+            out.append(line[:cut])
+            line = indent + line[cut + 1 :]
+        out.append(line)
+        summary.counts["long page lines wrapped"] += 1
+    return "\n".join(out)
+
+
+def _split_summary(line: str) -> list[str] | None:
+    """A one-line docstring grown too long, cut at its first colon into a summary and a paragraph."""
+    match = re.fullmatch(r'(\s*)(r?""")(.+?): (.+)"""', line)
+    if match is None:
+        return None
+    indent, quote, head, rest = match.groups()
+    rest = rest[:1].upper() + rest[1:]
+    if len(indent) + len(quote) + len(head) + 1 > LINE_LIMIT or len(indent) + len(rest) > LINE_LIMIT:
+        return None
+    return [f"{indent}{quote}{head}.", "", f"{indent}{rest}", f'{indent}"""']
+
+
+#: ``from dev_org.core import x`` names the module ``dev_org.core.x``; after the move the
+#: package is the module's own folder, so a test asks which imported names are modules.
+_SUBMODULES = '''
+
+def _submodules(node: ast.ImportFrom) -> list[str]:
+    """The modules a ``from package import x`` names, wherever the layer folders nest them (ADR-DEV-047)."""
+    found = []
+    for alias in node.names:
+        name = f"{node.module}.{alias.name}"
+        try:
+            spec = importlib.util.find_spec(name)
+        except ModuleNotFoundError:
+            spec = None
+        if spec is not None:
+            found.append(name)
+    return found
+'''
+_BUILDER_SHAPES = (
+    # The helper that lists the imported module and, for the core, each name after it.
+    re.compile(
+        r"(?P<i>[ ]+)(?P<v>\w+)\.append\(node\.module\)\n(?P=i)if node\.module == \"dev_org\.core\":\n"
+        r"(?P=i)    (?P=v)\.extend\(f\"dev_org\.core\.\{alias\.name\}\" for alias in node\.names\)\n"
+    ),
+    # The helper that returns the core's module for a name, or the module the import names.
+    re.compile(
+        r"(?P<i>[ ]+)if node\.module == \"dev_org\.core\":\n"
+        r"(?P=i)    return \[f\"dev_org\.core\.\{alias\.name\}\" for alias in node\.names\]\n"
+        r"(?P=i)return \[node\.module\]\n"
+    ),
+    # The helper that gathers the core's modules into a set, in a branch of its own.
+    re.compile(
+        r"(?P<i>[ ]+)elif isinstance\(node, ast\.ImportFrom\) and node\.module == \"dev_org\.core\":\n"
+        r"(?P=i)    (?P<v>\w+) \|= \{f\"dev_org\.core\.\{alias\.name\}\" for alias in node\.names\}\n"
+    ),
+)
+
+
+def top_folder_tests(text: str, plan: Plan, summary: Summary) -> str:
+    """``path.parts[0] == "providers"`` for a top folder that moved down: compare its new parts instead."""
+
+    def part(match: re.Match[str]) -> str:
+        new = plan.folders.get(match.group(3))
+        if new is None or "/" not in new:
+            return match.group(0)
+        parts = new.split("/")
+        summary.counts["top-folder tests"] += 1
+        spelled = ", ".join(f'"{p}"' for p in parts)
+        return f"{match.group(1)}.parts[:{len(parts)}] {match.group(2)} ({spelled})"
+
+    return re.sub(r"(\.relative_to\([\w.]+\))\.parts\[0\] (==|!=) \"(\w+)\"", part, text)
+
+
+def package_builders(text: str, summary: Summary, rel: str) -> str:
+    """A test helper that spells ``dev_org.core.<x>`` for ``from dev_org.core import x``, asking instead.
+
+    The core's modules now sit in domain folders, so ``from dev_org.core.board.issues
+    import show_door`` names ``dev_org.core.board.issues.show_door``; the helper
+    asks which of the imported names are modules rather than assume the flat core.
+    """
+    if 'node.module == "dev_org.core"' not in text:
+        return text
+    replacements = (
+        lambda m: f"{m['i']}{m['v']}.extend(_submodules(node) or [node.module])\n",
+        lambda m: f"{m['i']}return _submodules(node) or [node.module]\n",
+        lambda m: (
+            f"{m['i']}elif isinstance(node, ast.ImportFrom) and _submodules(node):\n"
+            f"{m['i']}    {m['v']} |= set(_submodules(node))\n"
+        ),
+    )
+    new = text
+    for shape, replacement in zip(_BUILDER_SHAPES, replacements, strict=True):
+        new = shape.sub(replacement, new)
+    if new == text:
+        summary.unresolved[
+            f"{rel}: a helper compares node.module with dev_org.core in a shape not known"
+        ] += 1
+        return text
+    first_def = re.search(r"^(?:def|class|@)", new, re.MULTILINE)
+    cut = first_def.start() if first_def else len(new)
+    new = new[:cut].rstrip("\n") + "\n\n" + _SUBMODULES.lstrip("\n") + "\n\n" + new[cut:]
+    if "import importlib.util" not in new:
+        new = new.replace("import ast\n", "import ast\nimport importlib.util\n", 1)
+    summary.counts["import helpers that ask for modules"] += 1
+    for key in [k for k in summary.unresolved if k.startswith(f"{rel}:") and "a name built as" in k]:
+        del summary.unresolved[key]
+    return new
 
 
 # --------------------------------------------------------------------------- special files
@@ -976,7 +1845,7 @@ def _use_of(
         return f"{PACKAGE}.{parts[0]}" if parts else None
     other_rank = list(LAYERS).index(parts[0])
     if other_rank > rank:
-        summary.unresolved[f"upward import {path.relative_to(SRC)} -> {target}"] += 1
+        summary.upward.add(f"{path.relative_to(SRC)}: {target}")
         return None
     domain = (
         parts[1] if len(parts) > 1 and (SRC / parts[0] / parts[1]).is_dir() and parts[1] != "tests" else None
@@ -985,9 +1854,44 @@ def _use_of(
         return ".".join([PACKAGE, *parts[:2]])
     name = f"{PACKAGE}.{parts[0]}.{domain}"
     if other_rank == rank and domain in order and order.index(domain) > index:
-        summary.unresolved[f"sideways against the order {layer}/{order[index]} -> {layer}/{domain}"] += 1
+        summary.against[f"{layer}/{order[index]} -> {layer}/{domain}"] += 1
         return None
     return name
+
+
+GUARD = Path("tests") / "_layer_folders.py"
+
+
+def write_exceptions(summary: Summary) -> bool:
+    """Name each import against the domain order, and each upward one, as a known exception of the guard.
+
+    ADR-DEV-047 cuts these edges after the move, not in it; until then the
+    folder-import guard lists each with its reason, and the lists may only
+    shrink.
+    """
+    if not GUARD.is_file() or not (summary.against or summary.upward):
+        return False
+    text = GUARD.read_text()
+    reason = "imports against the domain order, kept by the move; cut after it (ADR-DEV-047)"
+    sideways = "".join(
+        f'    "{pair}":\n        "{count} import{"s" if count > 1 else ""} {reason}",\n'
+        for pair, count in sorted(summary.against.items())
+    )
+    upward = "".join(
+        f'    "{line}":\n        "imports a higher layer, kept by the move; cut after it (ADR-DEV-047)",\n'
+        for line in sorted(summary.upward)
+    )
+    done = False
+    for name, body in (("SIDEWAYS_ALLOWED", sideways), ("UPWARD_ALLOWED", upward)):
+        empty = f"{name}: dict[str, str] = {{}}\n"
+        if body and empty in text:
+            text = text.replace(empty, f"{name}: dict[str, str] = {{\n{body}}}\n", 1)
+            summary.counts["known exceptions written into the guard"] += body.count("\n") // 2
+            done = True
+        elif body:
+            summary.unresolved[f"{GUARD}: no empty {name} to write the known exceptions into"] += 1
+    GUARD.write_text(text)
+    return done
 
 
 # --------------------------------------------------------------------------- the run
@@ -1060,7 +1964,7 @@ def rewrite(plan: Plan, summary: Summary) -> list[str]:
         if not rel or not path.is_file() or rel == str(ME) or rel.startswith(SKIP_PREFIXES):
             continue
         if path.name == "renames.toml" or (
-            path.suffix not in TEXT_SUFFIXES and ".githooks" not in path.parts
+            path.suffix not in TEXT_SUFFIXES and ".githooks" not in path.parts and path.name not in TEXT_NAMES
         ):
             continue
         try:
@@ -1070,20 +1974,114 @@ def rewrite(plan: Plan, summary: Summary) -> list[str]:
         is_profile = path.name == "profile.py" and "_CLEAN_MEMBERS" in old
         if "dev_org" not in old and not is_profile:
             continue
-        if path.suffix == ".py":
+        if rel.startswith(RECORDS):
+            new = record_paths(old, plan, summary)
+        elif path.suffix == ".py":
             new = rewrite_python(old, plan, summary, rel)
+            new = package_builders(new, summary, rel) if "tests" in path.parts else new
+            new = top_folder_tests(new, plan, summary)
             new = rewrite_profile(new, plan, summary) if is_profile else new
             new = wrap_long_lines(old, new, summary)
         else:
-            kind = "config" if path.suffix in {".toml", ".json", ".yml", ".yaml"} else "text"
+            kind = (
+                "config"
+                if path.suffix in {".toml", ".json", ".yml", ".yaml"} or path.name in TEXT_NAMES
+                else "text"
+            )
             new = rewrite_pyproject(old, plan, summary) if rel == "pyproject.toml" else old
             new = rewrite_text(new, plan, summary, kind=kind)
             new = relative_links(new, plan, summary, rel) if path.suffix == ".md" else new
+            new = wrap_markdown(old, new, summary) if path.suffix == ".md" else new
         if new != old:
             path.write_text(new)
             changed.append(rel)
     summary.files_changed.update(changed)
     return changed
+
+
+def record_paths(text: str, plan: Plan, summary: Summary) -> str:
+    """In a decision record, each ``src/dev_org/...`` path to a Python file that moved, at its new place."""
+
+    def path(match: re.Match[str]) -> str:
+        found = match.group(0)
+        rel = found.removeprefix(f"{SRC}/")
+        new = plan.files.get(rel)
+        if not found.endswith(".py") or new is None or new == rel:
+            return found
+        summary.counts["paths in decision records"] += 1
+        return f"{SRC}/{new}"
+
+    return re.sub(r"(?<![\w/.])src/dev_org(?:/[\w.\-]+)+\.py(?![\w/])", path, text)
+
+
+def guide_listings(plan: Plan, summary: Summary) -> list[str]:
+    """In a guide that lists its folder's files, a line for each Python file the move brought into the folder.
+
+    A guide's "What is here" section names each file as ``- `name`:``, and its
+    test refuses a file the list leaves out; a package moved into the folder
+    brings files the guide never listed.
+    """
+    changed = []
+    for guide in sorted(SRC.rglob("AGENTS.md")):
+        rel = str(guide.relative_to(SRC))
+        text = guide.read_text()
+        section = re.search(r"^## What is here\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+        if section is None or not re.search(r"^- `[^`]+`:", section.group(1), re.MULTILINE):
+            continue
+        folder = guide.parent
+        old_folder = str(Path(plan.reverse.get(rel, rel)).parent)
+        listed = set(re.findall(r"^- `([^`]+)`:", section.group(1), re.MULTILINE))
+        added = []
+        for path in sorted(folder.rglob("*.py")):
+            inner = path.relative_to(folder)
+            if "tests" in inner.parts or inner.as_posix() in listed:
+                continue
+            old = plan.reverse.get(str(path.relative_to(SRC)), "")
+            if old.startswith(old_folder + "/"):
+                continue  # it was here before the move; the guide's own gap is not the move's
+            added.append(f"- `{inner.as_posix()}`: moved here from `{old}` by ADR-DEV-047.\n")
+        if added:
+            body = section.group(1).rstrip("\n") + "\n" + "".join(added) + "\n"
+            guide.write_text(text[: section.start(1)] + body + text[section.end(1) :])
+            summary.counts["files listed in guides"] += len(added)
+            changed.append(str(guide))
+    return changed
+
+
+SIZES = Path("tests") / "test_folder_size.py"
+
+
+def folder_allowances(summary: Summary) -> bool:
+    """Set the folder-size guard's allow-list to the folders the move leaves above 30 entries, at their count.
+
+    The guard lets a long folder stay only at the count it had; the move
+    changes every folder, so the list is measured again, the way the guard
+    counts: no cache, hidden, test or snapshot folder.
+    """
+    if not SIZES.is_file():
+        return False
+    text = SIZES.read_text()
+    match = re.search(r"^ALLOWED: dict\[str, int\] = \{\n.*?^\}\n", text, re.MULTILINE | re.DOTALL)
+    if match is None:
+        summary.unresolved[f"{SIZES}: no ALLOWED list to measure again"] += 1
+        return False
+    sizes = {}
+    for folder in [SRC, *(p for p in SRC.rglob("*") if p.is_dir())]:
+        name = folder.relative_to(SRC.parent)
+        if any(part.startswith(".") or part in {"__pycache__", "tests", "snapshots"} for part in name.parts):
+            continue
+        count = sum(1 for e in folder.iterdir() if not (e.name.startswith(".") or e.name == "__pycache__"))
+        if count > 30:  # noqa: PLR2004 - the guard's own limit
+            sizes[name.as_posix()] = count
+    body = "".join(f'    "{name}": {count},\n' for name, count in sorted(sizes.items()))
+    lines = (
+        "ALLOWED: dict[str, int] = {\n    # Measured again after the scripted move of ADR-DEV-047.\n"
+        + body
+        + "}\n"
+    )
+    SIZES.write_text(text[: match.start()] + lines + text[match.end() :])
+    summary.counts["long folders allowed at their new count"] += len(sizes)
+    return True
 
 
 def tidy(python_files: list[str], summary: Summary) -> None:
@@ -1136,6 +2134,10 @@ def report(summary: Summary) -> None:
     print(f"files rewritten: {len(summary.files_changed)}")
     for note in summary.notes:
         print(f"note: {note}")
+    for pair, count in sorted(summary.against.items()):
+        print(f"known exception, against the domain order: {pair} ({count} imports)")
+    for line in sorted(summary.upward):
+        print(f"known exception, upward: {line}")
     if summary.unresolved:
         print(f"could not resolve ({sum(summary.unresolved.values())}):")
         for what, count in sorted(summary.unresolved.items()):
@@ -1168,9 +2170,15 @@ def main(argv: list[str]) -> int:
     plan = build_plan(table, tracked)
     summary = Summary(moved_files=sum(1 for old, new in plan.files.items() if old != new))
     move(plan, summary, args.trailer)
+    module_anchors(plan)
     inits = add_inits(summary)
     changed = rewrite(plan, summary)
     domain_tomls = add_domain_modules(summary)
+    if write_exceptions(summary):
+        changed.append(str(GUARD))
+    if folder_allowances(summary):
+        changed.append(str(SIZES))
+    changed += guide_listings(plan, summary)
     python = sorted({*(c for c in changed if c.endswith(".py")), *(str(p) for p in inits)})
     tidy(python, summary)
     git("add", "-A")
