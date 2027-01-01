@@ -27,7 +27,9 @@ MERGE = health.MergePass(
     longest_call="gh pr list",
     silent=True,
 )
-EXPECTED = Path(__file__).parent / "fixtures" / "health_main_output.txt"
+#: The repository root; the fixture stays in the shared tests folder, which another test also reads.
+ROOT = Path(__file__).resolve().parents[6]
+EXPECTED = ROOT / "tests" / "fixtures" / "health_main_output.txt"
 
 
 def _board(_repo: str) -> list[BoardIssue]:
