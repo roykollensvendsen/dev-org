@@ -24,6 +24,7 @@ from dev_org.core.observe.log.log import FileLogStore, LoopLog, make_record
 from dev_org.foundation.state.created_things import LOCAL_BRANCH, CreatedThings
 from dev_org.model.contracts.adapter_contracts.board import BoardAdapter
 from dev_org.model.contracts.delivery_error import DeliveryError
+from dev_org.service import settings
 from dev_org.service.delivery.attempt_records import duration_s, load_attempts, save_attempts, state_dir
 from dev_org.service.delivery.attempts.records import (
     _delivery_branch_for,
@@ -142,7 +143,12 @@ class Seams:
 
 @dataclass(frozen=True)
 class SeamedLook:
-    """What every step of one look shares: the seams, the moment, the log writer, the look's lines."""
+    """What every step of one look shares: the seams, the moment, the log writer, the look's lines.
+
+    ``node`` and ``model`` are where and with what each attempt runs: the
+    operator's ``--node`` and ``--model``, else ``local`` and the project's
+    model (DEL-R41, DEL-R42).
+    """
 
     seams: Seams
     workspace: pathlib.Path | None
@@ -150,6 +156,8 @@ class SeamedLook:
     emit: Callable[..., None]
     found: list[str]
     created: CreatedThings
+    node: str = "local"
+    model: str | None = None
 
 
 def start_once_seamed(args: argparse.Namespace, seams: Seams, *, make_loop: MakeLookLoop) -> int:
@@ -177,7 +185,14 @@ def start_once_seamed(args: argparse.Namespace, seams: Seams, *, make_loop: Make
         log.append(make_record(event_type, project, payload, occurred_at=occurred_at, **fields))
 
     look = SeamedLook(
-        seams=seams, workspace=workspace, now=now, emit=emit, found=[], created=CreatedThings(place)
+        seams=seams,
+        workspace=workspace,
+        now=now,
+        emit=emit,
+        found=[],
+        created=CreatedThings(place),
+        node=getattr(args, "node", None) or "local",
+        model=getattr(args, "model", None) or settings.engine_model(),
     )
     loop_log = _open_look_log(log, project, seams.clock)
     stops: tuple[type[Exception], ...] = (*seams.stops, DeliveryError)
@@ -293,6 +308,12 @@ def move_card(look: SeamedLook, number: int, column: str, line: str) -> None:
         _LOG.warning("the card of #%s was not moved to %s: %s", number, column, refusal)
 
 
+def started_text(attempt: int, engine: str, model: str | None, node: str) -> str:
+    """The ``started`` line's text: the engine, its model, and the node when it is not local."""
+    names = [engine, *([model] if model else []), *([node] if node != "local" else [])]
+    return f"attempt {attempt}: {', '.join(names)}"
+
+
 def _start_attempt(issue: BoardIssue, look: SeamedLook, attempts: dict[str, dict[str, Any]]) -> None:
     """Start one attempt: the branch, the log's first lines, the card's move."""
     number = issue.external_id
@@ -317,8 +338,8 @@ def _start_attempt(issue: BoardIssue, look: SeamedLook, attempts: dict[str, dict
         "delivery.started",
         {
             "engine": engine_name,
-            "model": None,
-            "node": "local",
+            "model": look.model,
+            "node": look.node,
             "branch": branch,
             "of": 3,
             "failures": 0,
@@ -331,7 +352,7 @@ def _start_attempt(issue: BoardIssue, look: SeamedLook, attempts: dict[str, dict
         issue=int(number),
         attempt=1,
         at=now,
-        text=f"attempt 1: {engine_name}, local",
+        text=started_text(1, engine_name, look.model, look.node),
         ids={"attempt": attempt_id},
     )
     move_card(look, int(number), "Running", f"● running since {now:%H:%M}, attempt 1")
