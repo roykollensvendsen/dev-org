@@ -3,7 +3,7 @@
 The twin is ``record.json``, the record as data. :func:`validate` holds it to
 the shape GEN-E15 of the generations page gives, and the small readers below
 take one field out of it without casting. The printed form is the job of
-:mod:`dev_org.state.generation_record.text`, which imports this module; this
+:mod:`dev_org.foundation.state.generation_record.text`, which imports this module; this
 module never imports it back. Nothing here does file IO.
 """
 

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.core.flow.diagnosis import Diagnosis
-from dev_org.core.flow.lanes import SUPPLY_KIND, with_supply
-from dev_org.core.flow.rate import DROPPED, FlowWatch, measure
+from dev_org.core.observe.flow.flow.diagnosis import Diagnosis
+from dev_org.core.observe.flow.flow.lanes import SUPPLY_KIND, with_supply
+from dev_org.core.observe.flow.flow.rate import DROPPED, FlowWatch, measure
 
 LANES = 4
 START = datetime(2026, 12, 22, 0, 0, tzinfo=UTC)

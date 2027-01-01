@@ -1,6 +1,6 @@
 # The rules for who may do what
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -42,17 +42,17 @@ does not go through the engine, and no rule can switch it off.
 ## Rules for a change
 
 - Only `allow` means go. A new caller stops on every other answer.
-- Keep the order of the steps; `src/dev_org/policy/tests/test_policy_steps.py` pins each reason.
-- The rules in use are not here: `make_policy` in `dev_org.core.delivery` and
-  `make_merge_policy` in `dev_org.core.merge` build them.
+- Keep the order of the steps; `src/dev_org/foundation/policy/tests/test_policy_steps.py` pins each reason.
+- The rules in use are not here: `make_policy` in `dev_org.core.delivery.steps.delivery` and
+  `make_merge_policy` in `dev_org.core.merge.steps.merge` build them.
 - `delegate` may only narrow what a role can do, never widen it.
 
 ## What it may use
 
-Only `dev_org.state.models`, for the shape of an approval. Never import the
+Only `dev_org.foundation.state.models`, for the shape of an approval. Never import the
 code that asks for a decision; let the caller pass in the facts and the time.
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-delivery-verification](../../../skills/dev-org-delivery-verification/SKILL.md)
+- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-delivery-verification](../../../../skills/dev-org-delivery-verification/SKILL.md)

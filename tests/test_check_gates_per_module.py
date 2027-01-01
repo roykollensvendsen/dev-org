@@ -10,13 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.commands import check, check_plan
-from dev_org.core.module_tests import CHANGED_FILES_ENV, plan
+from dev_org.core.delivery.checks.module_tests import CHANGED_FILES_ENV, plan
+from dev_org.entries.commands import check
+from dev_org.entries.commands.check import check_plan
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "checks.yml"
-ONE_FILE = "src/dev_org/core/import_reach.py"
-CONTRACT_FILE = "src/dev_org/agents/protocol.py"
+ONE_FILE = "src/dev_org/core/delivery/checks/import_reach.py"
+CONTRACT_FILE = "src/dev_org/adapters/agents/protocol.py"
 WHOLE = ["uv run ruff check .", "uv run ruff format --check .", "uv run mypy src", check.CONTRACT_GATE]
 
 
@@ -49,20 +50,20 @@ def test_a_one_file_change_lints_it_and_types_it_with_its_direct_importers() -> 
     chosen = plan([ONE_FILE], "pull_request", ROOT)
     assert chosen["lint"] == ONE_FILE
     assert ONE_FILE in chosen["typed"].split()
-    assert "src/dev_org/core/delivery/local_tests.py" in chosen["typed"].split()
+    assert "src/dev_org/core/delivery/steps/delivery/local_tests.py" in chosen["typed"].split()
     assert "contract" in chosen["gates"].split()
 
 
 def test_the_types_leave_out_a_test_file_the_type_checker_is_told_to_skip() -> None:
     # mypy checks a file named on its command line even where its exclude says skip (issue #6115).
-    typed = plan(["src/dev_org/core/views/log_view.py"], "pull_request", ROOT)["typed"].split()
-    assert "src/dev_org/core/views/log_view.py" in typed
-    assert "src/dev_org/core/log/tests/test_log.py" not in typed
+    typed = plan(["src/dev_org/core/observe/views/views/log_view.py"], "pull_request", ROOT)["typed"].split()
+    assert "src/dev_org/core/observe/views/views/log_view.py" in typed
+    assert "src/dev_org/core/observe/log/log/tests/test_log.py" not in typed
 
 
 def test_the_types_keep_a_test_file_in_a_typed_test_folder() -> None:
-    typed = plan(["src/dev_org/core/flow/losses.py"], "pull_request", ROOT)["typed"].split()
-    assert any(path.startswith("src/dev_org/core/flow/tests/") for path in typed)
+    typed = plan(["src/dev_org/core/observe/flow/flow/losses.py"], "pull_request", ROOT)["typed"].split()
+    assert any(path.startswith("src/dev_org/core/observe/flow/flow/tests/") for path in typed)
 
 
 def test_a_contract_change_runs_the_contract_gate() -> None:
@@ -93,7 +94,7 @@ def test_the_local_check_without_named_files_runs_every_gate_whole(monkeypatch: 
 
 def test_the_workflow_runs_the_plans_gates_and_no_shell_filter_of_its_own() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
-    assert "uv run python -m dev_org.commands.check_plan" in text
+    assert "uv run python -m dev_org.entries.commands.check.check_plan" in text
     assert "PLANNED_GATES: ${{ needs.changes.outputs.gates }}" in text
     assert 'case "$path" in src/*' not in text
     assert "ruff check $MODULE_FOLDERS" not in text

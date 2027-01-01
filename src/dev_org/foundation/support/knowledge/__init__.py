@@ -9,7 +9,7 @@ project-specific knowledge are both fetched for a relevant issue, and a
 request for the wrong project scope is refused (acceptance test A56).
 """
 
-from dev_org.knowledge.memory import (
+from dev_org.foundation.support.knowledge.memory import (
     ConflictingAdvice,
     KnowledgeMemory,
     KnowledgeProposal,

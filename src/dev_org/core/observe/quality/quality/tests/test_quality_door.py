@@ -8,16 +8,16 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.commands import quality as quality_command
-from dev_org.core import quality_door
-from dev_org.core.quality import stability
+from dev_org.core.observe.quality import quality_door
+from dev_org.core.observe.quality.quality import stability
+from dev_org.entries.commands import quality as quality_command
 
 if TYPE_CHECKING:
     import pytest
 
-COMMANDS = Path(__file__).resolve().parents[5] / "src" / "dev_org" / "commands"
-DOOR_USERS = ("quality.py", "move.py", "refill_wiring.py", "coupling_wiring.py")
-AREA = "dev_org.core.quality"
+COMMANDS = Path(__file__).resolve().parents[7] / "src" / "dev_org" / "entries" / "commands"
+DOOR_USERS = ("quality/__init__.py", "move.py", "work/refill_wiring.py", "quality/coupling_wiring.py")
+AREA = "dev_org.core.observe.quality.quality"
 
 
 def _imported(tree: ast.Module) -> set[str]:
@@ -53,7 +53,7 @@ def test_the_three_commands_import_only_the_door_from_the_quality_area() -> None
         imported = _imported(_tree(name))
         area = {m for m in imported if m.startswith(AREA + ".")}
         assert area == set(), f"{name} reaches into the quality package: {sorted(area)}"
-        assert "dev_org.core.quality_door" in imported, f"{name} does not import the door"
+        assert "dev_org.core.observe.quality.quality_door" in imported, f"{name} does not import the door"
 
 
 def test_the_door_offers_what_the_commands_call_and_no_others() -> None:
@@ -69,8 +69,10 @@ def test_quality_json_prints_the_quality_package_document_through_the_door(
     row = {"module": "tui", "lines": 10, "changes": 3}
     kept: dict[str, Any] = {"commit": "abc", "change_coupling": [], "modules": [row]}
     monkeypatch.setattr(quality_command, "kept_or_measured", lambda _checkout: dict(kept))
-    monkeypatch.setattr("dev_org.core.quality.deliveries.recent", lambda: {"tui": {"attempts": 1}})
-    monkeypatch.setattr("dev_org.core.quality.delivery_effect.recent", lambda: {"merged": 2})
+    monkeypatch.setattr(
+        "dev_org.core.observe.quality.quality.deliveries.recent", lambda: {"tui": {"attempts": 1}}
+    )
+    monkeypatch.setattr("dev_org.core.observe.quality.quality.delivery_effect.recent", lambda: {"merged": 2})
     monkeypatch.chdir(tmp_path)
     assert quality_command.quality_command(argparse.Namespace(json=True)) == 0
     expected = dict(kept)
@@ -80,5 +82,7 @@ def test_quality_json_prints_the_quality_package_document_through_the_door(
 
 
 def test_the_door_reaches_a_function_replaced_in_the_quality_package(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("dev_org.core.quality.deliveries.recent", lambda: {"tui": {"attempts": 1}})
+    monkeypatch.setattr(
+        "dev_org.core.observe.quality.quality.deliveries.recent", lambda: {"tui": {"attempts": 1}}
+    )
     assert quality_door.recent_deliveries() == {"tui": {"attempts": 1}}

@@ -1,4 +1,4 @@
-from dev_org.core import stuck_work
+from dev_org.model.board import stuck_work
 
 
 def test_issue_failed_twice_is_picked_after_others() -> None:

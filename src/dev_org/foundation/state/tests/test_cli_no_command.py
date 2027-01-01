@@ -15,12 +15,12 @@ import pytest
 from tests.narrow_records import StatusOnly
 
 from dev_org import cli
-from dev_org.cli_shell import Exit
-from dev_org.commands import status as status_module
-from dev_org.core.board import BoardIssue
+from dev_org.entries.cli.cli_shell import Exit
+from dev_org.entries.commands import status as status_module
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
-    from dev_org.state.models import Task
+    from dev_org.foundation.state.models import Task
 
 #: The moment both runs read the view.
 NOW = datetime(2026, 12, 2, 9, 31, tzinfo=UTC)

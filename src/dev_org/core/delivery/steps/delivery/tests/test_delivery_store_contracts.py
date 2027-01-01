@@ -1,6 +1,6 @@
 """The delivery core never takes the whole record store (issue #3266, epic #2917).
 
-``Store`` in ``dev_org.state`` is the contract for every kind of stored record.
+``Store`` in ``dev_org.foundation.state`` is the contract for every kind of stored record.
 The delivery core reads and writes its records through the callers it is given,
 so no file in ``core/delivery`` may name that whole contract, in an import, a
 module attribute, or a quoted type hint.
@@ -13,8 +13,8 @@ import inspect
 import pathlib
 import re
 
-from dev_org.core import delivery
-from dev_org.core.delivery import DeliveryRunner
+from dev_org.core.delivery.steps import delivery
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
 
 DELIVERY = pathlib.Path(delivery.__file__).parent
 #: The whole contract, or one of the two stores that carry it out.

@@ -19,9 +19,9 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from dev_org.agents.acp import AcpAdapter, subjects
-from dev_org.core.delivery import DeliveryRunner
-from dev_org.core.delivery.tests.test_delivery import FakeBoard, FakeGateway, FakeGit
+from dev_org.adapters.agents.acp import AcpAdapter, subjects
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import FakeBoard, FakeGateway, FakeGit
 
 BRIEF_START = "Start task "
 FIRST_BODY = "The cart shows 49.5 where the product page shows 49.50."

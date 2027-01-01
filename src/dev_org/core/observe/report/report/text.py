@@ -23,12 +23,12 @@ from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
-from dev_org.core.report.engine_errors import engine_error_lines
-from dev_org.core.report.model import NARROW
+from dev_org.core.observe.report.report.engine_errors import engine_error_lines
+from dev_org.core.observe.report.report.model import NARROW
 
 if TYPE_CHECKING:
-    from dev_org.core.report.model import Count, Examples, Need, Ratio, Report, Was
-    from dev_org.core.report.step_in_rows import StepInRow
+    from dev_org.core.observe.report.report.model import Count, Examples, Need, Ratio, Report, Was
+    from dev_org.core.observe.report.report.step_in_rows import StepInRow
 
 #: The zone the printed times are in: the operator's own (OD-CLI-4's default).
 _OPERATOR_ZONE = "Europe/Oslo"

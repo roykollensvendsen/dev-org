@@ -13,9 +13,12 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents.sandbox.trajrl_adapter import TrajrlRun
-from dev_org.attempts import trajrl_place
-from dev_org.attempts.trajrl_place import (
+from dev_org.adapters.agents.sandbox.trajrl_adapter import TrajrlRun
+from dev_org.adapters.machines.providers.spend import SpendRefused
+from dev_org.adapters.machines.providers.trajrl import ProgramRefused
+from dev_org.core.board.loop.limits import LimitsError
+from dev_org.service.delivery.attempts import trajrl_place
+from dev_org.service.delivery.attempts.trajrl_place import (
     NAME,
     CostTeller,
     PaidSandbox,
@@ -23,14 +26,11 @@ from dev_org.attempts.trajrl_place import (
     guard_for,
     in_settings_words,
 )
-from dev_org.core.limits import LimitsError
-from dev_org.providers.spend import SpendRefused
-from dev_org.providers.trajrl import ProgramRefused
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from dev_org.providers.spend import SpendGuard
+    from dev_org.adapters.machines.providers.spend import SpendGuard
 
 #: What a check came to.
 OK = "ok"

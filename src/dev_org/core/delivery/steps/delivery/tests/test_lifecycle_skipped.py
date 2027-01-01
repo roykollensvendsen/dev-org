@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery.evidence import read_junit_results
-from dev_org.core.junit_results import junit_result_for
-from dev_org.core.lifecycle import criterion_evidence
+from dev_org.core.delivery.steps.delivery.evidence import read_junit_results
+from dev_org.model.board.lifecycle import criterion_evidence
+from dev_org.model.results.junit_results import junit_result_for
 
 if TYPE_CHECKING:
     import pathlib

@@ -23,8 +23,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.runtime.podman import RuntimeProfile, limit_args
-from dev_org.runtime.tools import require_tool
+from dev_org.adapters.machines.runtime.podman import RuntimeProfile, limit_args
+from dev_org.adapters.machines.runtime.tools import require_tool
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -182,7 +182,8 @@ class CheckBox:
 
         Raises ``subprocess.TimeoutExpired`` when the check outruns
         ``timeout``; the box and all it runs are gone by then. Raises
-        ``dev_org.runtime.tools.ToolMissingError`` before any box is made when the program the
+        ``dev_org.adapters.machines.runtime.tools.ToolMissingError`` before any box is made when the program
+        the
         check starts is not on its ``PATH`` (issue #3230).
         """
         require_tool(command, env.get("PATH") or os.defpath)

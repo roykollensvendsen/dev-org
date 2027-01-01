@@ -6,8 +6,8 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from dev_org.core.flow import repairs
-from dev_org.core.flow.repairs import Change
+from dev_org.core.observe.flow.flow import repairs
+from dev_org.core.observe.flow.flow.repairs import Change
 
 #: 20 links drawn at random from the 127 found on 26 December 2026, each checked by reading both changes.
 LINKS = Path(__file__).parent / "fixtures" / "flow" / "repair_links.json"

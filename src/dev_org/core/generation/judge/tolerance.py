@@ -7,11 +7,11 @@ add up. Cost and time are reported only: they never accept or refuse a
 candidate, and a cost is what the engine reported, marked `(claimed)`, or
 `unknown`, never estimated (GEN-R27). The builder test has its own,
 separate tolerance (a material 1 of 5 with a floor of 3 of 5, GEN-R28);
-that one lives with the builder test, in :mod:`dev_org.core.builder_test`.
+that one lives with the builder test, in :mod:`dev_org.core.generation.build.builder_test`.
 
 This module is the tolerance rule and nothing else -- the numbers in, the
 comparisons and verdicts out. It does no file IO and keeps no state. The
-scorecard (:mod:`dev_org.core.scorecard`) is its caller, feeding the tiers
+scorecard (:mod:`dev_org.core.generation.judge.scorecard`) is its caller, feeding the tiers
 and collecting the verdicts; this module never writes a record.
 """
 

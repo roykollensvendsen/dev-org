@@ -22,13 +22,13 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.ci_rerun_skip import (
+from dev_org.core.merge.ci.ci_rerun_skip import (
     RERUN_REFUSED_EVENT,
     RERUN_SKIPPED_EVENT,
     already_failed_locally,
     permission_refused,
 )
-from dev_org.core.ci_unreachable import (
+from dev_org.core.merge.ci.ci_unreachable import (
     NEEDS_YOU,
     UNREACHABLE_EVENT,
     UNREACHABLE_RERUN_EVENT,
@@ -36,9 +36,9 @@ from dev_org.core.ci_unreachable import (
     stuck_comment,
     unreachable,
 )
-from dev_org.core.job_log import COLOUR, failed_tests_in, failing_tests
-from dev_org.core.red_runs import MAX_TURNS, RedRun, give_up_comment, known_red, red_run
-from dev_org.core.repeated_red import (
+from dev_org.model.results.job_log import COLOUR, failed_tests_in, failing_tests
+from dev_org.model.results.red_runs import MAX_TURNS, RedRun, give_up_comment, known_red, red_run
+from dev_org.model.results.repeated_red import (
     ONLY_ON_CI_EVENT,
     REPEAT_HELD_EVENT,
     CiOnlyFailures,
@@ -47,12 +47,12 @@ from dev_org.core.repeated_red import (
     repeat_note,
     signature,
 )
-from dev_org.core.sent_back import Review, SentBack
+from dev_org.model.results.sent_back import Review, SentBack
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: The heading the failed job's log is put under in the engine's brief.
 CI_HEADING = "## CI failure to fix"

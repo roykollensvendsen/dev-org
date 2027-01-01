@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.core.flow.diagnosis import Finding, diagnose
-from dev_org.core.flow.rate import DROPPED
-from dev_org.core.flow.response import FlowResponse
+from dev_org.core.observe.flow.flow.diagnosis import Finding, diagnose
+from dev_org.core.observe.flow.flow.rate import DROPPED
+from dev_org.core.observe.flow.flow.response import FlowResponse
 
 #: The 18 December drop, 13.24 Oslo time.
 FALL = datetime(2026, 12, 18, 12, 24, tzinfo=UTC)
@@ -99,7 +99,7 @@ def _filed_beside_a_fix(fixed_after: timedelta) -> dict[str, str]:
     fix: dict[str, object] = {
         "event_type": "pr.merged",
         "occurred_at": (SINCE + fixed_after).isoformat(),
-        "payload": {"pr": 7, "files": ["src/dev_org/core/red_pr_sweep.py"]},
+        "payload": {"pr": 7, "files": ["src/dev_org/core/merge/ci/red_pr_sweep.py"]},
     }
     records = [*_passes(*["passed over #1580 (required checks failed)"] * 6), fix]
     response = FlowResponse(read=lambda: records, board=_Board(), investigate=lambda _brief: None)

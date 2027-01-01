@@ -7,12 +7,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import engine_facts, settings
-from dev_org.commands import engine_lanes_wiring
-from dev_org.commands.engine_lanes_wiring import Assignments, WiredLanes
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop.engine_lanes import EngineLanes
-from dev_org.core.board_loop.out_of_credit import CreditWatch
+from dev_org.core.board.loop.board_loop.engine_lanes import EngineLanes
+from dev_org.core.board.loop.board_loop.out_of_credit import CreditWatch
+from dev_org.entries.commands.work import engine_lanes_wiring
+from dev_org.entries.commands.work.engine_lanes_wiring import Assignments, WiredLanes
+from dev_org.model.board.board import BoardIssue
+from dev_org.service import settings
+from dev_org.service.delivery import engine_facts
 
 if TYPE_CHECKING:
     import pathlib

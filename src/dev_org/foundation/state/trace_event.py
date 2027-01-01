@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 from datetime import UTC, datetime
 
-from dev_org.state.models import Event
+from dev_org.foundation.state.models import Event
 
 
 def event_from_trace(record: dict[str, object], *, task_id: str, attempt_id: str) -> Event:

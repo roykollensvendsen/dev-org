@@ -21,9 +21,9 @@ them in the pull request's description.
   same.
 
 For dev-org's own terminal view nothing needs doing by hand: after a
-delivery whose pull request touches `src/dev_org/tui/`, the loop draws every
+delivery whose pull request touches `src/dev_org/entries/tui/`, the loop draws every
 screen on both sides and comments with one composed picture per changed
-screen (`src/dev_org/gateway/pr_shots/__init__.py`).
+screen (`src/dev_org/adapters/gateway/pr_shots/__init__.py`).
 
 ## 2. Take the pictures
 
@@ -45,7 +45,7 @@ program's own capture command or the project's capture script, and look for
 it in the project's guide before inventing one. Capture the whole window,
 never a part of it.
 
-**The terminal view**: `uv run python -m dev_org.tui.shots <folder>` in a
+**The terminal view**: `uv run python -m dev_org.entries.tui.shots <folder>` in a
 checkout of each side draws every screen as an SVG from a fixed demo trace.
 
 ## 3. The look
@@ -60,9 +60,9 @@ checkout of each side draws every screen as an SVG from a fixed demo trace.
   on a phone may not open the pictures.
 
 Dev-org's own composing code draws exactly this look, and is the one place
-it is defined: `src/dev_org/gateway/pr_shots/compose.py` holds the headings,
+it is defined: `src/dev_org/adapters/gateway/pr_shots/compose.py` holds the headings,
 the colours, the gap between the parts and the boxes, and
-`src/dev_org/gateway/pr_shots/cells.py` finds what changed, cell by cell.
+`src/dev_org/adapters/gateway/pr_shots/cells.py` finds what changed, cell by cell.
 `compose.compose(before, after)` takes the two SVGs of one terminal screen
 and returns the composed picture, or nothing when the text is the same. For
 a picture it cannot read (a web page or another program), draw the same
@@ -77,7 +77,7 @@ stay readable. Take the first way that applies:
 
 1. **Dev-org can write to the repository**: push the pictures to a branch of
    their own, `pr-shots` (the name is `BRANCH` in
-   `src/dev_org/gateway/pr_shots/text.py`), in a folder per pull request and
+   `src/dev_org/adapters/gateway/pr_shots/text.py`), in a folder per pull request and
    head, never to the pull request's branch. Link each by its raw address,
    `https://raw.githubusercontent.com/<owner>/<repo>/pr-shots/<path>`, with
    `?sanitize=true` on an SVG. Guard the branch with a ruleset that refuses

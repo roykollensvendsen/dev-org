@@ -232,7 +232,7 @@ a lead session.
 is. After any "Simulated: " prefix it holds at most 389 characters, so that it
 stays within 400 with the prefix. Nothing else is read aloud. Each fact in it
 is also a field. See VOICE-E2 and VOICE-E22.
-Proof: `src/dev_org/voice/tests/test_voice_say_limit.py::test_every_look_say_on_a_crowded_board_is_one_line_within_its_limit` and `src/dev_org/voice/tests/test_voice_say_limit.py::test_each_number_said_by_status_and_needs_me_is_in_their_fields`.
+Proof: `src/dev_org/entries/voice/tests/test_voice_say_limit.py::test_every_look_say_on_a_crowded_board_is_one_line_within_its_limit` and `src/dev_org/entries/voice/tests/test_voice_say_limit.py::test_each_number_said_by_status_and_needs_me_is_in_their_fields`.
 
 **VOICE-R4** `target` The first sentence is a full answer by itself, in at
 most 119 characters with any prefix. The bridge's combined status, its spoken

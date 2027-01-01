@@ -17,48 +17,48 @@
 
 [[rule]]
 name = "a self-delivered PR body always ends with its Closes line"
-file = "src/dev_org/core/delivery/pr_body.py"
+file = "src/dev_org/core/delivery/steps/delivery/pr_body.py"
 find = 'ending = issue_line\.last_lines\(number\)$'
 replace = 'ending = ""'
 
 [[rule]]
 name = "a self-delivered PR body opens with its status line"
-file = "src/dev_org/core/delivery/pr_body.py"
+file = "src/dev_org/core/delivery/steps/delivery/pr_body.py"
 find = '_state_line\(outcome\),'
 replace = '"_dropped_status",'
 
 [[rule]]
 name = "paths and labels decide a change risk class"
-file = "src/dev_org/core/risk.py"
+file = "src/dev_org/core/merge/gate/risk.py"
 find = 'key=lambda c'
 replace = 'return "low"'
 
 [[rule]]
 name = "a model may raise a change risk class but never lower it"
-file = "src/dev_org/core/risk.py"
+file = "src/dev_org/core/merge/gate/risk.py"
 find = 'return model_view if'
 replace = 'return decided'
 
 [[rule]]
 name = "a high risk class needs an independent review when the gate exists"
-file = "src/dev_org/core/risk.py"
+file = "src/dev_org/core/merge/gate/risk.py"
 find = 'return cls == "high" and gate'
 replace = 'return False'
 
 [[rule]]
 name = "the clean-up stops only an engine this program started"
-file = "src/dev_org/core/workspace/housekeeping.py"
+file = "src/dev_org/core/delivery/workspace/workspace/housekeeping.py"
 find = 'if owner is not None:'
 replace = 'if True:'
 
 [[rule]]
 name = "a piped or piped-to stream never draws a spinner"
-file = "src/dev_org/cli_shell.py"
+file = "src/dev_org/entries/cli/cli_shell.py"
 find = 'self\._enabled = bool\(self\._stream\.isatty\(\)\)'
 replace = 'self._enabled = True'
 
 [[rule]]
 name = "a finished wait journals its elapsed time"
-file = "src/dev_org/cli_shell.py"
+file = "src/dev_org/entries/cli/cli_shell.py"
 find = 'done in \{when\}'
 replace = 'self._write(f"… {message} done")'

@@ -11,10 +11,10 @@ from __future__ import annotations
 import ast
 import pathlib
 
-ROOT = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "commands"
+ROOT = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "entries" / "commands"
 GATHER = ROOT / "status" / "show_gather.py"
 RENDER = ROOT / "status" / "show_render.py"
-ENTRY = ROOT / "show.py"
+ENTRY = ROOT / "show" / "__init__.py"
 LIMIT = 800
 
 
@@ -41,7 +41,7 @@ def test_the_gathering_side_of_show_never_prints() -> None:
     """What ``show`` gathers is plain data: no print and no printing helper."""
     tree = _tree(GATHER)
     assert "print" not in _called_names(tree)
-    assert "dev_org.cli_shell" not in _imported(tree)
+    assert "dev_org.entries.cli.cli_shell" not in _imported(tree)
 
 
 def test_the_writing_side_of_show_returns_text_and_the_json_view() -> None:

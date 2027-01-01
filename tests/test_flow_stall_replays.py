@@ -18,13 +18,13 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.flow.idle_relief import ReworkRelief
-from dev_org.core.flow.ready_top_blocker import no_relief_reason
-from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.idle_watch.idle import IdleWatch
-from dev_org.loop_wiring.flow_watch import ready_blocker_watch
-from dev_org.loop_wiring.groom_split import split_hold_watch
+from dev_org.core.observe.flow.flow.idle_relief import ReworkRelief
+from dev_org.core.observe.flow.flow.ready_top_blocker import no_relief_reason
+from dev_org.core.observe.flow.flow.top_blocker import top_blocker
+from dev_org.core.observe.watch.idle_watch.idle import IdleWatch
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring.flow_watch import ready_blocker_watch
+from dev_org.service.loop.loop_wiring.groom_split import split_hold_watch
 
 FIXTURES = Path(__file__).parent / "fixtures" / "flow_stalls"
 STALLS = ("3534", "3541", "3606")
@@ -33,7 +33,7 @@ LIMIT = timedelta(minutes=15)
 WATCH_EVENTS = frozenset({"flow.idle", "flow.idle_ended", "flow.relieved"})
 SLICE = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
-    "## Expected files\n\n- src/dev_org/core/flow/top_blocker.py\n\n## Depends on\n\n- nothing\n"
+    "## Expected files\n\n- src/dev_org/core/observe/flow/flow/top_blocker.py\n\n## Depends on\n\n- nothing\n"
 )
 
 

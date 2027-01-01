@@ -32,18 +32,18 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from textual.widgets import DataTable, TabbedContent
 
-from dev_org.tui import screens
-from dev_org.tui.quality import coupling, hotspots, sublevels
-from dev_org.tui.quality.screen import QualityTab
-from dev_org.tui.tests import number_columns, shots
-from dev_org.tui.tests.test_top_matches_demo import CELL
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org.entries.tui import screens
+from dev_org.entries.tui.quality import coupling, hotspots, sublevels
+from dev_org.entries.tui.quality.screen import QualityTab
+from dev_org.entries.tui.tests import number_columns, shots
+from dev_org.entries.tui.tests.test_top_matches_demo import CELL
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
 
 if TYPE_CHECKING:
     from types import ModuleType
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 DEMO_DIR = ROOT / "docs" / "design" / "tui-demo"
 DEMO = DEMO_DIR / "quality_demo.py"
 MEASURED = DEMO_DIR / "quality-measured.json"

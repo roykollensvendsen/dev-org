@@ -11,10 +11,10 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.agents.session_history import claude_code_folder
-from dev_org.commands.diagnose import last_words
-from dev_org.core.flow.diagnosis import diagnose
-from dev_org.core.issue_diagnosis import DIAGNOSED, IssueDiagnosis
+from dev_org.adapters.agents.session_history import claude_code_folder
+from dev_org.core.delivery.failures.issue_diagnosis import DIAGNOSED, IssueDiagnosis
+from dev_org.core.observe.flow.flow.diagnosis import diagnose
+from dev_org.entries.commands.diagnose import last_words
 
 if TYPE_CHECKING:
     from pathlib import Path

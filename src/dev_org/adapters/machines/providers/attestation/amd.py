@@ -40,7 +40,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from dev_org.providers.attestation.common import AttestationError, VerificationLevel
+from dev_org.adapters.machines.providers.attestation.common import AttestationError, VerificationLevel
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -25,14 +25,14 @@ anti-pattern, and Cockburn's ports and adapters.
 
 | Problem here | Pattern | Local example | Where not |
 |---|---|---|---|
-| A module builds or imports the concrete parts it runs, so it reaches half the system | Composition root and dependency injection: the caller that already reaches everything builds the parts and hands them in | `AttemptParts` in `src/dev_org/loop_control/start.py`, built in `src/dev_org/look_wiring.py` (PR #6172); `GroomParts` in `src/dev_org/commands/work_groom.py`, built by the command line (PR #6314) | Never in a new wiring module that everything imports; that module eats the gain (section 0 of the [decouple skill](../dev-org-decouple/SKILL.md)) |
-| The core must call GitHub, an engine or a host without knowing how | Ports and adapters: the core defines a `Protocol`, `gateway/` and `agents/` implement it (ADR-DEV-012, ADR-DEV-043) | `AgentAdapter` in `src/dev_org/core/adapter_contracts/engine.py`; `Gateway` and `MergeAdapter` in `src/dev_org/core/adapter_contracts/gateway.py` | A port with one adapter and no double in the tests |
-| The same job is done several ways and the way is picked per case | Strategy: interchangeable objects behind one contract | The engines behind `AgentAdapter` (OpenCode, Claude Code, Codex, scripted); `src/dev_org/engine_choice.py` picks one per issue | Two branches that never grow; an `if` is clearer |
-| An outside tool or service has its own shape | Adapter: wrap it so it meets the contract the core asked for | `src/dev_org/agents/codex_adapter.py` drives the unmodified `codex` CLI behind `AgentAdapter` | Our own code; change it to fit instead of wrapping it |
-| The caller learns only at run time which kind to build | Factory: a table from a name to a builder | `src/dev_org/agents/registry.py`: `EngineSpec`, `register`, `lookup`, the `_build_*` functions | When the kind is known when the code is written; call the class |
+| A module builds or imports the concrete parts it runs, so it reaches half the system | Composition root and dependency injection: the caller that already reaches everything builds the parts and hands them in | `AttemptParts` in `src/dev_org/service/loop/loop_control/start.py`, built in `src/dev_org/service/board/look_wiring.py` (PR #6172); `GroomParts` in `src/dev_org/entries/commands/work/work_groom.py`, built by the command line (PR #6314) | Never in a new wiring module that everything imports; that module eats the gain (section 0 of the [decouple skill](../dev-org-decouple/SKILL.md)) |
+| The core must call GitHub, an engine or a host without knowing how | Ports and adapters: the core defines a `Protocol`, `gateway/` and `agents/` implement it (ADR-DEV-012, ADR-DEV-043) | `AgentAdapter` in `src/dev_org/model/contracts/adapter_contracts/engine.py`; `Gateway` and `MergeAdapter` in `src/dev_org/model/contracts/adapter_contracts/gateway.py` | A port with one adapter and no double in the tests |
+| The same job is done several ways and the way is picked per case | Strategy: interchangeable objects behind one contract | The engines behind `AgentAdapter` (OpenCode, Claude Code, Codex, scripted); `src/dev_org/service/delivery/engine_choice.py` picks one per issue | Two branches that never grow; an `if` is clearer |
+| An outside tool or service has its own shape | Adapter: wrap it so it meets the contract the core asked for | `src/dev_org/adapters/agents/codex_adapter.py` drives the unmodified `codex` CLI behind `AgentAdapter` | Our own code; change it to fit instead of wrapping it |
+| The caller learns only at run time which kind to build | Factory: a table from a name to a builder | `src/dev_org/adapters/agents/registry.py`: `EngineSpec`, `register`, `lookup`, the `_build_*` functions | When the kind is known when the code is written; call the class |
 | Many named actions share one entry point | Command: each action is a callable in a table, run by name | `_HANDLER` in `src/dev_org/cli.py`, name to handler | A single action; a table of one is noise |
-| Many places must hear what the loop did, and the loop must not know them | Observer, here an event sink: the loop calls a callable with each event | `loop_event_sink` in `src/dev_org/loop_events.py`, writing through `src/dev_org/sinks/` | When there is one listener that never changes; call it |
-| Several classes share the steps of one algorithm and differ in a few | Template Method: a base runs the steps and leaves hooks | The board loop mixins in `src/dev_org/core/board_loop/` (`selection.py`, `accounting.py`) leave `_emit` and others to `BoardLoop` in `loop.py` | Almost everywhere: hooks spread one class over many files; prefer handing in a function. Use sparingly |
+| Many places must hear what the loop did, and the loop must not know them | Observer, here an event sink: the loop calls a callable with each event | `loop_event_sink` in `src/dev_org/service/loop/loop_events.py`, writing through `src/dev_org/service/journal/sinks/` | When there is one listener that never changes; call it |
+| Several classes share the steps of one algorithm and differ in a few | Template Method: a base runs the steps and leaves hooks | The board loop mixins in `src/dev_org/core/board/loop/board_loop/` (`selection.py`, `accounting.py`) leave `_emit` and others to `BoardLoop` in `loop.py` | Almost everywhere: hooks spread one class over many files; prefer handing in a function. Use sparingly |
 
 Python makes some catalogue entries trivial: Iterator is a generator,
 Singleton is a module, Decorator is often a plain function or `@` decorator,
@@ -63,13 +63,13 @@ A module that needs two roles has two jobs; split it.
 
 | Role | What it may import | Local example | Smell: the module breaks its role |
 |---|---|---|---|
-| command | One CLI verb; contracts and domain logic, never an adapter | `src/dev_org/commands/work_groom.py` | It imports `gateway.*` or `agents.*`, or takes a module object (service locator) |
-| composition root | Everything; it puts the program together, and nothing imports it | `src/dev_org/cli.py`, `src/dev_org/look_wiring.py` | Another module imports it, or it holds rules instead of wiring |
-| port | A `Protocol` the core owns; value types only | `src/dev_org/core/adapter_contracts/engine.py` | One implementation and no test double (speculative generality), or users take it whole and use a little (wide contract) |
-| adapter | Implements a port; its outside tool and the port | `src/dev_org/gateway/github/`, `src/dev_org/agents/codex_adapter.py` | The core imports it by name, or it decides policy the core owns |
-| domain logic | Core rules; value types and ports, no I/O | `src/dev_org/core/budget.py` | It opens files, runs processes or calls the network |
-| value types | Dataclasses, enums, constants; almost nothing | `src/dev_org/core/labels.py` | It grows behaviour or imports a service (divergent change) |
-| catalogue | A flat list of like units that never import each other | `src/dev_org/commands/` | Units import each other, or one unit grows into a god module |
+| command | One CLI verb; contracts and domain logic, never an adapter | `src/dev_org/entries/commands/work/work_groom.py` | It imports `gateway.*` or `agents.*`, or takes a module object (service locator) |
+| composition root | Everything; it puts the program together, and nothing imports it | `src/dev_org/cli.py`, `src/dev_org/service/board/look_wiring.py` | Another module imports it, or it holds rules instead of wiring |
+| port | A `Protocol` the core owns; value types only | `src/dev_org/model/contracts/adapter_contracts/engine.py` | One implementation and no test double (speculative generality), or users take it whole and use a little (wide contract) |
+| adapter | Implements a port; its outside tool and the port | `src/dev_org/adapters/gateway/github/`, `src/dev_org/adapters/agents/codex_adapter.py` | The core imports it by name, or it decides policy the core owns |
+| domain logic | Core rules; value types and ports, no I/O | `src/dev_org/core/generation/build/budget.py` | It opens files, runs processes or calls the network |
+| value types | Dataclasses, enums, constants; almost nothing | `src/dev_org/model/names/labels.py` | It grows behaviour or imports a service (divergent change) |
+| catalogue | A flat list of like units that never import each other | `src/dev_org/entries/commands/` | Units import each other, or one unit grows into a god module |
 
 ## 4. Before you apply a pattern
 

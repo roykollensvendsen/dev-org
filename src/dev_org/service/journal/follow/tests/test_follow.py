@@ -19,21 +19,22 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import cli, loop_events, service
-from dev_org.agents import quality_python
-from dev_org.core import log as log_core
-from dev_org.core.log import LOG_DIR_ENV
-from dev_org.core.quality import history as quality_history
-from dev_org.follow import watch as follow_watch
-from dev_org.loop_wiring import merge_pass
-from dev_org.sinks.records import log_store
-from dev_org.state.models import Event
-from dev_org.trace_records.trace_tail import TraceTail
+from dev_org import cli
+from dev_org.adapters.agents import quality_python
+from dev_org.core.observe.log import log as log_core
+from dev_org.core.observe.log.log import LOG_DIR_ENV
+from dev_org.core.observe.quality.quality import history as quality_history
+from dev_org.foundation.state.models import Event
+from dev_org.foundation.state.trace_records.trace_tail import TraceTail
+from dev_org.service.journal.follow import watch as follow_watch
+from dev_org.service.journal.sinks.records import log_store
+from dev_org.service.loop import loop_events, service
+from dev_org.service.loop.loop_wiring import merge_pass
 
 if TYPE_CHECKING:
     import pytest
 
-    from dev_org.core.adapter_contracts.language import FileFacts
+    from dev_org.model.contracts.adapter_contracts.language import FileFacts
 
 
 def _picked(issue: int, title: str) -> dict[str, object]:
@@ -366,13 +367,14 @@ def test_follow_reads_the_durable_log_only_through_its_events(monkeypatch: pytes
 
 def test_follow_takes_only_the_record_contracts_it_calls() -> None:
     """The daily measure lists no follow file, and the module declares no whole state layer (issue #3233)."""
-    root = Path(follow_watch.__file__).parent.parent
-    files = sorted(f for f in (root / "follow").rglob("*.py") if "tests" not in f.parts)
+    follow = Path(follow_watch.__file__).parent
+    root = follow.parents[2]
+    files = sorted(f for f in follow.rglob("*.py") if "tests" not in f.parts)
     facts = [quality_python.facts(ast.parse(f.read_text()), f.relative_to(root), "dev_org", 1) for f in files]
     assert quality_history.whole_store(facts) == []
-    assert quality_history.whole_store([*facts, _whole_store_file()]) == ["follow/wide.py"]
-    uses = tomllib.loads((root / "follow" / "module.toml").read_text())["module"]["uses"]
-    assert "dev_org.state" not in uses
+    assert quality_history.whole_store([*facts, _whole_store_file()]) == ["service/journal/follow/wide.py"]
+    uses = tomllib.loads((follow / "module.toml").read_text())["module"]["uses"]
+    assert "dev_org.foundation.state" not in uses
 
 
 #: The small record contracts a follow file may take from the record store (issue #5268).
@@ -393,18 +395,18 @@ def test_each_follow_file_takes_from_the_store_only_record_contracts() -> None:
 
 
 def _store_aliases(tree: ast.Module) -> list[ast.alias]:
-    """The names one module imports from ``dev_org.state.store``."""
+    """The names one module imports from ``dev_org.foundation.state.store``."""
     found: list[ast.alias] = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module == "dev_org.state.store":
+        if isinstance(node, ast.ImportFrom) and node.module == "dev_org.foundation.state.store":
             found.extend(node.names)
     return found
 
 
 def _whole_store_file() -> FileFacts:
     """A made-up follow file that takes the whole store, to show the measure finds one."""
-    tree = ast.parse("from dev_org.state.store import Store\n")
-    return quality_python.facts(tree, Path("follow/wide.py"), "dev_org", 1)
+    tree = ast.parse("from dev_org.foundation.state.store import Store\n")
+    return quality_python.facts(tree, Path("service/journal/follow/wide.py"), "dev_org", 1)
 
 
 def test_no_follow_module_names_the_whole_store() -> None:
@@ -416,13 +418,13 @@ def test_no_follow_module_names_the_whole_store() -> None:
         if "tests" not in f.relative_to(root).parts
     }
     assert set(named.values()) == {0}, named
-    assert _store_names(ast.parse("from dev_org.state import store\nstore.Store()\n")) == 1
-    assert _store_names(ast.parse("from dev_org.state.store import InMemoryStore\n")) == 1
+    assert _store_names(ast.parse("from dev_org.foundation.state import store\nstore.Store()\n")) == 1
+    assert _store_names(ast.parse("from dev_org.foundation.state.store import InMemoryStore\n")) == 1
 
 
 def test_the_follow_command_names_no_whole_store() -> None:
     """The command that builds the follow view passes no whole ``Store`` either (issue #4256)."""
-    command = Path(follow_watch.__file__).parent.parent / "commands" / "follow.py"
+    command = Path(follow_watch.__file__).parents[3] / "entries" / "commands" / "follow.py"
     assert _store_names(ast.parse(command.read_text())) == 0
 
 

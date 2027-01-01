@@ -14,7 +14,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, TypedDict
 
-from dev_org.core import issue_line, ready_on_ci, ready_on_ci_round
+from dev_org.core.merge.drafts import ready_on_ci, ready_on_ci_round
+from dev_org.model.board import issue_line
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

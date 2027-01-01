@@ -10,11 +10,11 @@ import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import loop_control
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.log import FileLogStore, LogRecord, LoopLog
-from dev_org.core.views import log_view
-from dev_org.loop_control import _loop_stop_marker
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.observe.log.log import FileLogStore, LogRecord, LoopLog
+from dev_org.core.observe.views.views import log_view
+from dev_org.service.loop import loop_control
+from dev_org.service.loop.loop_control import _loop_stop_marker
 
 if TYPE_CHECKING:
     import pathlib

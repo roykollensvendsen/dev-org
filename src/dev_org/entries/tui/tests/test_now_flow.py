@@ -16,12 +16,12 @@ from typing import TYPE_CHECKING
 import pytest
 from textual.widgets import DataTable, Static
 
-from dev_org.core.flow.issue_flow import FlowBook, FlowReader
-from dev_org.tui import command, now_flow
-from dev_org.tui.screens import ProjectScreen
-from dev_org.tui.tests import shots as picture_folder
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import RED, World
+from dev_org.core.observe.flow.flow.issue_flow import FlowBook, FlowReader
+from dev_org.entries.tui import command, now_flow
+from dev_org.entries.tui.screens import ProjectScreen
+from dev_org.entries.tui.tests import shots as picture_folder
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import RED, World
 
 if TYPE_CHECKING:
     from pathlib import Path

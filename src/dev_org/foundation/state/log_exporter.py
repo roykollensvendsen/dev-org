@@ -24,13 +24,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.state.models import Event as EventModel
-from dev_org.state.store import EventStore, TaskStore
+from dev_org.foundation.state.models import Event as EventModel
+from dev_org.foundation.state.store import EventStore, TaskStore
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.state.models import Event
+    from dev_org.foundation.state.models import Event
 
 #: Event payload keys that must never be exported or persisted if their value
 #: matches a known secret. Redaction replaces the value, keeping the shape.

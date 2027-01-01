@@ -5,14 +5,14 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue, wait_reasons
-from dev_org.core.flow.same_test_hold import HOLD_LABEL, RULE
-from dev_org.loop_wiring.flow_watch import same_test_hold_watch
+from dev_org.core.observe.flow.flow.same_test_hold import HOLD_LABEL, RULE
+from dev_org.model.board.board import BoardIssue, wait_reasons
+from dev_org.service.loop.loop_wiring.flow_watch import same_test_hold_watch
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.core.flow.same_test_hold import HoldSameTest
+    from dev_org.core.observe.flow.flow.same_test_hold import HoldSameTest
 
 Events = list[tuple[str, dict[str, object]]]
 

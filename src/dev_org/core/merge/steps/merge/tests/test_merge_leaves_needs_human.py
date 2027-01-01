@@ -8,7 +8,7 @@ request, while the same pull request without the label is armed.
 
 from __future__ import annotations
 
-from dev_org.core.merge import MergePolicy, MergeService, MergeState
+from dev_org.core.merge.steps.merge import MergePolicy, MergeService, MergeState
 
 
 def _github_pr(labels: list[str]) -> dict[str, object]:

@@ -1,6 +1,6 @@
 # ADR-DEV-024: Work in a rented machine goes in and out as a git bundle, and trust stays on the hub
 
-How it is enforced: `src/dev_org/providers/tests/test_sandbox_io.py` and `src/dev_org/providers/tests/test_sandbox_run.py`.
+How it is enforced: `src/dev_org/adapters/machines/providers/tests/test_sandbox_io.py` and `src/dev_org/adapters/machines/providers/tests/test_sandbox_run.py`.
 
 ## Status
 
@@ -287,10 +287,10 @@ decides otherwise.
   ADR-DEV-012 (placement and contracts), ADR-DEV-016 (the durable lease).
 - Specification 3.4 (new abstractions), 7.2 (external execution platforms),
   10.2 (credential isolation, proxy mode), 10.5 (security boundary).
-- `src/dev_org/providers/contracts.py` (`ExecutionBackend`, unchanged),
-  `src/dev_org/providers/attestation/amd.py` (the verifier the Cathedral
-  report passed), `src/dev_org/agents/remote_engine.py` (the ssh adapter of
-  ADR-DEV-037), `src/dev_org/service.py` (the delivery entry and the
+- `src/dev_org/adapters/machines/providers/contracts.py` (`ExecutionBackend`, unchanged),
+  `src/dev_org/adapters/machines/providers/attestation/amd.py` (the verifier the Cathedral
+  report passed), `src/dev_org/adapters/agents/remote_engine.py` (the ssh adapter of
+  ADR-DEV-037), `src/dev_org/service/loop/service.py` (the delivery entry and the
   `DEVORG_REMOTE_DISPATCH` switch).
 - Issues #343 (this record), #198 (epic), #340 (hub baseline), #341
   (Cathedral trial), #342 (TrajRL trial), #273 (containment), #292 (the

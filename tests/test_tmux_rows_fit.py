@@ -18,11 +18,13 @@ import pytest
 from tests.test_cli_status import NOW, STORY, _attempt_of
 from tests.test_tmux import READ_AT, _story13
 
-from dev_org import cli, cli_view, loop_control
-from dev_org.commands import status as status_module
-from dev_org.core.log import LOG_DIR_ENV, FileLogStore
-from dev_org.core.log.tests.test_log import _story
-from dev_org.core.views import overview, windows
+from dev_org import cli
+from dev_org.core.observe.log.log import LOG_DIR_ENV, FileLogStore
+from dev_org.core.observe.log.log.tests.test_log import _story
+from dev_org.core.observe.views.views import overview, windows
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands import status as status_module
+from dev_org.service.loop import loop_control
 
 #: The widths the issue names: a phone, a split pane, a terminal, a wide one.
 WIDTHS = (40, 60, 80, 120)

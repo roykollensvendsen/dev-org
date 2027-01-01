@@ -170,7 +170,10 @@ def direct_tests(paths: Iterable[str], root: Path) -> tuple[str, ...]:
 
 
 def _folder_pattern(folder: str) -> re.Pattern[str]:
-    """How a test names a folder: `"core" / "board_loop"`, `"src/dev_org/core/board_loop"` or a file there."""
+    """How a test names a folder.
+
+    `"core" / "board_loop"`, `"src/dev_org/core/board/loop/board_loop"` or a file there.
+    """
     parent, _, name = folder.rpartition("/")
     joined = rf'"{re.escape(parent.rpartition("/")[2])}"\s*/\s*"{re.escape(name)}"'
     whole = rf'"{re.escape(folder)}(?:/[^"/]*)?"'

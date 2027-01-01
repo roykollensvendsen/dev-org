@@ -4,15 +4,15 @@
 # any dev_org module not listed here; the module's own parts are always allowed.
 
 [module]
-name = "dev_org.core.report"
+name = "dev_org.core.observe.report.report"
 uses = [
-    "dev_org.core.log",
-    "dev_org.core.model_failures",
-    "dev_org.core.step_ins",
+    "dev_org.core.observe.log.log",
+    "dev_org.model.results.model_failures",
+    "dev_org.core.generation.judge.step_ins",
 ]
 # What the report offers others; written down under contracts/.
 provides = [
-    { contract = "iteration-report", version = 1, minor = 2, form = "module", names = ["dev_org.core.report"], file = "contracts/iteration-report.md" },
+    { contract = "iteration-report", version = 1, minor = 2, form = "module", names = ["dev_org.core.observe.report.report"], file = "contracts/iteration-report.md" },
 ]
 
 [maintainers]

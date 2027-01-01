@@ -14,12 +14,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import loop_control, workspace_wiring
-from dev_org.core import workspace
-from dev_org.core.workspace import housekeeping, worktrees
-from dev_org.loop_wiring import merge_pass
-from dev_org.sinks import records
-from dev_org.state import forms
+from dev_org.core.delivery.workspace import workspace
+from dev_org.core.delivery.workspace.workspace import housekeeping, worktrees
+from dev_org.foundation.state import forms
+from dev_org.service.hosts import workspace_wiring
+from dev_org.service.journal.sinks import records
+from dev_org.service.loop import loop_control
+from dev_org.service.loop.loop_wiring import merge_pass
 
 if TYPE_CHECKING:
     import pathlib

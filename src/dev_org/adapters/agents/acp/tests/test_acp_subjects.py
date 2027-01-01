@@ -1,13 +1,13 @@
 """The engine's commit subjects are made to follow the commit rules (issue #1742).
 
-The rule lives in ``dev_org.agents.acp.subjects`` as plain functions; the ACP
+The rule lives in ``dev_org.adapters.agents.acp.subjects`` as plain functions; the ACP
 adapter only calls them.
 """
 
 from __future__ import annotations
 
-from dev_org.agents.acp import subjects
-from dev_org.agents.acp.adapter import AcpAdapter
+from dev_org.adapters.agents.acp import subjects
+from dev_org.adapters.agents.acp.adapter import AcpAdapter
 
 
 def test_a_subject_that_breaks_the_rules_is_rewritten_into_one_that_follows_them() -> None:

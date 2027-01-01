@@ -12,10 +12,10 @@ import pathlib
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core.log import LogRecord
-from dev_org.core.views import log_view
-from dev_org.core.views.log_view import _details
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.observe.log.log import LogRecord
+from dev_org.core.observe.views.views import log_view
+from dev_org.core.observe.views.views.log_view import _details
 
 SOURCE = pathlib.Path(log_view.__file__)
 USED = {"engine_s": 75, "tokens": 1200, "money": None}

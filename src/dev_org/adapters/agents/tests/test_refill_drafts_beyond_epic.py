@@ -10,19 +10,23 @@ from __future__ import annotations
 
 import json
 
-from dev_org.agents.refill_source import RefillSource, RefillStep, remaining_modules
-from dev_org.commands.refill_wiring import hotspots_of, refilling
-from dev_org.core.backlog_refill import REFILL_EVENT, Candidate, free_ready
-from dev_org.core.board import BoardIssue, select
-from dev_org.core.refill_hotspots import Hotspot
+from dev_org.adapters.agents.refill_source import RefillSource, RefillStep, remaining_modules
+from dev_org.entries.commands.work.refill_wiring import hotspots_of, refilling
+from dev_org.model.backlog.backlog_refill import REFILL_EVENT, Candidate, free_ready
+from dev_org.model.backlog.refill_hotspots import Hotspot
+from dev_org.model.board.board import BoardIssue, select
 
 MODULE_MAP = """| Module | Folder | Responsibility | May use | Tests |
 |---|---|---|---|---|
-| log | src/dev_org/core/log/ | Stores the journal's records. | state | test_log.py |
-| views | src/dev_org/core/views/ | Renders the log and the tmux windows. | log | test_tmux.py |
-| report | src/dev_org/core/report/ | Builds the iteration report. | log | test_report.py |
+| log | src/dev_org/core/observe/log/log/ | Stores the journal's records. | state | test_log.py |
+| views | src/dev_org/core/observe/views/views/ | Renders the log and the tmux windows. | log | test_tmux.py |
+| report | src/dev_org/core/observe/report/report/ | Builds the iteration report. | log | test_report.py |
 """
-ON_MAIN = {"src/dev_org/core/log/", "src/dev_org/core/log", "src/dev_org/core/branches.py"}
+ON_MAIN = {
+    "src/dev_org/core/observe/log/log/",
+    "src/dev_org/core/observe/log/log",
+    "src/dev_org/model/names/branches.py",
+}
 
 
 def body(path: str, depends: str = "- nothing") -> str:
@@ -50,13 +54,13 @@ class Engine:
         self.prompts.append(prompt)
         if len(self.prompts) == 1:
             return answer(
-                draft("S0 branch names", "src/dev_org/core/branches.py"),
-                draft("L1 log", "src/dev_org/core/log/"),
+                draft("S0 branch names", "src/dev_org/model/names/branches.py"),
+                draft("L1 log", "src/dev_org/core/observe/log/log/"),
             )
         return answer(
-            draft("S0 branch names", "src/dev_org/core/branches.py"),
-            draft("V1 views into a folder", "src/dev_org/core/views/"),
-            draft("R1 report into a folder", "src/dev_org/core/report/"),
+            draft("S0 branch names", "src/dev_org/model/names/branches.py"),
+            draft("V1 views into a folder", "src/dev_org/core/observe/views/views/"),
+            draft("R1 report into a folder", "src/dev_org/core/observe/report/report/"),
         )
 
 
@@ -107,8 +111,8 @@ def test_a_done_epic_list_still_files_new_slices_beyond_it() -> None:
     assert [c.title for c in filed] == ["V1 views into a folder", "R1 report into a folder"]
     beyond = engine.prompts[1]
     assert "S0 branch names" in beyond
-    assert "views (src/dev_org/core/views/)" in beyond
-    assert "log (src/dev_org/core/log/)" not in beyond
+    assert "views (src/dev_org/core/observe/views/views/)" in beyond
+    assert "log (src/dev_org/core/observe/log/log/)" not in beyond
     kind, payload = events[-1]
     assert kind == REFILL_EVENT
     done = payload["already_done"]
@@ -121,7 +125,7 @@ def test_the_engine_is_asked_once_when_the_first_draft_holds_new_work() -> None:
 
     def ask(prompt: str) -> str:
         prompts.append(prompt)
-        return answer(draft("V1 views into a folder", "src/dev_org/core/views/"))
+        return answer(draft("V1 views into a folder", "src/dev_org/core/observe/views/views/"))
 
     drafted = RefillSource(ask=ask, module_map=lambda: MODULE_MAP, exists_on_main=ON_MAIN.__contains__)(
         [epic()]
@@ -177,8 +181,8 @@ def test_the_refill_looks_even_when_the_select_picks_something() -> None:
 HOT = Hotspot(
     "agents",
     (
-        ("src/dev_org/agents/session_history.py", "render", 16),
-        ("src/dev_org/agents/session_history.py", "_parts", 12),
+        ("src/dev_org/adapters/agents/session_history.py", "render", 16),
+        ("src/dev_org/adapters/agents/session_history.py", "_parts", 12),
     ),
 )
 BUSY_HOT = Hotspot("attempts", (("src/a.py", "_seamed_issues", 13),))
@@ -189,7 +193,7 @@ def test_a_dry_epic_files_a_cleanup_for_the_one_free_hotspot() -> None:
 
     def ask(prompt: str) -> str:
         prompts.append(prompt)
-        return answer(draft("L1 log", "src/dev_org/core/log/"))  # done on main, twice
+        return answer(draft("L1 log", "src/dev_org/core/observe/log/log/"))  # done on main, twice
 
     source = RefillSource(
         ask=ask,
@@ -209,14 +213,14 @@ def test_a_dry_epic_files_a_cleanup_for_the_one_free_hotspot() -> None:
     )
     assert step([epic(), ready("1", "src/a.py")]) == ["301"]
 
-    assert "agents: `render` (16) in src/dev_org/agents/session_history.py" in prompts[0]
+    assert "agents: `render` (16) in src/dev_org/adapters/agents/session_history.py" in prompts[0]
     (cleanup,) = filed
     assert cleanup.title == "Clean up the complex functions in agents"
     assert "`render` (16)" in cleanup.body
     assert "`_parts` (12)" in cleanup.body
     assert "behaviour is unchanged" in cleanup.body
     assert "A test pins that behaviour" in cleanup.body
-    assert cleanup.files == frozenset({"src/dev_org/agents/session_history.py"})
+    assert cleanup.files == frozenset({"src/dev_org/adapters/agents/session_history.py"})
     kind, payload = events[-1]
     assert kind == REFILL_EVENT
     assert payload["from_hotspots"] == [cleanup.title]
@@ -225,8 +229,8 @@ def test_a_dry_epic_files_a_cleanup_for_the_one_free_hotspot() -> None:
 def test_no_cleanup_when_the_epics_fill_the_stock() -> None:
     def ask(_: str) -> str:
         return answer(
-            draft("V1 views into a folder", "src/dev_org/core/views/"),
-            draft("R1 report into a folder", "src/dev_org/core/report/"),
+            draft("V1 views into a folder", "src/dev_org/core/observe/views/views/"),
+            draft("R1 report into a folder", "src/dev_org/core/observe/report/report/"),
         )
 
     source = RefillSource(
@@ -246,14 +250,18 @@ def test_the_kept_quality_document_becomes_the_refills_hotspot_list() -> None:
         "modules": [
             {"module": "quiet", "changes": 0, "over_10": 0, "complex": {"over_10": []}},
             {
-                "module": "agents",
+                "module": "adapters.agents",
                 "changes": 4,
                 "over_10": 1,
-                "complex": {"over_10": [{"function": "agents/session_history.py:render", "complexity": 16}]},
+                "complex": {
+                    "over_10": [{"function": "adapters/agents/session_history.py:render", "complexity": 16}]
+                },
             },
         ]
     }
-    assert hotspots_of(doc) == [Hotspot("agents", (("src/dev_org/agents/session_history.py", "render", 16),))]
+    assert hotspots_of(doc) == [
+        Hotspot("adapters.agents", (("src/dev_org/adapters/agents/session_history.py", "render", 16),))
+    ]
     assert hotspots_of(None) == []
 
 
@@ -288,8 +296,8 @@ class Paced:
         return self.asked
 
 
-NEW = answer(draft("V1 views into a folder", "src/dev_org/core/views/"))
-DONE = answer(draft("L1 log", "src/dev_org/core/log/"))
+NEW = answer(draft("V1 views into a folder", "src/dev_org/core/observe/views/views/"))
+DONE = answer(draft("L1 log", "src/dev_org/core/observe/log/log/"))
 
 
 def test_a_draft_that_filed_waits_five_minutes_and_an_empty_one_half_an_hour() -> None:

@@ -22,9 +22,9 @@ import anyio
 from mcp.client.session import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
-from dev_org.voice.say import split_sentences
+from dev_org.entries.voice.say import split_sentences
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 FIXTURE = ROOT / "example" / "shop"
 MANIFEST = ROOT / "plugins" / "devorg" / "manifest.json"
 

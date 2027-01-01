@@ -13,14 +13,16 @@ import pathlib
 import tomllib
 from typing import TYPE_CHECKING, get_protocol_members
 
-from dev_org import cli, quality_reading, settings
-from dev_org.commands import tests_owners
-from dev_org.core import quality_door as quality
-from dev_org.loop_events import loop_event_sink as _loop_event_sink
-from dev_org.loop_wiring import merge_pass as _loop_merge_pass
-from dev_org.service import read_trace_records
-from dev_org.sinks import records as sink_records
-from dev_org.state.store import AttemptStore, EventStore, InMemoryStore, TaskStore
+from dev_org import cli
+from dev_org.core.observe.quality import quality_door as quality
+from dev_org.entries.commands import tests_owners
+from dev_org.foundation.state.store import AttemptStore, EventStore, InMemoryStore, TaskStore
+from dev_org.service import settings
+from dev_org.service.journal import quality_reading
+from dev_org.service.journal.sinks import records as sink_records
+from dev_org.service.loop.loop_events import loop_event_sink as _loop_event_sink
+from dev_org.service.loop.loop_wiring import merge_pass as _loop_merge_pass
+from dev_org.service.loop.service import read_trace_records
 
 if TYPE_CHECKING:
     import pytest
@@ -85,14 +87,14 @@ def test_sinks_take_no_whole_store() -> None:
 
 
 def _state_package_imports(path: pathlib.Path) -> list[str]:
-    """The names a file takes straight from the ``dev_org.state`` package, not one of its modules."""
+    """The names a file takes straight from the ``dev_org.foundation.state`` package, not one of its modules."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     names: list[str] = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module == "dev_org.state":
+        if isinstance(node, ast.ImportFrom) and node.module == "dev_org.foundation.state":
             names += [alias.name for alias in node.names]
         if isinstance(node, ast.Import):
-            names += [alias.name for alias in node.names if alias.name == "dev_org.state"]
+            names += [alias.name for alias in node.names if alias.name == "dev_org.foundation.state"]
     return names
 
 
@@ -108,19 +110,19 @@ def test_the_sinks_module_lists_only_the_state_modules_it_writes() -> None:
     """The sinks' declared uses name each state module they read, never the package (issue #5585)."""
     folder = pathlib.Path(str(sink_records.__file__)).parent
     uses = tomllib.loads((folder / "module.toml").read_text(encoding="utf-8"))["module"]["uses"]
-    state = sorted(name for name in uses if name.startswith("dev_org.state"))
+    state = sorted(name for name in uses if name.startswith("dev_org.foundation.state"))
     assert state == [
-        "dev_org.state.forms",
-        "dev_org.state.models",
-        "dev_org.state.store",
-        "dev_org.state.trace_event",
-        "dev_org.state.trace_file",
+        "dev_org.foundation.state.forms",
+        "dev_org.foundation.state.models",
+        "dev_org.foundation.state.store",
+        "dev_org.foundation.state.trace_event",
+        "dev_org.foundation.state.trace_file",
     ]
 
 
 def test_the_quality_measure_counts_no_sink_as_taking_the_whole_store() -> None:
     """``dev-org quality`` reads the sinks as the system does and lists none of them (issue #4198)."""
-    root = pathlib.Path(str(sink_records.__file__)).parents[1]
+    root = pathlib.Path(str(sink_records.__file__)).parents[3]
     adapter = quality_reading.adapter_for(root.parents[1])
     sinks = [path for path in adapter.files(root) if path.parent.name == "sinks"]
     assert sinks, "the reader found no file of the sinks"
@@ -148,10 +150,13 @@ def test_merge_pass_and_escalation_take_only_small_contracts() -> None:
 def test_the_quality_measure_counts_no_loop_wiring_holder() -> None:
     """The quality measure lists neither the merge pass nor the escalation as a holder (epic #2917)."""
     wiring = pathlib.Path(str(_loop_merge_pass.__file__)).parent
-    root = wiring.parent  # the measure knows an import only when it reads from the package's own folder
+    root = wiring.parents[2]  # the measure knows an import only when it reads from the package's own folder
     adapter = quality_reading.adapter_for(root.parents[1])
     facts = [adapter.read(root, wiring / name) for name in ("escalation.py", "merge_pass.py")]
-    assert [fact.path for fact in facts] == ["loop_wiring/escalation.py", "loop_wiring/merge_pass.py"]
+    assert [fact.path for fact in facts] == [
+        "service/loop/loop_wiring/escalation.py",
+        "service/loop/loop_wiring/merge_pass.py",
+    ]
     assert all(fact.imports for fact in facts), "the measure saw no import, so it could find no holder"
     assert quality.whole_store(facts) == []
 
@@ -221,4 +226,4 @@ def test_the_guide_says_where_the_tests_are_and_how_to_run_only_them() -> None:
     guide = (SINKS / "AGENTS.md").read_text(encoding="utf-8")
 
     assert "- `tests/test_loop_sink.py`: the sinks' own tests;" in guide
-    assert "`uv run pytest src/dev_org/sinks` runs only them" in guide
+    assert "`uv run pytest src/dev_org/service/journal/sinks` runs only them" in guide

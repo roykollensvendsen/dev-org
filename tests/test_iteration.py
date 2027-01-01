@@ -10,7 +10,7 @@ decision lists under "Depends on it". GEN-R4 puts the slices in the milestone
 
 from __future__ import annotations
 
-from dev_org.core.iteration import (
+from dev_org.core.generation.build.iteration import (
     CHANGED,
     HELD,
     TAKEN_BY_DEFAULT,
@@ -19,7 +19,7 @@ from dev_org.core.iteration import (
     blocked_by_held,
     freeze_decisions,
 )
-from dev_org.core.version import SpecVersion
+from dev_org.core.generation.switch.version import SpecVersion
 
 V = SpecVersion(number="0.42", commit="8c41e7a")
 

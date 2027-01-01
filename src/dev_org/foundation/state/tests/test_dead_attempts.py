@@ -11,12 +11,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org import service
-from dev_org.attempts import settle
-from dev_org.commands import status as status_module
-from dev_org.core.board import BoardIssue
-from dev_org.state.models import Attempt, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.entries.commands import status as status_module
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.delivery.attempts import settle
+from dev_org.service.loop import service
 
 NOW = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
 
@@ -158,5 +158,5 @@ def test_the_overview_counts_only_the_live_attempt_as_running() -> None:
 def test_the_four_settle_functions_live_in_the_attempts_module() -> None:
     names = ("attempt_claim_live", "attempt_answers", "attempt_running", "settle_dead_attempt")
     for name in names:
-        assert getattr(settle, name).__module__ == "dev_org.attempts.settle"
+        assert getattr(settle, name).__module__ == "dev_org.service.delivery.attempts.settle"
         assert not hasattr(service, name)

@@ -16,11 +16,12 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import cli, issued_tokens
-from dev_org.policy.engine import PolicyEngine
-from dev_org.rest.service import RestService
-from dev_org.rest.socket_server import LocalApiServer
-from dev_org.state.store import InMemoryStore
+from dev_org import cli
+from dev_org.entries.api.rest.service import RestService
+from dev_org.entries.api.rest.socket_server import LocalApiServer
+from dev_org.foundation.policy.engine import PolicyEngine
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.support import issued_tokens
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

@@ -10,13 +10,13 @@ from rich.console import Console
 from textual.app import App, ComposeResult
 from textual.widgets import Static
 
-from dev_org.core.quality import deliveries as quality_deliveries
-from dev_org.core.quality import delivery_effect as core_effect
-from dev_org.follow import module_work
-from dev_org.tui.quality import effect
-from dev_org.tui.quality import screen as quality_tab
-from dev_org.tui.quality.screen import QualityTab
-from dev_org.tui.tests.test_top_key_speed import LIMIT
+from dev_org.core.observe.quality.quality import deliveries as quality_deliveries
+from dev_org.core.observe.quality.quality import delivery_effect as core_effect
+from dev_org.entries.tui.quality import effect
+from dev_org.entries.tui.quality import screen as quality_tab
+from dev_org.entries.tui.quality.screen import QualityTab
+from dev_org.entries.tui.tests.test_top_key_speed import LIMIT
+from dev_org.service.journal.follow import module_work
 
 if TYPE_CHECKING:
     import pytest

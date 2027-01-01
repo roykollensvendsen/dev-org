@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.loop_wiring.flow_lesson import file_lesson
+from dev_org.service.loop.loop_wiring.flow_lesson import file_lesson
 
 if TYPE_CHECKING:
     from collections.abc import Callable

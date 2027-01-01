@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.gateway.github import GitHubAdapter
-from dev_org.gateway.github.client import NoAppTokenError
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway.github.client import NoAppTokenError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

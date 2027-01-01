@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import scenario as command
-from dev_org.core import scenario as core
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.generation.scenarios import scenario as core
+from dev_org.entries.commands import scenario as command
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -242,5 +242,5 @@ def test_no_scenario_function_is_over_ten() -> None:
         assert "noqa" not in path.read_text(encoding="utf-8"), path
         functions = PythonAdapter().read(path.parents[2], path).functions or ()
         steps |= {f"{path.parent.name}::{function.name}": function.complexity or 0 for function in functions}
-    assert {"core::_parse_case", "commands::scenario"} <= steps.keys()
+    assert {"scenarios::_parse_case", "scenario::scenario"} <= steps.keys()
     assert {name: count for name, count in steps.items() if count > _LIMIT} == {}

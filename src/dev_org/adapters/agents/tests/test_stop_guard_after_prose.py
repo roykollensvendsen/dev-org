@@ -13,7 +13,7 @@ import json
 import time
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org.agents.stop_guard import EARLY_REPEATS, StopGuard, criteria_numbers
+from dev_org.adapters.agents.stop_guard import EARLY_REPEATS, StopGuard, criteria_numbers
 
 if TYPE_CHECKING:
     from pathlib import Path

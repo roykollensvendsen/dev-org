@@ -10,22 +10,27 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.adapter_contracts.engine import REPORT_PATH
-from dev_org.core.delivery.engine_report import REMOVED_EVENT
-from dev_org.core.delivery.tests.test_draft_closes_after_three import _repo
-from dev_org.core.delivery.tests.test_engine_report_not_committed import (
+from dev_org.core.delivery.steps.delivery.engine_report import REMOVED_EVENT
+from dev_org.core.delivery.steps.delivery.tests.test_draft_closes_after_three import _repo
+from dev_org.core.delivery.steps.delivery.tests.test_engine_report_not_committed import (
     INTENT,
     REPORT,
     _CommitsEverything,
     _committed_anywhere,
     _LeavesItUncommitted,
 )
-from dev_org.core.delivery.tests.test_uncommitted_work_kept import _Board, _git, _project, _runner
+from dev_org.core.delivery.steps.delivery.tests.test_uncommitted_work_kept import (
+    _Board,
+    _git,
+    _project,
+    _runner,
+)
+from dev_org.model.contracts.adapter_contracts.engine import REPORT_PATH
 
 if TYPE_CHECKING:
     import pathlib
 
-    from dev_org.core.delivery import DeliveryRunner
+    from dev_org.core.delivery.steps.delivery import DeliveryRunner
 
 
 class _BodyBoard(_Board):

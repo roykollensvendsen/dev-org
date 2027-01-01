@@ -25,19 +25,20 @@ from types import SimpleNamespace
 import pytest
 from tests.narrow_records import IssueRecordsOnly
 
-from dev_org import cli, cli_view
-from dev_org.commands import doctor as doctor_module
-from dev_org.commands import lessons as lessons_module
-from dev_org.commands import transcript as transcript_module
-from dev_org.commands.status import show_gather, show_render
-from dev_org.core.board import BoardIssue
-from dev_org.follow import steps as follow_steps
-from dev_org.follow import watch as follow_watch
-from dev_org.redaction import redact_strict
-from dev_org.session_history_wiring import Entry, transcript_entries
-from dev_org.state.models import Attempt as dev_org_models_Attempt
-from dev_org.state.models import Event as dev_org_models_Event
-from dev_org.state.models import Task as dev_org_models_Task
+from dev_org import cli
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands import doctor as doctor_module
+from dev_org.entries.commands import lessons as lessons_module
+from dev_org.entries.commands import transcript as transcript_module
+from dev_org.entries.commands.status import show_gather, show_render
+from dev_org.foundation.state.models import Attempt as dev_org_models_Attempt
+from dev_org.foundation.state.models import Event as dev_org_models_Event
+from dev_org.foundation.state.models import Task as dev_org_models_Task
+from dev_org.foundation.support.redaction import redact_strict
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.delivery.session_history_wiring import Entry, transcript_entries
+from dev_org.service.journal.follow import steps as follow_steps
+from dev_org.service.journal.follow import watch as follow_watch
 
 #: The moment the reference story is read: 2026-12-02, 09:31 UTC.
 NOW = datetime(2026, 12, 2, 9, 31, tzinfo=UTC).astimezone()
@@ -1025,7 +1026,7 @@ def test_status_excludes_a_stale_session_left_by_a_restart_from_running() -> Non
     the lanes. A session whose newest lifecycle marker is a close is shown as
     stale, not as a lane.
     """
-    from dev_org.commands import status as status_module  # noqa: PLC0415
+    from dev_org.entries.commands import status as status_module  # noqa: PLC0415
 
     base = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
     at = lambda s: base + timedelta(seconds=s)  # noqa: E731
@@ -1083,7 +1084,7 @@ def test_status_excludes_a_stale_session_left_by_a_restart_from_running() -> Non
 
 def test_status_running_line_names_the_lane_agent_node_model_and_pr() -> None:
     """A running delivery's line two names where it runs and its PR (t-GH-607)."""
-    from dev_org.commands import status as status_module  # noqa: PLC0415
+    from dev_org.entries.commands import status as status_module  # noqa: PLC0415
 
     base = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
     line = status_module._in_flight_line(

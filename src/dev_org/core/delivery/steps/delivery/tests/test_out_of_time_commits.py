@@ -15,9 +15,9 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from dev_org.agents.acp import AcpAdapter
-from dev_org.core.delivery import DeliveryRunner
-from dev_org.core.delivery.tests.test_draft_closes_after_three import _Gateway, _git, _repo
+from dev_org.adapters.agents.acp import AcpAdapter
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.core.delivery.steps.delivery.tests.test_draft_closes_after_three import _Gateway, _git, _repo
 
 if TYPE_CHECKING:
     import pathlib

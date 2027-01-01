@@ -20,14 +20,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow.hold_failing_split import HOLD_EVENTS, body_digest, failing_splits
-from dev_org.core.flow.ready_top_blocker import open_spell
+from dev_org.core.observe.flow.flow.hold_failing_split import HOLD_EVENTS, body_digest, failing_splits
+from dev_org.core.observe.flow.flow.ready_top_blocker import open_spell
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.core.flow.hold_failing_split import FailingSplit
+    from dev_org.core.observe.flow.flow.hold_failing_split import FailingSplit
+    from dev_org.model.board.board import BoardIssue
 
 #: The setting: how many split proposals in a row must fail before the top blocker is held.
 FAILURES_IN_A_ROW = 3

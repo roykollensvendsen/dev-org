@@ -3,7 +3,7 @@
 Numbered ADR-DEV-022 until issue #282, which found that number shared with
 the risk classes record; older change log entries cite the old number.
 
-How it is enforced: `tests/test_board_loop.py` and `src/dev_org/core/board_loop/tests/test_board.py`.
+How it is enforced: `tests/test_board_loop.py` and `src/dev_org/core/board/loop/board_loop/tests/test_board.py`.
 
 ## Status
 

@@ -16,14 +16,14 @@ import json
 import os
 from typing import TYPE_CHECKING
 
-from dev_org.core import restart_handoff
-from dev_org.state import forms
+from dev_org.core.board.loop import restart_handoff
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
     from pathlib import Path
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: The trace event a loop writes when it stops picking and starts draining.
 DRAINING_EVENT = "loop.draining"

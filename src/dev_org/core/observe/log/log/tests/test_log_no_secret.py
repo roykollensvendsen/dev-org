@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org.core.log import FileLogStore, LogRecord, make_record
+from dev_org.core.observe.log.log import FileLogStore, LogRecord, make_record
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -52,11 +52,11 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.core.branches import is_own_branch
-from dev_org.core.ci_handback import FAILED_AGAIN_EVENT, RERUN_EVENT
-from dev_org.core.labels import NEEDS_HUMAN_LABEL
-from dev_org.core.ready_on_ci_round import WAITING, WaitingDrafts
-from dev_org.core.red_runs import partial_release_comment
+from dev_org.core.merge.ci.ci_handback import FAILED_AGAIN_EVENT, RERUN_EVENT
+from dev_org.core.merge.drafts.ready_on_ci_round import WAITING, WaitingDrafts
+from dev_org.model.names.branches import is_own_branch
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL
+from dev_org.model.results.red_runs import partial_release_comment
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping

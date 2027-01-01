@@ -1,6 +1,6 @@
 """Splitting: the proposal, its coverage check, and the slice bodies.
 
-src/dev_org/core/split/ builds and validates the proposal a session
+src/dev_org/core/plan/slices/split/ builds and validates the proposal a session
 makes (BOARD-R29, BOARD-E16) and renders the slice bodies and comments a
 carried-out split writes (BOARD-E9, BOARD-E10). These tests pin the
 coverage rule -- every criterion and every target rule in exactly one
@@ -16,12 +16,12 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from dev_org.commands import evidence_split
-from dev_org.core import comments, delivery, labels, merge, split, split_evidence
-from dev_org.core.board import BoardIssue, eligible, select
-from dev_org.core.slice_parser import parse_slice
-from dev_org.core.spec_surface import SpecRule, SpecSurface
-from dev_org.core.split import (
+from dev_org.core.delivery.steps import delivery
+from dev_org.core.merge.gate import comments
+from dev_org.core.merge.steps import merge
+from dev_org.core.plan.groom import split_evidence
+from dev_org.core.plan.slices import split
+from dev_org.core.plan.slices.split import (
     AnsweredFields,
     PartGroup,
     SliceBodyFields,
@@ -43,8 +43,13 @@ from dev_org.core.split import (
     split_slice_marker,
     validate_proposal,
 )
-from dev_org.core.split.rewrite import rewrite_after_split
-from dev_org.core.verdicts import CriterionEvidence, verdicts_for
+from dev_org.core.plan.slices.split.rewrite import rewrite_after_split
+from dev_org.core.plan.spec.spec_surface import SpecRule, SpecSurface
+from dev_org.entries.commands.work import evidence_split
+from dev_org.model.board.board import BoardIssue, eligible, select
+from dev_org.model.names import labels
+from dev_org.model.results.verdicts import CriterionEvidence, verdicts_for
+from dev_org.model.slices.slice_parser import parse_slice
 
 WHEN = datetime(2026, 12, 2, 9, 31, tzinfo=UTC)
 

@@ -6,8 +6,8 @@
   "complexity": "radon cc (cyclomatic), functions, methods and closures",
   "imports": "ast over every dev_org import outside TYPE_CHECKING blocks; lazy (in-function) imports counted, and also kept apart as top-level-only",
   "modules": "a top-level package or file of src/dev_org; inside core and commands, each file or folder",
-  "layers": "rank order state/support 0, policy/core-common 1, agents/gateway/machines 2, core 3, service 4, commands/tui/voice/api 5; an import to a higher rank is upward",
-  "coverage": "coverage.py line+branch over tests/ and src/dev_org/tui/tests",
+  "layers": "rank order foundation/state/support 0, foundation/policy/core-common 1, adapters/agents/gateway/machines 2, core 3, service 4, commands/tui/voice/api 5; an import to a higher rank is upward",
+  "coverage": "coverage.py line+branch over tests/ and src/dev_org/entries/tui/tests",
   "grades": "complexity: share of functions too big, CC over 10 or a body over 40 lines or over 5 arguments (A<=2%,B<=4,C<=7,D<=12,E); coupling: upward imports + modules in cycles + modules in the zone of pain + SDP breaks with an instability gap of 0.25 or more (A 0,B<=2,C<=5,D<=10,E); coverage (A>=90,B>=80,C>=70,D>=60,E); size: share of lines in files over 800 (A 0,B<=10%,C<=25,D<=50,E); responsibility: extra jobs, the jobs modules do beyond one each (A 0,B<=2,C<=5,D<=10,E); shown as the target, not graded: a body over 20 lines, over 3 arguments, flag arguments (Clean Code ch. 3); overall: mean of the letters, a half rounded toward worse"
  },
  "system": {
@@ -773,32 +773,32 @@
    "reasons": 8,
    "reason_files": [
     [
-     "agents/__init__.py",
+     "adapters/agents/__init__.py",
      "agents/acp_adapter.py",
-     "agents/brief.py",
-     "agents/claude_code.py",
-     "agents/protocol.py"
+     "adapters/agents/brief.py",
+     "adapters/agents/claude_code.py",
+     "adapters/agents/protocol.py"
     ],
     [
-     "agents/stop_guard.py"
+     "adapters/agents/stop_guard.py"
     ],
     [
-     "agents/remote_engine.py"
+     "adapters/agents/remote_engine.py"
     ],
     [
-     "agents/report_shape.py"
+     "adapters/agents/report_shape.py"
     ],
     [
-     "agents/registry.py"
+     "adapters/agents/registry.py"
     ],
     [
-     "agents/groom_proposer.py"
+     "adapters/agents/groom_proposer.py"
     ],
     [
-     "agents/session_history.py"
+     "adapters/agents/session_history.py"
     ],
     [
-     "agents/codex_adapter.py"
+     "adapters/agents/codex_adapter.py"
     ]
    ],
    "changes": 125,
@@ -1110,7 +1110,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/answer.py"
+     "entries/commands/answer.py"
     ]
    ],
    "changes": 2,
@@ -1220,7 +1220,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/approve.py"
+     "entries/commands/approve.py"
     ]
    ],
    "changes": 5,
@@ -1338,7 +1338,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/audit.py"
+     "entries/commands/audit.py"
     ]
    ],
    "changes": 3,
@@ -1398,7 +1398,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/backup.py"
+     "entries/commands/backup.py"
     ]
    ],
    "changes": 2,
@@ -1458,7 +1458,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/check.py"
+     "entries/commands/check/__init__.py"
     ]
    ],
    "changes": 9,
@@ -1736,7 +1736,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/deliver.py"
+     "entries/commands/deliver/__init__.py"
     ]
    ],
    "changes": 4,
@@ -1796,7 +1796,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/deploy.py"
+     "entries/commands/deploy.py"
     ]
    ],
    "changes": 2,
@@ -1850,7 +1850,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/diagnose.py"
+     "entries/commands/diagnose/__init__.py"
     ]
    ],
    "changes": 3,
@@ -1970,7 +1970,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/evidence_split.py"
+     "entries/commands/work/evidence_split.py"
     ]
    ],
    "changes": 3,
@@ -2024,7 +2024,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/flow.py"
+     "entries/commands/flow/__init__.py"
     ]
    ],
    "changes": 7,
@@ -2084,7 +2084,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/flow_hourly.py"
+     "entries/commands/flow/flow_hourly.py"
     ]
    ],
    "changes": 2,
@@ -2138,7 +2138,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/flow_lessons.py"
+     "entries/commands/flow/flow_lessons.py"
     ]
    ],
    "changes": 2,
@@ -2192,7 +2192,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/follow.py"
+     "entries/commands/follow.py"
     ]
    ],
    "changes": 7,
@@ -2252,7 +2252,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/graph.py"
+     "entries/commands/graph/__init__.py"
     ]
    ],
    "changes": 3,
@@ -2356,14 +2356,14 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/health.py"
+     "entries/commands/health.py"
     ]
    ],
    "changes": 5,
    "file_jobs": 1,
    "big_files": [
     {
-     "file": "commands/health.py",
+     "file": "entries/commands/health.py",
      "file_jobs": 1,
      "job_groups": [
       {
@@ -2436,7 +2436,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/help.py"
+     "entries/commands/help.py"
     ]
    ],
    "changes": 13,
@@ -2552,7 +2552,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/init.py"
+     "entries/commands/init.py"
     ]
    ],
    "changes": 4,
@@ -2612,7 +2612,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/interrupt.py"
+     "entries/commands/interrupt.py"
     ]
    ],
    "changes": 2,
@@ -2836,7 +2836,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/log.py"
+     "entries/commands/log/__init__.py"
     ]
    ],
    "changes": 6,
@@ -3002,7 +3002,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/merge.py"
+     "entries/commands/merge/__init__.py"
     ]
    ],
    "changes": 7,
@@ -3226,7 +3226,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/needs.py"
+     "entries/commands/needs.py"
     ]
    ],
    "changes": 2,
@@ -3282,7 +3282,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/next.py"
+     "entries/commands/next.py"
     ]
    ],
    "changes": 5,
@@ -3402,7 +3402,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/places.py"
+     "entries/commands/places.py"
     ]
    ],
    "changes": 2,
@@ -3462,7 +3462,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/ready_check.py"
+     "entries/commands/ready_check.py"
     ]
    ],
    "changes": 12,
@@ -3522,7 +3522,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/reconstruct.py"
+     "entries/commands/reconstruct.py"
     ]
    ],
    "changes": 6,
@@ -3746,7 +3746,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/scenario.py"
+     "entries/commands/scenario/__init__.py"
     ]
    ],
    "changes": 2,
@@ -3962,7 +3962,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/sessions.py"
+     "entries/commands/sessions.py"
     ]
    ],
    "changes": 2,
@@ -4022,14 +4022,14 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/show.py"
+     "entries/commands/show/__init__.py"
     ]
    ],
    "changes": 8,
    "file_jobs": 1,
    "big_files": [
     {
-     "file": "commands/show.py",
+     "file": "entries/commands/show/__init__.py",
      "file_jobs": 1,
      "job_groups": [
       {
@@ -4102,7 +4102,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/start.py"
+     "entries/commands/start.py"
     ]
    ],
    "changes": 2,
@@ -4162,7 +4162,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/stats.py"
+     "entries/commands/stats/__init__.py"
     ]
    ],
    "changes": 4,
@@ -4352,7 +4352,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/stop.py"
+     "entries/commands/stop/__init__.py"
     ]
    ],
    "changes": 3,
@@ -4518,7 +4518,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/tmux.py"
+     "entries/commands/tmux.py"
     ]
    ],
    "changes": 4,
@@ -4752,7 +4752,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/upgrade.py"
+     "entries/commands/upgrade.py"
     ]
    ],
    "changes": 2,
@@ -4858,7 +4858,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/work.py"
+     "entries/commands/work/__init__.py"
     ]
    ],
    "changes": 43,
@@ -4920,7 +4920,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "commands/workload.py"
+     "entries/commands/workload.py"
     ]
    ],
    "changes": 2,
@@ -5304,7 +5304,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/attempt_count.py"
+     "model/results/attempt_count.py"
     ]
    ],
    "changes": 2,
@@ -5358,7 +5358,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/audit.py"
+     "core/observe/watch/audit.py"
     ]
    ],
    "changes": 4,
@@ -5418,7 +5418,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/backlog_groom.py"
+     "model/backlog/backlog_groom.py"
     ]
    ],
    "changes": 4,
@@ -5644,7 +5644,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/board.py"
+     "model/board/board.py"
     ]
    ],
    "changes": 24,
@@ -5836,7 +5836,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/board_states.py"
+     "model/board/board_states.py"
     ]
    ],
    "changes": 2,
@@ -5898,7 +5898,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/branches.py"
+     "model/names/branches.py"
     ]
    ],
    "changes": 2,
@@ -6374,7 +6374,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/ci_handback.py"
+     "core/merge/ci/ci_handback.py"
     ]
    ],
    "changes": 6,
@@ -6530,7 +6530,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/ci_waiting.py"
+     "core/merge/ci/ci_waiting.py"
     ]
    ],
    "changes": 3,
@@ -6882,7 +6882,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/contract_talk.py"
+     "core/plan/modules/contract_talk.py"
     ]
    ],
    "changes": 2,
@@ -6986,7 +6986,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/decisions_carried.py"
+     "core/plan/groom/decisions_carried.py"
     ]
    ],
    "changes": 2,
@@ -7118,15 +7118,15 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/delivery/__init__.py",
-     "core/delivery/pr_body.py"
+     "core/delivery/steps/delivery/__init__.py",
+     "core/delivery/steps/delivery/pr_body.py"
     ]
    ],
    "changes": 47,
    "file_jobs": 6,
    "big_files": [
     {
-     "file": "core/delivery/__init__.py",
+     "file": "core/delivery/steps/delivery/__init__.py",
      "file_jobs": 6,
      "job_groups": [
       {
@@ -7294,7 +7294,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/dependency_graph.py"
+     "model/board/dependency_graph.py"
     ]
    ],
    "changes": 3,
@@ -7348,7 +7348,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/doc_criteria.py"
+     "core/delivery/checks/doc_criteria.py"
     ]
    ],
    "changes": 2,
@@ -7404,7 +7404,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/draft_body.py"
+     "core/merge/drafts/draft_body.py"
     ]
    ],
    "changes": 5,
@@ -7558,7 +7558,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/draft_retry.py"
+     "core/merge/drafts/draft_retry.py"
     ]
    ],
    "changes": 2,
@@ -7768,7 +7768,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/escalation.py"
+     "core/delivery/attempts/escalation.py"
     ]
    ],
    "changes": 2,
@@ -7882,7 +7882,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/extensions.py"
+     "core/generation/extensions/extensions.py"
     ]
    ],
    "changes": 2,
@@ -7936,7 +7936,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/fetch_retry.py"
+     "core/delivery/attempts/fetch_retry.py"
     ]
    ],
    "changes": 4,
@@ -8330,7 +8330,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/handover.py"
+     "core/delivery/attempts/handover.py"
     ]
    ],
    "changes": 2,
@@ -8770,7 +8770,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/junit_results.py"
+     "model/results/junit_results.py"
     ]
    ],
    "changes": 4,
@@ -8824,7 +8824,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/keep.py"
+     "core/board/loop/keep.py"
     ]
    ],
    "changes": 2,
@@ -8886,7 +8886,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/labels.py"
+     "model/names/labels.py"
     ]
    ],
    "changes": 2,
@@ -9060,7 +9060,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/lifecycle.py"
+     "model/board/lifecycle.py"
     ]
    ],
    "changes": 8,
@@ -9122,7 +9122,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/limits.py"
+     "core/board/loop/limits.py"
     ]
    ],
    "changes": 5,
@@ -9235,10 +9235,10 @@
    "reasons": 2,
    "reason_files": [
     [
-     "core/log/__init__.py"
+     "core/observe/log/log/__init__.py"
     ],
     [
-     "core/log/schema.py"
+     "core/observe/log/log/schema.py"
     ]
    ],
    "changes": 7,
@@ -9298,7 +9298,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/log_catalogue.py"
+     "core/observe/log/log_catalogue.py"
     ]
    ],
    "changes": 5,
@@ -9488,7 +9488,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/loop_cycle.py"
+     "core/board/loop/loop_cycle.py"
     ]
    ],
    "changes": 4,
@@ -9602,7 +9602,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/loop_lock.py"
+     "core/board/loop/loop_lock.py"
     ]
    ],
    "changes": 3,
@@ -9664,7 +9664,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/main_watch.py"
+     "core/merge/main_watch/main_watch.py"
     ]
    ],
    "changes": 3,
@@ -9718,7 +9718,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/main_watch_step.py"
+     "core/merge/main_watch/main_watch_step.py"
     ]
    ],
    "changes": 2,
@@ -9956,7 +9956,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/merge_pass.py"
+     "core/merge/gate/merge_pass.py"
     ]
    ],
    "changes": 4,
@@ -10066,7 +10066,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/message_channel.py"
+     "core/run/sessions/message_channel.py"
     ]
    ],
    "changes": 2,
@@ -10224,7 +10224,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/module_learning.py"
+     "core/plan/modules/module_learning.py"
     ]
    ],
    "changes": 2,
@@ -10278,7 +10278,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/module_scope.py"
+     "core/plan/modules/module_scope.py"
     ]
    ],
    "changes": 2,
@@ -10754,7 +10754,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/protected_paths.py"
+     "core/generation/switch/protected_paths.py"
     ]
    ],
    "changes": 2,
@@ -10920,7 +10920,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/ready_on_ci.py"
+     "core/merge/drafts/ready_on_ci.py"
     ]
    ],
    "changes": 2,
@@ -10980,7 +10980,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/ready_on_ci_round.py"
+     "core/merge/drafts/ready_on_ci_round.py"
     ]
    ],
    "changes": 7,
@@ -11034,7 +11034,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/ready_pr_guard.py"
+     "core/merge/drafts/ready_pr_guard.py"
     ]
    ],
    "changes": 2,
@@ -11256,7 +11256,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/red_pr_sweep.py"
+     "core/merge/ci/red_pr_sweep.py"
     ]
    ],
    "changes": 2,
@@ -11548,7 +11548,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/restart_handoff.py"
+     "core/board/loop/restart_handoff.py"
     ]
    ],
    "changes": 2,
@@ -11602,7 +11602,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/retry_failures.py"
+     "core/delivery/attempts/retry_failures.py"
     ]
    ],
    "changes": 4,
@@ -11706,7 +11706,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/review_retry.py"
+     "core/merge/gate/review_retry.py"
     ]
    ],
    "changes": 5,
@@ -12242,7 +12242,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/slice_parser.py"
+     "model/slices/slice_parser.py"
     ]
    ],
    "changes": 4,
@@ -12412,7 +12412,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/spec_surface.py"
+     "core/plan/spec/spec_surface.py"
     ]
    ],
    "changes": 2,
@@ -12473,11 +12473,11 @@
    "reasons": 2,
    "reason_files": [
     [
-     "core/split/__init__.py",
-     "core/split/render.py"
+     "core/plan/slices/split/__init__.py",
+     "core/plan/slices/split/render.py"
     ],
     [
-     "core/split/proposal.py"
+     "core/plan/slices/split/proposal.py"
     ]
    ],
    "changes": 7,
@@ -12537,7 +12537,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/split_evidence.py"
+     "core/plan/groom/split_evidence.py"
     ]
    ],
    "changes": 2,
@@ -13164,7 +13164,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/verdicts.py"
+     "model/results/verdicts.py"
     ]
    ],
    "changes": 3,
@@ -13284,7 +13284,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "core/work_view.py"
+     "core/board/issues/work_view.py"
     ]
    ],
    "changes": 7,
@@ -13534,18 +13534,18 @@
    "reasons": 6,
    "reason_files": [
     [
-     "gateway/__init__.py",
+     "adapters/gateway/__init__.py",
      "gateway/github.py",
      "gateway/github_ci.py",
-     "gateway/github_ci_handback.py",
-     "gateway/github_dir.py",
-     "gateway/github_sent_back.py",
-     "gateway/protocol.py",
-     "gateway/service.py"
+     "adapters/gateway/github_ci_handback.py",
+     "adapters/gateway/github_dir.py",
+     "adapters/gateway/github_sent_back.py",
+     "adapters/gateway/protocol.py",
+     "adapters/gateway/service.py"
     ],
     [
-     "gateway/migration.py",
-     "gateway/redmine.py"
+     "adapters/gateway/migration.py",
+     "adapters/gateway/redmine.py"
     ],
     [
      "gateway/pr_shots.py"
@@ -14059,7 +14059,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "loop_control/__init__.py"
+     "service/loop/loop_control/__init__.py"
     ]
    ],
    "changes": 3,
@@ -14118,13 +14118,13 @@
    "reasons": 2,
    "reason_files": [
     [
-     "mcp/__init__.py",
-     "mcp/identity.py",
-     "mcp/server.py",
-     "mcp/service.py"
+     "entries/api/mcp/__init__.py",
+     "entries/api/mcp/identity.py",
+     "entries/api/mcp/server.py",
+     "entries/api/mcp/service.py"
     ],
     [
-     "mcp/views.py"
+     "entries/api/mcp/views.py"
     ]
    ],
    "changes": 21,
@@ -14181,10 +14181,10 @@
    "reasons": 2,
    "reason_files": [
     [
-     "policy/__init__.py"
+     "foundation/policy/__init__.py"
     ],
     [
-     "policy/engine.py"
+     "foundation/policy/engine.py"
     ]
    ],
    "changes": 6,
@@ -14321,17 +14321,17 @@
    "reasons": 3,
    "reason_files": [
     [
-     "providers/__init__.py",
-     "providers/contracts.py",
-     "providers/decentralized.py",
-     "providers/worker_pool.py"
+     "adapters/machines/providers/__init__.py",
+     "adapters/machines/providers/contracts.py",
+     "adapters/machines/providers/decentralized.py",
+     "adapters/machines/providers/worker_pool.py"
     ],
     [
-     "providers/attestation/intel_tdx.py",
-     "providers/attestation/nvidia.py"
+     "adapters/machines/providers/attestation/intel_tdx.py",
+     "adapters/machines/providers/attestation/nvidia.py"
     ],
     [
-     "providers/attestation/amd.py"
+     "adapters/machines/providers/attestation/amd.py"
     ]
    ],
    "changes": 29,
@@ -14454,7 +14454,7 @@
    "reasons": 1,
    "reason_files": [
     [
-     "rest/service.py"
+     "entries/api/rest/service.py"
     ]
    ],
    "changes": 4,
@@ -14511,13 +14511,13 @@
    "reasons": 3,
    "reason_files": [
     [
-     "runtime/capacity.py"
+     "adapters/machines/runtime/capacity.py"
     ],
     [
-     "runtime/podman.py"
+     "adapters/machines/runtime/podman.py"
     ],
     [
-     "runtime/__init__.py"
+     "adapters/machines/runtime/__init__.py"
     ]
    ],
    "changes": 8,
@@ -14782,21 +14782,21 @@
    "reasons": 4,
    "reason_files": [
     [
-     "state/__init__.py",
-     "state/backup.py",
-     "state/models.py",
-     "state/operation_journal.py",
+     "foundation/state/__init__.py",
+     "foundation/state/backup.py",
+     "foundation/state/models.py",
+     "foundation/state/operation_journal.py",
      "state/pg_store.py",
-     "state/store.py"
+     "foundation/state/store.py"
     ],
     [
-     "state/forms.py"
+     "foundation/state/forms.py"
     ],
     [
-     "state/generations.py"
+     "foundation/state/generations.py"
     ],
     [
-     "state/messages.py"
+     "foundation/state/messages.py"
     ]
    ],
    "changes": 79,
@@ -14875,35 +14875,35 @@
    "reasons": 7,
    "reason_files": [
     [
-     "tui/command.py",
-     "tui/detail.py",
-     "tui/dialogs.py",
-     "tui/keybar.py",
-     "tui/screens.py",
-     "tui/sections.py",
-     "tui/top.py",
-     "tui/widgets.py",
-     "tui/world.py"
+     "entries/tui/command.py",
+     "entries/tui/detail.py",
+     "entries/tui/dialogs.py",
+     "entries/tui/keybar.py",
+     "entries/tui/screens.py",
+     "entries/tui/sections.py",
+     "entries/tui/top.py",
+     "entries/tui/widgets.py",
+     "entries/tui/world.py"
     ],
     [
-     "tui/stats.py",
-     "tui/stats_charts.py"
+     "entries/tui/stats.py",
+     "entries/tui/stats_charts.py"
     ],
     [
-     "tui/model.py",
-     "tui/real_world.py"
+     "entries/tui/model.py",
+     "entries/tui/real_world.py"
     ],
     [
      "tui/stats_series.py"
     ],
     [
-     "tui/shots.py"
+     "entries/tui/shots.py"
     ],
     [
-     "tui/real_events.py"
+     "entries/tui/real_events.py"
     ],
     [
-     "tui/app.py"
+     "entries/tui/app.py"
     ]
    ],
    "changes": 85,
@@ -14973,12 +14973,12 @@
    "reasons": 2,
    "reason_files": [
     [
-     "voice/__init__.py",
+     "entries/voice/__init__.py",
      "voice/look.py",
-     "voice/plugin.py"
+     "entries/voice/plugin.py"
     ],
     [
-     "voice/say/__init__.py"
+     "entries/voice/say/__init__.py"
     ]
    ],
    "changes": 21,
@@ -15492,7 +15492,7 @@
   },
   {
    "module": "core.split",
-   "file": "src/dev_org/core/split/__init__.py",
+   "file": "src/dev_org/core/plan/slices/split/__init__.py",
    "line": 528,
    "name": "carry_out_split",
    "cc": 66,
@@ -15503,7 +15503,7 @@
   },
   {
    "module": "tui",
-   "file": "src/dev_org/tui/screens.py",
+   "file": "src/dev_org/entries/tui/screens.py",
    "line": 69,
    "name": "OrgScreen.update_body",
    "cc": 54,
@@ -15514,7 +15514,7 @@
   },
   {
    "module": "voice",
-   "file": "src/dev_org/voice/look.py",
+   "file": "src/dev_org/entries/voice/look.py",
    "line": 516,
    "name": "_status_data",
    "cc": 52,
@@ -15525,7 +15525,7 @@
   },
   {
    "module": "tui",
-   "file": "src/dev_org/tui/screens.py",
+   "file": "src/dev_org/entries/tui/screens.py",
    "line": 272,
    "name": "ProjectScreen.update_body",
    "cc": 48,
@@ -15536,7 +15536,7 @@
   },
   {
    "module": "tui",
-   "file": "src/dev_org/tui/world.py",
+   "file": "src/dev_org/entries/tui/world.py",
    "line": 366,
    "name": "World.tick",
    "cc": 48,
@@ -15547,7 +15547,7 @@
   },
   {
    "module": "voice",
-   "file": "src/dev_org/voice/look.py",
+   "file": "src/dev_org/entries/voice/look.py",
    "line": 723,
    "name": "_next_data",
    "cc": 46,
@@ -15558,7 +15558,7 @@
   },
   {
    "module": "core.split",
-   "file": "src/dev_org/core/split/proposal.py",
+   "file": "src/dev_org/core/plan/slices/split/proposal.py",
    "line": 269,
    "name": "validate_proposal",
    "cc": 45,
@@ -15569,7 +15569,7 @@
   },
   {
    "module": "voice",
-   "file": "src/dev_org/voice/say/steer.py",
+   "file": "src/dev_org/entries/voice/say/steer.py",
    "line": 56,
    "name": "_steer_step1_say",
    "cc": 41,
@@ -15580,7 +15580,7 @@
   },
   {
    "module": "voice",
-   "file": "src/dev_org/voice/say/steer.py",
+   "file": "src/dev_org/entries/voice/say/steer.py",
    "line": 222,
    "name": "_steer_refusal_say",
    "cc": 40,
@@ -15591,7 +15591,7 @@
   },
   {
    "module": "core.log",
-   "file": "src/dev_org/core/log/schema.py",
+   "file": "src/dev_org/core/observe/log/log/schema.py",
    "line": 397,
    "name": "_check_field_type",
    "cc": 36,
@@ -15602,7 +15602,7 @@
   },
   {
    "module": "service",
-   "file": "src/dev_org/service.py",
+   "file": "src/dev_org/service/loop/service.py",
    "line": 510,
    "name": "_log_record_for",
    "cc": 36,
@@ -15613,7 +15613,7 @@
   },
   {
    "module": "core.log",
-   "file": "src/dev_org/core/log/schema.py",
+   "file": "src/dev_org/core/observe/log/log/schema.py",
    "line": 609,
    "name": "LogRecord.from_dict",
    "cc": 35,
@@ -15624,7 +15624,7 @@
   },
   {
    "module": "core.slice_parser",
-   "file": "src/dev_org/core/slice_parser.py",
+   "file": "src/dev_org/model/slices/slice_parser.py",
    "line": 470,
    "name": "parse_issue",
    "cc": 35,
@@ -15635,7 +15635,7 @@
   },
   {
    "module": "service",
-   "file": "src/dev_org/service.py",
+   "file": "src/dev_org/service/loop/service.py",
    "line": 3112,
    "name": "_run_delivery",
    "cc": 35,
@@ -15646,7 +15646,7 @@
   },
   {
    "module": "voice",
-   "file": "src/dev_org/voice/look.py",
+   "file": "src/dev_org/entries/voice/look.py",
    "line": 1348,
    "name": "LookService._recap",
    "cc": 35,
@@ -15657,7 +15657,7 @@
   },
   {
    "module": "core.board_states",
-   "file": "src/dev_org/core/board_states.py",
+   "file": "src/dev_org/model/board/board_states.py",
    "line": 222,
    "name": "now_of",
    "cc": 31,
@@ -15668,7 +15668,7 @@
   },
   {
    "module": "commands.log",
-   "file": "src/dev_org/commands/log.py",
+   "file": "src/dev_org/entries/commands/log/__init__.py",
    "line": 365,
    "name": "_follow_view",
    "cc": 30,
@@ -15690,7 +15690,7 @@
   },
   {
    "module": "core.log",
-   "file": "src/dev_org/core/log/schema.py",
+   "file": "src/dev_org/core/observe/log/log/schema.py",
    "line": 508,
    "name": "_validate_envelope",
    "cc": 26,
@@ -15701,7 +15701,7 @@
   },
   {
    "module": "service",
-   "file": "src/dev_org/service.py",
+   "file": "src/dev_org/service/loop/service.py",
    "line": 4181,
    "name": "_advance_engine",
    "cc": 26,
@@ -15734,7 +15734,7 @@
   },
   {
    "module": "tui",
-   "file": "src/dev_org/tui/stats_bottleneck.py",
+   "file": "src/dev_org/entries/tui/stats_bottleneck.py",
    "line": 157,
    "name": "panel",
    "cc": 25,
@@ -15745,7 +15745,7 @@
   },
   {
    "module": "core.delivery",
-   "file": "src/dev_org/core/delivery/__init__.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/__init__.py",
    "line": 1324,
    "name": "DeliveryRunner._run_attempt",
    "cc": 24,
@@ -15767,7 +15767,7 @@
   },
   {
    "module": "service",
-   "file": "src/dev_org/service.py",
+   "file": "src/dev_org/service/loop/service.py",
    "line": 4361,
    "name": "_advance_checking",
    "cc": 24,
@@ -15778,7 +15778,7 @@
   },
   {
    "module": "tui",
-   "file": "src/dev_org/tui/dialogs.py",
+   "file": "src/dev_org/entries/tui/dialogs.py",
    "line": 74,
    "name": "MoveDialog.draw",
    "cc": 24,
@@ -15789,7 +15789,7 @@
   },
   {
    "module": "tui",
-   "file": "src/dev_org/tui/world.py",
+   "file": "src/dev_org/entries/tui/world.py",
    "line": 199,
    "name": "World.__init__",
    "cc": 24,
@@ -15822,7 +15822,7 @@
   },
   {
    "module": "tui",
-   "file": "src/dev_org/tui/sections.py",
+   "file": "src/dev_org/entries/tui/sections.py",
    "line": 155,
    "name": "MachinesScreen.update_body",
    "cc": 23,
@@ -15833,7 +15833,7 @@
   },
   {
    "module": "voice",
-   "file": "src/dev_org/voice/say/status.py",
+   "file": "src/dev_org/entries/voice/say/status.py",
    "line": 282,
    "name": "_whats_new_say",
    "cc": 23,
@@ -15844,7 +15844,7 @@
   },
   {
    "module": "commands.health",
-   "file": "src/dev_org/commands/health.py",
+   "file": "src/dev_org/entries/commands/health.py",
    "line": 393,
    "name": "_session_rows",
    "cc": 22,
@@ -15855,7 +15855,7 @@
   },
   {
    "module": "follow",
-   "file": "src/dev_org/follow/steps.py",
+   "file": "src/dev_org/service/journal/follow/steps.py",
    "line": 282,
    "name": "_render_follow_lines",
    "cc": 22,
@@ -15866,7 +15866,7 @@
   },
   {
    "module": "gateway",
-   "file": "src/dev_org/gateway/github_ci.py",
+   "file": "src/dev_org/adapters/gateway/github_ci.py",
    "line": 65,
    "name": "GitHubCiMixin.failed_check_jobs",
    "cc": 22,
@@ -15877,7 +15877,7 @@
   },
   {
    "module": "voice",
-   "file": "src/dev_org/voice/steer.py",
+   "file": "src/dev_org/entries/voice/steer.py",
    "line": 557,
    "name": "SteerService._carry_out",
    "cc": 22,
@@ -15899,7 +15899,7 @@
   },
   {
    "module": "core.delivery",
-   "file": "src/dev_org/core/delivery/__init__.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/__init__.py",
    "line": 3732,
    "name": "review_mandate_amendment",
    "cc": 21,
@@ -15910,7 +15910,7 @@
   },
   {
    "module": "follow",
-   "file": "src/dev_org/follow/trace_tail.py",
+   "file": "src/dev_org/service/journal/follow/trace_tail.py",
    "line": 93,
    "name": "TraceTail.read",
    "cc": 21,
@@ -15923,7 +15923,7 @@
  "longest_functions": [
   {
    "module": "service",
-   "file": "src/dev_org/service.py",
+   "file": "src/dev_org/service/loop/service.py",
    "line": 3112,
    "name": "_run_delivery",
    "cc": 35,
@@ -15945,7 +15945,7 @@
   },
   {
    "module": "core.delivery",
-   "file": "src/dev_org/core/delivery/__init__.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/__init__.py",
    "line": 1324,
    "name": "DeliveryRunner._run_attempt",
    "cc": 24,
@@ -15956,7 +15956,7 @@
   },
   {
    "module": "core.split",
-   "file": "src/dev_org/core/split/__init__.py",
+   "file": "src/dev_org/core/plan/slices/split/__init__.py",
    "line": 528,
    "name": "carry_out_split",
    "cc": 66,
@@ -15967,7 +15967,7 @@
   },
   {
    "module": "tui",
-   "file": "src/dev_org/tui/screens.py",
+   "file": "src/dev_org/entries/tui/screens.py",
    "line": 272,
    "name": "ProjectScreen.update_body",
    "cc": 48,
@@ -15978,7 +15978,7 @@
   },
   {
    "module": "commands.log",
-   "file": "src/dev_org/commands/log.py",
+   "file": "src/dev_org/entries/commands/log/__init__.py",
    "line": 365,
    "name": "_follow_view",
    "cc": 30,
@@ -15989,7 +15989,7 @@
   },
   {
    "module": "service",
-   "file": "src/dev_org/service.py",
+   "file": "src/dev_org/service/loop/service.py",
    "line": 510,
    "name": "_log_record_for",
    "cc": 36,
@@ -16000,7 +16000,7 @@
   },
   {
    "module": "commands.work",
-   "file": "src/dev_org/commands/work.py",
+   "file": "src/dev_org/entries/commands/work/__init__.py",
    "line": 201,
    "name": "work",
    "cc": 12,
@@ -16011,7 +16011,7 @@
   },
   {
    "module": "core.delivery",
-   "file": "src/dev_org/core/delivery/__init__.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/__init__.py",
    "line": 817,
    "name": "DeliveryRunner.__init__",
    "cc": 6,
@@ -16022,7 +16022,7 @@
   },
   {
    "module": "service",
-   "file": "src/dev_org/service.py",
+   "file": "src/dev_org/service/loop/service.py",
    "line": 4181,
    "name": "_advance_engine",
    "cc": 26,
@@ -16044,7 +16044,7 @@
   },
   {
    "module": "core.delivery",
-   "file": "src/dev_org/core/delivery/__init__.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/__init__.py",
    "line": 1202,
    "name": "DeliveryRunner._deliver_claimed",
    "cc": 13,
@@ -16055,7 +16055,7 @@
   },
   {
    "module": "voice",
-   "file": "src/dev_org/voice/say/steer.py",
+   "file": "src/dev_org/entries/voice/say/steer.py",
    "line": 222,
    "name": "_steer_refusal_say",
    "cc": 40,
@@ -16066,7 +16066,7 @@
   },
   {
    "module": "tui",
-   "file": "src/dev_org/tui/screens.py",
+   "file": "src/dev_org/entries/tui/screens.py",
    "line": 69,
    "name": "OrgScreen.update_body",
    "cc": 54,
@@ -16077,7 +16077,7 @@
   },
   {
    "module": "voice",
-   "file": "src/dev_org/voice/steer.py",
+   "file": "src/dev_org/entries/voice/steer.py",
    "line": 336,
    "name": "SteerService._issue_step_one",
    "cc": 21,
@@ -16088,7 +16088,7 @@
   },
   {
    "module": "core.delivery",
-   "file": "src/dev_org/core/delivery/__init__.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/__init__.py",
    "line": 1555,
    "name": "DeliveryRunner._release_partial_if_capable",
    "cc": 7,
@@ -16099,7 +16099,7 @@
   },
   {
    "module": "voice",
-   "file": "src/dev_org/voice/look.py",
+   "file": "src/dev_org/entries/voice/look.py",
    "line": 1348,
    "name": "LookService._recap",
    "cc": 35,
@@ -16110,7 +16110,7 @@
   },
   {
    "module": "service",
-   "file": "src/dev_org/service.py",
+   "file": "src/dev_org/service/loop/service.py",
    "line": 3938,
    "name": "_start_once_seamed",
    "cc": 7,
@@ -16121,7 +16121,7 @@
   },
   {
    "module": "voice",
-   "file": "src/dev_org/voice/look.py",
+   "file": "src/dev_org/entries/voice/look.py",
    "line": 516,
    "name": "_status_data",
    "cc": 52,
@@ -16132,7 +16132,7 @@
   },
   {
    "module": "service",
-   "file": "src/dev_org/service.py",
+   "file": "src/dev_org/service/loop/service.py",
    "line": 4041,
    "name": "_start_attempt",
    "cc": 9,
@@ -16156,7 +16156,7 @@
   },
   {
    "module": "core.pull_request",
-   "file": "src/dev_org/core/pull_request.py",
+   "file": "src/dev_org/core/board/issues/pull_request.py",
    "line": 39,
    "name": "pull_request_object",
    "cc": 1,
@@ -16167,7 +16167,7 @@
   },
   {
    "module": "core.delivery",
-   "file": "src/dev_org/core/delivery/__init__.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/__init__.py",
    "line": 817,
    "name": "DeliveryRunner.__init__",
    "cc": 6,
@@ -16178,7 +16178,7 @@
   },
   {
    "module": "core.log",
-   "file": "src/dev_org/core/log/schema.py",
+   "file": "src/dev_org/core/observe/log/log/schema.py",
    "line": 685,
    "name": "make_record",
    "cc": 8,
@@ -16189,7 +16189,7 @@
   },
   {
    "module": "providers",
-   "file": "src/dev_org/providers/jobs.py",
+   "file": "src/dev_org/adapters/machines/providers/jobs.py",
    "line": 138,
    "name": "run_job",
    "cc": 8,
@@ -16200,7 +16200,7 @@
   },
   {
    "module": "service",
-   "file": "src/dev_org/service.py",
+   "file": "src/dev_org/service/loop/service.py",
    "line": 4439,
    "name": "_merge_and_close",
    "cc": 4,
@@ -16211,7 +16211,7 @@
   },
   {
    "module": "commands.log",
-   "file": "src/dev_org/commands/log.py",
+   "file": "src/dev_org/entries/commands/log/__init__.py",
    "line": 365,
    "name": "_follow_view",
    "cc": 30,
@@ -16222,7 +16222,7 @@
   },
   {
    "module": "commands.health",
-   "file": "src/dev_org/commands/health.py",
+   "file": "src/dev_org/entries/commands/health.py",
    "line": 787,
    "name": "render",
    "cc": 16,
@@ -16233,7 +16233,7 @@
   },
   {
    "module": "core.comm",
-   "file": "src/dev_org/core/comm.py",
+   "file": "src/dev_org/core/run/sessions/comm.py",
    "line": 271,
    "name": "SessionComms.cooperate",
    "cc": 2,
@@ -16244,7 +16244,7 @@
   },
   {
    "module": "core.log",
-   "file": "src/dev_org/core/log/usage.py",
+   "file": "src/dev_org/core/observe/log/log/usage.py",
    "line": 203,
    "name": "journal_session_usage",
    "cc": 9,
@@ -16277,7 +16277,7 @@
   },
   {
    "module": "core.delivery",
-   "file": "src/dev_org/core/delivery/__init__.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/__init__.py",
    "line": 1721,
    "name": "DeliveryRunner.finish_merged",
    "cc": 10,
@@ -16288,7 +16288,7 @@
   },
   {
    "module": "core.delivery",
-   "file": "src/dev_org/core/delivery/pr_body.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/pr_body.py",
    "line": 129,
    "name": "PrBodyMixin._mended_pr_body",
    "cc": 6,
@@ -16299,7 +16299,7 @@
   },
   {
    "module": "core.message_channel",
-   "file": "src/dev_org/core/message_channel.py",
+   "file": "src/dev_org/core/run/sessions/message_channel.py",
    "line": 185,
    "name": "MessageChannel.hand_over",
    "cc": 4,
@@ -16310,7 +16310,7 @@
   },
   {
    "module": "providers",
-   "file": "src/dev_org/providers/jobs.py",
+   "file": "src/dev_org/adapters/machines/providers/jobs.py",
    "line": 204,
    "name": "_in_room",
    "cc": 4,
@@ -16321,7 +16321,7 @@
   },
   {
    "module": "service",
-   "file": "src/dev_org/service.py",
+   "file": "src/dev_org/service/loop/service.py",
    "line": 3959,
    "name": "emit",
    "cc": 2,
@@ -16332,7 +16332,7 @@
   },
   {
    "module": "service",
-   "file": "src/dev_org/service.py",
+   "file": "src/dev_org/service/loop/service.py",
    "line": 4140,
    "name": "_advance_attempt",
    "cc": 3,
@@ -16343,7 +16343,7 @@
   },
   {
    "module": "core.lifecycle",
-   "file": "src/dev_org/core/lifecycle.py",
+   "file": "src/dev_org/model/board/lifecycle.py",
    "line": 179,
    "name": "criterion_evidence",
    "cc": 13,
@@ -16354,7 +16354,7 @@
   },
   {
    "module": "core.comm",
-   "file": "src/dev_org/core/comm.py",
+   "file": "src/dev_org/core/run/sessions/comm.py",
    "line": 114,
    "name": "SessionComms.send",
    "cc": 4,
@@ -16648,7 +16648,7 @@
  ],
  "big_files": [
   {
-   "file": "src/dev_org/service.py",
+   "file": "src/dev_org/service/loop/service.py",
    "module": "service",
    "lines": 4803,
    "noqa": 15,
@@ -16657,7 +16657,7 @@
    "coverage": null
   },
   {
-   "file": "src/dev_org/core/delivery/__init__.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/__init__.py",
    "module": "core.delivery",
    "lines": 4043,
    "noqa": 8,
@@ -16684,7 +16684,7 @@
    "coverage": null
   },
   {
-   "file": "src/dev_org/gateway/github.py",
+   "file": "src/dev_org/adapters/gateway/github.py",
    "module": "gateway",
    "lines": 1511,
    "noqa": 1,
@@ -16693,7 +16693,7 @@
    "coverage": null
   },
   {
-   "file": "src/dev_org/agents/acp_adapter.py",
+   "file": "src/dev_org/adapters/agents/acp_adapter.py",
    "module": "agents",
    "lines": 1505,
    "noqa": 0,
@@ -16711,7 +16711,7 @@
    "coverage": null
   },
   {
-   "file": "src/dev_org/voice/look.py",
+   "file": "src/dev_org/entries/voice/look.py",
    "module": "voice",
    "lines": 1463,
    "noqa": 1,
@@ -16738,7 +16738,7 @@
    "coverage": null
   },
   {
-   "file": "src/dev_org/commands/health.py",
+   "file": "src/dev_org/entries/commands/health.py",
    "module": "commands.health",
    "lines": 977,
    "noqa": 1,
@@ -16747,7 +16747,7 @@
    "coverage": null
   },
   {
-   "file": "src/dev_org/commands/show.py",
+   "file": "src/dev_org/entries/commands/show/__init__.py",
    "module": "commands.show",
    "lines": 949,
    "noqa": 0,
@@ -16776,7 +16776,7 @@
  ],
  "files": [
   {
-   "file": "src/dev_org/service.py",
+   "file": "src/dev_org/service/loop/service.py",
    "module": "service",
    "lines": 4803,
    "noqa": 15,
@@ -16785,7 +16785,7 @@
    "coverage": 71.9
   },
   {
-   "file": "src/dev_org/core/delivery/__init__.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/__init__.py",
    "module": "core.delivery",
    "lines": 4043,
    "noqa": 8,
@@ -16812,7 +16812,7 @@
    "coverage": 84.1
   },
   {
-   "file": "src/dev_org/gateway/github.py",
+   "file": "src/dev_org/adapters/gateway/github.py",
    "module": "gateway",
    "lines": 1511,
    "noqa": 1,
@@ -16821,7 +16821,7 @@
    "coverage": 50.9
   },
   {
-   "file": "src/dev_org/agents/acp_adapter.py",
+   "file": "src/dev_org/adapters/agents/acp_adapter.py",
    "module": "agents",
    "lines": 1505,
    "noqa": 0,
@@ -16839,7 +16839,7 @@
    "coverage": 89.2
   },
   {
-   "file": "src/dev_org/voice/look.py",
+   "file": "src/dev_org/entries/voice/look.py",
    "module": "voice",
    "lines": 1463,
    "noqa": 1,
@@ -16866,7 +16866,7 @@
    "coverage": 91.7
   },
   {
-   "file": "src/dev_org/commands/health.py",
+   "file": "src/dev_org/entries/commands/health.py",
    "module": "commands.health",
    "lines": 977,
    "noqa": 1,
@@ -16875,7 +16875,7 @@
    "coverage": 76.4
   },
   {
-   "file": "src/dev_org/commands/show.py",
+   "file": "src/dev_org/entries/commands/show/__init__.py",
    "module": "commands.show",
    "lines": 949,
    "noqa": 0,
@@ -16902,7 +16902,7 @@
    "coverage": 92.8
   },
   {
-   "file": "src/dev_org/agents/claude_code.py",
+   "file": "src/dev_org/adapters/agents/claude_code.py",
    "module": "agents",
    "lines": 795,
    "noqa": 1,
@@ -16911,7 +16911,7 @@
    "coverage": 64.6
   },
   {
-   "file": "src/dev_org/core/split/__init__.py",
+   "file": "src/dev_org/core/plan/slices/split/__init__.py",
    "module": "core.split",
    "lines": 788,
    "noqa": 4,
@@ -16920,7 +16920,7 @@
    "coverage": 91.6
   },
   {
-   "file": "src/dev_org/state/pg_store.py",
+   "file": "src/dev_org/foundation/state/pg_store.py",
    "module": "state",
    "lines": 788,
    "noqa": 0,
@@ -16938,7 +16938,7 @@
    "coverage": 86.3
   },
   {
-   "file": "src/dev_org/core/board.py",
+   "file": "src/dev_org/model/board/board.py",
    "module": "core.board",
    "lines": 782,
    "noqa": 0,
@@ -16947,7 +16947,7 @@
    "coverage": 97.9
   },
   {
-   "file": "src/dev_org/voice/steer.py",
+   "file": "src/dev_org/entries/voice/steer.py",
    "module": "voice",
    "lines": 748,
    "noqa": 3,
@@ -16956,7 +16956,7 @@
    "coverage": 92.8
   },
   {
-   "file": "src/dev_org/core/log/schema.py",
+   "file": "src/dev_org/core/observe/log/log/schema.py",
    "module": "core.log",
    "lines": 747,
    "noqa": 5,
@@ -16974,7 +16974,7 @@
    "coverage": 77.5
   },
   {
-   "file": "src/dev_org/cli_view.py",
+   "file": "src/dev_org/entries/cli/cli_view.py",
    "module": "cli_view",
    "lines": 724,
    "noqa": 0,
@@ -16983,7 +16983,7 @@
    "coverage": 94.9
   },
   {
-   "file": "src/dev_org/completion.py",
+   "file": "src/dev_org/entries/cli/completion.py",
    "module": "completion",
    "lines": 650,
    "noqa": 0,
@@ -16992,7 +16992,7 @@
    "coverage": 97.5
   },
   {
-   "file": "src/dev_org/core/board_states.py",
+   "file": "src/dev_org/model/board/board_states.py",
    "module": "core.board_states",
    "lines": 636,
    "noqa": 5,
@@ -17001,7 +17001,7 @@
    "coverage": 89.2
   },
   {
-   "file": "src/dev_org/core/delivery/pr_body.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/pr_body.py",
    "module": "core.delivery",
    "lines": 630,
    "noqa": 2,
@@ -17010,7 +17010,7 @@
    "coverage": 98.1
   },
   {
-   "file": "src/dev_org/core/slice_parser.py",
+   "file": "src/dev_org/model/slices/slice_parser.py",
    "module": "core.slice_parser",
    "lines": 623,
    "noqa": 4,
@@ -17028,7 +17028,7 @@
    "coverage": 96.1
   },
   {
-   "file": "src/dev_org/commands/log.py",
+   "file": "src/dev_org/entries/commands/log/__init__.py",
    "module": "commands.log",
    "lines": 590,
    "noqa": 6,
@@ -17037,7 +17037,7 @@
    "coverage": 92.0
   },
   {
-   "file": "src/dev_org/core/audit.py",
+   "file": "src/dev_org/core/observe/watch/audit.py",
    "module": "core.audit",
    "lines": 583,
    "noqa": 0,
@@ -17055,7 +17055,7 @@
    "coverage": 91.6
   },
   {
-   "file": "src/dev_org/cli_shell.py",
+   "file": "src/dev_org/entries/cli/cli_shell.py",
    "module": "cli_shell",
    "lines": 565,
    "noqa": 2,
@@ -17064,7 +17064,7 @@
    "coverage": 94.9
   },
   {
-   "file": "src/dev_org/agents/session_history.py",
+   "file": "src/dev_org/adapters/agents/session_history.py",
    "module": "agents",
    "lines": 559,
    "noqa": 0,
@@ -17073,7 +17073,7 @@
    "coverage": 86.1
   },
   {
-   "file": "src/dev_org/tui/world.py",
+   "file": "src/dev_org/entries/tui/world.py",
    "module": "tui",
    "lines": 558,
    "noqa": 0,
@@ -17082,7 +17082,7 @@
    "coverage": 77.8
   },
   {
-   "file": "src/dev_org/voice/say/status.py",
+   "file": "src/dev_org/entries/voice/say/status.py",
    "module": "voice",
    "lines": 553,
    "noqa": 0,
@@ -17091,7 +17091,7 @@
    "coverage": 75.9
   },
   {
-   "file": "src/dev_org/tui/sections.py",
+   "file": "src/dev_org/entries/tui/sections.py",
    "module": "tui",
    "lines": 549,
    "noqa": 0,
@@ -17100,7 +17100,7 @@
    "coverage": 71.0
   },
   {
-   "file": "src/dev_org/core/escalation.py",
+   "file": "src/dev_org/core/delivery/attempts/escalation.py",
    "module": "core.escalation",
    "lines": 542,
    "noqa": 0,
@@ -17109,7 +17109,7 @@
    "coverage": 84.8
   },
   {
-   "file": "src/dev_org/tui/screens.py",
+   "file": "src/dev_org/entries/tui/screens.py",
    "module": "tui",
    "lines": 527,
    "noqa": 0,
@@ -17118,7 +17118,7 @@
    "coverage": 85.6
   },
   {
-   "file": "src/dev_org/tui/app.py",
+   "file": "src/dev_org/entries/tui/app.py",
    "module": "tui",
    "lines": 523,
    "noqa": 0,
@@ -17136,7 +17136,7 @@
    "coverage": 77.6
   },
   {
-   "file": "src/dev_org/follow/watch.py",
+   "file": "src/dev_org/service/journal/follow/watch.py",
    "module": "follow",
    "lines": 478,
    "noqa": 0,
@@ -17145,7 +17145,7 @@
    "coverage": 69.8
   },
   {
-   "file": "src/dev_org/voice/plugin.py",
+   "file": "src/dev_org/entries/voice/plugin.py",
    "module": "voice",
    "lines": 473,
    "noqa": 1,
@@ -17163,7 +17163,7 @@
    "coverage": 94.3
   },
   {
-   "file": "src/dev_org/core/lifecycle.py",
+   "file": "src/dev_org/model/board/lifecycle.py",
    "module": "core.lifecycle",
    "lines": 461,
    "noqa": 1,
@@ -17172,7 +17172,7 @@
    "coverage": 93.0
   },
   {
-   "file": "src/dev_org/gateway/service.py",
+   "file": "src/dev_org/adapters/gateway/service.py",
    "module": "gateway",
    "lines": 453,
    "noqa": 2,
@@ -17181,7 +17181,7 @@
    "coverage": 69.3
   },
   {
-   "file": "src/dev_org/commands/work.py",
+   "file": "src/dev_org/entries/commands/work/__init__.py",
    "module": "commands.work",
    "lines": 449,
    "noqa": 0,
@@ -17190,7 +17190,7 @@
    "coverage": 71.1
   },
   {
-   "file": "src/dev_org/commands/audit.py",
+   "file": "src/dev_org/entries/commands/audit.py",
    "module": "commands.audit",
    "lines": 430,
    "noqa": 0,
@@ -17217,7 +17217,7 @@
    "coverage": 91.4
   },
   {
-   "file": "src/dev_org/core/split/proposal.py",
+   "file": "src/dev_org/core/plan/slices/split/proposal.py",
    "module": "core.split",
    "lines": 418,
    "noqa": 6,
@@ -17226,7 +17226,7 @@
    "coverage": 89.4
   },
   {
-   "file": "src/dev_org/core/merge_pass.py",
+   "file": "src/dev_org/core/merge/gate/merge_pass.py",
    "module": "core.merge_pass",
    "lines": 414,
    "noqa": 0,
@@ -17235,7 +17235,7 @@
    "coverage": 89.0
   },
   {
-   "file": "src/dev_org/core/limits.py",
+   "file": "src/dev_org/core/board/loop/limits.py",
    "module": "core.limits",
    "lines": 413,
    "noqa": 0,
@@ -17244,7 +17244,7 @@
    "coverage": 98.0
   },
   {
-   "file": "src/dev_org/core/blind_test.py",
+   "file": "src/dev_org/core/generation/judge/blind_test.py",
    "module": "core.blind_test",
    "lines": 410,
    "noqa": 1,
@@ -17253,7 +17253,7 @@
    "coverage": 91.3
   },
   {
-   "file": "src/dev_org/core/log_catalogue.py",
+   "file": "src/dev_org/core/observe/log/log_catalogue.py",
    "module": "core.log_catalogue",
    "lines": 408,
    "noqa": 0,
@@ -17262,7 +17262,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/providers/attestation/amd.py",
+   "file": "src/dev_org/adapters/machines/providers/attestation/amd.py",
    "module": "providers",
    "lines": 407,
    "noqa": 0,
@@ -17271,7 +17271,7 @@
    "coverage": 86.0
   },
   {
-   "file": "src/dev_org/voice/say/steer.py",
+   "file": "src/dev_org/entries/voice/say/steer.py",
    "module": "voice",
    "lines": 405,
    "noqa": 10,
@@ -17289,7 +17289,7 @@
    "coverage": 90.9
   },
   {
-   "file": "src/dev_org/core/log/loop_log.py",
+   "file": "src/dev_org/core/observe/log/log/loop_log.py",
    "module": "core.log",
    "lines": 402,
    "noqa": 2,
@@ -17298,7 +17298,7 @@
    "coverage": 87.6
   },
   {
-   "file": "src/dev_org/providers/sandbox_io.py",
+   "file": "src/dev_org/adapters/machines/providers/sandbox_io.py",
    "module": "providers",
    "lines": 394,
    "noqa": 0,
@@ -17307,7 +17307,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/providers/jobs.py",
+   "file": "src/dev_org/adapters/machines/providers/jobs.py",
    "module": "providers",
    "lines": 391,
    "noqa": 3,
@@ -17316,7 +17316,7 @@
    "coverage": 87.9
   },
   {
-   "file": "src/dev_org/voice/say/delivery.py",
+   "file": "src/dev_org/entries/voice/say/delivery.py",
    "module": "voice",
    "lines": 391,
    "noqa": 0,
@@ -17325,7 +17325,7 @@
    "coverage": 82.4
   },
   {
-   "file": "src/dev_org/core/task_set.py",
+   "file": "src/dev_org/core/generation/build/task_set.py",
    "module": "core.task_set",
    "lines": 388,
    "noqa": 0,
@@ -17334,7 +17334,7 @@
    "coverage": 94.6
   },
   {
-   "file": "src/dev_org/core/split/render.py",
+   "file": "src/dev_org/core/plan/slices/split/render.py",
    "module": "core.split",
    "lines": 386,
    "noqa": 3,
@@ -17343,7 +17343,7 @@
    "coverage": 93.3
   },
   {
-   "file": "src/dev_org/core/log/usage.py",
+   "file": "src/dev_org/core/observe/log/log/usage.py",
    "module": "core.log",
    "lines": 379,
    "noqa": 1,
@@ -17352,7 +17352,7 @@
    "coverage": 91.8
   },
   {
-   "file": "src/dev_org/core/message_channel.py",
+   "file": "src/dev_org/core/run/sessions/message_channel.py",
    "module": "core.message_channel",
    "lines": 379,
    "noqa": 5,
@@ -17361,7 +17361,7 @@
    "coverage": 96.6
   },
   {
-   "file": "src/dev_org/state/store.py",
+   "file": "src/dev_org/foundation/state/store.py",
    "module": "state",
    "lines": 375,
    "noqa": 0,
@@ -17370,7 +17370,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/ready_on_ci_round.py",
+   "file": "src/dev_org/core/merge/drafts/ready_on_ci_round.py",
    "module": "core.ready_on_ci_round",
    "lines": 372,
    "noqa": 0,
@@ -17379,7 +17379,7 @@
    "coverage": 97.8
   },
   {
-   "file": "src/dev_org/core/blind_questions.py",
+   "file": "src/dev_org/core/generation/judge/blind_questions.py",
    "module": "core.blind_questions",
    "lines": 369,
    "noqa": 0,
@@ -17388,7 +17388,7 @@
    "coverage": 86.0
   },
   {
-   "file": "src/dev_org/gateway/github_dir.py",
+   "file": "src/dev_org/adapters/gateway/github_dir.py",
    "module": "gateway",
    "lines": 362,
    "noqa": 0,
@@ -17406,7 +17406,7 @@
    "coverage": 96.7
   },
   {
-   "file": "src/dev_org/settings/__init__.py",
+   "file": "src/dev_org/service/settings/__init__.py",
    "module": "settings",
    "lines": 357,
    "noqa": 0,
@@ -17415,7 +17415,7 @@
    "coverage": 91.2
   },
   {
-   "file": "src/dev_org/follow/steps.py",
+   "file": "src/dev_org/service/journal/follow/steps.py",
    "module": "follow",
    "lines": 356,
    "noqa": 0,
@@ -17424,7 +17424,7 @@
    "coverage": 92.3
   },
   {
-   "file": "src/dev_org/core/work_view.py",
+   "file": "src/dev_org/core/board/issues/work_view.py",
    "module": "core.work_view",
    "lines": 348,
    "noqa": 0,
@@ -17433,7 +17433,7 @@
    "coverage": 88.5
   },
   {
-   "file": "src/dev_org/core/manifest.py",
+   "file": "src/dev_org/core/generation/extensions/manifest.py",
    "module": "core.manifest",
    "lines": 346,
    "noqa": 0,
@@ -17442,7 +17442,7 @@
    "coverage": 80.7
   },
   {
-   "file": "src/dev_org/core/epic.py",
+   "file": "src/dev_org/core/plan/spec/epic.py",
    "module": "core.epic",
    "lines": 344,
    "noqa": 2,
@@ -17451,7 +17451,7 @@
    "coverage": 94.4
   },
   {
-   "file": "src/dev_org/core/comm.py",
+   "file": "src/dev_org/core/run/sessions/comm.py",
    "module": "core.comm",
    "lines": 341,
    "noqa": 2,
@@ -17460,7 +17460,7 @@
    "coverage": 84.7
   },
   {
-   "file": "src/dev_org/core/slice_merge.py",
+   "file": "src/dev_org/core/generation/build/slice_merge.py",
    "module": "core.slice_merge",
    "lines": 339,
    "noqa": 0,
@@ -17469,7 +17469,7 @@
    "coverage": 95.8
   },
   {
-   "file": "src/dev_org/core/ci_handback.py",
+   "file": "src/dev_org/core/merge/ci/ci_handback.py",
    "module": "core.ci_handback",
    "lines": 337,
    "noqa": 0,
@@ -17478,7 +17478,7 @@
    "coverage": 97.4
   },
   {
-   "file": "src/dev_org/state/backup.py",
+   "file": "src/dev_org/foundation/state/backup.py",
    "module": "state",
    "lines": 337,
    "noqa": 0,
@@ -17487,7 +17487,7 @@
    "coverage": 46.7
   },
   {
-   "file": "src/dev_org/core/keep.py",
+   "file": "src/dev_org/core/board/loop/keep.py",
    "module": "core.keep",
    "lines": 331,
    "noqa": 0,
@@ -17496,7 +17496,7 @@
    "coverage": 82.7
   },
   {
-   "file": "src/dev_org/core/ci_waiting.py",
+   "file": "src/dev_org/core/merge/ci/ci_waiting.py",
    "module": "core.ci_waiting",
    "lines": 325,
    "noqa": 0,
@@ -17505,7 +17505,7 @@
    "coverage": 87.1
   },
   {
-   "file": "src/dev_org/core/runner.py",
+   "file": "src/dev_org/core/generation/build/runner.py",
    "module": "core.runner",
    "lines": 323,
    "noqa": 0,
@@ -17514,7 +17514,7 @@
    "coverage": 97.5
   },
   {
-   "file": "src/dev_org/core/log/store.py",
+   "file": "src/dev_org/core/observe/log/log/store.py",
    "module": "core.log",
    "lines": 316,
    "noqa": 0,
@@ -17523,7 +17523,7 @@
    "coverage": 86.9
   },
   {
-   "file": "src/dev_org/core/loop_lock.py",
+   "file": "src/dev_org/core/board/loop/loop_lock.py",
    "module": "core.loop_lock",
    "lines": 311,
    "noqa": 0,
@@ -17532,7 +17532,7 @@
    "coverage": 85.6
   },
   {
-   "file": "src/dev_org/state/forms.py",
+   "file": "src/dev_org/foundation/state/forms.py",
    "module": "state",
    "lines": 310,
    "noqa": 0,
@@ -17541,7 +17541,7 @@
    "coverage": 97.2
   },
   {
-   "file": "src/dev_org/core/lead_session.py",
+   "file": "src/dev_org/core/run/sessions/lead_session.py",
    "module": "core.lead_session",
    "lines": 309,
    "noqa": 0,
@@ -17550,7 +17550,7 @@
    "coverage": 86.6
   },
   {
-   "file": "src/dev_org/voice/say/common.py",
+   "file": "src/dev_org/entries/voice/say/common.py",
    "module": "voice",
    "lines": 309,
    "noqa": 0,
@@ -17559,7 +17559,7 @@
    "coverage": 83.5
   },
   {
-   "file": "src/dev_org/agents/trajrl_adapter.py",
+   "file": "src/dev_org/adapters/agents/trajrl_adapter.py",
    "module": "agents",
    "lines": 306,
    "noqa": 0,
@@ -17568,7 +17568,7 @@
    "coverage": 59.6
   },
   {
-   "file": "src/dev_org/voice/instruction.py",
+   "file": "src/dev_org/entries/voice/instruction.py",
    "module": "voice",
    "lines": 295,
    "noqa": 0,
@@ -17577,7 +17577,7 @@
    "coverage": 86.7
   },
   {
-   "file": "src/dev_org/identity.py",
+   "file": "src/dev_org/foundation/support/identity.py",
    "module": "identity",
    "lines": 287,
    "noqa": 0,
@@ -17586,7 +17586,7 @@
    "coverage": 90.2
   },
   {
-   "file": "src/dev_org/core/split_evidence.py",
+   "file": "src/dev_org/core/plan/groom/split_evidence.py",
    "module": "core.split_evidence",
    "lines": 286,
    "noqa": 0,
@@ -17595,7 +17595,7 @@
    "coverage": 92.3
   },
   {
-   "file": "src/dev_org/agents/remote_engine.py",
+   "file": "src/dev_org/adapters/agents/remote_engine.py",
    "module": "agents",
    "lines": 285,
    "noqa": 0,
@@ -17604,7 +17604,7 @@
    "coverage": 65.5
   },
   {
-   "file": "src/dev_org/commands/flow.py",
+   "file": "src/dev_org/entries/commands/flow/__init__.py",
    "module": "commands.flow",
    "lines": 280,
    "noqa": 0,
@@ -17613,7 +17613,7 @@
    "coverage": 60.5
   },
   {
-   "file": "src/dev_org/gateway/engine_script.py",
+   "file": "src/dev_org/adapters/gateway/engine_script.py",
    "module": "gateway",
    "lines": 279,
    "noqa": 0,
@@ -17622,7 +17622,7 @@
    "coverage": 76.6
   },
   {
-   "file": "src/dev_org/core/scorecard.py",
+   "file": "src/dev_org/core/generation/judge/scorecard.py",
    "module": "core.scorecard",
    "lines": 278,
    "noqa": 0,
@@ -17631,7 +17631,7 @@
    "coverage": 94.3
   },
   {
-   "file": "src/dev_org/profile.py",
+   "file": "src/dev_org/foundation/support/profile.py",
    "module": "profile",
    "lines": 273,
    "noqa": 0,
@@ -17640,7 +17640,7 @@
    "coverage": 93.6
   },
   {
-   "file": "src/dev_org/tui/widgets.py",
+   "file": "src/dev_org/entries/tui/widgets.py",
    "module": "tui",
    "lines": 272,
    "noqa": 0,
@@ -17649,7 +17649,7 @@
    "coverage": 93.5
   },
   {
-   "file": "src/dev_org/gateway/pr_shots.py",
+   "file": "src/dev_org/adapters/gateway/pr_shots.py",
    "module": "gateway",
    "lines": 270,
    "noqa": 0,
@@ -17658,7 +17658,7 @@
    "coverage": 78.7
   },
   {
-   "file": "src/dev_org/core/slicing.py",
+   "file": "src/dev_org/core/generation/build/slicing.py",
    "module": "core.slicing",
    "lines": 267,
    "noqa": 1,
@@ -17667,7 +17667,7 @@
    "coverage": 91.2
   },
   {
-   "file": "src/dev_org/loop_control/__init__.py",
+   "file": "src/dev_org/service/loop/loop_control/__init__.py",
    "module": "loop_control",
    "lines": 265,
    "noqa": 0,
@@ -17676,7 +17676,7 @@
    "coverage": 92.2
   },
   {
-   "file": "src/dev_org/commands/help.py",
+   "file": "src/dev_org/entries/commands/help.py",
    "module": "commands.help",
    "lines": 264,
    "noqa": 0,
@@ -17685,7 +17685,7 @@
    "coverage": 93.2
   },
   {
-   "file": "src/dev_org/core/delivery/pr_review.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/pr_review.py",
    "module": "core.delivery",
    "lines": 262,
    "noqa": 0,
@@ -17694,7 +17694,7 @@
    "coverage": 94.9
   },
   {
-   "file": "src/dev_org/core/verdicts.py",
+   "file": "src/dev_org/model/results/verdicts.py",
    "module": "core.verdicts",
    "lines": 258,
    "noqa": 0,
@@ -17703,7 +17703,7 @@
    "coverage": 96.6
   },
   {
-   "file": "src/dev_org/loop_control/restart.py",
+   "file": "src/dev_org/service/loop/loop_control/restart.py",
    "module": "loop_control",
    "lines": 258,
    "noqa": 0,
@@ -17712,7 +17712,7 @@
    "coverage": 76.8
   },
   {
-   "file": "src/dev_org/tui/detail.py",
+   "file": "src/dev_org/entries/tui/detail.py",
    "module": "tui",
    "lines": 258,
    "noqa": 0,
@@ -17721,7 +17721,7 @@
    "coverage": 81.5
   },
   {
-   "file": "src/dev_org/commands/next.py",
+   "file": "src/dev_org/entries/commands/next.py",
    "module": "commands.next",
    "lines": 255,
    "noqa": 0,
@@ -17730,7 +17730,7 @@
    "coverage": 76.9
   },
   {
-   "file": "src/dev_org/knowledge/memory.py",
+   "file": "src/dev_org/foundation/support/knowledge/memory.py",
    "module": "knowledge",
    "lines": 255,
    "noqa": 0,
@@ -17739,7 +17739,7 @@
    "coverage": 71.9
   },
   {
-   "file": "src/dev_org/core/loop_cycle.py",
+   "file": "src/dev_org/core/board/loop/loop_cycle.py",
    "module": "core.loop_cycle",
    "lines": 253,
    "noqa": 0,
@@ -17757,7 +17757,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/show.py",
+   "file": "src/dev_org/core/board/issues/show.py",
    "module": "core.show",
    "lines": 252,
    "noqa": 1,
@@ -17766,7 +17766,7 @@
    "coverage": 89.4
   },
   {
-   "file": "src/dev_org/voice/news.py",
+   "file": "src/dev_org/entries/voice/news.py",
    "module": "voice",
    "lines": 251,
    "noqa": 0,
@@ -17775,7 +17775,7 @@
    "coverage": 89.6
   },
   {
-   "file": "src/dev_org/tui/stats_series.py",
+   "file": "src/dev_org/entries/tui/stats_series.py",
    "module": "tui",
    "lines": 250,
    "noqa": 0,
@@ -17784,7 +17784,7 @@
    "coverage": 96.9
   },
   {
-   "file": "src/dev_org/core/evaluation.py",
+   "file": "src/dev_org/core/generation/judge/evaluation.py",
    "module": "core.evaluation",
    "lines": 247,
    "noqa": 0,
@@ -17802,7 +17802,7 @@
    "coverage": 97.9
   },
   {
-   "file": "src/dev_org/tui/stats.py",
+   "file": "src/dev_org/entries/tui/stats.py",
    "module": "tui",
    "lines": 246,
    "noqa": 0,
@@ -17811,7 +17811,7 @@
    "coverage": 95.5
   },
   {
-   "file": "src/dev_org/core/contract_talk.py",
+   "file": "src/dev_org/core/plan/modules/contract_talk.py",
    "module": "core.contract_talk",
    "lines": 243,
    "noqa": 0,
@@ -17820,7 +17820,7 @@
    "coverage": 99.3
   },
   {
-   "file": "src/dev_org/reconcilers.py",
+   "file": "src/dev_org/service/loop/reconcilers.py",
    "module": "reconcilers",
    "lines": 238,
    "noqa": 0,
@@ -17829,7 +17829,7 @@
    "coverage": 96.6
   },
   {
-   "file": "src/dev_org/commands/ready_check.py",
+   "file": "src/dev_org/entries/commands/ready_check.py",
    "module": "commands.ready_check",
    "lines": 237,
    "noqa": 0,
@@ -17838,7 +17838,7 @@
    "coverage": 56.9
   },
   {
-   "file": "src/dev_org/commands/modules.py",
+   "file": "src/dev_org/entries/commands/modules.py",
    "module": "commands.modules",
    "lines": 235,
    "noqa": 0,
@@ -17847,7 +17847,7 @@
    "coverage": 99.3
   },
   {
-   "file": "src/dev_org/core/backlog_groom.py",
+   "file": "src/dev_org/model/backlog/backlog_groom.py",
    "module": "core.backlog_groom",
    "lines": 234,
    "noqa": 0,
@@ -17865,7 +17865,7 @@
    "coverage": 94.3
   },
   {
-   "file": "src/dev_org/tui/dialogs.py",
+   "file": "src/dev_org/entries/tui/dialogs.py",
    "module": "tui",
    "lines": 231,
    "noqa": 0,
@@ -17874,7 +17874,7 @@
    "coverage": 34.9
   },
   {
-   "file": "src/dev_org/commands/transcript.py",
+   "file": "src/dev_org/entries/commands/transcript/__init__.py",
    "module": "commands.transcript",
    "lines": 230,
    "noqa": 0,
@@ -17883,7 +17883,7 @@
    "coverage": 70.9
   },
   {
-   "file": "src/dev_org/core/pull_request.py",
+   "file": "src/dev_org/core/board/issues/pull_request.py",
    "module": "core.pull_request",
    "lines": 230,
    "noqa": 2,
@@ -17892,7 +17892,7 @@
    "coverage": 62.2
   },
   {
-   "file": "src/dev_org/providers/spend.py",
+   "file": "src/dev_org/adapters/machines/providers/spend.py",
    "module": "providers",
    "lines": 230,
    "noqa": 0,
@@ -17901,7 +17901,7 @@
    "coverage": 90.5
   },
   {
-   "file": "src/dev_org/commands/check.py",
+   "file": "src/dev_org/entries/commands/check/__init__.py",
    "module": "commands.check",
    "lines": 229,
    "noqa": 0,
@@ -17910,7 +17910,7 @@
    "coverage": 92.2
   },
   {
-   "file": "src/dev_org/tui/model.py",
+   "file": "src/dev_org/entries/tui/model.py",
    "module": "tui",
    "lines": 227,
    "noqa": 0,
@@ -17919,7 +17919,7 @@
    "coverage": 98.3
   },
   {
-   "file": "src/dev_org/core/maintainers.py",
+   "file": "src/dev_org/core/plan/modules/maintainers.py",
    "module": "core.maintainers",
    "lines": 224,
    "noqa": 0,
@@ -17928,7 +17928,7 @@
    "coverage": 93.5
   },
   {
-   "file": "src/dev_org/core/generation_switch.py",
+   "file": "src/dev_org/core/generation/switch/generation_switch.py",
    "module": "core.generation_switch",
    "lines": 223,
    "noqa": 0,
@@ -17946,7 +17946,7 @@
    "coverage": 94.0
   },
   {
-   "file": "src/dev_org/core/issue_diagnosis.py",
+   "file": "src/dev_org/core/delivery/failures/issue_diagnosis.py",
    "module": "core.issue_diagnosis",
    "lines": 220,
    "noqa": 0,
@@ -17955,7 +17955,7 @@
    "coverage": 96.0
   },
   {
-   "file": "src/dev_org/commands/backup.py",
+   "file": "src/dev_org/entries/commands/backup.py",
    "module": "commands.backup",
    "lines": 219,
    "noqa": 0,
@@ -17964,7 +17964,7 @@
    "coverage": 81.2
   },
   {
-   "file": "src/dev_org/core/loop_handover.py",
+   "file": "src/dev_org/core/board/loop/loop_handover.py",
    "module": "core.loop_handover",
    "lines": 219,
    "noqa": 0,
@@ -17973,7 +17973,7 @@
    "coverage": 89.6
   },
   {
-   "file": "src/dev_org/state/generations.py",
+   "file": "src/dev_org/foundation/state/generations.py",
    "module": "state",
    "lines": 219,
    "noqa": 0,
@@ -17982,7 +17982,7 @@
    "coverage": 95.0
   },
   {
-   "file": "src/dev_org/commands/merge.py",
+   "file": "src/dev_org/entries/commands/merge/__init__.py",
    "module": "commands.merge",
    "lines": 217,
    "noqa": 0,
@@ -17991,7 +17991,7 @@
    "coverage": 28.1
   },
   {
-   "file": "src/dev_org/core/main_watch.py",
+   "file": "src/dev_org/core/merge/main_watch/main_watch.py",
    "module": "core.main_watch",
    "lines": 217,
    "noqa": 0,
@@ -18000,7 +18000,7 @@
    "coverage": 95.2
   },
   {
-   "file": "src/dev_org/core/module_learning.py",
+   "file": "src/dev_org/core/plan/modules/module_learning.py",
    "module": "core.module_learning",
    "lines": 217,
    "noqa": 0,
@@ -18009,7 +18009,7 @@
    "coverage": 96.1
   },
   {
-   "file": "src/dev_org/state/models.py",
+   "file": "src/dev_org/foundation/state/models.py",
    "module": "state",
    "lines": 215,
    "noqa": 0,
@@ -18018,7 +18018,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/tui/stats_bottleneck.py",
+   "file": "src/dev_org/entries/tui/stats_bottleneck.py",
    "module": "tui",
    "lines": 215,
    "noqa": 0,
@@ -18027,7 +18027,7 @@
    "coverage": 95.6
   },
   {
-   "file": "src/dev_org/gateway/board_dir.py",
+   "file": "src/dev_org/adapters/gateway/board_dir.py",
    "module": "gateway",
    "lines": 213,
    "noqa": 0,
@@ -18036,7 +18036,7 @@
    "coverage": 78.5
   },
   {
-   "file": "src/dev_org/commands/stats.py",
+   "file": "src/dev_org/entries/commands/stats/__init__.py",
    "module": "commands.stats",
    "lines": 212,
    "noqa": 0,
@@ -18045,7 +18045,7 @@
    "coverage": 67.4
   },
   {
-   "file": "src/dev_org/agents/codex_adapter.py",
+   "file": "src/dev_org/adapters/agents/codex_adapter.py",
    "module": "agents",
    "lines": 210,
    "noqa": 0,
@@ -18054,7 +18054,7 @@
    "coverage": 33.3
   },
   {
-   "file": "src/dev_org/gateway/github_ci_handback.py",
+   "file": "src/dev_org/adapters/gateway/github_ci_handback.py",
    "module": "gateway",
    "lines": 208,
    "noqa": 0,
@@ -18063,7 +18063,7 @@
    "coverage": 95.3
   },
   {
-   "file": "src/dev_org/providers/worker_pool.py",
+   "file": "src/dev_org/adapters/machines/providers/worker_pool.py",
    "module": "providers",
    "lines": 208,
    "noqa": 0,
@@ -18072,7 +18072,7 @@
    "coverage": 76.7
   },
   {
-   "file": "src/dev_org/agents/groom_proposer.py",
+   "file": "src/dev_org/adapters/agents/groom_proposer.py",
    "module": "agents",
    "lines": 207,
    "noqa": 0,
@@ -18081,7 +18081,7 @@
    "coverage": 81.9
   },
   {
-   "file": "src/dev_org/core/budget.py",
+   "file": "src/dev_org/core/generation/build/budget.py",
    "module": "core.budget",
    "lines": 207,
    "noqa": 0,
@@ -18090,7 +18090,7 @@
    "coverage": 95.2
   },
   {
-   "file": "src/dev_org/commands/answer.py",
+   "file": "src/dev_org/entries/commands/answer.py",
    "module": "commands.answer",
    "lines": 204,
    "noqa": 0,
@@ -18099,7 +18099,7 @@
    "coverage": 77.9
   },
   {
-   "file": "src/dev_org/core/dependency_graph.py",
+   "file": "src/dev_org/model/board/dependency_graph.py",
    "module": "core.dependency_graph",
    "lines": 200,
    "noqa": 0,
@@ -18108,7 +18108,7 @@
    "coverage": 99.4
   },
   {
-   "file": "src/dev_org/providers/execution.py",
+   "file": "src/dev_org/adapters/machines/providers/execution.py",
    "module": "providers",
    "lines": 199,
    "noqa": 0,
@@ -18117,7 +18117,7 @@
    "coverage": 90.2
   },
   {
-   "file": "src/dev_org/gateway/migration.py",
+   "file": "src/dev_org/adapters/gateway/migration.py",
    "module": "gateway",
    "lines": 198,
    "noqa": 0,
@@ -18126,7 +18126,7 @@
    "coverage": 94.2
   },
   {
-   "file": "src/dev_org/mcp/registry.py",
+   "file": "src/dev_org/entries/api/mcp/registry.py",
    "module": "mcp",
    "lines": 198,
    "noqa": 0,
@@ -18135,7 +18135,7 @@
    "coverage": 92.0
   },
   {
-   "file": "src/dev_org/commands/follow.py",
+   "file": "src/dev_org/entries/commands/follow.py",
    "module": "commands.follow",
    "lines": 197,
    "noqa": 0,
@@ -18144,7 +18144,7 @@
    "coverage": 91.5
   },
   {
-   "file": "src/dev_org/state/log_exporter.py",
+   "file": "src/dev_org/foundation/state/log_exporter.py",
    "module": "state",
    "lines": 196,
    "noqa": 0,
@@ -18153,7 +18153,7 @@
    "coverage": 96.2
   },
   {
-   "file": "src/dev_org/core/build.py",
+   "file": "src/dev_org/core/generation/build/build.py",
    "module": "core.build",
    "lines": 195,
    "noqa": 0,
@@ -18162,7 +18162,7 @@
    "coverage": 90.1
   },
   {
-   "file": "src/dev_org/commands/graph.py",
+   "file": "src/dev_org/entries/commands/graph/__init__.py",
    "module": "commands.graph",
    "lines": 194,
    "noqa": 0,
@@ -18171,7 +18171,7 @@
    "coverage": 96.3
   },
   {
-   "file": "src/dev_org/runtime/podman.py",
+   "file": "src/dev_org/adapters/machines/runtime/podman.py",
    "module": "runtime",
    "lines": 194,
    "noqa": 0,
@@ -18180,7 +18180,7 @@
    "coverage": 93.9
   },
   {
-   "file": "src/dev_org/commands/issue_check.py",
+   "file": "src/dev_org/entries/commands/issue_check.py",
    "module": "commands.issue_check",
    "lines": 191,
    "noqa": 0,
@@ -18189,7 +18189,7 @@
    "coverage": 88.8
   },
   {
-   "file": "src/dev_org/core/scenario.py",
+   "file": "src/dev_org/core/generation/scenarios/scenario.py",
    "module": "core.scenario",
    "lines": 189,
    "noqa": 0,
@@ -18198,7 +18198,7 @@
    "coverage": 89.0
   },
   {
-   "file": "src/dev_org/core/attempt_claim.py",
+   "file": "src/dev_org/core/delivery/attempts/attempt_claim.py",
    "module": "core.attempt_claim",
    "lines": 188,
    "noqa": 0,
@@ -18207,7 +18207,7 @@
    "coverage": 86.8
   },
   {
-   "file": "src/dev_org/commands/deploy.py",
+   "file": "src/dev_org/entries/commands/deploy.py",
    "module": "commands.deploy",
    "lines": 187,
    "noqa": 0,
@@ -18216,7 +18216,7 @@
    "coverage": 89.3
   },
   {
-   "file": "src/dev_org/policy/engine.py",
+   "file": "src/dev_org/foundation/policy/engine.py",
    "module": "policy",
    "lines": 186,
    "noqa": 0,
@@ -18225,7 +18225,7 @@
    "coverage": 92.9
   },
   {
-   "file": "src/dev_org/core/change_frame.py",
+   "file": "src/dev_org/core/generation/switch/change_frame.py",
    "module": "core.change_frame",
    "lines": 185,
    "noqa": 0,
@@ -18234,7 +18234,7 @@
    "coverage": 97.5
   },
   {
-   "file": "src/dev_org/core/ready_on_ci.py",
+   "file": "src/dev_org/core/merge/drafts/ready_on_ci.py",
    "module": "core.ready_on_ci",
    "lines": 185,
    "noqa": 0,
@@ -18243,7 +18243,7 @@
    "coverage": 95.1
   },
   {
-   "file": "src/dev_org/follow/trace.py",
+   "file": "src/dev_org/service/journal/follow/trace.py",
    "module": "follow",
    "lines": 185,
    "noqa": 0,
@@ -18252,7 +18252,7 @@
    "coverage": 85.5
   },
   {
-   "file": "src/dev_org/providers/contracts.py",
+   "file": "src/dev_org/adapters/machines/providers/contracts.py",
    "module": "providers",
    "lines": 185,
    "noqa": 0,
@@ -18261,7 +18261,7 @@
    "coverage": 96.9
   },
   {
-   "file": "src/dev_org/core/review_retry.py",
+   "file": "src/dev_org/core/merge/gate/review_retry.py",
    "module": "core.review_retry",
    "lines": 183,
    "noqa": 0,
@@ -18270,7 +18270,7 @@
    "coverage": 97.0
   },
   {
-   "file": "src/dev_org/agents/protocol.py",
+   "file": "src/dev_org/adapters/agents/protocol.py",
    "module": "agents",
    "lines": 182,
    "noqa": 0,
@@ -18279,7 +18279,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/commands/upgrade.py",
+   "file": "src/dev_org/entries/commands/upgrade.py",
    "module": "commands.upgrade",
    "lines": 181,
    "noqa": 0,
@@ -18288,7 +18288,7 @@
    "coverage": 87.1
   },
   {
-   "file": "src/dev_org/commands/sandbox.py",
+   "file": "src/dev_org/entries/commands/sandbox.py",
    "module": "commands.sandbox",
    "lines": 180,
    "noqa": 0,
@@ -18297,7 +18297,7 @@
    "coverage": 87.4
   },
   {
-   "file": "src/dev_org/gateway/github_sent_back.py",
+   "file": "src/dev_org/adapters/gateway/github_sent_back.py",
    "module": "gateway",
    "lines": 180,
    "noqa": 0,
@@ -18306,7 +18306,7 @@
    "coverage": 92.1
   },
   {
-   "file": "src/dev_org/mcp/acts.py",
+   "file": "src/dev_org/entries/api/mcp/acts.py",
    "module": "mcp",
    "lines": 179,
    "noqa": 0,
@@ -18315,7 +18315,7 @@
    "coverage": 87.7
   },
   {
-   "file": "src/dev_org/runtime/capacity.py",
+   "file": "src/dev_org/adapters/machines/runtime/capacity.py",
    "module": "runtime",
    "lines": 178,
    "noqa": 0,
@@ -18324,7 +18324,7 @@
    "coverage": 93.3
   },
   {
-   "file": "src/dev_org/agents/scripted_engine.py",
+   "file": "src/dev_org/adapters/agents/scripted_engine.py",
    "module": "agents",
    "lines": 177,
    "noqa": 0,
@@ -18333,7 +18333,7 @@
    "coverage": 89.6
   },
   {
-   "file": "src/dev_org/commands/places.py",
+   "file": "src/dev_org/entries/commands/places.py",
    "module": "commands.places",
    "lines": 177,
    "noqa": 0,
@@ -18342,7 +18342,7 @@
    "coverage": 94.2
   },
   {
-   "file": "src/dev_org/mcp/server.py",
+   "file": "src/dev_org/entries/api/mcp/server.py",
    "module": "mcp",
    "lines": 176,
    "noqa": 0,
@@ -18351,7 +18351,7 @@
    "coverage": 95.2
   },
   {
-   "file": "src/dev_org/commands/diagnose.py",
+   "file": "src/dev_org/entries/commands/diagnose/__init__.py",
    "module": "commands.diagnose",
    "lines": 175,
    "noqa": 0,
@@ -18360,7 +18360,7 @@
    "coverage": 73.9
   },
   {
-   "file": "src/dev_org/core/activation.py",
+   "file": "src/dev_org/core/generation/switch/activation.py",
    "module": "core.activation",
    "lines": 171,
    "noqa": 0,
@@ -18369,7 +18369,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/protected_paths.py",
+   "file": "src/dev_org/core/generation/switch/protected_paths.py",
    "module": "core.protected_paths",
    "lines": 170,
    "noqa": 0,
@@ -18378,7 +18378,7 @@
    "coverage": 97.3
   },
   {
-   "file": "src/dev_org/tui/top.py",
+   "file": "src/dev_org/entries/tui/top.py",
    "module": "tui",
    "lines": 167,
    "noqa": 0,
@@ -18396,7 +18396,7 @@
    "coverage": 98.0
   },
   {
-   "file": "src/dev_org/gateway/github_ci.py",
+   "file": "src/dev_org/adapters/gateway/github_ci.py",
    "module": "gateway",
    "lines": 166,
    "noqa": 0,
@@ -18405,7 +18405,7 @@
    "coverage": 70.8
   },
   {
-   "file": "src/dev_org/voice/codes.py",
+   "file": "src/dev_org/entries/voice/codes.py",
    "module": "voice",
    "lines": 161,
    "noqa": 0,
@@ -18414,7 +18414,7 @@
    "coverage": 96.8
   },
   {
-   "file": "src/dev_org/gateway/protocol.py",
+   "file": "src/dev_org/adapters/gateway/protocol.py",
    "module": "gateway",
    "lines": 158,
    "noqa": 0,
@@ -18423,7 +18423,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/providers/decentralized.py",
+   "file": "src/dev_org/adapters/machines/providers/decentralized.py",
    "module": "providers",
    "lines": 157,
    "noqa": 0,
@@ -18432,7 +18432,7 @@
    "coverage": 96.9
   },
   {
-   "file": "src/dev_org/mcp/views.py",
+   "file": "src/dev_org/entries/api/mcp/views.py",
    "module": "mcp",
    "lines": 156,
    "noqa": 0,
@@ -18441,7 +18441,7 @@
    "coverage": 88.2
   },
   {
-   "file": "src/dev_org/core/board_review.py",
+   "file": "src/dev_org/core/board/issues/board_review.py",
    "module": "core.board_review",
    "lines": 154,
    "noqa": 1,
@@ -18450,7 +18450,7 @@
    "coverage": 86.5
   },
   {
-   "file": "src/dev_org/tui/health.py",
+   "file": "src/dev_org/entries/tui/health.py",
    "module": "tui",
    "lines": 154,
    "noqa": 0,
@@ -18459,7 +18459,7 @@
    "coverage": 86.8
   },
   {
-   "file": "src/dev_org/commands/graph_detail.py",
+   "file": "src/dev_org/entries/commands/graph/graph_detail.py",
    "module": "commands.graph_detail",
    "lines": 153,
    "noqa": 0,
@@ -18468,7 +18468,7 @@
    "coverage": 89.8
   },
   {
-   "file": "src/dev_org/core/scenario_run.py",
+   "file": "src/dev_org/core/generation/scenarios/scenario_run.py",
    "module": "core.scenario_run",
    "lines": 152,
    "noqa": 0,
@@ -18477,7 +18477,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/reconcile.py",
+   "file": "src/dev_org/core/board/loop/reconcile.py",
    "module": "core.reconcile",
    "lines": 150,
    "noqa": 0,
@@ -18486,7 +18486,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/commands/attach.py",
+   "file": "src/dev_org/entries/commands/attach.py",
    "module": "commands.attach",
    "lines": 149,
    "noqa": 0,
@@ -18495,7 +18495,7 @@
    "coverage": 67.6
   },
   {
-   "file": "src/dev_org/core/risk.py",
+   "file": "src/dev_org/core/merge/gate/risk.py",
    "module": "core.risk",
    "lines": 149,
    "noqa": 0,
@@ -18504,7 +18504,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/gateway/local.py",
+   "file": "src/dev_org/adapters/gateway/local.py",
    "module": "gateway",
    "lines": 149,
    "noqa": 0,
@@ -18513,7 +18513,7 @@
    "coverage": 91.5
   },
   {
-   "file": "src/dev_org/mcp/service.py",
+   "file": "src/dev_org/entries/api/mcp/service.py",
    "module": "mcp",
    "lines": 149,
    "noqa": 0,
@@ -18522,7 +18522,7 @@
    "coverage": 90.7
   },
   {
-   "file": "src/dev_org/providers/trajrl/pinned.py",
+   "file": "src/dev_org/adapters/machines/providers/trajrl/pinned.py",
    "module": "providers",
    "lines": 149,
    "noqa": 0,
@@ -18531,7 +18531,7 @@
    "coverage": 90.2
   },
   {
-   "file": "src/dev_org/agents/registry.py",
+   "file": "src/dev_org/adapters/agents/registry.py",
    "module": "agents",
    "lines": 148,
    "noqa": 0,
@@ -18540,7 +18540,7 @@
    "coverage": 96.2
   },
   {
-   "file": "src/dev_org/tui/real_world.py",
+   "file": "src/dev_org/entries/tui/real_world.py",
    "module": "tui",
    "lines": 147,
    "noqa": 0,
@@ -18549,7 +18549,7 @@
    "coverage": 93.2
   },
   {
-   "file": "src/dev_org/core/retry_failures.py",
+   "file": "src/dev_org/core/delivery/attempts/retry_failures.py",
    "module": "core.retry_failures",
    "lines": 146,
    "noqa": 0,
@@ -18558,7 +18558,7 @@
    "coverage": 98.0
   },
   {
-   "file": "src/dev_org/core/doc_criteria.py",
+   "file": "src/dev_org/core/delivery/checks/doc_criteria.py",
    "module": "core.doc_criteria",
    "lines": 145,
    "noqa": 0,
@@ -18567,7 +18567,7 @@
    "coverage": 95.0
   },
   {
-   "file": "src/dev_org/core/iteration.py",
+   "file": "src/dev_org/core/generation/build/iteration.py",
    "module": "core.iteration",
    "lines": 145,
    "noqa": 0,
@@ -18576,7 +18576,7 @@
    "coverage": 98.5
   },
   {
-   "file": "src/dev_org/core/draft_end.py",
+   "file": "src/dev_org/core/merge/drafts/draft_end.py",
    "module": "core.draft_end",
    "lines": 144,
    "noqa": 0,
@@ -18585,7 +18585,7 @@
    "coverage": 88.6
   },
   {
-   "file": "src/dev_org/core/step_ins.py",
+   "file": "src/dev_org/core/generation/judge/step_ins.py",
    "module": "core.step_ins",
    "lines": 144,
    "noqa": 0,
@@ -18594,7 +18594,7 @@
    "coverage": 94.4
   },
   {
-   "file": "src/dev_org/tui/command.py",
+   "file": "src/dev_org/entries/tui/command.py",
    "module": "tui",
    "lines": 144,
    "noqa": 0,
@@ -18603,7 +18603,7 @@
    "coverage": 80.8
   },
   {
-   "file": "src/dev_org/tui/real_events.py",
+   "file": "src/dev_org/entries/tui/real_events.py",
    "module": "tui",
    "lines": 144,
    "noqa": 0,
@@ -18612,7 +18612,7 @@
    "coverage": 95.3
   },
   {
-   "file": "src/dev_org/core/fetch_retry.py",
+   "file": "src/dev_org/core/delivery/attempts/fetch_retry.py",
    "module": "core.fetch_retry",
    "lines": 143,
    "noqa": 0,
@@ -18621,7 +18621,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/hub_upgrade.py",
+   "file": "src/dev_org/core/run/machines/hub_upgrade.py",
    "module": "core.hub_upgrade",
    "lines": 143,
    "noqa": 0,
@@ -18630,7 +18630,7 @@
    "coverage": 97.5
   },
   {
-   "file": "src/dev_org/issued_tokens.py",
+   "file": "src/dev_org/foundation/support/issued_tokens.py",
    "module": "issued_tokens",
    "lines": 143,
    "noqa": 0,
@@ -18639,7 +18639,7 @@
    "coverage": 97.1
   },
   {
-   "file": "src/dev_org/core/labels.py",
+   "file": "src/dev_org/model/names/labels.py",
    "module": "core.labels",
    "lines": 142,
    "noqa": 0,
@@ -18648,7 +18648,7 @@
    "coverage": 97.3
   },
   {
-   "file": "src/dev_org/gateway/github_main_watch.py",
+   "file": "src/dev_org/adapters/gateway/github_main_watch.py",
    "module": "gateway",
    "lines": 140,
    "noqa": 0,
@@ -18657,7 +18657,7 @@
    "coverage": 73.9
   },
   {
-   "file": "src/dev_org/core/delivery/unwired.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/unwired.py",
    "module": "core.delivery",
    "lines": 139,
    "noqa": 0,
@@ -18666,7 +18666,7 @@
    "coverage": 95.0
   },
   {
-   "file": "src/dev_org/core/main_watch_step.py",
+   "file": "src/dev_org/core/merge/main_watch/main_watch_step.py",
    "module": "core.main_watch_step",
    "lines": 138,
    "noqa": 0,
@@ -18675,7 +18675,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/iteration_report.py",
+   "file": "src/dev_org/core/generation/build/iteration_report.py",
    "module": "core.iteration_report",
    "lines": 137,
    "noqa": 0,
@@ -18684,7 +18684,7 @@
    "coverage": 97.1
   },
   {
-   "file": "src/dev_org/core/test_planner.py",
+   "file": "src/dev_org/core/delivery/checks/test_planner.py",
    "module": "core.test_planner",
    "lines": 136,
    "noqa": 0,
@@ -18693,7 +18693,7 @@
    "coverage": 98.4
   },
   {
-   "file": "src/dev_org/core/junit_results.py",
+   "file": "src/dev_org/model/results/junit_results.py",
    "module": "core.junit_results",
    "lines": 135,
    "noqa": 0,
@@ -18702,7 +18702,7 @@
    "coverage": 93.3
   },
   {
-   "file": "src/dev_org/core/module_experts.py",
+   "file": "src/dev_org/core/plan/modules/module_experts.py",
    "module": "core.module_experts",
    "lines": 135,
    "noqa": 0,
@@ -18711,7 +18711,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/handover.py",
+   "file": "src/dev_org/core/delivery/attempts/handover.py",
    "module": "core.handover",
    "lines": 134,
    "noqa": 1,
@@ -18720,7 +18720,7 @@
    "coverage": 93.4
   },
   {
-   "file": "src/dev_org/core/module_scope.py",
+   "file": "src/dev_org/core/plan/modules/module_scope.py",
    "module": "core.module_scope",
    "lines": 134,
    "noqa": 0,
@@ -18729,7 +18729,7 @@
    "coverage": 98.6
   },
   {
-   "file": "src/dev_org/core/nodes.py",
+   "file": "src/dev_org/core/run/machines/nodes.py",
    "module": "core.nodes",
    "lines": 134,
    "noqa": 0,
@@ -18738,7 +18738,7 @@
    "coverage": 94.6
   },
   {
-   "file": "src/dev_org/follow/trace_tail.py",
+   "file": "src/dev_org/service/journal/follow/trace_tail.py",
    "module": "follow",
    "lines": 134,
    "noqa": 0,
@@ -18747,7 +18747,7 @@
    "coverage": 87.6
   },
   {
-   "file": "src/dev_org/agents/session_steer.py",
+   "file": "src/dev_org/adapters/agents/session_steer.py",
    "module": "agents",
    "lines": 133,
    "noqa": 0,
@@ -18756,7 +18756,7 @@
    "coverage": 92.8
   },
   {
-   "file": "src/dev_org/core/draft_retry.py",
+   "file": "src/dev_org/core/merge/drafts/draft_retry.py",
    "module": "core.draft_retry",
    "lines": 133,
    "noqa": 0,
@@ -18765,7 +18765,7 @@
    "coverage": 95.5
   },
   {
-   "file": "src/dev_org/core/red_pr_sweep.py",
+   "file": "src/dev_org/core/merge/ci/red_pr_sweep.py",
    "module": "core.red_pr_sweep",
    "lines": 133,
    "noqa": 0,
@@ -18774,7 +18774,7 @@
    "coverage": 92.7
   },
   {
-   "file": "src/dev_org/core/tolerance.py",
+   "file": "src/dev_org/core/generation/judge/tolerance.py",
    "module": "core.tolerance",
    "lines": 133,
    "noqa": 0,
@@ -18783,7 +18783,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/agents/stop_guard.py",
+   "file": "src/dev_org/adapters/agents/stop_guard.py",
    "module": "agents",
    "lines": 131,
    "noqa": 0,
@@ -18792,7 +18792,7 @@
    "coverage": 97.1
   },
   {
-   "file": "src/dev_org/core/blind_judge.py",
+   "file": "src/dev_org/core/generation/judge/blind_judge.py",
    "module": "core.blind_judge",
    "lines": 131,
    "noqa": 0,
@@ -18801,7 +18801,7 @@
    "coverage": 92.9
   },
   {
-   "file": "src/dev_org/core/snapshot.py",
+   "file": "src/dev_org/core/run/machines/snapshot.py",
    "module": "core.snapshot",
    "lines": 130,
    "noqa": 0,
@@ -18810,7 +18810,7 @@
    "coverage": 96.5
   },
   {
-   "file": "src/dev_org/gateway/redmine.py",
+   "file": "src/dev_org/adapters/gateway/redmine.py",
    "module": "gateway",
    "lines": 130,
    "noqa": 0,
@@ -18819,7 +18819,7 @@
    "coverage": 97.2
   },
   {
-   "file": "src/dev_org/voice/say/__init__.py",
+   "file": "src/dev_org/entries/voice/say/__init__.py",
    "module": "voice",
    "lines": 129,
    "noqa": 0,
@@ -18828,7 +18828,7 @@
    "coverage": 77.4
   },
   {
-   "file": "src/dev_org/providers/attestation/nvidia.py",
+   "file": "src/dev_org/adapters/machines/providers/attestation/nvidia.py",
    "module": "providers",
    "lines": 128,
    "noqa": 0,
@@ -18837,7 +18837,7 @@
    "coverage": 74.3
   },
   {
-   "file": "src/dev_org/core/ci_rerun.py",
+   "file": "src/dev_org/core/merge/ci/ci_rerun.py",
    "module": "core.ci_rerun",
    "lines": 127,
    "noqa": 0,
@@ -18846,7 +18846,7 @@
    "coverage": 87.5
   },
   {
-   "file": "src/dev_org/core/parallel.py",
+   "file": "src/dev_org/core/run/machines/parallel.py",
    "module": "core.parallel",
    "lines": 127,
    "noqa": 0,
@@ -18855,7 +18855,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/session_registry.py",
+   "file": "src/dev_org/core/run/sessions/session_registry.py",
    "module": "core.session_registry",
    "lines": 127,
    "noqa": 1,
@@ -18864,7 +18864,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/released_split.py",
+   "file": "src/dev_org/model/slices/released_split.py",
    "module": "core.released_split",
    "lines": 126,
    "noqa": 0,
@@ -18873,7 +18873,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/startup.py",
+   "file": "src/dev_org/core/board/loop/startup.py",
    "module": "core.startup",
    "lines": 126,
    "noqa": 0,
@@ -18882,7 +18882,7 @@
    "coverage": 96.8
   },
   {
-   "file": "src/dev_org/core/queue_insight.py",
+   "file": "src/dev_org/core/board/loop/queue_insight.py",
    "module": "core.queue_insight",
    "lines": 125,
    "noqa": 0,
@@ -18891,7 +18891,7 @@
    "coverage": 69.6
   },
   {
-   "file": "src/dev_org/core/workspace_prune.py",
+   "file": "src/dev_org/core/delivery/workspace/workspace_prune.py",
    "module": "core.workspace_prune",
    "lines": 125,
    "noqa": 0,
@@ -18900,7 +18900,7 @@
    "coverage": 92.0
   },
   {
-   "file": "src/dev_org/core/processes.py",
+   "file": "src/dev_org/core/delivery/workspace/processes.py",
    "module": "core.processes",
    "lines": 124,
    "noqa": 0,
@@ -18909,7 +18909,7 @@
    "coverage": 79.4
   },
   {
-   "file": "src/dev_org/state/messages.py",
+   "file": "src/dev_org/foundation/state/messages.py",
    "module": "state",
    "lines": 124,
    "noqa": 0,
@@ -18918,7 +18918,7 @@
    "coverage": 86.8
   },
   {
-   "file": "src/dev_org/tui/stats_charts.py",
+   "file": "src/dev_org/entries/tui/stats_charts.py",
    "module": "tui",
    "lines": 124,
    "noqa": 0,
@@ -18927,7 +18927,7 @@
    "coverage": 77.3
   },
   {
-   "file": "src/dev_org/commands/flow_lessons.py",
+   "file": "src/dev_org/entries/commands/flow/flow_lessons.py",
    "module": "commands.flow_lessons",
    "lines": 123,
    "noqa": 0,
@@ -18936,7 +18936,7 @@
    "coverage": 77.5
   },
   {
-   "file": "src/dev_org/core/log/__init__.py",
+   "file": "src/dev_org/core/observe/log/log/__init__.py",
    "module": "core.log",
    "lines": 123,
    "noqa": 0,
@@ -18945,7 +18945,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/scheduler.py",
+   "file": "src/dev_org/core/board/loop/scheduler.py",
    "module": "core.scheduler",
    "lines": 123,
    "noqa": 0,
@@ -18954,7 +18954,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/agents/credential_guard.py",
+   "file": "src/dev_org/adapters/agents/credential_guard.py",
    "module": "agents",
    "lines": 122,
    "noqa": 0,
@@ -18963,7 +18963,7 @@
    "coverage": 96.0
   },
   {
-   "file": "src/dev_org/follow/needs.py",
+   "file": "src/dev_org/service/journal/follow/needs.py",
    "module": "follow",
    "lines": 122,
    "noqa": 0,
@@ -18972,7 +18972,7 @@
    "coverage": 66.7
   },
   {
-   "file": "src/dev_org/rest/socket_server.py",
+   "file": "src/dev_org/entries/api/rest/socket_server.py",
    "module": "rest",
    "lines": 122,
    "noqa": 0,
@@ -18981,7 +18981,7 @@
    "coverage": 87.6
   },
   {
-   "file": "src/dev_org/state/operation_journal.py",
+   "file": "src/dev_org/foundation/state/operation_journal.py",
    "module": "state",
    "lines": 121,
    "noqa": 0,
@@ -18990,7 +18990,7 @@
    "coverage": 73.0
   },
   {
-   "file": "src/dev_org/providers/attestation/intel_tdx.py",
+   "file": "src/dev_org/adapters/machines/providers/attestation/intel_tdx.py",
    "module": "providers",
    "lines": 120,
    "noqa": 0,
@@ -18999,7 +18999,7 @@
    "coverage": 89.2
   },
   {
-   "file": "src/dev_org/core/spec_surface.py",
+   "file": "src/dev_org/core/plan/spec/spec_surface.py",
    "module": "core.spec_surface",
    "lines": 118,
    "noqa": 0,
@@ -19008,7 +19008,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/version.py",
+   "file": "src/dev_org/core/generation/switch/version.py",
    "module": "core.version",
    "lines": 118,
    "noqa": 0,
@@ -19017,7 +19017,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/rest/service.py",
+   "file": "src/dev_org/entries/api/rest/service.py",
    "module": "rest",
    "lines": 118,
    "noqa": 0,
@@ -19026,7 +19026,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/commands/tmux.py",
+   "file": "src/dev_org/entries/commands/tmux.py",
    "module": "commands.tmux",
    "lines": 117,
    "noqa": 0,
@@ -19035,7 +19035,7 @@
    "coverage": 35.3
   },
   {
-   "file": "src/dev_org/core/hub_checks.py",
+   "file": "src/dev_org/model/machines/hub_checks.py",
    "module": "core.hub_checks",
    "lines": 116,
    "noqa": 0,
@@ -19044,7 +19044,7 @@
    "coverage": 92.5
   },
   {
-   "file": "src/dev_org/commands/iteration.py",
+   "file": "src/dev_org/entries/cli/iteration.py",
    "module": "commands.iteration",
    "lines": 113,
    "noqa": 0,
@@ -19053,7 +19053,7 @@
    "coverage": 77.2
   },
   {
-   "file": "src/dev_org/core/builder_test.py",
+   "file": "src/dev_org/core/generation/build/builder_test.py",
    "module": "core.builder_test",
    "lines": 113,
    "noqa": 0,
@@ -19062,7 +19062,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/state/pg_migrations.py",
+   "file": "src/dev_org/foundation/state/pg_migrations.py",
    "module": "state",
    "lines": 112,
    "noqa": 0,
@@ -19071,7 +19071,7 @@
    "coverage": 31.1
   },
   {
-   "file": "src/dev_org/commands/approve.py",
+   "file": "src/dev_org/entries/commands/approve.py",
    "module": "commands.approve",
    "lines": 111,
    "noqa": 0,
@@ -19080,7 +19080,7 @@
    "coverage": 50.0
   },
   {
-   "file": "src/dev_org/core/draft_body.py",
+   "file": "src/dev_org/core/merge/drafts/draft_body.py",
    "module": "core.draft_body",
    "lines": 110,
    "noqa": 0,
@@ -19089,7 +19089,7 @@
    "coverage": 94.6
   },
   {
-   "file": "src/dev_org/core/node_lease.py",
+   "file": "src/dev_org/core/run/machines/node_lease.py",
    "module": "core.node_lease",
    "lines": 110,
    "noqa": 0,
@@ -19098,7 +19098,7 @@
    "coverage": 78.6
   },
   {
-   "file": "src/dev_org/core/extensions.py",
+   "file": "src/dev_org/core/generation/extensions/extensions.py",
    "module": "core.extensions",
    "lines": 109,
    "noqa": 0,
@@ -19107,7 +19107,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/node_status.py",
+   "file": "src/dev_org/core/run/machines/node_status.py",
    "module": "core.node_status",
    "lines": 108,
    "noqa": 0,
@@ -19116,7 +19116,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/gateway/scenario_board.py",
+   "file": "src/dev_org/adapters/gateway/scenario_board.py",
    "module": "gateway",
    "lines": 106,
    "noqa": 0,
@@ -19125,7 +19125,7 @@
    "coverage": 50.9
   },
   {
-   "file": "src/dev_org/providers/attestation/__init__.py",
+   "file": "src/dev_org/adapters/machines/providers/attestation/__init__.py",
    "module": "providers",
    "lines": 106,
    "noqa": 0,
@@ -19134,7 +19134,7 @@
    "coverage": 75.0
   },
   {
-   "file": "src/dev_org/commands/who.py",
+   "file": "src/dev_org/entries/commands/who.py",
    "module": "commands.who",
    "lines": 104,
    "noqa": 0,
@@ -19143,7 +19143,7 @@
    "coverage": 56.7
   },
   {
-   "file": "src/dev_org/core/actual_files.py",
+   "file": "src/dev_org/model/results/actual_files.py",
    "module": "core.actual_files",
    "lines": 104,
    "noqa": 0,
@@ -19152,7 +19152,7 @@
    "coverage": 95.5
   },
   {
-   "file": "src/dev_org/commands/evidence_split.py",
+   "file": "src/dev_org/entries/commands/work/evidence_split.py",
    "module": "commands.evidence_split",
    "lines": 103,
    "noqa": 0,
@@ -19161,7 +19161,7 @@
    "coverage": 76.8
   },
   {
-   "file": "src/dev_org/core/held_out.py",
+   "file": "src/dev_org/core/generation/build/held_out.py",
    "module": "core.held_out",
    "lines": 103,
    "noqa": 0,
@@ -19170,7 +19170,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/log_copy.py",
+   "file": "src/dev_org/core/observe/log/log_copy.py",
    "module": "core.log_copy",
    "lines": 102,
    "noqa": 0,
@@ -19179,7 +19179,7 @@
    "coverage": 89.5
   },
   {
-   "file": "src/dev_org/agents/http_adapter.py",
+   "file": "src/dev_org/adapters/agents/http_adapter.py",
    "module": "agents",
    "lines": 101,
    "noqa": 0,
@@ -19188,7 +19188,7 @@
    "coverage": 49.2
   },
   {
-   "file": "src/dev_org/core/delivery/engine_report.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/engine_report.py",
    "module": "core.delivery",
    "lines": 101,
    "noqa": 0,
@@ -19197,7 +19197,7 @@
    "coverage": 90.6
   },
   {
-   "file": "src/dev_org/core/model_failures.py",
+   "file": "src/dev_org/model/results/model_failures.py",
    "module": "core.model_failures",
    "lines": 101,
    "noqa": 0,
@@ -19206,7 +19206,7 @@
    "coverage": 97.0
   },
   {
-   "file": "src/dev_org/agents/brief.py",
+   "file": "src/dev_org/adapters/agents/brief.py",
    "module": "agents",
    "lines": 100,
    "noqa": 0,
@@ -19215,7 +19215,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/commands/reconstruct.py",
+   "file": "src/dev_org/entries/commands/reconstruct.py",
    "module": "commands.reconstruct",
    "lines": 100,
    "noqa": 0,
@@ -19224,7 +19224,7 @@
    "coverage": 48.0
   },
   {
-   "file": "src/dev_org/commands/needs.py",
+   "file": "src/dev_org/entries/commands/needs.py",
    "module": "commands.needs",
    "lines": 99,
    "noqa": 0,
@@ -19233,7 +19233,7 @@
    "coverage": 95.5
   },
   {
-   "file": "src/dev_org/core/attempt_count.py",
+   "file": "src/dev_org/model/results/attempt_count.py",
    "module": "core.attempt_count",
    "lines": 99,
    "noqa": 0,
@@ -19242,7 +19242,7 @@
    "coverage": 95.0
   },
   {
-   "file": "src/dev_org/core/dead_draft.py",
+   "file": "src/dev_org/core/merge/drafts/dead_draft.py",
    "module": "core.dead_draft",
    "lines": 99,
    "noqa": 0,
@@ -19251,7 +19251,7 @@
    "coverage": 92.6
   },
   {
-   "file": "src/dev_org/core/decisions_carried.py",
+   "file": "src/dev_org/core/plan/groom/decisions_carried.py",
    "module": "core.decisions_carried",
    "lines": 99,
    "noqa": 0,
@@ -19260,7 +19260,7 @@
    "coverage": 98.3
   },
   {
-   "file": "src/dev_org/core/candidate.py",
+   "file": "src/dev_org/core/generation/switch/candidate.py",
    "module": "core.candidate",
    "lines": 97,
    "noqa": 0,
@@ -19269,7 +19269,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/aborted_work.py",
+   "file": "src/dev_org/core/delivery/attempts/aborted_work.py",
    "module": "core.aborted_work",
    "lines": 95,
    "noqa": 0,
@@ -19278,7 +19278,7 @@
    "coverage": 90.9
   },
   {
-   "file": "src/dev_org/core/delivery/open_pr.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/open_pr.py",
    "module": "core.delivery",
    "lines": 95,
    "noqa": 0,
@@ -19287,7 +19287,7 @@
    "coverage": 96.1
   },
   {
-   "file": "src/dev_org/core/rebase_handback.py",
+   "file": "src/dev_org/core/merge/gate/rebase_handback.py",
    "module": "core.rebase_handback",
    "lines": 94,
    "noqa": 0,
@@ -19296,7 +19296,7 @@
    "coverage": 92.6
   },
   {
-   "file": "src/dev_org/gh_auth.py",
+   "file": "src/dev_org/service/hosts/gh_auth.py",
    "module": "gh_auth",
    "lines": 94,
    "noqa": 0,
@@ -19305,7 +19305,7 @@
    "coverage": 90.7
   },
   {
-   "file": "src/dev_org/providers/__init__.py",
+   "file": "src/dev_org/adapters/machines/providers/__init__.py",
    "module": "providers",
    "lines": 94,
    "noqa": 0,
@@ -19314,7 +19314,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/delivery/file_drift.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/file_drift.py",
    "module": "core.delivery",
    "lines": 92,
    "noqa": 0,
@@ -19323,7 +19323,7 @@
    "coverage": 90.9
   },
   {
-   "file": "src/dev_org/core/epic_bootstrap.py",
+   "file": "src/dev_org/core/plan/spec/epic_bootstrap.py",
    "module": "core.epic_bootstrap",
    "lines": 91,
    "noqa": 0,
@@ -19332,7 +19332,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/restart_handoff.py",
+   "file": "src/dev_org/core/board/loop/restart_handoff.py",
    "module": "core.restart_handoff",
    "lines": 91,
    "noqa": 0,
@@ -19341,7 +19341,7 @@
    "coverage": 93.8
   },
   {
-   "file": "src/dev_org/gateway/a2a.py",
+   "file": "src/dev_org/adapters/gateway/a2a.py",
    "module": "gateway",
    "lines": 91,
    "noqa": 0,
@@ -19350,7 +19350,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/commands/flow_hourly.py",
+   "file": "src/dev_org/entries/commands/flow/flow_hourly.py",
    "module": "commands.flow_hourly",
    "lines": 90,
    "noqa": 0,
@@ -19359,7 +19359,7 @@
    "coverage": 88.9
   },
   {
-   "file": "src/dev_org/commands/compare.py",
+   "file": "src/dev_org/entries/commands/compare.py",
    "module": "commands.compare",
    "lines": 89,
    "noqa": 0,
@@ -19368,7 +19368,7 @@
    "coverage": 8.8
   },
   {
-   "file": "src/dev_org/core/stale_review.py",
+   "file": "src/dev_org/core/merge/gate/stale_review.py",
    "module": "core.stale_review",
    "lines": 89,
    "noqa": 0,
@@ -19377,7 +19377,7 @@
    "coverage": 86.1
   },
   {
-   "file": "src/dev_org/agents/python_env.py",
+   "file": "src/dev_org/adapters/agents/python_env.py",
    "module": "agents",
    "lines": 87,
    "noqa": 0,
@@ -19386,7 +19386,7 @@
    "coverage": 96.4
   },
   {
-   "file": "src/dev_org/core/engine_error.py",
+   "file": "src/dev_org/core/delivery/failures/engine_error.py",
    "module": "core.engine_error",
    "lines": 87,
    "noqa": 0,
@@ -19395,7 +19395,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/commands/commands.py",
+   "file": "src/dev_org/entries/commands/commands.py",
    "module": "commands.commands",
    "lines": 86,
    "noqa": 0,
@@ -19404,7 +19404,7 @@
    "coverage": 92.9
   },
   {
-   "file": "src/dev_org/commands/steer.py",
+   "file": "src/dev_org/entries/commands/steer.py",
    "module": "commands.steer",
    "lines": 85,
    "noqa": 0,
@@ -19413,7 +19413,7 @@
    "coverage": 94.7
   },
   {
-   "file": "src/dev_org/hub_facts.py",
+   "file": "src/dev_org/service/hosts/hub_facts.py",
    "module": "hub_facts",
    "lines": 85,
    "noqa": 0,
@@ -19422,7 +19422,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/commands/stop_continuation.py",
+   "file": "src/dev_org/entries/commands/stop/stop_continuation.py",
    "module": "commands.stop_continuation",
    "lines": 84,
    "noqa": 0,
@@ -19431,7 +19431,7 @@
    "coverage": 91.8
   },
   {
-   "file": "src/dev_org/agents/__init__.py",
+   "file": "src/dev_org/adapters/agents/__init__.py",
    "module": "agents",
    "lines": 80,
    "noqa": 0,
@@ -19440,7 +19440,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/gateway/scenario_watch.py",
+   "file": "src/dev_org/adapters/gateway/scenario_watch.py",
    "module": "gateway",
    "lines": 80,
    "noqa": 0,
@@ -19449,7 +19449,7 @@
    "coverage": 92.0
   },
   {
-   "file": "src/dev_org/agents/report_place.py",
+   "file": "src/dev_org/adapters/agents/report_place.py",
    "module": "agents",
    "lines": 78,
    "noqa": 0,
@@ -19467,7 +19467,7 @@
    "coverage": 97.0
   },
   {
-   "file": "src/dev_org/core/delivery/claim.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/claim.py",
    "module": "core.delivery",
    "lines": 76,
    "noqa": 0,
@@ -19476,7 +19476,7 @@
    "coverage": 96.6
   },
   {
-   "file": "src/dev_org/tui/keybar.py",
+   "file": "src/dev_org/entries/tui/keybar.py",
    "module": "tui",
    "lines": 76,
    "noqa": 0,
@@ -19485,7 +19485,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/tui/shots.py",
+   "file": "src/dev_org/entries/tui/shots.py",
    "module": "tui",
    "lines": 76,
    "noqa": 0,
@@ -19494,7 +19494,7 @@
    "coverage": 65.4
   },
   {
-   "file": "src/dev_org/core/ci_budget.py",
+   "file": "src/dev_org/core/merge/ci/ci_budget.py",
    "module": "core.ci_budget",
    "lines": 75,
    "noqa": 0,
@@ -19503,7 +19503,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/delivery/git_auth.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/git_auth.py",
    "module": "core.delivery",
    "lines": 75,
    "noqa": 0,
@@ -19512,7 +19512,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/partial_end.py",
+   "file": "src/dev_org/core/delivery/attempts/partial_end.py",
    "module": "core.partial_end",
    "lines": 75,
    "noqa": 0,
@@ -19521,7 +19521,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/workspace_prepare.py",
+   "file": "src/dev_org/core/delivery/workspace/workspace_prepare.py",
    "module": "core.workspace_prepare",
    "lines": 75,
    "noqa": 0,
@@ -19530,7 +19530,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/gateway/conflict_hunks.py",
+   "file": "src/dev_org/adapters/gateway/conflict_hunks.py",
    "module": "gateway",
    "lines": 75,
    "noqa": 0,
@@ -19539,7 +19539,7 @@
    "coverage": 85.5
   },
   {
-   "file": "src/dev_org/commands/scenario_run.py",
+   "file": "src/dev_org/entries/commands/scenario/scenario_run.py",
    "module": "commands.scenario_run",
    "lines": 74,
    "noqa": 0,
@@ -19548,7 +19548,7 @@
    "coverage": 73.5
   },
   {
-   "file": "src/dev_org/core/ci_hold.py",
+   "file": "src/dev_org/core/merge/gate/ci_hold.py",
    "module": "core.ci_hold",
    "lines": 73,
    "noqa": 0,
@@ -19557,7 +19557,7 @@
    "coverage": 89.5
   },
   {
-   "file": "src/dev_org/agents/test_scope.py",
+   "file": "src/dev_org/adapters/agents/test_scope.py",
    "module": "agents",
    "lines": 72,
    "noqa": 0,
@@ -19566,7 +19566,7 @@
    "coverage": 96.1
   },
   {
-   "file": "src/dev_org/core/draft_promote.py",
+   "file": "src/dev_org/core/merge/drafts/draft_promote.py",
    "module": "core.draft_promote",
    "lines": 72,
    "noqa": 0,
@@ -19575,7 +19575,7 @@
    "coverage": 93.1
   },
   {
-   "file": "src/dev_org/gateway/clock.py",
+   "file": "src/dev_org/adapters/gateway/clock.py",
    "module": "gateway",
    "lines": 72,
    "noqa": 0,
@@ -19584,7 +19584,7 @@
    "coverage": 85.7
   },
   {
-   "file": "src/dev_org/agents/retry_count.py",
+   "file": "src/dev_org/adapters/agents/retry_count.py",
    "module": "agents",
    "lines": 71,
    "noqa": 0,
@@ -19593,7 +19593,7 @@
    "coverage": 97.6
   },
   {
-   "file": "src/dev_org/core/checks_handback.py",
+   "file": "src/dev_org/core/delivery/checks/checks_handback.py",
    "module": "core.checks_handback",
    "lines": 70,
    "noqa": 0,
@@ -19602,7 +19602,7 @@
    "coverage": 94.6
   },
   {
-   "file": "src/dev_org/commands/session.py",
+   "file": "src/dev_org/entries/commands/session.py",
    "module": "commands.session",
    "lines": 67,
    "noqa": 0,
@@ -19611,7 +19611,7 @@
    "coverage": 94.1
   },
   {
-   "file": "src/dev_org/commands/sessions.py",
+   "file": "src/dev_org/entries/commands/sessions.py",
    "module": "commands.sessions",
    "lines": 67,
    "noqa": 0,
@@ -19620,7 +19620,7 @@
    "coverage": 79.2
   },
   {
-   "file": "src/dev_org/core/tmux_ending.py",
+   "file": "src/dev_org/core/run/sessions/tmux_ending.py",
    "module": "core.tmux_ending",
    "lines": 67,
    "noqa": 0,
@@ -19629,7 +19629,7 @@
    "coverage": 95.7
   },
   {
-   "file": "src/dev_org/state/pg_graph.py",
+   "file": "src/dev_org/foundation/state/pg_graph.py",
    "module": "state",
    "lines": 67,
    "noqa": 0,
@@ -19638,7 +19638,7 @@
    "coverage": 16.2
   },
   {
-   "file": "src/dev_org/core/branches.py",
+   "file": "src/dev_org/model/names/branches.py",
    "module": "core.branches",
    "lines": 66,
    "noqa": 0,
@@ -19647,7 +19647,7 @@
    "coverage": 91.7
   },
   {
-   "file": "src/dev_org/tui/board_order.py",
+   "file": "src/dev_org/entries/tui/board_order.py",
    "module": "tui",
    "lines": 66,
    "noqa": 0,
@@ -19656,7 +19656,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/commands/knowledge.py",
+   "file": "src/dev_org/entries/commands/knowledge.py",
    "module": "commands.knowledge",
    "lines": 65,
    "noqa": 0,
@@ -19665,7 +19665,7 @@
    "coverage": 11.8
   },
   {
-   "file": "src/dev_org/core/ready_pr_guard.py",
+   "file": "src/dev_org/core/merge/drafts/ready_pr_guard.py",
    "module": "core.ready_pr_guard",
    "lines": 65,
    "noqa": 0,
@@ -19674,7 +19674,7 @@
    "coverage": 93.3
   },
   {
-   "file": "src/dev_org/gateway/dependency_reads.py",
+   "file": "src/dev_org/adapters/gateway/dependency_reads.py",
    "module": "gateway",
    "lines": 65,
    "noqa": 0,
@@ -19683,7 +19683,7 @@
    "coverage": 96.1
   },
   {
-   "file": "src/dev_org/gateway/ssh_host.py",
+   "file": "src/dev_org/adapters/gateway/ssh_host.py",
    "module": "gateway",
    "lines": 65,
    "noqa": 0,
@@ -19692,7 +19692,7 @@
    "coverage": 86.2
   },
   {
-   "file": "src/dev_org/commands/scenario.py",
+   "file": "src/dev_org/entries/commands/scenario/__init__.py",
    "module": "commands.scenario",
    "lines": 64,
    "noqa": 0,
@@ -19701,7 +19701,7 @@
    "coverage": 81.6
   },
   {
-   "file": "src/dev_org/core/left_out.py",
+   "file": "src/dev_org/core/generation/build/left_out.py",
    "module": "core.left_out",
    "lines": 61,
    "noqa": 0,
@@ -19710,7 +19710,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/agents/claude_stderr.py",
+   "file": "src/dev_org/adapters/agents/claude_stderr.py",
    "module": "agents",
    "lines": 57,
    "noqa": 0,
@@ -19719,7 +19719,7 @@
    "coverage": 93.1
   },
   {
-   "file": "src/dev_org/commands/deliver.py",
+   "file": "src/dev_org/entries/commands/deliver/__init__.py",
    "module": "commands.deliver",
    "lines": 57,
    "noqa": 0,
@@ -19728,7 +19728,7 @@
    "coverage": 57.1
   },
   {
-   "file": "src/dev_org/commands/workload.py",
+   "file": "src/dev_org/entries/commands/workload.py",
    "module": "commands.workload",
    "lines": 56,
    "noqa": 0,
@@ -19737,7 +19737,7 @@
    "coverage": 13.9
   },
   {
-   "file": "src/dev_org/core/review_facts.py",
+   "file": "src/dev_org/core/merge/gate/review_facts.py",
    "module": "core.review_facts",
    "lines": 56,
    "noqa": 0,
@@ -19755,7 +19755,7 @@
    "coverage": 94.3
   },
   {
-   "file": "src/dev_org/commands/api.py",
+   "file": "src/dev_org/entries/commands/api.py",
    "module": "commands.api",
    "lines": 54,
    "noqa": 0,
@@ -19764,7 +19764,7 @@
    "coverage": 53.8
   },
   {
-   "file": "src/dev_org/commands/loop_drain.py",
+   "file": "src/dev_org/entries/commands/work/loop_drain.py",
    "module": "commands.loop_drain",
    "lines": 54,
    "noqa": 0,
@@ -19773,7 +19773,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/conflict_end.py",
+   "file": "src/dev_org/model/results/conflict_end.py",
    "module": "core.conflict_end",
    "lines": 54,
    "noqa": 0,
@@ -19782,7 +19782,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/live_sessions.py",
+   "file": "src/dev_org/core/run/sessions/live_sessions.py",
    "module": "core.live_sessions",
    "lines": 54,
    "noqa": 0,
@@ -19791,7 +19791,7 @@
    "coverage": 90.6
   },
   {
-   "file": "src/dev_org/commands/send.py",
+   "file": "src/dev_org/entries/commands/send.py",
    "module": "commands.send",
    "lines": 52,
    "noqa": 0,
@@ -19800,7 +19800,7 @@
    "coverage": 13.3
   },
   {
-   "file": "src/dev_org/core/delivery_hooks.py",
+   "file": "src/dev_org/core/delivery/attempts/delivery_hooks.py",
    "module": "core.delivery_hooks",
    "lines": 52,
    "noqa": 0,
@@ -19809,7 +19809,7 @@
    "coverage": 94.7
   },
   {
-   "file": "src/dev_org/hub_init.py",
+   "file": "src/dev_org/foundation/support/hub_init.py",
    "module": "hub_init",
    "lines": 52,
    "noqa": 0,
@@ -19818,7 +19818,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/commands/cooperate.py",
+   "file": "src/dev_org/entries/commands/cooperate.py",
    "module": "commands.cooperate",
    "lines": 50,
    "noqa": 0,
@@ -19827,7 +19827,7 @@
    "coverage": 17.4
   },
   {
-   "file": "src/dev_org/commands/message.py",
+   "file": "src/dev_org/entries/commands/message/__init__.py",
    "module": "commands.message",
    "lines": 50,
    "noqa": 0,
@@ -19836,7 +19836,7 @@
    "coverage": 11.4
   },
   {
-   "file": "src/dev_org/gateway/github_milestone.py",
+   "file": "src/dev_org/adapters/gateway/github_milestone.py",
    "module": "gateway",
    "lines": 49,
    "noqa": 0,
@@ -19845,7 +19845,7 @@
    "coverage": 33.3
   },
   {
-   "file": "src/dev_org/gateway/github_ci_checks.py",
+   "file": "src/dev_org/adapters/gateway/github_ci_checks.py",
    "module": "gateway",
    "lines": 47,
    "noqa": 0,
@@ -19854,7 +19854,7 @@
    "coverage": 90.5
   },
   {
-   "file": "src/dev_org/core/carry_over.py",
+   "file": "src/dev_org/core/delivery/attempts/carry_over.py",
    "module": "core.carry_over",
    "lines": 46,
    "noqa": 0,
@@ -19863,7 +19863,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/commands/node.py",
+   "file": "src/dev_org/entries/commands/node.py",
    "module": "commands.node",
    "lines": 45,
    "noqa": 0,
@@ -19872,7 +19872,7 @@
    "coverage": 90.6
   },
   {
-   "file": "src/dev_org/agents/groom_rules.py",
+   "file": "src/dev_org/adapters/agents/groom_rules.py",
    "module": "agents",
    "lines": 44,
    "noqa": 0,
@@ -19881,7 +19881,7 @@
    "coverage": 91.3
   },
   {
-   "file": "src/dev_org/commands/interrupt.py",
+   "file": "src/dev_org/entries/commands/interrupt.py",
    "module": "commands.interrupt",
    "lines": 41,
    "noqa": 0,
@@ -19890,7 +19890,7 @@
    "coverage": 83.3
   },
   {
-   "file": "src/dev_org/gateway/github_pr_diff.py",
+   "file": "src/dev_org/adapters/gateway/github_pr_diff.py",
    "module": "gateway",
    "lines": 41,
    "noqa": 0,
@@ -19899,7 +19899,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/state/__init__.py",
+   "file": "src/dev_org/foundation/state/__init__.py",
    "module": "state",
    "lines": 40,
    "noqa": 0,
@@ -19908,7 +19908,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/commands/init.py",
+   "file": "src/dev_org/entries/commands/init.py",
    "module": "commands.init",
    "lines": 39,
    "noqa": 0,
@@ -19917,7 +19917,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/commands/login.py",
+   "file": "src/dev_org/entries/commands/login.py",
    "module": "commands.login",
    "lines": 39,
    "noqa": 0,
@@ -19926,7 +19926,7 @@
    "coverage": 83.3
   },
   {
-   "file": "src/dev_org/core/pr_risk.py",
+   "file": "src/dev_org/core/merge/gate/pr_risk.py",
    "module": "core.pr_risk",
    "lines": 39,
    "noqa": 0,
@@ -19935,7 +19935,7 @@
    "coverage": 89.5
   },
   {
-   "file": "src/dev_org/core/unpicked_reason.py",
+   "file": "src/dev_org/core/board/loop/unpicked_reason.py",
    "module": "core.unpicked_reason",
    "lines": 39,
    "noqa": 0,
@@ -19944,7 +19944,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/commands/thread.py",
+   "file": "src/dev_org/entries/commands/thread.py",
    "module": "commands.thread",
    "lines": 38,
    "noqa": 0,
@@ -19953,7 +19953,7 @@
    "coverage": 15.4
   },
   {
-   "file": "src/dev_org/commands/inbox.py",
+   "file": "src/dev_org/entries/commands/inbox/__init__.py",
    "module": "commands.inbox",
    "lines": 37,
    "noqa": 0,
@@ -19962,7 +19962,7 @@
    "coverage": 14.8
   },
   {
-   "file": "src/dev_org/policy/__init__.py",
+   "file": "src/dev_org/foundation/policy/__init__.py",
    "module": "policy",
    "lines": 37,
    "noqa": 0,
@@ -19971,7 +19971,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/commands/model.py",
+   "file": "src/dev_org/entries/commands/model.py",
    "module": "commands.model",
    "lines": 36,
    "noqa": 0,
@@ -19980,7 +19980,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/commands/stop.py",
+   "file": "src/dev_org/entries/commands/stop/__init__.py",
    "module": "commands.stop",
    "lines": 36,
    "noqa": 0,
@@ -19989,7 +19989,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/agents/report_shape.py",
+   "file": "src/dev_org/adapters/agents/report_shape.py",
    "module": "agents",
    "lines": 35,
    "noqa": 0,
@@ -19998,7 +19998,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/gateway/pr_ready.py",
+   "file": "src/dev_org/adapters/gateway/pr_ready.py",
    "module": "gateway",
    "lines": 34,
    "noqa": 0,
@@ -20016,7 +20016,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/commands/roles.py",
+   "file": "src/dev_org/entries/commands/roles.py",
    "module": "commands.roles",
    "lines": 33,
    "noqa": 0,
@@ -20025,7 +20025,7 @@
    "coverage": 16.7
   },
   {
-   "file": "src/dev_org/hub_repo.py",
+   "file": "src/dev_org/foundation/support/hub_repo.py",
    "module": "hub_repo",
    "lines": 33,
    "noqa": 0,
@@ -20034,7 +20034,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/commands/start.py",
+   "file": "src/dev_org/entries/commands/start.py",
    "module": "commands.start",
    "lines": 31,
    "noqa": 0,
@@ -20043,7 +20043,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/mcp/__init__.py",
+   "file": "src/dev_org/entries/api/mcp/__init__.py",
    "module": "mcp",
    "lines": 31,
    "noqa": 0,
@@ -20052,7 +20052,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/providers/attestation/common.py",
+   "file": "src/dev_org/adapters/machines/providers/attestation/common.py",
    "module": "providers",
    "lines": 31,
    "noqa": 0,
@@ -20061,7 +20061,7 @@
    "coverage": 88.9
   },
   {
-   "file": "src/dev_org/runtime/__init__.py",
+   "file": "src/dev_org/adapters/machines/runtime/__init__.py",
    "module": "runtime",
    "lines": 31,
    "noqa": 0,
@@ -20070,7 +20070,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/gateway/__init__.py",
+   "file": "src/dev_org/adapters/gateway/__init__.py",
    "module": "gateway",
    "lines": 30,
    "noqa": 0,
@@ -20079,7 +20079,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/agents/claude_model.py",
+   "file": "src/dev_org/adapters/agents/claude_model.py",
    "module": "agents",
    "lines": 29,
    "noqa": 0,
@@ -20088,7 +20088,7 @@
    "coverage": 92.3
   },
   {
-   "file": "src/dev_org/providers/trajrl/__init__.py",
+   "file": "src/dev_org/adapters/machines/providers/trajrl/__init__.py",
    "module": "providers",
    "lines": 29,
    "noqa": 0,
@@ -20097,7 +20097,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/delivery/session_model.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/session_model.py",
    "module": "core.delivery",
    "lines": 28,
    "noqa": 0,
@@ -20106,7 +20106,7 @@
    "coverage": 93.3
   },
   {
-   "file": "src/dev_org/commands/completion.py",
+   "file": "src/dev_org/entries/commands/completion.py",
    "module": "commands.completion",
    "lines": 27,
    "noqa": 0,
@@ -20115,7 +20115,7 @@
    "coverage": 50.0
   },
   {
-   "file": "src/dev_org/commands/update.py",
+   "file": "src/dev_org/entries/commands/update.py",
    "module": "commands.update",
    "lines": 26,
    "noqa": 0,
@@ -20124,7 +20124,7 @@
    "coverage": 80.0
   },
   {
-   "file": "src/dev_org/core/delivery/errors.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/errors.py",
    "module": "core.delivery",
    "lines": 26,
    "noqa": 0,
@@ -20133,7 +20133,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/knowledge/__init__.py",
+   "file": "src/dev_org/foundation/support/knowledge/__init__.py",
    "module": "knowledge",
    "lines": 26,
    "noqa": 0,
@@ -20151,7 +20151,7 @@
    "coverage": null
   },
   {
-   "file": "src/dev_org/commands/restart.py",
+   "file": "src/dev_org/entries/commands/restart.py",
    "module": "commands.restart",
    "lines": 22,
    "noqa": 0,
@@ -20160,7 +20160,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/policy/owner_only.py",
+   "file": "src/dev_org/foundation/policy/owner_only.py",
    "module": "policy",
    "lines": 20,
    "noqa": 0,
@@ -20169,7 +20169,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/delivery/publish_check.py",
+   "file": "src/dev_org/core/delivery/steps/delivery/publish_check.py",
    "module": "core.delivery",
    "lines": 19,
    "noqa": 0,
@@ -20178,7 +20178,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/core/refactor_evidence.py",
+   "file": "src/dev_org/core/delivery/checks/refactor_evidence.py",
    "module": "core.refactor_evidence",
    "lines": 19,
    "noqa": 0,
@@ -20187,7 +20187,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/mcp/identity.py",
+   "file": "src/dev_org/entries/api/mcp/identity.py",
    "module": "mcp",
    "lines": 18,
    "noqa": 0,
@@ -20196,7 +20196,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/voice/__init__.py",
+   "file": "src/dev_org/entries/voice/__init__.py",
    "module": "voice",
    "lines": 15,
    "noqa": 0,
@@ -20214,7 +20214,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/rest/__init__.py",
+   "file": "src/dev_org/entries/api/rest/__init__.py",
    "module": "rest",
    "lines": 5,
    "noqa": 0,
@@ -20223,7 +20223,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/commands/__init__.py",
+   "file": "src/dev_org/entries/commands/__init__.py",
    "module": "commands.__init__",
    "lines": 3,
    "noqa": 0,
@@ -20241,7 +20241,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/follow/__init__.py",
+   "file": "src/dev_org/service/journal/follow/__init__.py",
    "module": "follow",
    "lines": 1,
    "noqa": 0,
@@ -20250,7 +20250,7 @@
    "coverage": 100.0
   },
   {
-   "file": "src/dev_org/tui/__init__.py",
+   "file": "src/dev_org/entries/tui/__init__.py",
    "module": "tui",
    "lines": 1,
    "noqa": 0,

@@ -15,8 +15,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from decimal import Decimal
 
-    from dev_org.state.pg.pg_store import PostgresStore
-    from dev_org.state.store import JournalStore
+    from dev_org.foundation.state.pg.pg_store import PostgresStore
+    from dev_org.foundation.state.store import JournalStore
 
 
 class StoreOperationJournal:

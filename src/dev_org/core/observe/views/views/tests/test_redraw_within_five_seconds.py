@@ -2,7 +2,7 @@
 
 A delivery window the operator relies on must never show old state for long:
 a slower poll, or a read that blocks, would leave it behind. These tests run
-the real :class:`dev_org.core.views.windows.ViewLoop` on a fake clock, so no
+the real :class:`dev_org.core.observe.views.views.windows.ViewLoop` on a fake clock, so no
 test waits 5 real seconds. The first writes an event into a test log and
 times the frame that shows it. The others read the ``@devorg_drawn`` mark
 back from a tmux server the test started itself and names with ``-S``, and
@@ -23,10 +23,10 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.tmux import TmuxSessions
-from dev_org.core.tmux.names import window_target
-from dev_org.core.views.windows import REDRAW_INTERVAL_S, ViewLoop, in_place_frame
-from dev_org.trace_records.trace import RawTraceTail
+from dev_org.core.observe.views.views.windows import REDRAW_INTERVAL_S, ViewLoop, in_place_frame
+from dev_org.core.run.sessions.tmux import TmuxSessions
+from dev_org.core.run.sessions.tmux.names import window_target
+from dev_org.foundation.state.trace_records.trace import RawTraceTail
 
 #: The fake clock's start, in whole seconds since 1970.
 START = 1_796_200_000.0

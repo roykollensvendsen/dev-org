@@ -12,10 +12,10 @@ from __future__ import annotations
 
 import pathlib
 
-from dev_org.git_run import run_git
+from dev_org.foundation.support.git_run import run_git
 
 #: The folder of the running dev_org package, the copy this program runs from.
-PACKAGE_DIR = pathlib.Path(__file__).resolve().parent.parent
+PACKAGE_DIR = pathlib.Path(__file__).resolve().parent.parent.parent.parent
 
 
 def _git_line(folder: pathlib.Path, *args: str) -> str | None:

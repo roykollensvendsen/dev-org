@@ -41,12 +41,11 @@ import time
 from functools import partial
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue, edit_notice, pick
-from dev_org.core.board_loop.accounting import FailureAccounting
-from dev_org.core.board_loop.delivered import pull_request_facts
-from dev_org.core.board_loop.lanes import RESTART_DRAIN_POLL_S, RESTART_WAIT_S, LaneRunner
-from dev_org.core.board_loop.look_overdue import LookWatchdog
-from dev_org.core.board_loop.policy import (
+from dev_org.core.board.loop.board_loop.accounting import FailureAccounting
+from dev_org.core.board.loop.board_loop.delivered import pull_request_facts
+from dev_org.core.board.loop.board_loop.lanes import RESTART_DRAIN_POLL_S, RESTART_WAIT_S, LaneRunner
+from dev_org.core.board.loop.board_loop.look_overdue import LookWatchdog
+from dev_org.core.board.loop.board_loop.policy import (
     CHECKS_BROKEN_AFTER,
     CHECKS_BROKEN_RECOVERY_S,
     DETERMINISTIC_FAILURE_REASONS,
@@ -59,35 +58,36 @@ from dev_org.core.board_loop.policy import (
     failure_failed_test,
     failure_reason,
 )
-from dev_org.core.board_loop.run_state import RunState
-from dev_org.core.board_loop.selection import IssueSelection, issue_number
-from dev_org.core.board_loop.stopping import StopRequests
-from dev_org.core.board_loop.transit import TransitSteps
-from dev_org.core.board_loop.upkeep_watch import WATCH_POLL_S, UpkeepWatch, run_upkeep_watching
-from dev_org.core.checkout_status import CheckoutStatus
-from dev_org.core.limits import Places, grooms_after_pick
-from dev_org.core.loop_cycle import (
+from dev_org.core.board.loop.board_loop.run_state import RunState
+from dev_org.core.board.loop.board_loop.selection import IssueSelection, issue_number
+from dev_org.core.board.loop.board_loop.stopping import StopRequests
+from dev_org.core.board.loop.board_loop.transit import TransitSteps
+from dev_org.core.board.loop.board_loop.upkeep_watch import WATCH_POLL_S, UpkeepWatch, run_upkeep_watching
+from dev_org.core.board.loop.limits import Places, grooms_after_pick
+from dev_org.core.board.loop.loop_cycle import (
     CycleBackoff,
     fill_free_lanes,
     guarded_cycle,
     guarded_step,
     sleep_with_tick,
 )
-from dev_org.core.loop_handover import mark_guard_passed
-from dev_org.core.waiting_blockers import no_eligible_payload
+from dev_org.core.board.loop.loop_handover import mark_guard_passed
+from dev_org.model.board.board import BoardIssue, edit_notice, pick
+from dev_org.model.board.checkout_status import CheckoutStatus
+from dev_org.model.board.waiting_blockers import no_eligible_payload
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping
     from pathlib import Path
 
-    from dev_org.core.already_on_main import AlreadyOnMain
-    from dev_org.core.board_loop.engine_lanes import EngineLanes
-    from dev_org.core.board_loop.hub_pause import HubPause
-    from dev_org.core.board_loop.quiet_lanes import QuietWatch
-    from dev_org.core.board_loop.silent_lanes import SilenceWatch
-    from dev_org.core.idle_groom_round import Propose
-    from dev_org.core.log import LoopLog
-    from dev_org.core.review_retry import ReviewRetry
+    from dev_org.core.board.loop.already_on_main import AlreadyOnMain
+    from dev_org.core.board.loop.board_loop.engine_lanes import EngineLanes
+    from dev_org.core.board.loop.board_loop.hub_pause import HubPause
+    from dev_org.core.board.loop.board_loop.quiet_lanes import QuietWatch
+    from dev_org.core.board.loop.board_loop.silent_lanes import SilenceWatch
+    from dev_org.core.merge.gate.review_retry import ReviewRetry
+    from dev_org.core.observe.log.log import LoopLog
+    from dev_org.core.plan.groom.idle_groom_round import Propose
 
 #: How long to wait between iterations when the board is fetched again.
 DEFAULT_INTERVAL_S = 60
@@ -166,7 +166,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
 
     ``keep_board`` is the board-keeping step run at every look with the
     open issues (BOARD-R21). It is the caller's composition of the facts
-    and a :class:`~dev_org.core.board_states.BoardKeeper`, so the loop
+    and a :class:`~dev_org.model.board.board_states.BoardKeeper`, so the loop
     stays unaware of how the board is read. A board that cannot be read
     makes the loop pick nothing (BOARD-R39); a failed write is reported
     and deliveries go on, and the keeper retries it at the next look.

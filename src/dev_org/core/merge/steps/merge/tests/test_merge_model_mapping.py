@@ -12,9 +12,9 @@ import pathlib
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core.merge import model
-from dev_org.core.merge.model import PullRequest, pull_request_from_mapping
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.merge.steps.merge import model
+from dev_org.core.merge.steps.merge.model import PullRequest, pull_request_from_mapping
 
 CASES: list[tuple[str, dict[str, object], PullRequest]] = [
     ("empty", {}, PullRequest(number="")),

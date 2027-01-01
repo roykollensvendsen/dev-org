@@ -14,15 +14,17 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-from dev_org import cli, loop_control, loop_events, settings
-from dev_org.commands import quiet_wiring
-from dev_org.commands import status as status_module
-from dev_org.commands.status import gather
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_loop.quiet_lanes import QuietWatch
-from dev_org.sinks.records import event_store_sink
-from dev_org.state.store import InMemoryStore
+from dev_org import cli
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop.quiet_lanes import QuietWatch
+from dev_org.entries.commands import status as status_module
+from dev_org.entries.commands.status import gather
+from dev_org.entries.commands.work import quiet_wiring
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.board import BoardIssue
+from dev_org.service import settings
+from dev_org.service.journal.sinks.records import event_store_sink
+from dev_org.service.loop import loop_control, loop_events
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -1,6 +1,6 @@
 """A diagnosis session on Claude Code, on the operator's subscription (t-GH-2026).
 
-The failure diagnosis policy (``dev_org.core.failure_diagnosis``) only knows
+The failure diagnosis policy (``dev_org.core.delivery.failures.failure_diagnosis``) only knows
 the ``DiagnosisEngine`` contract: one ``diagnose(prompt) -> str``. This adapter
 fills it by running ``claude -p`` once, so the session can read the code, run
 checks and open the pull request or issue it ends on.
@@ -36,9 +36,9 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents.session_processes import finish_in_group, stop_processes_in
-from dev_org.git_run import GIT_TIMEOUT_SECONDS, timed_out_as_failure
-from dev_org.state import forms
+from dev_org.adapters.agents.session_processes import finish_in_group, stop_processes_in
+from dev_org.foundation.state import forms
+from dev_org.foundation.support.git_run import GIT_TIMEOUT_SECONDS, timed_out_as_failure
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -56,7 +56,7 @@ SCRATCH_REMOVED = "diagnosis.scratch_removed"
 def _git(repo: Path, *args: str) -> str:
     """One Git command in ``repo``; its stdout, or it raises.
 
-    Kept here rather than borrowed from ``dev_org.core.runner``: an agents
+    Kept here rather than borrowed from ``dev_org.core.generation.build.runner``: an agents
     adapter may not import the core layer above it (ADR-DEV-012).
     """
     try:

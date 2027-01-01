@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.runtime.readonly_mount import NOT_AVAILABLE, run_readonly
+from dev_org.adapters.machines.runtime.readonly_mount import NOT_AVAILABLE, run_readonly
 
 if TYPE_CHECKING:
     from pathlib import Path

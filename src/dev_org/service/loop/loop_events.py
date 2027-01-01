@@ -10,10 +10,10 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import settings
-from dev_org.sinks import catch_up
-from dev_org.sinks import records as _sinks
-from dev_org.state.trace_file import append_record
+from dev_org.foundation.state.trace_file import append_record
+from dev_org.service import settings
+from dev_org.service.journal.sinks import catch_up
+from dev_org.service.journal.sinks import records as _sinks
 
 if TYPE_CHECKING:
     from collections.abc import Callable

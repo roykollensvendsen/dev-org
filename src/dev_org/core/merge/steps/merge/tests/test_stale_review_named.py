@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import cast
 
-from dev_org.core.merge import MergeGateway, MergePolicy, MergeService
-from dev_org.core.stale_review import STALE_REASON, ask_again
+from dev_org.core.merge.gate.stale_review import STALE_REASON, ask_again
+from dev_org.core.merge.steps.merge import MergeGateway, MergePolicy, MergeService
 
 OLD, NEW = "a" * 40, "b" * 40
 

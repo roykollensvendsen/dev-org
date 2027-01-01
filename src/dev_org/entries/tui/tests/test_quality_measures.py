@@ -7,15 +7,15 @@ from typing import TYPE_CHECKING, Any
 
 from textual.widgets import DataTable
 
-from dev_org.agents import quality_python
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as quality
-from dev_org.tui import screens
-from dev_org.tui.quality import modules as quality_modules
-from dev_org.tui.quality import rows as table_rows
-from dev_org.tui.quality.screen import QualityTab
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org.adapters.agents import quality_python
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.entries.tui import screens
+from dev_org.entries.tui.quality import modules as quality_modules
+from dev_org.entries.tui.quality import rows as table_rows
+from dev_org.entries.tui.quality.screen import QualityTab
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
 
 if TYPE_CHECKING:
     from pathlib import Path

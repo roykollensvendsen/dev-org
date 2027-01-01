@@ -25,13 +25,13 @@ import json
 from datetime import UTC, date, datetime, time
 from typing import TYPE_CHECKING, Any
 
-from dev_org.backlog import export, fill, lookup
-from dev_org.state.models import BacklogTask
+from dev_org.foundation.archive.backlog import export, fill, lookup
+from dev_org.foundation.state.models import BacklogTask
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.store import BacklogStore
 
 #: Who a restored task's change row is attributed to.
 RESTORE_BY = "restore"

@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from dev_org.core.board import BoardIssue, eligible
-from dev_org.core.labels import PARTIAL_LABEL, READY_LABEL
-from dev_org.core.ready_on_ci_round import WaitingDrafts
-from dev_org.core.red_pr_sweep import PARTIAL_RELEASED_EVENT, RedPrSweep
-from dev_org.gateway.github_ci_handback import red_partials_released_on
+from dev_org.adapters.gateway.github_ci_handback import red_partials_released_on
+from dev_org.core.merge.ci.red_pr_sweep import PARTIAL_RELEASED_EVENT, RedPrSweep
+from dev_org.core.merge.drafts.ready_on_ci_round import WaitingDrafts
+from dev_org.model.board.board import BoardIssue, eligible
+from dev_org.model.names.labels import PARTIAL_LABEL, READY_LABEL
 
 HEAD = "abc123def4567890"
 

@@ -23,7 +23,7 @@ import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org.git_run import GIT_TIMEOUT_SECONDS, timed_out_as_failure
+from dev_org.foundation.support.git_run import GIT_TIMEOUT_SECONDS, timed_out_as_failure
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

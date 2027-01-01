@@ -12,17 +12,18 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, settings
-from dev_org.commands import project as command
-from dev_org.core import requirement_epics as check
-from dev_org.core.adapter_contracts.board import BoardAdapter
-from dev_org.core.requirement_epics import (
+from dev_org import cli
+from dev_org.adapters.gateway.local import LocalBoard
+from dev_org.core.plan.spec import requirement_epics as check
+from dev_org.core.plan.spec.requirement_epics import (
     epic_bodies,
     requirement_ids,
     uncovered,
     uncovered_requirements,
 )
-from dev_org.gateway.local import LocalBoard
+from dev_org.entries.commands import project as command
+from dev_org.model.contracts.adapter_contracts.board import BoardAdapter
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -144,8 +145,8 @@ def _imported_modules(module: ModuleType) -> set[str]:
 
 def test_the_check_and_its_command_reach_the_epics_through_the_contract_only() -> None:
     imported = _imported_modules(check) | _imported_modules(command)
-    assert "dev_org.core.adapter_contracts.board" in imported
-    assert not [name for name in imported if name.startswith("dev_org.gateway")]
+    assert "dev_org.model.contracts.adapter_contracts.board" in imported
+    assert not [name for name in imported if name.startswith("dev_org.adapters.gateway")]
 
 
 def test_the_command_without_a_specification_is_typed_wrongly(project: tuple[str, str, LocalBoard]) -> None:

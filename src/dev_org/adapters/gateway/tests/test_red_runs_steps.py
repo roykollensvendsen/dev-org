@@ -11,9 +11,9 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.red_runs import RedRun, red_run
-from dev_org.gateway.github_ci_handback import red_run_source
+from dev_org.adapters.gateway.github_ci_handback import red_run_source
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.results.red_runs import RedRun, red_run
 
 HEAD = "a" * 40
 OLDER = "b" * 40

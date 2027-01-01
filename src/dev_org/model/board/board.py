@@ -20,7 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.core.board_files import (
+from dev_org.model.board.board_files import (
     declared_files,
     full_expert_reasons,
     has_expected_files,
@@ -29,10 +29,9 @@ from dev_org.core.board_files import (
     overlap_partners,
     shared_file,
 )
-from dev_org.core.board_holds import EDITED_BY_OTHER_REASON, READY_BY_OTHER_REASON, in_inbox
-from dev_org.core.demo_marks import demo_faults
-from dev_org.core.issue_circle import closing_circle, issue_edges
-from dev_org.core.labels import (
+from dev_org.model.board.board_holds import EDITED_BY_OTHER_REASON, READY_BY_OTHER_REASON, in_inbox
+from dev_org.model.board.issue_circle import closing_circle, issue_edges
+from dev_org.model.names.labels import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPLIT_LABEL,
     READY_LABEL,
@@ -42,7 +41,14 @@ from dev_org.core.labels import (
     priority_label,
     type_labels,
 )
-from dev_org.core.slice_parser import ParsedSlice, parse_issue, parse_slice, read_actual_files, with_faults
+from dev_org.model.slices.demo_marks import demo_faults
+from dev_org.model.slices.slice_parser import (
+    ParsedSlice,
+    parse_issue,
+    parse_slice,
+    read_actual_files,
+    with_faults,
+)
 
 if TYPE_CHECKING:
     import collections.abc

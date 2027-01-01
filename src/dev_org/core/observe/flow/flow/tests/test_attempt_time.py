@@ -6,10 +6,10 @@ import ast
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org import attempt_time
-from dev_org.core import limits
-from dev_org.core.flow.diagnosis import DEFAULT_BUDGET_S, issue_durations
-from dev_org.trace_records.trace import read_trace
+from dev_org.core.board.loop import limits
+from dev_org.core.observe.flow.flow.diagnosis import DEFAULT_BUDGET_S, issue_durations
+from dev_org.foundation.state.trace_records.trace import read_trace
+from dev_org.service.delivery import attempt_time
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -29,7 +29,7 @@ def _ran_out(issue: int, seconds: int) -> list[Mapping[str, object]]:
 def test_attempt_time_imports_nothing_from_the_follow_package() -> None:
     tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
     imported = [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
-    assert not [name for name in imported if name.startswith("dev_org.follow")]
+    assert not [name for name in imported if name.startswith("dev_org.service.journal.follow")]
 
 
 def test_injected_reader_gives_the_same_limit_as_before(tmp_path: pathlib.Path) -> None:

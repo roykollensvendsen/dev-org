@@ -12,7 +12,7 @@ import shlex
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.gh_token import run_gh
+from dev_org.foundation.support.gh_token import run_gh
 
 if TYPE_CHECKING:
     import pathlib

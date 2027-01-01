@@ -8,7 +8,7 @@ import time
 
 from tests.test_board_loop import issue
 
-from dev_org.core.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop import BoardLoop
 
 _POLL_S = 0.02
 

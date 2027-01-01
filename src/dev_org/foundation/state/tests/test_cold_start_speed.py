@@ -28,11 +28,11 @@ import psycopg
 import pytest
 from conftest import in_operator_folder
 
-from dev_org.commands.status import gather
-from dev_org.core.board import BoardIssue
-from dev_org.hub_repo import DEFAULT_REPOSITORY
-from dev_org.state.models import Attempt, Task
-from dev_org.state.pg.pg_store import PostgresStore
+from dev_org.entries.commands.status import gather
+from dev_org.foundation.state.models import Attempt, Task
+from dev_org.foundation.state.pg.pg_store import PostgresStore
+from dev_org.foundation.support.hub_repo import DEFAULT_REPOSITORY
+from dev_org.model.board.board import BoardIssue
 
 #: The longest a command may take, in seconds (CLI-R45).
 LIMIT_S = 5.0

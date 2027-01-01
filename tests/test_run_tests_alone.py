@@ -42,11 +42,17 @@ def _git(root: pathlib.Path, *args: str) -> None:
     subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=root, check=True)
 
 
-def _branch_adding(root: pathlib.Path, name: str, body: str) -> None:
-    """A repository whose branch ``work`` adds one test file over ``main``."""
+def _branch_adding(root: pathlib.Path, name: str, body: str, *, moved: bool = True) -> None:
+    """A repository whose branch ``work`` adds one test file over ``main``.
+
+    Its main has the layer folders of ADR-DEV-047 unless ``moved`` is False.
+    """
     _git(root, "init", "-q", "-b", "main")
     (root / "tests").mkdir()
     (root / "tests" / "keep.txt").write_text("")
+    if moved:
+        (root / "src" / "dev_org" / "foundation").mkdir(parents=True)
+        (root / "src" / "dev_org" / "foundation" / "__init__.py").write_text("")
     _git(root, "add", ".")
     _git(root, "commit", "-q", "-m", "base")
     _git(root, "checkout", "-q", "-b", "work")
@@ -99,3 +105,13 @@ def test_changed_test_files_lists_only_the_test_files_changed_since_the_merge_ba
     git("add", ".")
     git("commit", "-q", "-m", "work")
     assert run_tests_alone.changed_test_files("main", cwd=tmp_path) == ["tests/test_new.py"]
+
+
+def test_a_branch_from_main_before_the_folder_move_skips_once_saying_why(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The move changes every test file's imports; running each alone outlasts CI's job."""
+    _branch_adding(tmp_path, "test_fails.py", _FAILING, moved=False)
+    monkeypatch.chdir(tmp_path)
+    assert run_tests_alone.main(["main"]) == 0
+    assert capsys.readouterr().out == f"run_tests_alone: {run_tests_alone.BEFORE_THE_MOVE}\n"

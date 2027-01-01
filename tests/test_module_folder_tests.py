@@ -16,12 +16,12 @@ from pathlib import Path
 import pytest
 from _nested_run import plain_env
 
-from dev_org.commands import tests_owners
-from dev_org.core.module_tests import classify, plan, read_modules
+from dev_org.core.delivery.checks.module_tests import classify, plan, read_modules
+from dev_org.entries.commands import tests_owners
 
 ROOT = Path(__file__).resolve().parent.parent
-FLOW = "dev_org.core.flow"
-FLOW_FOLDER = "src/dev_org/core/flow"
+FLOW = "dev_org.core.observe.flow.flow"
+FLOW_FOLDER = "src/dev_org/core/observe/flow/flow"
 FLOW_TESTS = f"{FLOW_FOLDER}/tests"
 
 
@@ -98,7 +98,7 @@ def test_every_module_tests_folder_is_collected_by_a_plain_run() -> None:
         for test in (ROOT / "src").rglob("test_*.py")
         if test.parent.name == "tests"
     }
-    assert {FLOW_TESTS, "src/dev_org/tui/tests"} <= in_modules
+    assert {FLOW_TESTS, "src/dev_org/entries/tui/tests"} <= in_modules
     assert in_modules <= collected
 
 

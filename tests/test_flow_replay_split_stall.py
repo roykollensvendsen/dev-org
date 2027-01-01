@@ -19,15 +19,15 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from dev_org.core.backlog_groom import GroomNeed, serve_groom_needs
-from dev_org.core.board import BoardIssue
-from dev_org.core.flow.hold_failing_split import HOLD_LABEL, RULE
-from dev_org.core.flow.owner_blocker import owner_blocker
-from dev_org.core.flow.ready_top_blocker import no_relief_reason
-from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.idle_watch.idle import IdleWatch
-from dev_org.loop_wiring.flow_watch import ready_blocker_watch, rework_relief, split_lift_watch
-from dev_org.loop_wiring.groom_split import split_hold_watch
+from dev_org.core.observe.flow.flow.hold_failing_split import HOLD_LABEL, RULE
+from dev_org.core.observe.flow.flow.owner_blocker import owner_blocker
+from dev_org.core.observe.flow.flow.ready_top_blocker import no_relief_reason
+from dev_org.core.observe.flow.flow.top_blocker import top_blocker
+from dev_org.core.observe.watch.idle_watch.idle import IdleWatch
+from dev_org.model.backlog.backlog_groom import GroomNeed, serve_groom_needs
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring.flow_watch import ready_blocker_watch, rework_relief, split_lift_watch
+from dev_org.service.loop.loop_wiring.groom_split import split_hold_watch
 
 FIXTURE = Path(__file__).parent / "fixtures" / "flow_replay" / "stall_3534.jsonl"
 #: The failures of issue #863 recorded on 21 December, kept apart for the split hold's own tests.
@@ -41,7 +41,7 @@ READ_KINDS = frozenset({"loop.skipped", "loop.no_eligible", "backlog.groom_faile
 _PRIVATE = re.compile(r"/home/|/Users/|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_|sk-[A-Za-z0-9]{8,}|Bearer ")
 SLICE = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
-    "## Expected files\n\n- src/dev_org/core/flow/top_blocker.py\n\n## Depends on\n\n- nothing\n"
+    "## Expected files\n\n- src/dev_org/core/observe/flow/flow/top_blocker.py\n\n## Depends on\n\n- nothing\n"
 )
 
 

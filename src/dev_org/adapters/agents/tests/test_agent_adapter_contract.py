@@ -28,7 +28,7 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents import (
+from dev_org.adapters.agents import (
     CLAUDE_CODE_VERSION,
     CODEX_VERSION,
     HERMES_VERSION,
@@ -39,14 +39,14 @@ from dev_org.agents import (
     OpenCodeApcAdapter,
     OpenCodeHttpAdapter,
 )
-from dev_org.agents.acp import subjects
-from dev_org.core.adapter_contracts.engine import (
+from dev_org.adapters.agents.acp import subjects
+from dev_org.foundation.state.models import Attempt, Task
+from dev_org.model.contracts.adapter_contracts.engine import (
     AgentAdapter,
     DeliveryPartialError,
     EngineError,
     ModelUnknownError,
 )
-from dev_org.state.models import Attempt, Task
 
 #: Where hermes-acp lives; it is not on PATH, so the adapter needs the full path.
 HERMES_ACP = "/home/roy/hermes-agent/.venv/bin/hermes-acp"
@@ -86,7 +86,7 @@ MODEL_ENGINES = (
     "http_adapter.py",
     "remote_engine.py",
 )
-AGENTS_DIR = Path(__file__).resolve().parents[4] / "src" / "dev_org" / "agents"
+AGENTS_DIR = Path(__file__).resolve().parents[5] / "src" / "dev_org" / "adapters" / "agents"
 
 
 def _imported_modules(path: Path) -> set[str]:
@@ -104,8 +104,8 @@ def _imported_modules(path: Path) -> set[str]:
 @pytest.mark.parametrize("name", MODEL_ENGINES)
 def test_the_model_engines_read_the_engine_contract_from_the_core(name: str) -> None:
     modules = _imported_modules(AGENTS_DIR / name)
-    assert "dev_org.agents.protocol" not in modules
-    assert "dev_org.core.adapter_contracts.engine" in modules
+    assert "dev_org.adapters.agents.protocol" not in modules
+    assert "dev_org.model.contracts.adapter_contracts.engine" in modules
 
 
 def test_the_acp_adapter_s_brief_asks_for_a_newcomer_readable_intent() -> None:
@@ -193,7 +193,7 @@ def test_acp_deliver_message_reaches_the_recipient_through_an_injected_double(
             steers.append((session_id, text))
             return "msg-1"
 
-    monkeypatch.setattr("dev_org.agents.acp.adapter.SessionSteer", RecordingSteer)
+    monkeypatch.setattr("dev_org.adapters.agents.acp.adapter.SessionSteer", RecordingSteer)
 
     adapter.deliver_message("m-1", "dev-org", "recipient-session", "t-1", "ping")
 
@@ -627,7 +627,7 @@ def test_leftover_message_is_the_fixed_git_e10_commit(tmp_path) -> None:
             # capitalization rules are what keep a delivery's own commits
             # check green (issues #185, #204). Point it at the repo's config,
             # since the scratch git copy has no committed.toml of its own.
-            config = Path(__file__).resolve().parents[4] / "committed.toml"
+            config = Path(__file__).resolve().parents[5] / "committed.toml"
             checked = subprocess.run(
                 [
                     shutil.which("committed"),
@@ -711,7 +711,7 @@ def test_engine_commit_subjects_are_normalized_before_push(tmp_path: Path) -> No
                 [
                     committed_bin,
                     "--config",
-                    str(Path(__file__).resolve().parents[4] / "committed.toml"),
+                    str(Path(__file__).resolve().parents[5] / "committed.toml"),
                     "--commit-file",
                     "-",
                     "--no-merge-commit",

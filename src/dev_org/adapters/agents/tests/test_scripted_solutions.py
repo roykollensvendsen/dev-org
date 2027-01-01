@@ -7,12 +7,12 @@ import subprocess
 
 import pytest
 
-from dev_org.agents.scripted_engine import ScriptedEngine, scripted_mode, solution_branch
-from dev_org.core.adapter_contracts.engine import EngineError
-from dev_org.core.scenario import load_scenario
-from dev_org.state.models import Attempt, Task
+from dev_org.adapters.agents.scripted_engine import ScriptedEngine, scripted_mode, solution_branch
+from dev_org.core.generation.scenarios.scenario import load_scenario
+from dev_org.foundation.state.models import Attempt, Task
+from dev_org.model.contracts.adapter_contracts.engine import EngineError
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 SCENARIO_FILE = ROOT / "example" / "scenario" / "scenario.toml"
 GUIDE = ROOT / "docs" / "development" / "synthetic-scenario.md"
 

@@ -15,10 +15,15 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core import aborted_work
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.delivery.tests.test_delivery import FakeBoard, FakeEngine, FakeGateway, FakeGit
-from dev_org.core.workspace import rebase
+from dev_org.core.delivery.attempts import aborted_work
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import (
+    FakeBoard,
+    FakeEngine,
+    FakeGateway,
+    FakeGit,
+)
+from dev_org.core.delivery.workspace.workspace import rebase
 
 if TYPE_CHECKING:
     import pathlib

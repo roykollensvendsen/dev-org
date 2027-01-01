@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dev_org.core.delivery.check_load import machine_load
+from dev_org.core.delivery.steps.delivery.check_load import machine_load
 
 
 def test_a_check_step_records_the_machine_load() -> None:

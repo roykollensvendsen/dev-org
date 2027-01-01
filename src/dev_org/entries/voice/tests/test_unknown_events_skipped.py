@@ -19,15 +19,16 @@ if TYPE_CHECKING:
 
     import pytest
 
-from dev_org import cli, settings
-from dev_org.commands import status as status_module
-from dev_org.core.log import LogRecord
-from dev_org.core.log_door import FileLogStore
-from dev_org.core.views import issue_state, log_view
-from dev_org.core.work_view import WorkView
-from dev_org.state.store import InMemoryStore
-from dev_org.trace_records import trace
-from dev_org.voice.look.service import LOOK_TOOLS, LookService
+from dev_org import cli
+from dev_org.core.board.issues.work_view import WorkView
+from dev_org.core.observe.log.log import LogRecord
+from dev_org.core.observe.log.log_door import FileLogStore
+from dev_org.core.observe.views.views import issue_state, log_view
+from dev_org.entries.commands import status as status_module
+from dev_org.entries.voice.look.service import LOOK_TOOLS, LookService
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.state.trace_records import trace
+from dev_org.service import settings
 
 #: An event a newer dev-org writes that this reader does not know (LOG-R3).
 UNKNOWN = "task.handover"

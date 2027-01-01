@@ -12,9 +12,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import board_wiring
-from dev_org.cli_errors import CliError
-from dev_org.commands import check
+from dev_org.entries.commands import check
+from dev_org.service.hosts import board_wiring
+from dev_org.service.loop.cli_errors import CliError
 
 if TYPE_CHECKING:
     from pathlib import Path

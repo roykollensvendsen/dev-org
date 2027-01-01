@@ -24,11 +24,11 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.branches import is_delivery_branch
-from dev_org.core.reconcile import Leftover, Reconciler
+from dev_org.core.board.loop.reconcile import Leftover, Reconciler
+from dev_org.model.names.branches import is_delivery_branch
 
 if TYPE_CHECKING:
-    from dev_org.state.models import Attempt, Reservation, Task
+    from dev_org.foundation.state.models import Attempt, Reservation, Task
 
 Clock = Callable[[], datetime]
 

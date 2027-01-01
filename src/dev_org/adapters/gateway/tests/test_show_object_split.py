@@ -13,8 +13,8 @@ import ast
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org.commands.status import show_gather, show_object
-from dev_org.gateway.local import LocalBoard
+from dev_org.adapters.gateway.local import LocalBoard
+from dev_org.entries.commands.status import show_gather, show_object
 
 if TYPE_CHECKING:
     import pytest

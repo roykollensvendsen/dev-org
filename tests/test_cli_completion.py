@@ -13,9 +13,9 @@ from __future__ import annotations
 import pytest
 
 from dev_org.cli import _HANDLER, COMMANDS, build_parser
-from dev_org.cli_shell import CliError, Exit
-from dev_org.command_options import COMMAND_OPTIONS
-from dev_org.completion import (
+from dev_org.entries.cli.cli_shell import CliError, Exit
+from dev_org.entries.cli.command_options import COMMAND_OPTIONS
+from dev_org.entries.cli.completion import (
     COMMAND_HELP,
     _option_strings,
     bash_script,

@@ -12,11 +12,11 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import attempt_time
-from dev_org.commands import evidence_split
-from dev_org.commands.diagnose import read_trace
-from dev_org.core import limits
-from dev_org.core.flow import diagnosis as flow_diagnosis
+from dev_org.core.board.loop import limits
+from dev_org.core.observe.flow.flow import diagnosis as flow_diagnosis
+from dev_org.entries.commands.diagnose import read_trace
+from dev_org.entries.commands.work import evidence_split
+from dev_org.service.delivery import attempt_time
 
 if TYPE_CHECKING:
     import pathlib

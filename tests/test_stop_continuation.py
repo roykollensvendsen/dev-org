@@ -11,8 +11,8 @@ import json
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.commands import stop_issue
-from dev_org.core.ci_handback import Continuation, running_continuation
+from dev_org.core.merge.ci.ci_handback import Continuation, running_continuation
+from dev_org.entries.commands.stop import stop_issue
 
 if TYPE_CHECKING:
     import pathlib

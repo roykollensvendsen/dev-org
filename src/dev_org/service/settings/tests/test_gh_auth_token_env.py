@@ -6,7 +6,9 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import gh_app_run, gh_auth, gh_token, settings
+from dev_org.foundation.support import gh_token
+from dev_org.service import settings
+from dev_org.service.hosts import gh_app_run, gh_auth
 
 if TYPE_CHECKING:
     import pytest
@@ -25,7 +27,7 @@ def _imports(module: object) -> set[str]:
 
 
 def test_gh_auth_imports_nothing_from_the_gateway() -> None:
-    assert not [name for name in _imports(gh_auth) if name.startswith("dev_org.gateway")]
+    assert not [name for name in _imports(gh_auth) if name.startswith("dev_org.adapters.gateway")]
 
 
 def test_the_token_comes_from_the_source_the_caller_gives(

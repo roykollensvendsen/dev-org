@@ -16,15 +16,15 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import quality_reading
-from dev_org.core import stall_memory
-from dev_org.core.quality.measure import import_edges, module_of
-from dev_org.core.stall import watch as stall_watch
+from dev_org.core.observe.quality.quality.measure import import_edges, module_of
+from dev_org.core.observe.watch import stall_memory
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.service.journal import quality_reading
 
 if TYPE_CHECKING:
-    from dev_org.core.adapter_contracts.language import FileFacts
+    from dev_org.model.contracts.adapter_contracts.language import FileFacts
 
-SRC = Path(__file__).resolve().parents[5] / "src" / "dev_org"
+SRC = Path(__file__).resolve().parents[7] / "src" / "dev_org"
 NOW = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
 
 
@@ -51,9 +51,9 @@ def _imported(path: Path) -> set[str]:
 
 
 def test_the_memory_needs_only_the_folder_list_and_the_watch_keeps_no_copy() -> None:
-    edges = _edges("core.stall_memory", "core.stall", "state")
-    assert [dst for src, dst in edges if src == "core.stall_memory"] == ["state"]
-    assert ("core.stall", "core.stall_memory") in edges
+    edges = _edges("core.observe.watch.stall_memory", "core.observe.watch.stall", "foundation.state")
+    assert [dst for src, dst in edges if src == "core.observe.watch.stall_memory"] == ["foundation.state"]
+    assert ("core.observe.watch.stall", "core.observe.watch.stall_memory") in edges
     defined = {
         node.name if isinstance(node, ast.FunctionDef) else getattr(node.targets[0], "id", "")
         for node in ast.parse(Path(stall_watch.__file__).read_text(encoding="utf-8")).body
@@ -65,24 +65,34 @@ def test_the_memory_needs_only_the_folder_list_and_the_watch_keeps_no_copy() -> 
 
 
 def test_no_reader_of_the_stall_memory_loads_the_watch() -> None:
-    others = [SRC / "commands" / "needs.py", SRC / "loop_wiring" / "merge_step.py"]
-    readers = [*(SRC / "follow").glob("*.py"), *others]
+    others = [
+        SRC / "entries" / "commands" / "needs.py",
+        SRC / "service" / "loop" / "loop_wiring" / "merge_step.py",
+    ]
+    readers = [*(SRC / "service" / "journal" / "follow").glob("*.py"), *others]
     for reader in readers:
-        assert "dev_org.core.stall.watch" not in _imported(reader), reader
-    assert "dev_org.core.stall_memory" in _imported(SRC / "follow" / "needs.py")
+        assert "dev_org.core.observe.watch.stall.watch" not in _imported(reader), reader
+    assert "dev_org.core.observe.watch.stall_memory" in _imported(
+        SRC / "service" / "journal" / "follow" / "needs.py"
+    )
 
 
 def test_follow_no_longer_reaches_the_stall_folder_through_its_imports() -> None:
-    edges = _edges("follow", "core.stall", "core.stall_memory")
-    assert ("follow", "core.stall") not in edges
-    assert ("follow", "core.stall_memory") in edges
+    edges = _edges("service.journal.follow", "core.observe.watch.stall", "core.observe.watch.stall_memory")
+    assert ("service.journal.follow", "core.observe.watch.stall") not in edges
+    assert ("service.journal.follow", "core.observe.watch.stall_memory") in edges
 
 
 def test_neither_follow_nor_the_flow_diagnosis_reaches_the_stall_watch() -> None:
     """The two edges whose removal lowers the propagation cost by 0.35 points stay gone."""
-    edges = _edges("follow", "core.flow", "core.stall", "core.stall_memory")
-    assert [src for src, dst in edges if dst == "core.stall"] == []
-    assert ("core.flow", "core.stall_memory") not in edges
+    edges = _edges(
+        "service.journal.follow",
+        "core.observe.flow.flow",
+        "core.observe.watch.stall",
+        "core.observe.watch.stall_memory",
+    )
+    assert [src for src, dst in edges if dst == "core.observe.watch.stall"] == []
+    assert ("core.observe.flow.flow", "core.observe.watch.stall_memory") not in edges
 
 
 def test_a_stall_the_watch_tends_is_read_back_from_the_memory(tmp_path: Path) -> None:

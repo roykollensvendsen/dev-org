@@ -7,7 +7,7 @@ and the lines under it are wrapped at words instead, so nothing is lost.
 
 from __future__ import annotations
 
-from dev_org.state.generation_record import text as record
+from dev_org.foundation.state.generation_record import text as record
 
 _HEAD_WIDTH = 40
 _BIG = 123_456_789

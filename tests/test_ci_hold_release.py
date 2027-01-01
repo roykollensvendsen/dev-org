@@ -5,8 +5,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core import ci_hold, ci_hold_text
-from dev_org.follow import needs
+from dev_org.core.merge.gate import ci_hold, ci_hold_text
+from dev_org.service.journal.follow import needs
 
 if TYPE_CHECKING:
     from pathlib import Path

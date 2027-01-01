@@ -10,8 +10,9 @@ import ast
 import pathlib
 from decimal import Decimal
 
-from dev_org.core import log, money
-from dev_org.core.quality.profile import CLEAN
+from dev_org.core.observe.log import log
+from dev_org.core.observe.quality.quality.profile import CLEAN
+from dev_org.model.results import money
 
 _SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 
@@ -25,7 +26,7 @@ def _dev_org_imports(path: pathlib.Path) -> set[str]:
 
 
 def test_the_money_module_imports_no_other_dev_org_module() -> None:
-    assert _dev_org_imports(_SRC / "core" / "money.py") == set()
+    assert _dev_org_imports(_SRC / "model" / "results" / "money.py") == set()
 
 
 def test_the_journal_reuses_the_money_helpers() -> None:
@@ -35,13 +36,13 @@ def test_the_journal_reuses_the_money_helpers() -> None:
 
 
 def test_the_flow_views_no_longer_import_the_journal() -> None:
-    for path in sorted((_SRC / "core" / "flow").glob("*.py")):
+    for path in sorted((_SRC / "core" / "observe" / "flow" / "flow").glob("*.py")):
         found = {name for name in _dev_org_imports(path) if name.split(".")[:3] == ["dev_org", "core", "log"]}
         assert found == set(), path.name
 
 
 def test_the_money_module_sits_in_the_core_common_layer() -> None:
-    assert CLEAN.layer_of("core.money") == "core-common"
+    assert CLEAN.layer_of("model.results.money") == "core-common"
 
 
 def test_money_reads_the_same_as_before() -> None:

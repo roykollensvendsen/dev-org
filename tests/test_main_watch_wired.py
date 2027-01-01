@@ -5,9 +5,9 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 
-from dev_org.commands import work
-from dev_org.core.main_watch import MainRun, Merge
-from dev_org.core.main_watch_step import MainWatchStep
+from dev_org.core.merge.main_watch.main_watch import MainRun, Merge
+from dev_org.core.merge.main_watch.main_watch_step import MainWatchStep
+from dev_org.entries.commands import work
 
 T0 = dt.datetime(2026, 12, 16, 13, 33, tzinfo=dt.UTC)
 FAIL = "tests/test_slice_merge.py::test_two_slices_merge"
@@ -40,7 +40,11 @@ class StandIn:
     def main_merges(self) -> list[Merge]:
         return [
             Merge(
-                2, "b" * 40, T0 + dt.timedelta(minutes=1), "slice merge", ("src/dev_org/core/slice_merge.py",)
+                2,
+                "b" * 40,
+                T0 + dt.timedelta(minutes=1),
+                "slice merge",
+                ("src/dev_org/core/generation/build/slice_merge.py",),
             )
         ]
 

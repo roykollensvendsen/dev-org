@@ -14,14 +14,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.core.log import LOG_DIR_ENV, FileLogStore, LogRecord, LogTail
-from dev_org.core.log import tail as tail_module
+from dev_org.core.observe.log.log import LOG_DIR_ENV, FileLogStore, LogRecord, LogTail
+from dev_org.core.observe.log.log import tail as tail_module
 
 if TYPE_CHECKING:
     import pytest
 
 #: One delivery's stored course, from picked to merged.
-FIXTURE = Path(__file__).resolve().parents[4] / "tests" / "fixtures" / "follow_until" / "merged.jsonl"
+FIXTURE = Path(__file__).resolve().parents[6] / "tests" / "fixtures" / "follow_until" / "merged.jsonl"
 
 #: How many lines the large journal holds before the follow starts.
 LINES = 20_000

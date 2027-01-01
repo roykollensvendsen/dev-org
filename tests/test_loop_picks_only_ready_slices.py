@@ -8,14 +8,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.board_loop import BoardLoop
-from dev_org.gateway.local import LocalBoard
-from dev_org.stored_board_wiring import fetch_open_issues
+from dev_org.adapters.gateway.local import LocalBoard
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.service.board.stored_board_wiring import fetch_open_issues
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 _BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n\n"

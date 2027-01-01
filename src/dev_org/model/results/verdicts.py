@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from dev_org.core.slice_parser import Criterion
+    from dev_org.model.slices.slice_parser import Criterion
 
 _CRITERION_ITEM = re.compile(r"^- \[([ xX])\] ")
 

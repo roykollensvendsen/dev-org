@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow.owner_blocker import FIELD as OWNER_FIELD
+from dev_org.core.observe.flow.flow.owner_blocker import FIELD as OWNER_FIELD
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence

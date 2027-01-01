@@ -14,15 +14,17 @@ import threading
 import time
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, cli_shell, settings
-from dev_org.cli_errors import CliError
-from dev_org.cli_shell import failed
-from dev_org.commands import check_gates_timed, check_plan, check_workers
-from dev_org.commands.check_speed import left_out_note, speed_selection
-from dev_org.core.check_extras import UV_RUN
-from dev_org.core.delivery_upkeep.generators import GENERATORS
-from dev_org.core.module_tests import CHANGED_FILES_ENV, CHOSEN_TESTS_ENV, plan
-from dev_org.state import forms, trace_file
+from dev_org.core.delivery.attempts.delivery_upkeep.generators import GENERATORS
+from dev_org.core.delivery.checks.module_tests import CHANGED_FILES_ENV, CHOSEN_TESTS_ENV, plan
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.cli.cli_shell import failed
+from dev_org.entries.commands.check import check_gates_timed, check_plan, check_workers
+from dev_org.entries.commands.check.check_speed import left_out_note, speed_selection
+from dev_org.foundation.state import forms, trace_file
+from dev_org.model.results.check_extras import UV_RUN
+from dev_org.service import settings
+from dev_org.service.hosts import board_wiring
+from dev_org.service.loop.cli_errors import CliError
 
 if TYPE_CHECKING:
     import argparse

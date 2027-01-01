@@ -12,12 +12,12 @@ from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue
 
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.limits import MachineLoad, parse_limits
-from dev_org.runtime.machine_load import machine_guard
+from dev_org.adapters.machines.runtime.machine_load import machine_guard
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.limits import MachineLoad, parse_limits
 
 if TYPE_CHECKING:
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 _GIB = 1024**3
 LIMITS = replace(parse_limits(""), load_per_core=1)  # the limit of 25.12: 12 on 12 cores

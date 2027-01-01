@@ -1,7 +1,7 @@
 """How the ``status`` overview is drawn: lines for a person, a document for a script.
 
 Everything here turns the view model that
-:mod:`dev_org.commands.status.gather` read into text and a
+:mod:`dev_org.entries.commands.status.gather` read into text and a
 ``dev-org.view.v1`` document. It reads no board, log or file itself: what it
 needs beyond the model it asks the model for.
 """
@@ -13,14 +13,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_view, settings
-from dev_org.attempts.settle import DIED_NO_ENDING
-from dev_org.commands.status import health_gather as _health
-from dev_org.commands.status.dead_drafts import dead_draft_lines
-from dev_org.commands.status.gather import AT_ONCE, ATTEMPT_BUDGET, MAX_SHOWN, Entry, Overview, _View
-from dev_org.core import backlog_agreement, status_door
-from dev_org.core.labels import READY_LABEL
-from dev_org.core.views.needs import (
+from dev_org.core.board.issues import status_door
+from dev_org.core.board.store import backlog_agreement
+from dev_org.core.observe.views.views.needs import (
     loop_need,
     merged_stalls,
     open_stalls,
@@ -29,13 +24,20 @@ from dev_org.core.views.needs import (
     stall_count_words,
     stall_need_line,
 )
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands.status import health_gather as _health
+from dev_org.entries.commands.status.dead_drafts import dead_draft_lines
+from dev_org.entries.commands.status.gather import AT_ONCE, ATTEMPT_BUDGET, MAX_SHOWN, Entry, Overview, _View
+from dev_org.model.names.labels import READY_LABEL
+from dev_org.service import settings
+from dev_org.service.delivery.attempts.settle import DIED_NO_ENDING
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.status_door import BoardIssue
-    from dev_org.core.views.needs import LoopNeed
-    from dev_org.state.models import Attempt
+    from dev_org.core.board.issues.status_door import BoardIssue
+    from dev_org.core.observe.views.views.needs import LoopNeed
+    from dev_org.foundation.state.models import Attempt
 
 
 def _has_priority(issue: BoardIssue) -> bool:

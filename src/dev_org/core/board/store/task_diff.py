@@ -19,15 +19,15 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.labels import priority_label
-from dev_org.core.slice_parser import parse_issue
+from dev_org.model.names.labels import priority_label
+from dev_org.model.slices.slice_parser import parse_issue
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.state.models import BacklogTask
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.models import BacklogTask
+    from dev_org.foundation.state.store import BacklogStore
+    from dev_org.model.board.board import BoardIssue
 
 __all__ = ["DIFFED", "DIFF_FAILED", "SCHEMA", "DiffRecorder", "TaskDiff", "TaskDifference", "task_diff"]
 

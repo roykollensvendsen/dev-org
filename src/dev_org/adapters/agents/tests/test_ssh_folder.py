@@ -5,14 +5,14 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from dev_org import machines_choice
-from dev_org.agents import ssh
-from dev_org.agents.ssh import node
+from dev_org.adapters.agents import ssh
+from dev_org.adapters.agents.ssh import node
+from dev_org.service.hosts import machines_choice
 
-ROOT = Path(__file__).resolve().parents[4]
-AGENTS = ROOT / "src" / "dev_org" / "agents"
+ROOT = Path(__file__).resolve().parents[5]
+AGENTS = ROOT / "src" / "dev_org" / "adapters" / "agents"
 OLD_NAMES = ("ssh_lanes", "ssh_node")
-OLD_ADDRESSES = {f"dev_org.agents.{name}" for name in OLD_NAMES}
+OLD_ADDRESSES = {f"dev_org.adapters.agents.{name}" for name in OLD_NAMES}
 
 
 def _imported(path: Path) -> set[str]:
@@ -30,10 +30,10 @@ def _imported(path: Path) -> set[str]:
 def test_the_ssh_code_is_one_folder_and_no_file_imports_an_old_address() -> None:
     """AC1: the folder defines the lanes and nodes, the wiring uses them, and the old files are gone."""
     assert [name for name in OLD_NAMES if (AGENTS / f"{name}.py").exists()] == []
-    assert ssh.NodeLanes.__module__ == "dev_org.agents.ssh"
-    assert node.SshNode.__module__ == "dev_org.agents.ssh.node"
+    assert ssh.NodeLanes.__module__ == "dev_org.adapters.agents.ssh"
+    assert node.SshNode.__module__ == "dev_org.adapters.agents.ssh.node"
     wiring = _imported(Path(machines_choice.__file__))
-    assert {"dev_org.agents.ssh.NodeLanes", "dev_org.agents.ssh.node.ssh_nodes"} <= wiring
+    assert {"dev_org.adapters.agents.ssh.NodeLanes", "dev_org.adapters.agents.ssh.node.ssh_nodes"} <= wiring
     files = [path for top in ("src", "tests") for path in (ROOT / top).rglob("*.py")]
     assert [str(path) for path in files if _imported(path) & OLD_ADDRESSES] == []
 
@@ -44,6 +44,6 @@ def test_the_two_ssh_test_files_reach_the_ssh_code_only_through_the_new_folder()
         found = [path for path in (AGENTS / "tests" / name, ROOT / "tests" / name) if path.is_file()]
         assert found, f"{name} is in neither the agents' tests folder nor the shared one"
         imported = _imported(found[0])
-        ssh_imports = {item for item in imported if item.startswith("dev_org.agents.ssh")}
-        assert "dev_org.agents.ssh" in ssh_imports, name
+        ssh_imports = {item for item in imported if item.startswith("dev_org.adapters.agents.ssh")}
+        assert "dev_org.adapters.agents.ssh" in ssh_imports, name
         assert not ssh_imports & OLD_ADDRESSES, name

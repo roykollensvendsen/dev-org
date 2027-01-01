@@ -8,7 +8,7 @@ rootless Podman.
 
 from typing import Protocol, runtime_checkable
 
-from dev_org.runtime.podman import PodmanBackend, RuntimeProfile
+from dev_org.adapters.machines.runtime.podman import PodmanBackend, RuntimeProfile
 
 
 @runtime_checkable

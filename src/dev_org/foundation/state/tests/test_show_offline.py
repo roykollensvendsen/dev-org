@@ -6,11 +6,12 @@ import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, cli
-from dev_org.backlog import archive, closed_pulls
-from dev_org.commands import show as show_command
-from dev_org.state import InMemoryStore
-from dev_org.state.models import BacklogTask, IssueHistory
+from dev_org import cli
+from dev_org.entries.commands import show as show_command
+from dev_org.foundation.archive.backlog import archive, closed_pulls
+from dev_org.foundation.state import InMemoryStore
+from dev_org.foundation.state.models import BacklogTask, IssueHistory
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     from pathlib import Path

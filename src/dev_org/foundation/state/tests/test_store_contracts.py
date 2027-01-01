@@ -15,12 +15,18 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, get_protocol_members
 from unittest.mock import create_autospec
 
-from dev_org.agents.protocol import AgentAdapter
-from dev_org.core.handover import HandoverService
-from dev_org.core.lifecycle import TaskLifecycle
-from dev_org.state import models
-from dev_org.state.models import Checkpoint, Task
-from dev_org.state.store import AttemptStore, EventStore, InMemoryStore, ReservationStore, TaskStore
+from dev_org.adapters.agents.protocol import AgentAdapter
+from dev_org.core.delivery.attempts.handover import HandoverService
+from dev_org.foundation.state import models
+from dev_org.foundation.state.models import Checkpoint, Task
+from dev_org.foundation.state.store import (
+    AttemptStore,
+    EventStore,
+    InMemoryStore,
+    ReservationStore,
+    TaskStore,
+)
+from dev_org.model.board.lifecycle import TaskLifecycle
 
 if TYPE_CHECKING:
     import pytest

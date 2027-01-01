@@ -26,7 +26,7 @@ from typing import Any
 import anyio
 import pytest
 
-from dev_org.voice.instruction import (
+from dev_org.entries.voice.instruction import (
     INSTRUCTION_LINES,
     INSTRUCTION_TEXT,
     TOOL_DECLARATIONS,
@@ -34,9 +34,9 @@ from dev_org.voice.instruction import (
     ByEarAnswer,
     ToolDeclaration,
 )
-from dev_org.voice.plugin import INSTRUCTIONS, VoicePlugin, build_server
+from dev_org.entries.voice.plugin import INSTRUCTIONS, VoicePlugin, build_server
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 PAGE = ROOT / "spec/surfaces/voice.md"
 
 #: The closing sentence the bridge gives for a question to confirm

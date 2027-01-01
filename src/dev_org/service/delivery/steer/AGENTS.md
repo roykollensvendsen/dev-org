@@ -1,12 +1,12 @@
 # The steering module
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../AGENTS.md) above it.
 
 ## What it is for
 
 Steering means sending a message to a coding engine while it works. This folder
 decides who may, finds the task's engine session, and records who did it.
-`dev_org.commands.steer` asks here first and takes the steering adapter here.
+`dev_org.entries.commands.steer` asks here first and takes the steering adapter here.
 
 ## What is here
 
@@ -48,13 +48,13 @@ never undo or repeat a steer for it. An unreadable log beforehand sends nothing.
 
 Only `uses` in [module.toml](module.toml); never a command or another adapter.
 
-- `dev_org.access_levels`: what each role may do.
-- `dev_org.agents:session-steer@1`: the adapter that sends text into a session.
-- `dev_org.cli_errors`: the wording of a refusal.
-- `dev_org.follow.watch`: reads the durable log.
-- `dev_org.hub_store`: opens the hub's durable store; write only via `SteerEvents`.
-- `dev_org.identity`: the verified caller and the project comparison.
-- `dev_org.issued_tokens`: whether a token proves the actor.
-- `dev_org.state.models`: the event a steer records.
+- `dev_org.foundation.support.access_levels`: what each role may do.
+- `dev_org.adapters.agents:session-steer@1`: the adapter that sends text into a session.
+- `dev_org.service.loop.cli_errors`: the wording of a refusal.
+- `dev_org.service.journal.follow.watch`: reads the durable log.
+- `dev_org.service.hosts.hub_store`: opens the hub's durable store; write only via `SteerEvents`.
+- `dev_org.foundation.support.identity`: the verified caller and the project comparison.
+- `dev_org.foundation.support.issued_tokens`: whether a token proves the actor.
+- `dev_org.foundation.state.models`: the event a steer records.
 
-Skill: [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
+Skill: [dev-org-architecture](../../../../../skills/dev-org-architecture/SKILL.md)

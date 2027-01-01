@@ -14,16 +14,16 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from dev_org.providers.attestation import AttestationError, verify
-from dev_org.providers.attestation.amd import ECDSA_P384, REPORT_SIZE
-from dev_org.providers.jobs import _end_and_settle
-from dev_org.providers.jobs import _Room as _JobRoom
+from dev_org.adapters.machines.providers.attestation import AttestationError, verify
+from dev_org.adapters.machines.providers.attestation.amd import ECDSA_P384, REPORT_SIZE
+from dev_org.adapters.machines.providers.jobs import _end_and_settle
+from dev_org.adapters.machines.providers.jobs import _Room as _JobRoom
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from dev_org.providers.sandbox_io import SandboxIO
-    from dev_org.providers.spend import Reservation, SpendGuard
+    from dev_org.adapters.machines.providers.sandbox_io import SandboxIO
+    from dev_org.adapters.machines.providers.spend import Reservation, SpendGuard
 
 REPORT_DATA = b"pinned-bytes".ljust(64, b"\x00")
 

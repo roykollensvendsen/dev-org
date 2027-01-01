@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.ci_handback import CiHandback, review_or_ci
-from dev_org.core.review_retry import ReviewRetry
-from dev_org.core.rework_comments import CUT_NOTE, Comment, comments_brief
-from dev_org.gateway.github.rework_comments import GitHubReworkCommentsMixin
-from dev_org.gateway.github_ci_handback import comments_on, give_up_on, red_run_source
+from dev_org.adapters.gateway.github.rework_comments import GitHubReworkCommentsMixin
+from dev_org.adapters.gateway.github_ci_handback import comments_on, give_up_on, red_run_source
+from dev_org.core.merge.ci.ci_handback import CiHandback, review_or_ci
+from dev_org.core.merge.gate.review_retry import ReviewRetry
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.results.rework_comments import CUT_NOTE, Comment, comments_brief
 
 HEAD = "abc123def4567890"
 PUSHED = "2026-12-24T08:40:00Z"

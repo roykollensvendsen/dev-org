@@ -12,7 +12,7 @@ An open issue that already names the failing test, such as the watch's own
 (issue #4429): on 25.12 the mend filed a second issue for one red run.
 
 Once the mend has landed and main is green, it files one lesson that says why
-main turned red (issue #4423, :mod:`dev_org.core.main_lesson`).
+main turned red (issue #4423, :mod:`dev_org.core.merge.main_watch.main_lesson`).
 """
 
 from __future__ import annotations
@@ -20,12 +20,12 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING
 
-from dev_org.core.main_lesson import lesson_for
+from dev_org.core.merge.main_watch.main_lesson import lesson_for
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from dev_org.core.main_runs import MainRun, Merge
+    from dev_org.model.results.main_runs import MainRun, Merge
 
 #: How long main must stay red before a mend starts.
 MEND_AFTER = dt.timedelta(minutes=5)

@@ -1,6 +1,6 @@
 """DeliveryRunner: a real-issue-to-real-PR delivery, proven deterministically.
 
-The runner (src/dev_org/core/delivery/) binds a real board/Git adapter,
+The runner (src/dev_org/core/delivery/steps/delivery/) binds a real board/Git adapter,
 a real engine, and the gateway into one delivery: read an issue, run the
 engine in a working copy, wait for its commit, push, and open one PR. These
 tests prove the runner's logic with a fake engine (which writes a commit)
@@ -23,15 +23,12 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org import cli, settings
-from dev_org.agents.acp import AcpAdapter
-from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
-from dev_org.commands import health as health_mod
-from dev_org.commands import status as status_mod
-from dev_org.core import checks_handback, issue_line, lifecycle
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery import (
+from dev_org import cli
+from dev_org.adapters.agents.acp import AcpAdapter
+from dev_org.adapters.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.checks import checks_handback
+from dev_org.core.delivery.steps.delivery import (
     LABEL_NEEDS_SPLIT,
     LABEL_PARTIAL,
     VERIFY_BUDGET_S,
@@ -46,15 +43,20 @@ from dev_org.core.delivery import (
     message_faults,
     review_mandate_amendment,
 )
-from dev_org.core.delivery import pr_body as pr_body_module
-from dev_org.core.delivery.issue_text import issue_why as _why
-from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
-from dev_org.core.live_sessions import live_engine_session_from_trace
-from dev_org.core.workspace import rebase
-from dev_org.loop_events import loop_event_sink as _loop_event_sink
-from dev_org.service import read_trace_records
-from dev_org.state import forms
-from dev_org.state.models import Task
+from dev_org.core.delivery.steps.delivery import pr_body as pr_body_module
+from dev_org.core.delivery.steps.delivery.issue_text import issue_why as _why
+from dev_org.core.delivery.workspace.workspace import rebase
+from dev_org.core.run.sessions.live_sessions import live_engine_session_from_trace
+from dev_org.entries.commands import health as health_mod
+from dev_org.entries.commands import status as status_mod
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.models import Task
+from dev_org.model.board import issue_line, lifecycle
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.board.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
+from dev_org.service import settings
+from dev_org.service.loop.loop_events import loop_event_sink as _loop_event_sink
+from dev_org.service.loop.service import read_trace_records
 
 
 class FakeGit:
@@ -1778,10 +1780,10 @@ def test_an_aborted_delivery_cleans_up_its_own_worktree(tmp_path: pathlib.Path) 
         "LOOP_EVENTS": str(trace),
         "WORKTREES": str(worktrees_root),
         "BLOCKED_DISK_FREE_GB": "0",  # never a disk blockage in this scenario
-        "BLOCKED_DEV_ORG_HOME": str(pathlib.Path(__file__).resolve().parents[5]),
+        "BLOCKED_DEV_ORG_HOME": str(pathlib.Path(__file__).resolve().parents[7]),
         "PATH": "/usr/bin:/bin",
     }
-    script = pathlib.Path(__file__).resolve().parents[5] / "scripts" / "night-blockage.sh"
+    script = pathlib.Path(__file__).resolve().parents[7] / "scripts" / "night-blockage.sh"
     result = subprocess.run(
         ["bash", str(script)],
         env=env,
@@ -2392,7 +2394,7 @@ def _workspace_with_pr_body_check(workspace: pathlib.Path) -> None:
     ``readable`` module it imports, so the refusal path is exercised against
     the very check CI runs.
     """
-    repo = pathlib.Path(__file__).resolve().parents[5]
+    repo = pathlib.Path(__file__).resolve().parents[7]
     scripts = workspace / "scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     for name in ("check_pr_body.py", "readable.py"):
@@ -2484,7 +2486,7 @@ def test_the_engine_report_dir_is_ignored_by_the_repository_itself() -> None:
     delivery of this repository would be refused as aborted work; this
     test is the guard against that.
     """
-    root = pathlib.Path(__file__).resolve().parents[5]
+    root = pathlib.Path(__file__).resolve().parents[7]
     lines = (root / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert ".devorg/" in lines
 
@@ -3778,7 +3780,7 @@ def test_a_changes_requested_review_by_the_operator_amends_the_next_attempt() ->
             "state": "CHANGES_REQUESTED",
             "body": "make the table sort stable",
             "line_comments": [
-                {"path": "src/dev_org/core/show.py", "line": 41, "body": "sort by number first"},
+                {"path": "src/dev_org/core/board/issues/show.py", "line": 41, "body": "sort by number first"},
             ],
         },
         {"user": "roy", "state": "CHANGES_REQUESTED", "body": "second round: still not stable"},
@@ -3894,7 +3896,7 @@ def test_a_draft_body_with_failed_checks_passes_the_pr_body_check() -> None:
     """
     import importlib.util  # noqa: PLC0415 - the script is loaded only here
 
-    root = pathlib.Path(__file__).resolve().parents[5]
+    root = pathlib.Path(__file__).resolve().parents[7]
     sys.path.insert(0, str(root / "scripts"))
     spec = importlib.util.spec_from_file_location("check_pr_body", root / "scripts" / "check_pr_body.py")
     assert spec is not None
@@ -3963,7 +3965,7 @@ def test_a_push_replaces_an_old_attempts_branch_and_keeps_it_under_a_tag(tmp_pat
 
 def _pr_body_gate() -> object:
     """The real pr-body gate module, loaded from the repository's scripts."""
-    repo = pathlib.Path(__file__).resolve().parents[5]
+    repo = pathlib.Path(__file__).resolve().parents[7]
     sys.path.insert(0, str(repo / "scripts"))
     try:
         spec = importlib.util.spec_from_file_location("check_pr_body", repo / "scripts" / "check_pr_body.py")

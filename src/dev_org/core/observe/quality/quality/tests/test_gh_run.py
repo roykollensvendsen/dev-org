@@ -6,10 +6,11 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org import gh_app_run, gh_token
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import profile as quality_profile
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.foundation.support import gh_token
+from dev_org.service.hosts import gh_app_run
 
 if TYPE_CHECKING:
     import pytest
@@ -61,7 +62,8 @@ def test_no_gateway_module_imports_gh_auth() -> None:
     importers = [
         p.name
         for p in sorted((SRC / "gateway").rglob("*.py"))
-        if "tests" not in p.relative_to(SRC / "gateway").parts and "dev_org.gh_auth" in p.read_text("utf-8")
+        if "tests" not in p.relative_to(SRC / "gateway").parts
+        and "dev_org.service.hosts.gh_auth" in p.read_text("utf-8")
     ]
     assert importers == []
 

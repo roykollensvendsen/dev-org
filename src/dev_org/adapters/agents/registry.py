@@ -13,7 +13,7 @@ import importlib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents.scripted_engine import ScriptedEngine
+from dev_org.adapters.agents.scripted_engine import ScriptedEngine
 
 if TYPE_CHECKING:
     import pathlib
@@ -21,9 +21,9 @@ if TYPE_CHECKING:
 
     # Each engine's library is loaded when its adapter is first built, never at import:
     # loading both took over a second before ``dev-org top`` drew anything.
-    from dev_org.agents.acp import OpenCodeApcAdapter
-    from dev_org.agents.claude_code import ClaudeCodeAdapter
-    from dev_org.agents.codex_adapter import CodexAdapter
+    from dev_org.adapters.agents.acp import OpenCodeApcAdapter
+    from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
+    from dev_org.adapters.agents.codex_adapter import CodexAdapter
 
 
 @dataclass(frozen=True)
@@ -96,7 +96,7 @@ def capped_engine() -> EngineSpec | None:
 
 def opencode_adapter() -> type[OpenCodeApcAdapter]:
     """The OpenCode adapter class, its library loaded on this first call."""
-    module = importlib.import_module("dev_org.agents.acp")
+    module = importlib.import_module("dev_org.adapters.agents.acp")
     loaded: type[OpenCodeApcAdapter] = module.OpenCodeApcAdapter
     return loaded
 
@@ -113,7 +113,9 @@ def _build_opencode(build: EngineBuild) -> OpenCodeApcAdapter:
 
 
 def _build_claude_code(build: EngineBuild) -> ClaudeCodeAdapter:
-    loaded: type[ClaudeCodeAdapter] = importlib.import_module("dev_org.agents.claude_code").ClaudeCodeAdapter
+    loaded: type[ClaudeCodeAdapter] = importlib.import_module(
+        "dev_org.adapters.agents.claude_code"
+    ).ClaudeCodeAdapter
     return loaded(
         budget_per_window=build.budget_per_window,
         spend_ledger=build.spend_ledger,
@@ -124,7 +126,7 @@ def _build_claude_code(build: EngineBuild) -> ClaudeCodeAdapter:
 
 def _build_codex(build: EngineBuild) -> CodexAdapter:
     del build  # Codex brings its own login and model, so it takes nothing from the build
-    loaded: type[CodexAdapter] = importlib.import_module("dev_org.agents.codex_adapter").CodexAdapter
+    loaded: type[CodexAdapter] = importlib.import_module("dev_org.adapters.agents.codex_adapter").CodexAdapter
     return loaded()
 
 

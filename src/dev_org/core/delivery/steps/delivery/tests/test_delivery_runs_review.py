@@ -13,11 +13,11 @@ import subprocess
 
 import pytest
 
-from dev_org.core.delivery import DeliveryRunner
-from dev_org.core.delivery.open_pr import message_flags
-from dev_org.core.delivery.pr_review import PLACEHOLDERS, REVIEW_MISSING_LABEL
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.core.delivery.steps.delivery.open_pr import message_flags
+from dev_org.core.delivery.steps.delivery.pr_review import PLACEHOLDERS, REVIEW_MISSING_LABEL
 
-REPO = pathlib.Path(__file__).resolve().parents[5]
+REPO = pathlib.Path(__file__).resolve().parents[7]
 REVIEWED_INTENT = "The docs gain a page that proves a delivery reaches its pull request."
 
 

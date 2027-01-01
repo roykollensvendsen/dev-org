@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from dev_org.core.quality import groom as quality_groom
-from dev_org.core.quality.groom import Board, OpenCleanup
+from dev_org.core.observe.quality.quality import groom as quality_groom
+from dev_org.core.observe.quality.quality.groom import Board, OpenCleanup
 
 
 def _complex(name: str, n: int) -> dict[str, Any]:

@@ -9,19 +9,19 @@ from __future__ import annotations
 
 import pathlib
 
-from dev_org.core import import_reach
+from dev_org.core.delivery.checks import import_reach
 
-ROOT = pathlib.Path(__file__).resolve().parents[5]
-GUARD = "src/dev_org/core/board_loop/tests/test_board_loop_module_uses.py"
+ROOT = pathlib.Path(__file__).resolve().parents[7]
+GUARD = "src/dev_org/core/board/loop/board_loop/tests/test_board_loop_module_uses.py"
 
 
 def test_a_board_loop_change_picks_the_guard_that_reads_its_folder() -> None:
-    chosen = import_reach.direct_tests(["src/dev_org/core/board_loop/selection.py"], ROOT)
+    chosen = import_reach.direct_tests(["src/dev_org/core/board/loop/board_loop/selection.py"], ROOT)
     assert GUARD in chosen
 
 
 def test_an_unrelated_change_does_not_pick_that_guard() -> None:
-    chosen = import_reach.direct_tests(["src/dev_org/core/backlog_graph/__init__.py"], ROOT)
+    chosen = import_reach.direct_tests(["src/dev_org/core/board/issues/backlog_graph/__init__.py"], ROOT)
     assert GUARD not in chosen
 
 

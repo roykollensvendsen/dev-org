@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import delivery_wiring, service
-from dev_org.cli_shell import CliError, issue_arg, result
-from dev_org.commands import deliver_guard, dry_run, stop_issue, wiring
-from dev_org.sinks.engine_refusal import journal_deliver_refusal
+from dev_org.entries.cli import dry_run
+from dev_org.entries.cli.cli_shell import CliError, issue_arg, result
+from dev_org.entries.commands import wiring
+from dev_org.entries.commands.deliver import deliver_guard
+from dev_org.entries.commands.stop import stop_issue
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.journal.sinks.engine_refusal import journal_deliver_refusal
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     import argparse

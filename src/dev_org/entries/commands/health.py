@@ -31,23 +31,25 @@ ASCII marks and no escape codes (CLI-R15, CLI-R5).
 
 The facts come from the board, the durable log and the process table through
 the seams below, so the view reads them the same way in production and in a
-test; the words come from :mod:`dev_org.cli_view`, the vocabulary every view
+test; the words come from :mod:`dev_org.entries.cli.cli_view`, the vocabulary every view
 shares. The live-vs-stale decision reuses the delivery process tags the night
 blockage script searches for, so the two agree on what "live" means.
 
 This module is the command's entry and keeps its old import path for its
-callers; what it reads lives in :mod:`dev_org.commands.status.health_gather`
-and how it draws in :mod:`dev_org.commands.status.health_render`.
+callers; what it reads lives in :mod:`dev_org.entries.commands.status.health_gather`
+and how it draws in :mod:`dev_org.entries.commands.status.health_render`.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org import cli_shell, cli_view, service, settings
-from dev_org.commands.status.backup_line import backup_lines
-from dev_org.commands.status.health_fit import fit_screen
-from dev_org.commands.status.health_gather import (
+from dev_org.core.board.loop.board_loop.out_of_credit import credit_lines
+from dev_org.core.merge.main_watch.leak_lesson import health_line, read_kept
+from dev_org.entries.cli import cli_shell, cli_view
+from dev_org.entries.commands.status.backup_line import backup_lines
+from dev_org.entries.commands.status.health_fit import fit_screen
+from dev_org.entries.commands.status.health_gather import (
     REPO,
     ChainStatus,
     HoldingClaim,
@@ -68,12 +70,12 @@ from dev_org.commands.status.health_gather import (
     last_refusal,
     next_pick,
 )
-from dev_org.commands.status.health_render import HealthFacts, _Style
-from dev_org.commands.status.health_render import render as _render
-from dev_org.core.board_loop.out_of_credit import credit_lines
-from dev_org.core.leak_lesson import health_line, read_kept
-from dev_org.core.model_failures import model_call_lines
-from dev_org.state import forms
+from dev_org.entries.commands.status.health_render import HealthFacts, _Style
+from dev_org.entries.commands.status.health_render import render as _render
+from dev_org.foundation.state import forms
+from dev_org.model.results.model_failures import model_call_lines
+from dev_org.service import settings
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     import argparse

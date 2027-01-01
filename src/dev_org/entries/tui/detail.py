@@ -8,9 +8,9 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.widgets import DataTable, Static
 
-from dev_org.tui.dialogs import MoveDialog
-from dev_org.tui.widgets import Base, Scroll, Table, fill, session_state
-from dev_org.tui.world import GREEN, GREY, HELD, RED, YEL, Issue, Session, World, at, mk, ref
+from dev_org.entries.tui.dialogs import MoveDialog
+from dev_org.entries.tui.widgets import Base, Scroll, Table, fill, session_state
+from dev_org.entries.tui.world import GREEN, GREY, HELD, RED, YEL, Issue, Session, World, at, mk, ref
 
 
 class HeldScreen(Base):

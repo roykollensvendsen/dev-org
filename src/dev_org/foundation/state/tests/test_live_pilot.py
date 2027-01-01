@@ -13,7 +13,8 @@ limit also skips the probe (issue #507): the hub runs many deliveries from
 one gh authentication, and a spent limit is the machine's condition, not
 the code's. Run it with:
 
-    DEVORG_LIVE_GITHUB=1 uv run python -m pytest src/dev_org/state/tests/test_live_pilot.py -m live -q
+    DEVORG_LIVE_GITHUB=1 uv run python -m pytest src/dev_org/foundation/state/tests/test_live_pilot.py -m live
+    -q
 
 Without ``DEVORG_LIVE_GITHUB=1`` it never starts ``gh``, not even the auth
 probe: the suite's GitHub guard refuses a real ``gh`` (issue #4809).
@@ -34,10 +35,15 @@ from typing import NoReturn
 import _github_guard
 import pytest
 
-from dev_org.core.change_frame import ChangeFrame, ChangeProposal, PolicyController, PromotionService
-from dev_org.core.lifecycle import IN_PROGRESS, TaskLifecycle
-from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore
+from dev_org.core.generation.switch.change_frame import (
+    ChangeFrame,
+    ChangeProposal,
+    PolicyController,
+    PromotionService,
+)
+from dev_org.foundation.state.models import Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.lifecycle import IN_PROGRESS, TaskLifecycle
 
 REPO = "roykollensvendsen/dev-org"
 #: A real issue from this repo, closed when the range it tracked was merged.

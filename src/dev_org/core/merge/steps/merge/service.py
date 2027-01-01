@@ -14,15 +14,16 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from typing import cast
 
-from dev_org.core.ci_rerun import rerun_cancelled_checks, rerun_setup_failure
-from dev_org.core.dead_draft import drop_dead_drafts
-from dev_org.core.merge.arm_every import ArmEvery, no_candidate_reason
-from dev_org.core.merge.auto_merged import record_auto_merged
-from dev_org.core.merge.conflict_pass import ConflictPass
-from dev_org.core.merge.gates import Gates
-from dev_org.core.merge.hand_merged import record_hand_merged
-from dev_org.core.merge.merged_record import issues_closed_by, write_merge_record
-from dev_org.core.merge.model import (
+from dev_org.core.merge.ci.ci_rerun import rerun_cancelled_checks, rerun_setup_failure
+from dev_org.core.merge.drafts.dead_draft import drop_dead_drafts
+from dev_org.core.merge.gate.merge_pass import StallWatch, retry_superseded
+from dev_org.core.merge.steps.merge.arm_every import ArmEvery, no_candidate_reason
+from dev_org.core.merge.steps.merge.auto_merged import record_auto_merged
+from dev_org.core.merge.steps.merge.conflict_pass import ConflictPass
+from dev_org.core.merge.steps.merge.gates import Gates
+from dev_org.core.merge.steps.merge.hand_merged import record_hand_merged
+from dev_org.core.merge.steps.merge.merged_record import issues_closed_by, write_merge_record
+from dev_org.core.merge.steps.merge.model import (
     MergeDecision,
     MergedPullRequest,
     MergeGateway,
@@ -34,12 +35,11 @@ from dev_org.core.merge.model import (
     _coerce_pr,
     default_merge_policy,
 )
-from dev_org.core.merge.partial_release import PartialRelease
-from dev_org.core.merge.review_ask import lift_if_reviewed
-from dev_org.core.merge.superseded import close_superseded
-from dev_org.core.merge_pass import StallWatch, retry_superseded
+from dev_org.core.merge.steps.merge.partial_release import PartialRelease
+from dev_org.core.merge.steps.merge.review_ask import lift_if_reviewed
+from dev_org.core.merge.steps.merge.superseded import close_superseded
 
-_LOG = logging.getLogger("dev_org.core.merge")
+_LOG = logging.getLogger("dev_org.core.merge.steps.merge")
 
 
 class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):

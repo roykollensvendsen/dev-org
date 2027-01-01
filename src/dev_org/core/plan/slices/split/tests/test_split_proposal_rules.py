@@ -12,8 +12,8 @@ from dataclasses import replace
 
 import pytest
 
-from dev_org.core.split import SplitError, SplitPart, SplitProposal
-from dev_org.core.split.proposal import PROPOSAL_RULES, validate_proposal
+from dev_org.core.plan.slices.split import SplitError, SplitPart, SplitProposal
+from dev_org.core.plan.slices.split.proposal import PROPOSAL_RULES, validate_proposal
 
 ISSUE = 16
 

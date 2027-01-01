@@ -1,6 +1,6 @@
 """The blind test: three builders, a judge, and the scores that compare.
 
-src/dev_org/core/blind_questions.py carries the set ``blind-1`` word for word
+src/dev_org/core/generation/judge/blind_questions.py carries the set ``blind-1`` word for word
 from the annex (GEN-R41), blind_judge.py models one judgment and the lower of
 two (GEN-R40), and blind_test.py runs the test through two callables and keeps
 ``iterations/<n>/blind-test.json`` with the judge's instruction and model,
@@ -15,12 +15,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.blind_judge import (
+from dev_org.core.generation.judge.blind_judge import (
     JudgeScores,
     compare_two,
     lower_of_two,
 )
-from dev_org.core.blind_questions import (
+from dev_org.core.generation.judge.blind_questions import (
     BLIND_1,
     QUESTION_SET_NAME,
     Question,
@@ -29,7 +29,7 @@ from dev_org.core.blind_questions import (
     question_numbers,
     questions,
 )
-from dev_org.core.blind_test import (
+from dev_org.core.generation.judge.blind_test import (
     BLIND_TEST_SCHEMA,
     BlindBuilder,
     BlindRun,

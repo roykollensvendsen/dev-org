@@ -1,6 +1,6 @@
 # ADR-DEV-022: Risk classes are decided from paths and labels
 
-How it is enforced: `src/dev_org/core/merge/tests/test_risk.py`.
+How it is enforced: `src/dev_org/core/merge/steps/merge/tests/test_risk.py`.
 
 ## Status
 

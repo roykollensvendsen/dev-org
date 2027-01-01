@@ -22,19 +22,19 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
-from dev_org.core.junit_results import skip_reason
-from dev_org.core.labels import NEEDS_HUMAN_LABEL as LABEL_NEEDS_HUMAN
-from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
-from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
-from dev_org.core.verdicts import (
+from dev_org.foundation.state.models import Attempt, Event, Reservation, Task
+from dev_org.foundation.state.store import AttemptStore, EventStore, ReservationStore, TaskStore
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL as LABEL_NEEDS_HUMAN
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
+from dev_org.model.names.labels import PARTIAL_LABEL as LABEL_PARTIAL
+from dev_org.model.results.junit_results import skip_reason
+from dev_org.model.results.verdicts import (
     document_evidence_line,
     named_document,
     skipped_here_line,
     unchanged_passed_line,
     unreported_line,
 )
-from dev_org.state.models import Attempt, Event, Reservation, Task
-from dev_org.state.store import AttemptStore, EventStore, ReservationStore, TaskStore
 
 #: Operational states from section 5.
 READY = "Ready"

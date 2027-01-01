@@ -43,17 +43,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org.core.message_channel import MessageChannel, MessageEvents
-from dev_org.knowledge.memory import (
+from dev_org.core.run.sessions.message_channel import MessageChannel, MessageEvents
+from dev_org.foundation.state.messages import Message, MessageInbox
+from dev_org.foundation.support.knowledge.memory import (
     KnowledgeMemory,
     KnowledgeProposal,
     KnowledgeRecords,
     KnowledgeRetrieval,
 )
-from dev_org.state.messages import Message, MessageInbox
 
 if TYPE_CHECKING:
-    from dev_org.state.models import ClientSession, Event, KnowledgeRecord, Task
+    from dev_org.foundation.state.models import ClientSession, Event, KnowledgeRecord, Task
 
 #: The channel event types that carry a worker-to-worker message (A53).
 _MESSAGE_EVENT_TYPES = frozenset({"task.question", "task.answer", "task.handover.request"})

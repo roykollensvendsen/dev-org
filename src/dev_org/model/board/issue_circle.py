@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections import deque
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.slice_parser import parse_slice
+from dev_org.model.slices.slice_parser import parse_slice
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping

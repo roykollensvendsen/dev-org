@@ -3,7 +3,7 @@
 Each protocol names one mandate the runner needs, and nothing about how a
 gateway or engine fulfils it. They live apart from the runner so an adapter
 can depend on the contract without importing the runner (ADR-DEV-012); this
-file imports nothing from the rest of ``dev_org.core.delivery``.
+file imports nothing from the rest of ``dev_org.core.delivery.steps.delivery``.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from dev_org.state.models import Attempt, Task
+    from dev_org.foundation.state.models import Attempt, Task
 
 __all__ = [
     "DeliveryGateway",

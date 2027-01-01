@@ -20,18 +20,20 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org import gh_app_run, git_run, settings
-from dev_org.gateway import dependency_reads as _dependency_reads
-from dev_org.gateway.board_read import expert_reads as _expert_reads
-from dev_org.gateway.board_read import kept_copy as _kept_copy
-from dev_org.gateway.board_read import reads as _board_reads
-from dev_org.gateway.clock import Clock
-from dev_org.gateway.github import GitHubAdapter
-from dev_org.gateway.github_dir import GitHubDirAdapter
-from dev_org.gateway.local import LocalBoardAdapter
-from dev_org.gateway.service import GatewayService, OperationJournal
-from dev_org.hub_store import open_hub_store
-from dev_org.state import PostgresOperationJournal
+from dev_org.adapters.gateway import dependency_reads as _dependency_reads
+from dev_org.adapters.gateway.board_read import expert_reads as _expert_reads
+from dev_org.adapters.gateway.board_read import kept_copy as _kept_copy
+from dev_org.adapters.gateway.board_read import reads as _board_reads
+from dev_org.adapters.gateway.clock import Clock
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway.github_dir import GitHubDirAdapter
+from dev_org.adapters.gateway.local import LocalBoardAdapter
+from dev_org.adapters.gateway.service import GatewayService, OperationJournal
+from dev_org.foundation.state import PostgresOperationJournal
+from dev_org.foundation.support import git_run
+from dev_org.service import settings
+from dev_org.service.hosts import gh_app_run
+from dev_org.service.hosts.hub_store import open_hub_store
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -13,15 +13,15 @@ import operator
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org import delivery_wiring
-from dev_org.attempts import run as attempt_run
-from dev_org.core import draft_body
-from dev_org.core.delivery import red_tests
-from dev_org.core.delivery.attempt import _a_check_failed
-from dev_org.core.delivery.checks import CHECKS_MEASURED_EVENT, RED_TESTS, ChecksMixin
-from dev_org.core.lifecycle import attempt_outcome
-from dev_org.core.module_tests import CHOSEN_TESTS_ENV
-from dev_org.delivery_wiring import red_tests as read_red_tests
+from dev_org.core.delivery.checks.module_tests import CHOSEN_TESTS_ENV
+from dev_org.core.delivery.steps.delivery import red_tests
+from dev_org.core.delivery.steps.delivery.attempt import _a_check_failed
+from dev_org.core.delivery.steps.delivery.checks import CHECKS_MEASURED_EVENT, RED_TESTS, ChecksMixin
+from dev_org.core.merge.drafts import draft_body
+from dev_org.model.board.lifecycle import attempt_outcome
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.delivery.attempts import run as attempt_run
+from dev_org.service.delivery.delivery_wiring import red_tests as read_red_tests
 
 if TYPE_CHECKING:
     import pathlib

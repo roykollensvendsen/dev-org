@@ -8,14 +8,14 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from dev_org.core.views.issue_state import MARKS
-from dev_org.core.views.needs import _Needs, _needs_for, _next_row
-from dev_org.core.views.needs_facts import _Facts
+from dev_org.core.observe.views.views.issue_state import MARKS
+from dev_org.core.observe.views.views.needs import _Needs, _needs_for, _next_row
+from dev_org.core.observe.views.views.needs_facts import _Facts
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from dev_org.core.log import LogRecord
+    from dev_org.core.observe.log.log import LogRecord
 
 _NOW = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
 _ISSUE = 7

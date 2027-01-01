@@ -14,13 +14,13 @@ from typing import TYPE_CHECKING
 
 from tests.loop_lanes import wait_for_lanes
 
-from dev_org import loop_control
-from dev_org.core import attempt_count
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import CHECKS_BROKEN_AFTER, BoardLoop
-from dev_org.core.board_loop.policy import CHECKS_BROKEN_RECOVERY_S
-from dev_org.loop_control import checks_pause
-from dev_org.loop_control.checks_pause import ChecksPauseFile
+from dev_org.core.board.loop.board_loop import CHECKS_BROKEN_AFTER, BoardLoop
+from dev_org.core.board.loop.board_loop.policy import CHECKS_BROKEN_RECOVERY_S
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.results import attempt_count
+from dev_org.service.loop import loop_control
+from dev_org.service.loop.loop_control import checks_pause
+from dev_org.service.loop.loop_control.checks_pause import ChecksPauseFile
 
 if TYPE_CHECKING:
     import pathlib

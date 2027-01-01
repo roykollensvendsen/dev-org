@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import pathlib
 
-    from dev_org.core.repository_readiness import Readiness
+    from dev_org.core.plan.repository.repository_readiness import Readiness
 
 
 @dataclass(frozen=True)
@@ -105,7 +105,7 @@ def _fill_one(repo: pathlib.Path, piece: Fill, check_commands: tuple[str, ...], 
 
 def template_text(name: str) -> str:
     """The text of one template kept in dev-org's repository templates."""
-    folder = resources.files("dev_org.core") / "repository_templates"
+    folder = resources.files("dev_org.core") / "plan" / "repository" / "repository_templates"
     return (folder / name).read_text(encoding="utf-8")
 
 

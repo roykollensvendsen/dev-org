@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core import folder_files
+from dev_org.core.plan.modules import folder_files
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -228,7 +228,7 @@ def brief(picked: Picked) -> str:
 
 def default_root() -> Path:
     """The repository this dev-org runs from: the folder above ``src/dev_org``."""
-    return Path(__file__).resolve().parents[3]
+    return Path(__file__).resolve().parents[5]
 
 
 __all__ = [

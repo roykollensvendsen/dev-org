@@ -13,13 +13,13 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, get_protocol_members
 
-from dev_org.state.store import AttemptStore, EventStore, InMemoryStore, TaskStore
-from dev_org.trace_records import trace
+from dev_org.foundation.state.store import AttemptStore, EventStore, InMemoryStore, TaskStore
+from dev_org.foundation.state.trace_records import trace
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from dev_org.state.models import Attempt, Task
+    from dev_org.foundation.state.models import Attempt, Task
 
 _LINES: list[dict[str, object]] = [
     {"event_type": "loop.picked", "title": "Fix the title"},
@@ -91,7 +91,7 @@ def test_a_trace_loads_the_same_with_only_issues_attempts_and_events(tmp_path: P
 
 def test_reading_the_trace_names_no_store_with_every_kind_of_record() -> None:
     whole = {"Store", "InMemoryStore"}
-    assert whole <= _names_used("from dev_org.state.store import InMemoryStore, Store")
+    assert whole <= _names_used("from dev_org.foundation.state.store import InMemoryStore, Store")
     assert not whole & _names_used(Path(str(trace.__file__)).read_text(encoding="utf-8"))
 
     needed = _operations(TaskStore, AttemptStore, EventStore)

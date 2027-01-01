@@ -18,20 +18,18 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.adapter_contracts.conflict import ConflictHandOff
-from dev_org.core.adapter_contracts.gateway import ClosedRefusedError, DraftRefusedError, RebaseRefusedError
-from dev_org.core.branches import issue_number_from_branch
-from dev_org.core.merge.conflict_duplicate import close_if_delivered
-from dev_org.core.merge.conflict_give_up import (
+from dev_org.core.merge.gate.rebase_wait import waits_for_rebase
+from dev_org.core.merge.steps.merge.conflict_duplicate import close_if_delivered
+from dev_org.core.merge.steps.merge.conflict_give_up import (
     RETURN_LIMIT,
     count_return,
     give_up_if_returned,
     last_returned,
     returns_on_head,
 )
-from dev_org.core.merge.conflict_on_main import close_if_on_main
-from dev_org.core.merge.conflict_release import release_if_blocking
-from dev_org.core.merge.conflict_resolve import (
+from dev_org.core.merge.steps.merge.conflict_on_main import close_if_on_main
+from dev_org.core.merge.steps.merge.conflict_release import release_if_blocking
+from dev_org.core.merge.steps.merge.conflict_resolve import (
     ENGINE_HAS_IT,
     ENGINE_STEP,
     NO_STEP,
@@ -41,18 +39,24 @@ from dev_org.core.merge.conflict_resolve import (
     hand_on_any,
     in_conflict,
 )
-from dev_org.core.merge.conflict_restart import restart_or_set_aside
-from dev_org.core.merge.human_overdue import forget_human_waits, note_human_wait, waits_for_human
-from dev_org.core.merge.likeness_overdue import forget_likeness_waits, note_likeness_wait
-from dev_org.core.merge.review_ask import ask_for_review, review_ask_due
-from dev_org.core.rebase_wait import waits_for_rebase
+from dev_org.core.merge.steps.merge.conflict_restart import restart_or_set_aside
+from dev_org.core.merge.steps.merge.human_overdue import forget_human_waits, note_human_wait, waits_for_human
+from dev_org.core.merge.steps.merge.likeness_overdue import forget_likeness_waits, note_likeness_wait
+from dev_org.core.merge.steps.merge.review_ask import ask_for_review, review_ask_due
+from dev_org.model.contracts.adapter_contracts.conflict import ConflictHandOff
+from dev_org.model.contracts.adapter_contracts.gateway import (
+    ClosedRefusedError,
+    DraftRefusedError,
+    RebaseRefusedError,
+)
+from dev_org.model.names.branches import issue_number_from_branch
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from dev_org.core.merge import MergeDecision, MergeState, MergeStatus, PullRequest
-    from dev_org.core.merge.conflict_release import Wanting
-    from dev_org.core.merge.conflict_resolve import Record
+    from dev_org.core.merge.steps.merge import MergeDecision, MergeState, MergeStatus, PullRequest
+    from dev_org.core.merge.steps.merge.conflict_release import Wanting
+    from dev_org.core.merge.steps.merge.conflict_resolve import Record
 
     #: What tending the armed PRs found: an armed PR still in flight (or
     #: None), the PRs disarmed as stuck, and whether a PR merged since.

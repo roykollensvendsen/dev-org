@@ -24,10 +24,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.state.models import Event
+from dev_org.foundation.state.models import Event
 
 if TYPE_CHECKING:
-    from dev_org.core.candidate import CandidateEnvironment
+    from dev_org.core.generation.switch.candidate import CandidateEnvironment
 
 
 class ActivationEvents(Protocol):

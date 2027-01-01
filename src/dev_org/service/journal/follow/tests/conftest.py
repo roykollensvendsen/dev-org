@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 #: The shared test folder, put on the path as pytest does when it loads its guide.
-SHARED_TESTS = Path(__file__).resolve().parents[4] / "tests"
+SHARED_TESTS = Path(__file__).resolve().parents[6] / "tests"
 if str(SHARED_TESTS) not in sys.path:
     sys.path.insert(0, str(SHARED_TESTS))
 # The module pytest already loaded for ``tests/``, so its guards keep one record.

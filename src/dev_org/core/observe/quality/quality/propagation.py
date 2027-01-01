@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.graph import Digraph
+from dev_org.foundation.support.graph import Digraph
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping

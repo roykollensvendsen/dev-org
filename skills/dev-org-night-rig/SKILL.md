@@ -27,7 +27,7 @@ advances when `dev-org reconstruct` runs (issue #619 makes the ingestion continu
    not just panes; the wrappers otherwise keep matching the watch's liveness grep and block restarts.
    Note: a ghost only blocks restarts when no loop runs — while the loop is alive it is harmless.
 5. **Is the durable log reachable and fresh?** `pg_isready`, then `dev-org log` for the read time;
-   a view reading the durable (follow/log/status) falls behind the JSONL trace by design until
+   a view reading the durable (service/journal/follow/log/status) falls behind the JSONL trace by design until
    `dev-org reconstruct` runs (append-only, safe, idempotent — run it and log the count).
 
 ## 2. The known death classes (each captured, each has an issue)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dev_org.commands import tests_owners
+from dev_org.entries.commands import tests_owners
 
 HERE = Path(__file__).parent
 ROOT = HERE.parents[4]

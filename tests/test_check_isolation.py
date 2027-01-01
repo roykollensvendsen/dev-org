@@ -18,8 +18,8 @@ import sys
 from _nested_run import plain_env
 
 from dev_org import cli
-from dev_org.cli_shell import CliError
-from dev_org.commands.check import _JUNIT_XML
+from dev_org.entries.cli.cli_shell import CliError
+from dev_org.entries.commands.check import _JUNIT_XML
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -35,9 +35,9 @@ import pathlib
 import conftest
 import pytest
 
-from dev_org import loop_control, service
-from dev_org.core.log import LOG_DIR_ENV
-from dev_org.state import forms
+from dev_org.core.observe.log.log import LOG_DIR_ENV
+from dev_org.foundation.state import forms
+from dev_org.service.loop import loop_control, service
 
 
 def _as_worker() -> None:
@@ -183,7 +183,7 @@ def test_check_never_passes_the_real_engine_optin_to_a_gate(tmp_path, monkeypatc
             seen.append(env if isinstance(env, dict) else None)
         return subprocess.CompletedProcess(args, 0, "", "")
 
-    monkeypatch.setattr("dev_org.commands.check.subprocess.run", fake_run)
+    monkeypatch.setattr("dev_org.entries.commands.check.subprocess.run", fake_run)
 
     args = type("Args", (), {"command": "check"})()
     result = cli.check(args)
@@ -238,8 +238,8 @@ def test_check_writes_the_local_check_results_as_junit(tmp_path, monkeypatch) ->
             gates_run.append(str(args[0]))
         return subprocess.CompletedProcess(args, 0, "", "")
 
-    monkeypatch.setattr("dev_org.commands.check.subprocess.run", fake_run)
-    monkeypatch.setattr("dev_org.commands.check.os.environ", {})  # the run is never "inside pytest"
+    monkeypatch.setattr("dev_org.entries.commands.check.subprocess.run", fake_run)
+    monkeypatch.setattr("dev_org.entries.commands.check.os.environ", {})  # the run is never "inside pytest"
 
     args = type("Args", (), {"command": "check"})()
     assert cli.check(args) == 0
@@ -267,8 +267,8 @@ def test_check_passes_the_suite_seed_through_its_green_output(monkeypatch, capsy
         )
         return subprocess.CompletedProcess(args, 0, seed, "")
 
-    monkeypatch.setattr("dev_org.commands.check.subprocess.run", fake_run)
-    monkeypatch.setattr("dev_org.commands.check.os.environ", {})  # the run is never "inside pytest"
+    monkeypatch.setattr("dev_org.entries.commands.check.subprocess.run", fake_run)
+    monkeypatch.setattr("dev_org.entries.commands.check.os.environ", {})  # the run is never "inside pytest"
 
     args = type("Args", (), {"command": "check"})()
     assert cli.check(args) == 0

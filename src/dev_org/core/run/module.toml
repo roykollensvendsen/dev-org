@@ -1,0 +1,21 @@
+# Where work runs and how sessions talk.
+# A domain folder of ADR-DEV-047. It may import a sibling domain of its layer only
+# when it is listed under uses, and the siblings listed sit earlier in the layer's
+# domain order; the lower layers it reads are listed as well.
+
+[module]
+name = "dev_org.core.run"
+purpose = "Where work runs and how sessions talk."
+uses = [
+    "dev_org.core.delivery",
+    "dev_org.core.generation",
+    "dev_org.core.observe",
+    "dev_org.foundation.state",
+    "dev_org.foundation.support",
+    "dev_org.model.board",
+    "dev_org.model.contracts",
+]
+
+# Who looks after the domain folder: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"

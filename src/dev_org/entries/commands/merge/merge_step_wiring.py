@@ -1,7 +1,7 @@
 """Hand the loop's merge step the work the commands own (issue #2798, issue #3529).
 
 The step itself, with its GitHub parts, is built in
-``dev_org.loop_wiring.merge_step``. This file adds only what lives among the
+``dev_org.service.loop.loop_wiring.merge_step``. This file adds only what lives among the
 commands: after each merge pass, hard-won deliveries are asked what they taught
 (issue #5798), closed issues' worktrees go (issue #1788), and main's newest
 commit is measured once in the background (issue #1791).
@@ -13,20 +13,21 @@ from __future__ import annotations
 import functools
 from typing import TYPE_CHECKING, Any
 
-from dev_org import quality_refresh
-from dev_org.commands import learning_wiring, quality, wiring, workspace_round
-from dev_org.commands.diagnosis_wiring import InOrder
-from dev_org.core.delivery_door import default_workspace
-from dev_org.core.review_retry import noting_returns
-from dev_org.loop_wiring import merge_step as _merge_step
-from dev_org.loop_wiring.merge_step import branch_update_on
+from dev_org.core.delivery.attempts.delivery_door import default_workspace
+from dev_org.core.merge.gate.review_retry import noting_returns
+from dev_org.entries.cli import learning_wiring, quality_refresh
+from dev_org.entries.commands import quality, wiring
+from dev_org.entries.commands.diagnose.diagnosis_wiring import InOrder
+from dev_org.entries.commands.work import workspace_round
+from dev_org.service.loop.loop_wiring import merge_step as _merge_step
+from dev_org.service.loop.loop_wiring.merge_step import branch_update_on
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
 
-    from dev_org.core.merge_timer import MergeTimer
-    from dev_org.loop_control import StoppedHold
+    from dev_org.core.merge.gate.merge_timer import MergeTimer
+    from dev_org.service.loop.loop_control import StoppedHold
 
     #: The loop's event sink: an event type and its payload.
     Sink = Callable[[str, dict[str, object]], None]

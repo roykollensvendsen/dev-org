@@ -15,8 +15,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.delivery import DeliveryRunner
-from dev_org.core.delivery.tests.test_delivery import (
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import (
     CriteriaBoard,
     EvidenceEngine,
     FakeGateway,

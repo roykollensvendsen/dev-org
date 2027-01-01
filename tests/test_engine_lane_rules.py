@@ -7,17 +7,18 @@ import pathlib
 import re
 from typing import TYPE_CHECKING
 
-from dev_org import delivery_wiring, engine_facts, settings
-from dev_org.commands import engine_lanes_wiring, rented_lanes
-from dev_org.commands.engine_lanes_wiring import Assignments
-from dev_org.core.board import BoardIssue
+from dev_org.entries.commands.work import engine_lanes_wiring, rented_lanes
+from dev_org.entries.commands.work.engine_lanes_wiring import Assignments
+from dev_org.model.board.board import BoardIssue
+from dev_org.service import settings
+from dev_org.service.delivery import delivery_wiring, engine_facts
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     import pytest
 
-    from dev_org.core.board_loop.engine_lanes import EngineLanes
+    from dev_org.core.board.loop.board_loop.engine_lanes import EngineLanes
 
 Events = list[tuple[str, dict[str, object]]]
 

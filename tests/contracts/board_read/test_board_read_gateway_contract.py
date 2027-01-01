@@ -6,15 +6,15 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.adapter_contracts.board import BoardAdapter
-from dev_org.gateway.dependency_reads import closed_dependency_states
-from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
+from dev_org.adapters.gateway.dependency_reads import closed_dependency_states
+from dev_org.adapters.gateway.local import LocalBoard, LocalBoardAdapter
+from dev_org.model.contracts.adapter_contracts.board import BoardAdapter
 
 if TYPE_CHECKING:
     import subprocess
     from pathlib import Path
 
-pytestmark = pytest.mark.contract("dev_org.gateway:gateway@1")
+pytestmark = pytest.mark.contract("dev_org.adapters.gateway:gateway@1")
 
 
 def test_the_local_board_answers_the_board_contract(tmp_path: Path) -> None:

@@ -13,8 +13,8 @@ later domain (ADR-DEV-047), so the command takes it from
 
 from __future__ import annotations
 
-from dev_org.core.board import BoardIssue, eligible
-from dev_org.core.dependency_graph import DependencyGraph, circle_text
+from dev_org.model.board.board import BoardIssue, eligible
+from dev_org.model.board.dependency_graph import DependencyGraph, circle_text
 
 __all__ = [
     "BoardIssue",

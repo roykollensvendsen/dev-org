@@ -21,12 +21,11 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import TYPE_CHECKING
 
-from dev_org.core.adapter_contracts.engine import REPORT_PATH, EngineError
-from dev_org.core.delivery.dirty_rewrite import rewrite_keeping_uncommitted, set_aside_record
-from dev_org.core.delivery.engine_report import REPORT_UNSTAGE, report_removed_record
-from dev_org.core.delivery.errors import DeliveryError
-from dev_org.core.delivery.filter_branch import identity_filter, quiet_filter_branch_env
-from dev_org.core.delivery.messages import (
+from dev_org.core.delivery.steps.delivery.dirty_rewrite import rewrite_keeping_uncommitted, set_aside_record
+from dev_org.core.delivery.steps.delivery.engine_report import REPORT_UNSTAGE, report_removed_record
+from dev_org.core.delivery.steps.delivery.errors import DeliveryError
+from dev_org.core.delivery.steps.delivery.filter_branch import identity_filter, quiet_filter_branch_env
+from dev_org.core.delivery.steps.delivery.messages import (
     _CHANGELOG_EXPUNGE_SUBJECT,
     _CHANGELOG_RE,
     _SUBJECT_LIMIT,
@@ -35,11 +34,12 @@ from dev_org.core.delivery.messages import (
     _numstat,
     message_faults,
 )
+from dev_org.model.contracts.adapter_contracts.engine import REPORT_PATH, EngineError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.state.models import Attempt, Task
+    from dev_org.foundation.state.models import Attempt, Task
 
 #: Folders a tool writes while it runs; dev-org takes them out of every delivery commit (issue #943).
 NEVER_STAGED = (".mypy_cache", ".pytest_cache", ".ruff_cache", "__pycache__")

@@ -2,7 +2,7 @@
 
 The trace is several hundred MB and the merge pass runs every two minutes, so
 the readers of the stall watch's facts each keep how far they have read.
-Unlike the tails in ``dev_org.trace_records``, a trace that cannot be read
+Unlike the tails in ``dev_org.foundation.state.trace_records``, a trace that cannot be read
 raises, so no reader takes a failed read for a trace with nothing in it.
 """
 

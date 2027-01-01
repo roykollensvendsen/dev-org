@@ -1,12 +1,12 @@
 # The backlog graph
 
-Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../../AGENTS.md) above it.
 
 ## What it is for
 
 dev-org keeps its own backlog: whole tasks in the store (issue #4286). This
 folder reads them as one graph, the layer of backlog rules on top of the graph
-library in `dev_org.graph` (docs/design/own-backlog.md, step 3). It answers
+library in `dev_org.foundation.support.graph` (docs/design/own-backlog.md, step 3). It answers
 which tasks are open, what comes first, and what each task still waits for,
 so the loop, the commands and the terminal view can all ask one place.
 
@@ -39,5 +39,5 @@ imports it, and say why.
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-narrow-contract](../../../../skills/dev-org-narrow-contract/SKILL.md)
+- [dev-org-architecture](../../../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-narrow-contract](../../../../../../skills/dev-org-narrow-contract/SKILL.md)

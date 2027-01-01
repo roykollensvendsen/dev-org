@@ -24,9 +24,11 @@ from urllib.parse import unquote
 import pytest
 from tests.test_board_forbidden_writes import BOARD, BODY, EPICS, REPO, SLICE, GitHub, github
 
-from dev_org import cli, delivery_wiring, gh_token
-from dev_org.commands import work
-from dev_org.gateway.github.client import GitHubClient
+from dev_org import cli
+from dev_org.adapters.gateway.github.client import GitHubClient
+from dev_org.entries.commands import work
+from dev_org.foundation.support import gh_token
+from dev_org.service.delivery import delivery_wiring
 
 if TYPE_CHECKING:
     import subprocess

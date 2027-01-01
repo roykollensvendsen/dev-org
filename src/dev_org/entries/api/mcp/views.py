@@ -21,7 +21,7 @@ import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.mcp.registry import AccessLevel, Tool, ToolGroup
+from dev_org.entries.api.mcp.registry import AccessLevel, Tool, ToolGroup
 
 if TYPE_CHECKING:
     from collections.abc import Callable

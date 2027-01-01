@@ -15,12 +15,12 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.sent_back import CONFLICT_EVENT, DELIVERY_LIMIT, LIKENESS_EVENT, REVIEW_EVENT
+from dev_org.model.results.sent_back import CONFLICT_EVENT, DELIVERY_LIMIT, LIKENESS_EVENT, REVIEW_EVENT
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, MutableMapping, Sequence
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: The ``delivery.ended`` reason when a ready pull request holds the branch.
 READY_PR_HOLDS_BRANCH = "a ready PR already holds this branch"

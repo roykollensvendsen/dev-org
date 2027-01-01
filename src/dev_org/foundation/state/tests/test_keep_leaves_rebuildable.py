@@ -13,9 +13,9 @@ import shutil
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.commands.doctor import checks
-from dev_org.core import keep
-from dev_org.state import generations
+from dev_org.core.board.loop import keep
+from dev_org.entries.commands.doctor import checks
+from dev_org.foundation.state import generations
 
 if TYPE_CHECKING:
     from pathlib import Path

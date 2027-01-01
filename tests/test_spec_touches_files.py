@@ -6,7 +6,7 @@ import json
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.core import spec_coverage
+from dev_org.model.backlog import spec_coverage
 
 if TYPE_CHECKING:
     from pathlib import Path

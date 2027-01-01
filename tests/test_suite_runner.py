@@ -18,7 +18,7 @@ import subprocess
 import textwrap
 from typing import TYPE_CHECKING
 
-from dev_org.core.runner import (
+from dev_org.core.generation.build.runner import (
     Seams,
     built_examples,
     built_examples_at_commit,

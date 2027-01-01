@@ -17,9 +17,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import attempt_records, cli, hub_facts, loop_control
-from dev_org.core import attempt_claim, hub_checks
-from dev_org.state import forms
+from dev_org import cli
+from dev_org.core.delivery.attempts import attempt_claim
+from dev_org.foundation.state import forms
+from dev_org.model.machines import hub_checks
+from dev_org.service.delivery import attempt_records
+from dev_org.service.hosts import hub_facts
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     import pathlib

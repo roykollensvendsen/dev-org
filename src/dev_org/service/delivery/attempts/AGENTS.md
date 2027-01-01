@@ -1,6 +1,6 @@
 # The attempts
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -38,23 +38,23 @@ Live, all driven by `run_delivery` in `run.py`:
 1. Find the checkout; choose engine, model and node (`dispatch.py` checks both).
 2. Open the rented place, if one is named (`trajrl_place.py`); check the hub.
 3. Take the lease (`dispatch.py`), then build the engine where it shall run.
-4. Record the start and deliver. The runner in `core/delivery` opens the pull
-   request; the merge step in `core/merge` merges it later.
+4. Record the start and deliver. The runner in `core/delivery/steps/delivery` opens the pull
+   request; the merge step in `core/merge/steps/merge` merges it later.
 
 Seamed, one look at a time, from `start_once_seamed` in `steps.py`:
 
-1. Load the stored attempts (`dev_org/attempt_records.py`) and move each on by its phase.
+1. Load the stored attempts (`dev_org/service/delivery/attempt_records.py`) and move each on by its phase.
 2. Phase `engine`: play the due steps; the last one pushes and opens the pull
    request (`finish.py`). Phase `checking`: merge when green, close, clean up.
 3. Start the next issue the board offers, then save the attempts.
 
 ## What it may use
 
-Only what `uses` in `module.toml` lists, and never `dev_org.service`: the
+Only what `uses` in `module.toml` lists, and never `dev_org.service.loop.service`: the
 service hands itself or its adapters in. Never run locally when a rented place
 is refused, and give the lease back however a run ends (RUN-R2).
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-delivery-verification](../../../skills/dev-org-delivery-verification/SKILL.md)
+- [dev-org-architecture](../../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-delivery-verification](../../../../../skills/dev-org-delivery-verification/SKILL.md)

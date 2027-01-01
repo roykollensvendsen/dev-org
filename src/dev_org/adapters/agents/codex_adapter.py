@@ -22,16 +22,16 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, SESSION_GOAL_RULE, decided_first, for_folder
-from dev_org.agents.report_shape import REPORT_SHAPE
-from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
-from dev_org.core.adapter_contracts.engine import Capabilities, EngineError, attempt_mark
-from dev_org.state.models import Event
+from dev_org.adapters.agents.brief import MECHANICAL_FAULTS_RULE, SESSION_GOAL_RULE, decided_first, for_folder
+from dev_org.adapters.agents.report_shape import REPORT_SHAPE
+from dev_org.adapters.agents.test_scope import AFFECTED_TESTS_RULE
+from dev_org.foundation.state.models import Event
+from dev_org.model.contracts.adapter_contracts.engine import Capabilities, EngineError, attempt_mark
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from dev_org.state.models import Attempt, Checkpoint, Task
+    from dev_org.foundation.state.models import Attempt, Checkpoint, Task
 
 #: The pinned engine/adapter version pair (section 4.1: registered together).
 CODEX_VERSION = "0.180.0"

@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Protocol
 
-from dev_org.state.models import Event
+from dev_org.foundation.state.models import Event
 
 #: The versioned A2A adapter protocol (A71).
 A2A_PROTOCOL = "dev-org.a2a.v1"

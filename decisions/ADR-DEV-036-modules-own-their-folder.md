@@ -2,7 +2,7 @@
 
 How it is enforced:
 `tests/test_architecture.py::test_every_module_imports_only_the_modules_it_declares`
-and `src/dev_org/tui/tests/test_tui_owns_its_folder.py`.
+and `src/dev_org/entries/tui/tests/test_tui_owns_its_folder.py`.
 
 ## Status
 

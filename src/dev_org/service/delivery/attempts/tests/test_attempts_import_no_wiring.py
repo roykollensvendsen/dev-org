@@ -10,12 +10,12 @@ import ast
 import pathlib
 import tomllib
 
-from dev_org import attempt_time, delivery_wiring
-from dev_org.attempts import run
-from dev_org.trace_records.trace import read_trace
+from dev_org.foundation.state.trace_records.trace import read_trace
+from dev_org.service.delivery import attempt_time, delivery_wiring
+from dev_org.service.delivery.attempts import run
 
 ATTEMPTS = pathlib.Path(run.__file__).parent
-WIRING = "dev_org.delivery_wiring"
+WIRING = "dev_org.service.delivery.delivery_wiring"
 HELPERS = ("delivery_clone_remote", "refuse_delivery", "last_check_time", "refused_exit")
 
 
@@ -41,7 +41,7 @@ def test_the_engine_run_does_not_import_the_delivery_wiring() -> None:
 
 
 #: What the wiring binds for the engine run instead (issue #5310).
-TRACE_MODULES = ("dev_org.follow", "dev_org.attempt_time")
+TRACE_MODULES = ("dev_org.service.journal.follow", "dev_org.service.delivery.attempt_time")
 
 
 def _reaches_the_trace(name: str) -> bool:

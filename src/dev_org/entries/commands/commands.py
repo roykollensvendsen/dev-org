@@ -16,8 +16,8 @@ import argparse
 import json
 from typing import Any
 
-from dev_org import cli_shell
-from dev_org.commands.help import exit_codes
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.commands.help import exit_codes
 
 #: The name of the document ``dev-org commands --json`` prints.
 FORMAT = "dev-org.commands.v1"

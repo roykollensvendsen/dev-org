@@ -38,15 +38,15 @@ import _pg
 import psycopg
 import pytest
 
-from dev_org.gateway.service import OperationJournal
-from dev_org.providers.spend import (
+from dev_org.adapters.gateway.service import OperationJournal
+from dev_org.adapters.machines.providers.spend import (
     CAP_SETTING,
     GO_SWITCH,
     Reservation,
     SpendGuard,
     SpendRefused,
 )
-from dev_org.state import PostgresOperationJournal, PostgresStore
+from dev_org.foundation.state import PostgresOperationJournal, PostgresStore
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -296,8 +296,8 @@ _COMPETITOR = textwrap.dedent(
 
     import psycopg
 
-    from dev_org.providers.spend import SpendGuard, SpendRefused
-    from dev_org.state import PostgresOperationJournal, PostgresStore
+    from dev_org.adapters.machines.providers.spend import SpendGuard, SpendRefused
+    from dev_org.foundation.state import PostgresOperationJournal, PostgresStore
 
     dsn, key, mode, environ = sys.argv[1], sys.argv[2], sys.argv[3], json.loads(sys.argv[4])
     store = PostgresStore(psycopg.connect(dsn))

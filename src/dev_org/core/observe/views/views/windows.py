@@ -1,8 +1,8 @@
 """The tmux windows' shared rules: the status line, the redraw loop and frame.
 
 The delivery window's rows themselves are drawn in
-:mod:`dev_org.core.views.delivery_window`, and the overview's in
-:mod:`dev_org.core.views.overview`; this module keeps the names other
+:mod:`dev_org.core.observe.views.views.delivery_window`, and the overview's in
+:mod:`dev_org.core.observe.views.views.overview`; this module keeps the names other
 modules import from it, so the ``views@1`` contract is unchanged.
 
 This module is core policy and knows nothing about tmux, a store or a
@@ -18,7 +18,7 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.views.delivery_window import (
+from dev_org.core.observe.views.views.delivery_window import (
     DELIVERY_PANE_WIDTH,
     GIVE_WAY_ORDER,
     TRANSCRIPT_MIN_WIDTH,
@@ -27,14 +27,14 @@ from dev_org.core.views.delivery_window import (
     delivery_layout,
     render_delivery_window,
 )
-from dev_org.core.views.needs import needs_kind, window_options
-from dev_org.core.views.state_colour import paint_row, paint_status_mark
-from dev_org.core.views.text import LOG_STALE_AFTER_S, clean_text, display_width
+from dev_org.core.observe.views.views.needs import needs_kind, window_options
+from dev_org.core.observe.views.views.state_colour import paint_row, paint_status_mark
+from dev_org.core.observe.views.views.text import LOG_STALE_AFTER_S, clean_text, display_width
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from dev_org.core.log import LogRecord
+    from dev_org.core.observe.log.log import LogRecord
 
 #: A view redraws within this many seconds of a new event, and at least
 #: this often (TMUX-R12). :class:`ViewLoop` times the drawings by it.

@@ -46,16 +46,16 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents.sandbox.room import NO_INTERNET
-from dev_org.providers.contracts import CapabilityReport
-from dev_org.providers.sandbox_io import (
+from dev_org.adapters.agents.sandbox.room import NO_INTERNET
+from dev_org.adapters.machines.providers.contracts import CapabilityReport
+from dev_org.adapters.machines.providers.sandbox_io import (
     CAPABILITIES,
     ExecResult,
     SandboxNotLive,
     SandboxSpec,
     UnsupportedOperation,
 )
-from dev_org.providers.trajrl import PinnedProgram, ProgramRefused, admit
+from dev_org.adapters.machines.providers.trajrl import PinnedProgram, ProgramRefused, admit
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from dev_org.core.requirement_epics import requirement_ids
+from dev_org.core.plan.spec.requirement_epics import requirement_ids
 
 #: The heading of the section that names an issue's requirements.
 REQUIREMENT_HEADING = "## Requirement"

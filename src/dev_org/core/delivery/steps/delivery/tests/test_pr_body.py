@@ -17,11 +17,11 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core import draft_body
-from dev_org.core.delivery.pr_body import PrBodyMixin, PrFacts
-from dev_org.core.draft_promote import require_ready
-from dev_org.core.lifecycle import (
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.delivery.steps.delivery.pr_body import PrBodyMixin, PrFacts
+from dev_org.core.merge.drafts import draft_body
+from dev_org.core.merge.drafts.draft_promote import require_ready
+from dev_org.model.board.lifecycle import (
     LABEL_NEEDS_HUMAN,
     LABEL_NEEDS_SPLIT,
     LABEL_PARTIAL,
@@ -31,12 +31,12 @@ from dev_org.core.lifecycle import (
     attempt_outcome,
     criterion_evidence,
 )
-from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
+from dev_org.model.results.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-ROOT = pathlib.Path(__file__).resolve().parents[5]
+ROOT = pathlib.Path(__file__).resolve().parents[7]
 NAMED = "tests/test_cart.py::test_cart_total_includes_shipping"
 
 
@@ -490,7 +490,9 @@ CHECKED_PARTS = {"_checked_text", "_check_line", "_tail_block", "_bound_line", "
 
 def test_the_checked_part_is_written_by_small_functions() -> None:
     """Criterion 1 of issue #2382: each piece measures 10 or less, counted as the quality view counts."""
-    tree = ast.parse((ROOT / "src/dev_org/core/delivery/pr_body.py").read_text(encoding="utf-8"))
+    tree = ast.parse(
+        (ROOT / "src/dev_org/core/delivery/steps/delivery/pr_body.py").read_text(encoding="utf-8")
+    )
     measured = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
 
     assert measured.keys() >= CHECKED_PARTS

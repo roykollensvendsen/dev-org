@@ -5,34 +5,34 @@
 # dev_org module not listed.
 
 [module]
-name = "dev_org.agents"
+name = "dev_org.adapters.agents"
 uses = [
-    "dev_org.core.adapter_contracts",
-    "dev_org.core.backlog_groom",
-    "dev_org.core.backlog_refill",
-    "dev_org.core.board",
-    "dev_org.core.cargo_results",
-    "dev_org.core.labels",
-    "dev_org.core.refill_hotspots",
-    "dev_org.core.refill_spec",
-    "dev_org.core.released_split",
-    "dev_org.core.slice_parser",
-    "dev_org.core.spec_coverage",
-    "dev_org.git_run",
-    "dev_org.providers.contracts",
-    "dev_org.providers.sandbox_io",
-    "dev_org.providers.trajrl",
-    "dev_org.redaction",
-    "dev_org.state.forms",
-    "dev_org.state.models",
-    "dev_org.state.trace_file",
+    "dev_org.model.contracts.adapter_contracts",
+    "dev_org.model.backlog.backlog_groom",
+    "dev_org.model.backlog.backlog_refill",
+    "dev_org.model.board.board",
+    "dev_org.model.results.cargo_results",
+    "dev_org.model.names.labels",
+    "dev_org.model.backlog.refill_hotspots",
+    "dev_org.model.backlog.refill_spec",
+    "dev_org.model.slices.released_split",
+    "dev_org.model.slices.slice_parser",
+    "dev_org.model.backlog.spec_coverage",
+    "dev_org.foundation.support.git_run",
+    "dev_org.adapters.machines.providers.contracts",
+    "dev_org.adapters.machines.providers.sandbox_io",
+    "dev_org.adapters.machines.providers.trajrl",
+    "dev_org.foundation.support.redaction",
+    "dev_org.foundation.state.forms",
+    "dev_org.foundation.state.models",
+    "dev_org.foundation.state.trace_file",
 ]
 provides = [
-    { contract = "engine", version = 1, form = "protocol", names = ["dev_org.core.adapter_contracts.engine"], file = "contracts/engine.md" },
-    { contract = "refill-engine", version = 1, minor = 2, form = "python", names = ["dev_org.agents.groom.proposer", "dev_org.agents.groom.refill"], file = "contracts/refill-engine.md" },
-    { contract = "remote-engine", version = 1, form = "python", names = ["dev_org.agents.remote_engine"], file = "contracts/remote-engine.md" },
-    { contract = "session-steer", version = 1, form = "python", names = ["dev_org.agents.session_steer"], file = "contracts/session-steer.md" },
-    { contract = "sandbox-engine", version = 2, form = "python", names = ["dev_org.agents.sandbox.engine", "dev_org.agents.sandbox.room", "dev_org.agents.sandbox.trajrl_adapter"], file = "contracts/sandbox-engine.md" },
+    { contract = "engine", version = 1, form = "protocol", names = ["dev_org.model.contracts.adapter_contracts.engine"], file = "contracts/engine.md" },
+    { contract = "refill-engine", version = 1, minor = 2, form = "python", names = ["dev_org.adapters.agents.groom.proposer", "dev_org.adapters.agents.groom.refill"], file = "contracts/refill-engine.md" },
+    { contract = "remote-engine", version = 1, form = "python", names = ["dev_org.adapters.agents.remote_engine"], file = "contracts/remote-engine.md" },
+    { contract = "session-steer", version = 1, form = "python", names = ["dev_org.adapters.agents.session_steer"], file = "contracts/session-steer.md" },
+    { contract = "sandbox-engine", version = 2, form = "python", names = ["dev_org.adapters.agents.sandbox.engine", "dev_org.adapters.agents.sandbox.room", "dev_org.adapters.agents.sandbox.trajrl_adapter"], file = "contracts/sandbox-engine.md" },
 ]
 
 # Who looks after the engine adapters: read by dev-org who and the delivery brief.

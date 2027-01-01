@@ -68,7 +68,7 @@ The prefix names the page: `CLI` for the command line, `DEL` for a delivery.
 ```markdown
 **DEL-R30** `built` Every delivery must have a working copy of its own. Two
 deliveries never share one. See DEL-E11: #12 and #13 run side by side. Proof:
-`src/dev_org/core/delivery/tests/test_delivery.py::test_two_deliveries_run_side_by_side_in_their_own_worktrees`.
+`src/dev_org/core/delivery/steps/delivery/tests/test_delivery.py::test_two_deliveries_run_side_by_side_in_their_own_worktrees`.
 ```
 
 The identifier comes first, then the status, then the requirement. "Must"
@@ -234,7 +234,7 @@ Pages cite these by number, for example "(P2)".
   waits in what needs the owner (P5).
 - **P16. The terminal view's own rules.** How `dev-org top` behaves,
   its keys included, is written in
-  [the view's own specification](../src/dev_org/tui/SPEC.md), beside its
+  [the view's own specification](../src/dev_org/entries/tui/SPEC.md), beside its
   code (ADR-DEV-036).
 
 P11 to P16 come from the design draft of the terminal view, worked out with

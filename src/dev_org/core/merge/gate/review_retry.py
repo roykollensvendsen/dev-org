@@ -21,8 +21,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.burst_limit import MIN_WAIT, burst_wait, refusal, refused
-from dev_org.core.ready_pr_guard import (
+from dev_org.core.merge.drafts.ready_pr_guard import (
     READY_RELEASES,
     conflict_already_tried,
     drop_held_releases,
@@ -30,9 +29,9 @@ from dev_org.core.ready_pr_guard import (
     ready_withheld,
     spend_releases,
 )
-from dev_org.core.rebase_wait import rebase_due
-from dev_org.core.released_split import for_rework
-from dev_org.core.sent_back import (
+from dev_org.core.merge.gate.rebase_wait import rebase_due
+from dev_org.model.results.burst_limit import MIN_WAIT, burst_wait, refusal, refused
+from dev_org.model.results.sent_back import (
     CONFLICT_EVENT,
     REVIEW_EVENT,
     REVIEW_HEADING,
@@ -40,11 +39,12 @@ from dev_org.core.sent_back import (
     SentBack,
     changes_requested,
 )
+from dev_org.model.slices.released_split import for_rework
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: The event written once when an issue's open pull request stays unreadable (issue #1593).
 UNREADABLE_EVENT = "delivery.pr_unreadable"

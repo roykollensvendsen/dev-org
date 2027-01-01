@@ -13,14 +13,14 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.quality.measure import import_edges, module_of, only_marks_a_package
-from dev_org.core.quality.paths import FIELD as PATH_FIELD
-from dev_org.core.quality.profile import CLEAN, Profile
+from dev_org.core.observe.quality.quality.measure import import_edges, module_of, only_marks_a_package
+from dev_org.core.observe.quality.quality.paths import FIELD as PATH_FIELD
+from dev_org.core.observe.quality.quality.profile import CLEAN, Profile
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.core.adapter_contracts.language import FileFacts, LanguageAdapter
+    from dev_org.model.contracts.adapter_contracts.language import FileFacts, LanguageAdapter
 
 #: The line that names the commit and date; the only line that changes when the code does not.
 STAMP = "Made from commit {commit} on {date}."

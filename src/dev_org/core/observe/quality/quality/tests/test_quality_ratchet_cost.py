@@ -17,11 +17,11 @@ from typing import Any
 import pytest
 from _main_tip import NO_TIP, tip_of
 
-from dev_org.core.quality import ratchet
-from dev_org.core.quality.tests.test_quality_ratchet import check_system
+from dev_org.core.observe.quality.quality import ratchet
+from dev_org.core.observe.quality.quality.tests.test_quality_ratchet import check_system
 
 #: The trimmed quality documents of main before and after commit 8c5354d (PR #5511).
-FIXTURES = (pathlib.Path(__file__).resolve().parents[5] / "tests") / "fixtures" / "quality_ratchet_cost"
+FIXTURES = (pathlib.Path(__file__).resolve().parents[7] / "tests") / "fixtures" / "quality_ratchet_cost"
 BASE_EDGES = [["core.a", "core.b"]]
 
 

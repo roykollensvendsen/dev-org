@@ -6,8 +6,8 @@ import argparse
 import json
 from typing import TYPE_CHECKING
 
-from dev_org.commands import epics_file
-from dev_org.core import requirement_refs
+from dev_org.core.plan.spec import requirement_refs
+from dev_org.entries.commands import epics_file
 
 if TYPE_CHECKING:
     import pathlib

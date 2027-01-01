@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.quality import groom as quality_groom
-from dev_org.core.quality import profile as quality_profile
-from dev_org.core.quality.groom import Board, OpenCleanup
+from dev_org.core.observe.quality.quality import groom as quality_groom
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.core.observe.quality.quality.groom import Board, OpenCleanup
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -48,23 +48,24 @@ def _body(finding_key: str) -> str:
 
 def test_the_key_is_measure_module_and_pair_and_rides_in_the_body() -> None:
     (finding,) = quality_groom.findings(
-        _doc(_complex("core.board", 3, "D", pair="core.board->gateway.gh")), "complexity"
+        _doc(_complex("model.board.board", 3, "D", pair="model.board.board->adapters.gateway.gh")),
+        "complexity",
     )
-    assert finding.key == "complexity|core.board|core.board->gateway.gh"
+    assert finding.key == "complexity|model.board.board|model.board.board->adapters.gateway.gh"
     _title, body = quality_groom.issue_text(finding)
     assert quality_groom.key_of(body) == finding.key
     assert quality_groom.key_of("no key here") is None
 
 
 def test_a_finding_with_an_open_issue_is_never_filed_again() -> None:
-    doc = _doc(_complex("core.board", 3, "D"), _complex("core.quiet", 2, "C"))
-    fake = _Board(OpenCleanup(7, _body("complexity|core.board|")), limit=5)
+    doc = _doc(_complex("model.board.board", 3, "D"), _complex("core.quiet", 2, "C"))
+    fake = _Board(OpenCleanup(7, _body("complexity|model.board.board|")), limit=5)
     quality_groom.groom(doc, {}, {}, fake.board)
     assert [t for t, _b, _p in fake.filed] == ["Clean up complexity in core.quiet"]
     assert fake.closed == []
     again = _Board(
         *(OpenCleanup(i, b) for i, (_t, b, _p) in enumerate(fake.filed, 8)),
-        OpenCleanup(7, _body("complexity|core.board|")),
+        OpenCleanup(7, _body("complexity|model.board.board|")),
         limit=5,
     )
     quality_groom.groom(doc, {}, {}, again.board)
@@ -72,9 +73,10 @@ def test_a_finding_with_an_open_issue_is_never_filed_again() -> None:
 
 
 def test_a_finding_that_is_gone_closes_its_issue_with_the_measurement() -> None:
-    doc = _doc(_complex("core.board", 3, "D"))
+    doc = _doc(_complex("model.board.board", 3, "D"))
     fake = _Board(
-        OpenCleanup(9, _body("complexity|core.fixed|")), OpenCleanup(7, _body("complexity|core.board|"))
+        OpenCleanup(9, _body("complexity|core.fixed|")),
+        OpenCleanup(7, _body("complexity|model.board.board|")),
     )
     done = quality_groom.groom(doc, {}, {}, fake.board)
     assert done.closed == [9]
@@ -122,16 +124,16 @@ def _painful(name: str) -> dict[str, Any]:
 
 
 def test_a_coupling_finding_is_filed_once_and_closed_only_when_it_is_gone() -> None:
-    doc = _doc(_painful("core.board"))
+    doc = _doc(_painful("model.board.board"))
     doc["system"]["grades"] = {"complexity": "A", "coupling": "E", "size": "A"}
     first = _Board()
-    quality_groom.groom(doc, {"core.board": 4}, {}, first.board)
+    quality_groom.groom(doc, {"model.board.board": 4}, {}, first.board)
     ((_title, body, _prio),) = first.filed
-    assert quality_groom.key_of(body) == "coupling|core.board|"
-    for changes in ({"core.board": 7}, {}):  # other counts, and a month without a change
+    assert quality_groom.key_of(body) == "coupling|model.board.board|"
+    for changes in ({"model.board.board": 7}, {}):  # other counts, and a month without a change
         again = _Board(OpenCleanup(7, body))
         quality_groom.groom(doc, changes, {}, again.board)
         assert (again.filed, again.closed) == ([], [])
     doc["modules"][0].update(in_pain=False, sdp_breaks=0)
     gone = _Board(OpenCleanup(7, body))
-    assert quality_groom.groom(doc, {"core.board": 7}, {}, gone.board).closed == [7]
+    assert quality_groom.groom(doc, {"model.board.board": 7}, {}, gone.board).closed == [7]

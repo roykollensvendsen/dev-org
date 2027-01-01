@@ -1,6 +1,6 @@
 """An engine-backed proposer for the idle lane's groom step (issue #1243).
 
-The core's :func:`~dev_org.core.backlog_groom.groom_idle_lane` decides which
+The core's :func:`~dev_org.model.backlog.backlog_groom.groom_idle_lane` decides which
 issue an idle lane prepares and what it lacks; it writes nothing itself. This
 adapter is the ``propose`` callable it is handed: it asks an engine for the
 text, and writes it as a comment on the issue.
@@ -31,15 +31,15 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.agents.groom.rules import SKILL_PATH, with_rules
-from dev_org.core.backlog_groom import GROOM_MARKER, check_issue_text, split_limit_faults
-from dev_org.core.released_split import saved_tag
+from dev_org.adapters.agents.groom.rules import SKILL_PATH, with_rules
+from dev_org.model.backlog.backlog_groom import GROOM_MARKER, check_issue_text, split_limit_faults
+from dev_org.model.slices.released_split import saved_tag
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from pathlib import Path
 
-    from dev_org.core.backlog_groom import GroomNeed
+    from dev_org.model.backlog.backlog_groom import GroomNeed
 
 #: How long one engine answer may take before the lane gives up on it.
 ASK_TIMEOUT_S = 600

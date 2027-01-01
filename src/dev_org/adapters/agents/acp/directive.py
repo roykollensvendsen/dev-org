@@ -8,9 +8,9 @@ engine-agnostic.
 
 from __future__ import annotations
 
-from dev_org.agents.brief import MECHANICAL_FAULTS_RULE
-from dev_org.agents.report_shape import REPORT_SHAPE
-from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
+from dev_org.adapters.agents.brief import MECHANICAL_FAULTS_RULE
+from dev_org.adapters.agents.report_shape import REPORT_SHAPE
+from dev_org.adapters.agents.test_scope import AFFECTED_TESTS_RULE
 
 
 def delivery_directive() -> str:

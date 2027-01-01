@@ -16,20 +16,22 @@ from typing import TYPE_CHECKING
 import pytest
 from test_cli_merge_paths import FakeAdapter, _pr
 
-from dev_org import cli, service
-from dev_org.agents.protocol import ATTEMPT_ENV
-from dev_org.commands import approve as approve_command
-from dev_org.commands import durable_store, message_wiring
-from dev_org.commands import merge as merge_command
-from dev_org.commands import status as status_module
-from dev_org.core import merge_pass
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.split.tests.split_board import timeout_board
-from dev_org.loop_control.refusal_pause import RefusalPauseFile
-from dev_org.loop_wiring import merge_gateway
-from dev_org.state.models import Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org import cli
+from dev_org.adapters.agents.protocol import ATTEMPT_ENV
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.merge.gate import merge_pass
+from dev_org.core.plan.slices.split.tests.split_board import timeout_board
+from dev_org.entries.cli import durable_store
+from dev_org.entries.commands import approve as approve_command
+from dev_org.entries.commands import merge as merge_command
+from dev_org.entries.commands import status as status_module
+from dev_org.entries.commands.message import message_wiring
+from dev_org.foundation.state.models import Event, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop import service
+from dev_org.service.loop.loop_control.refusal_pause import RefusalPauseFile
+from dev_org.service.loop.loop_wiring import merge_gateway
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -58,7 +60,7 @@ class _Sink:
 def operator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Play the operator, and keep the merge state, trace and pause in the test folder."""
     monkeypatch.delenv(ATTEMPT_ENV, raising=False)
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: None)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", lambda _command: None)
     monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness-state.json")
     return tmp_path

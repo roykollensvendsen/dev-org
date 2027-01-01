@@ -7,9 +7,9 @@ import threading
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.agents import diagnosis_engine
-from dev_org.agents.diagnosis_engine import ClaudeCodeDiagnosis
-from dev_org.commands import diagnosis_wiring
+from dev_org.adapters.agents import diagnosis_engine
+from dev_org.adapters.agents.diagnosis_engine import ClaudeCodeDiagnosis
+from dev_org.entries.commands.diagnose import diagnosis_wiring
 
 if TYPE_CHECKING:
     from pathlib import Path

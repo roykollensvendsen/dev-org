@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import issue_check_comment as gate
 
-from dev_org.core.slice_parser import parse_body
+from dev_org.model.slices.slice_parser import parse_body
 
 #: Issue #1668's body as edited at 05.36 UTC on 19 Dec: three numbered
 #: criteria, then a plain note before "## Expected files".
@@ -38,7 +38,7 @@ Part of epic #1608.
 
 - [ ] 1. `dev-org top` has a Quality tab whose first view is the demo's Summary: the system \
 row, then the layers, each with its grades and the bottleneck line, drawn as `summary()` in \
-`docs/design/tui-demo/quality_demo.py` draws it. It reads `dev_org.core.quality.latest()` \
+`docs/design/tui-demo/quality_demo.py` draws it. It reads `dev_org.core.observe.quality.quality.latest()` \
 (#1791) and never measures while keys are pressed. The test \
 `test_the_quality_tab_summary_draws_system_and_layers` shows it.
 - [ ] 2. Pictures of the tab at 80 and 120 columns on main's real data sit next to the \
@@ -52,8 +52,8 @@ under `partial/GH-1668/` tags; continue from the newest.
 
 ## Expected files
 
-- src/dev_org/tui/quality.py
-- src/dev_org/tui/app.py
+- src/dev_org/entries/tui/quality.py
+- src/dev_org/entries/tui/app.py
 - tests/test_tui_quality.py
 - CHANGELOG.md
 

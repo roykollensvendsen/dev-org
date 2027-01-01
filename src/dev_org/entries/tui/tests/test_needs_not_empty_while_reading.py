@@ -13,11 +13,11 @@ from typing import TYPE_CHECKING
 
 from textual.widgets import Static
 
-from dev_org.tui import command
-from dev_org.tui.top import DevOrgTop
+from dev_org.entries.tui import command
+from dev_org.entries.tui.top import DevOrgTop
 
 if TYPE_CHECKING:
-    from dev_org.tui.world import World
+    from dev_org.entries.tui.world import World
 
 
 def _filled() -> World:

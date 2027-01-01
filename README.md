@@ -935,7 +935,7 @@ dev-org follow --task t-GH-77       # watch: the delivery's distinct steps
 ```
 
 A paid run also needs a spending cap per day that every process shares. The
-guard that enforces it is in `src/dev_org/providers/spend.py`; the command
+guard that enforces it is in `src/dev_org/adapters/machines/providers/spend.py`; the command
 that runs work in a rented machine (issue #369) is its first user. Until
 `DEVORG_PAID_RUNS=on` is set (only the exact value `on` counts) and
 `DEVORG_SPEND_CAP_USD_PER_DAY` holds a positive number of dollars, a paid run

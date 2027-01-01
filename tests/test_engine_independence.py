@@ -23,7 +23,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org.agents import (
+from dev_org.adapters.agents import (
     CLAUDE_CODE_VERSION,
     CODEX_VERSION,
     HERMES_VERSION,
@@ -33,12 +33,12 @@ from dev_org.agents import (
     OpenCodeApcAdapter,
     OpenCodeHttpAdapter,
 )
-from dev_org.core.adapter_contracts.engine import AgentAdapter, Capabilities
-from dev_org.core.lifecycle import TaskLifecycle
-from dev_org.gateway.service import GatewayService
-from dev_org.policy.engine import CREATE_PR, MERGE, PolicyEngine, Rule
-from dev_org.state.models import Attempt, Checkpoint, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.foundation.policy.engine import CREATE_PR, MERGE, PolicyEngine, Rule
+from dev_org.foundation.state.models import Attempt, Checkpoint, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.lifecycle import TaskLifecycle
+from dev_org.model.contracts.adapter_contracts.engine import AgentAdapter, Capabilities
 
 #: The real, qualified adapters; each is runtime-checkable against the port.
 QUALIFIED_ADAPTERS = [

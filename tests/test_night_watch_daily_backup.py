@@ -6,7 +6,7 @@ marker names a past day (or none), ``run_daily_backup`` runs the backup
 command and records today, and a call whose marker already names today does
 not run it again. A failed backup still records the day, so a dead store is
 not hammered round after round; the command itself writes the failure's
-reason to the trace and the watch log (proved in src/dev_org/state/tests/test_backup.py).
+reason to the trace and the watch log (proved in src/dev_org/foundation/state/tests/test_backup.py).
 
 The watch function is sourced from scripts/night-watch.sh (which has no
 source-call guard), as the other watch tests do, and driven with a fake

@@ -10,12 +10,12 @@ from textual.css.query import NoMatches
 from textual.widgets import DataTable, Static
 from textual.widgets.data_table import CellDoesNotExist
 
-from dev_org.follow import needs as held
-from dev_org.tui.detail import IssueScreen, SessionScreen
-from dev_org.tui.dialogs import MoveDialog
-from dev_org.tui.needs_hold import ReleaseDialog, what_cell
-from dev_org.tui.widgets import Base, Scroll, Table, fill, spent_of_cap
-from dev_org.tui.world import GREEN, MAG, MARK, RED, Machine, Session, bar, mk, ref
+from dev_org.entries.tui.detail import IssueScreen, SessionScreen
+from dev_org.entries.tui.dialogs import MoveDialog
+from dev_org.entries.tui.needs_hold import ReleaseDialog, what_cell
+from dev_org.entries.tui.widgets import Base, Scroll, Table, fill, spent_of_cap
+from dev_org.entries.tui.world import GREEN, MAG, MARK, RED, Machine, Session, bar, mk, ref
+from dev_org.service.journal.follow import needs as held
 
 #: The line an empty Needs you screen shows, so nothing reads as loading or broken (issue #1386).
 NO_NEEDS = " Nothing waits for you: no approval, decision or failed attempt is open right now."

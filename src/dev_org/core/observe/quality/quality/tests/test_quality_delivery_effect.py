@@ -8,16 +8,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.commands import quality
-from dev_org.core.quality import delivery_effect
-from dev_org.core.quality.deliveries import source_module
+from dev_org.core.observe.quality.quality import delivery_effect
+from dev_org.core.observe.quality.quality.deliveries import source_module
+from dev_org.entries.commands import quality
 
 if TYPE_CHECKING:
     import pytest
 
 NOW = datetime(2026, 12, 24, 12, tzinfo=UTC).timestamp()
 DAY = 86400.0
-QUALITY = "src/dev_org/core/quality/measure.py"
+QUALITY = "src/dev_org/core/observe/quality/quality/measure.py"
 
 
 @dataclass
@@ -58,7 +58,7 @@ def _trace(d: Delivery) -> list[dict[str, Any]]:
 
 
 def _two_modules() -> list[str]:
-    return [QUALITY, "src/dev_org/tui/app.py"]
+    return [QUALITY, "src/dev_org/entries/tui/app.py"]
 
 
 TRACE = [
@@ -80,8 +80,16 @@ TRACE = [
             "t-3",
             "13",
             3,
-            progress_files=["src/dev_org/cli.py", "src/dev_org/core/merge/s.py", "src/dev_org/tui/a.py"],
-            changed_files=["src/dev_org/cli.py", "src/dev_org/core/merge/s.py", "src/dev_org/tui/a.py"],
+            progress_files=[
+                "src/dev_org/cli.py",
+                "src/dev_org/core/merge/steps/merge/s.py",
+                "src/dev_org/entries/tui/a.py",
+            ],
+            changed_files=[
+                "src/dev_org/cli.py",
+                "src/dev_org/core/merge/steps/merge/s.py",
+                "src/dev_org/entries/tui/a.py",
+            ],
             attempts=2,
         )
     ),
@@ -130,7 +138,7 @@ def test_a_delivery_counts_the_modules_of_its_changed_files_not_its_progress() -
             "21",
             1,
             progress_files=["tests/test_only.py"],
-            changed_files=["src/dev_org/cli.py", "src/dev_org/tui/app.py"],
+            changed_files=["src/dev_org/cli.py", "src/dev_org/entries/tui/app.py"],
         )
     )
 
@@ -163,8 +171,8 @@ def test_quality_json_carries_the_delivery_effect_from_the_trace(
 ) -> None:
     (tmp_path / "follow.jsonl").write_text("\n".join(json.dumps(e) for e in TRACE) + "\n", encoding="utf-8")
     monkeypatch.setattr(quality, "kept_or_measured", lambda _checkout: {"modules": []})
-    monkeypatch.setattr("dev_org.core.quality.deliveries.recent", dict)
-    monkeypatch.setattr("dev_org.state.forms.config_dir", lambda: tmp_path)
+    monkeypatch.setattr("dev_org.core.observe.quality.quality.deliveries.recent", dict)
+    monkeypatch.setattr("dev_org.foundation.state.forms.config_dir", lambda: tmp_path)
     monkeypatch.setattr("time.time", lambda: NOW)
 
     doc = quality.as_the_tab_sees_it(tmp_path)
@@ -173,7 +181,7 @@ def test_quality_json_carries_the_delivery_effect_from_the_trace(
 
 
 def test_the_module_map_explains_the_three_numbers() -> None:
-    note = (Path(__file__).resolve().parents[5] / "docs/design/module-map.md").read_text(encoding="utf-8")
+    note = (Path(__file__).resolve().parents[7] / "docs/design/module-map.md").read_text(encoding="utf-8")
 
     for name in ("modules_per_merged_delivery", "first_ci_red_share", "attempts_per_merged_issue"):
         assert f"`{name}`" in note

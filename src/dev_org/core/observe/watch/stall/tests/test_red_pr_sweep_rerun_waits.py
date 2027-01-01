@@ -12,9 +12,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.ready_on_ci_round import WAITING
-from dev_org.core.red_pr_sweep import FAILED_AGAIN, RedPrSweep, noting
-from dev_org.core.stall import watch as stall_watch
+from dev_org.core.merge.ci.red_pr_sweep import FAILED_AGAIN, RedPrSweep, noting
+from dev_org.core.merge.drafts.ready_on_ci_round import WAITING
+from dev_org.core.observe.watch.stall import watch as stall_watch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     import pytest
 
 _TRACE = (
-    (Path(__file__).resolve().parents[5] / "tests") / "fixtures" / "stalls" / "red_waits_for_its_rerun.jsonl"
+    (Path(__file__).resolve().parents[7] / "tests") / "fixtures" / "stalls" / "red_waits_for_its_rerun.jsonl"
 )
 _EVENTS: list[dict[str, Any]] = [json.loads(line) for line in _TRACE.read_text(encoding="utf-8").splitlines()]
 _STALL = _EVENTS[-1]

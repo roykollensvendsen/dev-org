@@ -1,7 +1,7 @@
 """A full module guide gets a trim issue, not a stuck issue (issue #3845).
 
 The ready check refuses an issue whose criteria name a guide already at the
-line limit (:mod:`dev_org.core.board_files`). On 24 December two ready
+line limit (:mod:`dev_org.model.board.board_files`). On 24 December two ready
 issues waited every round on full guides, and the loop only logged it. Now
 the idle groom step files one issue per full guide asking to free two lines,
 naming the issues that wait on it, and files no second one while that is
@@ -15,14 +15,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.board import slice_reasons
-from dev_org.core.board_files import EXPERT_LIMIT, full_expert_reasons
-from dev_org.core.labels import TYPE_DELIVERY_LABEL
+from dev_org.model.board.board import slice_reasons
+from dev_org.model.board.board_files import EXPERT_LIMIT, full_expert_reasons
+from dev_org.model.names.labels import TYPE_DELIVERY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
     Emit = Callable[[str, dict[str, object]], None]
 

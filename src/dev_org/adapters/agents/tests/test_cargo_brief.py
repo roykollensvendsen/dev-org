@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.agents.acp import AcpAdapter
-from dev_org.agents.brief import CARGO_EVIDENCE_RULE, EVIDENCE_RULE, for_folder
-from dev_org.agents.claude_code import ClaudeCodeAdapter
-from dev_org.core.cargo_results import CARGO_OUTPUT, is_rust_project
-from dev_org.core.delivery.evidence import read_junit_results
+from dev_org.adapters.agents.acp import AcpAdapter
+from dev_org.adapters.agents.brief import CARGO_EVIDENCE_RULE, EVIDENCE_RULE, for_folder
+from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
+from dev_org.core.delivery.steps.delivery.evidence import read_junit_results
+from dev_org.model.results.cargo_results import CARGO_OUTPUT, is_rust_project
 
 if TYPE_CHECKING:
     import pathlib

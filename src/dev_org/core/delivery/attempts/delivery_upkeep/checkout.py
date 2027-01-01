@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.state import forms
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     import pathlib
@@ -15,7 +15,7 @@ def default_workspace() -> pathlib.Path:
 
     The checkout is the base git repository every per-delivery worktree is
     created from (ADR-DEV-020). It lives as dev-org's own clone of the project
-    under the repository-clones folder of DEL-R28 (:func:`dev_org.state.forms.repos_dir`,
+    under the repository-clones folder of DEL-R28 (:func:`dev_org.foundation.state.forms.repos_dir`,
     ``~/.local/state/dev-org/repos/dev-org``), never in ``/tmp``: on 14
     December 2026 a clean-up of ``/tmp`` removed the old checkout and every
     delivery after 10.10 ended four seconds after it started, before its

@@ -6,8 +6,8 @@ import threading
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core import merge_pass_clock
-from dev_org.core.merge_timer import MergeTimer
+from dev_org.core.merge.gate import merge_pass_clock
+from dev_org.core.merge.gate.merge_timer import MergeTimer
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -2,12 +2,12 @@
 
 It sits among the shared core modules and imports none of them, so a gateway read
 that stops a delivery (the board read, issue #1867) can raise it without
-importing the delivery runner above it. ``dev_org.core.delivery.errors``
+importing the delivery runner above it. ``dev_org.core.delivery.steps.delivery.errors``
 offers the same class under its old name.
 
 The refusal of a delivery that never started, and its diagnosis, sit here for
 the same reason: the board loop can recognise one without importing the runner
-(issue #2819). ``dev_org.core.delivery`` offers both under their old names.
+(issue #2819). ``dev_org.core.delivery.steps.delivery`` offers both under their old names.
 """
 
 from __future__ import annotations

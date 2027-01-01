@@ -14,9 +14,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from dev_org import cli, loop_control
-from dev_org.commands import status as status_module
-from dev_org.core.board import BoardIssue
+from dev_org import cli
+from dev_org.entries.commands import status as status_module
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop import loop_control
 
 #: The moment every page is read: 2026-12-02, 09:31 UTC, well after local midnight.
 NOW = datetime(2026, 12, 2, 9, 31, tzinfo=UTC).astimezone()

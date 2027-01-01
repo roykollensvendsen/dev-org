@@ -14,14 +14,14 @@ import types
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.commands import check_workers
-from dev_org.commands.doctor import checks
-from dev_org.core import tmux as tmux_core
-from dev_org.core.log import LogRecord
-from dev_org.core.tmux import TmuxSessions, live
-from dev_org.loop_wiring import tmux as loop_tmux
-from dev_org.sinks import records as sinks_records
-from dev_org.state import forms
+from dev_org.core.observe.log.log import LogRecord
+from dev_org.core.run.sessions import tmux as tmux_core
+from dev_org.core.run.sessions.tmux import TmuxSessions, live
+from dev_org.entries.commands.check import check_workers
+from dev_org.entries.commands.doctor import checks
+from dev_org.foundation.state import forms
+from dev_org.service.journal.sinks import records as sinks_records
+from dev_org.service.loop.loop_wiring import tmux as loop_tmux
 
 if TYPE_CHECKING:
     import pathlib
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
     import pytest
 
-    from dev_org.core import hub_checks
+    from dev_org.model.machines import hub_checks
 
 _NOW = datetime(2026, 12, 27, 9, 30, tzinfo=UTC)
 

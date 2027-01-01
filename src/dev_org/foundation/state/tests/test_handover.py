@@ -26,14 +26,14 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents.protocol import Capabilities
+from dev_org.adapters.agents.protocol import Capabilities
 from dev_org.core import HandoverError, HandoverService, TaskLifecycle
-from dev_org.state.messages import Message, MessageInbox
-from dev_org.state.models import Attempt, Checkpoint, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.foundation.state.messages import Message, MessageInbox
+from dev_org.foundation.state.models import Attempt, Checkpoint, Task
+from dev_org.foundation.state.store import InMemoryStore
 
-CORE = Path(__file__).resolve().parents[4] / "src" / "dev_org" / "core"
-ADAPTER_LAYERS = ("dev_org.gateway", "dev_org.agents")
+CORE = Path(__file__).resolve().parents[5] / "src" / "dev_org" / "core"
+ADAPTER_LAYERS = ("dev_org.adapters.gateway", "dev_org.adapters.agents")
 
 
 class FakeEngine:
@@ -83,7 +83,7 @@ def make_checkpoint(*, complete: bool = True) -> Checkpoint:
             attempt_id="a-1",
             task_id="t-1",
             code_reference="devorg-t-1-fix@abc123",
-            test_evidence=["src/dev_org/state/tests/test_queue_priority.py passed"],
+            test_evidence=["src/dev_org/foundation/state/tests/test_queue_priority.py passed"],
             decisions=["the queue must be priority-ordered"],
             wait_conditions=["ci:sha:checks"],
             next_action="merge the PR",
@@ -174,10 +174,10 @@ def _imported_modules(source: str) -> list[str]:
 
 
 def test_the_handover_imports_no_adapter_layer() -> None:
-    source = (CORE / "handover.py").read_text(encoding="utf-8")
+    source = (CORE / "delivery" / "attempts" / "handover.py").read_text(encoding="utf-8")
     adapters = [name for name in _imported_modules(source) if name.startswith(ADAPTER_LAYERS)]
     assert adapters == []
-    assert "dev_org.core.adapter_contracts.engine" in _imported_modules(source)
+    assert "dev_org.model.contracts.adapter_contracts.engine" in _imported_modules(source)
     assert set(inspect.signature(HandoverService).parameters) == {"lifecycle", "store"}
 
 

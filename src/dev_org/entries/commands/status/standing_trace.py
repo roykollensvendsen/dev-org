@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from dev_org.trace_records.trace import RawTraceTail
+    from dev_org.foundation.state.trace_records.trace import RawTraceTail
 
 #: The loop's own records the overview reads: its pauses, what ends them, and refused deliveries.
 _LOOP_KINDS = frozenset({"loop.paused", "loop.resumed", "loop.started", "loop.stopping", "loop.failed"})

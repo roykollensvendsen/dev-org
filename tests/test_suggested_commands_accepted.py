@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.cli import build_parser
-from dev_org.cli_errors import CliError
+from dev_org.service.loop.cli_errors import CliError
 
 if TYPE_CHECKING:
     import argparse
@@ -28,12 +28,12 @@ SOURCE = ROOT / "src" / "dev_org"
 
 #: The source of ``status``, ``next``, ``needs``, ``show`` and the views they share.
 VIEWS = (
-    "cli_view.py",
-    "commands/needs.py",
-    "commands/next.py",
-    "commands/show*.py",
-    "commands/status/*.py",
-    "core/views/*.py",
+    "entries/cli/cli_view.py",
+    "entries/commands/needs.py",
+    "entries/commands/next.py",
+    "entries/commands/show/*.py",
+    "entries/commands/status/*.py",
+    "core/observe/views/views/*.py",
 )
 
 #: The fields whose text becomes an error's ``next:`` line, or a command a view shows.
@@ -209,17 +209,19 @@ def test_every_command_a_view_suggests_is_accepted_by_the_parser() -> None:
     """CLI-R44: what ``status``, ``next``, ``needs``, ``show`` and the shared views tell you to type."""
     suggestions = _in_views(SOURCE)
     # The reading is not blind: it finds commands known to stand in the views.
-    assert {"dev-org transcript 13", "dev-org answer 13 13"} <= _commands(suggestions, "core/views/needs.py")
-    assert "dev-org approve 13" in _commands(suggestions, "commands/status/render.py")
+    assert {"dev-org transcript 13", "dev-org answer 13 13"} <= _commands(
+        suggestions, "core/observe/views/views/needs.py"
+    )
+    assert "dev-org approve 13" in _commands(suggestions, "entries/commands/status/render.py")
     assert _refused(suggestions, ROOT) == []
 
 
 def test_every_command_an_error_names_as_the_next_step_is_accepted_by_the_parser() -> None:
     """CLI-R44: the ``next:`` line of an error, written in place, kept under a name or printed."""
     suggestions = _in_next_lines(SOURCE)
-    assert "dev-org show 13" in _commands(suggestions, "commands/approve.py")
-    assert "dev-org import FILE" in _commands(suggestions, "work_import_wiring.py")
-    assert "dev-org deliver 13" in _commands(suggestions, "commands/stop_issue.py")
+    assert "dev-org show 13" in _commands(suggestions, "entries/commands/approve.py")
+    assert "dev-org import FILE" in _commands(suggestions, "service/board/work_import_wiring.py")
+    assert "dev-org deliver 13" in _commands(suggestions, "entries/commands/stop/stop_issue.py")
     assert _refused(suggestions, ROOT) == []
 
 
@@ -239,10 +241,10 @@ def refuse(number):
 
 def test_a_made_up_suggestion_is_refused_with_its_file_line_and_command(tmp_path: Path) -> None:
     """An unknown command in a view, and an unknown option in a ``next:`` line, are each named."""
-    view = tmp_path / "commands" / "needs.py"
-    view.parent.mkdir()
+    view = tmp_path / "entries" / "commands" / "needs.py"
+    view.parent.mkdir(parents=True)
     view.write_text(_MADE_UP)
-    option = "commands/needs.py:3: `dev-org doctor --bogus`: unrecognized arguments: --bogus"
-    command = 'commands/needs.py:7: `dev-org aprove 13`: there is no command "aprove"'
+    option = "entries/commands/needs.py:3: `dev-org doctor --bogus`: unrecognized arguments: --bogus"
+    command = 'entries/commands/needs.py:7: `dev-org aprove 13`: there is no command "aprove"'
     assert _refused(_in_views(tmp_path), tmp_path) == [option, command]
     assert _refused(_in_next_lines(tmp_path), tmp_path) == [option]

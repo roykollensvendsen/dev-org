@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow.stale_quality import moment
+from dev_org.core.observe.flow.flow.stale_quality import moment
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence

@@ -21,9 +21,9 @@ from collections import deque
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.flow.lesson_returns import ClosedLessons
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL, TYPE_DELIVERY_LABEL
-from dev_org.state import forms
+from dev_org.core.observe.flow.flow.lesson_returns import ClosedLessons
+from dev_org.foundation.state import forms
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, READY_LABEL, TYPE_DELIVERY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -38,30 +38,33 @@ LABEL = "prio:1"
 #: loop takes no issue without them. A rule missing here waits for the operator.
 _FILES: dict[str, tuple[str, ...]] = {
     "green-not-armed": (
-        "src/dev_org/core/merge/arm_every.py",
-        "src/dev_org/core/merge/tests/test_merge_arm_every.py",
+        "src/dev_org/core/merge/steps/merge/arm_every.py",
+        "src/dev_org/core/merge/steps/merge/tests/test_merge_arm_every.py",
     ),
-    "red-not-handed-back": ("src/dev_org/core/red_pr_sweep.py", "tests/test_red_pr_sweep.py"),
-    "skipped-again": ("src/dev_org/core/repeat_guard.py", "tests/test_repeat_guard.py"),
-    "lane-on-closed-issue": ("src/dev_org/core/reconcile.py", "tests/test_reconcile.py"),
+    "red-not-handed-back": ("src/dev_org/core/merge/ci/red_pr_sweep.py", "tests/test_red_pr_sweep.py"),
+    "skipped-again": ("src/dev_org/core/board/loop/repeat_guard.py", "tests/test_repeat_guard.py"),
+    "lane-on-closed-issue": ("src/dev_org/core/board/loop/reconcile.py", "tests/test_reconcile.py"),
     "green-behind-blocker": (
-        "src/dev_org/core/stall/relief.py",
-        "src/dev_org/core/stall/tests/test_stall_relief.py",
+        "src/dev_org/core/observe/watch/stall/relief.py",
+        "src/dev_org/core/observe/watch/stall/tests/test_stall_relief.py",
     ),
-    "red-ready-pr": ("src/dev_org/core/ci_handback.py", "tests/test_ci_handback.py"),
-    "checks-unfinished": ("src/dev_org/core/ci_rerun.py", "tests/test_ci_rerun.py"),
+    "red-ready-pr": ("src/dev_org/core/merge/ci/ci_handback.py", "tests/test_ci_handback.py"),
+    "checks-unfinished": ("src/dev_org/core/merge/ci/ci_rerun.py", "tests/test_ci_rerun.py"),
     "conflict-left": (
-        "src/dev_org/core/merge/conflict_resolve.py",
-        "src/dev_org/core/merge/tests/test_merge_hands_conflicts_on.py",
+        "src/dev_org/core/merge/steps/merge/conflict_resolve.py",
+        "src/dev_org/core/merge/steps/merge/tests/test_merge_hands_conflicts_on.py",
     ),
-    "green-draft-unchanged": ("src/dev_org/core/green_draft.py", "tests/test_green_draft_moves_on.py"),
+    "green-draft-unchanged": (
+        "src/dev_org/core/merge/drafts/green_draft.py",
+        "tests/test_green_draft_moves_on.py",
+    ),
     "rereview-overdue": (
-        "src/dev_org/core/merge/review_ask.py",
-        "src/dev_org/core/merge/tests/test_review_ask.py",
+        "src/dev_org/core/merge/steps/merge/review_ask.py",
+        "src/dev_org/core/merge/steps/merge/tests/test_review_ask.py",
     ),
     "merged-issue-open": (
-        "src/dev_org/core/merge/merged_record.py",
-        "src/dev_org/core/merge/tests/test_merge_record.py",
+        "src/dev_org/core/merge/steps/merge/merged_record.py",
+        "src/dev_org/core/merge/steps/merge/tests/test_merge_record.py",
     ),
 }
 

@@ -6,9 +6,9 @@ import argparse
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.commands import who
-from dev_org.core import folder_files, maintainers
-from dev_org.core.board_files import EXPERT_LIMIT
+from dev_org.core.plan.modules import folder_files, maintainers
+from dev_org.entries.commands import who
+from dev_org.model.board.board_files import EXPERT_LIMIT
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     import pytest
 
 ROOT = maintainers.default_root()
-FOLDER = ROOT / "src" / "dev_org" / "loop_wiring"
+FOLDER = ROOT / "src" / "dev_org" / "service" / "loop" / "loop_wiring"
 SECTIONS = (
     "What it is for",
     "Its files",
@@ -44,12 +44,12 @@ def test_the_guide_is_short_and_answers_each_question() -> None:
 
 
 def test_who_names_the_guide_as_the_module_expert(capsys: pytest.CaptureFixture[str]) -> None:
-    target = "src/dev_org/loop_wiring/merge_pass.py"
+    target = "src/dev_org/service/loop/loop_wiring/merge_pass.py"
     args = argparse.Namespace(target=target, repo="owner/repo", json=False)
 
     assert who.who(args, read_body=lambda _repo, _number: "", root=ROOT) == 0
 
-    assert "module expert: src/dev_org/loop_wiring/AGENTS.md" in capsys.readouterr().out
+    assert "module expert: src/dev_org/service/loop/loop_wiring/AGENTS.md" in capsys.readouterr().out
 
 
 def test_the_guide_keeps_no_list_of_files_by_hand() -> None:
@@ -69,8 +69,8 @@ def test_a_file_without_a_first_sentence_is_named(tmp_path: Path) -> None:
 
 
 def test_the_brief_lists_the_folder_files_from_their_first_sentences() -> None:
-    picked = maintainers.pick(["src/dev_org/loop_wiring/merge_pass.py"], ROOT)
+    picked = maintainers.pick(["src/dev_org/service/loop/loop_wiring/merge_pass.py"], ROOT)
     text = maintainers.brief(picked)
 
-    assert "The files in `src/dev_org/loop_wiring/`" in text
+    assert "The files in `src/dev_org/service/loop/loop_wiring/`" in text
     assert "- `tmux.py`: The loop's tmux tick." in text

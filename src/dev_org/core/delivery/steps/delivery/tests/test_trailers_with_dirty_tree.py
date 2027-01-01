@@ -13,14 +13,19 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from dev_org.core.delivery import VERIFY_BUDGET_S, DeliveryRunner
-from dev_org.core.delivery.dirty_rewrite import KEPT_REF_PREFIX
-from dev_org.core.delivery.tests.test_delivery import FakeBoard, FakeEngine, FakeGateway, FakeGit
+from dev_org.core.delivery.steps.delivery import VERIFY_BUDGET_S, DeliveryRunner
+from dev_org.core.delivery.steps.delivery.dirty_rewrite import KEPT_REF_PREFIX
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import (
+    FakeBoard,
+    FakeEngine,
+    FakeGateway,
+    FakeGit,
+)
 
 if TYPE_CHECKING:
     import pathlib
 
-    from dev_org.state.models import Attempt
+    from dev_org.foundation.state.models import Attempt
 
 BRANCH = "devorg/77-dirty-tree"
 

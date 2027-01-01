@@ -17,11 +17,11 @@ from pathlib import Path
 import pytest
 from _nested_run import plain_env
 
-from dev_org.state import forms
+from dev_org.foundation.state import forms
 
 #: The repository root (it holds ``conftest``) and the shared tests folder (it holds its helpers),
 #: both put on the child's import path so it loads ``conftest``.
-_ROOT = Path(__file__).resolve().parents[4]
+_ROOT = Path(__file__).resolve().parents[5]
 _TESTS = _ROOT / "tests"
 
 #: A child test that starts a Python child writing ``__TARGET__`` and ignores its failure.

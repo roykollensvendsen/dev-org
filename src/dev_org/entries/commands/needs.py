@@ -15,11 +15,11 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view
-from dev_org.commands import status as _status
-from dev_org.core import stall_memory
-from dev_org.core.views.needs import merged_stalls, open_needs, stall_need_line
-from dev_org.follow import needs as _held
+from dev_org.core.observe.views.views.needs import merged_stalls, open_needs, stall_need_line
+from dev_org.core.observe.watch import stall_memory
+from dev_org.entries.cli import cli_shell, cli_view
+from dev_org.entries.commands import status as _status
+from dev_org.service.journal.follow import needs as _held
 
 if TYPE_CHECKING:
     import argparse

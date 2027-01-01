@@ -18,13 +18,13 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.flow.ready_top_blocker import RULE, UNDO_HINT, no_relief_reason
-from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.idle_watch.idle import IdleWatch
-from dev_org.loop_wiring.flow_watch import ready_blocker_watch
+from dev_org.core.observe.flow.flow.ready_top_blocker import RULE, UNDO_HINT, no_relief_reason
+from dev_org.core.observe.flow.flow.top_blocker import top_blocker
+from dev_org.core.observe.watch.idle_watch.idle import IdleWatch
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring.flow_watch import ready_blocker_watch
 
-FIXTURE = (Path(__file__).resolve().parents[5] / "tests") / "fixtures" / "flow" / "stall_3606.jsonl"
+FIXTURE = (Path(__file__).resolve().parents[7] / "tests") / "fixtures" / "flow" / "stall_3606.jsonl"
 LIMIT = timedelta(minutes=15)
 BLOCKER = "3325"
 WAITING = ("3454", "3471", "3472", "3489", "3490", "3491", "3492")
@@ -34,7 +34,7 @@ _PRIVATE = re.compile(
 )
 SLICE = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
-    "## Expected files\n\n- src/dev_org/core/flow/top_blocker.py\n\n## Depends on\n\n- nothing\n"
+    "## Expected files\n\n- src/dev_org/core/observe/flow/flow/top_blocker.py\n\n## Depends on\n\n- nothing\n"
 )
 
 

@@ -20,7 +20,7 @@ import struct
 import subprocess
 from dataclasses import dataclass
 
-from dev_org.providers.attestation.common import AttestationError, VerificationLevel
+from dev_org.adapters.machines.providers.attestation.common import AttestationError, VerificationLevel
 
 #: The TDX v4 quote header is 48 bytes; the TD report body 584 bytes after it.
 HEADER_SIZE = 48

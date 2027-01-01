@@ -7,11 +7,11 @@ import pathlib
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core import queue_insight
-from dev_org.core.queue_insight import QueueInsight
-from dev_org.state.models import Attempt, CiWaitCondition, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.board.loop import queue_insight
+from dev_org.core.board.loop.queue_insight import QueueInsight
+from dev_org.foundation.state.models import Attempt, CiWaitCondition, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
 
 _CREATED = datetime(2026, 12, 1, 8, 0, tzinfo=UTC)
 _REPORTED = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)

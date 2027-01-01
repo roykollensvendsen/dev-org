@@ -10,10 +10,10 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.core.adapter_contracts.conflict import ConflictHandOff
-from dev_org.gateway import protocol
+from dev_org.adapters.gateway import protocol
+from dev_org.model.contracts.adapter_contracts.conflict import ConflictHandOff
 
-CORE = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org" / "core"
+CORE = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org" / "core"
 
 #: The core's imports from ``dev_org.gateway`` after the conflict hand-off
 #: contract moved too (issue #3691): none are left.
@@ -28,7 +28,7 @@ def gateway_imports(core: pathlib.Path) -> list[str]:
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             found.extend(f"{path.relative_to(core)}: {name}" for name in _modules(node))
-    return [entry for entry in found if entry.split(": ", 1)[1].startswith("dev_org.gateway")]
+    return [entry for entry in found if entry.split(": ", 1)[1].startswith("dev_org.adapters.gateway")]
 
 
 def _modules(node: ast.AST) -> list[str]:
@@ -50,9 +50,14 @@ def test_the_core_imports_of_the_gateway_only_go_down() -> None:
 
 def test_a_new_core_import_of_the_gateway_is_counted(tmp_path: pathlib.Path) -> None:
     """A planted import, at the top or inside a type-checking block, is counted."""
-    (tmp_path / "a.py").write_text("from dev_org.gateway.protocol import BoardAdapter\n")
-    (tmp_path / "b.py").write_text("if True:\n    import dev_org.gateway.local\nimport dev_org.state\n")
-    assert gateway_imports(tmp_path) == ["a.py: dev_org.gateway.protocol", "b.py: dev_org.gateway.local"]
+    (tmp_path / "a.py").write_text("from dev_org.adapters.gateway.protocol import BoardAdapter\n")
+    (tmp_path / "b.py").write_text(
+        "if True:\n    import dev_org.adapters.gateway.local\nimport dev_org.foundation.state\n"
+    )
+    assert gateway_imports(tmp_path) == [
+        "a.py: dev_org.adapters.gateway.protocol",
+        "b.py: dev_org.adapters.gateway.local",
+    ]
 
 
 def test_the_gateway_re_exports_the_core_conflict_contract() -> None:

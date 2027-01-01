@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.epic_bootstrap import DuplicateEpicError, EpicBootstrap
+from dev_org.core.plan.spec.epic_bootstrap import DuplicateEpicError, EpicBootstrap
 
 
 class FakeBoard:

@@ -17,17 +17,17 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.flow import fix_effect
-from dev_org.core.flow import losses as flow_losses
-from dev_org.core.flow.losses_daily import RECORDED
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
-from dev_org.core.slice_faults import parse_body, parse_issue
-from dev_org.core.slice_parser import FILES_MAX, TITLE_MAX
+from dev_org.core.observe.flow.flow import fix_effect
+from dev_org.core.observe.flow.flow import losses as flow_losses
+from dev_org.core.observe.flow.flow.losses_daily import RECORDED
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, READY_LABEL
+from dev_org.model.slices.slice_faults import parse_body, parse_issue
+from dev_org.model.slices.slice_parser import FILES_MAX, TITLE_MAX
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
     Record = Mapping[str, object]
 

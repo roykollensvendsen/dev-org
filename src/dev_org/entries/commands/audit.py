@@ -29,16 +29,18 @@ import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, cli_shell, gh_app_run, settings, workspace_wiring
-from dev_org.cli_shell import unreachable
-from dev_org.core import audit_door as audit_core
-from dev_org.state.store import InMemoryStore
-from dev_org.trace_records import trace as follow_trace
+from dev_org.core.observe.watch import audit_door as audit_core
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.cli.cli_shell import unreachable
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.state.trace_records import trace as follow_trace
+from dev_org.service import settings
+from dev_org.service.hosts import board_wiring, gh_app_run, workspace_wiring
 
 if TYPE_CHECKING:
     import argparse
 
-    from dev_org.core.audit_door import BoardIssue
+    from dev_org.core.observe.watch.audit_door import BoardIssue
 
 #: The GitHub repository the command reads, as the other board commands do.
 _REPO_DEFAULT = "roykollensvendsen/dev-org"

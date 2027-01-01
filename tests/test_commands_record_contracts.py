@@ -3,7 +3,7 @@
 ``Store`` is the contract for every kind of record. These tests pin that no
 command module imports it, and that the status, show and health commands ask
 for named small contracts. The quality measure itself is read over the real
-source by ``src/dev_org/state/tests/test_architecture_store.py``.
+source by ``src/dev_org/foundation/state/tests/test_architecture_store.py``.
 """
 
 from __future__ import annotations
@@ -11,11 +11,11 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import history
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import history
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
-COMMANDS = SRC / "commands"
+COMMANDS = SRC / "entries" / "commands"
 WHOLE = frozenset({"Store"})
 
 
@@ -23,7 +23,7 @@ def _imported_names(path: pathlib.Path) -> set[str]:
     tree = ast.parse(path.read_text(encoding="utf-8"))
     found: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("dev_org.state"):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("dev_org.foundation.state"):
             found.update(alias.name for alias in node.names)
     return found
 

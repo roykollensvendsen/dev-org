@@ -7,9 +7,9 @@ owner had taken the label off, so its approval never lifted the hold.
 
 from __future__ import annotations
 
-from dev_org.core.labels import NEEDS_HUMAN_LABEL
-from dev_org.core.merge import PullRequest
-from dev_org.core.merge.review_ask import LABELLED, LET_GO, ask_for_review, lift_if_reviewed
+from dev_org.core.merge.steps.merge import PullRequest
+from dev_org.core.merge.steps.merge.review_ask import LABELLED, LET_GO, ask_for_review, lift_if_reviewed
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL
 
 
 class _Gateway:

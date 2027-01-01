@@ -13,7 +13,7 @@ from rich.text import Text
 from textual.screen import ModalScreen
 from textual.widgets import Static
 
-from dev_org.follow import needs
+from dev_org.service.journal.follow import needs
 
 if TYPE_CHECKING:
     from textual import events

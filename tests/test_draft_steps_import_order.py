@@ -12,22 +12,26 @@ from __future__ import annotations
 import pathlib
 import tomllib
 
-from dev_org.commands import modules as module_map
+from dev_org.entries.commands import modules as module_map
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
-RENAMES = tomllib.loads((SRC / "core" / "quality" / "renames.toml").read_text())["renames"]
+RENAMES = tomllib.loads((SRC / "core" / "observe" / "quality" / "quality" / "renames.toml").read_text())[
+    "renames"
+]
+#: Every measured module by the name it has in the layer folders: the rename table's new names.
+MEASURED = frozenset(RENAMES.values())
 #: The two modules the draft steps' shared reading moved into.
-MOVED_DOWN = ("core.junit_results", "core.board_holds")
+MOVED_DOWN = ("model.results.junit_results", "model.board.board_holds")
 #: The layers a model module may import (ADR-DEV-047, rule 1).
 BELOW_OR_MODEL = ("foundation", "model")
 
 
 def _measured(target: str) -> str | None:
-    """The measured module (a rename-table key) a dotted import name falls in, longest first."""
+    """The measured module (a rename-table new name) a dotted import name falls in, longest first."""
     parts = target.removeprefix("dev_org.").split(".")
     for n in range(len(parts), 0, -1):
         key = ".".join(parts[:n])
-        if key in RENAMES:
+        if key in MEASURED:
             return key
     return None
 
@@ -40,13 +44,16 @@ def _imported_modules(module: str) -> set[str]:
 
 def test_the_draft_steps_import_no_delivery_or_audit_module() -> None:
     """AC1: no edge from the draft body to delivery code, nor from the dead-draft step to the audit."""
-    assert _imported_modules("core.draft_body").isdisjoint({"core.checks_handback", "core.retry_failures"})
-    assert "core.audit" not in _imported_modules("core.dead_draft")
+    assert _imported_modules("core.merge.drafts.draft_body").isdisjoint(
+        {"core.delivery.checks.checks_handback", "core.delivery.attempts.retry_failures"}
+    )
+    assert "core.observe.watch.audit" not in _imported_modules("core.merge.drafts.dead_draft")
 
 
 def test_the_moved_modules_sit_in_the_model_layer_and_import_only_below() -> None:
     """AC2: each moved module's row is in the model layer, and it imports only foundation or model."""
     for module in MOVED_DOWN:
-        assert RENAMES[module].split(".")[0] == "model", module
-        layers = {RENAMES[target].split(".")[0] for target in _imported_modules(module)}
+        assert module in MEASURED, module
+        assert module.split(".")[0] == "model", module
+        layers = {target.split(".")[0] for target in _imported_modules(module)}
         assert layers <= set(BELOW_OR_MODEL), (module, layers)

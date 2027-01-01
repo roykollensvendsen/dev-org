@@ -13,13 +13,13 @@ from typing import TYPE_CHECKING, Any
 
 from textual.widgets import TabbedContent
 
-from dev_org.commands import stats as stats_cmd
-from dev_org.commands import stats_checks, stats_series
-from dev_org.tui import screens, stats_charts
-from dev_org.tui import stats as stats_tab
-from dev_org.tui.tests import shots as picture_folder
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org.entries.commands import stats as stats_cmd
+from dev_org.entries.commands.stats import stats_checks, stats_series
+from dev_org.entries.tui import screens, stats_charts
+from dev_org.entries.tui import stats as stats_tab
+from dev_org.entries.tui.tests import shots as picture_folder
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
 
 if TYPE_CHECKING:
     import pathlib

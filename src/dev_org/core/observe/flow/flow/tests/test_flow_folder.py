@@ -1,6 +1,6 @@
 """The merge-rate diagnosis lives in a folder of its own (issue #2022).
 
-The move into ``dev_org.core.flow`` changes no behaviour: the 18 December
+The move into ``dev_org.core.observe.flow.flow`` changes no behaviour: the 18 December
 merge stall, replayed through the moved diagnosis, gives exactly the
 findings it gave from the old ``flow_diagnosis`` module.
 """
@@ -17,17 +17,17 @@ from tests.test_architecture import DECLARED_USES, SRC, undeclared_imports
 from tests.test_module_uses_declared import imported_names
 
 from dev_org import cli
-from dev_org.commands import diagnose as diagnose_command
-from dev_org.commands import modules as module_map
-from dev_org.core.flow import FlowView, events
-from dev_org.core.flow.diagnosis import diagnose
-from dev_org.trace_records import trace as follow_trace
+from dev_org.core.observe.flow.flow import FlowView, events
+from dev_org.core.observe.flow.flow.diagnosis import diagnose
+from dev_org.entries.commands import diagnose as diagnose_command
+from dev_org.entries.commands import modules as module_map
+from dev_org.foundation.state.trace_records import trace as follow_trace
 
 if TYPE_CHECKING:
     import pytest
 
-CORE = Path(__file__).resolve().parents[5] / "src" / "dev_org" / "core"
-TRACE = (Path(__file__).resolve().parents[5] / "tests") / "fixtures" / "trace_20261218_merge_stall.jsonl"
+CORE = Path(__file__).resolve().parents[7] / "src" / "dev_org" / "core"
+TRACE = (Path(__file__).resolve().parents[7] / "tests") / "fixtures" / "trace_20261218_merge_stall.jsonl"
 
 #: The findings the old ``dev_org.core.flow_diagnosis`` gave for this
 #: replay, recorded before the move: kind, subjects, minutes, issues, attempts.
@@ -77,7 +77,7 @@ PRINTED_BEFORE_THE_MOVE = [
 
 
 def test_the_flow_files_live_in_their_own_folder() -> None:
-    parts = {path.name for path in (CORE / "flow").glob("*.py")}
+    parts = {path.name for path in (CORE / "observe" / "flow" / "flow").glob("*.py")}
     assert parts >= {"__init__.py", "events.py", "rate.py", "hourly.py", "diagnosis.py", "response.py"}
     assert sorted(path.name for path in CORE.glob("flow*.py")) == []
     assert not (CORE / "flow.py").exists()
@@ -124,13 +124,13 @@ def test_the_replayed_merge_stall_gives_the_same_findings_as_before_the_move() -
 
 
 #: The module's name in its ``module.toml`` (issue #2721, MOD-R2).
-NAME = "dev_org.core.flow"
+NAME = "dev_org.core.observe.flow.flow"
 
 
 def test_the_merge_rate_module_lists_exactly_what_it_imports() -> None:
     modules = module_map.read_modules(SRC)
     flow = next(module for module in modules if module.name == NAME)
-    assert flow.folder == CORE / "flow"
+    assert flow.folder == CORE / "observe" / "flow" / "flow"
     assert flow.uses, "the merge-rate module's module.toml lists no uses"
     assert undeclared_imports(flow.folder, modules) == []
     imported = imported_names(NAME, modules)
@@ -142,11 +142,11 @@ def test_the_merge_rate_module_lists_exactly_what_it_imports() -> None:
 def test_an_unlisted_import_from_the_merge_rate_module_is_refused(tmp_path: Path) -> None:
     sample = tmp_path / "flow"
     sample.mkdir()
-    shutil.copy(CORE / "flow" / DECLARED_USES, sample / DECLARED_USES)
-    (sample / "fine.py").write_text("from dev_org.core.labels import READY_LABEL\n")
-    (sample / "stray.py").write_text("from dev_org.settings import Setting\n")
+    shutil.copy(CORE / "observe" / "flow" / "flow" / DECLARED_USES, sample / DECLARED_USES)
+    (sample / "fine.py").write_text("from dev_org.model.names.labels import READY_LABEL\n")
+    (sample / "stray.py").write_text("from dev_org.service.settings import Setting\n")
     assert undeclared_imports(sample, module_map.read_modules(SRC)) == [
-        "dev_org.core.flow (stray.py) imports dev_org.settings.Setting, which it does not declare",
+        f"{NAME} (stray.py) imports dev_org.service.settings.Setting, which it does not declare",
     ]
 
 

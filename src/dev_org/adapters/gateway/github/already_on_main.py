@@ -1,7 +1,7 @@
 """GitHub's side of stopping an issue whose work is already on main (issue #1801).
 
 The core decides when an issue's work is on main
-(:mod:`dev_org.core.already_on_main`); this mixin carries the decision to
+(:mod:`dev_org.core.board.loop.already_on_main`); this mixin carries the decision to
 GitHub: a close as duplicate, and the recent merged pull requests with the
 files they touched, read only when a verdict needs them.
 """
@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from dev_org.gateway.github.client import JSON
+    from dev_org.adapters.gateway.github.client import JSON
 
 #: How a pull request body names the issue it closes.
 _CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)", re.IGNORECASE)

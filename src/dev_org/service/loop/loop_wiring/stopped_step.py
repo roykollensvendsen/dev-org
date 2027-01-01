@@ -1,6 +1,6 @@
 """The idle groomer's reader and writer for issues that stopped (issue #4109).
 
-The core's :mod:`dev_org.core.stopped_groom` chooses what happens to a
+The core's :mod:`dev_org.core.plan.groom.stopped_groom` chooses what happens to a
 ``stopped`` issue; this adapter gathers the facts it chooses from and carries
 the choice out on the board (ADR-DEV-012). The facts come from the issue's
 comments (the stop's diagnosis, the last report, the kept tag or pushed
@@ -14,18 +14,18 @@ import re
 import subprocess
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core import attempt_count
-from dev_org.core.flow.same_test_hold import FAILS_KIND, MOVING_KIND
-from dev_org.core.released_split import named_tests, saved_tag
-from dev_org.core.set_aside import aside_of, had_last_round, waits_for
-from dev_org.core.stopped_groom import HOLD_MARKER, TOO_BIG, StoppedChoice, StoppedIssue
-from dev_org.git_run import run_git
+from dev_org.core.observe.flow.flow.same_test_hold import FAILS_KIND, MOVING_KIND
+from dev_org.core.plan.groom.stopped_groom import HOLD_MARKER, TOO_BIG, StoppedChoice, StoppedIssue
+from dev_org.foundation.support.git_run import run_git
+from dev_org.model.backlog.set_aside import aside_of, had_last_round, waits_for
+from dev_org.model.results import attempt_count
+from dev_org.model.slices.released_split import named_tests, saved_tag
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from pathlib import Path
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: The diagnoses a stop's comments may name, newest first wins.
 KINDS = TOO_BIG | {

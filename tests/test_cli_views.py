@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import pytest
 
-from dev_org.cli_view import (
+from dev_org.entries.cli.cli_view import (
     MARKS,
     NARROW_WIDTH,
     QUIET_AFTER,

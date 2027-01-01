@@ -9,7 +9,7 @@ refused this way on 17 December.
 
 from __future__ import annotations
 
-from dev_org.core.lifecycle import criterion_evidence
+from dev_org.model.board.lifecycle import criterion_evidence
 
 NAMED = "tests/test_cart.py::test_cart_total_includes_shipping"
 TEXT = "The cart total includes shipping."

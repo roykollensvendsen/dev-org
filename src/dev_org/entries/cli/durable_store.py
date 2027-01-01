@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.hub_store import open_hub_store
+from dev_org.service.hosts.hub_store import open_hub_store
 
 if TYPE_CHECKING:
-    from dev_org.state.models import Task
-    from dev_org.state.pg.pg_store import PostgresStore
-    from dev_org.state.store import TaskStore
+    from dev_org.foundation.state.models import Task
+    from dev_org.foundation.state.pg.pg_store import PostgresStore
+    from dev_org.foundation.state.store import TaskStore
 
 
 def open_store(*, read_only: bool = False) -> PostgresStore | None:
@@ -22,7 +22,7 @@ def open_store(*, read_only: bool = False) -> PostgresStore | None:
 
     ``read_only`` (true for the pure observer commands) constructs a store
     that performs no DDL (issue #169). Direct store reach is hub-only (issue
-    #211): :func:`dev_org.hub_store.open_hub_store` refuses a node or session
+    #211): :func:`dev_org.service.hosts.hub_store.open_hub_store` refuses a node or session
     before any connection, so they go through the control-plane API instead.
     """
     return open_hub_store(read_only=read_only)

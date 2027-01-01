@@ -11,12 +11,19 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.commands import work
-from dev_org.core import ci_handback, ready_on_ci_round, red_pr_sweep
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.ci_handback import (
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.adapters.gateway import github_ci_handback
+from dev_org.adapters.gateway.github import ci
+from dev_org.adapters.gateway.github_ci_handback import (
+    PartialPr,
+    give_up_on,
+    partial_pr,
+    red_run_source,
+    releases,
+)
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.merge.ci import ci_handback, red_pr_sweep
+from dev_org.core.merge.ci.ci_handback import (
     CI_EVENT,
     CI_HEADING,
     GAVE_UP_EVENT,
@@ -26,18 +33,18 @@ from dev_org.core.ci_handback import (
     red_run,
     review_or_ci,
 )
-from dev_org.core.job_log import failing_tests
-from dev_org.core.labels import PARTIAL_LABEL
-from dev_org.core.review_retry import ReviewRetry
-from dev_org.core.stall import watch as stall_watch
-from dev_org.gateway import github_ci_handback
-from dev_org.gateway.github import ci
-from dev_org.gateway.github_ci_handback import PartialPr, give_up_on, partial_pr, red_run_source, releases
+from dev_org.core.merge.drafts import ready_on_ci_round
+from dev_org.core.merge.gate.review_retry import ReviewRetry
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.entries.commands import work
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.names.labels import PARTIAL_LABEL
+from dev_org.model.results.job_log import failing_tests
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from dev_org.core.sent_back import SentBack
+    from dev_org.model.results.sent_back import SentBack
 
 HEAD = "abc123def4567890"
 LOG = "\n".join(f"line {n}" for n in range(1, 121)) + "\n\x1b[31mFAILED tests/test_x.py::test_y\x1b[0m"
@@ -409,7 +416,9 @@ def test_trace_3399_without_the_attempt_the_restarted_loop_reruns_pr_3354_again(
 # rerun, yet the merge pass still said the PR waited for one, and red-ready-pr stalled.
 _THRICE_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_ready_after_three_reruns.jsonl"
 _THRICE_ISSUE = BoardIssue(external_id="GH-3213", title="a Rust project's quality tab", has_open_pr=True)
-_THRICE_LOG = "FAILED src/dev_org/tui/tests/test_tui_quality_trend.py::test_the_coupling_trend - TypeError"
+_THRICE_LOG = (
+    "FAILED src/dev_org/entries/tui/tests/test_tui_quality_trend.py::test_the_coupling_trend - TypeError"
+)
 
 
 def _thrice_stall() -> dict[str, Any]:
@@ -750,7 +759,7 @@ def test_trace_3556_a_hand_back_starts_pr_3345s_red_wait_afresh(tmp_path: Path) 
     assert [(e, p["subject"]) for e, p in events if e == "flow.stalled"] == [("flow.stalled", "PR #3345")]
 
 
-_STALL_TEST = "src/dev_org/tui/tests/test_needs_stalls.py::test_every_stall_rule_has_plain_words"
+_STALL_TEST = "src/dev_org/entries/tui/tests/test_needs_stalls.py::test_every_stall_rule_has_plain_words"
 _STALL_LOG = (
     f"FAILED {_STALL_TEST} - AssertionError: add plain words to STALL_WHY in follow/needs.py"
     " for: rereview-overdue" + " x" * 300

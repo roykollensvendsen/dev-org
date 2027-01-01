@@ -11,8 +11,10 @@ import argparse
 import subprocess
 from typing import TYPE_CHECKING, Any
 
-from dev_org import board_wiring, settings
-from dev_org.commands import check, check_speed
+from dev_org.entries.commands import check
+from dev_org.entries.commands.check import check_speed
+from dev_org.service import settings
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     from pathlib import Path

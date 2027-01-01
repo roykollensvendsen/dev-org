@@ -7,10 +7,10 @@ import subprocess
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.agents import diagnosis_engine, session_processes
-from dev_org.agents.diagnosis_engine import SCRATCH_REMOVED, ClaudeCodeDiagnosis
-from dev_org.core.failure_diagnosis import prompt
-from dev_org.core.repeat_guard import Attempt
+from dev_org.adapters.agents import diagnosis_engine, session_processes
+from dev_org.adapters.agents.diagnosis_engine import SCRATCH_REMOVED, ClaudeCodeDiagnosis
+from dev_org.core.board.loop.repeat_guard import Attempt
+from dev_org.core.delivery.failures.failure_diagnosis import prompt
 
 if TYPE_CHECKING:
     from pathlib import Path

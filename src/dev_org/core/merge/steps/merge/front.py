@@ -11,12 +11,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.merge.service import MergeService
+from dev_org.core.merge.steps.merge.service import MergeService
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.merge.model import MergeGateway, MergeStateStore
+    from dev_org.core.merge.steps.merge.model import MergeGateway, MergeStateStore
 
 
 @dataclass(frozen=True)

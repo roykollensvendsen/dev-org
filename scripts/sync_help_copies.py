@@ -21,7 +21,7 @@ import shlex
 import sys
 from collections.abc import Callable
 
-from dev_org.core.delivery.checks import run_check
+from dev_org.core.delivery.steps.delivery.checks import run_check
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REWRITE = "uv run python scripts/sync_help_copies.py"

@@ -11,10 +11,10 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery.attempt_steps import AttemptStepsMixin
-from dev_org.core.delivery.pr_body import PrBodyMixin, PrFacts
-from dev_org.core.lifecycle import OUTCOME_COMPLETE, AttemptOutcome
-from dev_org.core.log import claimed_line
+from dev_org.core.delivery.steps.delivery.attempt_steps import AttemptStepsMixin
+from dev_org.core.delivery.steps.delivery.pr_body import PrBodyMixin, PrFacts
+from dev_org.core.observe.log.log import claimed_line
+from dev_org.model.board.lifecycle import OUTCOME_COMPLETE, AttemptOutcome
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

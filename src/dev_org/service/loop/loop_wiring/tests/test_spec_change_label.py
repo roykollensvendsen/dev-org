@@ -6,8 +6,8 @@ import importlib.util
 import pathlib
 from typing import Any
 
-from dev_org.core import spec_label
-from dev_org.loop_wiring import merge_pass
+from dev_org.core.plan.spec import spec_label
+from dev_org.service.loop.loop_wiring import merge_pass
 
 loop_snapshots = merge_pass.loop_merge_snapshots
 
@@ -49,7 +49,7 @@ def test_merge_pass_labels_only_the_pull_requests_that_touch_the_specification(m
         {
             "1": (["dev-org-specification.md", "src/dev_org/x.py"], []),
             "2": (["spec/surfaces/board-and-issues.md"], []),
-            "3": (["src/dev_org/service.py", "docs/spec/notes.md"], []),
+            "3": (["src/dev_org/service/loop/service.py", "docs/spec/notes.md"], []),
             "4": (["README.md"], ["spec-change"]),
             "5": (["spec/vocabulary.md"], ["spec-change"]),
         }
@@ -71,7 +71,7 @@ def test_a_failing_label_call_never_stops_the_pass() -> None:
 
 
 def _check_pr_body() -> Any:
-    path = pathlib.Path(__file__).resolve().parents[4] / "scripts" / "check_pr_body.py"
+    path = pathlib.Path(__file__).resolve().parents[6] / "scripts" / "check_pr_body.py"
     spec = importlib.util.spec_from_file_location("check_pr_body_spec", path)
     assert spec is not None
     assert spec.loader is not None

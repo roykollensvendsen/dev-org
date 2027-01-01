@@ -7,12 +7,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org.core import ci_handback, red_pr_sweep
-from dev_org.core.board import BoardIssue
-from dev_org.core.ci_handback import CI_EVENT, CiHandback, holding_red_drafts
-from dev_org.core.merge import MergePolicy, MergeService, PullRequest
-from dev_org.core.ready_on_ci_round import WAITING, WaitingDrafts, with_ready_on_ci
-from dev_org.core.red_pr_sweep import (
+from dev_org.adapters.gateway.github_ci_handback import red_prs_on, red_run_source, rerun_on
+from dev_org.core.merge.ci import ci_handback, red_pr_sweep
+from dev_org.core.merge.ci.ci_handback import CI_EVENT, CiHandback, holding_red_drafts
+from dev_org.core.merge.ci.red_pr_sweep import (
     FAILED_AGAIN,
     HANDED_BACK,
     SWEPT_EVENT,
@@ -20,14 +18,16 @@ from dev_org.core.red_pr_sweep import (
     RedPrSweep,
     noting,
 )
-from dev_org.core.stall import watch as stall_watch
-from dev_org.gateway.github_ci_handback import red_prs_on, red_run_source, rerun_on
-from dev_org.loop_wiring import merge_step as loop_merge_step
+from dev_org.core.merge.drafts.ready_on_ci_round import WAITING, WaitingDrafts, with_ready_on_ci
+from dev_org.core.merge.steps.merge import MergePolicy, MergeService, PullRequest
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring import merge_step as loop_merge_step
 
 if TYPE_CHECKING:
     import pytest
 
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
 
 
 class _FakeGitHub:

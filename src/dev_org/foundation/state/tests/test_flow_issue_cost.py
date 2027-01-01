@@ -10,10 +10,10 @@ from uuid import uuid4
 import pytest
 
 from dev_org import cli
-from dev_org.commands import durable_store
-from dev_org.core.flow import FlowView
-from dev_org.state.models import Event
-from dev_org.state.store import InMemoryStore
+from dev_org.core.observe.flow.flow import FlowView
+from dev_org.entries.cli import durable_store
+from dev_org.foundation.state.models import Event
+from dev_org.foundation.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     from collections.abc import Callable

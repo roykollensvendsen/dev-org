@@ -7,12 +7,14 @@ import itertools
 import threading
 from typing import TYPE_CHECKING, Any
 
-from dev_org import board_wiring, loop_events
-from dev_org.commands import work
-from dev_org.core import loop_handover, ready_on_ci_round
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.limits import parse_limits
-from dev_org.core.merge_timer import MERGE_EVERY_S, MergeTimer
+from dev_org.core.board.loop import loop_handover
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.limits import parse_limits
+from dev_org.core.merge.drafts import ready_on_ci_round
+from dev_org.core.merge.gate.merge_timer import MERGE_EVERY_S, MergeTimer
+from dev_org.entries.commands import work
+from dev_org.service.hosts import board_wiring
+from dev_org.service.loop import loop_events
 
 if TYPE_CHECKING:
     import pytest

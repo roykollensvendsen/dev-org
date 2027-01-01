@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from dev_org.core.merge import MergePolicy, MergeService, review_summary
+from dev_org.core.merge.steps.merge import MergePolicy, MergeService, review_summary
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from dev_org.core.merge import MergeGateway
+    from dev_org.core.merge.steps.merge import MergeGateway
 
 
 def _review(user: str | None, state: str) -> dict[str, object]:

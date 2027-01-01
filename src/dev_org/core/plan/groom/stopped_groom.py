@@ -13,7 +13,7 @@ back and makes one of three choices:
   ``ready`` again for one last round: one attempt on the strongest engine,
   in a fresh session (issue #4496).
 - ``set_aside``: the last round stopped too. The issue keeps ``stopped``
-  and the groomer leaves it alone until it comes back (:mod:`dev_org.core.set_aside`).
+  and the groomer leaves it alone until it comes back (:mod:`dev_org.model.backlog.set_aside`).
 
 A person or the supervisor holds a stopped issue with a comment carrying
 :data:`HOLD_MARKER` after its stop: the groomer then makes no choice at all
@@ -30,8 +30,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL, STOPPED_LABEL
-from dev_org.core.set_aside import (
+from dev_org.model.backlog.set_aside import (
     CAME_BACK_EVENT,
     ROUND_MARKER,
     SET_ASIDE_EVENT,
@@ -39,11 +38,12 @@ from dev_org.core.set_aside import (
     aside_comment,
     came_back,
 )
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL, READY_LABEL, STOPPED_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Sequence
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
     #: The caller's reader: the facts a stop left on one issue, or None when it cannot tell.
     ReadStopped = Callable[[BoardIssue], "StoppedIssue | None"]

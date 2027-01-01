@@ -18,11 +18,13 @@ import subprocess
 
 import pytest
 
-from dev_org import cli, cli_view, loop_control
-from dev_org.commands.status import gather
-from dev_org.core import hub_checks
-from dev_org.loop_control import pause as loop_pause
-from dev_org.state import forms
+from dev_org import cli
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands.status import gather
+from dev_org.foundation.state import forms
+from dev_org.model.machines import hub_checks
+from dev_org.service.loop import loop_control
+from dev_org.service.loop.loop_control import pause as loop_pause
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WATCH = ROOT / "scripts" / "night-watch.sh"

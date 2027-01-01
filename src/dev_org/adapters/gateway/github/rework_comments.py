@@ -1,7 +1,7 @@
 """GitHub's side of the comments a rework reads (issue #3699).
 
 The core turns comments into the engine's brief
-(:mod:`dev_org.core.rework_comments`); this mixin reads them: the comments
+(:mod:`dev_org.model.results.rework_comments`); this mixin reads them: the comments
 and reviews on a pull request, the comments on its issue, and the time of
 the head commit, which is when the attempt before was pushed.
 """
@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.rework_comments import Comment
+from dev_org.model.results.rework_comments import Comment
 
 if TYPE_CHECKING:
-    from dev_org.gateway.github.client import JSON
+    from dev_org.adapters.gateway.github.client import JSON
 
 #: GitHub's word for an author's place in the repository, as the brief names it.
 _ROLES = {"OWNER": "owner", "MEMBER": "supervisor", "COLLABORATOR": "supervisor"}

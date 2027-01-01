@@ -13,11 +13,11 @@ import pathlib
 import subprocess
 import sys
 
-from dev_org.core import loop_handover
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
+from dev_org.core.board.loop import loop_handover
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.model.board.board import BoardIssue
 
-ROOT = pathlib.Path(__file__).resolve().parents[5]
+ROOT = pathlib.Path(__file__).resolve().parents[7]
 T0 = 1_000_000
 
 _ROUND = r"""

@@ -1,6 +1,6 @@
 """The facts ``show`` reads about one issue, as plain data (CLI-R22).
 
-This module reads; :mod:`dev_org.commands.status.show_render` writes. The
+This module reads; :mod:`dev_org.entries.commands.status.show_render` writes. The
 facts come from the board and the durable log through the seams below, so
 the view reads them the same way in production and in a test. Nothing here
 prints: :func:`gather` returns a :class:`Shown`, and the JSON readers
@@ -19,18 +19,18 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org import cli_shell, cli_view, gh_app_run
-from dev_org.commands import durable_store, engine_label
-from dev_org.commands.ready_check import _read_one_issue
-from dev_org.commands.status import show_claimed, show_phase_cost
-from dev_org.commands.status.gather import _ended_today, _issue_number, _needs_you_kind
-from dev_org.core import show_door
-from dev_org.core.show_door import delivery_branch
-from dev_org.state.store import AttemptStore, EventStore, TaskStore
+from dev_org.core.board.issues import show_door
+from dev_org.core.board.issues.show_door import delivery_branch
+from dev_org.entries.cli import cli_shell, cli_view, durable_store, engine_label
+from dev_org.entries.commands.ready_check import _read_one_issue
+from dev_org.entries.commands.status import show_claimed, show_phase_cost
+from dev_org.entries.commands.status.gather import _ended_today, _issue_number, _needs_you_kind
+from dev_org.foundation.state.store import AttemptStore, EventStore, TaskStore
+from dev_org.service.hosts import gh_app_run
 
 if TYPE_CHECKING:
-    from dev_org.core.show_door import BoardIssue
-    from dev_org.state.models import Attempt, Event, Task
+    from dev_org.core.board.issues.show_door import BoardIssue
+    from dev_org.foundation.state.models import Attempt, Event, Task
 
 
 class IssueRecords(TaskStore, AttemptStore, Protocol):

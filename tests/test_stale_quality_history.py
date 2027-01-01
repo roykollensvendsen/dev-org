@@ -6,8 +6,8 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow import stale_quality
-from dev_org.loop_wiring.flow_watch import stale_quality_watch
+from dev_org.core.observe.flow.flow import stale_quality
+from dev_org.service.loop.loop_wiring.flow_watch import stale_quality_watch
 
 if TYPE_CHECKING:
     from pathlib import Path

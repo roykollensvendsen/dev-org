@@ -8,7 +8,7 @@ and approvals, because only the pick waits.
 When the words name a time at which the limit resets, the pause ends at that
 time by itself, and ``loop.resumed`` says so; otherwise starting the loop
 again ends it: the caller hands in where the pause is kept, and ``dev-org
-start`` removes it there (issue #5693). ``dev_org.core.views.needs`` reads such a pause from the
+start`` removes it there (issue #5693). ``dev_org.core.observe.views.views.needs`` reads such a pause from the
 trace, so the status view lists the refusal under NEEDS YOU.
 """
 

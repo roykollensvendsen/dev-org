@@ -6,8 +6,8 @@
 # allowed.
 
 [module]
-name = "dev_org.runtime"
-uses = ["dev_org.core.places"]
+name = "dev_org.adapters.machines.runtime"
+uses = ["dev_org.model.machines.places"]
 
 # Who looks after the execution environment: read by dev-org who and the
 # delivery brief.

@@ -8,14 +8,14 @@ import textwrap
 
 import pytest
 
-from dev_org.core.board_loop.bounded_step import ENDED, BoundedStep
+from dev_org.core.board.loop.board_loop.bounded_step import ENDED, BoundedStep
 
 #: A loop process whose split proposal never ends: one look, then the normal exit.
 _LOOP_CHILD = textwrap.dedent(
     """
     import threading
 
-    from dev_org.core.board_loop import BoardLoop
+    from dev_org.core.board.loop.board_loop import BoardLoop
 
     events = []
     loop = BoardLoop(
@@ -36,7 +36,7 @@ _STEP_CHILD = textwrap.dedent(
     import sys
     import threading
 
-    from dev_org.core.board_loop.bounded_step import BoundedStep
+    from dev_org.core.board.loop.board_loop.bounded_step import BoundedStep
 
     outcome, _result = BoundedStep().run(threading.Event().wait, 0.05)
     print(outcome, flush=True)

@@ -6,10 +6,10 @@ import ast
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org import quality_reading
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.agents.quality_python import jobs as python_jobs
-from dev_org.core.quality import jobs as quality_jobs
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.adapters.agents.quality_python import jobs as python_jobs
+from dev_org.core.observe.quality.quality import jobs as quality_jobs
+from dev_org.service.journal import quality_reading
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -141,17 +141,17 @@ def test_the_system_and_each_layer_get_a_responsibility_grade_from_extra_jobs() 
     assert [layer["grades"]["responsibility"] for layer in doc["layers"]] == ["D", "A"]
 
 
-_SRC = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org"
+_SRC = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org"
 
 
 def test_the_delivery_module_job_sentence_is_its_own_first_line() -> None:
-    sentence = quality_reading.job_sentence(_SRC, "core.delivery")
+    sentence = quality_reading.job_sentence(_SRC, "core.delivery.steps.delivery")
     assert sentence == "DeliveryRunner: one live delivery from a real issue to a real PR."
 
 
 def test_the_report_and_tmux_job_sentences_are_whole() -> None:
-    report = quality_reading.job_sentence(_SRC, "core.report")
-    tmux = quality_reading.job_sentence(_SRC, "core.tmux")
+    report = quality_reading.job_sentence(_SRC, "core.observe.report.report")
+    tmux = quality_reading.job_sentence(_SRC, "core.run.sessions.tmux")
     assert report.endswith("its shape, its numbers, its printed page and its two files.")
     assert tmux.endswith("dev-org's deliveries are shown in (spec/surfaces/tmux.md).")
 

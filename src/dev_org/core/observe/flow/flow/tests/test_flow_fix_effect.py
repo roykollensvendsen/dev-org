@@ -6,10 +6,10 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.commands import losses as losses_command
-from dev_org.core.flow import fix_effect
-from dev_org.core.flow.self_questions import Loss
-from dev_org.loop_wiring.flow_watch import fix_effect_watch
+from dev_org.core.observe.flow.flow import fix_effect
+from dev_org.core.observe.flow.flow.self_questions import Loss
+from dev_org.entries.commands import losses as losses_command
+from dev_org.service.loop.loop_wiring.flow_watch import fix_effect_watch
 
 if TYPE_CHECKING:
     from pathlib import Path

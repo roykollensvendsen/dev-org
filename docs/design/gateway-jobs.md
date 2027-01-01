@@ -1,6 +1,6 @@
 # The jobs of the gateway package
 
-The gateway package (`src/dev_org/gateway/`) is the only path dev-org takes to
+The gateway package (`src/dev_org/adapters/gateway/`) is the only path dev-org takes to
 the outside world. The module map counts it among the modules that do more
 than one job. Following the skill for splitting by responsibility, this note
 names each job in one sentence, without "and", with the files that do it
@@ -35,5 +35,5 @@ behaviour.
 The adapter for outside agents (`a2a.py`, the agent-to-agent protocol) was
 the smallest separate job: one file, one import from the state layer, and
 two tests. It now sits in `outside_agents/`, with its own `module.toml`, so
-the module list shows it as `dev_org.gateway.outside_agents`. The old address
-`dev_org.gateway.a2a` is gone; every import names the new one.
+the module list shows it as `dev_org.adapters.gateway.outside_agents`. The old address
+`dev_org.adapters.gateway.a2a` is gone; every import names the new one.

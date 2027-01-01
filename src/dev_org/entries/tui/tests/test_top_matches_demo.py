@@ -23,15 +23,15 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from textual.widgets import DataTable, TabbedContent
 
-from dev_org.tui import detail, now_flow, screens
-from dev_org.tui.tests import shots as picture_folder
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org.entries.tui import detail, now_flow, screens
+from dev_org.entries.tui.tests import shots as picture_folder
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
 
 if TYPE_CHECKING:
     from types import ModuleType
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 DEMO = ROOT / "docs" / "design" / "tui-demo" / "demo.py"
 SIZE = (120, 40)
 SECTIONS = ["org", "places", "needs", "follow", "moves", "versions"]

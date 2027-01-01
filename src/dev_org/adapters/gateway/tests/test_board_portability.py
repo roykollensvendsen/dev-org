@@ -22,11 +22,11 @@ import itertools
 import pathlib
 import tempfile
 
-from dev_org.core.adapter_contracts import board as core_board
-from dev_org.gateway.github import GitHubAdapter, export_work_v1
-from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
-from dev_org.gateway.migration import BoardMigration
-from dev_org.gateway.redmine import RedmineAdapter
+from dev_org.adapters.gateway.github import GitHubAdapter, export_work_v1
+from dev_org.adapters.gateway.local import LocalBoard, LocalBoardAdapter
+from dev_org.adapters.gateway.migration import BoardMigration
+from dev_org.adapters.gateway.redmine import RedmineAdapter
+from dev_org.model.contracts.adapter_contracts import board as core_board
 
 #: One folder for every scratch board of this file, removed when the run ends (issue #4644).
 _BOARDS = tempfile.TemporaryDirectory(prefix="dev-org-a72-")
@@ -44,7 +44,7 @@ def test_every_board_adapter_fulfils_the_core_board_contract(tmp_path):
 def test_the_old_board_contract_path_re_exports_the_core_one():
     """The gateway's old address gives the very same contract objects, for one release."""
     # Loaded by name, so this file holds no import of the old address (issue #3786).
-    old_protocol = importlib.import_module("dev_org.gateway.protocol")
+    old_protocol = importlib.import_module("dev_org.adapters.gateway.protocol")
     assert old_protocol.BoardAdapter is core_board.BoardAdapter
     assert old_protocol.MilestoneBoard is core_board.MilestoneBoard
     assert {"BoardAdapter", "MilestoneBoard"} <= set(old_protocol.__all__)

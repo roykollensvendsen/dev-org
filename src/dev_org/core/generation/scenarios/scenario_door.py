@@ -11,10 +11,27 @@ them (ADR-DEV-012), and the door imports none.
 
 from __future__ import annotations
 
-from dev_org.core.scenario import ResetReport, Scenario, ScenarioBoard, ScenarioError, load_scenario, reset
-from dev_org.core.scenario_compare import RunComparison, compare_newest, comparison_json, comparison_text
-from dev_org.core.scenario_history import append_run, history_text, read_history, run_record
-from dev_org.core.scenario_run import (
+from dev_org.core.generation.scenarios.scenario import (
+    ResetReport,
+    Scenario,
+    ScenarioBoard,
+    ScenarioError,
+    load_scenario,
+    reset,
+)
+from dev_org.core.generation.scenarios.scenario_compare import (
+    RunComparison,
+    compare_newest,
+    comparison_json,
+    comparison_text,
+)
+from dev_org.core.generation.scenarios.scenario_history import (
+    append_run,
+    history_text,
+    read_history,
+    run_record,
+)
+from dev_org.core.generation.scenarios.scenario_run import (
     CaseNotes,
     CaseReading,
     CaseRow,

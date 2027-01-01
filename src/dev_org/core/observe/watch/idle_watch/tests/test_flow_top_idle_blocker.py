@@ -7,9 +7,13 @@ criteria and prove them on that one picker, so no second picker is made.
 
 from __future__ import annotations
 
-from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.idle_watch.idle import IdleWatch, grouped
-from dev_org.core.idle_watch.tests.test_flow_top_blocker import WAITING_ON_3325, _ready, _stall_reasons
+from dev_org.core.observe.flow.flow.top_blocker import top_blocker
+from dev_org.core.observe.watch.idle_watch.idle import IdleWatch, grouped
+from dev_org.core.observe.watch.idle_watch.tests.test_flow_top_blocker import (
+    WAITING_ON_3325,
+    _ready,
+    _stall_reasons,
+)
 
 
 def test_the_item_blocking_most_issues_is_named() -> None:

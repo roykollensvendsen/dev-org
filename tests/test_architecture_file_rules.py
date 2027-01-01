@@ -1,10 +1,10 @@
 """The file rules are taken from their own module, never through the selector.
 
-``dev_org.core.board`` once re-exported the file rules of
-``dev_org.core.board_files``, so nine modules reached all of the selector for
+``dev_org.model.board.board`` once re-exported the file rules of
+``dev_org.model.board.board_files``, so nine modules reached all of the selector for
 a few small functions (issue #4863). This test fails when a module under
-``src/`` takes one of those names from ``dev_org.core.board`` again, either
-by ``from dev_org.core.board import ...`` or as an attribute of the module.
+``src/`` takes one of those names from ``dev_org.model.board.board`` again, either
+by ``from dev_org.model.board.board import ...`` or as an attribute of the module.
 """
 
 from __future__ import annotations
@@ -34,19 +34,19 @@ FILE_RULES = frozenset(
 
 
 def _board_aliases(tree: ast.Module) -> set[str]:
-    """The local names that stand for the module ``dev_org.core.board``."""
+    """The local names that stand for the module ``dev_org.model.board.board``."""
     aliases: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module == "dev_org.core":
+        if isinstance(node, ast.ImportFrom) and node.module == "dev_org.model.board":
             aliases.update(alias.asname or alias.name for alias in node.names if alias.name == "board")
     return aliases
 
 
 def _taken_names(tree: ast.Module) -> set[str]:
-    """The file-rule names ``tree`` takes from ``dev_org.core.board``."""
+    """The file-rule names ``tree`` takes from ``dev_org.model.board.board``."""
     taken: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module == "dev_org.core.board":
+        if isinstance(node, ast.ImportFrom) and node.module == "dev_org.model.board.board":
             taken.update(alias.name for alias in node.names)
     aliases = _board_aliases(tree)
     for node in ast.walk(tree):
@@ -62,14 +62,14 @@ def test_no_module_takes_the_file_rules_from_the_selector() -> None:
             continue
         names = _taken_names(ast.parse(path.read_text(encoding="utf-8")))
         offenders.extend(f"{path.relative_to(SRC)}: {name}" for name in sorted(names))
-    assert not offenders, "take these from dev_org.core.board_files instead:\n" + "\n".join(offenders)
+    assert not offenders, "take these from dev_org.model.board.board_files instead:\n" + "\n".join(offenders)
 
 
 def _rules_the_board_imports(tree: ast.Module) -> set[str]:
     """The file-rule names the selector imports from their own module."""
     imported: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module == "dev_org.core.board_files":
+        if isinstance(node, ast.ImportFrom) and node.module == "dev_org.model.board.board_files":
             imported.update(alias.asname or alias.name for alias in node.names)
     return imported
 
@@ -80,7 +80,7 @@ def _names_the_board_uses(tree: ast.Module) -> set[str]:
 
 
 def test_the_board_keeps_only_the_file_rules_it_uses_itself() -> None:
-    tree = ast.parse((SRC / "dev_org" / "core" / "board.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SRC / "dev_org" / "model" / "board" / "board.py").read_text(encoding="utf-8"))
     imported = _rules_the_board_imports(tree)
     assert imported <= FILE_RULES
     assert imported - _names_the_board_uses(tree) == set(), "a file rule the selector only passes on"
@@ -88,8 +88,8 @@ def test_the_board_keeps_only_the_file_rules_it_uses_itself() -> None:
 
 def test_the_check_sees_both_ways_of_taking_a_rule() -> None:
     source = (
-        "from dev_org.core.board import lane_files\n"
-        "from dev_org.core import board as b\n"
+        "from dev_org.model.board.board import lane_files\n"
+        "from dev_org.model.board import board as b\n"
         "b.expected_files('')\n"
     )
     assert _taken_names(ast.parse(source)) == {"lane_files", "expected_files"}

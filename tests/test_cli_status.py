@@ -26,19 +26,22 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from tests.narrow_records import StatusOnly
 
-from dev_org import cli, cli_view, loop_control, service, settings
-from dev_org.commands import next as next_cmd_module
-from dev_org.commands import status as status_module
-from dev_org.commands.status import gather
-from dev_org.core import status_door
-from dev_org.core.board import BoardIssue
-from dev_org.gateway.board_read import kept_copy
-from dev_org.gateway.local import LocalBoard
+from dev_org import cli
+from dev_org.adapters.gateway.board_read import kept_copy
+from dev_org.adapters.gateway.local import LocalBoard
+from dev_org.core.board.issues import status_door
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands import next as next_cmd_module
+from dev_org.entries.commands import status as status_module
+from dev_org.entries.commands.status import gather
+from dev_org.model.board.board import BoardIssue
+from dev_org.service import settings
+from dev_org.service.loop import loop_control, service
 
 if TYPE_CHECKING:
     import pathlib
-from dev_org.state.models import Attempt, Task
-from dev_org.stored_board_wiring import BoardRead
+from dev_org.foundation.state.models import Attempt, Task
+from dev_org.service.board.stored_board_wiring import BoardRead
 
 #: The moment the reference story is read: 2026-12-02, 09:31 UTC.
 NOW = datetime(2026, 12, 2, 9, 31, tzinfo=UTC).astimezone()

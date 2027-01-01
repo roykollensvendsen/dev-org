@@ -13,9 +13,9 @@ import pathlib
 
 import pytest
 
-from dev_org import cli_view
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.cli_view import Loop, Source, SourceState, alarm
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.entries.cli import cli_view
+from dev_org.entries.cli.cli_view import Loop, Source, SourceState, alarm
 
 LOG_DOWN = Source("log", SourceState.UNREACHABLE, reason="connection refused")
 

@@ -8,13 +8,14 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import board_wiring, cli
-from dev_org.commands import durable_store
-from dev_org.core.board import BoardIssue
-from dev_org.core.task_diff import DIFFED
-from dev_org.state import forms
-from dev_org.state.models import BacklogTask
-from dev_org.state.store import InMemoryStore
+from dev_org import cli
+from dev_org.core.board.store.task_diff import DIFFED
+from dev_org.entries.cli import durable_store
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.models import BacklogTask
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     from pathlib import Path

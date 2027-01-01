@@ -20,8 +20,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org.core import keep
-from dev_org.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.core.board.loop import keep
 
 # ---------------------------------------------------------------------------
 # The keepers: a folder is moved aside, kept for seven days, then deleted
@@ -222,11 +222,11 @@ def test_branch_delete_refuses_when_the_keep_cannot_be_written(monkeypatch):
 #: delete, a pull-request close or a force-push directly is a guard violation.
 _GUARDED_FILES = frozenset(
     {
-        "gateway/github/pulls.py",
-        "gateway/github/conflicts.py",
-        "gateway/github_dir.py",
-        "core/delivery/git_steps.py",
-        "gateway/scenario/board.py",
+        "adapters/gateway/github/pulls.py",
+        "adapters/gateway/github/conflicts.py",
+        "adapters/gateway/github_dir.py",
+        "core/delivery/steps/delivery/git_steps.py",
+        "adapters/gateway/scenario/board.py",
     }
 )
 
@@ -250,7 +250,7 @@ def test_no_code_reaches_a_destructive_remote_operation_directly():
     careless caller (a branch deleted, a pull request closed or a head
     force-pushed away with no keep) turns CI red instead of losing work.
     """
-    src = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org"
+    src = pathlib.Path(__file__).resolve().parents[6] / "src" / "dev_org"
     offenders: dict[str, str] = {}
     for path in sorted(src.rglob("*.py")):
         if "__pycache__" in path.parts or "tests" in path.relative_to(src).parts:
@@ -275,11 +275,31 @@ def test_the_guard_files_are_really_guarded():
     delivery's force-push keeps the old tip first.
     """
     github = (
-        pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org" / "gateway" / "github" / "pulls.py"
+        pathlib.Path(__file__).resolve().parents[6]
+        / "src"
+        / "dev_org"
+        / "adapters"
+        / "gateway"
+        / "github"
+        / "pulls.py"
     )
-    _dir = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org" / "gateway" / "github_dir.py"
+    _dir = (
+        pathlib.Path(__file__).resolve().parents[6]
+        / "src"
+        / "dev_org"
+        / "adapters"
+        / "gateway"
+        / "github_dir.py"
+    )
     delivery = (
-        pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org" / "core" / "delivery" / "git_steps.py"
+        pathlib.Path(__file__).resolve().parents[6]
+        / "src"
+        / "dev_org"
+        / "core"
+        / "delivery"
+        / "steps"
+        / "delivery"
+        / "git_steps.py"
     )
     assert "replaced" in github.read_text(encoding="utf-8")
     assert "partial" in github.read_text(encoding="utf-8")

@@ -13,8 +13,8 @@ import pathlib
 
 import pytest
 
-from dev_org.core import split
-from dev_org.core.split import render
+from dev_org.core.plan.slices import split
+from dev_org.core.plan.slices.split import render
 
 SPLIT_DIR = pathlib.Path(split.__file__).parent
 MAX_ARGUMENTS = 5

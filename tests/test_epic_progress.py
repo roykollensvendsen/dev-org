@@ -1,6 +1,6 @@
 """Epic progress: keep an epic's progress block true (BOARD-R32 to R35).
 
-``dev_org.core.epic`` owns the epic's progress block: the bold
+``dev_org.core.plan.spec.epic`` owns the epic's progress block: the bold
 ``<done> of <total> done`` line, the ``Last change`` sentence, and one box
 per child in number order, kept only between the epic's two markers. It
 writes the ``epic-done`` note once when the last child is done and never
@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org.core.epic import (
+from dev_org.core.plan.spec.epic import (
     CAP,
     END_MARKER,
     EPIC_DONE,

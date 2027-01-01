@@ -10,11 +10,11 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.attempts import settle
-from dev_org.commands.doctor import checks
-from dev_org.commands.status import gather, health_gather
-from dev_org.state.store import Store
-from dev_org.state.tests.test_architecture_store import new_holders
+from dev_org.entries.commands.doctor import checks
+from dev_org.entries.commands.status import gather, health_gather
+from dev_org.foundation.state.store import Store
+from dev_org.foundation.state.tests.test_architecture_store import new_holders
+from dev_org.service.delivery.attempts import settle
 
 _READS = {"all_tasks", "attempts_for_task", "events_for_task", "events_for_attempt"}
 
@@ -59,7 +59,7 @@ def test_the_overview_asks_only_for_its_reads_and_the_settling_writes() -> None:
 #: The gather files of status, health and show that issue #4398 names.
 _GATHER_FILES = ("gather.py", "health_gather.py", "show_gather.py")
 #: A type-only import of the whole contract, which the quality measure counts too.
-_TYPED_WHOLE_STORE = "\nif TYPE_CHECKING:\n    from dev_org.state.store import Store\n"
+_TYPED_WHOLE_STORE = "\nif TYPE_CHECKING:\n    from dev_org.foundation.state.store import Store\n"
 
 
 def test_the_quality_measure_refuses_a_whole_store_in_each_gather_file(tmp_path: pathlib.Path) -> None:

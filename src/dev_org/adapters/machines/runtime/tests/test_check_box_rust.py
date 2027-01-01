@@ -10,7 +10,7 @@ import shutil
 import pytest
 from tests.podman_needed import needs_podman
 
-from dev_org.runtime.check_box import CheckBox
+from dev_org.adapters.machines.runtime.check_box import CheckBox
 
 _RUSTUP = pathlib.Path("~/.rustup").expanduser()
 

@@ -1,8 +1,8 @@
 """The use cases a REST or MCP client drives, apart from the rest of the service.
 
 REST and MCP need only this class and its records, so it lives here, away
-from the loop, the deliveries and the database that ``dev_org.service``
-reaches (issue #4775). ``dev_org.service`` still offers both names.
+from the loop, the deliveries and the database that ``dev_org.service.loop.service``
+reaches (issue #4775). ``dev_org.service.loop.service`` still offers both names.
 """
 
 from __future__ import annotations
@@ -11,14 +11,14 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org import board_wiring as _board_wiring
-from dev_org.core.message_channel import MessageEvents
-from dev_org.core.queue_insight import DelayRecords, QueueInsight
-from dev_org.state.models import Event
+from dev_org.core.board.loop.queue_insight import DelayRecords, QueueInsight
+from dev_org.core.run.sessions.message_channel import MessageEvents
+from dev_org.foundation.state.models import Event
+from dev_org.service.hosts import board_wiring as _board_wiring
 
 if TYPE_CHECKING:
-    from dev_org.identity import PrincipalContext
-    from dev_org.policy.engine import PolicyEngine
+    from dev_org.foundation.policy.engine import PolicyEngine
+    from dev_org.foundation.support.identity import PrincipalContext
 
 
 class EntryRecords(DelayRecords, MessageEvents, Protocol):

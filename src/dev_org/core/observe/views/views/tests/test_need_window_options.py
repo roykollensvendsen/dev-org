@@ -23,10 +23,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.log import LogRecord
-from dev_org.core.tmux import DEVORG, TmuxSessions
-from dev_org.core.tmux.names import session_option_target, window_target
-from dev_org.core.views.log_view import first_line
+from dev_org.core.observe.log.log import LogRecord
+from dev_org.core.observe.views.views.log_view import first_line
+from dev_org.core.run.sessions.tmux import DEVORG, TmuxSessions
+from dev_org.core.run.sessions.tmux.names import session_option_target, window_target
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

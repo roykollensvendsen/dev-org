@@ -15,8 +15,8 @@ import pathlib
 
 import pytest
 
-from dev_org.state import forms, generations, trace_file
-from dev_org.state.store import InMemoryStore
+from dev_org.foundation.state import forms, generations, trace_file
+from dev_org.foundation.state.store import InMemoryStore
 
 
 def _twin(written_at: str) -> dict[str, object]:

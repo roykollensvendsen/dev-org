@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import cli_errors, cli_shell, issued_tokens
-from dev_org.commands import durable_store, privilege
-from dev_org.commands.help import old_option_warning
-from dev_org.core.session_registry import SessionRegistry
+from dev_org.core.run.sessions.session_registry import SessionRegistry
+from dev_org.entries.cli import cli_shell, durable_store, privilege
+from dev_org.entries.commands.help import old_option_warning
+from dev_org.foundation.support import issued_tokens
+from dev_org.service.loop import cli_errors
 
 if TYPE_CHECKING:
     import argparse

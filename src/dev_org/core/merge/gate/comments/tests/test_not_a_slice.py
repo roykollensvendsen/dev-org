@@ -16,7 +16,7 @@ from typing import cast
 
 import pytest
 
-from dev_org.core.comments import (
+from dev_org.core.merge.gate.comments import (
     CommentFormatError,
     FaultInput,
     maybe_write_not_a_slice,

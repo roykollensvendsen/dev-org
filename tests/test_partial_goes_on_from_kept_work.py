@@ -8,11 +8,11 @@ review's findings, and a second time out goes to a split as before.
 
 from __future__ import annotations
 
-from dev_org.core import released_split
-from dev_org.core.board import BoardIssue
-from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
-from dev_org.core.lifecycle import OUTCOME_PARTIAL, AttemptOutcome, CriterionEvidence
-from dev_org.core.review_retry import KEPT_WORK_HEADING, with_kept_work
+from dev_org.core.merge.gate.review_retry import KEPT_WORK_HEADING, with_kept_work
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.board.lifecycle import OUTCOME_PARTIAL, AttemptOutcome, CriterionEvidence
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL, READY_LABEL
+from dev_org.model.slices import released_split
 
 TAG = "partial/GH-5307-a1"
 REVIEW = "Three local failures, each fixable. A split is not needed."

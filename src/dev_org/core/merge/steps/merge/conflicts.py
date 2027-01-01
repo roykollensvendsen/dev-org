@@ -9,8 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
-from dev_org.core.branches import GENERATED_FILES
-from dev_org.core.merge.model import _as_sequence
+from dev_org.core.merge.steps.merge.model import _as_sequence
+from dev_org.model.names.branches import GENERATED_FILES
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

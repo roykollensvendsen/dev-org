@@ -3,7 +3,7 @@
 :class:`WorkspaceStepsMixin` holds checkout, preserve, reapply and the
 trailers, so the runner only calls them. The push and git helpers sit in
 ``git_steps`` (issue #2247). The sweep of closed issues' worktrees moved to
-:mod:`dev_org.core.delivery_upkeep.sweep` (issue #5306).
+:mod:`dev_org.core.delivery.attempts.delivery_upkeep.sweep` (issue #5306).
 """
 
 from __future__ import annotations
@@ -11,20 +11,20 @@ from __future__ import annotations
 from functools import partial
 from typing import TYPE_CHECKING
 
-from dev_org.core import aborted_work
-from dev_org.core.branches import _branch_slug, delivery_branch
-from dev_org.core.delivery import fixed_branch, history_rewrite
-from dev_org.core.delivery.errors import DeliveryError
-from dev_org.core.delivery.messages import delivery_trailers
-from dev_org.core.workspace import partial_start, preserve, rebase, worktrees
+from dev_org.core.delivery.attempts import aborted_work
+from dev_org.core.delivery.steps.delivery import fixed_branch, history_rewrite
+from dev_org.core.delivery.steps.delivery.errors import DeliveryError
+from dev_org.core.delivery.steps.delivery.messages import delivery_trailers
+from dev_org.core.delivery.workspace.workspace import partial_start, preserve, rebase, worktrees
+from dev_org.model.names.branches import _branch_slug, delivery_branch
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable
     from datetime import datetime
 
-    from dev_org.core.delivery.ports import DeliveryGateway, EngineAdapter
-    from dev_org.state.models import Attempt, Task
+    from dev_org.core.delivery.steps.delivery.ports import DeliveryGateway, EngineAdapter
+    from dev_org.foundation.state.models import Attempt, Task
 
 #: dev-org's own identity, the actor under which dev-org opens every pull
 #: request it makes (GIT-R10). The GitHub App's bot account is the author on
@@ -101,7 +101,7 @@ class WorkspaceStepsMixin:
         earlier branch did not apply): that line of work is kept on its kept
         branch, never carried onto main. ``task``, ``attempt`` and
         ``external_id`` give that event its run identity. The order itself
-        lives in :func:`dev_org.core.workspace.worktrees.ensure_clean_workspace`.
+        lives in :func:`dev_org.core.delivery.workspace.workspace.worktrees.ensure_clean_workspace`.
         """
         worktree_mode = self.worktrees_root is not None
         reapply = None
@@ -201,7 +201,7 @@ class WorkspaceStepsMixin:
         """Keep an aborted attempt's uncommitted work as a stash and remove its tree (t-GH-459).
 
         Runs only when this attempt ended without a PR, in worktree mode;
-        the steps live in :mod:`dev_org.core.workspace.preserve`.
+        the steps live in :mod:`dev_org.core.delivery.workspace.workspace.preserve`.
         """
         if self.worktrees_root is None or self._active_worktree is None:
             return ""

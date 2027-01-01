@@ -33,9 +33,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core import issue_line
-from dev_org.core.ci_reason_lines import reasons_by_check
-from dev_org.core.draft_promote import promote
+from dev_org.core.merge.ci.ci_reason_lines import reasons_by_check
+from dev_org.core.merge.drafts.draft_promote import promote
+from dev_org.model.board import issue_line
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -118,7 +118,7 @@ class MainReds(Protocol):
 #: The files on main that decide which checks a pull request gets: the check plan, the change
 #: sorter, the CI workflow and the type checker's settings (issue #6121).
 PLAN_FILES = (
-    "src/dev_org/core/module_tests.py",
+    "src/dev_org/core/delivery/checks/module_tests.py",
     "scripts/ci_changes.py",
     ".github/workflows/checks.yml",
     "pyproject.toml",

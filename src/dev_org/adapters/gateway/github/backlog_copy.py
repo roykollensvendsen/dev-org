@@ -2,7 +2,7 @@
 
 GitHub's issue list holds pull requests too, marked by a ``pull_request``
 field. This mixin reads the whole list, open and closed, page by page, and
-turns each row into the entry shape ``dev_org.backlog.lookup`` documents.
+turns each row into the entry shape ``dev_org.foundation.archive.backlog.lookup`` documents.
 A failing page raises, so the caller never saves a partial copy.
 """
 

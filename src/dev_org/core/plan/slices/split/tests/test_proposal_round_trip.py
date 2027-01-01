@@ -15,9 +15,9 @@ from dataclasses import MISSING, fields
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core.split import proposal as proposal_module
-from dev_org.core.split.proposal import (
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.plan.slices.split import proposal as proposal_module
+from dev_org.core.plan.slices.split.proposal import (
     SplitError,
     SplitPart,
     SplitProposal,

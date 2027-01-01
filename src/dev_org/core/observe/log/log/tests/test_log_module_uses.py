@@ -12,13 +12,13 @@ from typing import TYPE_CHECKING
 from tests.test_architecture import DECLARED_USES, SRC, undeclared_imports
 from tests.test_module_uses_declared import imported_names
 
-from dev_org.commands import modules as module_map
+from dev_org.entries.commands import modules as module_map
 
 if TYPE_CHECKING:
     import pathlib
 
-LOG = SRC / "core" / "log"
-NAME = "dev_org.core.log"
+LOG = SRC / "core" / "observe" / "log" / "log"
+NAME = "dev_org.core.observe.log.log"
 
 
 def test_the_journal_declares_its_uses_and_keeps_to_them() -> None:
@@ -27,10 +27,10 @@ def test_the_journal_declares_its_uses_and_keeps_to_them() -> None:
     assert journal.folder == LOG
     assert journal.uses, "the journal's module.toml lists no uses"
     assert [use.module for use in journal.uses] == [
-        "dev_org.core.log_catalogue",
-        "dev_org.core.money",
-        "dev_org.redaction",
-        "dev_org.state.forms",
+        "dev_org.core.observe.log.log_catalogue",
+        "dev_org.model.results.money",
+        "dev_org.foundation.support.redaction",
+        "dev_org.foundation.state.forms",
     ]
     assert undeclared_imports(LOG, modules) == []
     imported = imported_names(NAME, modules)
@@ -43,8 +43,8 @@ def test_an_unlisted_import_from_the_journal_is_refused(tmp_path: pathlib.Path) 
     sample = tmp_path / "log"
     sample.mkdir()
     shutil.copy(LOG / DECLARED_USES, sample / DECLARED_USES)
-    (sample / "fine.py").write_text("from dev_org.core.log_catalogue import EVENT_CATALOGUE\n")
-    (sample / "stray.py").write_text("from dev_org.settings import Setting\n")
+    (sample / "fine.py").write_text("from dev_org.core.observe.log.log_catalogue import EVENT_CATALOGUE\n")
+    (sample / "stray.py").write_text("from dev_org.service.settings import Setting\n")
     assert undeclared_imports(sample, module_map.read_modules(SRC)) == [
-        "dev_org.core.log (stray.py) imports dev_org.settings.Setting, which it does not declare",
+        f"{NAME} (stray.py) imports dev_org.service.settings.Setting, which it does not declare",
     ]

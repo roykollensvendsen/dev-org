@@ -14,7 +14,7 @@ import json
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.core import requirement_coverage as check
+from dev_org.core.plan.spec import requirement_coverage as check
 
 if TYPE_CHECKING:
     import pathlib

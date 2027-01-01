@@ -5,8 +5,9 @@ from __future__ import annotations
 import contextlib
 from typing import Any
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.ci_handback import (
+from dev_org.adapters.gateway.github.ci import GitHubCiMixin
+from dev_org.adapters.gateway.github_ci_handback import main_logs_on, rerun_on
+from dev_org.core.merge.ci.ci_handback import (
     CI_EVENT,
     FAILED_AGAIN_EVENT,
     MAIN_FAILURE_EVENT,
@@ -15,10 +16,9 @@ from dev_org.core.ci_handback import (
     RedRun,
     main_failures_from,
 )
-from dev_org.core.ci_rerun_skip import RERUN_REFUSED_EVENT, RERUN_SKIPPED_EVENT, local_failures_on
-from dev_org.core.job_log import failed_tests_in, failing_tests
-from dev_org.gateway.github.ci import GitHubCiMixin
-from dev_org.gateway.github_ci_handback import main_logs_on, rerun_on
+from dev_org.core.merge.ci.ci_rerun_skip import RERUN_REFUSED_EVENT, RERUN_SKIPPED_EVENT, local_failures_on
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.results.job_log import failed_tests_in, failing_tests
 
 HEAD = "abc123def4567890"
 LOG = "collected 9 items\n\x1b[31mFAILED tests/test_x.py::test_y - AssertionError\x1b[0m\n"

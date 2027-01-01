@@ -7,7 +7,7 @@ delivery's worktree up and taking it down lives in ``workspace.worktrees``.
 
 from __future__ import annotations
 
-from dev_org.core.workspace.housekeeping import (
+from dev_org.core.delivery.workspace.workspace.housekeeping import (
     CleanupAccount,
     OwnedSweep,
     branch_has_pr,

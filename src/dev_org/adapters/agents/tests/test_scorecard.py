@@ -13,9 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import scorecard
-from dev_org.core.builder_test import (
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.generation.build.builder_test import (
     BUILDER_FLOOR,
     BUILDER_SET_SIZE,
     BUILDER_TOLERANCE,
@@ -25,7 +24,8 @@ from dev_org.core.builder_test import (
     builder_verdict,
     name_builder_set,
 )
-from dev_org.core.scorecard import (
+from dev_org.core.generation.judge import scorecard
+from dev_org.core.generation.judge.scorecard import (
     BUILDER_TEST,
     MUST_NOT_GET_WORSE,
     MUST_NOT_LOSE,
@@ -34,7 +34,7 @@ from dev_org.core.scorecard import (
     compose,
     validate_parent_ready,
 )
-from dev_org.core.tolerance import (
+from dev_org.core.generation.judge.tolerance import (
     TASK_SET_TOTAL,
     TASK_TOLERANCE,
     CostReport,

@@ -6,7 +6,7 @@ it, where Enter folds a layer's modules out, '?' explains the columns, and one
 line at the bottom names the system's grade and its bottleneck.
 
 The tab reads only the document ``dev-org quality`` already kept, through
-``dev_org.core.quality.measure.latest`` (issue #1791). It never measures, so a key
+``dev_org.core.observe.quality.quality.measure.latest`` (issue #1791). It never measures, so a key
 never waits on a measurement.
 """
 
@@ -23,30 +23,30 @@ from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
-from dev_org.core.cargo_results import is_crate_checkout
-from dev_org.core.quality import deliveries as quality_deliveries
-from dev_org.core.quality import delivery_effect as quality_delivery_effect
-from dev_org.core.quality import groom as quality_groom
-from dev_org.core.quality import history as quality_history
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import profile as quality_profile
-from dev_org.core.quality import project_store
-from dev_org.follow import module_work
-from dev_org.tui import quality_head
-from dev_org.tui.quality import complexity as quality_complexity
-from dev_org.tui.quality import coupling as quality_coupling
-from dev_org.tui.quality import coupling_trend as quality_coupling_trend
-from dev_org.tui.quality import coverage as quality_coverage
-from dev_org.tui.quality import effect as quality_effect
-from dev_org.tui.quality import hotspots as quality_hotspots
-from dev_org.tui.quality import jobs as quality_jobs
-from dev_org.tui.quality import layers as quality_layers
-from dev_org.tui.quality import modules as quality_modules
-from dev_org.tui.quality import propagation_trend as quality_propagation
-from dev_org.tui.quality import rows as quality_rows
-from dev_org.tui.quality import sublevels as quality_sublevels
-from dev_org.tui.quality import trend as quality_trend
-from dev_org.tui.quality.table import QualityTable
+from dev_org.core.observe.quality.quality import deliveries as quality_deliveries
+from dev_org.core.observe.quality.quality import delivery_effect as quality_delivery_effect
+from dev_org.core.observe.quality.quality import groom as quality_groom
+from dev_org.core.observe.quality.quality import history as quality_history
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.core.observe.quality.quality import project_store
+from dev_org.entries.tui import quality_head
+from dev_org.entries.tui.quality import complexity as quality_complexity
+from dev_org.entries.tui.quality import coupling as quality_coupling
+from dev_org.entries.tui.quality import coupling_trend as quality_coupling_trend
+from dev_org.entries.tui.quality import coverage as quality_coverage
+from dev_org.entries.tui.quality import effect as quality_effect
+from dev_org.entries.tui.quality import hotspots as quality_hotspots
+from dev_org.entries.tui.quality import jobs as quality_jobs
+from dev_org.entries.tui.quality import layers as quality_layers
+from dev_org.entries.tui.quality import modules as quality_modules
+from dev_org.entries.tui.quality import propagation_trend as quality_propagation
+from dev_org.entries.tui.quality import rows as quality_rows
+from dev_org.entries.tui.quality import sublevels as quality_sublevels
+from dev_org.entries.tui.quality import trend as quality_trend
+from dev_org.entries.tui.quality.table import QualityTable
+from dev_org.model.results.cargo_results import is_crate_checkout
+from dev_org.service.journal.follow import module_work
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

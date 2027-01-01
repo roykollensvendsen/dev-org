@@ -6,15 +6,15 @@ import inspect
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.board import pick
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_loop.run_state import RunState
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop.run_state import RunState
+from dev_org.model.board.board import pick
 
 if TYPE_CHECKING:
-    from dev_org.agents.protocol import FunctionFacts
+    from dev_org.adapters.agents.protocol import FunctionFacts
 
-FOLDER = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "core" / "board_loop"
+FOLDER = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "core" / "board" / "loop" / "board_loop"
 #: The longest body the loop's set-up may have, in lines.
 BODY_LIMIT = 80
 REQUIRED = inspect.Parameter.empty

@@ -27,7 +27,7 @@ members = { gateway = "gateway", service = "service", commands = "commands" }
 ON_BASE = "from dev_org import service\nfrom dev_org.gateway import client\n"
 COMMAND = "src/dev_org/commands/ship.py"
 #: The end of each warning line: the front door to use instead.
-DOOR = "import it through the service layer (dev_org.service)."
+DOOR = "import it through the service layer (dev_org.service.loop.service)."
 
 
 def _load(name: str) -> ModuleType:

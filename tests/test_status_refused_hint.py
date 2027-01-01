@@ -13,9 +13,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, loop_control, settings
-from dev_org.commands import status as status_module
-from dev_org.core.board import BoardIssue
+from dev_org import cli
+from dev_org.entries.commands import status as status_module
+from dev_org.model.board.board import BoardIssue
+from dev_org.service import settings
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     from collections.abc import Callable

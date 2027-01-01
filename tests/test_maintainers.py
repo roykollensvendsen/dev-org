@@ -9,12 +9,12 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from dev_org.commands import who
-from dev_org.core import maintainers
-from dev_org.core.delivery import DeliveryRunner
-from dev_org.core.delivery.attempt import AttemptMixin
-from dev_org.core.workspace import rebase
-from dev_org.state.models import Attempt, Task
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.core.delivery.steps.delivery.attempt import AttemptMixin
+from dev_org.core.delivery.workspace.workspace import rebase
+from dev_org.core.plan.modules import maintainers
+from dev_org.entries.commands import who
+from dev_org.foundation.state.models import Attempt, Task
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -46,8 +46,8 @@ def _repo(tmp_path: Path) -> Path:
 def test_the_terminal_views_table_is_filled_in_and_names_files_that_exist() -> None:
     root = maintainers.default_root()
     tables = {table.module: table for table in maintainers.read_all(root)}
-    view = tables["dev_org.tui"]
-    assert view.module_expert == "src/dev_org/tui/AGENTS.md"
+    view = tables["dev_org.entries.tui"]
+    assert view.module_expert == "src/dev_org/entries/tui/AGENTS.md"
     assert view.experts
     assert view.engine
     assert view.owner
@@ -133,8 +133,8 @@ def test_who_says_a_path_in_no_module_belongs_to_none(
 @pytest.mark.parametrize(
     ("path", "expert"),
     [
-        ("src/dev_org/core/views/needs.py", "experts/terminal-usability.md"),
-        ("src/dev_org/gateway/github/pulls.py", "experts/github-and-merge.md"),
+        ("src/dev_org/core/observe/views/views/needs.py", "experts/terminal-usability.md"),
+        ("src/dev_org/adapters/gateway/github/pulls.py", "experts/github-and-merge.md"),
     ],
 )
 def test_who_names_the_guide_and_an_expert_of_the_views_and_github_modules(
@@ -263,7 +263,7 @@ def test_a_delivery_on_two_modules_names_both_experts_and_each_skill_once(
 
 
 def test_the_pick_event_names_the_experts_of_the_terminal_view() -> None:
-    picked = maintainers.pick(["src/dev_org/tui/app.py"], maintainers.default_root()).as_payload()
-    assert picked["module_experts"] == ["src/dev_org/tui/AGENTS.md"]
+    picked = maintainers.pick(["src/dev_org/entries/tui/app.py"], maintainers.default_root()).as_payload()
+    assert picked["module_experts"] == ["src/dev_org/entries/tui/AGENTS.md"]
     assert "experts/terminal-usability.md" in picked["domain_experts"]
     assert len(picked["skills"]) == len(set(picked["skills"]))

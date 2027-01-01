@@ -27,8 +27,8 @@ import pathlib
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.attempt_count import FAILURE_LIMIT
-from dev_org.core.lifecycle import OUTCOME_FAILED
+from dev_org.model.board.lifecycle import OUTCOME_FAILED
+from dev_org.model.results.attempt_count import FAILURE_LIMIT
 
 if TYPE_CHECKING:
     from collections.abc import Callable

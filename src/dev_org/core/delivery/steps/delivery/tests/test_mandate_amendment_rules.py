@@ -7,7 +7,7 @@ keeps the verdict and the text exactly as they were.
 
 from __future__ import annotations
 
-from dev_org.core.delivery.merge_event import review_mandate_amendment
+from dev_org.core.delivery.steps.delivery.merge_event import review_mandate_amendment
 
 
 def _requested(body: str = "Fix it", **extra: object) -> dict[str, object]:

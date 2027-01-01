@@ -13,15 +13,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_holds import pr_claims
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_loop import loop as loop_module
-from dev_org.core.board_loop.selection import IssueSelection, issue_number
-from dev_org.core.ci_handback import DONE_ELSEWHERE_EVENT
-from dev_org.core.delivery import DeliveryRunner
-from dev_org.core.delivery.errors import DeliveryError
-from dev_org.core.labels import PARTIAL_LABEL
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop import loop as loop_module
+from dev_org.core.board.loop.board_loop.selection import IssueSelection, issue_number
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.core.delivery.steps.delivery.errors import DeliveryError
+from dev_org.core.merge.ci.ci_handback import DONE_ELSEWHERE_EVENT
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.board.board_holds import pr_claims
+from dev_org.model.names.labels import PARTIAL_LABEL
 
 SELECTION_RULES = (
     "_held",

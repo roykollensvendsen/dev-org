@@ -11,11 +11,14 @@ import pathlib
 
 import pytest
 
-from dev_org import cli, cli_errors, issued_tokens
-from dev_org.agents.quality_python import complexity
-from dev_org.commands import durable_store, sessions
-from dev_org.core import session_registry
-from dev_org.state.store import InMemoryStore
+from dev_org import cli
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.run.sessions import session_registry
+from dev_org.entries.cli import durable_store
+from dev_org.entries.commands import sessions
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.support import issued_tokens
+from dev_org.service.loop import cli_errors
 
 _TOKEN = "token-for-the-test"  # noqa: S105 - a stand-in, never a real credential
 
@@ -26,7 +29,7 @@ def store(monkeypatch: pytest.MonkeyPatch) -> InMemoryStore:
     shared = InMemoryStore()
     ids = iter(("ses-1", "ses-2"))
     monkeypatch.setattr(durable_store, "open_store", lambda: shared)
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: None)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", lambda _command: None)
     monkeypatch.setattr(session_registry, "_new_id", lambda: next(ids))
     monkeypatch.setattr(issued_tokens, "issue", lambda *_args, **_fields: _TOKEN)
     return shared
@@ -114,7 +117,7 @@ def test_the_privilege_check_runs_before_the_store_is_opened(
     def open_store() -> None:
         steps.append("open store")
 
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", gate)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", gate)
     monkeypatch.setattr(durable_store, "open_store", open_store)
 
     expected = (4, ["check sessions"]) if refused else (3, ["check sessions", "open store"])

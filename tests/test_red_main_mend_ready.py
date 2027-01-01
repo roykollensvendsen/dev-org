@@ -11,8 +11,9 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING
 
-from dev_org.core import draft_body, mend_ready, ready_on_ci, ready_on_ci_round
-from dev_org.core.lifecycle import OUTCOME_FAILED, AttemptOutcome, CriterionEvidence
+from dev_org.core.merge.drafts import draft_body, ready_on_ci, ready_on_ci_round
+from dev_org.core.merge.main_watch import mend_ready
+from dev_org.model.board.lifecycle import OUTCOME_FAILED, AttemptOutcome, CriterionEvidence
 
 if TYPE_CHECKING:
     from collections.abc import Callable

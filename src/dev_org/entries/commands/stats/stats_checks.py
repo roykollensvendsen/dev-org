@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.state.forms import CHECKS_WORKFLOW
+from dev_org.foundation.state.forms import CHECKS_WORKFLOW
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

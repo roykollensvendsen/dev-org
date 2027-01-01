@@ -23,7 +23,7 @@ import hashlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.labels import STOPPED_LABEL
+from dev_org.model.names.labels import STOPPED_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence

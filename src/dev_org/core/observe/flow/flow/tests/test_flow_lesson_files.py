@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.flow import response as flow_response
-from dev_org.core.flow.diagnosis import Diagnosis, Finding
-from dev_org.core.flow.rate import DROPPED
-from dev_org.core.flow.response import (
+from dev_org.core.observe.flow.flow import response as flow_response
+from dev_org.core.observe.flow.flow.diagnosis import Diagnosis, Finding
+from dev_org.core.observe.flow.flow.rate import DROPPED
+from dev_org.core.observe.flow.flow.response import (
     LESSON_LABELS,
     FlowResponse,
     already_met,
@@ -18,7 +18,7 @@ from dev_org.core.flow.response import (
     lesson_body,
     lesson_labels,
 )
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, READY_LABEL
 
 NOW = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
 TEST = "tests/test_tmux_views.py::test_views_leave_no_server"
@@ -39,28 +39,34 @@ def _files_in(body: str) -> list[str]:
 
 KNOWN = {
     "same-test-fails": ["tests/test_tmux_views.py"],
-    "engine-stops-early": ["src/dev_org/agents/stop_guard.py", "src/dev_org/agents/tests/test_stop_guard.py"],
-    "ran-out-of-time": ["src/dev_org/core/limits.py", "tests/test_limits.py"],
-    "repicked-with-ready-pr": ["src/dev_org/core/ready_pr_guard.py", "tests/test_ready_pr_never_repicked.py"],
+    "engine-stops-early": [
+        "src/dev_org/adapters/agents/stop_guard.py",
+        "src/dev_org/adapters/agents/tests/test_stop_guard.py",
+    ],
+    "ran-out-of-time": ["src/dev_org/core/board/loop/limits.py", "tests/test_limits.py"],
+    "repicked-with-ready-pr": [
+        "src/dev_org/core/merge/drafts/ready_pr_guard.py",
+        "tests/test_ready_pr_never_repicked.py",
+    ],
     "guard-ended-delivery": [
-        "src/dev_org/agents/credential_guard.py",
-        "src/dev_org/agents/tests/test_guard_refusal_continues.py",
+        "src/dev_org/adapters/agents/credential_guard.py",
+        "src/dev_org/adapters/agents/tests/test_guard_refusal_continues.py",
     ],
-    "lanes-idle": ["src/dev_org/core/limits.py", "tests/test_limits.py"],
+    "lanes-idle": ["src/dev_org/core/board/loop/limits.py", "tests/test_limits.py"],
     "merge-conflict-at-head": [
-        "src/dev_org/core/merge/conflict_pass.py",
-        "src/dev_org/core/merge/arm_every.py",
-        "src/dev_org/core/merge/tests/test_merge_pass_no_head_of_line.py",
+        "src/dev_org/core/merge/steps/merge/conflict_pass.py",
+        "src/dev_org/core/merge/steps/merge/arm_every.py",
+        "src/dev_org/core/merge/steps/merge/tests/test_merge_pass_no_head_of_line.py",
     ],
-    "merge-red-past-limit": ["src/dev_org/core/red_pr_sweep.py", "tests/test_red_pr_sweep.py"],
+    "merge-red-past-limit": ["src/dev_org/core/merge/ci/red_pr_sweep.py", "tests/test_red_pr_sweep.py"],
     "merge-ready-passed-over": [
-        "src/dev_org/core/merge/arm_every.py",
-        "src/dev_org/core/merge/tests/test_merge_arm_every.py",
+        "src/dev_org/core/merge/steps/merge/arm_every.py",
+        "src/dev_org/core/merge/steps/merge/tests/test_merge_arm_every.py",
     ],
-    "merge-hold-put-back": ["src/dev_org/core/ci_hold.py", "tests/test_ci_hold_release.py"],
+    "merge-hold-put-back": ["src/dev_org/core/merge/gate/ci_hold.py", "tests/test_ci_hold_release.py"],
 }
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[7]
 
 MERGE_KINDS = (
     "merge-conflict-at-head",
@@ -100,7 +106,7 @@ def test_every_lesson_kind_names_its_expected_files(kind: str) -> None:
 
 
 def test_ran_out_of_time_names_the_engine_time_limit() -> None:
-    assert "src/dev_org/core/limits.py" in expected_files(_finding("ran-out-of-time"))
+    assert "src/dev_org/core/board/loop/limits.py" in expected_files(_finding("ran-out-of-time"))
 
 
 def test_a_kind_with_no_known_files_waits_for_the_operator() -> None:
@@ -135,7 +141,7 @@ def test_a_lesson_fixed_with_no_repeat_after_is_already_met() -> None:
     finding = _finding("ran-out-of-time")
     window = [
         _ended(NOW - timedelta(hours=2)),
-        _merged(NOW - timedelta(hours=1), ["src/dev_org/core/limits.py"]),
+        _merged(NOW - timedelta(hours=1), ["src/dev_org/core/board/loop/limits.py"]),
     ]
     assert already_met(finding, window)
 
@@ -143,7 +149,7 @@ def test_a_lesson_fixed_with_no_repeat_after_is_already_met() -> None:
 def test_a_repeat_after_the_fix_keeps_the_lesson() -> None:
     finding = _finding("ran-out-of-time")
     window = [
-        _merged(NOW - timedelta(hours=1), ["src/dev_org/core/limits.py"]),
+        _merged(NOW - timedelta(hours=1), ["src/dev_org/core/board/loop/limits.py"]),
         _ended(NOW - timedelta(minutes=5)),
     ]
     assert not already_met(finding, window)
@@ -175,7 +181,7 @@ def test_a_met_lesson_is_not_filed_and_an_unknown_one_waits(monkeypatch: pytest.
     monkeypatch.setattr(flow_response, "diagnose", lambda *_a, **_k: _diagnosis(met, unknown))
     window = [
         _ended(NOW - timedelta(hours=2)),
-        _merged(NOW - timedelta(hours=1), ["src/dev_org/core/limits.py"]),
+        _merged(NOW - timedelta(hours=1), ["src/dev_org/core/board/loop/limits.py"]),
     ]
     board = _Board()
     response = FlowResponse(read=lambda: window, board=board, investigate=lambda _prompt: None)

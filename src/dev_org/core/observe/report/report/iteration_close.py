@@ -24,7 +24,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.report import (
+from dev_org.core.observe.report.report import (
     BlindTest,
     Decisions,
     Defects,
@@ -40,15 +40,15 @@ from dev_org.core.report import (
     delivery_totals,
     write_report,
 )
-from dev_org.core.report.engine_errors import EngineErrors
-from dev_org.core.report.text import pull_request_body
+from dev_org.core.observe.report.report.engine_errors import EngineErrors
+from dev_org.core.observe.report.report.text import pull_request_body
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from datetime import datetime
     from pathlib import Path
 
-    from dev_org.core.log import LogRecord
+    from dev_org.core.observe.log.log import LogRecord
 
 
 #: A slice that is done, as the board says it.

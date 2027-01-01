@@ -8,12 +8,12 @@ from pathlib import Path
 import pytest
 
 import dev_org
-from dev_org import settings
-from dev_org.commands import work
-from dev_org.gateway.github import GitHubAdapter
-from dev_org.loop_wiring import merge_gateway
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.entries.commands import work
+from dev_org.service import settings
+from dev_org.service.loop.loop_wiring import merge_gateway
 
-WORK = Path(dev_org.__file__).parent / "commands" / "work.py"
+WORK = Path(dev_org.__file__).parent / "entries" / "commands" / "work" / "__init__.py"
 #: The work command's idle grooming, moved to a file of its own (issue #5511).
 WORK_GROOM = WORK.with_name("work_groom.py")
 NOTE = Path(__file__).resolve().parents[1] / "docs" / "design" / "shortcut-imports.md"
@@ -37,7 +37,7 @@ def test_the_work_command_builds_no_github_adapter() -> None:
     assert "GitHubAdapter" not in text + groom
     calls = _door_calls(ast.parse(text)) + _door_calls(ast.parse(groom))
     assert {name: calls.count(name) for name in DOOR_CALLS} == DOOR_CALLS
-    assert "from dev_org.loop_wiring import merge_gateway" in text
+    assert "from dev_org.service.loop.loop_wiring import merge_gateway" in text
 
 
 def _without_app_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -62,7 +62,7 @@ def test_a_missing_app_key_is_treated_as_before(monkeypatch: pytest.MonkeyPatch,
 def test_the_work_command_board_row_is_marked_done() -> None:
     """AC3: the design note's adapter row for the work command is done."""
     cells = [
-        "`src/dev_org/commands/work.py`",
+        "`src/dev_org/entries/commands/work/__init__.py`",
         "71",
         "gateway.github.GitHubAdapter",
         "gateway (done, issue #3583)",

@@ -14,9 +14,9 @@ import sys
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import service
-from dev_org.core.flow import fix_effect, losses_daily
-from dev_org.core.flow import losses as flow_losses
+from dev_org.core.observe.flow.flow import fix_effect, losses_daily
+from dev_org.core.observe.flow.flow import losses as flow_losses
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     import argparse

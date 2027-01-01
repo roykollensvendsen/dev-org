@@ -14,8 +14,8 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.commands import stats as stats_cmd
-from dev_org.commands import stats_checks, stats_models, stats_series
+from dev_org.entries.commands import stats as stats_cmd
+from dev_org.entries.commands.stats import stats_checks, stats_models, stats_series
 
 if TYPE_CHECKING:
     import pathlib

@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.backlog import archive, lookup
-from dev_org.gateway.board_read import reads
+from dev_org.adapters.gateway.board_read import reads
+from dev_org.foundation.archive.backlog import archive, lookup
 
 if TYPE_CHECKING:
     from collections.abc import Callable

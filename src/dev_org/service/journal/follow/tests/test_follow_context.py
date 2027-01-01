@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.follow import context as follow_context
-from dev_org.follow import steps, watch
-from dev_org.state.models import Event
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.foundation.state.models import Event
+from dev_org.service.journal.follow import context as follow_context
+from dev_org.service.journal.follow import steps, watch
 
 _KEY: tuple[str, str | None] = ("t-GH-1", "a-1")
 _PICK: tuple[str, dict[str, object]] = ("loop.picked", {"lane": "a"})

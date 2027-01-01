@@ -1,6 +1,6 @@
 # ADR-DEV-032: A stale partial draft is released after a no-advancement bound
 
-How it is enforced: `src/dev_org/core/merge/tests/test_merge_gates.py` and `tests/test_board_loop.py`.
+How it is enforced: `src/dev_org/core/merge/steps/merge/tests/test_merge_gates.py` and `tests/test_board_loop.py`.
 
 ## Status
 
@@ -81,6 +81,6 @@ exposes the PR's `updated_at` and performs the release (ADR-DEV-011/012).
 - `src/dev_org/core/merge.py` (the release decision, the bound, the durable
   `released_drafts`), `src/dev_org/gateway/github.py` (exposes `updated_at`
   and performs the release), `src/dev_org/core/board_loop.py` and
-  `src/dev_org/service.py` (the loop runs the merge pass each cycle).
+  `src/dev_org/service/loop/service.py` (the loop runs the merge pass each cycle).
 - t-GH-488 (the release backstop this bound refines), GIT-R20 (the ready draft
   never loses its own un-draft/merge path).

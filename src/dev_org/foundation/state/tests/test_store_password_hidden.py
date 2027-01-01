@@ -17,11 +17,13 @@ from typing import TYPE_CHECKING
 import psycopg
 import pytest
 
-from dev_org import cli_shell, hub_store, settings
-from dev_org.commands import backup as backup_command
-from dev_org.redaction import hide_password
-from dev_org.state import forms
-from dev_org.state.backup import BackupService
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.commands import backup as backup_command
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.backup import BackupService
+from dev_org.foundation.support.redaction import hide_password
+from dev_org.service import settings
+from dev_org.service.hosts import hub_store
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -80,7 +82,7 @@ def test_a_refused_backup_names_no_password_on_stderr_in_the_trace_or_the_kept_l
 ) -> None:
     """The store refuses the backup's connection; nothing dev-org writes repeats the password."""
     calls: list[tuple[list[str], dict[str, str]]] = []
-    monkeypatch.setattr("dev_org.state.backup.subprocess.run", _repeating_tool(calls))
+    monkeypatch.setattr("dev_org.foundation.state.backup.subprocess.run", _repeating_tool(calls))
 
     code = cli_shell.run(backup_command.backup, argparse.Namespace())
 
@@ -123,7 +125,7 @@ def test_the_backup_tool_gets_the_password_in_its_environment_never_its_argument
 ) -> None:
     """Without a password file the tool reads ``PGPASSWORD``; its arguments hold no password."""
     calls: list[tuple[list[str], dict[str, str]]] = []
-    monkeypatch.setattr("dev_org.state.backup.subprocess.run", _repeating_tool(calls))
+    monkeypatch.setattr("dev_org.foundation.state.backup.subprocess.run", _repeating_tool(calls))
 
     with pytest.raises(Exception, match="pg_dump failed"):
         BackupService(dump_bin="pg_dump").backup(dsn=DSN, path=tmp_path / "x.dump")
@@ -139,7 +141,7 @@ def test_a_docker_runner_names_the_password_variable_but_never_its_value(
 ) -> None:
     """A docker exec runner is told the variable's name; docker reads the value from its environment."""
     calls: list[tuple[list[str], dict[str, str]]] = []
-    monkeypatch.setattr("dev_org.state.backup.subprocess.run", _repeating_tool(calls))
+    monkeypatch.setattr("dev_org.foundation.state.backup.subprocess.run", _repeating_tool(calls))
 
     with pytest.raises(Exception, match="pg_dump failed"):
         BackupService(runner=["docker", "exec", "store"]).backup(dsn=DSN, path=tmp_path / "x.dump")

@@ -13,11 +13,11 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import settings
-from dev_org.commands import work
-from dev_org.core import ready_on_ci, ready_on_ci_round
-from dev_org.core.draft_promote import DraftPromoter
-from dev_org.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.core.merge.drafts import ready_on_ci, ready_on_ci_round
+from dev_org.core.merge.drafts.draft_promote import DraftPromoter
+from dev_org.entries.commands import work
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     import urllib.request

@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.idle_watch.idle import IdleWatch, grouped
+from dev_org.core.observe.flow.flow.top_blocker import top_blocker
+from dev_org.core.observe.watch.idle_watch.idle import IdleWatch, grouped
 
-SPELLS = (Path(__file__).resolve().parents[5] / "tests") / "data" / "idle_spells"
+SPELLS = (Path(__file__).resolve().parents[7] / "tests") / "data" / "idle_spells"
 
 #: The seven ready issues issue #3606 names as waiting for issue #3325 to merge.
 WAITING_ON_3325 = ("3454", "3471", "3472", "3489", "3490", "3491", "3492")

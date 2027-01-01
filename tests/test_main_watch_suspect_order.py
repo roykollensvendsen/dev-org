@@ -11,8 +11,16 @@ import datetime as dt
 
 from tests.test_main_watch_wired import Issue, StandIn
 
-from dev_org.core.main_watch import MainRun, Merge, RevertMerge, Wait, decide, merges_since, suspect
-from dev_org.core.main_watch_step import MainWatchStep
+from dev_org.core.merge.main_watch.main_watch import (
+    MainRun,
+    Merge,
+    RevertMerge,
+    Wait,
+    decide,
+    merges_since,
+    suspect,
+)
+from dev_org.core.merge.main_watch.main_watch_step import MainWatchStep
 
 T0 = dt.datetime(2026, 12, 28, 2, 0, tzinfo=dt.UTC)
 FAIL = "tests/test_unstable.py::test_flaky"

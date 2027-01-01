@@ -6,9 +6,10 @@ import argparse
 import operator
 from typing import TYPE_CHECKING
 
-from dev_org import delivery_wiring, settings
-from dev_org.attempts import run as attempt_run
-from dev_org.runtime.check_box import CheckBox
+from dev_org.adapters.machines.runtime.check_box import CheckBox
+from dev_org.service import settings
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.delivery.attempts import run as attempt_run
 
 if TYPE_CHECKING:
     import pathlib

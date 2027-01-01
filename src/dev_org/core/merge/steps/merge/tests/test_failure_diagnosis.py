@@ -6,9 +6,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.commands import diagnosis_wiring
-from dev_org.core import attempt_claim
-from dev_org.core.failure_diagnosis import (
+from dev_org.core.delivery.attempts import attempt_claim
+from dev_org.core.delivery.failures.failure_diagnosis import (
     BRANCH,
     DIAGNOSED,
     NOT_READY,
@@ -18,7 +17,8 @@ from dev_org.core.failure_diagnosis import (
     passing,
     read_result,
 )
-from dev_org.core.merge.model import pull_request_from_mapping
+from dev_org.core.merge.steps.merge.model import pull_request_from_mapping
+from dev_org.entries.commands.diagnose import diagnosis_wiring
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -274,7 +274,7 @@ def test_a_dead_diagnosis_claim_no_longer_blocks(tmp_path: Path) -> None:
     assert diagnosis_wiring.diagnosing(tmp_path) == {}
 
 
-_SDP = "src/dev_org/core/quality/tests/test_quality_ratchet_sdp.py"
+_SDP = "src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet_sdp.py"
 
 
 def _slice(number: str, files: str) -> dict[str, object]:

@@ -29,8 +29,13 @@ from __future__ import annotations
 import uuid
 from typing import Protocol
 
-from dev_org.identity import ActorType, IdentityDeniedError, PrincipalContext, verify_identity
-from dev_org.state.models import ClientSession
+from dev_org.foundation.state.models import ClientSession
+from dev_org.foundation.support.identity import (
+    ActorType,
+    IdentityDeniedError,
+    PrincipalContext,
+    verify_identity,
+)
 
 
 class SessionRecords(Protocol):

@@ -7,9 +7,9 @@ import shutil
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import module_learning as ml
-from dev_org.core.quality import measure as quality
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.plan.modules import module_learning as ml
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -102,13 +102,13 @@ def test_a_guide_named_but_not_shown_is_held_against_its_own_text() -> None:
 
 
 def test_a_change_outside_skills_and_experts_is_refused() -> None:
-    lesson = ml.Lesson("src/dev_org/core/board.py", "print('x')\n")
-    expected = ["src/dev_org/core/board.py is neither a skill nor an expert file"]
+    lesson = ml.Lesson("src/dev_org/model/board/board.py", "print('x')\n")
+    expected = ["src/dev_org/model/board/board.py is neither a skill nor an expert file"]
     assert ml.check(lesson, _delivery()) == expected
 
 
 def test_a_module_expert_and_a_domain_expert_are_allowed_homes() -> None:
-    for path in ("src/dev_org/tui/AGENTS.md", "experts/testing.md"):
+    for path in ("src/dev_org/entries/tui/AGENTS.md", "experts/testing.md"):
         assert ml.check(ml.Lesson(path, "# Expert\n\nA short line.\n"), _delivery()) == []
 
 

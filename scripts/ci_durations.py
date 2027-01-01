@@ -26,7 +26,7 @@ from xml.etree.ElementTree import Element, XMLPullParser
 #: the 25% limit of ``src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py`` (issue #4425).
 REFRESH_SHARE = 0.20
 DURATIONS = ".test_durations"
-VIEW_MODULE = "src/dev_org/tui/module.toml"
+VIEW_MODULE = "src/dev_org/entries/tui/module.toml"
 
 
 def node_id(classname: str, name: str, root: Path) -> str | None:

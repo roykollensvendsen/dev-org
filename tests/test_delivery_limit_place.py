@@ -11,15 +11,16 @@ import ast
 import pathlib
 from datetime import timedelta
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import ready_pr_guard, sent_back
-from dev_org.core.merge import conflict_give_up
-from dev_org.core.quality import measure as quality
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.merge.drafts import ready_pr_guard
+from dev_org.core.merge.steps.merge import conflict_give_up
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.model.results import sent_back
 
 ROOT = pathlib.Path(__file__).parent.parent
 PACKAGE = ROOT / "src" / "dev_org"
-GUARD = PACKAGE / "core" / "ready_pr_guard.py"
-MERGE = "dev_org.core.merge"
+GUARD = PACKAGE / "core" / "merge" / "drafts" / "ready_pr_guard.py"
+MERGE = "dev_org.core.merge.steps.merge"
 
 
 def _imported(path: pathlib.Path) -> set[str]:
@@ -50,5 +51,9 @@ def test_the_guard_and_the_merge_step_share_one_limit() -> None:
 
 def test_the_guard_has_no_stability_break_to_the_merge_step() -> None:
     doc = quality.measure(PACKAGE, adapter=PythonAdapter())
-    breaks = [e for e in doc["sdp"] if e["from"] == "core.ready_pr_guard" and _is_merge(f"dev_org.{e['to']}")]
+    breaks = [
+        e
+        for e in doc["sdp"]
+        if e["from"] == "core.merge.drafts.ready_pr_guard" and _is_merge(f"dev_org.{e['to']}")
+    ]
     assert breaks == []

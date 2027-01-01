@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import xml.etree.ElementTree as ET
 
-from dev_org.core.ci_budget import counts, waits_on_ci
-from dev_org.core.junit_results import case_result, junit_result_for
-from dev_org.core.lifecycle import CriterionEvidence, attempt_outcome, criterion_evidence
+from dev_org.core.merge.ci.ci_budget import counts, waits_on_ci
+from dev_org.model.board.lifecycle import CriterionEvidence, attempt_outcome, criterion_evidence
+from dev_org.model.results.junit_results import case_result, junit_result_for
 
 _REASON = "PostgreSQL is not reachable"
 

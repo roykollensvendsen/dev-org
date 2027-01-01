@@ -9,12 +9,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.idle_groom_round import NO_LANE, NO_STEP, NOTHING_TO_GROOM, groom_after_empty_look
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.plan.groom.idle_groom_round import (
+    NO_LANE,
+    NO_STEP,
+    NOTHING_TO_GROOM,
+    groom_after_empty_look,
+)
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
-    from dev_org.core.backlog_groom import GroomNeed, Propose
+    from dev_org.model.backlog.backlog_groom import GroomNeed, Propose
 
 BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n\n"

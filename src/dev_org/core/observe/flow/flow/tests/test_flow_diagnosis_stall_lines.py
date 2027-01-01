@@ -7,16 +7,16 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow.diagnosis import diagnose
-from dev_org.core.flow.merge_side_findings import engine_side
-from dev_org.core.flow.rate import DROPPED
-from dev_org.core.flow.response import FlowResponse
-from dev_org.trace_records import trace as follow_trace
+from dev_org.core.observe.flow.flow.diagnosis import diagnose
+from dev_org.core.observe.flow.flow.merge_side_findings import engine_side
+from dev_org.core.observe.flow.flow.rate import DROPPED
+from dev_org.core.observe.flow.flow.response import FlowResponse
+from dev_org.foundation.state.trace_records import trace as follow_trace
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-TRACE = (Path(__file__).resolve().parents[5] / "tests") / "fixtures" / "trace_2026-12-18_merge_side.jsonl"
+TRACE = (Path(__file__).resolve().parents[7] / "tests") / "fixtures" / "trace_2026-12-18_merge_side.jsonl"
 DROP = datetime(2026, 12, 18, 12, 24, tzinfo=UTC)  # 13.24 (Oslo)
 
 

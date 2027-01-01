@@ -12,9 +12,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_states import IssueFacts, held_by_pr, now_of, state_of
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.board.board_states import IssueFacts, held_by_pr, now_of, state_of
 
 BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n\n"

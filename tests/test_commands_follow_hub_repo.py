@@ -15,13 +15,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, loop_control
-from dev_org.commands import merge as merge_module
-from dev_org.commands import next as next_module
-from dev_org.commands import status as status_module
-from dev_org.loop_wiring import merge_gateway
-from dev_org.state.forms import CONFIG_DIR_ENV
-from dev_org.stored_board_wiring import BoardRead
+from dev_org import cli
+from dev_org.entries.commands import merge as merge_module
+from dev_org.entries.commands import next as next_module
+from dev_org.entries.commands import status as status_module
+from dev_org.foundation.state.forms import CONFIG_DIR_ENV
+from dev_org.service.board.stored_board_wiring import BoardRead
+from dev_org.service.loop import loop_control
+from dev_org.service.loop.loop_wiring import merge_gateway
 
 if TYPE_CHECKING:
     import pathlib
@@ -89,7 +90,7 @@ def test_merge_works_on_the_repository_the_hub_settings_name(
         adapters.append(repo)
 
     monkeypatch.setattr(merge_gateway, "merge_adapter", no_adapter)
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: None)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", lambda _command: None)
     state = str(tmp_path / "merge-state.json")
     assert merge_module.merge(argparse.Namespace(off=True, state=state)) == 0
     assert adapters == [HUB_PROJECT]

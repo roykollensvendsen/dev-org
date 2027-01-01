@@ -7,10 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import junit_results, retry_failures
-from dev_org.core.junit_results import JUNIT_FAILED
-from dev_org.core.lifecycle import AttemptOutcome, criterion_evidence
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.delivery.attempts import retry_failures
+from dev_org.model.board.lifecycle import AttemptOutcome, criterion_evidence
+from dev_org.model.results import junit_results
+from dev_org.model.results.junit_results import JUNIT_FAILED
 
 _LIMIT = 10
 _OPENING = (

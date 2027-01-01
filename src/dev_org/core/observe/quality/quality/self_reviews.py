@@ -1,7 +1,7 @@
 """How the deliveries' self-review rounds ended over the last two weeks (issue #4282).
 
 Each delivery asks itself once whether its code could be simpler and writes
-``delivery.self_review`` to the trace (:mod:`dev_org.core.delivery.self_review`).
+``delivery.self_review`` to the trace (:mod:`dev_org.core.delivery.steps.delivery.self_review`).
 ``dev-org quality`` prints how often each outcome occurred, so the owner can
 decide after two weeks whether every delivery should keep the round.
 """

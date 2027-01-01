@@ -15,9 +15,9 @@ from textual.app import App, ComposeResult
 from textual.geometry import Region
 from textual.widgets import Tab, TabbedContent, Tabs
 
-from dev_org.tui import quality_head
-from dev_org.tui.quality.screen import QualityTab
-from dev_org.tui.tests.test_quality_matches_demo import DRAFT, SIZE, _load_demo
+from dev_org.entries.tui import quality_head
+from dev_org.entries.tui.quality.screen import QualityTab
+from dev_org.entries.tui.tests.test_quality_matches_demo import DRAFT, SIZE, _load_demo
 
 NARROW = (60, 30)
 #: The draft demo's eleventh view (issue #3097); the line has room for it too.

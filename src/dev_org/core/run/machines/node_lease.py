@@ -18,12 +18,12 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.state.models import Reservation
+from dev_org.foundation.state.models import Reservation
 
 if TYPE_CHECKING:
-    from dev_org.core.lifecycle import TaskLifecycle
-    from dev_org.state.models import Task
-    from dev_org.state.store import ReservationStore
+    from dev_org.foundation.state.models import Task
+    from dev_org.foundation.state.store import ReservationStore
+    from dev_org.model.board.lifecycle import TaskLifecycle
 
 
 @dataclass(frozen=True)

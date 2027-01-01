@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from textual.app import App
 
-from dev_org.tui.widgets import Base
+from dev_org.entries.tui.widgets import Base
 
 if TYPE_CHECKING:
     import pytest

@@ -22,10 +22,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.flow.diagnosis import Diagnosis, Finding, diagnose
-from dev_org.core.flow.ends import end_of, issue_of
-from dev_org.core.flow.lesson_returns import ClosedLessons
-from dev_org.core.flow.response import (
+from dev_org.core.observe.flow.flow.diagnosis import Diagnosis, Finding, diagnose
+from dev_org.core.observe.flow.flow.ends import end_of, issue_of
+from dev_org.core.observe.flow.flow.lesson_returns import ClosedLessons
+from dev_org.core.observe.flow.flow.response import (
     LESSON_LABELS,
     LessonBoard,
     evidence_json,
@@ -36,13 +36,13 @@ from dev_org.core.flow.response import (
     problems,
     reopened_lesson,
 )
-from dev_org.core.flow.step_failures import STEP_FAILS
-from dev_org.core.labels import NEEDS_SPLIT_LABEL, STOPPED_LABEL
+from dev_org.core.observe.flow.flow.step_failures import STEP_FAILS
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL, STOPPED_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from dev_org.core.flow.lesson_returns import LessonKey
+    from dev_org.core.observe.flow.flow.lesson_returns import LessonKey
 
 #: Failed ends in a row that start the diagnosis.
 STREAK = 3

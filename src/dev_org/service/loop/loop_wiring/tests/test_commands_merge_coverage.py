@@ -14,10 +14,10 @@ from typing import TYPE_CHECKING
 import pytest
 from test_cli_merge_paths import FakeAdapter, _pr
 
-from dev_org import service
-from dev_org.commands import merge as merge_command
-from dev_org.core import merge_pass
-from dev_org.loop_wiring import merge_gateway
+from dev_org.core.merge.gate import merge_pass
+from dev_org.entries.commands import merge as merge_command
+from dev_org.service.loop import service
+from dev_org.service.loop.loop_wiring import merge_gateway
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -38,7 +38,7 @@ class FilesAdapter(FakeAdapter):
 @pytest.fixture
 def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Keep the command's state, trace and likeness memory in the test folder."""
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: None)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", lambda _command: None)
     monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness-state.json")
     return tmp_path
@@ -59,9 +59,9 @@ def _pass_with(
 def test_waiting_a_terminal_view_pr_waits_for_the_likeness_check(
     isolated: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    adapter = FilesAdapter([_pr("9")], ["src/dev_org/tui/screen.py"])
+    adapter = FilesAdapter([_pr("9")], ["src/dev_org/entries/tui/screen.py"])
     out = _pass_with(isolated, monkeypatch, capsys, adapter)
-    assert "PR #9 waits for the likeness check (src/dev_org/tui/screen.py)" in out
+    assert "PR #9 waits for the likeness check (src/dev_org/entries/tui/screen.py)" in out
     assert adapter.armed == []
 
 

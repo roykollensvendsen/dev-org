@@ -5,21 +5,21 @@
 # allowed.
 
 [module]
-name = "dev_org.core.flow"
+name = "dev_org.core.observe.flow.flow"
 uses = [
-    "dev_org.core.board",
-    "dev_org.core.decision_hold",
-    "dev_org.core.junit_results",
-    "dev_org.core.labels",
-    "dev_org.core.model_failures",
-    "dev_org.core.money",
-    "dev_org.core.ready_pr_guard",
-    "dev_org.core.released_split",
-    "dev_org.core.slice_faults",
-    "dev_org.core.slice_parser",
-    "dev_org.core.verdicts",
-    "dev_org.core.waiting_blockers",
-    "dev_org.state.models",
+    "dev_org.model.board.board",
+    "dev_org.model.backlog.decision_hold",
+    "dev_org.model.results.junit_results",
+    "dev_org.model.names.labels",
+    "dev_org.model.results.model_failures",
+    "dev_org.model.results.money",
+    "dev_org.core.merge.drafts.ready_pr_guard",
+    "dev_org.model.slices.released_split",
+    "dev_org.model.slices.slice_faults",
+    "dev_org.model.slices.slice_parser",
+    "dev_org.model.results.verdicts",
+    "dev_org.model.board.waiting_blockers",
+    "dev_org.foundation.state.models",
 ]
 
 # Who looks after the merge-rate code: read by dev-org who and the delivery brief.

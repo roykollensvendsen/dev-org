@@ -10,16 +10,16 @@ from typing import TYPE_CHECKING, Any
 from rich.text import Text
 from textual.widgets import DataTable, Static
 
-from dev_org.commands import quality as quality_command
-from dev_org.core.quality import deliveries as quality_deliveries
-from dev_org.core.quality import groom as quality_groom
-from dev_org.core.quality import profile as quality_profile
-from dev_org.tui import screens
-from dev_org.tui.quality import hotspots
-from dev_org.tui.quality import rows as quality_rows
-from dev_org.tui.quality.screen import QualityTab
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org.core.observe.quality.quality import deliveries as quality_deliveries
+from dev_org.core.observe.quality.quality import groom as quality_groom
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.entries.commands import quality as quality_command
+from dev_org.entries.tui import screens
+from dev_org.entries.tui.quality import hotspots
+from dev_org.entries.tui.quality import rows as quality_rows
+from dev_org.entries.tui.quality.screen import QualityTab
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -209,10 +209,13 @@ def test_the_command_ranks_the_rows_the_tab_shows_in_the_same_order() -> None:
 
 
 def test_module_changes_count_each_commit_once_per_module() -> None:
-    commits = [{"tui/app.py", "tui/world.py", "state/store.py"}, {"tui/app.py"}]
+    commits = [
+        {"entries/tui/app.py", "entries/tui/world.py", "foundation/state/store.py"},
+        {"entries/tui/app.py"},
+    ]
     assert quality_command.module_changes(commits, quality_profile.Profile()) == {
-        "tui": 2,
-        "state": 1,
+        "entries.tui": 2,
+        "foundation.state": 1,
     }
 
 
@@ -235,9 +238,14 @@ def test_hotspots_prints_lines_and_json(
 def test_the_json_document_carries_changes_and_deliveries(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    kept = {"commit": "abc", "modules": [{"module": "tui", "lines": 10}, {"module": "state", "lines": 5}]}
+    kept = {
+        "commit": "abc",
+        "modules": [{"module": "entries.tui", "lines": 10}, {"module": "foundation.state", "lines": 5}],
+    }
     monkeypatch.setattr(quality_command, "kept_or_measured", lambda _checkout: kept)
-    monkeypatch.setattr(quality_command, "main_commits", lambda _checkout: [{"tui/app.py"}, {"tui/x.py"}])
+    monkeypatch.setattr(
+        quality_command, "main_commits", lambda _checkout: [{"entries/tui/app.py"}, {"entries/tui/x.py"}]
+    )
     monkeypatch.setattr(quality_profile, "load", lambda _c: quality_profile.Profile())
     monkeypatch.setattr(quality_deliveries, "recent", lambda: {"tui": {"attempts": 1}})
     monkeypatch.chdir(tmp_path)

@@ -17,8 +17,8 @@ import re
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow.response import TITLE_MAX
-from dev_org.core.flow.unexplained import explaining_rule, skip_reasons
+from dev_org.core.observe.flow.flow.response import TITLE_MAX
+from dev_org.core.observe.flow.flow.unexplained import explaining_rule, skip_reasons
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -32,8 +32,8 @@ _MARKER_RE = re.compile(r"<!-- dev-org:idle-lesson item=(.+?) -->")
 
 #: Where a new relief rule goes, so the loop can take the lesson without a hand.
 _FILES = (
-    "src/dev_org/core/idle_watch/idle_relief.py",
-    "src/dev_org/core/idle_watch/tests/test_idle_relief_record.py",
+    "src/dev_org/core/observe/watch/idle_watch/idle_relief.py",
+    "src/dev_org/core/observe/watch/idle_watch/tests/test_idle_relief_record.py",
 )
 
 _CRITERIA = (

@@ -10,9 +10,9 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core import board as board_module
-from dev_org.core.board import BoardIssue, slice_reasons
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.model.board import board as board_module
+from dev_org.model.board.board import BoardIssue, slice_reasons
 
 #: A body that earns every fault the parser can report at once.
 FAULTY_BODY = """Part of epic #11

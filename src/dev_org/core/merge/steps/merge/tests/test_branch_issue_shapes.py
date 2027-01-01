@@ -12,12 +12,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.branches import is_diagnosis_branch, issue_number_from_branch
-from dev_org.core.merge import MergeService, MergeState, MergeStateStore, make_merge_policy
-from dev_org.core.merge.conflict_duplicate import DUPLICATE_EVENT
-from dev_org.core.merge.tests.test_merge_gates import _pr, _RefusingRebaseGateway
-from dev_org.gateway.board_read.reads import branch_issue_number
-from dev_org.gateway.service import GatewayService
+from dev_org.adapters.gateway.board_read.reads import branch_issue_number
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.core.merge.steps.merge import MergeService, MergeState, MergeStateStore, make_merge_policy
+from dev_org.core.merge.steps.merge.conflict_duplicate import DUPLICATE_EVENT
+from dev_org.core.merge.steps.merge.tests.test_merge_gates import _pr, _RefusingRebaseGateway
+from dev_org.model.names.branches import is_diagnosis_branch, issue_number_from_branch
 
 if TYPE_CHECKING:
     from pathlib import Path

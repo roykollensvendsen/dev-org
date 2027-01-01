@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import tomllib
 
-from dev_org.state import forms
+from dev_org.foundation.state import forms
 
 #: The repository the loop works on when the settings name none.
 DEFAULT_REPOSITORY = "roykollensvendsen/dev-org"

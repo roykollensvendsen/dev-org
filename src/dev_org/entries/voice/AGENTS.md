@@ -1,6 +1,6 @@
 # The voice module
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 You should not need much of the rest of the repository.
 
 ## What it is for
@@ -14,7 +14,7 @@ loop behind a spoken yes. The voice bridge starts it as a plug-in.
 
 - `plugin.py`: the MCP server the bridge starts; declares the nine tools.
 - `instruction.py`: the frozen tool declarations and instruction text.
-- `look/`: the six look tools; `dev_org.voice.look` names its public parts.
+- `look/`: the six look tools; `dev_org.entries.voice.look` names its public parts.
   - `look/service.py`: `LookService`, which answers the six look tools one
     call at a time and keeps the whats-new mark.
   - `look/records.py`: reads a records folder into a snapshot and masks
@@ -33,8 +33,8 @@ loop behind a spoken yes. The voice bridge starts it as a plug-in.
 
 ## What it may use
 
-- `dev_org.identity`, only to check the voice client's token.
-- `dev_org.state.forms`, only for the folder dev-org keeps its state in.
+- `dev_org.foundation.support.identity`, only to check the voice client's token.
+- `dev_org.foundation.state.forms`, only for the folder dev-org keeps its state in.
 
 Nothing else in dev-org may be imported here: [module.toml](module.toml)
 lists these, and `tests/test_architecture.py` refuses an import it does not
@@ -54,7 +54,7 @@ The module offers others its contract `voice-plugin@1`, written in
 
 <!-- not run: the voice tests run with the suite -->
 ```
-uv run pytest src/dev_org/voice/tests/test_voice_look.py src/dev_org/voice/tests/test_voice_say.py src/dev_org/voice/tests/test_voice_steer.py src/dev_org/voice/tests/test_voice_news.py
-uv run ruff check src/dev_org/voice
-uv run mypy src/dev_org/voice
+uv run pytest src/dev_org/entries/voice/tests/test_voice_look.py src/dev_org/entries/voice/tests/test_voice_say.py src/dev_org/entries/voice/tests/test_voice_steer.py src/dev_org/entries/voice/tests/test_voice_news.py
+uv run ruff check src/dev_org/entries/voice
+uv run mypy src/dev_org/entries/voice
 ```

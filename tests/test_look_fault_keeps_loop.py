@@ -17,11 +17,11 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.loop_lanes import LANE_PREFIX
 
-from dev_org import settings
-from dev_org.core import stale_review
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.loop_wiring import merge_pass, stall_facts
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.merge.gate import stale_review
+from dev_org.model.board.board import BoardIssue
+from dev_org.service import settings
+from dev_org.service.loop.loop_wiring import merge_pass, stall_facts
 
 #: The words every fault in these tests carries.
 BOOM = "boom"

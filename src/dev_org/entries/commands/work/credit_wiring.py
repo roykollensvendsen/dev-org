@@ -4,7 +4,7 @@ A delivery that fails in the engine ends with an exit code, and the engine's
 own words go to the follow trace as ``session.engine_error``. This reads
 only the trace lines added since the last delivery ended, keeps each issue's
 error texts, and hands the ended delivery's text to the
-:class:`~dev_org.core.board_loop.out_of_credit.CreditWatch`.
+:class:`~dev_org.core.board.loop.board_loop.out_of_credit.CreditWatch`.
 """
 
 from __future__ import annotations
@@ -14,14 +14,14 @@ import threading
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.core import provider_refusal
+from dev_org.core.delivery.failures import provider_refusal
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.core.board_loop.out_of_credit import CreditWatch
+    from dev_org.core.board.loop.board_loop.out_of_credit import CreditWatch
+    from dev_org.model.board.board import BoardIssue
 
 
 @dataclass

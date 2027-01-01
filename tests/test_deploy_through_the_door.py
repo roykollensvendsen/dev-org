@@ -9,7 +9,7 @@ import os
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.commands import deploy
+from dev_org.entries.commands import deploy
 
 if TYPE_CHECKING:
     import pathlib

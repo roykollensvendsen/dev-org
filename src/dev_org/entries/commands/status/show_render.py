@@ -1,6 +1,6 @@
 """The text ``show`` prints about one issue (CLI-R22).
 
-:mod:`dev_org.commands.status.show_gather` reads the facts; this module
+:mod:`dev_org.entries.commands.status.show_gather` reads the facts; this module
 only writes them. It prints the issue — its mark, number and title — then
 the read line, then the rows in the order the command-line page fixes:
 ``state`` first and ``you`` last, ``waits`` while it waits, ``ready``
@@ -11,25 +11,26 @@ yet`` — never a blank and never a zero that was never measured.
 
 Nothing here reads the board, the log or the clock: every function takes
 the gathered data, so a test renders a page without calling GitHub. The
-words come from :mod:`dev_org.cli_view`, the vocabulary every view shares.
+words come from :mod:`dev_org.entries.cli.cli_view`, the vocabulary every view shares.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import cli_view
-from dev_org.commands.status.gather import ATTEMPT_BUDGET, _needs_you_kind
-from dev_org.commands.status.render import _has_priority
-from dev_org.core import epic, status_door
-from dev_org.core.labels import READY_LABEL
+from dev_org.core.board.issues import status_door
+from dev_org.core.plan.spec import epic
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands.status.gather import ATTEMPT_BUDGET, _needs_you_kind
+from dev_org.entries.commands.status.render import _has_priority
+from dev_org.model.names.labels import READY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from datetime import datetime
 
-    from dev_org.commands.status.show_gather import Blocker, Facts, Page, Shown
-    from dev_org.core.status_door import BoardIssue
+    from dev_org.core.board.issues.status_door import BoardIssue
+    from dev_org.entries.commands.status.show_gather import Blocker, Facts, Page, Shown
 
 #: How many attempts one delivery may spend before it has failed (DEL-R14).
 ATTEMPT_LIMIT = 3

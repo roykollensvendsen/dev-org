@@ -17,8 +17,8 @@ import subprocess
 import sys
 import time
 
-from dev_org.state import forms
-from dev_org.tui.tests.test_top_live_refresh import _write_big
+from dev_org.entries.tui.tests.test_top_live_refresh import _write_big
+from dev_org.foundation.state import forms
 
 LIMIT = 3.0
 #: How long, by the wall clock, to wait for a screen at all. It only ends a start

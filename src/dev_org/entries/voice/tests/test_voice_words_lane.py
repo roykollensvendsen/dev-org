@@ -17,7 +17,7 @@ import pathlib
 from datetime import UTC, datetime
 from typing import Any
 
-from dev_org.core.lead_session import (
+from dev_org.core.run.sessions.lead_session import (
     FROM_OPERATOR,
     LEAD_KIND,
     LeadService,
@@ -26,7 +26,7 @@ from dev_org.core.lead_session import (
     classify_words,
 )
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 NOW = datetime(2026, 12, 2, 8, 31, tzinfo=UTC)
 
 

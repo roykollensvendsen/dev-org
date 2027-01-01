@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.ci_handback import CiHandback
-from dev_org.core.main_green_queue import MainGreenQueue
-from dev_org.core.red_runs import RedRun
+from dev_org.core.merge.ci.ci_handback import CiHandback
+from dev_org.core.merge.main_watch.main_green_queue import MainGreenQueue
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.results.red_runs import RedRun
 
 LOG = "FAILED tests/test_flaky.py::test_main_broke - assert 0\n"
 NOW = datetime(2026, 12, 23, 12, 0, tzinfo=UTC)

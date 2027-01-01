@@ -6,9 +6,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org.core.engine_error import engine_error_record
-from dev_org.core.flow.model_calls import failed_calls
-from dev_org.core.model_failures import ModelCalls, model_call_counts
+from dev_org.core.delivery.failures.engine_error import engine_error_record
+from dev_org.core.observe.flow.flow.model_calls import failed_calls
+from dev_org.model.results.model_failures import ModelCalls, model_call_counts
 
 NOW = datetime(2026, 12, 22, 6, 0, tzinfo=UTC)
 GLM, FLASH = "engy/glm-5.2", "engy/deepseek-v4-flash"

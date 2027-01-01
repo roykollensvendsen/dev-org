@@ -16,14 +16,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, cli_shell, cli_view, hub_repo
-from dev_org.commands import issue_create
-from dev_org.core import board_front
+from dev_org.core.board.issues import board_front
+from dev_org.entries.cli import cli_shell, cli_view, issue_create
+from dev_org.foundation.support import hub_repo
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     import argparse
 
-    from dev_org.core.adapter_contracts.board import BoardAdapter
+    from dev_org.model.contracts.adapter_contracts.board import BoardAdapter
 
 
 def issue(args: argparse.Namespace) -> int:

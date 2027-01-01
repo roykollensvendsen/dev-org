@@ -5,13 +5,14 @@ from __future__ import annotations
 import pathlib
 import re
 
-from dev_org import delivery_wiring, service
-from dev_org.attempts import run
-from dev_org.commands import restart as restart_command
-from dev_org.commands import scenario_run
-from dev_org.commands import start as start_command
-from dev_org.commands import update as update_command
-from dev_org.loop_control import start as loop_start
+from dev_org.entries.commands import restart as restart_command
+from dev_org.entries.commands import start as start_command
+from dev_org.entries.commands import update as update_command
+from dev_org.entries.commands.scenario import scenario_run
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.delivery.attempts import run
+from dev_org.service.loop import service
+from dev_org.service.loop.loop_control import start as loop_start
 
 MOVED = (
     "start_once",
@@ -28,7 +29,7 @@ MOVED = (
 def test_loop_start_and_restart_live_in_loop_control() -> None:
     """Each moved function is defined in loop control, and the service no longer has it."""
     for name in MOVED:
-        assert getattr(loop_start, name).__module__ == "dev_org.loop_control.start", name
+        assert getattr(loop_start, name).__module__ == "dev_org.service.loop.loop_control.start", name
     assert [name for name in MOVED if hasattr(service, name)] == []
 
 

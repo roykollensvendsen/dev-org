@@ -25,7 +25,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from dev_org.core.junit_results import failed_cases
+from dev_org.model.results.junit_results import failed_cases
 
 #: Runs ``gh`` with the given arguments and returns what it printed.
 Gh = Callable[[list[str]], str]

@@ -13,7 +13,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow import losses as flow_losses
+from dev_org.core.observe.flow.flow import losses as flow_losses
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence

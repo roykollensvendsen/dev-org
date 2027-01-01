@@ -26,10 +26,10 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from layer_warning import measured
 
-from dev_org.core.quality import shortcuts
+from dev_org.core.observe.quality.quality import shortcuts
 
 #: Where an interface should import from instead of an adapter.
-FRONT_DOOR = "the service layer (dev_org.service)"
+FRONT_DOOR = "the service layer (dev_org.service.loop.service)"
 #: The package folder the measure reads, which its file names are relative to.
 PACKAGE = "src/dev_org"
 #: One shortcut: its file, its line, the name it imports and the module it reaches.

@@ -12,21 +12,26 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.board_loop.bounded_step import ENDED, SPLIT_BOUND_S, BoundedStep, split_ended_late
-from dev_org.core.branches import MEND_TITLE_MARK
-from dev_org.core.idle_groom_round import Propose, groom_after_empty_look, groom_free_lanes
-from dev_org.core.limits import grooms_for, lane_refusal, lanes_for
-from dev_org.core.loop_cycle import guarded_cycle, guarded_step, look_step_failed
-from dev_org.core.review_retry import ReviewRetry, reopened
+from dev_org.core.board.loop.board_loop.bounded_step import (
+    ENDED,
+    SPLIT_BOUND_S,
+    BoundedStep,
+    split_ended_late,
+)
+from dev_org.core.board.loop.limits import grooms_for, lane_refusal, lanes_for
+from dev_org.core.board.loop.loop_cycle import guarded_cycle, guarded_step, look_step_failed
+from dev_org.core.merge.gate.review_retry import ReviewRetry, reopened
+from dev_org.core.plan.groom.idle_groom_round import Propose, groom_after_empty_look, groom_free_lanes
+from dev_org.model.names.branches import MEND_TITLE_MARK
 
 if TYPE_CHECKING:
     import threading
     from collections.abc import Callable, Mapping
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.core.board_loop.bounded_step import Wait
-    from dev_org.core.limits import Places
-    from dev_org.core.loop_cycle import SplitCadence
+    from dev_org.core.board.loop.board_loop.bounded_step import Wait
+    from dev_org.core.board.loop.limits import Places
+    from dev_org.core.board.loop.loop_cycle import SplitCadence
+    from dev_org.model.board.board import BoardIssue
 
 #: How old the last merge pass may grow before the upkeep runs one between its steps (issue #3977).
 MERGE_GAP_S = 180.0

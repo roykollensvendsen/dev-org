@@ -3,11 +3,11 @@
 :class:`LogRecord` is the one ``dev-org.event.v1`` shape, with the fields,
 names and required payloads of the field table on the log page. A writer
 builds a record with :func:`make_record`, which checks the event against the
-closed catalogue (:mod:`dev_org.core.log_catalogue`) and its required
+closed catalogue (:mod:`dev_org.core.observe.log.log_catalogue`) and its required
 payload. Readers are the tolerant side (LOG-R22): :meth:`LogRecord.from_dict`
 keeps a field, an event or a code it does not know. The words of the log
 page's code tables (pause, stop and idle reasons) live here too. The check
-of one payload field's value is :mod:`dev_org.core.log.field_checks`' job.
+of one payload field's value is :mod:`dev_org.core.observe.log.log.field_checks`' job.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import NoReturn, cast
 
-from dev_org.core.log.field_checks import (
+from dev_org.core.observe.log.log.field_checks import (
     _EVENT_ID,
     InvalidRecordError,
     LogError,
@@ -29,7 +29,7 @@ from dev_org.core.log.field_checks import (
     _is_int,
     _is_timestamp,
 )
-from dev_org.core.log_catalogue import EVENT_CATALOGUE, kept_word
+from dev_org.core.observe.log.log_catalogue import EVENT_CATALOGUE, kept_word
 
 #: What other modules take from here. ``InvalidRecordError``, ``LogError``,
 #: ``_invalid`` and ``_is_int`` are defined in ``field_checks`` and passed on.

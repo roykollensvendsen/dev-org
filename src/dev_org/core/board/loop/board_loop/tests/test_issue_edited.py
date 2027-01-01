@@ -13,9 +13,9 @@ import threading
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.log import FileLogStore, LogRecord, LoopLog
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.observe.log.log import FileLogStore, LogRecord, LoopLog
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     import pathlib

@@ -1,13 +1,13 @@
 # The delivery runner
 
-Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../../AGENTS.md) above it.
 
 ## What it is for
 
 The delivery runner carries one live delivery from a real issue on the board
 to a real pull request: it runs an engine in a working copy, checks the
 commits, and opens the pull request. The module map
-([docs/design/module-map.md](../../../../docs/design/module-map.md)) moves one
+([docs/design/module-map.md](../../../../../../docs/design/module-map.md)) moves one
 responsibility at a time out of `__init__.py` into a small file of its own.
 
 ## What is here
@@ -25,7 +25,7 @@ responsibility at a time out of `__init__.py` into a small file of its own.
 - `workspace.py`: the runner's own worktree and branch steps
   (`WorkspaceStepsMixin`). The scratch space, the test-run and worktree
   sweeps, the generator list and the default checkout live in
-  `dev_org.core.delivery_upkeep`, which imports nothing from this package
+  `dev_org.core.delivery.attempts.delivery_upkeep`, which imports nothing from this package
   (issue #5306).
 - `git_steps.py`: the runner's push, head, partial tag, leftover processes
   and its `git` helpers (`GitStepsMixin`).
@@ -45,7 +45,7 @@ responsibility at a time out of `__init__.py` into a small file of its own.
 ## What it may use
 
 The modules listed under `uses` in `module.toml`, and the engine only through
-its contract `dev_org.agents:engine@1`, never a concrete adapter (ADR-DEV-012).
+its contract `dev_org.adapters.agents:engine@1`, never a concrete adapter (ADR-DEV-012).
 
 ## Rules
 
@@ -55,6 +55,6 @@ its contract `dev_org.agents:engine@1`, never a concrete adapter (ADR-DEV-012).
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-delivery-verification](../../../../skills/dev-org-delivery-verification/SKILL.md)
-- [dev-org-conflicts-and-rescue](../../../../skills/dev-org-conflicts-and-rescue/SKILL.md)
+- [dev-org-architecture](../../../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-delivery-verification](../../../../../../skills/dev-org-delivery-verification/SKILL.md)
+- [dev-org-conflicts-and-rescue](../../../../../../skills/dev-org-conflicts-and-rescue/SKILL.md)

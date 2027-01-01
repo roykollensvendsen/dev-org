@@ -15,13 +15,13 @@ from typing import Any, cast
 
 from tests.test_scenario_uncommitted import ISSUE, _case
 
-from dev_org.agents.scripted_engine import ScriptedEngine
-from dev_org.core.delivery.messages import TRAILER_KEYS, trailer_keys
-from dev_org.core.delivery.tests.test_draft_closes_after_three import _Gateway
-from dev_org.core.delivery.tests.test_uncommitted_work_kept import _git, _project, _runner
+from dev_org.adapters.agents.scripted_engine import ScriptedEngine
+from dev_org.core.delivery.steps.delivery.messages import TRAILER_KEYS, trailer_keys
+from dev_org.core.delivery.steps.delivery.tests.test_draft_closes_after_three import _Gateway
+from dev_org.core.delivery.steps.delivery.tests.test_uncommitted_work_kept import _git, _project, _runner
 
 #: The page that holds GIT-R8 and its example GIT-E10.
-PAGE = pathlib.Path(__file__).resolve().parents[5] / "spec/surfaces/commits-and-pull-requests.md"
+PAGE = pathlib.Path(__file__).resolve().parents[7] / "spec/surfaces/commits-and-pull-requests.md"
 #: The fixed opening of the leftover commit's subject (GIT-E10).
 LEFTOVER = "chore: Keep unfinished work on "
 #: What the page's example names, and what the practice delivery has in its place.

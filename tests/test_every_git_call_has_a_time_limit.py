@@ -6,8 +6,8 @@ source under ``src/dev_org`` with ``ast`` and finds each ``subprocess.run``,
 whose command list starts with ``git`` or ``gh`` (the word, or a variable of
 that name holding the program's path) and passes no ``timeout=``.
 
-A call through ``dev_org.git_run.run_git`` or ``run_gh`` (in
-``dev_org.gh_app_run`` and ``dev_org.gh_token``) counts as limited: each
+A call through ``dev_org.foundation.support.git_run.run_git`` or ``run_gh`` (in
+``dev_org.service.hosts.gh_app_run`` and ``dev_org.foundation.support.gh_token``) counts as limited: each
 helper passes its own default ``timeout`` to the process it starts.
 
 The calls that break the rule today are listed in ``KNOWN`` by file and line.
@@ -40,8 +40,8 @@ PROGRAMS = frozenset({"git", "gh"})
 #: go through a runner the caller passes in, which may set its own limit.
 KNOWN: frozenset[str] = frozenset(
     {
-        "src/dev_org/gateway/pr_shots/__init__.py:225",
-        "src/dev_org/gateway/pr_shots/__init__.py:234",
+        "src/dev_org/adapters/gateway/pr_shots/__init__.py:225",
+        "src/dev_org/adapters/gateway/pr_shots/__init__.py:234",
     }
 )
 
@@ -127,7 +127,7 @@ def test_the_reader_finds_each_runner_and_program() -> None:
 def test_a_call_through_the_git_and_gh_helpers_counts_as_limited() -> None:
     """AC3: ``run_git`` and ``run_gh`` carry their own default limit, so their calls pass."""
     text = (
-        "from dev_org import gh_app_run, gh_token, git_run\n"
+        "from dev_org.service.hosts import gh_app_run\nfrom dev_org.foundation.support import gh_token, git_run\n"
         'git_run.run_git(folder, ["fetch"])\n'
         "gh_app_run.run_gh([gh, 'issue', 'view'], repo=repo)\n"
         "gh_token.run_gh([gh, 'api', 'user'], env=env)\n"

@@ -23,9 +23,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.providers import contracts
-from dev_org.providers.contracts import CapabilityReport
-from dev_org.providers.sandbox_io import (
+from dev_org.adapters.machines.providers import contracts
+from dev_org.adapters.machines.providers.contracts import CapabilityReport
+from dev_org.adapters.machines.providers.sandbox_io import (
     CAPABILITIES,
     ExecResult,
     FakeSandbox,

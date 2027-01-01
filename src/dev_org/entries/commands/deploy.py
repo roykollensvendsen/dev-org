@@ -7,7 +7,7 @@ App key, and starts ``dev-org work --loop`` as a user service, so the loop
 starts again by itself after the machine restarts. On a host that already
 has the hub it runs ``dev-org upgrade`` there instead, and leaves the config
 and the trace as they are. What it asks of the host is the core's contract
-(:mod:`dev_org.core.adapter_contracts.host`); how it is reached is not known here.
+(:mod:`dev_org.model.contracts.adapter_contracts.host`); how it is reached is not known here.
 """
 
 from __future__ import annotations
@@ -19,13 +19,13 @@ import shlex
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org.host_choice import remote_machine
+from dev_org.service.hosts.host_choice import remote_machine
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
 
-    from dev_org.core.adapter_contracts.host import RemoteMachine, RemoteRan
+    from dev_org.model.contracts.adapter_contracts.host import RemoteMachine, RemoteRan
 
 #: The key file's name in a hub's config folder, as dev_org.settings names it.
 KEY_FILE_NAME = "dev-org-app.pem"
@@ -181,7 +181,7 @@ def deploy(args: argparse.Namespace) -> int:
         return 1
     # Loaded here, not with the module: the settings take a quarter second to
     # load, and every dev-org command would pay for it (dev-org top's start).
-    settings = importlib.import_module("dev_org.settings")
+    settings = importlib.import_module("dev_org.service.settings")
     key = pathlib.Path(args.key) if getattr(args, "key", None) else pathlib.Path(settings.PEM_FILE)
     app_id = getattr(args, "app_id", None) or os.environ.get("GITHUB_APP_ID")
     source = getattr(args, "source", None) or DEFAULT_SOURCE

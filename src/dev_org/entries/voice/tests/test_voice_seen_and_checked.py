@@ -12,11 +12,11 @@ import re
 from pathlib import Path
 from typing import Any
 
-from dev_org.voice.look import LookService
-from dev_org.voice.say import build_say, check_say, split_sentences
+from dev_org.entries.voice.look import LookService
+from dev_org.entries.voice.say import build_say, check_say, split_sentences
 
 #: The reference records the voice plug-in reads when simulated.
-_SHOP = Path(__file__).resolve().parents[4] / "example" / "shop"
+_SHOP = Path(__file__).resolve().parents[5] / "example" / "shop"
 
 
 def _sentences_starting(say: str, word: str) -> list[str]:

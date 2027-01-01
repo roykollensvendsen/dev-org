@@ -15,12 +15,12 @@ from typing import TYPE_CHECKING
 import pytest
 from tests import test_stall_unfinished_checks as shared
 
-from dev_org.core.board import pick, slice_reasons
-from dev_org.core.merge.conflict_give_up import DELIVERY_LIMIT, RETURN_LIMIT
-from dev_org.core.slice_parser import parse_slice
-from dev_org.core.stall import watch as stall_watch
-from dev_org.core.stall.watch import CONFLICT_LEFT_LIMIT as LIMIT
-from dev_org.follow import needs
+from dev_org.core.merge.steps.merge.conflict_give_up import DELIVERY_LIMIT, RETURN_LIMIT
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.core.observe.watch.stall.watch import CONFLICT_LEFT_LIMIT as LIMIT
+from dev_org.model.board.board import pick, slice_reasons
+from dev_org.model.slices.slice_parser import parse_slice
+from dev_org.service.journal.follow import needs
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -194,7 +194,7 @@ def test_needs_you_says_it_plainly_and_the_lesson_can_be_taken(conflicted: share
 # Issue #3590: PR #3562 (issue #3558) was red and in conflict with main on 24 December. It waited
 # for its rebase, which the merge pass had timed, yet red-ready-pr named it after 32 minutes.
 _RED_TRACE = (
-    (Path(__file__).resolve().parents[4] / "tests") / "fixtures" / "stalls" / "red_ready_in_conflict.jsonl"
+    (Path(__file__).resolve().parents[6] / "tests") / "fixtures" / "stalls" / "red_ready_in_conflict.jsonl"
 )
 _RED = {"docs": "success", "tests": "failure"}
 

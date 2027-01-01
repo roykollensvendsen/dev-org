@@ -11,8 +11,8 @@ import datetime as dt
 import json
 from typing import TYPE_CHECKING, cast
 
-from dev_org.core.main_watch import MainRun
-from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep, journalled_red
+from dev_org.core.merge.main_watch.main_watch import MainRun
+from dev_org.core.merge.main_watch.main_watch_step import MainWatchGateway, MainWatchStep, journalled_red
 
 if TYPE_CHECKING:
     from pathlib import Path

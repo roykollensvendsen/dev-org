@@ -13,9 +13,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.branches import KEYWISE_MERGED_FILES, merge_json_maps
-from dev_org.core.merge.conflict_resolve import CONFLICT_STEP, hand_on
-from dev_org.gateway.github import GitHubAdapter, rebase_taking_main
+from dev_org.adapters.gateway.github import GitHubAdapter, rebase_taking_main
+from dev_org.core.merge.steps.merge.conflict_resolve import CONFLICT_STEP, hand_on
+from dev_org.model.names.branches import KEYWISE_MERGED_FILES, merge_json_maps
 
 if TYPE_CHECKING:
     import pathlib

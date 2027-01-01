@@ -1,6 +1,6 @@
 """The demo's world filled from dev-org's own trace instead of made-up numbers (issue #1239).
 
-The screens moved in issue #1230 read a :class:`~dev_org.tui.world.World`.
+The screens moved in issue #1230 read a :class:`~dev_org.entries.tui.world.World`.
 This module builds one from the event trace the loop writes, counting each
 figure the same way dev-org's own commands do: merged today through the
 buckets ``dev-org flow --hourly`` draws, lanes from the deliveries that have
@@ -15,10 +15,10 @@ import random
 from datetime import datetime, timedelta, tzinfo
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow import hourly as flow_hourly
-from dev_org.trace_records.trace_tail import ENDS, STARTS, issue_number, record_issue
-from dev_org.tui import board_order, real_events
-from dev_org.tui.world import Hub, Issue, Machine, Session, World
+from dev_org.core.observe.flow.flow import hourly as flow_hourly
+from dev_org.entries.tui import board_order, real_events
+from dev_org.entries.tui.world import Hub, Issue, Machine, Session, World
+from dev_org.foundation.state.trace_records.trace_tail import ENDS, STARTS, issue_number, record_issue
 
 if TYPE_CHECKING:
     from collections.abc import Collection

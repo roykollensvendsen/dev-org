@@ -15,9 +15,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.voice.look.records import load_snapshot
-from dev_org.voice.say.common import MAX_SHORT_NAME, cut_at_word, named_once, outside_quotes
-from dev_org.voice.tests.test_voice_plain_english import (
+from dev_org.entries.voice.look.records import load_snapshot
+from dev_org.entries.voice.say.common import MAX_SHORT_NAME, cut_at_word, named_once, outside_quotes
+from dev_org.entries.voice.tests.test_voice_plain_english import (
     LOOK_CALLS,
     SHOP,
     STEER_CALLS,

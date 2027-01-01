@@ -2,26 +2,26 @@
 # open issues, open pull requests and dependency states.
 #
 # What it uses, read from its imports (issue #2338). The four core modules
-# are core-common in dev_org.core.quality.profile. The local board, the
+# are core-common in dev_org.core.observe.quality.quality.profile. The local board, the
 # dependency reads and the gh runner are reached only through the names of
 # the gateway contract. tests/test_architecture.py refuses an import from
 # this folder's code into any dev_org module not listed under uses.
 
 [module]
-name = "dev_org.gateway.board_read"
+name = "dev_org.adapters.gateway.board_read"
 uses = [
-    "dev_org.backlog",
-    "dev_org.core.board",
-    "dev_org.core.board_holds",
-    "dev_org.core.branches",
-    "dev_org.core.delivery_error",
-    "dev_org.core.expert_names",
-    "dev_org.core.labels",
-    "dev_org.core.slice_parser",
-    "dev_org.gateway:gateway@1",
-    "dev_org.state.forms",
-    "dev_org.state.outside_inbox",
-    "dev_org.state.trace_file",
+    "dev_org.foundation.archive.backlog",
+    "dev_org.model.board.board",
+    "dev_org.model.board.board_holds",
+    "dev_org.model.names.branches",
+    "dev_org.model.contracts.delivery_error",
+    "dev_org.model.slices.expert_names",
+    "dev_org.model.names.labels",
+    "dev_org.model.slices.slice_parser",
+    "dev_org.adapters.gateway:gateway@1",
+    "dev_org.foundation.state.forms",
+    "dev_org.foundation.state.outside_inbox",
+    "dev_org.foundation.state.trace_file",
 ]
 
 # Who looks after the loop's board reads: read by dev-org who and the delivery brief.

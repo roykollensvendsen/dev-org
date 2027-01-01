@@ -41,7 +41,7 @@ grep -rn "<hook_name>" src/dev_org --include='*.py' | grep -v '^src/dev_org/core
 ```
 
 The search must show the command or factory that supplies the hook (for the
-loop, `src/dev_org/commands/work.py`). A hit only in `core/` or `tests/` means
+loop, `src/dev_org/entries/commands/work/__init__.py`). A hit only in `core/` or `tests/` means
 the delivery is not done. Add a test that starts the program the way the
 command line does, with stand-ins, and shows the hook running
 (`tests/test_idle_groom_wired.py` is the pattern).

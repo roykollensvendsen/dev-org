@@ -15,8 +15,12 @@ import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.commands.workspace_round import WorkspaceRound
-from dev_org.core.delivery_upkeep.sweep import KEEP_FAILED_EVENT, MOVED_ASIDE_EVENT, broken_link
+from dev_org.core.delivery.attempts.delivery_upkeep.sweep import (
+    KEEP_FAILED_EVENT,
+    MOVED_ASIDE_EVENT,
+    broken_link,
+)
+from dev_org.entries.commands.work.workspace_round import WorkspaceRound
 
 if TYPE_CHECKING:
     import pytest

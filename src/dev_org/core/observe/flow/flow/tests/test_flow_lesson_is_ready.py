@@ -6,12 +6,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org.core.board import BoardIssue, slice_reasons
-from dev_org.core.decisions_carried import decisions_reasons
-from dev_org.core.flow import response as flow_response
-from dev_org.core.flow.diagnosis import Diagnosis, Finding
-from dev_org.core.flow.rate import DROPPED
-from dev_org.core.flow.response import (
+from dev_org.core.observe.flow.flow import response as flow_response
+from dev_org.core.observe.flow.flow.diagnosis import Diagnosis, Finding
+from dev_org.core.observe.flow.flow.rate import DROPPED
+from dev_org.core.observe.flow.flow.response import (
     TITLE_MAX,
     FlowResponse,
     expected_files,
@@ -19,9 +17,11 @@ from dev_org.core.flow.response import (
     lesson_labels,
     lesson_title,
 )
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
-from dev_org.core.slice_parser import TITLE_MAX as GRAMMAR_TITLE_MAX
-from dev_org.core.slice_parser import parse_issue
+from dev_org.core.plan.groom.decisions_carried import decisions_reasons
+from dev_org.model.board.board import BoardIssue, slice_reasons
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, READY_LABEL
+from dev_org.model.slices.slice_parser import TITLE_MAX as GRAMMAR_TITLE_MAX
+from dev_org.model.slices.slice_parser import parse_issue
 
 NOW = datetime(2026, 12, 18, 4, 50, tzinfo=UTC)
 LONG_TEST = "tests/test_a_very_long_module_name_for_views.py::test_views_leave_no_server_behind_at_all"

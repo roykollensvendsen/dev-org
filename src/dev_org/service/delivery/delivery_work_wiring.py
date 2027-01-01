@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org import settings
-from dev_org.core.branches import branch_for_pick
-from dev_org.core.log import DeliveryWork, measure_delivery_work
-from dev_org.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.core.observe.log.log import DeliveryWork, measure_delivery_work
+from dev_org.model.names.branches import branch_for_pick
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     from collections.abc import Callable

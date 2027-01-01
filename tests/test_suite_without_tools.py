@@ -44,7 +44,7 @@ def _run_without_tools(tmp_path: pathlib.Path, *arguments: str) -> subprocess.Co
 
 
 def test_the_live_pilot_is_skipped_where_gh_is_not_installed(tmp_path: pathlib.Path) -> None:
-    r = _run_without_tools(tmp_path, "src/dev_org/state/tests/test_live_pilot.py")
+    r = _run_without_tools(tmp_path, "src/dev_org/foundation/state/tests/test_live_pilot.py")
     report = r.stdout + r.stderr
     assert r.returncode == 0, report
     assert "gh is not installed or not authenticated" in report

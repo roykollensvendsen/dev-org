@@ -21,14 +21,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow.hold_failing_split import HOLD_LABEL, OLD_RULE, body_digest, labels_digest
-from dev_org.core.flow.hold_failing_split import RULE as HELD_RULE
+from dev_org.core.observe.flow.flow.hold_failing_split import HOLD_LABEL, OLD_RULE, body_digest, labels_digest
+from dev_org.core.observe.flow.flow.hold_failing_split import RULE as HELD_RULE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
     from datetime import datetime
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: The rule ``flow.relieved`` names when a held split is lifted.
 RULE = "split_hold_lifted"

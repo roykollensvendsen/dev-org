@@ -19,12 +19,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import delivery_wiring, engine_facts, settings
-from dev_org.attempts import run as attempts_run
-from dev_org.core.delivery_error import DeliveryRefusedError
-from dev_org.sinks import records
-from dev_org.sinks.records import log_store
-from dev_org.state.models import Attempt, Task
+from dev_org.foundation.state.models import Attempt, Task
+from dev_org.model.contracts.delivery_error import DeliveryRefusedError
+from dev_org.service import settings
+from dev_org.service.delivery import delivery_wiring, engine_facts
+from dev_org.service.delivery.attempts import run as attempts_run
+from dev_org.service.journal.sinks import records
+from dev_org.service.journal.sinks.records import log_store
 
 if TYPE_CHECKING:
     from pathlib import Path

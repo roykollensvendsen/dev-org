@@ -13,10 +13,10 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-from dev_org.core.delivery.evidence import non_test_line
-from dev_org.core.flow.diagnosis import diagnose
-from dev_org.core.lifecycle import criterion_evidence
-from dev_org.core.verdicts import SKIPPED_HERE
+from dev_org.core.delivery.steps.delivery.evidence import non_test_line
+from dev_org.core.observe.flow.flow.diagnosis import diagnose
+from dev_org.model.board.lifecycle import criterion_evidence
+from dev_org.model.results.verdicts import SKIPPED_HERE
 
 FIXTURE = Path(__file__).parent / "fixtures" / "merge_rate_fall_17dec.jsonl"
 SINCE = datetime(2026, 12, 17, 22, 30, tzinfo=UTC)

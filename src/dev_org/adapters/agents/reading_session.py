@@ -16,8 +16,8 @@ import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.agents.diagnosis_engine import own_worktree
-from dev_org.state import forms
+from dev_org.adapters.agents.diagnosis_engine import own_worktree
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping

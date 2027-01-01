@@ -14,17 +14,17 @@ from tests.test_architecture import DECLARED_USES, SRC, undeclared_imports
 from tests.test_module_uses_declared import imported_names
 
 from dev_org import cli
-from dev_org.commands import modules as module_map
+from dev_org.entries.commands import modules as module_map
 
 if TYPE_CHECKING:
     import pathlib
 
     import pytest
 
-RUNTIME = SRC / "runtime"
-NAME = "dev_org.runtime"
+RUNTIME = SRC / "adapters" / "machines" / "runtime"
+NAME = "dev_org.adapters.machines.runtime"
 PAGE = SRC.parent.parent / "docs" / "design" / "module-map.md"
-BLOCK = [NAME, "  -> dev_org.core.places [module]"]
+BLOCK = [NAME, "  -> dev_org.model.machines.places [module]"]
 
 
 def printed_block(text: str) -> list[str]:
@@ -50,11 +50,11 @@ def test_an_unlisted_import_from_the_runtime_code_is_refused(tmp_path: pathlib.P
     sample = tmp_path / "runtime"
     sample.mkdir()
     shutil.copy(RUNTIME / DECLARED_USES, sample / DECLARED_USES)
-    (sample / "fine.py").write_text("from dev_org.runtime.places import Places\n")
-    (sample / "stray.py").write_text("from dev_org.settings import Setting\n")
-    refused = "imports dev_org.settings.Setting, which it does not declare"
+    (sample / "fine.py").write_text("from dev_org.adapters.machines.runtime.places import Places\n")
+    (sample / "stray.py").write_text("from dev_org.service.settings import Setting\n")
+    refused = "imports dev_org.service.settings.Setting, which it does not declare"
     assert undeclared_imports(sample, module_map.read_modules(SRC)) == [
-        f"dev_org.runtime (stray.py) {refused}",
+        f"dev_org.adapters.machines.runtime (stray.py) {refused}",
     ]
 
 

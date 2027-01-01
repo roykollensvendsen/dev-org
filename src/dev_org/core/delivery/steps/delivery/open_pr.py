@@ -13,8 +13,8 @@ import importlib.util
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org.core.delivery.pr_review import ReviewEngine, ReviewInput, review_delivery
-from dev_org.core.delivery.self_review_step import self_review
+from dev_org.core.delivery.steps.delivery.pr_review import ReviewEngine, ReviewInput, review_delivery
+from dev_org.core.delivery.steps.delivery.self_review_step import self_review
 
 if TYPE_CHECKING:
     import pathlib

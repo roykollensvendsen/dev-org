@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from dev_org.core.extensions import ExtensionStatus
+    from dev_org.core.generation.extensions.extensions import ExtensionStatus
 
 #: The manifest file format version (the machine-readable surface, A57).
 MANIFEST_VERSION = 1

@@ -14,12 +14,12 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.decision_hold import read_statuses
-from dev_org.core.flow.ready_top_blocker import RULE, no_relief_reason
-from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.idle_watch.idle import IDLE_LIMIT_S, IdleWatch
-from dev_org.loop_wiring.flow_watch import ready_blocker_watch
+from dev_org.core.observe.flow.flow.ready_top_blocker import RULE, no_relief_reason
+from dev_org.core.observe.flow.flow.top_blocker import top_blocker
+from dev_org.core.observe.watch.idle_watch.idle import IDLE_LIMIT_S, IdleWatch
+from dev_org.model.backlog.decision_hold import read_statuses
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring.flow_watch import ready_blocker_watch
 
 if TYPE_CHECKING:
     import pytest
@@ -35,7 +35,7 @@ Three issues wait on this one.
 {criteria}
 ## Expected files
 
-- src/dev_org/core/flow/top_blocker.py
+- src/dev_org/core/observe/flow/flow/top_blocker.py
 
 ## Depends on
 

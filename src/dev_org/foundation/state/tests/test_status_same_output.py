@@ -12,12 +12,12 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, cast
 
-from dev_org.commands import status as status_module
-from dev_org.commands.status import gather
-from dev_org.commands.status.render import overview_document, overview_lines
-from dev_org.core.board import BoardIssue
-from dev_org.state.models import Attempt, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.entries.commands import status as status_module
+from dev_org.entries.commands.status import gather
+from dev_org.entries.commands.status.render import overview_document, overview_lines
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     import pytest

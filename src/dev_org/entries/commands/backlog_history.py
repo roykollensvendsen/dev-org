@@ -13,9 +13,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, cli_errors, cli_shell, hub_repo, hub_store
-from dev_org.commands import backlog, durable_store
-from dev_org.core.backlog_import import READ_FAILURES, Pacer, Trust, import_history
+from dev_org.core.board.store.backlog_import import READ_FAILURES, Pacer, Trust, import_history
+from dev_org.entries.cli import backlog, cli_shell, durable_store
+from dev_org.foundation.support import hub_repo
+from dev_org.service.hosts import board_wiring, hub_store
+from dev_org.service.loop import cli_errors
 
 if TYPE_CHECKING:
     import argparse

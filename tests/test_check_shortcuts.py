@@ -22,8 +22,8 @@ sys.modules["check_shortcuts"] = check_shortcuts
 SPEC.loader.exec_module(check_shortcuts)
 
 #: A command that goes through the front door, and one that reaches past it into the core.
-ON_MAIN = "from dev_org import service\nfrom dev_org.core import merge\n"
-COMMAND = Path("src") / "dev_org" / "commands" / "ship.py"
+ON_MAIN = "from dev_org.service.loop import service\nfrom dev_org.core.merge.steps import merge\n"
+COMMAND = Path("src") / "dev_org" / "entries" / "commands" / "ship.py"
 
 
 #: Who commits in the throwaway repository, with no hook of the developer's own.
@@ -56,10 +56,12 @@ def _warned(repo: Path, capsys: pytest.CaptureFixture[str]) -> list[str]:
 def test_a_branch_that_adds_a_shortcut_gets_one_line_naming_it(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    repo = _branch(tmp_path, "# moved down\n" + ON_MAIN + "from dev_org.gateway.github import client\n")
+    repo = _branch(
+        tmp_path, "# moved down\n" + ON_MAIN + "from dev_org.adapters.gateway.github import client\n"
+    )
     assert _warned(repo, capsys) == [
         (
-            f"{COMMAND.as_posix()}:4: new shortcut to dev_org.gateway.github;"
+            f"{COMMAND.as_posix()}:4: new shortcut to dev_org.adapters.gateway.github;"
             " reach it through the service layer, the core's front door, instead"
         )
     ]
@@ -68,7 +70,7 @@ def test_a_branch_that_adds_a_shortcut_gets_one_line_naming_it(
 def test_a_branch_that_removes_a_shortcut_gets_no_warning(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    repo = _branch(tmp_path, "from dev_org import service\n")
+    repo = _branch(tmp_path, "from dev_org.service.loop import service\n")
     assert _warned(repo, capsys) == []
 
 
@@ -78,7 +80,7 @@ def test_an_unchanged_branch_gets_no_warning(tmp_path: Path, capsys: pytest.Capt
 
 
 def test_a_relative_import_inside_a_function_is_also_a_shortcut() -> None:
-    text = "def run():\n    from ..core import merge\n    from .. import service\n    from . import other\n"
+    text = "def run():\n    from ...core import merge\n    from ...service.loop import service\n    from . import other\n"
     found = check_shortcuts.file_shortcuts(COMMAND.as_posix(), text, check_shortcuts.quality_profile.CLEAN)
     assert [(s.line, s.target) for s in found] == [(2, "dev_org.core")]
 
@@ -86,8 +88,8 @@ def test_a_relative_import_inside_a_function_is_also_a_shortcut() -> None:
 def test_a_test_file_or_a_core_file_is_no_interface_source() -> None:
     clean = check_shortcuts.quality_profile.CLEAN
     assert check_shortcuts.is_interface_source(COMMAND.as_posix(), clean)
-    assert not check_shortcuts.is_interface_source("src/dev_org/commands/test_ship.py", clean)
-    assert not check_shortcuts.is_interface_source("src/dev_org/core/merge.py", clean)
+    assert not check_shortcuts.is_interface_source("src/dev_org/entries/commands/test_ship.py", clean)
+    assert not check_shortcuts.is_interface_source("src/dev_org/core/merge/steps/merge/step.py", clean)
 
 
 def test_a_comparison_that_cannot_be_made_still_exits_zero(tmp_path: Path) -> None:

@@ -16,13 +16,13 @@ import contextlib
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core import attempt_claim
+from dev_org.core.delivery.attempts import attempt_claim
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable, Iterable
 
-    from dev_org.core.log import LogRecord
+    from dev_org.core.observe.log.log import LogRecord
 
 #: A session is open from one of these until one of ``_CLOSES``.
 _OPENS = frozenset({"delivery.started", "session.started"})

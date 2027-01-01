@@ -4,7 +4,7 @@ The board, the durable log, the process table and the watch's heartbeat are
 read through the seams below, so a test replaces each. The pure functions
 after them decide which session is live, what the loop would pick next, which
 claims hang, and how the priority chain stands. Drawing lives in
-:mod:`dev_org.commands.status.health_render`.
+:mod:`dev_org.entries.commands.status.health_render`.
 """
 
 from __future__ import annotations
@@ -16,16 +16,18 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org import board_wiring, cli_view, settings
-from dev_org.core import status_door
-from dev_org.trace_records.recovery import RecoveryStore
-from dev_org.trace_records.trace import TraceRecords, load_trace
+from dev_org.core.board.issues import status_door
+from dev_org.entries.cli import cli_view
+from dev_org.foundation.state.trace_records.recovery import RecoveryStore
+from dev_org.foundation.state.trace_records.trace import TraceRecords, load_trace
+from dev_org.service import settings
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from dev_org.core.status_door import BoardIssue
+    from dev_org.core.board.issues.status_door import BoardIssue
 
 
 class HealthRecords(TraceRecords, status_door.WorkRecords, Protocol):

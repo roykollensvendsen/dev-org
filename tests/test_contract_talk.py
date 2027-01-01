@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from dev_org.core import contract_talk as ct
-from dev_org.core.module_experts import ModuleExperts
+from dev_org.core.plan.modules import contract_talk as ct
+from dev_org.core.plan.modules.module_experts import ModuleExperts
 
 USES = {
-    "dev_org.agents": [],
-    "dev_org.core": ["dev_org.agents:engine@1"],
-    "dev_org.tui": ["dev_org.agents:engine@1", "dev_org.state.forms"],
-    "dev_org.gateway": ["dev_org.tui:view@1"],
+    "dev_org.adapters.agents": [],
+    "dev_org.core": ["dev_org.adapters.agents:engine@1"],
+    "dev_org.entries.tui": ["dev_org.adapters.agents:engine@1", "dev_org.foundation.state.forms"],
+    "dev_org.adapters.gateway": ["dev_org.entries.tui:view@1"],
 }
 
 
@@ -40,7 +40,7 @@ def _experts(engine: FakeEngine) -> ModuleExperts:
 
 
 def _parties() -> ct.Parties:
-    return ct.parties("dev_org.agents", "engine", 1, USES)
+    return ct.parties("dev_org.adapters.agents", "engine", 1, USES)
 
 
 class FakeBoard:
@@ -63,26 +63,26 @@ class FakeBoard:
 
 def test_a_contract_label_or_a_contracts_file_asks_for_a_discussion() -> None:
     assert ct.needs_talk({"labels": [{"name": "contract-change"}]})
-    assert ct.needs_talk({"labels": []}, ["src/dev_org/agents/contracts/engine.md"])
-    assert not ct.needs_talk({"labels": ["module:tui"]}, ["src/dev_org/tui/app.py"])
+    assert ct.needs_talk({"labels": []}, ["src/dev_org/adapters/agents/contracts/engine.md"])
+    assert not ct.needs_talk({"labels": ["module:tui"]}, ["src/dev_org/entries/tui/app.py"])
 
 
 def test_the_parties_are_the_provider_and_every_module_that_uses_the_contract() -> None:
     parties = _parties()
-    assert parties.modules == ("dev_org.agents", "dev_org.core", "dev_org.tui")
+    assert parties.modules == ("dev_org.adapters.agents", "dev_org.core", "dev_org.entries.tui")
 
 
 def test_each_affected_expert_is_started_once_and_stopped_afterwards() -> None:
     engine = FakeEngine(
         {
-            "dev_org.agents": ["OBJECT draft one", "AGREE\nVersion: 2\nnew text"],
+            "dev_org.adapters.agents": ["OBJECT draft one", "AGREE\nVersion: 2\nnew text"],
             "dev_org.core": ["OBJECT core needs a timeout", "AGREE"],
-            "dev_org.tui": ["AGREE"],
+            "dev_org.entries.tui": ["AGREE"],
         }
     )
     experts = _experts(engine)
     outcome = ct.discuss(experts, _parties(), "Add a timeout to start()")
-    assert sorted(engine.started) == ["dev_org.agents", "dev_org.core", "dev_org.tui"]
+    assert sorted(engine.started) == ["dev_org.adapters.agents", "dev_org.core", "dev_org.entries.tui"]
     assert sorted(engine.stopped) == sorted(engine.started)
     assert experts.running() == []
     assert outcome.agreed
@@ -93,11 +93,11 @@ def test_each_affected_expert_is_started_once_and_stopped_afterwards() -> None:
 def test_agreement_posts_the_proposal_and_files_one_issue_per_module_provider_first() -> None:
     engine = FakeEngine(
         {
-            "dev_org.agents": [
+            "dev_org.adapters.agents": [
                 "AGREE\nVersion: 2\nContract text.\nConsumers: pass timeout.\nTests: test_engine_contract.",
             ],
             "dev_org.core": ["AGREE"],
-            "dev_org.tui": ["AGREE"],
+            "dev_org.entries.tui": ["AGREE"],
         }
     )
     fake = FakeBoard()
@@ -107,7 +107,7 @@ def test_agreement_posts_the_proposal_and_files_one_issue_per_module_provider_fi
     assert fake.labels == []
     ((number, body),) = fake.comments
     assert number == 1464
-    assert "dev_org.agents:engine@2" in body
+    assert "dev_org.adapters.agents:engine@2" in body
     assert "Tests: test_engine_contract." in body
     assert [labels for _t, _b, labels in fake.issues] == [["module:agents"], ["module:core"], ["module:tui"]]
     provider_body = fake.issues[0][1]
@@ -121,9 +121,9 @@ def test_agreement_posts_the_proposal_and_files_one_issue_per_module_provider_fi
 def test_lasting_disagreement_stops_after_three_rounds_and_asks_a_human() -> None:
     engine = FakeEngine(
         {
-            "dev_org.agents": ["AGREE\nVersion: 2\nDraft."],
+            "dev_org.adapters.agents": ["AGREE\nVersion: 2\nDraft."],
             "dev_org.core": ["OBJECT\nCore cannot pass a timeout.\n\nMore detail."],
-            "dev_org.tui": ["AGREE\nFine for the view."],
+            "dev_org.entries.tui": ["AGREE\nFine for the view."],
         }
     )
     fake = FakeBoard()
@@ -135,4 +135,4 @@ def test_lasting_disagreement_stops_after_three_rounds_and_asks_a_human() -> Non
     ((_n, body),) = fake.comments
     assert "**dev_org.core:** OBJECT\nCore cannot pass a timeout." in body
     assert "More detail" not in body
-    assert sorted(engine.stopped) == ["dev_org.agents", "dev_org.core", "dev_org.tui"]
+    assert sorted(engine.stopped) == ["dev_org.adapters.agents", "dev_org.core", "dev_org.entries.tui"]

@@ -13,10 +13,10 @@ from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue
 
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.places import parse_limits
-from dev_org.loop_control import machine_room
-from dev_org.runtime import disk_guard
+from dev_org.adapters.machines.runtime import disk_guard
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.model.machines.places import parse_limits
+from dev_org.service.loop.loop_control import machine_room
 
 if TYPE_CHECKING:
     import pytest

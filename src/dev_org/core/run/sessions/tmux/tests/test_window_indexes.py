@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.tmux import DEVORG, TmuxSessions
+from dev_org.core.run.sessions.tmux import DEVORG, TmuxSessions
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

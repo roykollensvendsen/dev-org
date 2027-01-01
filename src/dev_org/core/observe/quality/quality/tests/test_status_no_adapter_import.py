@@ -11,9 +11,9 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.commands import status
-from dev_org.core.quality import shortcuts
-from dev_org.core.quality.profile import CLEAN
+from dev_org.core.observe.quality.quality import shortcuts
+from dev_org.core.observe.quality.quality.profile import CLEAN
+from dev_org.entries.commands import status
 
 FOLDER = pathlib.Path(str(status.__file__)).parent
 #: The package the folder sits in, for resolving its relative imports.
@@ -54,7 +54,7 @@ def _shortcuts() -> list[str]:
 def test_no_status_module_imports_the_gateway_or_the_agents() -> None:
     names = [n for f in FOLDER.glob("*.py") for n in _imports(f)]
     assert names
-    direct = [n for n in names if n.startswith(("dev_org.gateway", "dev_org.agents"))]
+    direct = [n for n in names if n.startswith(("dev_org.adapters.gateway", "dev_org.adapters.agents"))]
     assert not direct, "take these through the service: " + ", ".join(direct)
 
 
@@ -66,6 +66,6 @@ def test_the_status_commands_hold_no_shortcut_into_an_adapter_layer() -> None:
 
 def test_the_layer_reading_sees_an_adapter_import() -> None:
     """The guard itself can fail: a gateway import lands in an adapter layer."""
-    assert _layer("dev_org.gateway.github") in shortcuts.ADAPTERS
-    assert _layer("dev_org.agents.acp") in shortcuts.ADAPTERS
-    assert _layer("dev_org.core.status_door") not in shortcuts.ADAPTERS
+    assert _layer("dev_org.adapters.gateway.github") in shortcuts.ADAPTERS
+    assert _layer("dev_org.adapters.agents.acp") in shortcuts.ADAPTERS
+    assert _layer("dev_org.core.board.issues.status_door") not in shortcuts.ADAPTERS

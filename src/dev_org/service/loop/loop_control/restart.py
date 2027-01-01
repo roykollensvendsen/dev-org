@@ -14,9 +14,10 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_errors, settings
-from dev_org.loop_control import start_loop, stop_loop
-from dev_org.state.trace_file import append_record
+from dev_org.foundation.state.trace_file import append_record
+from dev_org.service import settings
+from dev_org.service.loop import cli_errors
+from dev_org.service.loop.loop_control import start_loop, stop_loop
 
 if TYPE_CHECKING:
     import argparse

@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import flow_lessons
-from dev_org.core.flow import response
-from dev_org.core.flow.diagnosis import Finding
-from dev_org.core.flow.rate import DROPPED, RECOVERED
-from dev_org.core.flow.response import LESSON_LABELS, FlowResponse, already_met, open_lessons
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.flow.flow import response
+from dev_org.core.observe.flow.flow.diagnosis import Finding
+from dev_org.core.observe.flow.flow.rate import DROPPED, RECOVERED
+from dev_org.core.observe.flow.flow.response import LESSON_LABELS, FlowResponse, already_met, open_lessons
+from dev_org.entries.commands.flow import flow_lessons
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 #: The sink's parts when the response itself is replaced and never opens a board.
@@ -112,7 +112,7 @@ def test_an_unexplained_fall_starts_one_investigation() -> None:
     assert "a-t-GH-501" in started[0]  # the window's records travel with the brief
 
 
-FIX = "src/dev_org/core/limits.py"
+FIX = "src/dev_org/core/board/loop/limits.py"
 
 
 def _merged(minutes: int, *files: str) -> dict[str, object]:

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import cli
-from dev_org.core import spec_structure
+from dev_org.core.plan.spec import spec_structure
 
 if TYPE_CHECKING:
     from pathlib import Path

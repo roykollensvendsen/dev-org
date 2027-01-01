@@ -14,8 +14,9 @@ from typing import Any, cast
 
 import pytest
 
-from dev_org.core import checks_handback, retry_failures
-from dev_org.core.delivery import DeliveryRunner
+from dev_org.core.delivery.attempts import retry_failures
+from dev_org.core.delivery.checks import checks_handback
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
 
 #: A check that fails, pytest-style, until the second step of the docs exists.
 CHECK = (

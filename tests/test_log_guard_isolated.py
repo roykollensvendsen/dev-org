@@ -14,15 +14,15 @@ from pathlib import Path
 
 import _log_guard
 
-from dev_org.commands.check import gate_environment
-from dev_org.core.log import STORE_FILENAME
-from dev_org.state import forms
+from dev_org.core.observe.log.log import STORE_FILENAME
+from dev_org.entries.commands.check import gate_environment
+from dev_org.foundation.state import forms
 
 #: What a gate's own process resolves: the log the guard watches, and the
 #: config and state folders dev-org reads and writes.
 _PLACES = (
-    "import json; from dev_org.core.log import operator_place; "
-    "from dev_org.state import forms; "
+    "import json; from dev_org.core.observe.log.log import operator_place; "
+    "from dev_org.foundation.state import forms; "
     "print(json.dumps([str(operator_place()), str(forms.config_dir()), str(forms.state_dir())]))"
 )
 

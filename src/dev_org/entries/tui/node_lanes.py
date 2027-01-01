@@ -10,12 +10,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org.tui.world import Machine
+from dev_org.entries.tui.world import Machine
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-    from dev_org.tui.world import World
+    from dev_org.entries.tui.world import World
 
 
 @dataclass(frozen=True)

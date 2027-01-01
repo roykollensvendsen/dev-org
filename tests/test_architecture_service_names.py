@@ -11,7 +11,7 @@ from __future__ import annotations
 import ast
 import pathlib
 
-SERVICE = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "service.py"
+SERVICE = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "service" / "loop" / "service.py"
 PACKAGE = "dev_org"
 
 

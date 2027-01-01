@@ -13,15 +13,15 @@ from tests.test_architecture import DECLARED_USES, SRC, undeclared_imports
 from tests.test_module_uses_declared import imported_names
 
 from dev_org import cli
-from dev_org.commands import modules as module_map
+from dev_org.entries.commands import modules as module_map
 
 if TYPE_CHECKING:
     import pathlib
 
     import pytest
 
-POLICY = SRC / "policy"
-NAME = "dev_org.policy"
+POLICY = SRC / "foundation" / "policy"
+NAME = "dev_org.foundation.policy"
 
 
 def unused_uses(module: module_map.Module) -> list[str]:
@@ -40,20 +40,25 @@ def test_the_policy_declares_its_uses_and_they_are_printed(capsys: pytest.Captur
     modules = module_map.read_modules(SRC)
     policy = next(module for module in modules if module.name == NAME)
     assert policy.folder == POLICY
-    assert policy.uses == (module_map.Use("dev_org.state.models"),)
+    assert policy.uses == (module_map.Use("dev_org.foundation.state.models"),)
     assert undeclared_imports(POLICY, modules) == []
     assert unused_uses(policy) == []
     assert cli.main(["modules"]) == 0
-    assert "\ndev_org.policy\n  -> dev_org.state.models [module]\ndev_org." in capsys.readouterr().out
+    assert (
+        "\ndev_org.foundation.policy\n  -> dev_org.foundation.state.models [module]\ndev_org."
+        in capsys.readouterr().out
+    )
 
 
 def test_an_unlisted_import_and_an_unused_listed_module_are_refused(tmp_path: pathlib.Path) -> None:
     sample = _sample(tmp_path)
-    (sample / "stray.py").write_text("from dev_org.settings import Setting\n")
+    (sample / "stray.py").write_text("from dev_org.service.settings import Setting\n")
     assert undeclared_imports(sample, module_map.read_modules(SRC)) == [
-        "dev_org.policy (stray.py) imports dev_org.settings.Setting, which it does not declare",
+        "dev_org.foundation.policy (stray.py) imports dev_org.service.settings.Setting, which it does not declare",
     ]
 
     declared = sample / DECLARED_USES
-    declared.write_text(declared.read_text().replace("uses = [\n", 'uses = [\n    "dev_org.core.labels",\n'))
-    assert unused_uses(module_map.read_module(declared)) == ["dev_org.core.labels"]
+    declared.write_text(
+        declared.read_text().replace("uses = [\n", 'uses = [\n    "dev_org.model.names.labels",\n')
+    )
+    assert unused_uses(module_map.read_module(declared)) == ["dev_org.model.names.labels"]

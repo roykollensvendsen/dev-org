@@ -15,11 +15,11 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org import quality_reading
-from dev_org.commands import check
-from dev_org.core.delivery.generators import GENERATED_SUBJECT, rewrite_generated
-from dev_org.core.delivery_upkeep.generators import DRAWN_ON_MAIN, GENERATORS
-from dev_org.core.quality import diagram
+from dev_org.core.delivery.attempts.delivery_upkeep.generators import DRAWN_ON_MAIN, GENERATORS
+from dev_org.core.delivery.steps.delivery.generators import GENERATED_SUBJECT, rewrite_generated
+from dev_org.core.observe.quality.quality import diagram
+from dev_org.entries.commands import check
+from dev_org.service.journal import quality_reading
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -77,10 +77,15 @@ def _project(tmp_path: pathlib.Path, source: pathlib.Path = ROOT) -> pathlib.Pat
 def _new_use(tmp_path: pathlib.Path) -> tuple[pathlib.Path, Callable[..., str]]:
     """A project copy whose delivery module gains a use, committed with the module list left stale."""
     repo = _project(tmp_path)
-    toml = repo / "src/dev_org/core/delivery/module.toml"
+    toml = repo / "src/dev_org/core/delivery/steps/delivery/module.toml"
+    before = toml.read_text()
     toml.write_text(
-        toml.read_text().replace('"dev_org.state",\n]', '"dev_org.state",\n    "dev_org.gateway",\n]')
+        before.replace(
+            '"dev_org.foundation.state",\n]',
+            '"dev_org.foundation.state",\n    "dev_org.adapters.gateway",\n]',
+        )
     )
+    assert toml.read_text() != before, "the sample use was not added"
     git = _git_in(repo)
     git("commit", "-qam", "feat: use the gateway")
     return repo, git

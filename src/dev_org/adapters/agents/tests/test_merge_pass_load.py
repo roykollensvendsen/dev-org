@@ -6,9 +6,9 @@ import ast
 import json
 from pathlib import Path
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core import merge_pass
-from dev_org.core.merge_pass import _load
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.merge.gate import merge_pass
+from dev_org.core.merge.gate.merge_pass import _load
 
 _EMPTY: dict[str, object] = {"refused_at": {}, "labelled_at": {}, "view_diffs": {}, "announced": []}
 

@@ -12,7 +12,7 @@ given: one that removes a session by name, one that journals a record.
 A hub without tmux has no view to remove (TMUX-R28). The entry passes
 ``present``, and a missing tmux then writes one ``tmux.missing`` record for
 the whole run, never one per delivery (TMUX-R30, issue #6247). The report is
-the one the loop's tick shares, in ``dev_org.core.tmux.missing`` (issue #6337).
+the one the loop's tick shares, in ``dev_org.core.run.sessions.tmux.missing`` (issue #6337).
 """
 
 from __future__ import annotations
@@ -20,8 +20,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core import tmux
-from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions, tmux_available
+from dev_org.core.run.sessions import tmux
+from dev_org.core.run.sessions.tmux import DEVORG_TMUX_SERVER, TmuxSessions, tmux_available
 
 if TYPE_CHECKING:
     from collections.abc import Callable

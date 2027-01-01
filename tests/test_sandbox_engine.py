@@ -20,9 +20,9 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.rented_room import RentedRoom
 
-from dev_org.agents import sandbox_quarantine
-from dev_org.agents.sandbox import room as sandbox_room
-from dev_org.agents.sandbox.engine import (
+from dev_org.adapters.agents import sandbox_quarantine
+from dev_org.adapters.agents.sandbox import room as sandbox_room
+from dev_org.adapters.agents.sandbox.engine import (
     ERROR_TAIL,
     IN_BUNDLE,
     MAX_PROGRESS_GAP_S,
@@ -32,14 +32,14 @@ from dev_org.agents.sandbox.engine import (
     SandboxEngine,
     SandboxTimes,
 )
-from dev_org.agents.sandbox_quarantine import QuarantineRefusedError
-from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
-from dev_org.core.adapter_contracts.engine import DeliveryPartialError, EngineError
-from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
-from dev_org.core.delivery.engine_report import parse_engine_report
-from dev_org.gateway.service import GatewayService, OperationJournal
-from dev_org.providers.sandbox_io import ExecResult, FakeSandbox, SandboxSpec
-from dev_org.state.models import Attempt, Task
+from dev_org.adapters.agents.sandbox_quarantine import QuarantineRefusedError
+from dev_org.adapters.agents.test_scope import AFFECTED_TESTS_RULE
+from dev_org.adapters.gateway.service import GatewayService, OperationJournal
+from dev_org.adapters.machines.providers.sandbox_io import ExecResult, FakeSandbox, SandboxSpec
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner, make_policy
+from dev_org.core.delivery.steps.delivery.engine_report import parse_engine_report
+from dev_org.foundation.state.models import Attempt, Task
+from dev_org.model.contracts.adapter_contracts.engine import DeliveryPartialError, EngineError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence

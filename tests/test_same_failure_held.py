@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.ci_handback import MAX_TURNS, CiHandback, RedRun
-from dev_org.core.same_failure import (
+from dev_org.core.delivery.failures.same_failure import (
     FAILED_BEFORE_HEADING,
     HELD_EVENT,
     FailureMemory,
     remembering,
 )
+from dev_org.core.merge.ci.ci_handback import MAX_TURNS, CiHandback, RedRun
+from dev_org.model.board.board import BoardIssue
 
 TEST = "tests/test_documented_commands.py::test_a_documented_command_prints[dev-org-modules]"
 LOG = f"FAILED {TEST} - AssertionError\n"

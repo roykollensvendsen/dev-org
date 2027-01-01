@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org.agents.protocol import Capabilities
+from dev_org.adapters.agents.protocol import Capabilities
 from dev_org.core import (
     NodeLeaseService,
     NodeRegistry,
@@ -27,8 +27,8 @@ from dev_org.core import (
     Workspace,
     WorkspaceConflictError,
 )
-from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore
+from dev_org.foundation.state.models import Task
+from dev_org.foundation.state.store import InMemoryStore
 
 T0 = datetime(2026, 11, 28, 10, 0, tzinfo=UTC)
 

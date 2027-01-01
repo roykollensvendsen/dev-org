@@ -128,22 +128,22 @@ Of 38 rows: 24 live in some part, 10 library only, 3 modelled, 1 planned.
 | 3 Human and agent interfaces | live | The command line is the only interface that starts: no service for agent tools (MCP) or web requests, no dashboard, no voice code. |
 | 3 One program, three profiles | live | `deliver`, `work`, `reconstruct`, `steer` and `sessions` are guarded. A session token in the environment refuses all five, a node token two; no token refuses none. A token is tested for presence, never for validity. |
 | 3.1 Module boundaries | live | `tests/test_architecture.py` is part of `dev-org check`, which every delivery runs. |
-| 3.4 Extensions and modularity | library only | `core/extensions.py` and `core/manifest.py` are used by no command. |
+| 3.4 Extensions and modularity | library only | `core/generation/extensions/extensions.py` and `core/generation/extensions/manifest.py` are used by no command. |
 | 3.2 Policy, mandates and enforcement | live | One rule is asked in a delivery: a worker may open a pull request. Identity is typed by the caller and marked verified by the code. |
-| 3.3 Execution environment and sandbox | library only | `runtime/podman.py` has no caller. The engine is a plain process under the operator's user. |
+| 3.3 Execution environment and sandbox | library only | `adapters/machines/runtime/podman.py` has no caller. The engine is a plain process under the operator's user. |
 | 4 Startup and swappable integrations | library only | `dev-org init` prints "not implemented yet". The start-up mapping and the local and Redmine boards are used by no command. |
 | 4.1 The agent adapter's contract | live | One of five engine adapters runs in a delivery. The delivery asks one thing of it, under a name the text does not use. |
-| 4.2 Project requirements | live | The loop picks only an issue that lists its expected files. The parallel planner, `core/parallel.py`, is used by no command. |
+| 4.2 Project requirements | live | The loop picks only an issue that lists its expected files. The parallel planner, `core/run/machines/parallel.py`, is used by no command. |
 | 4.3 Messages between workers | live | `dev-org send`, `inbox`, `thread` and `message` keep messages in PostgreSQL. No delivery sends or reads one. |
 | 5 Execution, waiting and resume | library only | No command uses the code that moves work between states. A delivery ends when its pull request opens; nothing waits or resumes. |
-| 5.1 Moving work and sessions | library only | `core/scheduler.py` and the three node modules are used by no command. |
-| 6 Test cost, integration and conflicts | library only | `core/test_planner.py` is used by no command. Every delivery runs the whole check suite. |
+| 5.1 Moving work and sessions | library only | `core/board/loop/scheduler.py` and the three node modules are used by no command. |
+| 6 Test cost, integration and conflicts | library only | `core/delivery/checks/test_planner.py` is used by no command. Every delivery runs the whole check suite. |
 | 7.1 Control plane and worker nodes | library only | `dev-org node` prints a fixed list of three names. A delivery on another node needs `DEVORG_REMOTE_DISPATCH=on`, and is refused even then: the command sent to the node lacks its issue number. |
 | 7.2 External platforms and organization instances | modelled | The providers are in-memory stand-ins that no command loads. None of the 12 commands in its table exists. |
 | 8.1 Structured events | live | One file, and PostgreSQL when it answers; see the end of the path. |
 | 8.2 Work view and diagnostics | live | `dev-org follow` reads PostgreSQL, or the file when PostgreSQL is down; its look-back reads PostgreSQL only. `dev-org tmux` is today's overview. Fault 2 is in `tmux`; faults 3 and 4 are in `follow`. |
 | 8.3 Measurements and controlled improvements | live | `dev-org flow`, `workload` and `compare` read PostgreSQL; no delivery uses them. No command shows cost or tokens, though the engine's own records hold both. |
-| 8.4 Operations and scoping of log data | library only | `state/log_exporter.py` and `state/backup.py` are used by no command. |
+| 8.4 Operations and scoping of log data | library only | `foundation/state/log_exporter.py` and `foundation/state/backup.py` are used by no command. |
 | 8.5 Self-insight and self-diagnostics | library only | The queue report is reached only through the MCP and web services, which no command starts. |
 | 8.6 Experience memory | live | `dev-org knowledge` stores and finds records; no delivery uses it. Each record stored from the command line replaces the one before. |
 | 8.7 Modular dashboard | planned | No dashboard code. No web framework is among the five dependencies. |
@@ -157,7 +157,7 @@ Of 38 rows: 24 live in some part, 10 library only, 3 modelled, 1 planned.
 | 10.2 Authentication for agent engines | live | OpenCode runs with the operator's own provider settings, as the text asks. Nothing pauses work when a provider refuses (fault 7). |
 | 10.3 Identity, rights and approval | live | Live part: the GitHub App opens pull requests with short-lived tokens, and `dev-org sessions` registers and revokes client sessions. Nothing signs in through GitHub or approves anything; role and identity are typed by the caller. |
 | 10.4 Operational targets for the pilot | live | Live part: one limit, 30 minutes of engine time for each attempt; the text says otherwise. No code counts attempts or measures the other targets. |
-| 10.5 Security boundary | library only | It describes the limits of a container. `runtime/podman.py` exists, and no delivery uses it. |
+| 10.5 Security boundary | library only | It describes the limits of a container. `adapters/machines/runtime/podman.py` exists, and no delivery uses it. |
 | 11 Delivery order | live | A delivery reaches part of step 1. The list that ties tests to rows cites tests for all five steps. |
 | 12 Acceptance tests | modelled | 85 rows. That list accepts any entry whose test file exists, whether or not the test fits the row. |
 
@@ -178,7 +178,7 @@ Each number was counted at commit `b87de61` unless its line says otherwise.
 | Commands that exist | 25 | Count the names in `COMMANDS` in `src/dev_org/cli.py`. |
 | Commands the old specification writes as `dev-org <name>` | 13, and 1 exists | Search it for `dev-org` between backticks. Twelve are in section 7.2. The thirteenth is `init`, which prints "not implemented yet". |
 | Existing commands the old specification never names | 18 of 25 | Search it for each name. Besides `init` it has six as bare words: `send`, `inbox`, `thread`, `roles`, `follow` and `knowledge`. |
-| Engine adapters that deliver | 1 of 5 | The five serve four engines; OpenCode has two. Search `src/dev_org/service.py` for the one a delivery uses. |
+| Engine adapters that deliver | 1 of 5 | The five serve four engines; OpenCode has two. Search `src/dev_org/service/loop/service.py` for the one a delivery uses. |
 | Source that no command uses | 36 of 99 modules; 5,604 of 18,739 lines (29.9%) | Follow every name the command path refers to, from `src/dev_org/cli.py`. An import for type checking counts as use; without those it is 39 modules and 6,069 lines. Following imports alone finds only 10 modules. |
 | The same, on the build the operator ran | 39 of 70 modules; 6,074 of 16,837 lines (36.1%) | The same method at `49094c0`; 42 modules and 6,539 lines without type-checking imports. One module for each command accounts for 25 of the 29 new modules. |
 | Acceptance tests an operator could cause and see from outside | 23 of 85 | Read the 85 rows of section 12. 47 need a simulation or an injected failure, and 15 need a look inside. |

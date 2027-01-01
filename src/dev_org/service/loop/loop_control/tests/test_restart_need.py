@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.loop_control.restart_need import KEEP_RUNNING, RESTART, restart_need
+from dev_org.service.loop.loop_control.restart_need import KEEP_RUNNING, RESTART, restart_need
 
 
 @pytest.mark.parametrize(
     "path",
     [
-        "src/dev_org/loop_control/start.py",
+        "src/dev_org/service/loop/loop_control/start.py",
         "pyproject.toml",
         "uv.lock",
         "scripts/night-watch.sh",
@@ -56,7 +56,7 @@ def test_a_body_that_asks_for_a_restart_restarts() -> None:
     assert "asks" in need.reason
 
 
-@pytest.mark.parametrize("path", ["src/dev_org/loop_control/AGENTS.md", "scripts/README.md"])
+@pytest.mark.parametrize("path", ["src/dev_org/service/loop/loop_control/AGENTS.md", "scripts/README.md"])
 def test_a_guide_inside_the_program_still_needs_a_restart(path: str) -> None:
     need = restart_need([path], [])
     assert need.verdict == RESTART

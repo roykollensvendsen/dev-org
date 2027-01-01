@@ -14,15 +14,18 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, loop_control, steer
-from dev_org.agents.protocol import ATTEMPT_ENV
-from dev_org.commands import answer as answer_module
-from dev_org.commands import durable_store, message_wiring
-from dev_org.commands import status as status_module
-from dev_org.core import status_door
-from dev_org.core.board import BoardIssue
-from dev_org.state.models import Attempt, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org import cli
+from dev_org.adapters.agents.protocol import ATTEMPT_ENV
+from dev_org.core.board.issues import status_door
+from dev_org.entries.cli import durable_store
+from dev_org.entries.commands import answer as answer_module
+from dev_org.entries.commands import status as status_module
+from dev_org.entries.commands.message import message_wiring
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.delivery import steer
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

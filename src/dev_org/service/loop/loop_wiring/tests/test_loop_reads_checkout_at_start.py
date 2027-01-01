@@ -13,10 +13,13 @@ import argparse
 
 from tests.test_board_loop import issue
 
-from dev_org import board_wiring, checkout_staleness, cli, stuck_pr_wiring
-from dev_org.commands import workspace_round
-from dev_org.core.checkout_status import CheckoutStatus
-from dev_org.loop_wiring import merge_pass
+from dev_org import cli
+from dev_org.entries.commands.work import workspace_round
+from dev_org.model.board.checkout_status import CheckoutStatus
+from dev_org.service.board import stuck_pr_wiring
+from dev_org.service.hosts import board_wiring
+from dev_org.service.loop import checkout_staleness
+from dev_org.service.loop.loop_wiring import merge_pass
 
 
 def test_main_moving_during_setup_does_not_refuse_a_current_loop(monkeypatch) -> None:

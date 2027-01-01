@@ -20,24 +20,24 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol, TypedDict, Unpack
 
-from dev_org.attempt_records import duration_s, load_attempts, save_attempts, state_dir
-from dev_org.attempts.records import (
+from dev_org.core.observe.log.log import FileLogStore, LoopLog, make_record
+from dev_org.foundation.state.created_things import LOCAL_BRANCH, CreatedThings
+from dev_org.model.contracts.adapter_contracts.board import BoardAdapter
+from dev_org.model.contracts.delivery_error import DeliveryError
+from dev_org.service.delivery.attempt_records import duration_s, load_attempts, save_attempts, state_dir
+from dev_org.service.delivery.attempts.records import (
     _delivery_branch_for,
     _git_bin,
     _PrFinder,
     _seamed_issues,
     _utc_ts,
 )
-from dev_org.core.adapter_contracts.board import BoardAdapter
-from dev_org.core.delivery_error import DeliveryError
-from dev_org.core.log import FileLogStore, LoopLog, make_record
-from dev_org.state.created_things import LOCAL_BRANCH, CreatedThings
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: ``load_attempts`` is offered with the steps: the look's wiring hands it to
 #: loop control as the reader of the attempts these steps keep in flight.

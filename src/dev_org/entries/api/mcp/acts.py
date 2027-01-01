@@ -16,8 +16,8 @@ import io
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.mcp.registry import AccessLevel, Tool, ToolGroup
-from dev_org.policy.owner_only import is_owner_only
+from dev_org.entries.api.mcp.registry import AccessLevel, Tool, ToolGroup
+from dev_org.foundation.policy.owner_only import is_owner_only
 
 if TYPE_CHECKING:
     from collections.abc import Callable

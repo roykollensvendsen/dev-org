@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.core.merge import MergePolicy, MergeService, PullRequest
-from dev_org.core.merge.human_overdue import HUMAN_RULE
-from dev_org.core.merge.tests.test_merge_gates import _pr, _StatusGateway
-from dev_org.core.views.needs import open_stalls
+from dev_org.core.merge.steps.merge import MergePolicy, MergeService, PullRequest
+from dev_org.core.merge.steps.merge.human_overdue import HUMAN_RULE
+from dev_org.core.merge.steps.merge.tests.test_merge_gates import _pr, _StatusGateway
+from dev_org.core.observe.views.views.needs import open_stalls
 
 AT_0440_OSLO = datetime(2026, 12, 29, 3, 40, tzinfo=UTC)
 TITLE = "fix: let the secret scan pass a line of Python it took for a key"

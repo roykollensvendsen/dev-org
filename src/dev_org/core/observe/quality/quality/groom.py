@@ -22,8 +22,8 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
-from dev_org.core.quality.profile import CLEAN
-from dev_org.core.quality.stability import PAIN_DISTANCE
+from dev_org.core.observe.quality.quality.profile import CLEAN
+from dev_org.core.observe.quality.quality.stability import PAIN_DISTANCE
 
 #: The marker every cleanup issue carries, so one finding is filed once.
 CLEANUP_MARKER = "<!-- devorg:quality-cleanup -->"

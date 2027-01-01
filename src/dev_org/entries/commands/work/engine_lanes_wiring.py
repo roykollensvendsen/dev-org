@@ -21,22 +21,24 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import engine_choice, engine_facts, settings
-from dev_org.commands import credit_wiring, engine_label, rented_lanes
-from dev_org.commands.engine_label import pinned_engine
-from dev_org.commands.engine_lane_rules import LaneRules, LedgerReader
-from dev_org.core.board_loop.engine_lanes import EngineLanes
-from dev_org.core.board_loop.out_of_credit import CreditWatch
+from dev_org.core.board.loop.board_loop.engine_lanes import EngineLanes
+from dev_org.core.board.loop.board_loop.out_of_credit import CreditWatch
+from dev_org.entries.cli import engine_label
+from dev_org.entries.cli.engine_label import pinned_engine
+from dev_org.entries.cli.engine_lane_rules import LaneRules, LedgerReader
+from dev_org.entries.commands.work import credit_wiring, rented_lanes
+from dev_org.service import settings
+from dev_org.service.delivery import engine_choice, engine_facts
 
 if TYPE_CHECKING:
     import pathlib
     import types
     from collections.abc import Callable, Mapping, Sized
 
-    from dev_org.commands.credit_wiring import EngineErrors
-    from dev_org.commands.rented_lanes import RentedLanes
-    from dev_org.core.board import BoardIssue
-    from dev_org.core.limits import Places
+    from dev_org.core.board.loop.limits import Places
+    from dev_org.entries.commands.work.credit_wiring import EngineErrors
+    from dev_org.entries.commands.work.rented_lanes import RentedLanes
+    from dev_org.model.board.board import BoardIssue
 
 #: The engine a paid-by-token cap applies to.
 OPENCODE = "opencode"

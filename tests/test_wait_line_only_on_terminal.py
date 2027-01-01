@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(not hasattr(os, "openpty"), reason="needs a pseu
 #: The command under test: a wait on a slow source, then one result line.
 SLOW_COMMAND = """
 import time
-from dev_org import cli_shell
+from dev_org.entries.cli import cli_shell
 
 def slow_source():
     time.sleep(1.8)

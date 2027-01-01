@@ -11,18 +11,18 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org import service
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import history
-from dev_org.follow import watch
-from dev_org.state.pg.pg_store import PostgresStore
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import history
+from dev_org.foundation.state.pg.pg_store import PostgresStore
+from dev_org.service.journal.follow import watch
+from dev_org.service.loop import service
 
-SRC = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org"
-FOLLOW = SRC / "follow"
+SRC = pathlib.Path(__file__).resolve().parents[6] / "src" / "dev_org"
+FOLLOW = SRC / "service" / "journal" / "follow"
 CONCRETE = {
-    "dev_org.state.pg.pg_store",
-    "dev_org.state.PostgresStore",
-    "dev_org.state.pg.pg_store.PostgresStore",
+    "dev_org.foundation.state.pg.pg_store",
+    "dev_org.foundation.state.PostgresStore",
+    "dev_org.foundation.state.pg.pg_store.PostgresStore",
 }
 
 
@@ -53,7 +53,7 @@ def test_follow_imports_no_database_store() -> None:
 
 def test_the_service_hands_follow_a_read_only_database_store() -> None:
     # Importing the service, as the command line does, is what wires the store in.
-    assert service.__name__ == "dev_org.service"
+    assert service.__name__ == "dev_org.service.loop.service"
     assert watch.EVENT_LOG is not None
     store = watch.EVENT_LOG(_NoConnection())  # type: ignore[arg-type]
     assert isinstance(store, PostgresStore)

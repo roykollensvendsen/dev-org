@@ -7,11 +7,11 @@ import json
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import quality as quality_command
-from dev_org.core.adapter_contracts.language import FileFacts
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import profile, ratchet, unreached
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import profile, ratchet, unreached
+from dev_org.entries.commands import quality as quality_command
+from dev_org.model.contracts.adapter_contracts.language import FileFacts
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -28,13 +28,13 @@ TREE = {
         "if TYPE_CHECKING:\n    from dev_org.core import typed\n"
         "def main():\n    from dev_org.core.late import go\n    return go()\n"
     ),
-    "voice/__init__.py": "",
-    "voice/plugin.py": (
+    "entries/voice/__init__.py": "",
+    "entries/voice/plugin.py": (
         "import importlib\nfrom . import helper\n"
         "def engine():\n    return importlib.import_module('dev_org.core.engine')\n"
     ),
     "core/engine.py": "",
-    "voice/helper.py": "",
+    "entries/voice/helper.py": "",
     "core/__init__.py": "",
     "core/used.py": "",
     "core/late.py": "def go():\n    return 1\n",
@@ -65,8 +65,8 @@ def test_quality_json_lists_the_files_no_entry_reaches_and_their_number(
     for step in (["init", "-q"], ["add", "."], [*who, "commit", "-qm", "x"]):
         subprocess.run(["git", *step], cwd=checkout, check=True)
     monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
-    monkeypatch.setattr("dev_org.core.quality.deliveries.recent", dict)
-    monkeypatch.setattr("dev_org.core.quality.delivery_effect.recent", dict)
+    monkeypatch.setattr("dev_org.core.observe.quality.quality.deliveries.recent", dict)
+    monkeypatch.setattr("dev_org.core.observe.quality.quality.delivery_effect.recent", dict)
     monkeypatch.chdir(checkout)
     assert quality_command.quality_command(argparse.Namespace(json=True)) == 0
     found = json.loads(capsys.readouterr().out)[unreached.FIELD]

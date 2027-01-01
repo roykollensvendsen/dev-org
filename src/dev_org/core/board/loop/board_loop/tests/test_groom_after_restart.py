@@ -9,9 +9,9 @@ restart. The look itself goes on when that loop holds every lane (issue
 
 from __future__ import annotations
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.idle_groom_round import NO_LANE, groom_after_empty_look
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.plan.groom.idle_groom_round import NO_LANE, groom_after_empty_look
+from dev_org.model.board.board import BoardIssue
 
 BODY = "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n\n## Depends on\n\n- nothing\n"
 

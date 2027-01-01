@@ -18,9 +18,9 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.tmux.names import session_option_target, session_target, window_target
+from dev_org.core.run.sessions.tmux.names import session_option_target, session_target, window_target
 
-_SOURCE = Path(__file__).resolve().parents[3]
+_SOURCE = Path(__file__).resolve().parents[5]
 _HELPERS = frozenset({"session_target", "session_option_target", "window_target"})
 
 

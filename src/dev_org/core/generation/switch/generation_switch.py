@@ -10,7 +10,7 @@ is the four lines of GEN-R35, and going back is the same four lines with the
 parent's number (GEN-E14).
 
 This module owns the procedure; it does not judge the tiers or the builder test —
-:mod:`dev_org.core.runner` and the scorecard slices judge those, and the caller
+:mod:`dev_org.core.generation.build.runner` and the scorecard slices judge those, and the caller
 supplies the judge (GEN-R30: the parent judges, a candidate never judges itself).
 It never opens a board or a tmux session (GEN-R33), and it never moves the
 ``current`` link: the switch is the owner's, at the command line, never by voice
@@ -28,7 +28,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from dev_org.state.generation_record import check as record_core
+from dev_org.foundation.state.generation_record import check as record_core
 
 #: The four lines of GEN-R35 / GEN-E14, and their two moving parts.
 CD_LINE = "cd ~/.local/state/dev-org/generations"

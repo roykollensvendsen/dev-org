@@ -14,10 +14,13 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org import cli, cli_view, loop_control, settings
-from dev_org.commands import status as status_module
-from dev_org.core import loop_handover, loop_pause
-from dev_org.state import forms
+from dev_org import cli
+from dev_org.core.board.loop import loop_handover, loop_pause
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands import status as status_module
+from dev_org.foundation.state import forms
+from dev_org.service import settings
+from dev_org.service.loop import loop_control
 
 PAUSED_AT = datetime.now(UTC) - timedelta(minutes=20)
 NO_CREDIT: dict[str, object] = {"reason": "no_credit", "error": "insufficient balance", "resumes": None}

@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.commands import modules as module_map
+from dev_org.entries.commands import modules as module_map
 
 if TYPE_CHECKING:
     import pathlib
@@ -120,11 +120,28 @@ def sideways_pairs(src: pathlib.Path) -> dict[str, bool]:
 #: Sideways pairs no ``module.toml`` declares yet, each with its reason; the list may only shrink.
 #: Seeded on 31.12.2026 with today's pairs: all 19 between the domain folders of ``core/`` are
 #: declared already, so it starts empty, and the scripted move of ADR-DEV-047 writes ``uses`` lines.
-SIDEWAYS_ALLOWED: dict[str, str] = {}
+SIDEWAYS_ALLOWED: dict[str, str] = {
+    "core/board -> core/run": "1 import imports against the domain order, kept by the move; cut after it (ADR-DEV-047)",
+    "core/generation -> core/observe": "1 import imports against the domain order, kept by the move; cut after it (ADR-DEV-047)",
+    "model/slices -> model/board": "2 imports imports against the domain order, kept by the move; cut after it (ADR-DEV-047)",
+    "service/board -> service/delivery": "in the domain order; the folder lists no uses yet, so its import check stays off",
+    "service/board -> service/hosts": "in the domain order; the folder lists no uses yet, so its import check stays off",
+    "service/board -> service/loop": "in the domain order; the folder lists no uses yet, so its import check stays off",
+    "service/board -> service/settings": "in the domain order; the folder lists no uses yet, so its import check stays off",
+    "service/delivery -> service/hosts": "in the domain order; the folder lists no uses yet, so its import check stays off",
+    "service/delivery -> service/journal": "in the domain order; the folder lists no uses yet, so its import check stays off",
+    "service/delivery -> service/loop": "in the domain order; the folder lists no uses yet, so its import check stays off",
+    "service/delivery -> service/settings": "in the domain order; the folder lists no uses yet, so its import check stays off",
+    "service/hosts -> service/settings": "in the domain order; the folder lists no uses yet, so its import check stays off",
+    "service/journal -> service/hosts": "in the domain order; the folder lists no uses yet, so its import check stays off",
+    "service/journal -> service/settings": "in the domain order; the folder lists no uses yet, so its import check stays off",
+}
 
 #: Imports into a higher layer folder, as ``file: target``, each with its reason; the list may only shrink.
 #: The scripted move of ADR-DEV-047 writes the ones it finds and does not cut code to remove them.
-UPWARD_ALLOWED: dict[str, str] = {}
+UPWARD_ALLOWED: dict[str, str] = {
+    "model/backlog/backlog_groom.py: dev_org.core.plan.groom.groom_hold.FailedProposals": "imports a higher layer, kept by the move; cut after it (ADR-DEV-047)",
+}
 
 _UNDECLARED = re.compile(r"^(\S+) \((.+?)\) imports (\S+), which it does not declare$")
 

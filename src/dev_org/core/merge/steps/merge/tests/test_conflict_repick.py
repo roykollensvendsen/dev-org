@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.merge import PullRequest
-from dev_org.core.merge.conflict_give_up import last_returned
-from dev_org.core.rebase_wait import REBASE_WAIT, waits_for_rebase
-from dev_org.core.review_retry import CONFLICT_EVENT, Review, ReviewRetry, SentBack
+from dev_org.core.merge.gate.rebase_wait import REBASE_WAIT, waits_for_rebase
+from dev_org.core.merge.gate.review_retry import CONFLICT_EVENT, Review, ReviewRetry, SentBack
+from dev_org.core.merge.steps.merge import PullRequest
+from dev_org.core.merge.steps.merge.conflict_give_up import last_returned
+from dev_org.model.board.board import BoardIssue
 
 KEY = "3359"
 

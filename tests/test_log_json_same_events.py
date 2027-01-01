@@ -19,10 +19,10 @@ import _log_guard
 import pytest
 
 from dev_org import cli
-from dev_org.core.log import make_record, operator_place
-from dev_org.core.log_catalogue import EVENT_CATALOGUE
-from dev_org.sinks import records
-from dev_org.sinks.records import log_store
+from dev_org.core.observe.log.log import make_record, operator_place
+from dev_org.core.observe.log.log_catalogue import EVENT_CATALOGUE
+from dev_org.service.journal.sinks import records
+from dev_org.service.journal.sinks.records import log_store
 
 if TYPE_CHECKING:
     from pathlib import Path

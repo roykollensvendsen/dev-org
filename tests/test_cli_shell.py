@@ -23,8 +23,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, cli_shell
-from dev_org.cli_shell import (
+from dev_org import cli
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.cli.cli_shell import (
     CliError,
     Code,
     Exit,
@@ -44,7 +45,7 @@ from dev_org.cli_shell import (
     usage,
     warning,
 )
-from dev_org.commands import status as status_module
+from dev_org.entries.commands import status as status_module
 
 if TYPE_CHECKING:
     import argparse

@@ -13,12 +13,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.commands import wiring
+from dev_org.entries.commands import wiring
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.loop_control.start import AttemptParts
+    from dev_org.service.loop.loop_control.start import AttemptParts
 
 __all__ = ["once_seams"]
 

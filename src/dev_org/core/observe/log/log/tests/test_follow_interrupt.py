@@ -14,10 +14,10 @@ from pathlib import Path
 import pytest
 
 from dev_org import cli
-from dev_org.cli_shell import SIGINT_CODE, Exit
-from dev_org.commands import log_follow
-from dev_org.core.log import LOG_DIR_ENV, FileLogStore, make_record
-from dev_org.state import forms
+from dev_org.core.observe.log.log import LOG_DIR_ENV, FileLogStore, make_record
+from dev_org.entries.cli.cli_shell import SIGINT_CODE, Exit
+from dev_org.entries.commands.log import log_follow
+from dev_org.foundation.state import forms
 
 
 def _isolated_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FileLogStore:
@@ -106,7 +106,7 @@ def test_ctrl_c_while_the_log_cannot_be_read_ends_with_3(
 
 def test_the_log_page_no_longer_says_ctrl_c_ends_a_follow_with_0() -> None:
     """The rule LOG-R19 and its status lines say 130 and 3, never 0."""
-    page = Path(__file__).resolve().parents[5] / "spec" / "surfaces" / "log.md"
+    page = Path(__file__).resolve().parents[7] / "spec" / "surfaces" / "log.md"
     lines = page.read_text(encoding="utf-8").splitlines()
     start = next(i for i, line in enumerate(lines) if line.startswith("**LOG-R19**"))
     end = next(i for i in range(start + 1, len(lines)) if lines[i].startswith("**LOG-R"))

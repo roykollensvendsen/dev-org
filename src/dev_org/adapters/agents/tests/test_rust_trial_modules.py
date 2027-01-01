@@ -8,9 +8,9 @@ import sys
 from typing import TYPE_CHECKING, Any
 
 from dev_org import cli
-from dev_org.agents.quality_rust import RustAdapter
+from dev_org.adapters.agents.quality_rust import RustAdapter
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[4] / "scripts"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[5] / "scripts"))
 
 import rust_trial_reset as reset
 
@@ -89,5 +89,5 @@ def test_the_note_maps_mod_folders_and_use_crate_lines_to_module_rules() -> None
 def test_dev_orgs_own_checkout_still_lists_its_own_modules(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    graph = _graph(pathlib.Path(__file__).resolve().parents[4], monkeypatch, capsys)
-    assert "dev_org.gateway" in {m["name"] for m in graph["modules"]}
+    graph = _graph(pathlib.Path(__file__).resolve().parents[5], monkeypatch, capsys)
+    assert "dev_org.adapters.gateway" in {m["name"] for m in graph["modules"]}

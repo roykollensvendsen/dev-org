@@ -6,16 +6,20 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.flow.hold_failing_split import FAILURES_IN_A_ROW, failing_splits, relieved_record
-from dev_org.core.flow.lift_held_split import LiftHeldSplit, held_splits
-from dev_org.core.idle_watch.idle_relief import check_relieved
-from dev_org.loop_wiring.flow_watch import split_lift_watch
+from dev_org.core.observe.flow.flow.hold_failing_split import (
+    FAILURES_IN_A_ROW,
+    failing_splits,
+    relieved_record,
+)
+from dev_org.core.observe.flow.flow.lift_held_split import LiftHeldSplit, held_splits
+from dev_org.core.observe.watch.idle_watch.idle_relief import check_relieved
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring.flow_watch import split_lift_watch
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.core.flow.hold_failing_split import FailingSplit
+    from dev_org.core.observe.flow.flow.hold_failing_split import FailingSplit
 
 BODY = "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n"
 REWRITTEN = "## Why\n\nNeeded, said better.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n"

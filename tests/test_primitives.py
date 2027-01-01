@@ -14,10 +14,13 @@ from __future__ import annotations
 
 import argparse
 
-from dev_org import board_wiring, cli, delivery_wiring, engine_facts, settings
-from dev_org.attempts import dispatch
-from dev_org.core.board import BoardIssue, eligible, select
-from dev_org.gateway.service import OperationJournal
+from dev_org import cli
+from dev_org.adapters.gateway.service import OperationJournal
+from dev_org.model.board.board import BoardIssue, eligible, select
+from dev_org.service import settings
+from dev_org.service.delivery import delivery_wiring, engine_facts
+from dev_org.service.delivery.attempts import dispatch
+from dev_org.service.hosts import board_wiring
 
 # -- the pick primitive -------------------------------------------------------
 
@@ -35,7 +38,7 @@ def test_board_pick_reports_the_reason_for_an_ineligible_issue() -> None:
         external_id="78",
         title="Ready",
         labels=frozenset({"prio:1", "ready"}),
-        body="Expected files\n- src/dev_org/core/board.py",
+        body="Expected files\n- src/dev_org/model/board/board.py",
     )
     assert eligible(clear) is None
     picked = select([epic, clear])

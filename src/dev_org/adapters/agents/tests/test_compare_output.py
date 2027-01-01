@@ -9,10 +9,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.commands import compare as compare_module
-from dev_org.commands import durable_store
-from dev_org.commands.compare import compare
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.entries.cli import durable_store
+from dev_org.entries.commands import compare as compare_module
+from dev_org.entries.commands.compare import compare
 
 if TYPE_CHECKING:
     from collections.abc import Callable

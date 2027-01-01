@@ -24,6 +24,16 @@ ADAPTER_PACKAGES = ("agents", "gateway", "providers", "runtime")
 CLEAN_INTERFACES = ("tui", "voice", "rest", "mcp")
 #: Every interface layer: the clean ones and the commands (the README drawing is checked against it).
 INTERFACE_PACKAGES = ("commands", *CLEAN_INTERFACES)
+#: Where each interface sits below the package, in the layer folders of ADR-DEV-047.
+FOLDER_OF = {
+    "commands": "entries/commands",
+    "tui": "entries/tui",
+    "voice": "entries/voice",
+    "rest": "entries/api/rest",
+    "mcp": "entries/api/mcp",
+}
+#: The layer folder every adapter package sits in (ADR-DEV-047).
+ADAPTER_LAYER = ("dev_org", "adapters")
 
 # Command files that import an adapter today; a file leaves this list once it
 # reaches the outside world through the core instead.
@@ -60,8 +70,7 @@ def _imported_names(node: ast.Import | ast.ImportFrom, path: pathlib.Path, root:
 
 
 def _is_adapter(name: str) -> bool:
-    parts = name.split(".")
-    return len(parts) > 1 and parts[0] == "dev_org" and parts[1] in ADAPTER_PACKAGES
+    return tuple(name.split(".")[:2]) == ADAPTER_LAYER
 
 
 def _imports(path: pathlib.Path) -> list[ast.Import | ast.ImportFrom]:
@@ -86,14 +95,14 @@ def breaches(root: pathlib.Path, folders: tuple[str, ...]) -> list[str]:
     """The adapter imports in the non-test files of ``folders`` below ``root``."""
     found: list[str] = []
     for folder in folders:
-        for path in _sources(root / folder):
+        for path in _sources(root / FOLDER_OF.get(folder, folder)):
             found.extend(adapter_imports(path, root))
     return found
 
 
 def commands_importing_an_adapter(root: pathlib.Path = PACKAGE) -> set[str]:
     """The command files, relative to ``commands/``, that import an adapter."""
-    folder = root / "commands"
+    folder = root / FOLDER_OF["commands"]
     return {path.relative_to(folder).as_posix() for path in _sources(folder) if adapter_imports(path, root)}
 
 
@@ -106,7 +115,7 @@ def _machines_imports(path: pathlib.Path) -> list[str]:
 def test_no_command_holds_a_shortcut_into_an_adapter() -> None:
     # The quality tool's shortcuts also count the machines adapter (issue #5027).
     found = breaches(PACKAGE, ("commands",))
-    found += [line for path in _sources(PACKAGE / "commands") for line in _machines_imports(path)]
+    found += [line for path in _sources(PACKAGE / "entries" / "commands") for line in _machines_imports(path)]
     assert not found, "A command imports an adapter; reach it through the core instead:\n" + "\n".join(found)
 
 
@@ -134,7 +143,7 @@ VIEW_TESTS_IMPORTING_AN_ADAPTER: frozenset[str] = frozenset(
 
 def view_tests_importing_an_adapter(root: pathlib.Path = PACKAGE) -> set[str]:
     """The files of the view's test folder, relative to it, that import an adapter."""
-    folder = root / "tui" / "tests"
+    folder = root / FOLDER_OF["tui"] / "tests"
     files = sorted(folder.rglob("*.py"))
     return {path.relative_to(folder).as_posix() for path in files if adapter_imports(path, root)}
 
@@ -149,10 +158,10 @@ def test_the_view_s_tests_import_no_adapter_but_the_listed_ones() -> None:
 
 def test_the_view_test_rule_catches_a_test_that_imports_an_adapter(tmp_path: pathlib.Path) -> None:
     root = tmp_path / "dev_org"
-    tests = root / "tui" / "tests"
+    tests = root / "entries" / "tui" / "tests"
     tests.mkdir(parents=True)
-    (tests / "test_bad.py").write_text("from dev_org.agents.quality_python import complexity\n")
-    (tests / "test_good.py").write_text("from dev_org.tui.tests.complexity_door import complexity\n")
+    (tests / "test_bad.py").write_text("from dev_org.adapters.agents.quality_python import complexity\n")
+    (tests / "test_good.py").write_text("from dev_org.entries.tui.tests.complexity_door import complexity\n")
     assert view_tests_importing_an_adapter(root) == {"test_bad.py"}
 
 
@@ -161,35 +170,37 @@ from __future__ import annotations
 
 import typing
 
-import dev_org.agents.acp
-from dev_org.gateway import GitHubAdapter
-from ..providers import catalogue
-from .. import runtime
+import dev_org.adapters.agents.acp
+from dev_org.adapters.gateway import GitHubAdapter
+from ...adapters.machines.providers import catalogue
+from ... import adapters
 from dev_org.core import ExtensionLifecycle
 from ..core.quality import measure
 
 if typing.TYPE_CHECKING:
-    from dev_org.gateway.protocol import Gateway
+    from dev_org.adapters.gateway.protocol import Gateway
 
 
 def later() -> None:
-    from dev_org.agents import CodexAdapter
+    from dev_org.adapters.agents import CodexAdapter
 """
 
 
 def test_the_interface_rule_catches_a_sample_of_each_import(tmp_path: pathlib.Path) -> None:
     root = tmp_path / "dev_org"
-    view = root / "tui" / "screen.py"
+    view = root / "entries" / "tui" / "screen.py"
     view.parent.mkdir(parents=True)
     view.write_text(SAMPLE)
-    (root / "tui" / "tests").mkdir()
-    (root / "tui" / "tests" / "test_screen.py").write_text("from dev_org.agents import CodexAdapter\n")
+    (root / "entries" / "tui" / "tests").mkdir()
+    (root / "entries" / "tui" / "tests" / "test_screen.py").write_text(
+        "from dev_org.adapters.agents import CodexAdapter\n"
+    )
     found = breaches(root, ("tui",))
     assert found == [
-        "tui/screen.py:5 dev_org.agents.acp",
-        "tui/screen.py:6 dev_org.gateway",
-        "tui/screen.py:7 dev_org.providers",
-        "tui/screen.py:8 dev_org.runtime",
-        "tui/screen.py:13 dev_org.gateway.protocol",
-        "tui/screen.py:17 dev_org.agents",
+        "entries/tui/screen.py:5 dev_org.adapters.agents.acp",
+        "entries/tui/screen.py:6 dev_org.adapters.gateway",
+        "entries/tui/screen.py:7 dev_org.adapters.machines.providers",
+        "entries/tui/screen.py:8 dev_org.adapters",
+        "entries/tui/screen.py:13 dev_org.adapters.gateway.protocol",
+        "entries/tui/screen.py:17 dev_org.adapters.agents",
     ]

@@ -27,11 +27,11 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-from dev_org.core.runner import Seams
-from dev_org.git_run import GIT_TIMEOUT_SECONDS, timed_out_as_failure
+from dev_org.core.generation.build.runner import Seams
+from dev_org.foundation.support.git_run import GIT_TIMEOUT_SECONDS, timed_out_as_failure
 
 #: The reference project of spec/story.md, under suite/reference/.
-REFERENCE_DIR = Path(__file__).resolve().parents[3] / "suite" / "reference"
+REFERENCE_DIR = Path(__file__).resolve().parents[5] / "suite" / "reference"
 
 #: GEN-R22: three passes of the seven issues: 21 deliveries each.
 PASS_COUNT = 3

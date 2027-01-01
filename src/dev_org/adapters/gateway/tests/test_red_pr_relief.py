@@ -11,11 +11,12 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core import board, red_pr_sweep
-from dev_org.core.board import BoardIssue
-from dev_org.core.ready_on_ci_round import WaitingDrafts
-from dev_org.core.red_pr_sweep import HANDED_BACK, RELIEVED_EVENT, RedPrSweep
-from dev_org.gateway.github_ci_handback import relieved_on
+from dev_org.adapters.gateway.github_ci_handback import relieved_on
+from dev_org.core.merge.ci import red_pr_sweep
+from dev_org.core.merge.ci.red_pr_sweep import HANDED_BACK, RELIEVED_EVENT, RedPrSweep
+from dev_org.core.merge.drafts.ready_on_ci_round import WaitingDrafts
+from dev_org.model.board import board
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from pathlib import Path

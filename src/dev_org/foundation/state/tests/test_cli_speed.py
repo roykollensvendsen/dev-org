@@ -19,8 +19,7 @@ from pathlib import Path
 import pytest
 from conftest import in_operator_folder
 
-from dev_org.hub_repo import DEFAULT_REPOSITORY
-from dev_org.state.tests.test_cold_start_speed import (
+from dev_org.foundation.state.tests.test_cold_start_speed import (
     LIMIT_S,
     STAND_IN_GH,
     STARTS,
@@ -30,6 +29,7 @@ from dev_org.state.tests.test_cold_start_speed import (
     _environment,
     _run,
 )
+from dev_org.foundation.support.hub_repo import DEFAULT_REPOSITORY
 
 #: How many open issues the made-up board holds.
 ISSUES = 1000

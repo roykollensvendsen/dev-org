@@ -1,6 +1,6 @@
 """The state of one issue and of the loop, read from the log's events alone.
 
-The printed log page (:mod:`dev_org.core.views.log_view`) and the tmux
+The printed log page (:mod:`dev_org.core.observe.views.views.log_view`) and the tmux
 windows both name an issue's state and count what needs the operator. This
 module decides those from the records: the state word and mark of an issue
 (BOARD-R18), the count of open asks, and the alarm in front of it (CLI-R9).
@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.log import EVENT_TYPES, QUIET_S, LogRecord
+from dev_org.core.observe.log.log import EVENT_TYPES, QUIET_S, LogRecord
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

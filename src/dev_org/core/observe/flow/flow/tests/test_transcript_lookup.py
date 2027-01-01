@@ -12,9 +12,9 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-from dev_org.commands import diagnose as command
-from dev_org.core.flow.diagnosis import Transcripts, diagnose
-from dev_org.trace_records import trace as follow_trace
+from dev_org.core.observe.flow.flow.diagnosis import Transcripts, diagnose
+from dev_org.entries.commands import diagnose as command
+from dev_org.foundation.state.trace_records import trace as follow_trace
 
 WORK = Path("/home/roy/.local/state/dev-org/work")
 EPIC_FOLDERS = {
@@ -25,7 +25,7 @@ WORKTREES = {
     291: WORK / "devorg" / "291-one-storage-contract-suite-and",
     1248: WORK / "devorg" / "1248-the-backlog-s-dependencies-are",
 }
-REPLAY = (Path(__file__).resolve().parents[5] / "tests") / "fixtures" / "flow_2026-12-17_transcripts.jsonl"
+REPLAY = (Path(__file__).resolve().parents[7] / "tests") / "fixtures" / "flow_2026-12-17_transcripts.jsonl"
 SINCE = datetime(2026, 12, 16, 22, 30, tzinfo=UTC)
 UNTIL = datetime(2026, 12, 17, 0, 30, tzinfo=UTC)
 

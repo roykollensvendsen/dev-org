@@ -12,11 +12,11 @@ from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue
 
-from dev_org.commands import work
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery_upkeep.scratch import SCRATCH_MIN_FREE_BYTES
-from dev_org.runtime import disk_guard
-from dev_org.runtime.disk_guard import low_disk
+from dev_org.adapters.machines.runtime import disk_guard
+from dev_org.adapters.machines.runtime.disk_guard import low_disk
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.attempts.delivery_upkeep.scratch import SCRATCH_MIN_FREE_BYTES
+from dev_org.entries.commands import work
 
 if TYPE_CHECKING:
     from collections.abc import Callable

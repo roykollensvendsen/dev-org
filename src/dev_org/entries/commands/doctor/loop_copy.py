@@ -12,8 +12,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service, settings
-from dev_org.commands.doctor.checks import REPO, Row
+from dev_org.entries.commands.doctor.checks import REPO, Row
+from dev_org.service import settings
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     from pathlib import Path

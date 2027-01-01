@@ -6,17 +6,17 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import dev_org.gateway as gateway_package
-from dev_org.core.adapter_contracts import board, gateway
-from dev_org.gateway import service
+import dev_org.adapters.gateway as gateway_package
+from dev_org.adapters.gateway import service
+from dev_org.model.contracts.adapter_contracts import board, gateway
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
 GATEWAY_DIR = Path(gateway_package.__file__).parent
 FILES = ("__init__.py", "service.py", "board_dir.py", "migration.py")
-CORE_ADDRESS = "dev_org.core.adapter_contracts"
-OLD_ADDRESS = "dev_org.gateway.protocol"
+CORE_ADDRESS = "dev_org.model.contracts.adapter_contracts"
+OLD_ADDRESS = "dev_org.adapters.gateway.protocol"
 
 
 def _imported_modules(name: str) -> Iterator[str]:

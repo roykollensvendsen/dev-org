@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING
 import pytest
 from tests import test_look_fault_keeps_loop as look_fault
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from collections.abc import Callable

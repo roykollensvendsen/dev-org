@@ -9,20 +9,23 @@ from tests import test_architecture as rules
 from tests.test_interfaces_import_no_adapter import adapter_imports
 
 from dev_org.cli import build_parser
-from dev_org.commands import scenario as scenario_cmd
-from dev_org.commands import scenario_run as run_cmd
-from dev_org.core.adapter_contracts.scenario import CaseObservation
+from dev_org.entries.commands import scenario as scenario_cmd
+from dev_org.entries.commands.scenario import scenario_run as run_cmd
+from dev_org.model.contracts.adapter_contracts.scenario import CaseObservation
 
 if TYPE_CHECKING:
     import pathlib
 
     import pytest
 
-DOOR = rules.CORE / "scenario_door.py"
-COMMANDS = ("scenario.py", "scenario_run.py")
+SCENARIOS = rules.CORE / "generation" / "scenarios"
+DOOR = SCENARIOS / "scenario_door.py"
+COMMANDS = ("scenario/__init__.py", "scenario/scenario_run.py")
 #: Every scenario module of the core that the door hides, also one added later.
 BEHIND_THE_DOOR = tuple(
-    f"dev_org.core.{path.stem}" for path in sorted(rules.CORE.glob("scenario*")) if path != DOOR
+    f"dev_org.core.generation.scenarios.{path.stem}"
+    for path in sorted(SCENARIOS.glob("scenario*"))
+    if path != DOOR
 )
 
 SCENARIO = """
@@ -95,23 +98,23 @@ class StandInRig:
 
 def test_the_scenario_commands_import_only_the_door(tmp_path: pathlib.Path) -> None:
     """AC1: the three commands use the door and name no module behind it, also not for a type."""
-    assert "dev_org.core.scenario" in BEHIND_THE_DOOR
-    commands = rules.SRC / "commands"
+    assert "dev_org.core.generation.scenarios.scenario" in BEHIND_THE_DOOR
+    commands = rules.SRC / "entries" / "commands"
     assert rules.forbidden_imports(commands, BEHIND_THE_DOOR) == []
-    through = rules.forbidden_imports(commands, ("dev_org.core.scenario_door",))
+    through = rules.forbidden_imports(commands, ("dev_org.core.generation.scenarios.scenario_door",))
     assert {line.split(":")[0] for line in through} == set(COMMANDS)
-    late = "if TYPE_CHECKING:\n    from dev_org.core.scenario_run import CaseRow\n"
+    late = "if TYPE_CHECKING:\n    from dev_org.core.generation.scenarios.scenario_run import CaseRow\n"
     (tmp_path / "late.py").write_text(late, encoding="utf-8")
     assert rules.forbidden_imports(tmp_path, BEHIND_THE_DOOR) == [
-        "late.py: imports dev_org.core.scenario_run.CaseRow"
+        "late.py: imports dev_org.core.generation.scenarios.scenario_run.CaseRow"
     ]
 
 
 def test_the_scenario_door_knows_no_adapter() -> None:
     """AC2: the door imports no adapter layer and nothing from the commands."""
     assert adapter_imports(DOOR) == []
-    upward = rules.forbidden_imports(rules.CORE, ("dev_org.commands",))
-    assert not [line for line in upward if line.startswith(f"{DOOR.name}:")]
+    upward = rules.forbidden_imports(rules.CORE, ("dev_org.entries.commands",))
+    assert not [line for line in upward if line.startswith(f"{DOOR.relative_to(rules.CORE)}:")]
 
 
 def _printed(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str]:

@@ -15,20 +15,23 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import board_wiring, loop_events, stuck_pr_wiring
-from dev_org.commands import durable_store, work
-from dev_org.core import loop_handover
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery_door import MainWatchStep
-from dev_org.core.limits import parse_limits
-from dev_org.gateway.board_read import reads
-from dev_org.gateway.board_read.kept_copy import keep as keep_copy
-from dev_org.state import InMemoryStore
+from dev_org.adapters.gateway.board_read import reads
+from dev_org.adapters.gateway.board_read.kept_copy import keep as keep_copy
+from dev_org.core.board.loop import loop_handover
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.limits import parse_limits
+from dev_org.core.delivery.attempts.delivery_door import MainWatchStep
+from dev_org.entries.cli import durable_store
+from dev_org.entries.commands import work
+from dev_org.foundation.state import InMemoryStore
+from dev_org.service.board import stuck_pr_wiring
+from dev_org.service.hosts import board_wiring
+from dev_org.service.loop import loop_events
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.state.models import BacklogChange
+    from dev_org.foundation.state.models import BacklogChange
 
 
 class GitHub:

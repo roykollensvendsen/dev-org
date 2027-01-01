@@ -12,16 +12,16 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.merge import pull_request_from_mapping
-from dev_org.core.merge.review_ask import ask_for_review, lift_if_reviewed
-from dev_org.loop_wiring.merge_pass import loop_merge_snapshots
-from dev_org.state import forms
+from dev_org.core.merge.steps.merge import pull_request_from_mapping
+from dev_org.core.merge.steps.merge.review_ask import ask_for_review, lift_if_reviewed
+from dev_org.foundation.state import forms
+from dev_org.service.loop.loop_wiring.merge_pass import loop_merge_snapshots
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-MIGRATIONS = "src/dev_org/state/pg/pg_migrations.py"
+MIGRATIONS = "src/dev_org/foundation/state/pg/pg_migrations.py"
 WORKFLOW = ".github/workflows/checks.yml"
 
 BEFORE = 'MIGRATIONS = [\n    Migration(2, "baseline", "CREATE TABLE a (id INT)"),\n]\n'

@@ -137,7 +137,7 @@ same way, so the same rules carry over to Rust:
   because the rules need a folder to sit in. The crate root, `src/main.rs`,
   is the module `tally`, declared by `src/module.toml`.
 - **Names are dotted from the crate.** The folder `src/count/` is the module
-  `tally.count`, as `src/dev_org/gateway/` is `dev_org.gateway`.
+  `tally.count`, as `src/dev_org/adapters/gateway/` is `dev_org.adapters.gateway`.
 - **An import is a `use crate::` line.** `use crate::count::words;` in
   `src/main.rs` is a use of `tally.count` by `tally`. A use must be listed
   under `uses`, as an import must be in Python.

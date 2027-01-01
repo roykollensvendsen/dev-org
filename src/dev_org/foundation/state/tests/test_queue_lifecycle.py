@@ -15,7 +15,9 @@ where publishing and model calls are simulated per the issue's scope.
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.core.lifecycle import (
+from dev_org.foundation.state.models import Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.lifecycle import (
     COMPLETED,
     IN_PROGRESS,
     READY,
@@ -23,8 +25,6 @@ from dev_org.core.lifecycle import (
     WAITING,
     TaskLifecycle,
 )
-from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore
 
 
 class FakeClock:

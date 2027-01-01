@@ -17,10 +17,11 @@ from typing import TYPE_CHECKING
 import pytest
 from test_cli_merge_paths import FakeAdapter, _pr
 
-from dev_org import service, settings
-from dev_org.commands import merge as merge_command
-from dev_org.core import merge_pass
-from dev_org.loop_wiring import merge_gateway
+from dev_org.core.merge.gate import merge_pass
+from dev_org.entries.commands import merge as merge_command
+from dev_org.service import settings
+from dev_org.service.loop import service
+from dev_org.service.loop.loop_wiring import merge_gateway
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -29,7 +30,7 @@ if TYPE_CHECKING:
 @pytest.fixture
 def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Keep the command's state, trace and likeness memory in the test folder."""
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: None)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", lambda _command: None)
     monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness-state.json")
     return tmp_path
@@ -106,4 +107,4 @@ def test_the_merge_command_imports_nothing_from_the_gateway() -> None:
             imported.append(node.module or "")
         elif isinstance(node, ast.Import):
             imported.extend(alias.name for alias in node.names)
-    assert not any(name.startswith("dev_org.gateway") for name in imported)
+    assert not any(name.startswith("dev_org.adapters.gateway") for name in imported)

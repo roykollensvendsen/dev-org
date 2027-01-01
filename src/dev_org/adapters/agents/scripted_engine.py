@@ -37,13 +37,13 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from dev_org.agents import engine_finish
-from dev_org.core.adapter_contracts.engine import Capabilities, EngineError
+from dev_org.adapters.agents import engine_finish
+from dev_org.model.contracts.adapter_contracts.engine import Capabilities, EngineError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.state.models import Attempt, Task
+    from dev_org.foundation.state.models import Attempt, Task
 
 Mode = Literal["apply", "fail-first", "error-first", "never", "red-first", "uncommitted"]
 #: The modes a ``Scripted:`` line may name, in the order a refusal lists them.

@@ -11,7 +11,7 @@ history or a message that is still being written:
     python scripts/check_message.py --all
     python scripts/check_message.py --file .git/COMMIT_EDITMSG
 
-Every row's rule lives once, in ``dev_org.core.delivery.message_faults``;
+Every row's rule lives once, in ``dev_org.core.delivery.steps.delivery.message_faults``;
 this script only turns a range or a file into messages and their diff counts,
 prints one line to stderr per fault, and exits 1 when anything fails so the
 writer reads the faults and rewrites. Rows that only warn (long sentences)
@@ -24,7 +24,7 @@ import pathlib
 import subprocess
 import sys
 
-from dev_org.core.delivery.messages import _numstat, message_faults
+from dev_org.core.delivery.steps.delivery.messages import _numstat, message_faults
 
 
 def messages(commit_range: str, cwd: str | None = None) -> list[tuple[str, str, int, list[str]]]:

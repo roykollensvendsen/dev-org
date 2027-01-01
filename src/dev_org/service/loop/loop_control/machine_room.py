@@ -1,23 +1,23 @@
 """The one place a command asks how much room this machine has (issue #3412).
 
-Commands never import ``dev_org.runtime`` themselves (epic #3322). This front
+Commands never import ``dev_org.adapters.machines.runtime`` themselves (epic #3322). This front
 door fills in the work folder, so a caller passes only the limits and what is
-already running. The measuring itself stays in ``dev_org.runtime``.
+already running. The measuring itself stays in ``dev_org.adapters.machines.runtime``.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.runtime.capacity import InFlight, machine_places, with_draining
-from dev_org.runtime.disk_guard import MIN_FREE_BYTES, database_folder, disk_guard
-from dev_org.runtime.machine_load import machine_guard
-from dev_org.state import forms
+from dev_org.adapters.machines.runtime.capacity import InFlight, machine_places, with_draining
+from dev_org.adapters.machines.runtime.disk_guard import MIN_FREE_BYTES, database_folder, disk_guard
+from dev_org.adapters.machines.runtime.machine_load import machine_guard
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.limits import Limits, Places
+    from dev_org.core.board.loop.limits import Limits, Places
 
 __all__ = ["InFlight", "low_disk_check", "machine_full_check", "places", "with_draining"]
 

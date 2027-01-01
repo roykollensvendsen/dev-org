@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from dev_org.core.merge.model import PullRequest
+    from dev_org.core.merge.steps.merge.model import PullRequest
 
 #: The skip reason of a protected pull request nobody has approved yet.
 WAITS_FOR_OPERATOR = "a PR that changes a protected class waits for the operator and is never armed"

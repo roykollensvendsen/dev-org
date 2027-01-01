@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.core.scenario_run import CaseRow
+    from dev_org.core.generation.scenarios.scenario_run import CaseRow
 
 __all__ = ["HistoryRead", "append_run", "history_text", "read_history", "run_record"]
 

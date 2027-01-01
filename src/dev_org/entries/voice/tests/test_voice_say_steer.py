@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from dev_org.voice.say import build_say
-from dev_org.voice.say.steer import REFUSAL_SAYS, STEP_ONE_SAYS
+from dev_org.entries.voice.say import build_say
+from dev_org.entries.voice.say.steer import REFUSAL_SAYS, STEP_ONE_SAYS
 
 READ_AT = "2026-12-20T12:00:00Z"
 ISSUE = {"issue": 12, "short_name": "voice steer", "state": "ready"}

@@ -9,10 +9,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-from dev_org.agents import quality_python
-from dev_org.core import merge_pass
-from dev_org.core.stall import relief as stall_relief
-from dev_org.core.stall import watch as stall_watch
+from dev_org.adapters.agents import quality_python
+from dev_org.core.merge.gate import merge_pass
+from dev_org.core.observe.watch.stall import relief as stall_relief
+from dev_org.core.observe.watch.stall import watch as stall_watch
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -92,7 +92,7 @@ def test_the_relief_writes_nothing_to_github(tmp_path: Path, monkeypatch) -> Non
     """Through the real hook: the relief calls no gateway operation at all."""
     path = tmp_path / "s.json"
     _stalled(path, [])
-    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", path)
+    monkeypatch.setattr("dev_org.core.observe.watch.stall_memory.STATE_PATH", path)
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     calls: list[str] = []
 
@@ -148,7 +148,7 @@ def test_a_rule_with_no_relief_gets_none_and_is_journalled(caplog) -> None:  # t
 
 #: The trace of issue #4562: one pass armed PR #4539 and named it as blocked for the time before.
 ARMED_TRACE = (
-    (Path(__file__).resolve().parents[5] / "tests") / "fixtures" / "stalls" / "green_armed_behind_red.jsonl"
+    (Path(__file__).resolve().parents[7] / "tests") / "fixtures" / "stalls" / "green_armed_behind_red.jsonl"
 )
 
 
@@ -169,7 +169,7 @@ def _named_behind(
 
     A pass is its time, whether GitHub's list already shows the PR armed, and the PRs it arms.
     """
-    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "s.json")
+    monkeypatch.setattr("dev_org.core.observe.watch.stall_memory.STATE_PATH", tmp_path / "s.json")
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     subject, blocker, _, _ = _armed_stall()
     named: list[tuple[datetime, object]] = []
@@ -213,7 +213,7 @@ def test_an_armed_pr_that_stays_behind_the_blocker_is_named_again(
 
 #: The trace that reopened issue #4562: main refused to update green PR #4625, which waited for its engine.
 REFUSED_TRACE = (
-    (Path(__file__).resolve().parents[5] / "tests")
+    (Path(__file__).resolve().parents[7] / "tests")
     / "fixtures"
     / "stalls"
     / "green_refused_update_behind_red.jsonl"
@@ -232,7 +232,7 @@ def _refused_stall() -> tuple[str, str, datetime, datetime]:
 
 def _rules_named(refused: tuple[str, ...], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[object]:
     """Replay the trace's two passes through the real hook; the rules named for the green PR."""
-    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "s.json")
+    monkeypatch.setattr("dev_org.core.observe.watch.stall_memory.STATE_PATH", tmp_path / "s.json")
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     subject, blocker, began, named_at = _refused_stall()
     named: list[object] = []

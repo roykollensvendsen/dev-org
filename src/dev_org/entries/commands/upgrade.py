@@ -3,7 +3,7 @@
 ``dev-org upgrade`` moves the checkout dev-org runs from to the newest
 ``main`` of its repository, syncs its environment, and prints the old and new
 commit. The same step runs on its own from ``dev-org work --loop
---upgrade-every 1h``; the policy of when lives in :mod:`dev_org.core.hub_upgrade`.
+--upgrade-every 1h``; the policy of when lives in :mod:`dev_org.core.run.machines.hub_upgrade`.
 """
 
 from __future__ import annotations
@@ -16,8 +16,7 @@ import sys
 import time
 from typing import TYPE_CHECKING
 
-from dev_org import checkout_staleness
-from dev_org.core.hub_upgrade import (
+from dev_org.core.run.machines.hub_upgrade import (
     RESTART_OWNER_ENV,
     CodeWatch,
     IdleUpgrade,
@@ -27,7 +26,8 @@ from dev_org.core.hub_upgrade import (
     parse_period,
     stop_for_upgrade,
 )
-from dev_org.loop_control.restart_need import RESTART, RestartNeed, restart_need
+from dev_org.service.loop import checkout_staleness
+from dev_org.service.loop.loop_control.restart_need import RESTART, RestartNeed, restart_need
 
 if TYPE_CHECKING:
     import argparse

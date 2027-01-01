@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.core.junit_results import SKIPPED_PREFIX
+from dev_org.model.results.junit_results import SKIPPED_PREFIX
 
 if TYPE_CHECKING:
     import pathlib

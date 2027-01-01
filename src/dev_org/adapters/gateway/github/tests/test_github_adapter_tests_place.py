@@ -5,10 +5,10 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from dev_org.commands import tests_owners
+from dev_org.entries.commands import tests_owners
 
 HERE = Path(__file__).parent
-ROOT = HERE.parents[4]
+ROOT = HERE.parents[5]
 MOVED = ("test_github_adapter.py", "test_github_adapter_split.py", "test_github_adapter_uses.py")
 
 

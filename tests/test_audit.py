@@ -11,14 +11,15 @@ from __future__ import annotations
 
 import pathlib
 
-from dev_org import cli, cli_shell
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.command_options import COMMAND_OPTIONS
-from dev_org.core import audit
-from dev_org.core.board import BoardIssue
-from dev_org.core.quality import measure as quality
-from dev_org.core.slice_parser import parse_body
-from dev_org.gateway.local import LocalBoard
+from dev_org import cli
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.adapters.gateway.local import LocalBoard
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.watch import audit
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.cli.command_options import COMMAND_OPTIONS
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.slices.slice_parser import parse_body
 
 VALID = """Part of epic #10
 Short name: two-decimal prices
@@ -513,14 +514,29 @@ class TestCommandLocalBoard:
 
 
 _SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
-_BOARD_COMMANDS = ("commands/audit.py", "commands/stop_issue.py", "commands/stop_issue_wiring.py")
+_BOARD_COMMANDS = (
+    "entries/commands/audit.py",
+    "entries/commands/stop/stop_issue.py",
+    "entries/commands/stop/stop_issue_wiring.py",
+)
 
 
 def test_the_audit_and_stop_commands_count_no_shortcut_to_the_gateway(tmp_path: pathlib.Path) -> None:
     """The quality measure lists no gateway shortcut for audit or stop (issue #3530)."""
     root = tmp_path / "dev_org"
-    copied = ("__init__.py", "workspace_wiring.py", "commands/__init__.py", *_BOARD_COMMANDS)
-    stubs = ("gateway/__init__.py", "gateway/board_dir.py", "gateway/clock.py")
+    copied = (
+        "__init__.py",
+        "service/hosts/workspace_wiring.py",
+        "entries/commands/__init__.py",
+        "entries/commands/stop/__init__.py",
+        *_BOARD_COMMANDS,
+    )
+    stubs = (
+        "adapters/__init__.py",
+        "adapters/gateway/__init__.py",
+        "adapters/gateway/board_dir.py",
+        "adapters/gateway/clock.py",
+    )
     for name in (*copied, *stubs):
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text((_SRC / name).read_text() if name in copied else "")

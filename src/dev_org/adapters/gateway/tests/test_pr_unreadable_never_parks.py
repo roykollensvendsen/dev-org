@@ -10,8 +10,8 @@ from __future__ import annotations
 import urllib.error
 from email.message import Message
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.review_retry import (
+from dev_org.adapters.gateway.github_sent_back import NEEDS_HUMAN_LABEL, unasking_on
+from dev_org.core.merge.gate.review_retry import (
     LIMITED_EVENT,
     MAX_WAIT,
     RELEASED_EVENT,
@@ -19,7 +19,7 @@ from dev_org.core.review_retry import (
     UNREADABLE_LOOKS,
     ReviewRetry,
 )
-from dev_org.gateway.github_sent_back import NEEDS_HUMAN_LABEL, unasking_on
+from dev_org.model.board.board import BoardIssue
 
 ENDPOINT = "https://api.github.com/repos/o/r/pulls/1800/reviews"
 

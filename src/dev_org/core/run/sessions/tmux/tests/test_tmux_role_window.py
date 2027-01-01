@@ -11,8 +11,8 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core.tmux import TmuxSessions, frame
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.run.sessions.tmux import TmuxSessions, frame
 
 #: The pane command the ``loop`` window runs in these tests.
 VIEW = "dev-org log --follow"

@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.adapter_contracts.conflict import ConflictHandOff
-from dev_org.core.merge import MergeService, MergeState, MergeStateStore, make_merge_policy
-from dev_org.core.merge.tests.test_merge_gates import _pr, _RefusingRebaseGateway
-from dev_org.gateway.service import GatewayService
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.core.merge.steps.merge import MergeService, MergeState, MergeStateStore, make_merge_policy
+from dev_org.core.merge.steps.merge.tests.test_merge_gates import _pr, _RefusingRebaseGateway
+from dev_org.model.contracts.adapter_contracts.conflict import ConflictHandOff
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -32,7 +32,7 @@ class _SendingBackAdapter(_RefusingRebaseGateway):
     def conflict_hunks(self, *, pr: str) -> list[str]:
         """One hunk, as the trial rebase finds it (issue #1498: no send-back without hunks)."""
         del pr
-        return ["src/dev_org/commands/stats.py:10-16"]
+        return ["src/dev_org/entries/commands/stats/__init__.py:10-16"]
 
     def return_to_engine(self, *, pr: str, hunks: Sequence[object]) -> bool:
         self.returned.append((pr, tuple(hunks)))

@@ -20,7 +20,7 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.core.sent_back import DELIVERY_LIMIT
+from dev_org.model.results.sent_back import DELIVERY_LIMIT
 
 if TYPE_CHECKING:
     from collections.abc import Callable

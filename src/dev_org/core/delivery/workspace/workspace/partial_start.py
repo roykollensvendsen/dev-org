@@ -7,7 +7,7 @@ of the same issue starts from that tag, rebased onto the newest main
 the branch back on main, as before, and one record names the tag not used.
 
 Only a branch with no commits of its own is moved: a branch that still
-carries work is caught up with main by :mod:`dev_org.core.workspace.rebase`.
+carries work is caught up with main by :mod:`dev_org.core.delivery.workspace.workspace.rebase`.
 """
 
 from __future__ import annotations
@@ -15,12 +15,12 @@ from __future__ import annotations
 from contextlib import suppress
 from typing import TYPE_CHECKING
 
-from dev_org.core import fetch_retry as fr
-from dev_org.core.delivery_error import DeliveryError
-from dev_org.core.workspace import rebase
+from dev_org.core.delivery.attempts import fetch_retry as fr
+from dev_org.core.delivery.workspace.workspace import rebase
+from dev_org.model.contracts.delivery_error import DeliveryError
 
 if TYPE_CHECKING:
-    from dev_org.core.workspace.rebase import RebaseHost
+    from dev_org.core.delivery.workspace.workspace.rebase import RebaseHost
 
 #: The record of an attempt that starts from an earlier attempt's tag.
 STARTED_EVENT = "attempt.started_from_partial"

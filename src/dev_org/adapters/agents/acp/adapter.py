@@ -27,30 +27,30 @@ from acp.client.connection import (  # type: ignore[attr-defined]  # SDK does no
     TextContentBlock,
 )
 
-from dev_org.agents import engine_finish as finish
-from dev_org.agents.acp import directive, environment, process, reminder, subjects, trace, watch
-from dev_org.agents.acp.carry_on import prompt_until_done
-from dev_org.agents.acp.client import _Client
-from dev_org.agents.acp.process import spawn_agent_process
-from dev_org.agents.brief import decided_first, for_folder
-from dev_org.agents.retry_count import RetryCount
-from dev_org.agents.session_steer import SessionSteer
-from dev_org.agents.stop_guard import StopGuard
-from dev_org.core.adapter_contracts.engine import (
+from dev_org.adapters.agents import engine_finish as finish
+from dev_org.adapters.agents.acp import directive, environment, process, reminder, subjects, trace, watch
+from dev_org.adapters.agents.acp.carry_on import prompt_until_done
+from dev_org.adapters.agents.acp.client import _Client
+from dev_org.adapters.agents.acp.process import spawn_agent_process
+from dev_org.adapters.agents.brief import decided_first, for_folder
+from dev_org.adapters.agents.retry_count import RetryCount
+from dev_org.adapters.agents.session_steer import SessionSteer
+from dev_org.adapters.agents.stop_guard import StopGuard
+from dev_org.foundation.state.models import Event
+from dev_org.model.contracts.adapter_contracts.engine import (
     OWNER_ENV,
     Capabilities,
     EngineError,
     ModelUnknownError,
     SessionUsage,
 )
-from dev_org.state.models import Event
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Mapping
 
     from acp.client.connection import ClientSideConnection
 
-    from dev_org.state.models import Attempt, Checkpoint, Task
+    from dev_org.foundation.state.models import Attempt, Checkpoint, Task
 
 #: Words an engine uses when it refuses a model it does not offer. The
 #: message must also name a model, so an unrelated "not found" is never

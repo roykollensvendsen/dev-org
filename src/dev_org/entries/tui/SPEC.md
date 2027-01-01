@@ -1,19 +1,19 @@
 # The terminal view: its rules
 
 This is the terminal view's part of the specification. `dev-org top` opens
-it. The shared principles P1 to P15 of [the operator surfaces](../../../spec/README.md)
+it. The shared principles P1 to P15 of [the operator surfaces](../../../../spec/README.md)
 still hold here; this page holds what only the view must do. The decision
 that gives the view a folder of its own is
-[ADR-DEV-036](../../../decisions/ADR-DEV-036-modules-own-their-folder.md).
+[ADR-DEV-036](../../../../decisions/ADR-DEV-036-modules-own-their-folder.md).
 
 ## What the view is built on
 
 - **TUI-0. It is built on Textual with Rich.** The view is a Textual app
   that draws with Rich, as
-  [ADR-DEV-030](../../../decisions/ADR-DEV-030-project-hubs-under-a-parent-org.md)
+  [ADR-DEV-030](../../../../decisions/ADR-DEV-030-project-hubs-under-a-parent-org.md)
   decided. It never reads keys from the terminal by hand (`termios`, `tty`,
   `curses`). The approved demo in
-  [docs/design/tui-demo](../../../docs/design/tui-demo/README.md) is the
+  [docs/design/tui-demo](../../../../docs/design/tui-demo/README.md) is the
   reference for how the view looks and which keys it takes; a screen that
   differs from it is wrong until the owner approves the change.
   `tests/test_architecture.py::test_the_terminal_view_is_a_textual_app_and_reads_no_keys_by_hand`
@@ -53,10 +53,10 @@ that gives the view a folder of its own is
 
 The owner asked on 17 December 2026 for a view that shows how development
 goes over time and points to where it gets stuck. The approved demo is
-[`stats_demo.py`](../../../docs/design/tui-demo/stats_demo.py), with
+[`stats_demo.py`](../../../../docs/design/tui-demo/stats_demo.py), with
 pictures in `docs/design/tui-demo/shots/stats-*.png`; TUI-0 holds for it as
 for the first demo. It serves section 8.7 of the
-[specification](../../../dev-org-specification.md#87-modular-dashboard-and-insight-into-own-development):
+[specification](../../../../dev-org-specification.md#87-modular-dashboard-and-insight-into-own-development):
 development flow and bottlenecks, derived from the verified event history.
 
 - **TUI-8. Stats comes from its own document.** A project's tabs end Now,
@@ -96,13 +96,13 @@ development flow and bottlenecks, derived from the verified event history.
 
 The owner asked on 17 and 18 December 2026 to follow code quality per
 module, layer and system, and to see that it only gets better. The demo is
-[`quality_demo.py`](../../../docs/design/tui-demo/quality_demo.py) on branch
+[`quality_demo.py`](../../../../docs/design/tui-demo/quality_demo.py) on branch
 `devorg/quality-tab-demo`, shaped with the owner on 18 December. The
 decisions behind it are on epic #1608, and TUI-0 holds for it as for the
 first demo. It serves section 8.7 of the
-[specification](../../../dev-org-specification.md#87-modular-dashboard-and-insight-into-own-development).
+[specification](../../../../dev-org-specification.md#87-modular-dashboard-and-insight-into-own-development).
 How the numbers are made, for any language and any view of quality, is
-[ADR-DEV-040](../../../decisions/ADR-DEV-040-quality-measured-through-adapters-and-a-profile.md).
+[ADR-DEV-040](../../../../decisions/ADR-DEV-040-quality-measured-through-adapters-and-a-profile.md).
 
 - **TUI-11. Quality comes from its own document.** A project's tabs end
   Stats, **Quality**, Where, Settings. The tab draws the measurement document
@@ -174,7 +174,7 @@ How the numbers are made, for any language and any view of quality, is
   the module writes down, with an "and" in that sentence marked. Enter
   folds a module out into its groups, coloured by sign, which suggest how
   to split it. The
-  [splitting skill](../../../skills/dev-org-responsibility-split/SKILL.md)
+  [splitting skill](../../../../skills/dev-org-responsibility-split/SKILL.md)
   follows the same counting.
 - **TUI-17. Moving is quick.** Switching views or moving a row costs at
   most 100 ms of the view's own time on dev-org's own data. A test times

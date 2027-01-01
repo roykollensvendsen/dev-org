@@ -12,7 +12,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org.core.board_states import NOW_LIMIT, STATE_MARK, IssueFacts, build_cards, cut_at_word, state_of
+from dev_org.model.board.board_states import (
+    NOW_LIMIT,
+    STATE_MARK,
+    IssueFacts,
+    build_cards,
+    cut_at_word,
+    state_of,
+)
 
 NOW = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
 #: Another day, so the time takes its longest form (``18 Dec 12:00``).

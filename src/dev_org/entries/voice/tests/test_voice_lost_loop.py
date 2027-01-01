@@ -20,17 +20,17 @@ import shutil
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from dev_org import loop_control
-from dev_org.commands import status as status_package
-from dev_org.commands.status import gather
-from dev_org.core import loop_handover
-from dev_org.voice.look import LookService
-from dev_org.voice.say import build_say
+from dev_org.core.board.loop import loop_handover
+from dev_org.entries.commands import status as status_package
+from dev_org.entries.commands.status import gather
+from dev_org.entries.voice.look import LookService
+from dev_org.entries.voice.say import build_say
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     import pytest
 
-ROOT_DIR = pathlib.Path(__file__).resolve().parents[4]
+ROOT_DIR = pathlib.Path(__file__).resolve().parents[5]
 FIXTURE = ROOT_DIR / "example" / "shop"
 CLOCK = datetime.fromisoformat("2026-12-02T08:31:00+00:00")
 LAST_LOOP_EVENT = "2026-12-02T08:30:30+00:00"

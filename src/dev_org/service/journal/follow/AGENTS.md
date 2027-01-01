@@ -1,6 +1,6 @@
 # The follow module
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -20,7 +20,7 @@ back on. It writes no event, but releasing a hold takes a label off a PR.
 - `tests/`: the tests of the printed view, under the guards of the shared `tests/` folder.
 
 The trace readers it falls back on, `trace.py`, `trace_tail.py` and
-`recovery.py`, live in [trace_records](../trace_records/AGENTS.md), which
+`recovery.py`, live in [trace_records](../../../foundation/state/trace_records/AGENTS.md), which
 imports only the state layer (issue #5510).
 
 ## How a trace line becomes a shown step
@@ -50,5 +50,5 @@ terminal view or a command. `tests/test_architecture.py` checks it.
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-tui-responsiveness](../../../skills/dev-org-tui-responsiveness/SKILL.md)
+- [dev-org-architecture](../../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-tui-responsiveness](../../../../../skills/dev-org-tui-responsiveness/SKILL.md)

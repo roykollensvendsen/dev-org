@@ -19,12 +19,12 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.core.module_scope import MODULE_LABEL_PREFIX
+from dev_org.core.plan.modules.module_scope import MODULE_LABEL_PREFIX
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
-    from dev_org.core.module_experts import ModuleExperts
+    from dev_org.core.plan.modules.module_experts import ModuleExperts
 
 MAX_ROUNDS = 3
 """The most rounds a contract discussion may take before a human decides."""

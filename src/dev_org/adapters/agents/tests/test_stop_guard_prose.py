@@ -7,8 +7,8 @@ import json
 import time
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org.agents.report_prose import prose_faults, string_faults
-from dev_org.agents.stop_guard import StopGuard, criteria_numbers
+from dev_org.adapters.agents.report_prose import prose_faults, string_faults
+from dev_org.adapters.agents.stop_guard import StopGuard, criteria_numbers
 
 if TYPE_CHECKING:
     from pathlib import Path

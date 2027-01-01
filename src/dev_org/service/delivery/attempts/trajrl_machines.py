@@ -1,7 +1,7 @@
 """Gives back the TrajRL machines a process that died left running (issue #3084).
 
 The trace rows that say which machines run now are read in
-``dev_org.trace_records.rented_rows`` (issue #6439); this module ends the
+``dev_org.foundation.state.trace_records.rented_rows`` (issue #6439); this module ends the
 machines those rows name, when the next loop starts.
 """
 
@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.trace_records.rented_rows import RETURNED
+from dev_org.foundation.state.trace_records.rented_rows import RETURNED
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from dev_org.providers.sandbox_io import SandboxIO
+    from dev_org.adapters.machines.providers.sandbox_io import SandboxIO
 
 RETURN_FAILED = "place.return_failed"
 

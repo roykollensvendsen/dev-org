@@ -14,7 +14,7 @@ import re
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from dev_org.core.delivery.engine_report import EngineReport
+    from dev_org.core.delivery.steps.delivery.engine_report import EngineReport
 
 #: The shapes the pr-body check refuses in an intent: code, a path, a number.
 _JARGON = (

@@ -680,7 +680,7 @@ out-of-draft:
 
 **GIT-R18** `built` An attempt that runs out of time must open its pull
 request as a draft labelled `partial` and `needs:split`. Proof:
-`src/dev_org/core/delivery/tests/test_delivery.py::test_a_budget_reached_delivery_opens_a_draft_pr_that_does_not_close`.
+`src/dev_org/core/delivery/steps/delivery/tests/test_delivery.py::test_a_budget_reached_delivery_opens_a_draft_pr_that_does_not_close`.
 
 **GIT-R19** `target` Every end of an attempt must leave GitHub in exactly one
 of the states below. A pull request that waits on the operator carries the
@@ -737,9 +737,9 @@ repository's settings; `dev-org doctor` says when they allow another merge
 method. Today: the history shows rebase merges only; GitHub's settings are
 not confirmed. See GIT-E1. Proof that the merge pass asks GitHub for a
 rebase and nothing else:
-`src/dev_org/core/merge/tests/test_merge_is_rebase.py::test_merge_pass_on_a_green_pr_asks_github_for_a_rebase`
+`src/dev_org/core/merge/steps/merge/tests/test_merge_is_rebase.py::test_merge_pass_on_a_green_pr_asks_github_for_a_rebase`
 and
-`src/dev_org/core/merge/tests/test_merge_is_rebase.py::test_no_merge_code_path_asks_for_another_method`.
+`src/dev_org/core/merge/steps/merge/tests/test_merge_is_rebase.py::test_no_merge_code_path_asks_for_another_method`.
 
 **GIT-R22** `target` dev-org must merge under its own identity, one pull
 request at a time, and only one its own record says it opened, when all of

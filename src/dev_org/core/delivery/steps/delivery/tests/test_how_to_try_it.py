@@ -6,15 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.delivery.tests.test_delivery import (
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import (
     FakeBoard,
     _git,
     _make_runner,
     _workspace_with_pr_body_check,
 )
-from dev_org.core.slice_parser import TRY_HEADING, parse_issue, try_command
+from dev_org.model.slices.slice_parser import TRY_HEADING, parse_issue, try_command
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[7]
 SLICE = (
     "## Why\n\nWords.\n\n## Acceptance criteria\n\n- [ ] One\n- [ ] Two\n\n"
     "{part}## Expected files\n\n- src/a.py\n\n## Depends on\n\n- nothing\n"

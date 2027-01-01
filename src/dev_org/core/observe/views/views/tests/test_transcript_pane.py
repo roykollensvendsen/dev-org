@@ -17,8 +17,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.tmux import TmuxSessions
-from dev_org.core.tmux.names import session_option_target, window_target
+from dev_org.core.run.sessions.tmux import TmuxSessions
+from dev_org.core.run.sessions.tmux.names import session_option_target, window_target
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator

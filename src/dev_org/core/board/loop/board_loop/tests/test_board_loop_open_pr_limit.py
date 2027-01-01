@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.limits import DEFAULT_OPEN_PR_LIMIT, parse_open_pr_limit
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.limits import DEFAULT_OPEN_PR_LIMIT, parse_open_pr_limit
+from dev_org.model.board.board import BoardIssue
 
 Events = list[tuple[str, dict[str, object]]]
 

@@ -17,17 +17,17 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from dev_org import service
-from dev_org.agents.protocol import DeliveryPartialError, ModelUnknownError
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.delivery.endings import finalize_merged
-from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
-from dev_org.service import read_trace_records
-from dev_org.sinks.loop_journal import journal_delivery_ended
-from dev_org.sinks.records import log_record_for as _log_record_for
+from dev_org.adapters.agents.protocol import DeliveryPartialError, ModelUnknownError
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.delivery.steps.delivery.endings import finalize_merged
+from dev_org.model.board.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
+from dev_org.service.journal.sinks.loop_journal import journal_delivery_ended
+from dev_org.service.journal.sinks.records import log_record_for as _log_record_for
+from dev_org.service.loop import service
+from dev_org.service.loop.service import read_trace_records
 
 if TYPE_CHECKING:
-    from dev_org.core.delivery.ports import DeliveryGateway
+    from dev_org.core.delivery.steps.delivery.ports import DeliveryGateway
 
 
 def _git(where: pathlib.Path, *args: str) -> None:

@@ -12,8 +12,9 @@ import json
 import re
 from typing import TYPE_CHECKING
 
-from dev_org import cli, settings
-from dev_org.core import repository_fill
+from dev_org import cli
+from dev_org.core.plan.repository import repository_fill
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     import pathlib

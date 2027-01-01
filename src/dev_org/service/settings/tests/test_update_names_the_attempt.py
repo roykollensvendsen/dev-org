@@ -14,8 +14,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, look_wiring, settings
-from dev_org.commands import wiring
+from dev_org import cli
+from dev_org.entries.commands import wiring
+from dev_org.service import settings
+from dev_org.service.board import look_wiring
 
 if TYPE_CHECKING:
     from pathlib import Path

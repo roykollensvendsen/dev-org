@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from dev_org.commands import quality as quality_cmd
+from dev_org.entries.commands import quality as quality_cmd
 
 KEPT = Path(__file__).resolve().parent / "fixtures" / "quality_python_move.json"
 #: The fields that change with the time of the run or this machine's delivery trace.
@@ -25,8 +25,8 @@ ADDED_SINCE = ("costly_edges", "module_edges", "unreached")
 
 FILES = {
     "__init__.py": '"""A small package to measure."""\n',
-    "state/__init__.py": '"""Keeps the numbers."""\n',
-    "state/store.py": (
+    "foundation/state/__init__.py": '"""Keeps the numbers."""\n',
+    "foundation/state/store.py": (
         '"""Stores numbers."""\n\nTOTAL = 0\n\n\n'
         "def add(n: int, *, loud: bool = False) -> int:\n"
         '    """Add n."""\n    global TOTAL\n    TOTAL += n\n'
@@ -35,7 +35,7 @@ FILES = {
     "core/__init__.py": '"""Decides."""\n',
     "core/AGENTS.md": "# Core\n\nResponsibility: decides what to count. And more.\n",
     "core/rules.py": (
-        '"""Rules."""\n\nfrom dev_org.state import store\n\n\n'
+        '"""Rules."""\n\nfrom dev_org.foundation.state import store\n\n\n'
         "class Rule:\n    def __init__(self) -> None:\n        self.limit = 3\n\n"
         "    def check(self, values: list[int]) -> list[int]:\n"
         "        return [v for v in values if v > self.limit or v < 0]\n\n\n"
@@ -64,7 +64,7 @@ def printed_document(checkout: Path) -> dict[str, Any]:
 
 def test_the_python_reader_lives_in_one_folder_and_nothing_names_its_old_files() -> None:
     root = Path(__file__).resolve().parents[1]
-    agents = root / "src" / "dev_org" / "agents"
+    agents = root / "src" / "dev_org" / "adapters" / "agents"
     assert sorted(p.name for p in (agents / "quality_python").glob("*.py")) == ["__init__.py", "jobs.py"]
     assert not list(agents.glob("quality_python*.py"))
     here = Path(__file__).resolve()

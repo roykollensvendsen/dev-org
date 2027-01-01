@@ -16,13 +16,13 @@ import tomllib
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.issue_line import last_lines
+from dev_org.model.board.issue_line import last_lines
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
-    from dev_org.core.delivery.engine_report import EngineReport
-    from dev_org.core.lifecycle import AttemptOutcome
+    from dev_org.core.delivery.steps.delivery.engine_report import EngineReport
+    from dev_org.model.board.lifecycle import AttemptOutcome
 
 #: The trace event a filed follow-up writes.
 UNWIRED_EVENT = "delivery.unwired_followup"
@@ -194,7 +194,7 @@ def unimported_modules(
     ``root`` is the delivery's working tree, ``added`` the paths the branch
     adds, ``expected`` the issue's expected files. An added module the
     expected files name as an entry point (a command under
-    ``src/dev_org/commands/``, or one a ``module.toml`` provides) is not reported.
+    ``src/dev_org/entries/commands/``, or one a ``module.toml`` provides) is not reported.
     """
     candidates = _new_modules(added)
     if not candidates:
@@ -243,7 +243,7 @@ def _left_over(
     """Step three: the new modules nothing imports, less an entry point the expected files name."""
     unwired = []
     for path, name in sorted(candidates.items()):
-        entry = path.startswith("src/dev_org/commands/") or name in provided
+        entry = path.startswith("src/dev_org/entries/commands/") or name in provided
         if name in imported or (entry and path in named):
             continue
         unwired.append(path)

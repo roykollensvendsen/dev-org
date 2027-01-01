@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from dev_org.core.doc_criteria import branch_file_reader
-from dev_org.core.lifecycle import CriterionEvidence, criterion_evidence
-from dev_org.core.verdicts import NamedDocument, named_document
+from dev_org.core.delivery.checks.doc_criteria import branch_file_reader
+from dev_org.model.board.lifecycle import CriterionEvidence, criterion_evidence
+from dev_org.model.results.verdicts import NamedDocument, named_document
 
 SKILL = "skills/dev-org-backlog/SKILL.md"
 SKILL_TEXT = "# Backlog\n\n## Splitting an epic\n\nName every child\nwith its epic.\n"

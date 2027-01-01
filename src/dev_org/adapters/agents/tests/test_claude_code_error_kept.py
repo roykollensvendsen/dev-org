@@ -6,10 +6,10 @@ from typing import TYPE_CHECKING, Self
 
 import pytest
 
-from dev_org.agents.claude_code import ClaudeCodeAdapter
-from dev_org.agents.claude_stderr import STDERR_TAIL_LINES
-from dev_org.agents.protocol import EngineError
-from dev_org.agents.tests.test_claude_code_delivery import _attempt, _task
+from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
+from dev_org.adapters.agents.claude_stderr import STDERR_TAIL_LINES
+from dev_org.adapters.agents.protocol import EngineError
+from dev_org.adapters.agents.tests.test_claude_code_delivery import _attempt, _task
 
 if TYPE_CHECKING:
     import pathlib

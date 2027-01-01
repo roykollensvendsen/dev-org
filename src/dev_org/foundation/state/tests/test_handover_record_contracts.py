@@ -11,13 +11,17 @@ from __future__ import annotations
 from datetime import timedelta
 
 from dev_org.core import NodeLeaseService, SnapshotService, TaskLifecycle
-from dev_org.state.store import InMemoryStore, TaskStore
-from dev_org.state.tests.test_architecture_store_contracts import SRC, _line_taking_the_whole_store
-from dev_org.state.tests.test_narrow_store_lifecycle import _only, _task
-from dev_org.state.tests.test_node_lease import FakeClock
-from dev_org.state.tests.test_single_record_services import OnlyReservations
+from dev_org.foundation.state.store import InMemoryStore, TaskStore
+from dev_org.foundation.state.tests.test_architecture_store_contracts import SRC, _line_taking_the_whole_store
+from dev_org.foundation.state.tests.test_narrow_store_lifecycle import _only, _task
+from dev_org.foundation.state.tests.test_node_lease import FakeClock
+from dev_org.foundation.state.tests.test_single_record_services import OnlyReservations
 
-NARROWED = ("core/handover.py", "core/node_lease.py", "core/snapshot.py")
+NARROWED = (
+    "core/delivery/attempts/handover.py",
+    "core/run/machines/node_lease.py",
+    "core/run/machines/snapshot.py",
+)
 
 
 def test_none_of_the_three_services_names_the_whole_store() -> None:

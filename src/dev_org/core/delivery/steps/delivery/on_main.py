@@ -28,15 +28,15 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.already_on_main import ON_MAIN_NOTE
-from dev_org.core.board_files import expected_files
-from dev_org.core.delivery.errors import DeliveryError
-from dev_org.core.labels import READY_LABEL
+from dev_org.core.board.loop.already_on_main import ON_MAIN_NOTE
+from dev_org.core.delivery.steps.delivery.errors import DeliveryError
+from dev_org.model.board.board_files import expected_files
+from dev_org.model.names.labels import READY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.delivery.engine_report import EngineReport
+    from dev_org.core.delivery.steps.delivery.engine_report import EngineReport
 
     Git = Callable[..., str]
 

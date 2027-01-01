@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.commands import loop_once, wiring
-from dev_org.loop_control import start as loop_start
-from dev_org.loop_control import start_loop
+from dev_org.entries.commands import wiring
+from dev_org.entries.commands.work import loop_once
+from dev_org.service.loop.loop_control import start as loop_start
+from dev_org.service.loop.loop_control import start_loop
 
 if TYPE_CHECKING:
     import argparse

@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.iteration_report import build_iteration_report, delivery_outcomes
-from dev_org.core.log import LogRecord
-from dev_org.gateway.github.milestone import GitHubMilestoneMixin
-from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
+from dev_org.adapters.gateway.github.milestone import GitHubMilestoneMixin
+from dev_org.adapters.gateway.local import LocalBoard, LocalBoardAdapter
+from dev_org.core.generation.build.iteration_report import build_iteration_report, delivery_outcomes
+from dev_org.core.observe.log.log import LogRecord
 
 if TYPE_CHECKING:
     from pathlib import Path

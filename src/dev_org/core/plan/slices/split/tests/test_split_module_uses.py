@@ -12,13 +12,13 @@ from typing import TYPE_CHECKING
 from tests.test_architecture import DECLARED_USES, SRC, undeclared_imports
 from tests.test_module_uses_declared import imported_names
 
-from dev_org.commands import modules as module_map
+from dev_org.entries.commands import modules as module_map
 
 if TYPE_CHECKING:
     import pathlib
 
-SPLIT = SRC / "core" / "split"
-NAME = "dev_org.core.split"
+SPLIT = SRC / "core" / "plan" / "slices" / "split"
+NAME = "dev_org.core.plan.slices.split"
 
 
 def test_the_issue_splitter_declares_its_uses_and_keeps_to_them() -> None:
@@ -37,8 +37,8 @@ def test_an_unlisted_import_from_the_issue_splitter_is_refused(tmp_path: pathlib
     sample = tmp_path / "split"
     sample.mkdir()
     shutil.copy(SPLIT / DECLARED_USES, sample / DECLARED_USES)
-    (sample / "fine.py").write_text("from dev_org.core.labels import READY_LABEL\n")
-    (sample / "stray.py").write_text("from dev_org.core.limits import Limits\n")
+    (sample / "fine.py").write_text("from dev_org.model.names.labels import READY_LABEL\n")
+    (sample / "stray.py").write_text("from dev_org.core.board.loop.limits import Limits\n")
     assert undeclared_imports(sample, module_map.read_modules(SRC)) == [
-        "dev_org.core.split (stray.py) imports dev_org.core.limits.Limits, which it does not declare",
+        f"{NAME} (stray.py) imports dev_org.core.board.loop.limits.Limits, which it does not declare",
     ]

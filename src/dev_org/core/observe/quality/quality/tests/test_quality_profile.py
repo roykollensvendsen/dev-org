@@ -7,12 +7,12 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import quality as command
-from dev_org.core.adapter_contracts.language import FileFacts, FunctionFacts, LanguageAdapter
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import profile as quality_profile
-from dev_org.core.quality import ratchet
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.core.observe.quality.quality import ratchet
+from dev_org.entries.commands import quality as command
+from dev_org.model.contracts.adapter_contracts.language import FileFacts, FunctionFacts, LanguageAdapter
 
 if TYPE_CHECKING:
     import pytest
@@ -26,11 +26,12 @@ BRANCHY = (
 
 def _tree(root: Path) -> Path:
     """A dev_org-like package: state, core.a (one complex function), cli importing core.a."""
-    (root / "state").mkdir(parents=True)
+    (root / "foundation" / "state").mkdir(parents=True)
     (root / "core").mkdir()
-    (root / "state" / "__init__.py").write_text("")
+    # the store's package holds code, as the real one does: an empty init there only groups (ADR-DEV-047)
+    (root / "foundation" / "state" / "__init__.py").write_text("class Store:\n    pass\n")
     (root / "core" / "__init__.py").write_text("")
-    (root / "core" / "a.py").write_text("from dev_org.state import thing\n\n\n" + BRANCHY)
+    (root / "core" / "a.py").write_text("from dev_org.foundation.state import thing\n\n\n" + BRANCHY)
     (root / "cli.py").write_text("from dev_org.core import a\n\n\nclass Port:\n    pass\n")
     return root
 
@@ -43,11 +44,11 @@ def test_the_python_adapter_keeps_today_s_numbers(tmp_path: Path) -> None:
     (func,) = facts.functions or ()
     assert (func.complexity, func.arguments, func.flag_arguments) == (13, 2, 1)
     assert (func.lines, func.body_lines) == (26, 25)
-    assert facts.imports == ("state.thing",)
+    assert facts.imports == ("foundation.state.thing",)
     doc = quality.measure(root, adapter=adapter)
     mods = {m["module"]: m for m in doc["modules"]}
     assert (mods["core.a"]["cc_max"], mods["core.a"]["over_10"], mods["core.a"]["functions"]) == (13, 1, 1)
-    assert (mods["core.a"]["layer"], mods["state"]["layer"], mods["cli"]["layer"]) == (
+    assert (mods["core.a"]["layer"], mods["foundation.state"]["layer"], mods["cli"]["layer"]) == (
         "core",
         "state",
         "commands",
@@ -143,20 +144,26 @@ def test_the_document_names_its_profile_and_leaves_the_unmeasured_null(tmp_path:
     assert unknown.complexity is None
 
 
-SOURCE = Path(__file__).resolve().parents[5] / "src" / "dev_org"
-SHARED_HELPERS = ("actual_files", "dependency_graph", "junit_results", "generation_lock")
+SOURCE = Path(__file__).resolve().parents[7] / "src" / "dev_org"
+SHARED_HELPERS = (
+    "model.results.actual_files",
+    "model.board.dependency_graph",
+    "model.results.junit_results",
+    "model.results.generation_lock",
+)
 
 
 def test_the_shared_helpers_are_core_common_so_their_users_import_nothing_upward() -> None:
     profile = quality_profile.CLEAN
     for name in SHARED_HELPERS:
-        assert profile.layer_of(f"core.{name}") == "core-common", name
+        assert profile.layer_of(name) == "core-common", name
     doc = quality.measure(SOURCE, adapter=PythonAdapter())
     upward = {m["module"]: m["upward_imports"] for m in doc["modules"]}
-    assert {name: upward[name] for name in ("core.board", "core.lifecycle", "state")} == {
-        "core.board": 0,
-        "core.lifecycle": 0,
-        "state": 0,
+    names = ("model.board.board", "model.board.lifecycle", "foundation.state")
+    assert {name: upward[name] for name in names} == {
+        "model.board.board": 0,
+        "model.board.lifecycle": 0,
+        "foundation.state": 0,
     }
 
 
@@ -164,9 +171,15 @@ def test_the_four_once_real_upward_imports_are_gone() -> None:
     """The store, the runtime, the service and loop control import nothing above them (issue #2229)."""
     doc = quality.measure(SOURCE, adapter=PythonAdapter())
     upward = {m["module"]: m["upward_imports"] for m in doc["modules"]}
-    names = ("state", "runtime", "service", "loop_control", "cli_errors")
+    names = (
+        "foundation.state",
+        "adapters.machines.runtime",
+        "service.loop.service",
+        "service.loop.loop_control",
+        "service.loop.cli_errors",
+    )
     assert {name: upward[name] for name in names} == dict.fromkeys(names, 0)
-    assert quality_profile.CLEAN.layer_of("cli_errors") == "service"
+    assert quality_profile.CLEAN.layer_of("service.loop.cli_errors") == "service"
 
 
 def _upward_from_core_common(root: Path) -> list[str]:
@@ -176,9 +189,9 @@ def _upward_from_core_common(root: Path) -> list[str]:
     known = {quality.module_of(p.relative_to(root), profile) for p in adapter.files(root)}
     floor = profile.ranks["core-common"]
     wrong = []
-    for module, layer in sorted(profile.members.items()):
-        path = root / "core" / f"{module.removeprefix('core.')}.py"
-        if layer != "core-common" or not path.exists():
+    for path in sorted(adapter.files(root)):
+        module = quality.module_of(path.relative_to(root), profile)
+        if profile.layer_of(module) != "core-common":
             continue
         for name in adapter.read(root, path).imports or ():
             target = quality.target_module(name, known, profile)
@@ -189,19 +202,22 @@ def _upward_from_core_common(root: Path) -> list[str]:
 
 
 def test_no_core_common_module_imports_a_higher_layer() -> None:
-    assert (SOURCE / "core" / "labels.py").exists()
+    assert (SOURCE / "model" / "names" / "labels.py").exists()
     assert _upward_from_core_common(SOURCE) == []
 
 
 def test_the_core_common_check_names_a_helper_that_imports_upward(tmp_path: Path) -> None:
     root = tmp_path / "dev_org"
-    (root / "core").mkdir(parents=True)
-    (root / "core" / "labels.py").write_text("from dev_org.core.merge import x\n")
-    (root / "core" / "merge.py").write_text("x = 1\n")
-    assert _upward_from_core_common(root) == ["core.labels imports dev_org.core.merge.x (layer core)"]
+    (root / "model" / "names").mkdir(parents=True)
+    (root / "core" / "merge" / "steps").mkdir(parents=True)
+    (root / "model" / "names" / "labels.py").write_text("from dev_org.core.merge.steps.merge import x\n")
+    (root / "core" / "merge" / "steps" / "merge.py").write_text("x = 1\n")
+    assert _upward_from_core_common(root) == [
+        "model.names.labels imports dev_org.core.merge.steps.merge.x (layer core)"
+    ]
 
 
-COMPOSITION = ("attempts", "loop_wiring", "service")
+COMPOSITION = ("service.delivery.attempts", "service.loop.loop_wiring", "service.loop.service")
 
 
 def test_the_composition_modules_share_the_service_layer() -> None:
@@ -215,7 +231,7 @@ def test_the_composition_modules_share_the_service_layer() -> None:
     assert {name: profile.layer_of(name) for name in COMPOSITION} == dict.fromkeys(COMPOSITION, "service")
     doc = quality.measure(SOURCE, adapter=PythonAdapter())
     upward = {m["module"]: m["upward_imports"] for m in doc["modules"]}
-    assert upward["loop_wiring"] == 0
+    assert upward["service.loop.loop_wiring"] == 0
 
 
 MODULE_MAP = SOURCE.parents[1] / "docs" / "design" / "module-map.md"
@@ -223,31 +239,32 @@ MODULE_MAP = SOURCE.parents[1] / "docs" / "design" / "module-map.md"
 # The top-level modules issue #2219 placed by their job.
 PLACED_BY_JOB = frozenset(
     {
-        "quality_refresh",
-        "quality_backfill",
-        "attempt_time",
-        "checkout_staleness",
-        "hub_facts",
-        "sinks",
-        "steer",
-        "gh_auth",
-        "workspace_wiring",
-        "engine_choice",
-        "loop_control",
-        "service",
-        "runtime",
-        "state",
+        "entries.cli.quality_refresh",
+        "service.journal.quality_backfill",
+        "service.delivery.attempt_time",
+        "service.loop.checkout_staleness",
+        "service.hosts.hub_facts",
+        "service.journal.sinks",
+        "service.delivery.steer",
+        "service.hosts.gh_auth",
+        "service.hosts.workspace_wiring",
+        "service.delivery.engine_choice",
+        "service.loop.loop_control",
+        "service.loop.service",
+        "adapters.machines.runtime",
+        "foundation.state",
     }
 )
 
 
 def _folders_cut_out_of_the_service() -> set[str]:
-    """The top folder each service slice (S1, S2, ...) of the module map moves code into."""
+    """The measured module each service slice (S1, S2, ...) of the module map moves code into, by its first path."""
     folders = set()
     for line in MODULE_MAP.read_text().splitlines():
         cells = [cell.strip() for cell in line.split("|")]
         if len(cells) > 3 and cells[1][:1] == "S" and cells[1][1:].isdigit():
-            folders.add(cells[3].split(",")[0].split("/")[0])
+            first = cells[3].split(",")[0].split()[0]
+            folders.add(quality.module_of(Path(first + "__init__.py" if first.endswith("/") else first)))
     return folders
 
 
@@ -259,7 +276,7 @@ def test_no_module_cut_out_of_the_service_falls_to_the_bottom_layer() -> None:
     ratchet on that count alone, as it did for the loop wiring.
     """
     folders = _folders_cut_out_of_the_service()
-    assert {"attempts", "loop_wiring"} <= folders
+    assert {"service.delivery.attempts", "service.loop.loop_wiring"} <= folders
     profile = quality_profile.CLEAN
     fallen = {f for f in folders if profile.layer_of(f) == profile.default_layer}
     assert not fallen
@@ -268,7 +285,7 @@ def test_no_module_cut_out_of_the_service_falls_to_the_bottom_layer() -> None:
 def test_every_module_of_issue_2219_is_named_with_a_reason() -> None:
     """Each module sits in a named layer, and its entry is preceded by a reason (issue #2219)."""
     profile = quality_profile.CLEAN
-    lines = (SOURCE / "core" / "quality" / "profile.py").read_text().splitlines()
+    lines = (SOURCE / "core" / "observe" / "quality" / "quality" / "profile.py").read_text().splitlines()
     for name in PLACED_BY_JOB:
         assert name in profile.members, name
         at = next(i for i, line in enumerate(lines) if line.strip().startswith(f'"{name}":'))

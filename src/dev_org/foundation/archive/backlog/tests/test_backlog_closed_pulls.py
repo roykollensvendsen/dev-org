@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.backlog import archive
-from dev_org.backlog.closed_pulls import ClosedPulls
+from dev_org.foundation.archive.backlog import archive
+from dev_org.foundation.archive.backlog.closed_pulls import ClosedPulls
 
 if TYPE_CHECKING:
     from pathlib import Path

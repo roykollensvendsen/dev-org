@@ -23,11 +23,11 @@ from typing import TYPE_CHECKING, Any
 
 from textual.widgets import TabbedContent
 
-from dev_org.tui import quality_head, screens
-from dev_org.tui.quality import coupling_trend
-from dev_org.tui.quality.screen import QualityTab
-from dev_org.tui.tests import shots
-from dev_org.tui.tests.test_quality_matches_demo import (
+from dev_org.entries.tui import quality_head, screens
+from dev_org.entries.tui.quality import coupling_trend
+from dev_org.entries.tui.quality.screen import QualityTab
+from dev_org.entries.tui.tests import shots
+from dev_org.entries.tui.tests.test_quality_matches_demo import (
     DEMO_DIR,
     SIZE,
     _load_demo,
@@ -35,8 +35,8 @@ from dev_org.tui.tests.test_quality_matches_demo import (
     _shoot,
     measured,
 )
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
 
 if TYPE_CHECKING:
     import pathlib

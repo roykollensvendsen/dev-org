@@ -12,10 +12,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from dev_org.core import ci_handback, job_log
-from dev_org.core.board import BoardIssue
-from dev_org.core.ci_handback import UNNAMED_EVENT, CiHandback, RedRun
-from dev_org.gateway.github.ci import GitHubCiMixin
+from dev_org.adapters.gateway.github.ci import GitHubCiMixin
+from dev_org.core.merge.ci import ci_handback
+from dev_org.core.merge.ci.ci_handback import UNNAMED_EVENT, CiHandback, RedRun
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.results import job_log
 
 _LOG = (Path(__file__).parent / "fixtures" / "ci_job_log_run_51772332503_checks_3_14_2.txt").read_text(
     encoding="utf-8"

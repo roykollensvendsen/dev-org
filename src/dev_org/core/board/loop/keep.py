@@ -45,10 +45,11 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dev_org.foundation.state import forms
+
 # The keep tag names are branch-naming rules, so they live in core/branches.py
 # where the gateway may use them without importing this module (issue #1992).
-from dev_org.core.branches import PARTIAL_PREFIX, REPLACED_PREFIX, keep_tag
-from dev_org.state import forms
+from dev_org.model.names.branches import PARTIAL_PREFIX, REPLACED_PREFIX, keep_tag
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

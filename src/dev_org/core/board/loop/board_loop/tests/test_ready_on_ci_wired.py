@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from dev_org.core import draft_body, ready_on_ci, ready_on_ci_round
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.lifecycle import OUTCOME_FAILED, AttemptOutcome, CriterionEvidence
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.merge.drafts import draft_body, ready_on_ci, ready_on_ci_round
+from dev_org.model.board.lifecycle import OUTCOME_FAILED, AttemptOutcome, CriterionEvidence
 
 _UNRELATED = "tests/test_other.py::test_flaky"
 

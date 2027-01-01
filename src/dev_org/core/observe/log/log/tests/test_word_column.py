@@ -13,9 +13,9 @@ from typing import cast
 
 import pytest
 
-from dev_org.core.log import LogRecord
-from dev_org.core.log_catalogue import EVENT_CATALOGUE, UNKNOWN_EVENT_WORD, catalogue_words
-from dev_org.core.views import delivery_window, log_view
+from dev_org.core.observe.log.log import LogRecord
+from dev_org.core.observe.log.log_catalogue import EVENT_CATALOGUE, UNKNOWN_EVENT_WORD, catalogue_words
+from dev_org.core.observe.views.views import delivery_window, log_view
 
 READ_AT = datetime(2026, 12, 2, 9, 31, tzinfo=UTC)
 

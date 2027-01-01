@@ -12,11 +12,11 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from dev_org.core.stall import watch as stall_watch
-from dev_org.loop_wiring import stall_facts
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.service.loop.loop_wiring import stall_facts
 
 if TYPE_CHECKING:
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
 
 _TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_ready_rerunning.jsonl"
 _CHECK = "checks (3.14)"

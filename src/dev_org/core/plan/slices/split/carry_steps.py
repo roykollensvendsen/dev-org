@@ -1,6 +1,6 @@
 """The named steps of carrying out a split proposal (BOARD-R30, BOARD-R31).
 
-:func:`dev_org.core.split.carry_out_split` reads as a short list of these
+:func:`dev_org.core.plan.slices.split.carry_out_split` reads as a short list of these
 steps: read the proposal, check it, check that no delivery is in flight,
 find each new part's files, create the parts, rewrite the parent, record
 the answer and move the labels. Each step runs inside :func:`step`, so a
@@ -17,31 +17,31 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.decisions_carried import carried_decisions, read_epic
-from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
-from dev_org.core.slice_parser import Criterion, parse_slice
-from dev_org.core.split.proposal import (
+from dev_org.core.plan.groom.decisions_carried import carried_decisions, read_epic
+from dev_org.core.plan.slices.split.proposal import (
     ANSWERED_MARKER,
     SplitError,
     labels_for_new_slice,
     newest_proposal,
     validate_proposal,
 )
-from dev_org.core.split.render import (
+from dev_org.core.plan.slices.split.render import (
     AnsweredFields,
     SliceBodyFields,
     render_answered_comment,
     render_slice_body,
 )
-from dev_org.core.split.rewrite import rewrite_after_split
+from dev_org.core.plan.slices.split.rewrite import rewrite_after_split
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL, READY_LABEL
+from dev_org.model.slices.slice_parser import Criterion, parse_slice
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping
     from datetime import datetime
 
-    from dev_org.core.slice_parser import SliceForm
-    from dev_org.core.split.carry_out import SplitBoard
-    from dev_org.core.split.proposal import SplitPart, SplitProposal
+    from dev_org.core.plan.slices.split.carry_out import SplitBoard
+    from dev_org.core.plan.slices.split.proposal import SplitPart, SplitProposal
+    from dev_org.model.slices.slice_parser import SliceForm
 
 _SPLIT_SLICE = re.compile(r"<!-- devorg:split-slice (\d+) part (\d+) -->")
 
@@ -288,7 +288,7 @@ def create_parts(board: SplitBoard, given: CreateInput) -> dict[int, int]:
 
     Each slice is created in the parent's milestone, the operator's iteration: copying
     it here is the only milestone write dev-org makes (BOARD-R37). The proof is
-    ``src/dev_org/gateway/github/tests/test_milestone_left_alone.py``.
+    ``src/dev_org/adapters/gateway/github/tests/test_milestone_left_alone.py``.
     """
     found = given.found
     created = dict(found.created_known)

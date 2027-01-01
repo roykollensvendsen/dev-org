@@ -16,19 +16,21 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org import cli, loop_events, settings, tmux_view
-from dev_org.core.log import (
+from dev_org import cli
+from dev_org.core.observe.log.log import (
     DeliveryDiff,
     DeliveryWork,
     delivery_work_line,
     measure_delivery_work,
 )
-from dev_org.follow import watch as follow_watch
-from dev_org.sinks import records as sinks_records
-from dev_org.state.log_exporter import LogExporter
-from dev_org.state.models import Event, Task
-from dev_org.state.store import InMemoryStore
-from dev_org.state.trace_event import event_from_trace
+from dev_org.foundation.state.log_exporter import LogExporter
+from dev_org.foundation.state.models import Event, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.state.trace_event import event_from_trace
+from dev_org.service import settings
+from dev_org.service.journal.follow import watch as follow_watch
+from dev_org.service.journal.sinks import records as sinks_records
+from dev_org.service.loop import loop_events, tmux_view
 
 
 class _FakeDurable:

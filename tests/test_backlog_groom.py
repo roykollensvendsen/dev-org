@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-from dev_org.core.backlog_groom import (
+from dev_org.core.plan.groom.idle_groom_round import groom_after_empty_look
+from dev_org.core.plan.groom.repeated_issue import close_repeats
+from dev_org.model.backlog.backlog_groom import (
     GROOM_MARKER,
     GroomNeed,
     SplitProposalRefusedError,
     apply_standing,
     groomed_issue,
 )
-from dev_org.core.board import BoardIssue
-from dev_org.core.idle_groom_round import groom_after_empty_look
-from dev_org.core.repeated_issue import close_repeats
+from dev_org.model.board.board import BoardIssue
 
 FULL = (
     "## Why\n\nBecause.\n\n## Acceptance criteria\n\n- [ ] 1. It works.\n\n"

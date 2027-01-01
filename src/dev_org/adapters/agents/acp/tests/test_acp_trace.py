@@ -8,9 +8,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents.acp import trace
-from dev_org.agents.acp.adapter import AcpAdapter
-from dev_org.state.models import Task
+from dev_org.adapters.agents.acp import trace
+from dev_org.adapters.agents.acp.adapter import AcpAdapter
+from dev_org.foundation.state.models import Task
 
 if TYPE_CHECKING:
     import pytest

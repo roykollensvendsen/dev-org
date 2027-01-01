@@ -7,8 +7,8 @@ request). The session that faces such an issue -- or a surface page whose
 BOARD-E16): every criterion of the issue stands in exactly one part, word
 for word, each part keeps two or three criteria, a part that builds on the
 issue depends on it, and no parts depend in a circle. Reading a surface
-page is :mod:`dev_org.core.spec_surface`; reading an issue body is
-:mod:`dev_org.core.slice_parser`.
+page is :mod:`dev_org.core.plan.spec.spec_surface`; reading an issue body is
+:mod:`dev_org.model.slices.slice_parser`.
 
 ``dev-org approve <issue>`` then carries the newest proposal out exactly
 once (BOARD-R30, BOARD-R31): each new slice is created with the template
@@ -56,9 +56,9 @@ unchanged) leaves the issue flagged as before, with the reason. See
 ADR-DEV-031.
 
 The proposal objects, their parsing, validation and building are
-:mod:`dev_org.core.split.proposal`; every text a split writes is
-:mod:`dev_org.core.split.render`; flagging a large delivery and carrying a
-proposal out on the board are :mod:`dev_org.core.split.carry_out`. Their
+:mod:`dev_org.core.plan.slices.split.proposal`; every text a split writes is
+:mod:`dev_org.core.plan.slices.split.render`; flagging a large delivery and carrying a
+proposal out on the board are :mod:`dev_org.core.plan.slices.split.carry_out`. Their
 names stay importable from here.
 """
 
@@ -67,11 +67,8 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.backlog_groom import MAX_CRITERIA, MIN_CRITERIA
-from dev_org.core.comments import SPLIT, CommentBoard, PostResult, post_split_note
-from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
-from dev_org.core.slice_parser import parse_slice
-from dev_org.core.split.carry_out import (
+from dev_org.core.merge.gate.comments import SPLIT, CommentBoard, PostResult, post_split_note
+from dev_org.core.plan.slices.split.carry_out import (
     ApproveResult,
     LargeSlice,
     SplitBoard,
@@ -82,7 +79,7 @@ from dev_org.core.split.carry_out import (
     propose_a_split,
     splits_to_offer,
 )
-from dev_org.core.split.proposal import (
+from dev_org.core.plan.slices.split.proposal import (
     ANSWERED_MARKER,
     MAX_EXPECTED_FILES,
     MAX_TITLE_CHARS,
@@ -101,7 +98,7 @@ from dev_org.core.split.proposal import (
     split_slice_marker,
     validate_proposal,
 )
-from dev_org.core.split.render import (
+from dev_org.core.plan.slices.split.render import (
     AnsweredFields,
     SliceBodyFields,
     TimeoutNoteFields,
@@ -113,6 +110,9 @@ from dev_org.core.split.render import (
     render_timeout_split_note,
     timeout_ending_marker,
 )
+from dev_org.model.backlog.backlog_groom import MAX_CRITERIA, MIN_CRITERIA
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL, READY_LABEL
+from dev_org.model.slices.slice_parser import parse_slice
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

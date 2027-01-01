@@ -12,10 +12,10 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.core.lifecycle import OUTCOME_PARTIAL, OUTCOME_STOPPED
+from dev_org.model.board.lifecycle import OUTCOME_PARTIAL, OUTCOME_STOPPED
 
 if TYPE_CHECKING:
-    from dev_org.core.lifecycle import AttemptOutcome
+    from dev_org.model.board.lifecycle import AttemptOutcome
 
 #: Why an unfinished delivery's issue stays open, as its last lines say it.
 NOT_FINISHED = "This change does not finish the issue, which stays open."

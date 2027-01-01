@@ -14,10 +14,10 @@ import subprocess
 
 import pytest
 
-from dev_org import gh_token
-from dev_org import service as cli
-from dev_org.commands import ready_check as ready_check_module
-from dev_org.core.board import BoardIssue, pick, slice_reasons
+from dev_org.entries.commands import ready_check as ready_check_module
+from dev_org.foundation.support import gh_token
+from dev_org.model.board.board import BoardIssue, pick, slice_reasons
+from dev_org.service.loop import service as cli
 
 BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"

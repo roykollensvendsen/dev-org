@@ -5,7 +5,7 @@ so the core no longer needs ``agents/``, ``gateway/`` or the machines family
 (``machines``, ``providers``, ``runtime``) for anything. This guard reads every
 import in ``core/`` and ``service.py`` with :mod:`ast`, lazy and type-checking
 imports included, and refuses each one into those layers with its file, its
-line and the contract in ``dev_org.core.adapter_contracts`` to import instead.
+line and the contract in ``dev_org.model.contracts.adapter_contracts`` to import instead.
 """
 
 from __future__ import annotations
@@ -13,21 +13,22 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import profile as quality_profile
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import profile as quality_profile
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 CORE = SRC / "core"
-CONTRACTS = "dev_org.core.adapter_contracts"
-#: The packages that hold adapters, which the core and the service never import.
-ADAPTER_LAYERS = ("agents", "gateway", "machines", "providers", "runtime")
+CONTRACTS = "dev_org.model.contracts.adapter_contracts"
+#: The packages that hold adapters, which the core and the service never import; the
+#: machines family (``providers``, ``runtime``) sits inside ``machines`` (ADR-DEV-047).
+ADAPTER_LAYERS = ("agents", "gateway", "machines")
 #: Where the contract of each moved module now lives (ADR-DEV-043). The engine
 #: protocol also carried the language contract; the engine one stands for both.
 CONTRACT_FOR: dict[str, str] = {
-    "dev_org.agents.protocol": f"{CONTRACTS}.engine",
-    "dev_org.gateway.protocol": f"{CONTRACTS}.gateway",
-    "dev_org.gateway.scenario_contract": f"{CONTRACTS}.scenario",
+    "dev_org.adapters.agents.protocol": f"{CONTRACTS}.engine",
+    "dev_org.adapters.gateway.protocol": f"{CONTRACTS}.gateway",
+    "dev_org.adapters.gateway.scenario_contract": f"{CONTRACTS}.scenario",
 }
 
 
@@ -50,7 +51,7 @@ def _imported(node: ast.Import | ast.ImportFrom) -> list[str]:
 
 def _is_adapter(module: str) -> bool:
     parts = module.split(".")
-    return parts[0] == "dev_org" and len(parts) > 1 and parts[1] in ADAPTER_LAYERS
+    return parts[:2] == ["dev_org", "adapters"] and len(parts) > 2 and parts[2] in ADAPTER_LAYERS
 
 
 def adapter_import_lines(source: str, name: str) -> list[str]:
@@ -82,7 +83,7 @@ def core_adapter_imports(core: pathlib.Path, service: pathlib.Path) -> list[str]
 
 def test_the_core_and_the_service_import_no_adapter_layer() -> None:
     """Criterion 2: on this checkout no such import is left, protocol modules included."""
-    offences = core_adapter_imports(CORE, SRC / "service.py")
+    offences = core_adapter_imports(CORE, SRC / "service" / "loop" / "service.py")
     assert offences == [], "import the contract from core/adapter_contracts: " + ", ".join(offences)
 
 
@@ -103,16 +104,16 @@ def test_a_planted_core_import_of_the_engine_protocol_is_refused_by_name(tmp_pat
     (core / "delivery").mkdir(parents=True)
     (core / "delivery" / "board.py").write_text(
         "from dev_org.core import labels\n"
-        "from dev_org.agents.protocol import AgentAdapter\n"
+        "from dev_org.adapters.agents.protocol import AgentAdapter\n"
         "def f():\n"
-        "    import dev_org.runtime.podman\n",
+        "    import dev_org.adapters.machines.runtime.podman\n",
         encoding="utf-8",
     )
     service = tmp_path / "service.py"
-    service.write_text("from dev_org.gateway.scenario_contract import Case\n", encoding="utf-8")
-    use = "-> use dev_org.core.adapter_contracts"
+    service.write_text("from dev_org.adapters.gateway.scenario_contract import Case\n", encoding="utf-8")
+    use = f"-> use {CONTRACTS}"
     assert core_adapter_imports(core, service) == [
-        f"core/delivery/board.py:2: imports dev_org.agents.protocol.AgentAdapter {use}.engine instead",
-        f"core/delivery/board.py:4: imports dev_org.runtime.podman {use} instead",
-        f"service.py:1: imports dev_org.gateway.scenario_contract.Case {use}.scenario instead",
+        f"core/delivery/board.py:2: imports dev_org.adapters.agents.protocol.AgentAdapter {use}.engine instead",
+        f"core/delivery/board.py:4: imports dev_org.adapters.machines.runtime.podman {use} instead",
+        f"service.py:1: imports dev_org.adapters.gateway.scenario_contract.Case {use}.scenario instead",
     ]

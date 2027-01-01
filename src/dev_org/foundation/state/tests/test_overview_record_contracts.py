@@ -11,13 +11,14 @@ import pathlib
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core import queue_insight, work_view
-from dev_org.core.flow import FlowView
-from dev_org.core.flow import events as flow_events
-from dev_org.core.queue_insight import QueueInsight
-from dev_org.core.work_view import WorkView
-from dev_org.state.models import Attempt, CiWaitCondition, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.core.board.issues import work_view
+from dev_org.core.board.issues.work_view import WorkView
+from dev_org.core.board.loop import queue_insight
+from dev_org.core.board.loop.queue_insight import QueueInsight
+from dev_org.core.observe.flow.flow import FlowView
+from dev_org.core.observe.flow.flow import events as flow_events
+from dev_org.foundation.state.models import Attempt, CiWaitCondition, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -160,5 +161,5 @@ def test_the_overviews_do_not_take_the_whole_store() -> None:
     """No overview file imports anything from the module that defines the whole store."""
     for module in (work_view, queue_insight, flow_events):
         imported = _imported(module)
-        assert any(name.startswith("dev_org.state.models.") for name in imported)
-        assert not {name for name in imported if name.startswith("dev_org.state.store")}
+        assert any(name.startswith("dev_org.foundation.state.models.") for name in imported)
+        assert not {name for name in imported if name.startswith("dev_org.foundation.state.store")}

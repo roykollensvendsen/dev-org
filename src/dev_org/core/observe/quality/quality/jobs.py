@@ -24,15 +24,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.adapter_contracts.language import Unit
-from dev_org.core.quality.measure import grade, module_of
-from dev_org.core.quality.profile import CLEAN, Profile
-from dev_org.graph import Digraph
+from dev_org.core.observe.quality.quality.measure import grade, module_of
+from dev_org.core.observe.quality.quality.profile import CLEAN, Profile
+from dev_org.foundation.support.graph import Digraph
+from dev_org.model.contracts.adapter_contracts.language import Unit
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from dev_org.core.adapter_contracts.language import FileFacts
+    from dev_org.model.contracts.adapter_contracts.language import FileFacts
 
 #: Changes on main are counted over this many days.
 CHANGE_DAYS = 30

@@ -46,7 +46,7 @@ message never changes ownership, mandate, or authority.
 
 ## How it is checked
 
-`src/dev_org/state/tests/test_handover.py` maps one test to each acceptance criterion and the
+`src/dev_org/foundation/state/tests/test_handover.py` maps one test to each acceptance criterion and the
 referenced A-tests, against contract-faithful engine doubles. The real
 engines (OpenCode, Claude Code, Codex) are qualified by the contract suite,
 and their `continue_or_hand_over` implementations are covered there.

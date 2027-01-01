@@ -10,10 +10,10 @@ from __future__ import annotations
 import ast
 import pathlib
 
-SRC = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org"
+SRC = pathlib.Path(__file__).resolve().parents[6] / "src" / "dev_org"
 MOVED = ("trace", "recovery", "trace_tail")
-OLD_PATHS = frozenset(f"dev_org.follow.{name}" for name in MOVED)
-ALLOWED_TOP = ("dev_org.state", "dev_org.trace_records")
+OLD_PATHS = frozenset(f"dev_org.service.journal.follow.{name}" for name in MOVED)
+ALLOWED_TOP = ("dev_org.foundation.state", "dev_org.foundation.state.trace_records")
 
 
 def _imported(tree: ast.AST) -> list[str]:
@@ -42,24 +42,24 @@ def test_no_module_imports_a_trace_reader_from_follow() -> None:
 
 
 def test_the_old_files_are_gone_from_follow() -> None:
-    assert [name for name in MOVED if (SRC / "follow" / f"{name}.py").exists()] == []
+    assert [name for name in MOVED if (SRC / "service" / "journal" / "follow" / f"{name}.py").exists()] == []
 
 
 def test_the_guard_finds_an_old_path(tmp_path: pathlib.Path) -> None:
     lines = (
-        "from dev_org.follow import trace",
-        "import dev_org.follow.recovery",
-        "from dev_org.follow import needs",
+        "from dev_org.service.journal.follow import trace",
+        "import dev_org.service.journal.follow.recovery",
+        "from dev_org.service.journal.follow import needs",
     )
     (tmp_path / "reader.py").write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert old_path_imports(tmp_path) == [
-        "reader.py: dev_org.follow.trace",
-        "reader.py: dev_org.follow.recovery",
+        "reader.py: dev_org.service.journal.follow.trace",
+        "reader.py: dev_org.service.journal.follow.recovery",
     ]
 
 
 def test_the_trace_readers_import_only_the_state_layer() -> None:
-    folder = SRC / "trace_records"
+    folder = SRC / "foundation" / "state" / "trace_records"
     for path in sorted(folder.glob("*.py")):
         names = _imported(ast.parse(path.read_text(encoding="utf-8")))
         outside = [name for name in names if not name.startswith(ALLOWED_TOP)]

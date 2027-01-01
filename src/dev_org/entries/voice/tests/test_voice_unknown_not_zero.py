@@ -17,10 +17,10 @@ from typing import Any
 
 import pytest
 
-from dev_org.voice.look import LookService
-from dev_org.voice.plugin import VoicePlugin
+from dev_org.entries.voice.look import LookService
+from dev_org.entries.voice.plugin import VoicePlugin
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 FIXTURE = ROOT / "example" / "shop"
 
 #: One path into an answer's fields.

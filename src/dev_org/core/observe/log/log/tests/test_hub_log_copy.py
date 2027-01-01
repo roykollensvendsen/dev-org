@@ -14,10 +14,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import cli
-from dev_org.core.log import LOG_DIR_ENV, STORE_FILENAME, make_record
-from dev_org.core.log_copy import CopiedLogStore
-from dev_org.sinks.records import log_store
-from dev_org.state.forms import CONFIG_DIR_ENV
+from dev_org.core.observe.log.log import LOG_DIR_ENV, STORE_FILENAME, make_record
+from dev_org.core.observe.log.log_copy import CopiedLogStore
+from dev_org.foundation.state.forms import CONFIG_DIR_ENV
+from dev_org.service.journal.sinks.records import log_store
 
 if TYPE_CHECKING:
     import pathlib

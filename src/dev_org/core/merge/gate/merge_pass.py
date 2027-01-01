@@ -24,8 +24,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
-from dev_org.core import likeness_refusal, likeness_screens
-from dev_org.state import forms
+from dev_org.core.merge.gate import likeness_refusal, likeness_screens
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable, MutableMapping, Sequence
@@ -103,17 +103,21 @@ _NEEDS_HUMAN = "needs:human"
 #: :func:`draws_screen` accepts holds a PR: the view's own tests, ``SPEC.md``,
 #: ``AGENTS.md`` and ``module.toml`` live there too but draw nothing (issue #1457).
 LIKENESS_PATHS = (
-    "src/dev_org/tui/",
+    "src/dev_org/entries/tui/",
     "docs/design/tui-demo/shots/real/",
     "tests/snapshots/",
 )
 
 #: Recorded screens: a change to one shows a changed screen, so it holds.
-_SHOT_PATHS = ("docs/design/tui-demo/shots/real/", "tests/snapshots/", "src/dev_org/tui/tests/snapshots/")
+_SHOT_PATHS = (
+    "docs/design/tui-demo/shots/real/",
+    "tests/snapshots/",
+    "src/dev_org/entries/tui/tests/snapshots/",
+)
 
 #: The view's code folder, its tests (which draw nothing), and its drawing files.
-_VIEW_CODE = "src/dev_org/tui/"
-_VIEW_TESTS = "src/dev_org/tui/tests/"
+_VIEW_CODE = "src/dev_org/entries/tui/"
+_VIEW_TESTS = "src/dev_org/entries/tui/tests/"
 _DRAWING_SUFFIXES = (".py", ".tcss")
 
 #: Why a held PR waits, in the merge pass's own words.

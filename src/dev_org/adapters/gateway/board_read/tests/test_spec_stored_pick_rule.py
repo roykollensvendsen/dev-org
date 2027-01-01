@@ -5,10 +5,10 @@ from __future__ import annotations
 import pathlib
 import re
 
-from dev_org.core.backlog_fallback import MAX_STORED_AGE_S
-from dev_org.gateway.board_read.kept_copy import MAX_COPY_AGE_S
+from dev_org.adapters.gateway.board_read.kept_copy import MAX_COPY_AGE_S
+from dev_org.core.board.store.backlog_fallback import MAX_STORED_AGE_S
 
-_PAGE = pathlib.Path(__file__).resolve().parents[5] / "spec" / "surfaces" / "board-and-issues.md"
+_PAGE = pathlib.Path(__file__).resolve().parents[6] / "spec" / "surfaces" / "board-and-issues.md"
 
 
 def _rule() -> str:

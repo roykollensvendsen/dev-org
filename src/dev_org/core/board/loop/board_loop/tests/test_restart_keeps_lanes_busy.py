@@ -16,13 +16,13 @@ from typing import TYPE_CHECKING
 
 from tests.test_loop_restart_adopts import Recorded, issue
 
-from dev_org.core import restart_handoff
-from dev_org.core.board_loop import BoardLoop
+from dev_org.core.board.loop import restart_handoff
+from dev_org.core.board.loop.board_loop import BoardLoop
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 
 def _wait_for(condition: object, timeout: float = 10.0) -> bool:

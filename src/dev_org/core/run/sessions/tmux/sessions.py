@@ -20,16 +20,16 @@ import subprocess
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.core.tmux.lead_window import LeadWindow
-from dev_org.core.tmux.names import session_option_target, session_target, window_target
-from dev_org.core.views import windows
+from dev_org.core.observe.views.views import windows
+from dev_org.core.run.sessions.tmux.lead_window import LeadWindow
+from dev_org.core.run.sessions.tmux.names import session_option_target, session_target, window_target
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from datetime import datetime
 
-    from dev_org.core.log import LogRecord
-    from dev_org.core.tmux.names import TmuxResult
+    from dev_org.core.observe.log.log import LogRecord
+    from dev_org.core.run.sessions.tmux.names import TmuxResult
 
 
 class TmuxSessions(LeadWindow):

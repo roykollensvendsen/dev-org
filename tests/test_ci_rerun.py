@@ -11,12 +11,12 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org.core.ci_rerun import classify_job, hung_runs, rerun_hung_checks
-from dev_org.core.merge import MergePolicy, MergeService, MergeState, PullRequest
-from dev_org.core.stall import watch as stall_watch
-from dev_org.gateway.github import shapes
-from dev_org.gateway.github.ci import GitHubCiMixin
-from dev_org.loop_wiring.stall_facts import with_stall_facts
+from dev_org.adapters.gateway.github import shapes
+from dev_org.adapters.gateway.github.ci import GitHubCiMixin
+from dev_org.core.merge.ci.ci_rerun import classify_job, hung_runs, rerun_hung_checks
+from dev_org.core.merge.steps.merge import MergePolicy, MergeService, MergeState, PullRequest
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.service.loop.loop_wiring.stall_facts import with_stall_facts
 
 if TYPE_CHECKING:
     from pathlib import Path

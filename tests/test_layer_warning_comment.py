@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import paths
-from dev_org.core.quality.profile import from_table
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import paths
+from dev_org.core.observe.quality.quality.profile import from_table
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,6 +24,7 @@ RULES = {
     "members": {"commands": "commands", "service": "service", "gateway": "gateway"},
     "paths": {"commands": ["service"], "service": ["gateway"], "gateway": []},
 }
+#: The sample tree is flat and names its own three layers, so its imports name them too.
 BASE = {
     "commands.py": "from dev_org import service\n",
     "service.py": "from dev_org import gateway\n",

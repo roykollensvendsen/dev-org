@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.dead_draft import drop_dead_drafts
-from dev_org.core.merge import PullRequest
-from dev_org.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.core.merge.drafts.dead_draft import drop_dead_drafts
+from dev_org.core.merge.steps.merge import PullRequest
 
 if TYPE_CHECKING:
     import pytest

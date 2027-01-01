@@ -17,10 +17,11 @@ import tempfile
 
 import pytest  # noqa: TC002 - only the annotation uses pytest in this file
 
-from dev_org import delivery_wiring, settings
-from dev_org.agents.acp import AcpAdapter, process
-from dev_org.core.delivery_upkeep import scratch as delivery_module
-from dev_org.state import forms
+from dev_org.adapters.agents.acp import AcpAdapter, process
+from dev_org.core.delivery.attempts.delivery_upkeep import scratch as delivery_module
+from dev_org.foundation.state import forms
+from dev_org.service import settings
+from dev_org.service.delivery import delivery_wiring
 
 #: The owner-marker name the clean-up reads; mirroring the delivery module's
 #: constant so a rename there is caught by this test failing.

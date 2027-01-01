@@ -27,20 +27,20 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view
-from dev_org.commands import log as _log
-from dev_org.commands.help import old_name_warning
-from dev_org.core.log_door import LogError, log_view
-from dev_org.sinks.records import log_store
-from dev_org.state import forms
-from dev_org.trace_records import trace_tail
+from dev_org.core.observe.log.log_door import LogError, log_view
+from dev_org.entries.cli import cli_shell, cli_view
+from dev_org.entries.commands import log as _log
+from dev_org.entries.commands.help import old_name_warning
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.trace_records import trace_tail
+from dev_org.service.journal.sinks.records import log_store
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Sequence
     from pathlib import Path
 
-    from dev_org.core.log_door import LogRecord
+    from dev_org.core.observe.log.log_door import LogRecord
 
 #: The states a follow can wait for: the two end events, and every state
 #: word of the vocabulary (BOARD-R18) that the log page can tell.

@@ -13,11 +13,12 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-from dev_org import cli, loop_control
-from dev_org.cli_shell import Exit
-from dev_org.commands import status as status_module
-from dev_org.commands.status import gather
-from dev_org.core.board import BoardIssue
+from dev_org import cli
+from dev_org.entries.cli.cli_shell import Exit
+from dev_org.entries.commands import status as status_module
+from dev_org.entries.commands.status import gather
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     import pytest

@@ -22,10 +22,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.views.issue_state import is_known
+from dev_org.core.observe.views.views.issue_state import is_known
 
 if TYPE_CHECKING:
-    from dev_org.state.models import Attempt, Event, Task
+    from dev_org.foundation.state.models import Attempt, Event, Task
 
 #: A row whose newest data is older than this is "stale", not "in progress".
 STALE_AFTER = timedelta(minutes=30)

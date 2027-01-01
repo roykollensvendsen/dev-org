@@ -19,11 +19,11 @@ import re
 
 import pytest
 
-from dev_org.core import generation_switch as switch
-from dev_org.state import generations
-from dev_org.state.generation_record import text as record
+from dev_org.core.generation.switch import generation_switch as switch
+from dev_org.foundation.state import generations
+from dev_org.foundation.state.generation_record import text as record
 
-SPEC = pathlib.Path(__file__).resolve().parents[4] / "spec" / "generations.md"
+SPEC = pathlib.Path(__file__).resolve().parents[5] / "spec" / "generations.md"
 
 #: The NEXT sentence of GEN-E13, the refused record's own.
 NEXT_TEXT = (

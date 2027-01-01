@@ -1,4 +1,4 @@
-"""Every module directly under the package has a layer by name (issue #4882).
+"""Every measured module has a layer by name, its own or its top folder's (issue #4882).
 
 A module the layer map leaves out falls to the default bottom layer, and
 every import it takes from above counts as upward. On 26.12 that turned the
@@ -9,29 +9,39 @@ from __future__ import annotations
 
 import pathlib
 
-from dev_org.core.quality.profile import CLEAN
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality.measure import module_of, only_marks_a_package
+from dev_org.core.observe.quality.quality.profile import CLEAN
 
 #: The measured package.
-PACKAGE = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org"
+PACKAGE = pathlib.Path(__file__).resolve().parents[7] / "src" / "dev_org"
 
 
-def top_modules(package: pathlib.Path) -> list[str]:
-    """The modules directly under ``package``: its Python files and its sub-packages."""
-    files = [p.stem for p in package.glob("*.py") if not p.name.startswith("_")]
-    folders = [p.name for p in package.iterdir() if p.is_dir() and any(p.glob("*.py"))]
-    return sorted(files + folders)
+def measured_modules(package: pathlib.Path) -> list[str]:
+    """The modules the quality measure finds in ``package``, below its grouping folders (ADR-DEV-047).
+
+    An init that only marks a grouping folder as a package is no module, as in the measure.
+    """
+    adapter = PythonAdapter()
+    names = {
+        module_of(path.relative_to(package))
+        for path in adapter.files(package)
+        if path.name != "__init__.py"
+        or not only_marks_a_package(path.relative_to(package), adapter.read(package, path))
+    }
+    return sorted(name for name in names if not name.startswith("_"))
 
 
 def unplaced(package: pathlib.Path, members: dict[str, str]) -> list[str]:
-    """The top modules of ``package`` that ``members`` gives no layer."""
-    return [m for m in top_modules(package) if m not in members]
+    """The modules of ``package`` that ``members`` gives no layer, by their own name or their top folder's."""
+    return [m for m in measured_modules(package) if m not in members and m.split(".")[0] not in members]
 
 
 def test_every_top_module_has_its_layer_in_the_map() -> None:
     missing = unplaced(PACKAGE, CLEAN.members)
     lines = "\n".join(f'    "{m}": "<layer>",' for m in missing)
     assert not missing, (
-        "these modules have no layer in src/dev_org/core/quality/profile.py, so they fall to"
+        "these modules have no layer in src/dev_org/core/observe/quality/quality/profile.py, so they fall to"
         f" the bottom layer and their imports count as upward; add to _CLEAN_MEMBERS:\n{lines}"
     )
 

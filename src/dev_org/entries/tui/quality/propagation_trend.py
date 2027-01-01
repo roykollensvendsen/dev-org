@@ -16,7 +16,7 @@ from rich.console import Group
 from rich.table import Table
 from rich.text import Text
 
-from dev_org.tui.quality.trend import NONE, Level, drawn, short, step
+from dev_org.entries.tui.quality.trend import NONE, Level, drawn, short, step
 
 #: The profile's key for the propagation cuts, and the default profile's cuts when the document carries none.
 CUTS_KEY = "propagation"

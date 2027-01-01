@@ -12,17 +12,18 @@ import pytest
 from tests.loop_lanes import wait_for_lanes
 from tests.test_loop_restart_adopts import issue
 
-from dev_org import cli, settings
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery.on_main import ON_MAIN
-from dev_org.core.log import LOG_DIR_ENV, FileLogStore
-from dev_org.loop_events import loop_event_sink
+from dev_org import cli
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.steps.delivery.on_main import ON_MAIN
+from dev_org.core.observe.log.log import LOG_DIR_ENV, FileLogStore
+from dev_org.service import settings
+from dev_org.service.loop.loop_events import loop_event_sink
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from dev_org.core.log import LogRecord
+    from dev_org.core.observe.log.log import LogRecord
 
 #: What a delivery that opened pull request #41 returns; its number is text, as GitHub gave it.
 OPENED: dict[str, object] = {"pr": "41", "outcome": "complete"}

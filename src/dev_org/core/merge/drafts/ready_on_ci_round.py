@@ -1,10 +1,10 @@
 """The loop's round turns waiting drafts ready on a green CI (issue #1264).
 
-Issue #1199 wrote the policy (:mod:`dev_org.core.ready_on_ci`) but nothing
+Issue #1199 wrote the policy (:mod:`dev_org.core.merge.drafts.ready_on_ci`) but nothing
 called it. This module wires it in two places. When a delivery ends on a
 draft whose local run failed only on tests outside its own change, while
 every criterion has a passing named test, the draft is kept with the reason
-:data:`~dev_org.core.ready_on_ci.WAITING_ON_CI` and remembered here. Each
+:data:`~dev_org.core.merge.drafts.ready_on_ci.WAITING_ON_CI` and remembered here. Each
 loop round then looks at every waiting draft once: a green CI turns it
 ready, a red CI keeps it a draft and forgets it, a running CI keeps it
 waiting. A draft whose branch moved is kept on its new head (issue #2925).
@@ -21,18 +21,20 @@ import threading
 from dataclasses import asdict, replace
 from typing import TYPE_CHECKING
 
-from dev_org.core import issue_line, mend_ready, ready_on_ci
-from dev_org.core.board_holds import closed_by_body
-from dev_org.core.lifecycle import OUTCOME_FAILED
-from dev_org.core.verdicts import SKIPPED_HERE
-from dev_org.state import forms
+from dev_org.core.merge.drafts import ready_on_ci
+from dev_org.core.merge.main_watch import mend_ready
+from dev_org.foundation.state import forms
+from dev_org.model.board import issue_line
+from dev_org.model.board.board_holds import closed_by_body
+from dev_org.model.board.lifecycle import OUTCOME_FAILED
+from dev_org.model.results.verdicts import SKIPPED_HERE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
     from pathlib import Path
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.core.lifecycle import AttemptOutcome
+    from dev_org.model.board.board import BoardIssue
+    from dev_org.model.board.lifecycle import AttemptOutcome
 
 #: The reason a draft carries when its checks failed and it does not wait on CI.
 CHECKS_FAILED = "checks failed"

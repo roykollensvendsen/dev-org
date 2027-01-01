@@ -13,14 +13,20 @@ from typing import Any
 
 import pytest
 
-from dev_org import board_wiring, cli, hub_repo
-from dev_org.commands import durable_store
-from dev_org.core.backlog_fallback import stored_board
-from dev_org.core.backlog_graph.graph import BacklogGraph
-from dev_org.core.backlog_import import Pacer, Trust, import_history
-from dev_org.gateway.github.issue_history import GitHubIssueHistoryMixin, history_comment, history_row
-from dev_org.state import InMemoryStore
-from dev_org.state.models import BacklogTask
+from dev_org import cli
+from dev_org.adapters.gateway.github.issue_history import (
+    GitHubIssueHistoryMixin,
+    history_comment,
+    history_row,
+)
+from dev_org.core.board.issues.backlog_graph.graph import BacklogGraph
+from dev_org.core.board.store.backlog_fallback import stored_board
+from dev_org.core.board.store.backlog_import import Pacer, Trust, import_history
+from dev_org.entries.cli import durable_store
+from dev_org.foundation.state import InMemoryStore
+from dev_org.foundation.state.models import BacklogTask
+from dev_org.foundation.support import hub_repo
+from dev_org.service.hosts import board_wiring
 
 DAY = datetime(2026, 12, 27, 12, 0, tzinfo=UTC)
 OWNER = "roykollensvendsen"

@@ -13,11 +13,13 @@ import ast
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org import delivery_wiring, look_wiring, service
-from dev_org.commands import loop_once
-from dev_org.commands import start as start_command
-from dev_org.gateway.clock import CLOCK_ENV
-from dev_org.gateway.tests.test_seams import cet, issue_records, seam
+from dev_org.adapters.gateway.clock import CLOCK_ENV
+from dev_org.adapters.gateway.tests.test_seams import cet, issue_records, seam
+from dev_org.entries.commands import start as start_command
+from dev_org.entries.commands.work import loop_once
+from dev_org.service.board import look_wiring
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     import types
@@ -26,8 +28,8 @@ if TYPE_CHECKING:
 
 __all__ = ["seam"]
 
-_COMMANDS = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org" / "commands"
-_FREED = ("model", "node", "stop", "start", "restart", "update", "scenario_run", "sessions")
+_COMMANDS = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org" / "entries" / "commands"
+_FREED = ("model", "node", "stop/__init__", "start", "restart", "update", "scenario/scenario_run", "sessions")
 
 
 def _imported_names(path: pathlib.Path) -> set[str]:
@@ -44,14 +46,18 @@ def _imported_names(path: pathlib.Path) -> set[str]:
 
 def test_the_freed_commands_no_longer_import_the_service() -> None:
     """AC1: none of the freed commands names the service on an import line."""
-    still = [name for name in _FREED if "dev_org.service" in _imported_names(_COMMANDS / f"{name}.py")]
+    still = [
+        name for name in _FREED if "dev_org.service.loop.service" in _imported_names(_COMMANDS / f"{name}.py")
+    ]
     assert still == []
 
 
 def test_the_service_loses_the_freed_commands_and_the_one_look_wiring() -> None:
     """AC2: eight commands drop the service, and the one-look wiring no longer needs it (issue #5088)."""
-    files = [*_FREED, "loop_once"]
-    importing = [name for name in files if "dev_org.service" in _imported_names(_COMMANDS / f"{name}.py")]
+    files = [*_FREED, "work/loop_once"]
+    importing = [
+        name for name in files if "dev_org.service.loop.service" in _imported_names(_COMMANDS / f"{name}.py")
+    ]
     assert importing == []
     assert len(_FREED) == 8
 

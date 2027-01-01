@@ -3,7 +3,7 @@
 Watching dev-org used to cost more processor time than the work itself: every
 view ran in an endless shell loop that started a fresh dev-org command (and
 re-read the whole 147k-line trace and the database) each round. This slice
-makes a refresh run as one process — :class:`dev_org.core.views.windows.ViewLoop`,
+makes a refresh run as one process — :class:`dev_org.core.observe.views.views.windows.ViewLoop`,
 the "life-cycle loop" that times the drawings (TMUX-R12) — that reads only the
 trace lines and events added since its last round, and stops when the delivery
 it shows has ended (TMUX-R3, TMUX-R22).
@@ -19,13 +19,13 @@ from datetime import UTC, datetime
 import pytest
 from tests.test_tmux import _USED, READ_AT, _committed, _picked, _started, _story13, _win_rec
 
-from dev_org import tmux_view
-from dev_org.core.log import LogRecord
-from dev_org.core.views import overview, windows
-from dev_org.core.views.windows import REDRAW_INTERVAL_S, ViewLoop, delivery_ended
-from dev_org.follow import watch as follow_watch
-from dev_org.state.models import Event
-from dev_org.trace_records import trace as follow_trace
+from dev_org.core.observe.log.log import LogRecord
+from dev_org.core.observe.views.views import overview, windows
+from dev_org.core.observe.views.views.windows import REDRAW_INTERVAL_S, ViewLoop, delivery_ended
+from dev_org.foundation.state.models import Event
+from dev_org.foundation.state.trace_records import trace as follow_trace
+from dev_org.service.journal.follow import watch as follow_watch
+from dev_org.service.loop import tmux_view
 
 
 def _record(event_type: str, issue: int | None = None) -> LogRecord:
@@ -243,14 +243,14 @@ def test_no_module_imports_the_old_tmux_views_place() -> None:
     """The delivery window and overview are read from the views folder only (issue #1595).
 
     They moved from ``dev_org.core.tmux_views`` to
-    ``dev_org.core.views.windows``; a source file still importing the old
+    ``dev_org.core.observe.views.views.windows``; a source file still importing the old
     place would bring the old module back by the side door.
     """
     old = re.compile(
         r"^\s*(from\s+dev_org\.core\.tmux_views\b|from\s+dev_org\.core\s+import\s+.*\btmux_views\b|import\s+dev_org\.core\.tmux_views\b)",
         re.MULTILINE,
     )
-    root = pathlib.Path(__file__).parents[5]
+    root = pathlib.Path(__file__).parents[7]
     offenders = [
         str(path.relative_to(root))
         for folder in ("src", "tests")
@@ -321,7 +321,7 @@ def test_the_overview_lives_apart_from_the_delivery_window() -> None:
         assert len((folder / name).read_text(encoding="utf-8").splitlines()) < 800
     source = (folder / "overview.py").read_text(encoding="utf-8")
     imports = re.findall(r"^\s*(?:from|import)\s+(dev_org\S*)", source, re.MULTILINE)
-    assert all(name.startswith("dev_org.core.views") for name in imports)
+    assert all(name.startswith("dev_org.core.observe.views.views") for name in imports)
 
 
 def _waiting13() -> list[LogRecord]:

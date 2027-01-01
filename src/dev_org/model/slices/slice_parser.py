@@ -4,7 +4,7 @@ One parser must read every issue body (BOARD-R4): the epic line and the
 short-name line at the top, then the headed sections a slice carries. This
 module is that reader for the parts a split needs -- the criteria word for
 word, the expected files, and the dependencies. The rewrite a carried-out
-split performs on the old issue is :mod:`dev_org.core.split.rewrite`. It is
+split performs on the old issue is :mod:`dev_org.core.plan.slices.split.rewrite`. It is
 pure text work with no board or adapter knowledge, so a test double and the
 live board read alike.
 
@@ -24,7 +24,7 @@ import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, TypedDict, Unpack
 
-from dev_org.core.labels import (
+from dev_org.model.names.labels import (
     PRIORITY_LABELS,
     TYPE_EPIC_LABEL,
     TYPE_LABELS,
@@ -593,7 +593,7 @@ def parse_issue(
     priority. ``epic_numbers`` and ``known_issues`` are the board facts for
     ``bad_epic`` and ``bad_depends``; when one is None that check cannot be
     made and is left out, never guessed. ``in_circle`` is the board's
-    answer for ``circle``, from :mod:`dev_org.core.dependency_graph`; a
+    answer for ``circle``, from :mod:`dev_org.model.board.dependency_graph`; a
     body that names its own ``self_number`` is a circle on its own.
     Every fault is reported once, in the order of BOARD-R6.
     """

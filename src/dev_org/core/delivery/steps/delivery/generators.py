@@ -1,7 +1,7 @@
 """A delivery rewrites the generated blocks before its checks (issue #2164).
 
 Which scripts print a block is listed in
-:mod:`dev_org.core.delivery_upkeep.generators`; this module runs each
+:mod:`dev_org.core.delivery.attempts.delivery_upkeep.generators`; this module runs each
 rewrite in the delivery's worktree and commits what changed.
 """
 
@@ -10,14 +10,14 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery.checks import run_check
-from dev_org.core.delivery_upkeep.generators import GENERATORS
+from dev_org.core.delivery.attempts.delivery_upkeep.generators import GENERATORS
+from dev_org.core.delivery.steps.delivery.checks import run_check
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable
 
-    from dev_org.core.delivery_upkeep.generators import Generator
+    from dev_org.core.delivery.attempts.delivery_upkeep.generators import Generator
 
 #: How long one rewrite may run; it prints a list, so a few minutes is ample.
 _REWRITE_TIMEOUT_S = 5 * 60

@@ -3,44 +3,44 @@
 # last one stopped. It holds the attempts' stored records and the branch
 # naming, the steps that start an attempt and move it
 # along, and the steps that finish it, wait for its checks, merge and clean up
-# (issue #2049). dev_org.service builds the concrete adapters and hands those
+# (issue #2049). dev_org.service.loop.service builds the concrete adapters and hands those
 # steps in as steps of the seams.
 # tests/test_architecture.py refuses an import from this folder's code into any
-# dev_org module not listed, and dev_org.service is never one of them.
+# dev_org module not listed, and dev_org.service.loop.service is never one of them.
 
 [module]
-name = "dev_org.attempts"
+name = "dev_org.service.delivery.attempts"
 uses = [
-    "dev_org.agents:engine@1",
-    "dev_org.agents:remote-engine@1",
-    "dev_org.agents:sandbox-engine@2",
-    "dev_org.providers.job_request",
-    "dev_org.providers.jobs",
-    "dev_org.providers.sandbox_io",
-    "dev_org.providers.spend",
-    "dev_org.providers.trajrl",
-    "dev_org.attempt_records",
-    "dev_org.cli_errors",
-    "dev_org.profile",
-    "dev_org.trace_records.rented_rows",
-    "dev_org.engine_facts",
-    "dev_org.gh_app_run",
-    "dev_org.hub_facts",
-    "dev_org.settings",
-    "dev_org.sinks.loop_journal",
-    "dev_org.sinks.records",
-    "dev_org.core.adapter_contracts",
-    "dev_org.core.delivery_hooks",
-    "dev_org.core.limits",
-    "dev_org.core.tmux_ending",
-    "dev_org.core.board",
-    "dev_org.core.branches",
-    "dev_org.core.delivery_error",
-    "dev_org.core.log",
-    "dev_org.runtime.check_box",
-    "dev_org.state.created_things",
-    "dev_org.state.forms",
-    "dev_org.state.models",
+    "dev_org.adapters.agents:engine@1",
+    "dev_org.adapters.agents:remote-engine@1",
+    "dev_org.adapters.agents:sandbox-engine@2",
+    "dev_org.adapters.machines.providers.job_request",
+    "dev_org.adapters.machines.providers.jobs",
+    "dev_org.adapters.machines.providers.sandbox_io",
+    "dev_org.adapters.machines.providers.spend",
+    "dev_org.adapters.machines.providers.trajrl",
+    "dev_org.service.delivery.attempt_records",
+    "dev_org.service.loop.cli_errors",
+    "dev_org.foundation.support.profile",
+    "dev_org.foundation.state.trace_records.rented_rows",
+    "dev_org.service.delivery.engine_facts",
+    "dev_org.service.hosts.gh_app_run",
+    "dev_org.service.hosts.hub_facts",
+    "dev_org.service.settings",
+    "dev_org.service.journal.sinks.loop_journal",
+    "dev_org.service.journal.sinks.records",
+    "dev_org.model.contracts.adapter_contracts",
+    "dev_org.core.delivery.attempts.delivery_hooks",
+    "dev_org.core.board.loop.limits",
+    "dev_org.core.run.sessions.tmux_ending",
+    "dev_org.model.board.board",
+    "dev_org.model.names.branches",
+    "dev_org.model.contracts.delivery_error",
+    "dev_org.core.observe.log.log",
+    "dev_org.adapters.machines.runtime.check_box",
+    "dev_org.foundation.state.created_things",
+    "dev_org.foundation.state.forms",
+    "dev_org.foundation.state.models",
 ]
 
 # Who looks after the attempts: read by dev-org who and the delivery brief.

@@ -12,8 +12,8 @@ from typing import get_protocol_members
 
 import pytest
 
-from dev_org.follow import watch
-from dev_org.state.models import Event
+from dev_org.foundation.state.models import Event
+from dev_org.service.journal.follow import watch
 
 _BASE = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
 
@@ -51,7 +51,7 @@ def two_deliveries(monkeypatch: pytest.MonkeyPatch) -> _OnlyEventReads:
     monkeypatch.setenv("COLUMNS", "80")
     monkeypatch.setenv("LC_ALL", "C.UTF-8")
     monkeypatch.setattr(watch, "_read_note", lambda: ", read now")
-    monkeypatch.setattr("dev_org.text_fit.local", lambda moment: moment.astimezone(UTC))
+    monkeypatch.setattr("dev_org.foundation.support.text_fit.local", lambda moment: moment.astimezone(UTC))
     progress: dict[str, object] = {"files": ["a.py"], "files_changed": 1}
     return _OnlyEventReads(
         [

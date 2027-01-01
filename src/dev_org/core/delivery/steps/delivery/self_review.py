@@ -11,7 +11,7 @@ small fix inside the issue's expected files, or one proposed cleanup issue.
 A round has a time limit and never stops the delivery: a failed, late or
 unreadable answer is written down as ``failed`` and the pull request opens.
 Each round writes ``delivery.self_review`` to the trace, and
-:mod:`dev_org.core.quality.self_reviews` counts how the rounds ended.
+:mod:`dev_org.core.observe.quality.quality.self_reviews` counts how the rounds ended.
 """
 
 from __future__ import annotations
@@ -25,12 +25,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery.pr_review import cut_diff
+from dev_org.core.delivery.steps.delivery.pr_review import cut_diff
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from dev_org.core.delivery.pr_review import ReviewEngine
+    from dev_org.core.delivery.steps.delivery.pr_review import ReviewEngine
 
 EVENT = "delivery.self_review"
 #: The seconds one round may take before the delivery goes on without it.

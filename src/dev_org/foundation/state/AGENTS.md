@@ -1,6 +1,6 @@
 # The stored records
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -38,23 +38,23 @@ them, and its folders' paths. Every module may build on it, so a change here can
 - `generation_record/text.py`: prints a generation's record as text; it opens no file.
 - `generation_record/scorecard.py`: the record's table that compares it with its parent.
 - `generation_record/check.py`: refuses a generation's record whose shape is wrong.
+- `trace_records/__init__.py`: the trace readers' folder, with its own guide; it reads the loop's trace into records.
+- `trace_records/recovery.py`: the in-memory store the follow view's trace fallback loads a delivery into.
+- `trace_records/rented_rows.py`: which rented TrajRL machines run now, read from the trace.
+- `trace_records/trace.py`: the recovery trace a follow view falls back on, read into events.
+- `trace_records/trace_tail.py`: the loop's trace read a piece at a time, for the `follow` document.
 
 ## How a record is written and read back
 
-1. The caller builds a model from `models.py`, which checks the fields.
-2. `save_` methods replace the row with the same ID; `append_event` only adds, and the database refuses a delete.
-3. `PostgresStore` saves the model as JSON and commits at once; inside `atomic()` all land or none.
-4. Reads such as `get_task` rebuild the model from that JSON: a new field needs a default.
-5. Opening a `PostgresStore` creates missing tables, unless `read_only`; a later change is an entry in `MIGRATIONS`.
+The caller builds a model from `models.py`, which checks the fields. `save_` methods replace the row with the same ID; `append_event` only adds, and the database refuses a delete.
+`PostgresStore` saves the model as JSON and commits at once, all or none inside `atomic()`. Reads such as `get_task` rebuild the model from that JSON, so a new field needs a default; opening a `PostgresStore` creates missing tables unless `read_only`, and a later change is an entry in `MIGRATIONS`.
 
 ## What it may use
 
-No other dev-org module: `uses` in `module.toml` is empty, and `tests/test_architecture.py`
-refuses such an import. Let the caller pass in what is needed. A new store method goes in its
-record's contract and both stores; `src/dev_org/state/tests/test_store_contract.py` runs the same checks on each.
+No other dev-org module: `uses` in `module.toml` is empty, and `tests/test_architecture.py` refuses such an import. Let the caller pass in what is needed. A new store method goes in its record's contract and both stores; `src/dev_org/foundation/state/tests/test_store_contract.py` runs the same checks on each.
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-fix-upward-import](../../../skills/dev-org-fix-upward-import/SKILL.md)
-- [dev-org-responsibility-split](../../../skills/dev-org-responsibility-split/SKILL.md)
+- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-fix-upward-import](../../../../skills/dev-org-fix-upward-import/SKILL.md)
+- [dev-org-responsibility-split](../../../../skills/dev-org-responsibility-split/SKILL.md)

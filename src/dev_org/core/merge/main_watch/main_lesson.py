@@ -19,12 +19,12 @@ from __future__ import annotations
 import dataclasses
 from typing import TYPE_CHECKING
 
-from dev_org.core.main_watch import points_to
+from dev_org.core.merge.main_watch.main_watch import points_to
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from dev_org.core.main_runs import MainRun, Merge
+    from dev_org.model.results.main_runs import MainRun, Merge
 
 #: The title mark of a lesson issue; the red stretch's first commit follows it.
 LESSON_MARK = "Why main turned red"

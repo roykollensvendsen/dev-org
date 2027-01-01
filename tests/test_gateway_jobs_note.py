@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-GATEWAY = ROOT / "src" / "dev_org" / "gateway"
+GATEWAY = ROOT / "src" / "dev_org" / "adapters" / "gateway"
 NOTE = ROOT / "docs" / "design" / "gateway-jobs.md"
 OWN_FOLDERS = {"github", "board_read", "contracts", "tests", "__pycache__"}
 
@@ -45,11 +45,11 @@ def test_the_moved_job_has_its_own_folder() -> None:
 
 def test_the_module_list_shows_the_moved_job() -> None:
     page = ROOT / "docs" / "design" / "module-map.md"
-    assert "dev_org.gateway.outside_agents" in page.read_text(encoding="utf-8")
+    assert "dev_org.adapters.gateway.outside_agents" in page.read_text(encoding="utf-8")
 
 
 def test_no_code_imports_the_old_address() -> None:
     sources = list((ROOT / "src").rglob("*.py")) + list((ROOT / "tests").glob("*.py"))
-    old = "dev_org.gateway" + ".a2a"
+    old = "dev_org.adapters.gateway" + ".a2a"
     stale = [str(path) for path in sources if old in path.read_text(encoding="utf-8")]
     assert stale == []

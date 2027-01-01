@@ -9,12 +9,12 @@ from typing import TYPE_CHECKING, Any
 
 from textual.widgets import OptionList, TabbedContent
 
-from dev_org.commands import stats as stats_cmd
-from dev_org.tui import screens
-from dev_org.tui import stats as stats_tab
-from dev_org.tui.stats import StatsTab
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org.entries.commands import stats as stats_cmd
+from dev_org.entries.tui import screens
+from dev_org.entries.tui import stats as stats_tab
+from dev_org.entries.tui.stats import StatsTab
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
 
 if TYPE_CHECKING:
     from pathlib import Path

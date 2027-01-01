@@ -8,9 +8,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org.core.delivery import local_tests
-from dev_org.core.delivery.checks import ChecksMixin
-from dev_org.core.module_tests import CHOSEN_TESTS_ENV
+from dev_org.core.delivery.checks.module_tests import CHOSEN_TESTS_ENV
+from dev_org.core.delivery.steps.delivery import local_tests
+from dev_org.core.delivery.steps.delivery.checks import ChecksMixin
 
 if TYPE_CHECKING:
     import pathlib
@@ -139,10 +139,14 @@ def test_the_trace_keeps_each_check_steps_time_and_the_machine_load(tmp_path: pa
 
 def test_a_new_view_test_runs_the_guard_on_its_recorded_time() -> None:
     """PR #3747 went red in CI only: the delivery never ran the guard on view test times."""
-    root = Path(__file__).resolve().parents[5]
-    changed = ["src/dev_org/quality_reading.py", "src/dev_org/tui/tests/test_complexity_door.py"]
-    assert "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py" in local_tests.local_tests(
-        changed, root
+    root = Path(__file__).resolve().parents[7]
+    changed = [
+        "src/dev_org/service/journal/quality_reading.py",
+        "src/dev_org/entries/tui/tests/test_complexity_door.py",
+    ]
+    assert (
+        "src/dev_org/core/delivery/steps/delivery/tests/test_durations_cover_the_suite.py"
+        in local_tests.local_tests(changed, root)
     )
 
 
@@ -152,13 +156,16 @@ def test_a_new_import_runs_the_quality_ratchet_before_ci_does() -> None:
     The import made ``attempts`` less stable than four modules that import it,
     and the whole-system ratchet that refuses such breaks was never chosen locally.
     """
-    root = Path(__file__).resolve().parents[5]
+    root = Path(__file__).resolve().parents[7]
     changed = [
-        "src/dev_org/attempts/finish.py",
-        "src/dev_org/attempts/module.toml",
-        "src/dev_org/gateway/tests/test_seams.py",
+        "src/dev_org/service/delivery/attempts/finish.py",
+        "src/dev_org/service/delivery/attempts/module.toml",
+        "src/dev_org/adapters/gateway/tests/test_seams.py",
     ]
-    assert "src/dev_org/core/quality/tests/test_quality_ratchet.py" in local_tests.local_tests(changed, root)
+    assert (
+        "src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet.py"
+        in local_tests.local_tests(changed, root)
+    )
 
 
 def test_a_test_that_names_a_changed_file_by_its_path_is_picked(tmp_path: pathlib.Path) -> None:
@@ -168,8 +175,8 @@ def test_a_test_that_names_a_changed_file_by_its_path_is_picked(tmp_path: pathli
 
 
 def test_a_change_to_the_module_rule_picks_the_test_that_loads_it_by_path() -> None:
-    root = Path(__file__).resolve().parents[5]
-    chosen = local_tests.touching_tests(["src/dev_org/core/module_tests.py"], root)
+    root = Path(__file__).resolve().parents[7]
+    chosen = local_tests.touching_tests(["src/dev_org/core/delivery/checks/module_tests.py"], root)
     assert "tests/test_ci_module_tests.py" in chosen
 
 
@@ -189,28 +196,28 @@ def test_a_test_reaching_a_changed_module_through_two_others_is_picked(tmp_path:
 
 def test_pr_5769s_change_picks_both_tests_ci_was_red_on() -> None:
     """PR #5769 passed its local check and went red in CI on two tests it never picked (issue #5781)."""
-    root = Path(__file__).resolve().parents[5]
+    root = Path(__file__).resolve().parents[7]
     changed = [
         "scripts/ci_changes.py",
-        "src/dev_org/core/import_reach.py",
-        "src/dev_org/core/module_tests.py",
+        "src/dev_org/core/delivery/checks/import_reach.py",
+        "src/dev_org/core/delivery/checks/module_tests.py",
         "tests/test_import_reach.py",
-        "src/dev_org/core/delivery/tests/test_local_tests.py",
-        "src/dev_org/core/delivery/tests/test_redelivery_runs_red_tests.py",
+        "src/dev_org/core/delivery/steps/delivery/tests/test_local_tests.py",
+        "src/dev_org/core/delivery/steps/delivery/tests/test_redelivery_runs_red_tests.py",
     ]
     # The full reach finds both; the local check itself may run fewer where the
     # reach is most of the suite, and a redelivery adds CI's red tests (#5501, #5851).
     chosen = local_tests.touching_tests(changed, root)
     assert {
         "tests/test_ci_module_tests.py",
-        "src/dev_org/core/delivery/tests/test_local_tests_guards.py",
+        "src/dev_org/core/delivery/steps/delivery/tests/test_local_tests_guards.py",
     } <= set(chosen)
 
 
 def test_choosing_the_tests_of_a_one_file_change_stays_quick() -> None:
     """Choosing must stay a small part of the minutes the local check saves (issue #3211)."""
-    root = Path(__file__).resolve().parents[5]
+    root = Path(__file__).resolve().parents[7]
     started = time.perf_counter()
-    chosen = local_tests.local_tests(["src/dev_org/core/delivery/local_tests.py"], root)
+    chosen = local_tests.local_tests(["src/dev_org/core/delivery/steps/delivery/local_tests.py"], root)
     assert chosen
     assert time.perf_counter() - started < 15

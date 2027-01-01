@@ -16,7 +16,7 @@ from tests.test_architecture import MACHINES, SRC
 if TYPE_CHECKING:
     from pathlib import Path
 
-DOOR = SRC / "core" / "machines_door.py"
+DOOR = SRC / "model" / "machines" / "machines_door.py"
 
 
 def _from_machines(node: ast.stmt) -> bool:
@@ -40,9 +40,9 @@ def test_the_machines_door_defines_every_name_it_offers() -> None:
 
 
 def _outside_the_machines(path: Path) -> bool:
-    """Whether ``path`` lies outside the machines layer's own packages."""
-    top = "dev_org." + path.relative_to(SRC).parts[0]
-    return top not in MACHINES
+    """Whether ``path`` lies outside the machines layer's own packages, which sit in their layer folder."""
+    dotted = ".".join(("dev_org", *path.relative_to(SRC).with_suffix("").parts))
+    return not any(dotted == package or dotted.startswith(package + ".") for package in MACHINES)
 
 
 def test_no_module_outside_the_machines_only_re_exports_them() -> None:

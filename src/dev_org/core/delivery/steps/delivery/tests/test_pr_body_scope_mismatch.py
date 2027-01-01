@@ -10,9 +10,9 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery.engine_report import EngineReport
-from dev_org.core.delivery.pr_body import PrBodyMixin, PrFacts
-from dev_org.core.lifecycle import attempt_outcome
+from dev_org.core.delivery.steps.delivery.engine_report import EngineReport
+from dev_org.core.delivery.steps.delivery.pr_body import PrBodyMixin, PrFacts
+from dev_org.model.board.lifecycle import attempt_outcome
 
 if TYPE_CHECKING:
     import pathlib

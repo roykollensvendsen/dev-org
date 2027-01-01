@@ -12,13 +12,15 @@ import json
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, cli, completion
-from dev_org.mcp import views
-from dev_org.mcp.registry import AccessLevel
-from dev_org.mcp.server import McpServer
-from dev_org.mcp.service import McpService
-from dev_org.policy.engine import PolicyEngine
-from dev_org.state.store import InMemoryStore
+from dev_org import cli
+from dev_org.entries.api.mcp import views
+from dev_org.entries.api.mcp.registry import AccessLevel
+from dev_org.entries.api.mcp.server import McpServer
+from dev_org.entries.api.mcp.service import McpService
+from dev_org.entries.cli import completion
+from dev_org.foundation.policy.engine import PolicyEngine
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     import pytest

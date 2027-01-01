@@ -13,7 +13,7 @@ The wire form is one JSON object per line each way. A request is
 prints, from ``start``, so a client prints the same page (CLI-R40);
 ``say`` takes ``issue`` and ``text`` and runs the hub's own ``dev-org say``;
 an answer is ``{"ok": true, "result": ...}`` or ``{"ok": false, "error": "..."}``.
-The client side, :func:`dev_org.state.local_api_client.request`, needs only
+The client side, :func:`dev_org.foundation.state.local_api_client.request`, needs only
 the socket path and the token, so a session-profile process never opens the database.
 """
 
@@ -26,10 +26,10 @@ import socketserver
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.state.local_api_client import MAX_LINE
+from dev_org.foundation.state.local_api_client import MAX_LINE
 
 if TYPE_CHECKING:
-    from dev_org.rest.service import RestService
+    from dev_org.entries.api.rest.service import RestService
 
 #: The routes a local client may call, each a RestService method.
 ROUTES = ("events", "inbox", "send", "say")

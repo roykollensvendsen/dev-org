@@ -1,6 +1,6 @@
 """Read CI's checks on one commit and a pull request's head, for the GitHub adapter.
 
-The ready-on-CI look (``dev_org.core.ready_on_ci``, issues #1199 and #1367)
+The ready-on-CI look (``dev_org.core.merge.drafts.ready_on_ci``, issues #1199 and #1367)
 asks the gateway for each check's conclusion on a draft's head, and whether
 the draft is still open on that head. Until issue #1367 no gateway offered
 either, so every look waited for ever. This mixin is the GitHub side of
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.gateway.github.shapes import is_dirty
+from dev_org.adapters.gateway.github.shapes import is_dirty
 
 if TYPE_CHECKING:
     JSON = dict[str, Any]

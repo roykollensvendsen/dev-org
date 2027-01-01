@@ -14,7 +14,7 @@ from typing import Any
 from rich.console import Group
 from rich.text import Text
 
-from dev_org.tui.quality import rows as quality_rows
+from dev_org.entries.tui.quality import rows as quality_rows
 
 VIEW = "Sub-levels"
 TITLE = "Inside a layer: each module one level above the highest it imports there"

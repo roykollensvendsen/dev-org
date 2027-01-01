@@ -13,30 +13,30 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.merge import MergeService, MergeState
-from dev_org.core.merge.tests.test_likeness_gate import FakeGitHub, _pass
-from dev_org.core.merge_pass import WAITS_TEXT, draws_screen, hold_for_likeness, waiting_text
+from dev_org.core.merge.gate.merge_pass import WAITS_TEXT, draws_screen, hold_for_likeness, waiting_text
+from dev_org.core.merge.steps.merge import MergeService, MergeState
+from dev_org.core.merge.steps.merge.tests.test_likeness_gate import FakeGitHub, _pass
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 NOT_DRAWING = [
-    "src/dev_org/tui/tests/test_stats_charts.py",
-    "src/dev_org/tui/tests/real_trace_fixture.py",
-    "src/dev_org/tui/SPEC.md",
-    "src/dev_org/tui/AGENTS.md",
-    "src/dev_org/tui/module.toml",
-    "src/dev_org/tui/contracts/view.md",
+    "src/dev_org/entries/tui/tests/test_stats_charts.py",
+    "src/dev_org/entries/tui/tests/real_trace_fixture.py",
+    "src/dev_org/entries/tui/SPEC.md",
+    "src/dev_org/entries/tui/AGENTS.md",
+    "src/dev_org/entries/tui/module.toml",
+    "src/dev_org/entries/tui/contracts/view.md",
 ]
 
 DRAWING = [
-    "src/dev_org/tui/app.py",
-    "src/dev_org/tui/stats/charts.py",
+    "src/dev_org/entries/tui/app.py",
+    "src/dev_org/entries/tui/stats/charts.py",
 ]
 
 SHOTS = [
     "tests/snapshots/top/board-120.txt",
-    "src/dev_org/tui/tests/snapshots/top/board-120.txt",
+    "src/dev_org/entries/tui/tests/snapshots/top/board-120.txt",
     "docs/design/tui-demo/shots/real/board.svg",
 ]
 
@@ -53,7 +53,10 @@ def test_view_code_and_recorded_screens_draw_a_screen(path: str) -> None:
 
 def test_pr_changing_only_view_tests_and_documents_is_not_held(tmp_path: Path) -> None:
     github = FakeGitHub()
-    github.add("1446", ["src/dev_org/tui/tests/test_stats_charts.py", "src/dev_org/commands/needs.py"])
+    github.add(
+        "1446",
+        ["src/dev_org/entries/tui/tests/test_stats_charts.py", "src/dev_org/entries/commands/needs.py"],
+    )
     github.add("1455", NOT_DRAWING[2:])  # SPEC.md, AGENTS.md, module.toml and a contract
     events: list[tuple[str, dict[str, object]]] = []
 
@@ -65,17 +68,17 @@ def test_pr_changing_only_view_tests_and_documents_is_not_held(tmp_path: Path) -
 
 def test_pr_changing_view_code_is_held(tmp_path: Path) -> None:
     github = FakeGitHub()
-    github.add("20", ["src/dev_org/tui/SPEC.md", "src/dev_org/tui/app.py"])
+    github.add("20", ["src/dev_org/entries/tui/SPEC.md", "src/dev_org/entries/tui/app.py"])
     events: list[tuple[str, dict[str, object]]] = []
 
     assert _pass(github, tmp_path / "likeness.json", events) is None
-    assert ("merge.waits_for_likeness", {"pr": "20", "file": "src/dev_org/tui/app.py"}) in events
+    assert ("merge.waits_for_likeness", {"pr": "20", "file": "src/dev_org/entries/tui/app.py"}) in events
 
 
 @pytest.mark.parametrize("shot", SHOTS[:2])
 def test_pr_changing_only_a_recorded_screen_is_held(tmp_path: Path, shot: str) -> None:
     github = FakeGitHub()
-    github.add("30", ["src/dev_org/tui/tests/test_real_view_walk.py", shot])
+    github.add("30", ["src/dev_org/entries/tui/tests/test_real_view_walk.py", shot])
     events: list[tuple[str, dict[str, object]]] = []
 
     assert _pass(github, tmp_path / "likeness.json", events) is None
@@ -85,13 +88,13 @@ def test_pr_changing_only_a_recorded_screen_is_held(tmp_path: Path, shot: str) -
 
 def test_pass_message_names_the_drawing_file_of_a_held_pr(tmp_path: Path) -> None:
     github = FakeGitHub()
-    github.add("40", ["src/dev_org/tui/AGENTS.md", "src/dev_org/tui/board.py"])
-    github.add("41", ["src/dev_org/tui/SPEC.md"])
+    github.add("40", ["src/dev_org/entries/tui/AGENTS.md", "src/dev_org/entries/tui/board.py"])
+    github.add("41", ["src/dev_org/entries/tui/SPEC.md"])
     shaped = hold_for_likeness(github.list_open_prs(), github, None, tmp_path / "likeness.json")
     decision = MergeService(gateway=github, state=MergeState(shadow_rounds=0)).run_once(shaped)  # type: ignore[arg-type]
 
     message = waiting_text(decision.reason, shaped)
 
     assert WAITS_TEXT == "waits for the likeness check"
-    assert "PR #40 waits for the likeness check (src/dev_org/tui/board.py)" in message
+    assert "PR #40 waits for the likeness check (src/dev_org/entries/tui/board.py)" in message
     assert "PR #41" not in message.split(decision.reason, 1)[1]

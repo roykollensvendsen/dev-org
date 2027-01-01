@@ -27,8 +27,9 @@ import live_state_writes
 import pytest
 from _nested_run import plain_env
 
-from dev_org import cli, loop_control, service
-from dev_org.state import forms
+from dev_org import cli
+from dev_org.foundation.state import forms
+from dev_org.service.loop import loop_control, service
 
 if TYPE_CHECKING:
     import pathlib

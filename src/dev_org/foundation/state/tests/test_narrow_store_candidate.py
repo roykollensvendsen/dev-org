@@ -13,15 +13,20 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, get_protocol_members
 
-from dev_org.core.candidate import CandidateEnvironment
-from dev_org.core.ci_waiting import CiWaiter, CiWaitRecords
-from dev_org.core.evaluation import ReconciliationPolicy, ReplayEvaluator, ReplayEvent, ReplayRecords
-from dev_org.core.lifecycle import IN_PROGRESS, LifecycleRecords
-from dev_org.core.scheduler import ReadyTasks, Scheduler
-from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore, TaskStore
+from dev_org.core.board.loop.scheduler import ReadyTasks, Scheduler
+from dev_org.core.generation.judge.evaluation import (
+    ReconciliationPolicy,
+    ReplayEvaluator,
+    ReplayEvent,
+    ReplayRecords,
+)
+from dev_org.core.generation.switch.candidate import CandidateEnvironment
+from dev_org.core.merge.ci.ci_waiting import CiWaiter, CiWaitRecords
+from dev_org.foundation.state.models import Task
+from dev_org.foundation.state.store import InMemoryStore, TaskStore
+from dev_org.model.board.lifecycle import IN_PROGRESS, LifecycleRecords
 
-CORE = Path(__file__).resolve().parents[4] / "src" / "dev_org" / "core"
+CORE = Path(__file__).resolve().parents[5] / "src" / "dev_org" / "core"
 _START = datetime(2026, 12, 1, 8, 0, tzinfo=UTC)
 
 
@@ -109,8 +114,8 @@ def test_trials_and_replays_need_only_the_records_they_use() -> None:
 
 
 def test_trials_and_replays_do_not_take_the_whole_store() -> None:
-    assert "Store" in _names_used("from dev_org.state.store import Store")
-    for name in ("candidate.py", "evaluation.py"):
+    assert "Store" in _names_used("from dev_org.foundation.state.store import Store")
+    for name in ("generation/switch/candidate.py", "generation/judge/evaluation.py"):
         assert "Store" not in _names_used((CORE / name).read_text(encoding="utf-8")), name
 
     # The scheduler's one read is already among the lifecycle's operations.

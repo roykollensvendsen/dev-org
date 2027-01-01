@@ -1,6 +1,6 @@
 """The command lines of the gates one plan names, for CI's module job and a delivery's own check alike.
 
-The plan (:func:`dev_org.core.module_tests.plan`) says which files to lint,
+The plan (:func:`dev_org.core.delivery.checks.module_tests.plan`) says which files to lint,
 which to type, and which gates a change needs. ``dev-org check`` runs these
 lines for the files a delivery changed, and CI's ``module-tests`` job prints
 them from the plan's outputs and runs each, so the two cannot drift apart
@@ -15,8 +15,8 @@ import shlex
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery_upkeep.generators import GENERATORS
-from dev_org.core.module_tests import CONTRACT_GATE_NAME
+from dev_org.core.delivery.attempts.delivery_upkeep.generators import GENERATORS
+from dev_org.core.delivery.checks.module_tests import CONTRACT_GATE_NAME
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

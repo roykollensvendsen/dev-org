@@ -18,10 +18,12 @@ from typing import Any, ClassVar
 
 import pytest
 
-from dev_org import attempt_records, cli, workspace_wiring
-from dev_org.commands import stop_issue, stop_issue_wiring
-from dev_org.core.board_states import BoardWriteError
-from dev_org.gateway.board_dir import BoardDirError
+from dev_org import cli
+from dev_org.adapters.gateway.board_dir import BoardDirError
+from dev_org.entries.commands.stop import stop_issue, stop_issue_wiring
+from dev_org.model.board.board_states import BoardWriteError
+from dev_org.service.delivery import attempt_records
+from dev_org.service.hosts import workspace_wiring
 
 # Run in a fresh interpreter that refuses every gateway import, then stop issue 17
 # on a stand-in board and clock, and print what the stop did.
@@ -31,12 +33,12 @@ from datetime import datetime, timezone
 
 class _NoGateway(importlib.abc.MetaPathFinder):
     def find_spec(self, name, path=None, target=None):
-        if name == "dev_org.gateway" or name.startswith("dev_org.gateway."):
+        if name == "dev_org.adapters.gateway" or name.startswith("dev_org.adapters.gateway."):
             raise ImportError("gateway refused: " + name)
         return None
 
 sys.meta_path.insert(0, _NoGateway())
-from dev_org.commands import stop_issue
+from dev_org.entries.commands.stop import stop_issue
 
 class Board:
     cards = []
@@ -55,8 +57,8 @@ print(json.dumps({
     "code": code,
     "cards": Board.cards,
     "phase": stop_issue.load_attempts(state)["17"]["phase"],
-    "gateway": sorted(m for m in sys.modules if m.startswith("dev_org.gateway")),
-    "attempts": sorted(m for m in sys.modules if m.startswith("dev_org.attempts")),
+    "gateway": sorted(m for m in sys.modules if m.startswith("dev_org.adapters.gateway")),
+    "attempts": sorted(m for m in sys.modules if m.startswith("dev_org.service.delivery.attempts")),
 }))
 """
 
@@ -156,11 +158,14 @@ def test_a_stop_ends_an_attempt_stored_before_the_file_had_its_own_module(
 
 
 def test_the_stop_command_imports_nothing_from_the_attempts_package() -> None:
-    """The stop names ``dev_org.attempt_records`` for the stored attempts, never ``dev_org.attempts``."""
+    """The stop names ``dev_org.service.delivery.attempt_records`` for the stored attempts, never ``dev_org.service.delivery.attempts``."""
     command = _imported_modules(pathlib.Path(stop_issue.__file__))
-    assert "dev_org.attempt_records" in command
+    assert "dev_org.service.delivery.attempt_records" in command
     assert not [
-        name for name in command if name == "dev_org.attempts" or name.startswith("dev_org.attempts.")
+        name
+        for name in command
+        if name == "dev_org.service.delivery.attempts"
+        or name.startswith("dev_org.service.delivery.attempts.")
     ]
 
 
@@ -196,8 +201,8 @@ def test_the_stop_command_imports_nothing_from_the_gateway() -> None:
     command = _imported_modules(pathlib.Path(stop_issue.__file__))
     wiring = _imported_modules(pathlib.Path(stop_issue_wiring.__file__))
     root = _imported_modules(pathlib.Path(workspace_wiring.__file__))
-    assert not [name for name in command | wiring if name.startswith("dev_org.gateway")]
-    assert "dev_org.gateway.board_dir" in root
+    assert not [name for name in command | wiring if name.startswith("dev_org.adapters.gateway")]
+    assert "dev_org.adapters.gateway.board_dir" in root
 
 
 class _RefusingBoard:

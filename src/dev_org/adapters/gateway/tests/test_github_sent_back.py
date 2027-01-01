@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.sent_back import CONFLICT_EVENT, LIKENESS_EVENT, LIKENESS_MARK, SentBack
-from dev_org.gateway.github_sent_back import CONFLICT_HEADING, CONFLICT_MARK, sent_back_source
+from dev_org.adapters.gateway.github_sent_back import CONFLICT_HEADING, CONFLICT_MARK, sent_back_source
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.results.sent_back import CONFLICT_EVENT, LIKENESS_EVENT, LIKENESS_MARK, SentBack
 
 HEAD = "abc123"
 OLD = "def456"

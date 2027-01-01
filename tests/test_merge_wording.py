@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dev_org import completion
+from dev_org.entries.cli import completion
 
 SOURCE = Path(__file__).resolve().parent.parent / "src" / "dev_org"
 STALE = "one PR at a time"

@@ -16,8 +16,8 @@ from pathlib import Path
 import pytest
 from _nested_run import plain_env
 
-ROOT = Path(__file__).resolve().parents[4]
-TUI = ROOT / "src" / "dev_org" / "tui"
+ROOT = Path(__file__).resolve().parents[5]
+TUI = ROOT / "src" / "dev_org" / "entries" / "tui"
 
 
 def test_the_view_folder_holds_its_code_tests_and_recorded_screens():
@@ -33,7 +33,7 @@ def test_the_agent_file_says_purpose_imports_and_how_to_test():
     text = (TUI / "AGENTS.md").read_text(encoding="utf-8")
     for heading in ("## What it is for", "## What it may use", "## How to run its tests"):
         assert heading in text, heading
-    assert "uv run pytest src/dev_org/tui" in text
+    assert "uv run pytest src/dev_org/entries/tui" in text
 
 
 def test_the_main_specification_points_to_the_views_rules_instead_of_repeating_them():
@@ -42,7 +42,7 @@ def test_the_main_specification_points_to_the_views_rules_instead_of_repeating_t
     rule = "Tab moves forward and Shift+Tab back"
     assert rule in view
     assert rule not in shared
-    assert "../src/dev_org/tui/SPEC.md" in shared
+    assert "../src/dev_org/entries/tui/SPEC.md" in shared
 
 
 @pytest.mark.speed

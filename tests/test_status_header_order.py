@@ -14,9 +14,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org import cli, cli_view, settings
-from dev_org.commands import status as status_module
-from dev_org.commands.status import gather
+from dev_org import cli
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands import status as status_module
+from dev_org.entries.commands.status import gather
+from dev_org.service import settings
 
 NOW = datetime.now(UTC)
 BOARD_READ = NOW - timedelta(minutes=10)

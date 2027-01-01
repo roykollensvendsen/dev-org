@@ -18,24 +18,30 @@ import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import loop_control as _loop_control
-from dev_org import loop_events, settings, workspace_wiring
-from dev_org.backlog.closed_pulls import ClosedPulls
-from dev_org.core import ci_hold, merge_pass_clock, processes, spec_label, stale_review, workspace
-from dev_org.core import split as _split
-from dev_org.core.labels import label_names
-from dev_org.core.loop_cycle import in_stage
-from dev_org.core.merge import MergeFront, MergeStateStore, make_merge_policy
-from dev_org.core.merge.review_ask import ask_after_fix, mark_awaited
-from dev_org.core.pr_risk import risk_facts
-from dev_org.core.protected_paths import protected_changes_digest, protected_classes_for
-from dev_org.core.reconcile import ReconcileOperation, Reconciler
-from dev_org.core.review_facts import review_summary
-from dev_org.core.stall import watch as stall_watch
-from dev_org.gateway.github import GitHubAdapter
-from dev_org.loop_wiring import stall_facts
-from dev_org.loop_wiring.merged_issues import MergedIssues
-from dev_org.reconcilers import (
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.core.board.loop.loop_cycle import in_stage
+from dev_org.core.board.loop.reconcile import ReconcileOperation, Reconciler
+from dev_org.core.delivery.workspace import processes, workspace
+from dev_org.core.generation.switch.protected_paths import protected_changes_digest, protected_classes_for
+from dev_org.core.merge.gate import ci_hold, merge_pass_clock, stale_review
+from dev_org.core.merge.gate.pr_risk import risk_facts
+from dev_org.core.merge.gate.review_facts import review_summary
+from dev_org.core.merge.steps.merge import MergeFront, MergeStateStore, make_merge_policy
+from dev_org.core.merge.steps.merge.review_ask import ask_after_fix, mark_awaited
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.core.plan.slices import split as _split
+from dev_org.core.plan.spec import spec_label
+from dev_org.foundation.archive.backlog.closed_pulls import ClosedPulls
+from dev_org.foundation.state.trace_file import append_record
+from dev_org.model.names.labels import label_names
+from dev_org.service import settings
+from dev_org.service.hosts import workspace_wiring
+from dev_org.service.journal.sinks import records as _sinks
+from dev_org.service.loop import loop_control as _loop_control
+from dev_org.service.loop import loop_events
+from dev_org.service.loop.loop_wiring import stall_facts
+from dev_org.service.loop.loop_wiring.merged_issues import MergedIssues
+from dev_org.service.loop.reconcilers import (
     AttemptOnClosedIssueReconciler,
     BranchWithoutPrReconciler,
     EngineWithoutOwnerReconciler,
@@ -44,8 +50,6 @@ from dev_org.reconcilers import (
     StoreLockReconciler,
     WorktreeWithoutDeliveryReconciler,
 )
-from dev_org.sinks import records as _sinks
-from dev_org.state.trace_file import append_record
 
 #: The stage a look's ``loop.cycle_failed`` names when the stall watch's part of the pass raised.
 STALL_WATCH = "stall_watch"
@@ -53,9 +57,9 @@ STALL_WATCH = "stall_watch"
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.core.merge import MergeGateway
-    from dev_org.reconcilers import LockRecords
+    from dev_org.core.merge.steps.merge import MergeGateway
+    from dev_org.model.board.board import BoardIssue
+    from dev_org.service.loop.reconcilers import LockRecords
 
 
 def loop_merge_pass(

@@ -13,10 +13,10 @@ import argparse
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell
-from dev_org.commands import flow as flow_cmd
-from dev_org.state.models import Attempt, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.commands import flow as flow_cmd
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     import pytest
@@ -71,7 +71,7 @@ def _run_flow(monkeypatch: Patch, capsys: Out, store: InMemoryStore, since: str 
         del read_only
         return store
 
-    monkeypatch.setattr("dev_org.commands.durable_store.open_store", give_store)
+    monkeypatch.setattr("dev_org.entries.cli.durable_store.open_store", give_store)
     args = argparse.Namespace(json=False, stages=False, since=since)
     assert flow_cmd.flow(args) == int(cli_shell.Exit.OK)
     return capsys.readouterr().out.splitlines()

@@ -17,8 +17,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.workspace import housekeeping
-from dev_org.state import forms
+from dev_org.core.delivery.workspace.workspace import housekeeping
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     import pathlib

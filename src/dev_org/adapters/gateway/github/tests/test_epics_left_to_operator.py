@@ -22,10 +22,11 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from tests.test_board_forbidden_writes import BOARD, BODY, REPO, GitHub, github
 
-from dev_org import cli, gh_token
-from dev_org.commands import work
-from dev_org.gateway.github.client import GitHubClient
-from dev_org.gateway.github.tests.test_board_never_does import Call, changes
+from dev_org import cli
+from dev_org.adapters.gateway.github.client import GitHubClient
+from dev_org.adapters.gateway.github.tests.test_board_never_does import Call, changes
+from dev_org.entries.commands import work
+from dev_org.foundation.support import gh_token
 
 if TYPE_CHECKING:
     import subprocess

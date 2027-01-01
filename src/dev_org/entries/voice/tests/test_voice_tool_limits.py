@@ -16,13 +16,13 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.voice.look import LookService, limits
-from dev_org.voice.plugin import VoicePlugin
+from dev_org.entries.voice.look import LookService, limits
+from dev_org.entries.voice.plugin import VoicePlugin
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-FIXTURE = pathlib.Path(__file__).resolve().parents[4] / "example" / "shop"
+FIXTURE = pathlib.Path(__file__).resolve().parents[5] / "example" / "shop"
 
 #: Each look tool but status, and how the test asks it.
 LOOK_CALLS: dict[str, Callable[[VoicePlugin], dict[str, Any]]] = {

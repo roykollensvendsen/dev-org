@@ -14,10 +14,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from dev_org.agents.acp import watch
-from dev_org.agents.protocol import EngineError, ModelUnknownError
+from dev_org.adapters.agents.acp import watch
+from dev_org.adapters.agents.protocol import EngineError, ModelUnknownError
 
-ACP = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org" / "agents" / "acp"
+ACP = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org" / "adapters" / "agents" / "acp"
 
 
 def test_the_adapter_calls_the_watch_and_stays_under_800_lines() -> None:

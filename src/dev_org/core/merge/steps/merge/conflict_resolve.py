@@ -13,17 +13,17 @@ from __future__ import annotations
 import contextlib
 from typing import TYPE_CHECKING
 
-from dev_org.core.adapter_contracts.conflict import ConflictHandOff
-from dev_org.core.branches import is_delivery_branch
-from dev_org.core.labels import NEEDS_HUMAN_LABEL
-from dev_org.core.merge.conflict_give_up import last_returned, returns_on_head
-from dev_org.core.sent_back import DELIVERY_LIMIT, NOT_REBASABLE
+from dev_org.core.merge.steps.merge.conflict_give_up import last_returned, returns_on_head
+from dev_org.model.contracts.adapter_contracts.conflict import ConflictHandOff
+from dev_org.model.names.branches import is_delivery_branch
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL
+from dev_org.model.results.sent_back import DELIVERY_LIMIT, NOT_REBASABLE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
     from datetime import datetime
 
-    from dev_org.core.merge.model import MergeStatus, PullRequest
+    from dev_org.core.merge.steps.merge.model import MergeStatus, PullRequest
 
     Record = Callable[[str, dict[str, object], str], None]
 

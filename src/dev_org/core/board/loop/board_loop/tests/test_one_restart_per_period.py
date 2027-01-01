@@ -13,15 +13,15 @@ import subprocess
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.commands import upgrade
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_loop.tests.test_night_watch_restart_period import _Rig
-from dev_org.core.hub_upgrade import (
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop.tests.test_night_watch_restart_period import _Rig
+from dev_org.core.run.machines.hub_upgrade import (
     NIGHT_WATCH_OWNER,
     RESTART_OWNER_ENV,
     UPGRADED_EVENT,
     loop_owns_restarts,
 )
+from dev_org.entries.commands import upgrade
 
 if TYPE_CHECKING:
     import pytest

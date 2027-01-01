@@ -1,7 +1,7 @@
 """The core defines the engine contract, and no core module reaches for the old address (issue #3475).
 
 ADR-DEV-043 moves the engine and language contracts into
-``dev_org.core.adapter_contracts``. ``dev_org.agents.protocol`` stays only as
+``dev_org.model.contracts.adapter_contracts``. ``dev_org.adapters.agents.protocol`` stays only as
 a re-export for the adapters, so these tests pin both halves.
 """
 
@@ -14,14 +14,14 @@ import sys
 
 import pytest
 
-from dev_org.agents import protocol
-from dev_org.core.adapter_contracts import engine, language
+from dev_org.adapters.agents import protocol
+from dev_org.model.contracts.adapter_contracts import engine, language
 
 #: The providing side's test of the engine contract (RUN-R5, issue #6215).
-pytestmark = pytest.mark.contract("dev_org.agents:engine@1")
+pytestmark = pytest.mark.contract("dev_org.adapters.agents:engine@1")
 
-CORE = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org" / "core"
-OLD = "dev_org.agents.protocol"
+CORE = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org" / "core"
+OLD = "dev_org.adapters.agents.protocol"
 
 
 def _names(tree: ast.AST) -> set[str]:
@@ -58,10 +58,12 @@ def test_no_core_module_imports_the_engine_contract_from_the_agents() -> None:
 
 def test_the_guard_catches_every_form_of_the_old_import(tmp_path: pathlib.Path) -> None:
     (tmp_path / "deep").mkdir()
-    (tmp_path / "a.py").write_text("from dev_org.agents.protocol import EngineError\n")
-    (tmp_path / "deep" / "b.py").write_text("def f():\n    from dev_org.agents import protocol\n")
-    (tmp_path / "c.py").write_text("import dev_org.agents.protocol\n")
-    (tmp_path / "fine.py").write_text("from dev_org.core.adapter_contracts.engine import EngineError\n")
+    (tmp_path / "a.py").write_text("from dev_org.adapters.agents.protocol import EngineError\n")
+    (tmp_path / "deep" / "b.py").write_text("def f():\n    from dev_org.adapters.agents import protocol\n")
+    (tmp_path / "c.py").write_text("import dev_org.adapters.agents.protocol\n")
+    (tmp_path / "fine.py").write_text(
+        "from dev_org.model.contracts.adapter_contracts.engine import EngineError\n"
+    )
     assert old_address_readers(tmp_path) == ["a.py", "c.py", "deep/b.py"]
 
 

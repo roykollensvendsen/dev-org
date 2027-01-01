@@ -12,15 +12,15 @@ import ast
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org.core.merge import MergeFront, MergeStateStore, front, make_merge_policy
-from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
-from dev_org.gateway.service import GatewayService
+from dev_org.adapters.gateway.local import LocalBoard, LocalBoardAdapter
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.core.merge.steps.merge import MergeFront, MergeStateStore, front, make_merge_policy
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-    from dev_org.core.merge import MergeGateway
+    from dev_org.core.merge.steps.merge import MergeGateway
 
 
 class _MergeDouble:
@@ -64,4 +64,4 @@ def test_the_door_imports_nothing_from_the_gateway() -> None:
     tree = ast.parse(pathlib.Path(str(front.__file__)).read_text(encoding="utf-8"))
     names = [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
     assert names
-    assert not [name for name in names if name.startswith("dev_org.gateway")]
+    assert not [name for name in names if name.startswith("dev_org.adapters.gateway")]

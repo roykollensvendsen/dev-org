@@ -15,13 +15,17 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, delivery_wiring, hub_facts, loop_control, settings
-from dev_org.attempts import run as attempt_run
-from dev_org.commands import loop_stop_reason
-from dev_org.commands import status as status_module
-from dev_org.core import hub_checks
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
+from dev_org import cli
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.entries.commands import status as status_module
+from dev_org.entries.commands.work import loop_stop_reason
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.machines import hub_checks
+from dev_org.service import settings
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.delivery.attempts import run as attempt_run
+from dev_org.service.hosts import hub_facts
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     from pathlib import Path

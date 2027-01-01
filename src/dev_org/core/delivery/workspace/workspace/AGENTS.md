@@ -1,6 +1,6 @@
 # The delivery worktrees
 
-Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -8,7 +8,7 @@ Every delivery runs in its own git worktree, a separate working copy on its own
 branch. This module creates and reuses that copy, brings its branch up to date
 with main, keeps unfinished work, and removes what is left behind. A mistake
 here can lose work nobody else has. It never decides which issue is delivered;
-the delivery runner (`core/delivery/`) and the loop's clean-up call it.
+the delivery runner (`core/delivery/steps/delivery/`) and the loop's clean-up call it.
 
 ## What is here
 
@@ -45,16 +45,16 @@ or an adapter; the caller hands in git, the journal and the pull request list.
   A branch with a ready pull request is never restarted: the engine may get a
   turn at the conflict, and otherwise the delivery stops.
 - **A removed worktree folder** is moved under `keep/` in the state folder by
-  `dev_org.core.keep`, which deletes it only after seven days.
+  `dev_org.core.board.loop.keep`, which deletes it only after seven days.
 
 ## Rules
 
 - Never discard uncommitted work: keep it, or raise `DeliveryError` saying where.
 - Never remove a worktree that is locked, dirty or the shared checkout to free a branch.
-- Test against a throwaway repository: `src/dev_org/core/workspace/tests/test_workspace_worktrees.py`,
-  `src/dev_org/core/workspace/tests/test_workspace_preserve.py` and `src/dev_org/core/delivery/tests/test_rebase_handback.py`.
+- Test against a throwaway repository: `src/dev_org/core/delivery/workspace/workspace/tests/test_workspace_worktrees.py`,
+  `src/dev_org/core/delivery/workspace/workspace/tests/test_workspace_preserve.py` and `src/dev_org/core/delivery/steps/delivery/tests/test_rebase_handback.py`.
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-conflicts-and-rescue](../../../../skills/dev-org-conflicts-and-rescue/SKILL.md)
+- [dev-org-architecture](../../../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-conflicts-and-rescue](../../../../../../skills/dev-org-conflicts-and-rescue/SKILL.md)

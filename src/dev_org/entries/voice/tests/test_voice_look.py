@@ -23,12 +23,12 @@ import pytest
 from mcp.client.session import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
-from dev_org.identity import login_voice
-from dev_org.voice import look
-from dev_org.voice.plugin import INSTRUCTIONS
-from dev_org.voice.say import SIMULATED_PREFIX, build_say, check_say
+from dev_org.entries.voice import look
+from dev_org.entries.voice.plugin import INSTRUCTIONS
+from dev_org.entries.voice.say import SIMULATED_PREFIX, build_say, check_say
+from dev_org.foundation.support.identity import login_voice
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 MANIFEST = ROOT / "plugins" / "devorg" / "manifest.json"
 FIXTURE = ROOT / "example" / "shop"
 NOW = "2026-12-02T08:31:00Z"

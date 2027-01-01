@@ -1,6 +1,6 @@
 """The ``log`` command: the log page, its filters, its follow and its JSON.
 
-The page itself is built by :mod:`dev_org.core.views.log_view` from the records
+The page itself is built by :mod:`dev_org.core.observe.views.views.log_view` from the records
 of the one store (LOG-R10 to LOG-R23). This module is the command's own
 argument handling and the few facts the page needs from the world: where
 the store is, the terminal's width, the moment of reading, and whether
@@ -25,14 +25,22 @@ import sys
 from datetime import UTC, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
-from dev_org import cli_errors, cli_shell
-from dev_org.commands import log_follow
-from dev_org.commands.log_follow import FollowSettings, Window
-from dev_org.core.log_door import FileLogStore, LogError, LogReadRefusedError, LogRecord, LogTail, log_view
-from dev_org.profile import hub_client_token
-from dev_org.sinks.records import log_store
-from dev_org.state import forms
-from dev_org.state.local_api_client import request
+from dev_org.core.observe.log.log_door import (
+    FileLogStore,
+    LogError,
+    LogReadRefusedError,
+    LogRecord,
+    LogTail,
+    log_view,
+)
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.commands.log import log_follow
+from dev_org.entries.commands.log.log_follow import FollowSettings, Window
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.local_api_client import request
+from dev_org.foundation.support.profile import hub_client_token
+from dev_org.service.journal.sinks.records import log_store
+from dev_org.service.loop import cli_errors
 
 if TYPE_CHECKING:
     import argparse

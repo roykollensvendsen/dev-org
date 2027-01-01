@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org.core.board_states import STATE_COLUMN, IssueFacts, now_of, state_of
+from dev_org.model.board.board_states import STATE_COLUMN, IssueFacts, now_of, state_of
 
 NOW = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
 EARLIER = NOW - timedelta(minutes=2)

@@ -12,7 +12,7 @@ suite there, because dev-org runs it after the engine stops (issue #2995).
 
 from __future__ import annotations
 
-from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
+from dev_org.adapters.agents.test_scope import AFFECTED_TESTS_RULE
 
 #: Where each sent and returned file sits, below the machine's root home.
 KEY_FILE = "model.key"

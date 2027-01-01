@@ -12,13 +12,13 @@ import argparse
 import json
 from typing import TYPE_CHECKING
 
-from dev_org import loop_events
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter
-from dev_org.gateway.clock import Clock
-from dev_org.gateway.tests.test_seams import cet, look, seam
-from dev_org.loop_control import start as loop_start
+from dev_org.adapters.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter
+from dev_org.adapters.gateway.clock import Clock
+from dev_org.adapters.gateway.tests.test_seams import cet, look, seam
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop import loop_events
+from dev_org.service.loop.loop_control import start as loop_start
 
 if TYPE_CHECKING:
     import types

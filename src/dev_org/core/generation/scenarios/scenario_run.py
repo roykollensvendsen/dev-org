@@ -11,13 +11,13 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, replace
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.adapter_contracts.scenario import PENDING, CaseObservation, CaseWatch
-from dev_org.core.scenario import reset
+from dev_org.core.generation.scenarios.scenario import reset
+from dev_org.model.contracts.adapter_contracts.scenario import PENDING, CaseObservation, CaseWatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from dev_org.core.scenario import Scenario, ScenarioBoard, ScenarioCase
+    from dev_org.core.generation.scenarios.scenario import Scenario, ScenarioBoard, ScenarioCase
 
 __all__ = [
     "PENDING",

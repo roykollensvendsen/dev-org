@@ -18,16 +18,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.core import pr_risk
-from dev_org.core.labels import LABELS, ensure, label_names, missing, priority_label, type_labels
-from dev_org.core.quality.measure import import_edges, measure, module_of
-from dev_org.core.quality.profile import load
-from dev_org.quality_reading import python_adapter
+from dev_org.core.merge.gate import pr_risk
+from dev_org.core.observe.quality.quality.measure import import_edges, measure, module_of
+from dev_org.core.observe.quality.quality.profile import load
+from dev_org.model.names.labels import LABELS, ensure, label_names, missing, priority_label, type_labels
+from dev_org.service.journal.quality_reading import python_adapter
 
 if TYPE_CHECKING:
-    from dev_org.core.adapter_contracts.language import FileFacts
+    from dev_org.model.contracts.adapter_contracts.language import FileFacts
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[7]
 SPEC_PAGE = ROOT / "spec" / "surfaces" / "board-and-issues.md"
 
 
@@ -145,11 +145,11 @@ def test_label_names_live_in_the_labels_module_and_nowhere_in_the_merge_risk():
 
 def test_the_hold_on_red_ci_reads_label_names_without_the_merge_risk():
     """The hold on red CI imports the labels module, never the merge risk and its merge pass (issue #4204)."""
-    tree = ast.parse((ROOT / "src" / "dev_org" / "core" / "ci_hold.py").read_text())
+    tree = ast.parse((ROOT / "src" / "dev_org" / "core" / "merge" / "gate" / "ci_hold.py").read_text())
     imported = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
 
-    assert "dev_org.core.labels" in imported
-    assert "dev_org.core.pr_risk" not in imported
+    assert "dev_org.model.names.labels" in imported
+    assert "dev_org.core.merge.gate.pr_risk" not in imported
 
 
 def test_a_change_to_the_merge_pass_no_longer_reaches_the_hold_on_red_ci():
@@ -158,7 +158,7 @@ def test_a_change_to_the_merge_pass_no_longer_reaches_the_hold_on_red_ci():
     Before the move the hold reached the whole merge pass, over forty modules.
     """
     doc = measure(ROOT / "src" / "dev_org", adapter=python_adapter(), profile=load(ROOT))
-    row = next(row for row in doc["modules"] if row["module"] == "core.ci_hold")
+    row = next(row for row in doc["modules"] if row["module"] == "core.merge.gate.ci_hold")
 
     assert row["reach"] <= 4
 
@@ -185,10 +185,10 @@ def _modules_reached_from(start: str) -> set[str]:
 
 def test_the_stall_watch_no_longer_depends_on_the_merge_risk():
     """The stall watch takes only the hold's wording, so it skips the merge risk (issues #4204, #4938)."""
-    reached = _modules_reached_from("core.stall")
+    reached = _modules_reached_from("core.observe.watch.stall")
 
-    assert "core.ci_hold_text" in reached
-    assert "core.pr_risk" not in reached
+    assert "core.merge.gate.ci_hold_text" in reached
+    assert "core.merge.gate.pr_risk" not in reached
 
 
 def _label_names_sources(path: Path) -> set[str]:
@@ -210,4 +210,4 @@ def test_every_user_takes_label_names_from_the_labels_module():
     }
 
     assert len(users) >= 3
-    assert all(sources == {"dev_org.core.labels"} for sources in users.values()), users
+    assert all(sources == {"dev_org.model.names.labels"} for sources in users.values()), users

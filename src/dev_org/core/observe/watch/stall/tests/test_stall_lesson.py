@@ -9,11 +9,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from dev_org.core import merge_pass
-from dev_org.core.board import BoardIssue, pick, slice_reasons
-from dev_org.core.slice_parser import parse_slice
-from dev_org.core.stall import lesson as stall_lesson
-from dev_org.core.stall import watch as stall_watch
+from dev_org.core.merge.gate import merge_pass
+from dev_org.core.observe.watch.stall import lesson as stall_lesson
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.model.board.board import BoardIssue, pick, slice_reasons
+from dev_org.model.slices.slice_parser import parse_slice
 
 
 class FakeBoard:
@@ -92,7 +92,7 @@ def test_first_stall_files_one_prio_1_issue_with_facts_and_criterion(tmp_path: P
 #: without one fails in the watch itself), and the skip rule counts passes.
 EVERY_RULE = sorted({*stall_watch.LIMITS, stall_watch.SKIPPED_AGAIN})
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[7]
 
 
 def _filed(rule: str, folder: Path) -> BoardIssue:
@@ -234,7 +234,7 @@ def test_merge_pass_files_lesson_and_is_never_stopped_by_github(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """In the real merge hook a stall files a lesson; with GitHub down the pass still answers."""
-    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "s.json")
+    monkeypatch.setattr("dev_org.core.observe.watch.stall_memory.STATE_PATH", tmp_path / "s.json")
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     monkeypatch.setenv("DEVORG_CONFIG_DIR", str(tmp_path))
     # a red PR that was already pending for 20 minutes stalls on this pass

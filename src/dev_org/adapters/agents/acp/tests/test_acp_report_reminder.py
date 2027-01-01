@@ -19,11 +19,11 @@ import pathlib
 
 import pytest
 
-from dev_org.agents.acp import subjects
-from dev_org.agents.acp.adapter import AcpAdapter
-from dev_org.agents.protocol import DeliveryPartialError
-from dev_org.agents.report_shape import REPORT_REMINDER
-from dev_org.state.models import Attempt, Task
+from dev_org.adapters.agents.acp import subjects
+from dev_org.adapters.agents.acp.adapter import AcpAdapter
+from dev_org.adapters.agents.protocol import DeliveryPartialError
+from dev_org.adapters.agents.report_shape import REPORT_REMINDER
+from dev_org.foundation.state.models import Attempt, Task
 
 
 def _standing_connection(workspace, *, report_on_first_prompt: bool = False):

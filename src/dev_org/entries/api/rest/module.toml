@@ -5,15 +5,15 @@
 # under uses; the module's own parts are always allowed.
 
 [module]
-name = "dev_org.rest"
+name = "dev_org.entries.api.rest"
 uses = [
-    "dev_org.core.comm",
-    "dev_org.entry_service",
-    "dev_org.identity",
-    "dev_org.issued_tokens",
-    "dev_org.policy.engine",
-    "dev_org.state.local_api_client",
-    "dev_org.state.models",
+    "dev_org.core.run.sessions.comm",
+    "dev_org.service.loop.entry_service",
+    "dev_org.foundation.support.identity",
+    "dev_org.foundation.support.issued_tokens",
+    "dev_org.foundation.policy.engine",
+    "dev_org.foundation.state.local_api_client",
+    "dev_org.foundation.state.models",
 ]
 
 # Who looks after the entry for local programs: read by dev-org who and the delivery brief.

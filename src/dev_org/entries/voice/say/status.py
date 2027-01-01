@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.voice.say.common import (
+from dev_org.entries.voice.say.common import (
     _ago,
     _ago_from,
     _capitalised,
@@ -29,7 +29,7 @@ from dev_org.voice.say.common import (
     parse_time,
     quote_text,
 )
-from dev_org.voice.say.needs import needs_spoken, stall_sentences
+from dev_org.entries.voice.say.needs import needs_spoken, stall_sentences
 
 if TYPE_CHECKING:
     from datetime import datetime

@@ -381,7 +381,7 @@ jobs:
       # lint / type / test steps below would find no ruff, mypy or pytest.
       - run: uv sync --locked --all-extras
       - name: Let the backup tests use the service's own pg_dump
-        # src/dev_org/state/tests/test_backup.py runs pg_dump/pg_restore inside the database
+        # src/dev_org/foundation/state/tests/test_backup.py runs pg_dump/pg_restore inside the database
         # container so the tools match the server version. The service
         # container is the only postgres:16 container on this runner; without
         # its name the backup tests would skip even though the database is up.
@@ -627,7 +627,7 @@ jobs:
           version: "0.12.13"
       - run: uv sync --locked --all-extras
       - name: Let the backup tests use the service's own pg_dump
-        # src/dev_org/state/tests/test_backup.py runs pg_dump/pg_restore inside the database
+        # src/dev_org/foundation/state/tests/test_backup.py runs pg_dump/pg_restore inside the database
         # container so the tools match the server version. The service
         # container is the only postgres:16 container on this runner; without
         # its name the backup tests would skip even though the database is up.
@@ -649,7 +649,7 @@ jobs:
           MODULE_TESTS: ${{ needs.changes.outputs.tests }}
           DEVORG_TEST_PG_DSN: host=localhost port=5432 dbname=devorg user=postgres password=devorg
         run: |
-          uv run python -m dev_org.commands.check_plan > "$RUNNER_TEMP/gates.txt"
+          uv run python -m dev_org.entries.commands.check.check_plan > "$RUNNER_TEMP/gates.txt"
           while IFS= read -r gate; do
             echo "gate: $gate"
             bash -c "$gate" < /dev/null

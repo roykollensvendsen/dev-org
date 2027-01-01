@@ -7,9 +7,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import dev_org
-from dev_org.commands.diagnosis_wiring import delivery_holder, diagnosing_sink, diagnosis_for, fixing_pr
-from dev_org.core import attempt_claim
-from dev_org.core.failure_diagnosis import DEFERRED, DIAGNOSED
+from dev_org.core.delivery.attempts import attempt_claim
+from dev_org.core.delivery.failures.failure_diagnosis import DEFERRED, DIAGNOSED
+from dev_org.entries.commands.diagnose.diagnosis_wiring import (
+    delivery_holder,
+    diagnosing_sink,
+    diagnosis_for,
+    fixing_pr,
+)
 
 _Events = list[tuple[str, dict[str, object]]]
 
@@ -114,7 +119,7 @@ def test_an_unreadable_board_still_lets_the_failure_be_diagnosed(tmp_path: Path)
 
 
 def test_the_work_loop_builds_its_diagnosis_with_the_board_host() -> None:
-    work = Path(dev_org.__file__).parent / "commands" / "work.py"
+    work = Path(dev_org.__file__).parent / "entries" / "commands" / "work" / "__init__.py"
     tree = ast.parse(work.read_text(encoding="utf-8"))
     calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
     (built,) = [call for call in calls if ast.unparse(call.func) == "diagnosis_wiring.diagnosis_for"]

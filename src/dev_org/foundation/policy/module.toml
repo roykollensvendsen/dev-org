@@ -5,9 +5,9 @@
 # uses; the module's own parts are always allowed.
 
 [module]
-name = "dev_org.policy"
+name = "dev_org.foundation.policy"
 uses = [
-    "dev_org.state.models",
+    "dev_org.foundation.state.models",
 ]
 
 # Who looks after the access rules: read by dev-org who and the delivery brief.

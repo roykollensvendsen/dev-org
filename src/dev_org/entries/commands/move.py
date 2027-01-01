@@ -15,15 +15,17 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import cli_errors, cli_shell, quality_reading
-from dev_org.commands import modules
-from dev_org.core import quality_door as quality
-from dev_org.core.adapter_contracts.move import MOVED
+from dev_org.core.observe.quality import quality_door as quality
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.commands import modules
+from dev_org.model.contracts.adapter_contracts.move import MOVED
+from dev_org.service.journal import quality_reading
+from dev_org.service.loop import cli_errors
 
 if TYPE_CHECKING:
     import argparse
 
-    from dev_org.core.adapter_contracts.language import FileFacts, LanguageAdapter
+    from dev_org.model.contracts.adapter_contracts.language import FileFacts, LanguageAdapter
 
 
 def move(args: argparse.Namespace) -> int:

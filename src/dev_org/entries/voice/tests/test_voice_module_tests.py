@@ -12,8 +12,8 @@ import sys
 import tomllib
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[4]
-DECLARATION = ROOT / "src" / "dev_org" / "voice" / "module.toml"
+ROOT = Path(__file__).resolve().parents[5]
+DECLARATION = ROOT / "src" / "dev_org" / "entries" / "voice" / "module.toml"
 
 
 def _named() -> list[str]:
@@ -37,7 +37,7 @@ def _imports_voice(file: Path) -> bool:
     if "voice" not in text:
         return False  # most tests, and parsing them all is slow
     names = [name for node in ast.walk(ast.parse(text)) for name in _imported(node)]
-    return any(f"{name}.".startswith("dev_org.voice.") for name in names)
+    return any(f"{name}.".startswith("dev_org.entries.voice.") for name in names)
 
 
 def _unnamed(root: Path, named: list[str]) -> list[str]:
@@ -52,10 +52,10 @@ def test_every_voice_test_is_named(tmp_path: Path) -> None:
     tests = tmp_path / "tests"
     tests.mkdir()
     (tests / "test_voice_name_only.py").write_text("import json\n")
-    (tests / "test_whole.py").write_text("import dev_org.voice\n")
-    (tests / "test_part.py").write_text("def test_x():\n    from dev_org.voice.say import status\n")
-    (tests / "test_from_package.py").write_text("from dev_org import voice\n")
-    (tests / "test_other.py").write_text("from dev_org.voices import x  # dev_org.voice\n")
+    (tests / "test_whole.py").write_text("import dev_org.entries.voice\n")
+    (tests / "test_part.py").write_text("def test_x():\n    from dev_org.entries.voice.say import status\n")
+    (tests / "test_from_package.py").write_text("from dev_org.entries import voice\n")
+    (tests / "test_other.py").write_text("from dev_org.entries.voices import x  # dev_org.entries.voice\n")
     assert _unnamed(tmp_path, ["tests/test_whole.py"]) == [
         "tests/test_from_package.py",
         "tests/test_part.py",
@@ -70,20 +70,20 @@ def test_a_voice_change_runs_only_the_voice_tests() -> None:
     """The script CI runs, given a change of the plug-in alone."""
     done = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "ci_changes.py"), "pull_request"],
-        input="src/dev_org/voice/plugin.py\n",
+        input="src/dev_org/entries/voice/plugin.py\n",
         capture_output=True,
         text=True,
         check=True,
     )
     named = _named()
-    assert "src/dev_org/voice/tests/test_voice_plugin_start.py" in named
+    assert "src/dev_org/entries/voice/tests/test_voice_plugin_start.py" in named
     lines = done.stdout.splitlines()
-    assert lines[:3] == ["code=false", "docs=false", "folders=src/dev_org/voice"]
+    assert lines[:3] == ["code=false", "docs=false", "folders=src/dev_org/entries/voice"]
     # The module's own tests folder runs whole, next to the tests the declaration names.
-    assert lines[3] == f"tests={' '.join(sorted([*named, 'src/dev_org/voice/tests']))}"
-    assert lines[4] == "lint=src/dev_org/voice/plugin.py"
+    assert lines[3] == f"tests={' '.join(sorted([*named, 'src/dev_org/entries/voice/tests']))}"
+    assert lines[4] == "lint=src/dev_org/entries/voice/plugin.py"
     # The typed check covers the plug-in and, besides it, only voice tests.
     typed = lines[5].removeprefix("typed=").split()
-    assert typed[0] == "src/dev_org/voice/plugin.py"
+    assert typed[0] == "src/dev_org/entries/voice/plugin.py"
     assert set(typed[1:]) <= set(named)
     assert lines[6:] == ["gates=contract"]

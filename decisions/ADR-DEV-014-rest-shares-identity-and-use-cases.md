@@ -17,8 +17,8 @@ import of a concrete adapter from the core.
 
 As of this decision the repository has one inbound protocol entry: the MCP
 server, placed as a top-level composition root beside the CLI (ADR-DEV-013).
-It owns identity verification in `src/dev_org/mcp/identity.py` and the
-insight/action use cases in `src/dev_org/mcp/service.py`, wiring the store,
+It owns identity verification in `src/dev_org/entries/api/mcp/identity.py` and the
+insight/action use cases in `src/dev_org/entries/api/mcp/service.py`, wiring the store,
 `QueueInsight`, and `PolicyEngine` together.
 
 The REST entry is a second, separate protocol entry that binds the same core
@@ -89,8 +89,8 @@ log records which boundary acted.
 
 ## Related
 
-- `src/dev_org/rest/` (the REST entry), `src/dev_org/service.py` (the shared
-  entry use cases), `src/dev_org/identity.py` (the shared verifier),
+- `src/dev_org/rest/` (the REST entry), `src/dev_org/service/loop/service.py` (the shared
+  entry use cases), `src/dev_org/foundation/support/identity.py` (the shared verifier),
   `src/dev_org/mcp/` (the MCP entry now delegating to both).
 - `tests/test_a77_rest_mcp_equivalence.py` (A77 evidence; the architectural
   guard shared with `tests/test_architecture.py`).

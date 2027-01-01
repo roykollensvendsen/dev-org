@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.log import KEPT_FILENAME, STORE_FILENAME
+from dev_org.core.observe.log.log import KEPT_FILENAME, STORE_FILENAME
 
 if TYPE_CHECKING:
     from pathlib import Path

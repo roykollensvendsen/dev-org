@@ -2,7 +2,7 @@
 
 The merge pass decides whether a failed required check broke while setting
 up the job (an image pull, a runner error) and so deserves one rerun
-(``dev_org.core.ci_rerun``, issue #1076). This mixin is the GitHub side of
+(``dev_org.core.merge.ci.ci_rerun``, issue #1076). This mixin is the GitHub side of
 that contract: it reads each failed job's failed steps, run attempt and log
 tail, and asks GitHub Actions to rerun a run's failed jobs. It lives apart
 from ``github.py`` so that large file does not grow.
@@ -17,14 +17,14 @@ import urllib.parse
 import urllib.request
 from typing import IO, TYPE_CHECKING, Any, TypeGuard, override
 
-from dev_org.gateway import pr_ready
-from dev_org.gateway.github.ci_checks import GitHubCiChecksMixin
-from dev_org.gateway.github.main_watch import GitHubMainWatchMixin
-from dev_org.gateway.github.milestone import GitHubMilestoneMixin
-from dev_org.gateway.github.plan_change import GitHubPlanChangeMixin
-from dev_org.gateway.github.pr_diff import GitHubPrDiffMixin
-from dev_org.gateway.github.shapes import latest_runs
-from dev_org.gateway.pr_shots import GitHubShotsMixin
+from dev_org.adapters.gateway import pr_ready
+from dev_org.adapters.gateway.github.ci_checks import GitHubCiChecksMixin
+from dev_org.adapters.gateway.github.main_watch import GitHubMainWatchMixin
+from dev_org.adapters.gateway.github.milestone import GitHubMilestoneMixin
+from dev_org.adapters.gateway.github.plan_change import GitHubPlanChangeMixin
+from dev_org.adapters.gateway.github.pr_diff import GitHubPrDiffMixin
+from dev_org.adapters.gateway.github.shapes import latest_runs
+from dev_org.adapters.gateway.pr_shots import GitHubShotsMixin
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator

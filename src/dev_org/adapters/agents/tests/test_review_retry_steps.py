@@ -10,10 +10,10 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core import review_retry
-from dev_org.core.board import BoardIssue
-from dev_org.core.review_retry import CONFLICT_EVENT, REVIEW_EVENT, Review, ReviewRetry, SentBack
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.merge.gate import review_retry
+from dev_org.core.merge.gate.review_retry import CONFLICT_EVENT, REVIEW_EVENT, Review, ReviewRetry, SentBack
+from dev_org.model.board.board import BoardIssue
 
 KEY = "2586"
 

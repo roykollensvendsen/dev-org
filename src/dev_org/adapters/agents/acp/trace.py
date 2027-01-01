@@ -14,13 +14,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.state.trace_file import append_record
+from dev_org.foundation.state.trace_file import append_record
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from dev_org.state.models import Task
+    from dev_org.foundation.state.models import Task
 
 Snapshots = list[dict[str, object]]
 

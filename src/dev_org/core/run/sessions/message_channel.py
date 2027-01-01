@@ -35,13 +35,13 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.state.messages import Message, MessageInbox
-from dev_org.state.models import Checkpoint, Event
+from dev_org.foundation.state.messages import Message, MessageInbox
+from dev_org.foundation.state.models import Checkpoint, Event
 
 if TYPE_CHECKING:
-    from dev_org.core.adapter_contracts.engine import AgentAdapter
-    from dev_org.core.handover import HandoverService
-    from dev_org.state.models import Task
+    from dev_org.core.delivery.attempts.handover import HandoverService
+    from dev_org.foundation.state.models import Task
+    from dev_org.model.contracts.adapter_contracts.engine import AgentAdapter
 
 
 class MessageEvents(Protocol):

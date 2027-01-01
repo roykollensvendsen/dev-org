@@ -292,7 +292,7 @@ class Draft(qd.QualityDemo):
 
         Some picture programs drop the blanks a run starts with, which moved the
         plain numbers left and not the coloured ones. The demo runs without
-        dev-org installed, so it carries its own copy of dev_org.tui.pictures.
+        dev-org installed, so it carries its own copy of dev_org.entries.tui.pictures.
         """
         def split(run: re.Match[str]) -> str:
             start, x, middle, length, end, blanks, text = run.groups()

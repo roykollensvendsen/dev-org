@@ -15,9 +15,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from dev_org import cli_shell
-from dev_org.core.board import BoardIssue, pick
-from dev_org.core.board_states import (
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.entries.cli import cli_shell
+from dev_org.model.board.board import BoardIssue, pick
+from dev_org.model.board.board_states import (
     COLUMNS,
     NOW_LIMIT,
     STATE_COLUMN,
@@ -36,7 +37,6 @@ from dev_org.core.board_states import (
     stamp,
     state_of,
 )
-from dev_org.gateway.github import GitHubAdapter
 
 NOW = datetime(2026, 12, 2, 9, 31, tzinfo=ZoneInfo("Europe/Oslo"))
 

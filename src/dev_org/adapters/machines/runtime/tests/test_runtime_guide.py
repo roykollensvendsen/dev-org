@@ -7,15 +7,15 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.commands import who
-from dev_org.core.board_files import EXPERT_LIMIT
-from dev_org.core.module_tests import chosen_tests
+from dev_org.core.delivery.checks.module_tests import chosen_tests
+from dev_org.entries.commands import who
+from dev_org.model.board.board_files import EXPERT_LIMIT
 
 if TYPE_CHECKING:
     import pytest
 
-ROOT = Path(__file__).resolve().parents[4]
-FOLDER = ROOT / "src" / "dev_org" / "runtime"
+ROOT = Path(__file__).resolve().parents[6]
+FOLDER = ROOT / "src" / "dev_org" / "adapters" / "machines" / "runtime"
 GUIDE = FOLDER / "AGENTS.md"
 
 
@@ -55,7 +55,9 @@ def test_the_runtime_guide_covers_purpose_files_rules_and_skills() -> None:
 
 def test_every_runtime_file_is_named_in_the_guide() -> None:
     missing = _unnamed(FOLDER, GUIDE.read_text(encoding="utf-8"))
-    assert missing == [], f"src/dev_org/runtime/AGENTS.md does not name {', '.join(missing)}"
+    assert missing == [], (
+        f"src/dev_org/adapters/machines/runtime/AGENTS.md does not name {', '.join(missing)}"
+    )
 
 
 def test_a_runtime_file_the_guide_does_not_list_is_found(tmp_path: Path) -> None:
@@ -66,12 +68,12 @@ def test_a_runtime_file_the_guide_does_not_list_is_found(tmp_path: Path) -> None
 
 
 def test_who_names_the_runtime_guide(capsys: pytest.CaptureFixture[str]) -> None:
-    args = argparse.Namespace(target="src/dev_org/runtime/places.py", json=False)
+    args = argparse.Namespace(target="src/dev_org/adapters/machines/runtime/places.py", json=False)
     assert who.who(args, root=ROOT) == 0
-    assert "module expert: src/dev_org/runtime/AGENTS.md" in capsys.readouterr().out
+    assert "module expert: src/dev_org/adapters/machines/runtime/AGENTS.md" in capsys.readouterr().out
 
 
 def test_a_change_to_the_runtime_alone_runs_this_guide_test() -> None:
-    chosen = chosen_tests(["src/dev_org/runtime/places.py"], ROOT)
+    chosen = chosen_tests(["src/dev_org/adapters/machines/runtime/places.py"], ROOT)
     here = Path(__file__).resolve().relative_to(ROOT).as_posix()
     assert [test for test in chosen if f"{here}/".startswith(f"{test}/")] != [], chosen

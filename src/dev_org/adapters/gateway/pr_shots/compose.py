@@ -5,7 +5,7 @@ A reader needs the context round a change, so a close-up is never drawn
 whole before window on the left under a red BEFORE heading, the whole after
 window on the right under a green AFTER heading, 40 px apart, with a red box
 round every changed run of cells on both. The changes come from the screens'
-text, cell by cell (:mod:`dev_org.gateway.pr_shots.cells`), so a faint label
+text, cell by cell (:mod:`dev_org.adapters.gateway.pr_shots.cells`), so a faint label
 is never missed (issue #5713).
 """
 
@@ -15,12 +15,12 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.gateway.pr_shots import cells
+from dev_org.adapters.gateway.pr_shots import cells
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from dev_org.gateway.pr_shots.cells import Grid, Run
+    from dev_org.adapters.gateway.pr_shots.cells import Grid, Run
 
 #: The space between the two windows, and round the picture's edge.
 GAP = 40

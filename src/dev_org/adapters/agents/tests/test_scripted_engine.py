@@ -8,12 +8,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.agents import registry
-from dev_org.agents.registry import EngineBuild
-from dev_org.agents.scripted_engine import ScriptedEngine, scripted_mode
-from dev_org.core.adapter_contracts.engine import EngineError
-from dev_org.core.engine_error import failure_kind, failure_status
-from dev_org.state.models import Attempt, Task
+from dev_org.adapters.agents import registry
+from dev_org.adapters.agents.registry import EngineBuild
+from dev_org.adapters.agents.scripted_engine import ScriptedEngine, scripted_mode
+from dev_org.core.delivery.failures.engine_error import failure_kind, failure_status
+from dev_org.foundation.state.models import Attempt, Task
+from dev_org.model.contracts.adapter_contracts.engine import EngineError
 
 if TYPE_CHECKING:
     import pathlib

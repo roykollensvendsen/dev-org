@@ -1,6 +1,6 @@
 """The parts of the status and next answers, one small function each (issue #2240).
 
-:mod:`dev_org.voice.look.data` assembles the two answers; this module shapes
+:mod:`dev_org.entries.voice.look.data` assembles the two answers; this module shapes
 each part of them from the board's issues: which issues run, what follows,
 what ended today, why the pick was picked. Nothing here reads a file. A
 part that lists issues takes ``objects``, the caller's way of turning issues
@@ -13,8 +13,8 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from dev_org.voice.look.records import LOCAL_ZONE
-from dev_org.voice.say import parse_time
+from dev_org.entries.voice.look.records import LOCAL_ZONE
+from dev_org.entries.voice.say import parse_time
 
 Issue = dict[str, Any]
 #: Turns a list of issues into the objects an answer carries.

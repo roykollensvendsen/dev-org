@@ -4,8 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.board import BoardIssue, read_slice
-from dev_org.core.dependency_graph import CircleError, DependencyGraph, circle_text, deliver, link, split
+from dev_org.model.board.board import BoardIssue, read_slice
+from dev_org.model.board.dependency_graph import (
+    CircleError,
+    DependencyGraph,
+    circle_text,
+    deliver,
+    link,
+    split,
+)
 
 
 def _issue(number: int, depends: tuple[int, ...] = (), epic: int | None = None) -> BoardIssue:

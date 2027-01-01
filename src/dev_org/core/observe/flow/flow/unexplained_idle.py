@@ -5,7 +5,7 @@ past its limit while ready issues wait, and a relief that acts on the item
 most waited on records ``flow.relieved`` (issue #3622). :class:`UnexplainedIdle`
 reads those events as the loop sends them. When a named spell ends, or
 outlasts a second limit, with no rule that explains it, it asks
-:func:`~dev_org.core.flow.lesson.decide` what is due: one ``prio:1`` lesson
+:func:`~dev_org.core.observe.flow.flow.lesson.decide` what is due: one ``prio:1`` lesson
 issue with the spell's ``flow.idle`` records and their skip reasons, a comment
 on the lesson already open for the same item, or nothing for a spell a rule
 explains or one too short. A spell is acted on once, however many passes see
@@ -27,16 +27,21 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow.lesson import GRACE, decide, open_idle_lessons
-from dev_org.core.flow.relief_effect import INEFFECTIVE, ReliefEffect, relief_lesson
-from dev_org.core.flow.response import LESSON_LABELS
-from dev_org.core.flow.unexplained import LESSON_LABEL, UNEXPLAINED, explaining_rule, unexplained_payload
+from dev_org.core.observe.flow.flow.lesson import GRACE, decide, open_idle_lessons
+from dev_org.core.observe.flow.flow.relief_effect import INEFFECTIVE, ReliefEffect, relief_lesson
+from dev_org.core.observe.flow.flow.response import LESSON_LABELS
+from dev_org.core.observe.flow.flow.unexplained import (
+    LESSON_LABEL,
+    UNEXPLAINED,
+    explaining_rule,
+    unexplained_payload,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from datetime import datetime
 
-    from dev_org.core.flow.response import LessonBoard
+    from dev_org.core.observe.flow.flow.response import LessonBoard
 
 
 @dataclass

@@ -12,9 +12,9 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core import lifecycle
-from dev_org.core.lifecycle import CriterionEvidence, criterion_evidence
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.model.board import lifecycle
+from dev_org.model.board.lifecycle import CriterionEvidence, criterion_evidence
 
 TEXT = "The cart total includes shipping."
 TEST = "tests/test_cart.py::test_total"

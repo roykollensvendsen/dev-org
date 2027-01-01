@@ -19,13 +19,13 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from dev_org.agents.scripted_engine import ScriptedEngine
-from dev_org.core import checks_handback
-from dev_org.core.delivery import DeliveryRunner
-from dev_org.core.delivery.tests.test_draft_closes_after_three import _Gateway, _repo
-from dev_org.core.epic import END_MARKER, START_MARKER
-from dev_org.core.lifecycle import OUTCOME_COMPLETE, AttemptOutcome, CriterionEvidence
-from dev_org.gateway.board_dir import WRITES_FILENAME, BoardDirAdapter
+from dev_org.adapters.agents.scripted_engine import ScriptedEngine
+from dev_org.adapters.gateway.board_dir import WRITES_FILENAME, BoardDirAdapter
+from dev_org.core.delivery.checks import checks_handback
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.core.delivery.steps.delivery.tests.test_draft_closes_after_three import _Gateway, _repo
+from dev_org.core.plan.spec.epic import END_MARKER, START_MARKER
+from dev_org.model.board.lifecycle import OUTCOME_COMPLETE, AttemptOutcome, CriterionEvidence
 
 if TYPE_CHECKING:
     import pathlib
@@ -168,7 +168,7 @@ class _Delivery:
     def run(self) -> dict[str, object]:
         """Run the runner's own ``deliver`` once, judged complete, to an open pull request."""
         judged = AttemptOutcome(OUTCOME_COMPLETE, (CriterionEvidence(1, "thanks", "Checked: passed."),))
-        self.patch.setattr("dev_org.core.delivery.attempt.attempt_outcome", lambda **_: judged)
+        self.patch.setattr("dev_org.core.delivery.steps.delivery.attempt.attempt_outcome", lambda **_: judged)
         runner = DeliveryRunner(
             workspace=self.work,
             gateway=cast("Any", self.gateway),

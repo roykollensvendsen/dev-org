@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING
 import _live_folders_guard
 import pytest
 
-from dev_org.state import forms
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -85,7 +85,7 @@ def complaint(trace: Path, before: Taken, after: Taken, suspects: list[str]) -> 
     text = f"the operator's live trace {trace} changed during the suite ({sizes}) (LOG-R9, DEL-R38)"
     if suspects:
         text += "; it changed while these ran: " + ", ".join(suspects)
-    return text + "; give the test a config folder of its own through dev_org.state.forms"
+    return text + "; give the test a config folder of its own through dev_org.foundation.state.forms"
 
 
 #: The trace when the session started, and the tests that ran while it changed.

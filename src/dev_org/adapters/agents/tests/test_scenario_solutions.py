@@ -6,10 +6,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.agents.scripted_engine import solution_branch
+from dev_org.adapters.agents.scripted_engine import solution_branch
 from dev_org.cli import build_parser
-from dev_org.commands import scenario as scenario_cmd
-from dev_org.core.scenario import SOLUTION_PREFIX
+from dev_org.core.generation.scenarios.scenario import SOLUTION_PREFIX
+from dev_org.entries.commands import scenario as scenario_cmd
 
 if TYPE_CHECKING:
     import pathlib

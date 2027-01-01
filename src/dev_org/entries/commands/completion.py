@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.cli_shell import Exit, result
-from dev_org.completion import script as completion_script
+from dev_org.entries.cli.cli_shell import Exit, result
+from dev_org.entries.cli.completion import script as completion_script
 
 if TYPE_CHECKING:
     import argparse

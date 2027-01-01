@@ -11,7 +11,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MODULE = ROOT / "src" / "dev_org" / "tui" / "module.toml"
+MODULE = ROOT / "src" / "dev_org" / "entries" / "tui" / "module.toml"
 
 
 def missing_tests(module_file: Path, root: Path) -> list[str]:

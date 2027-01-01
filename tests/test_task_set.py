@@ -18,8 +18,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.step_ins import count_step_ins
-from dev_org.core.task_set import (
+from dev_org.core.generation.build.task_set import (
     PASS_COUNT,
     PASS_HOURS,
     REFERENCE_DIR,
@@ -34,6 +33,7 @@ from dev_org.core.task_set import (
     run_pass,
     setup_pass,
 )
+from dev_org.core.generation.judge.step_ins import count_step_ins
 
 if TYPE_CHECKING:
     from pathlib import Path

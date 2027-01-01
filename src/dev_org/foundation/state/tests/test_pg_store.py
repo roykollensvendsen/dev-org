@@ -25,9 +25,16 @@ import _pg
 import psycopg
 import pytest
 
-from dev_org.state import PostgresStore
-from dev_org.state.models import Attempt, CiWaitCondition, Event, KnowledgeRecord, Reservation, Task
-from dev_org.state.pg import pg_migrations
+from dev_org.foundation.state import PostgresStore
+from dev_org.foundation.state.models import (
+    Attempt,
+    CiWaitCondition,
+    Event,
+    KnowledgeRecord,
+    Reservation,
+    Task,
+)
+from dev_org.foundation.state.pg import pg_migrations
 
 
 @pytest.fixture
@@ -381,18 +388,20 @@ PG_PARTS = ("pg_store", "pg_graph", "pg_migrations", "pg_operations", "pg_sessio
 
 
 def test_the_postgresql_files_live_in_their_own_folder_with_no_old_address() -> None:
-    state = Path(__file__).resolve().parents[4] / "src" / "dev_org" / "state"
+    state = Path(__file__).resolve().parents[5] / "src" / "dev_org" / "foundation" / "state"
     assert [part for part in PG_PARTS if not (state / "pg" / f"{part}.py").is_file()] == []
     assert [part for part in PG_PARTS if (state / f"{part}.py").exists()] == []
-    assert [part for part in PG_PARTS if importlib.util.find_spec(f"dev_org.state.{part}") is not None] == []
-    assert importlib.import_module("dev_org.state.pg.pg_store").PostgresStore is PostgresStore
+    assert [
+        part for part in PG_PARTS if importlib.util.find_spec(f"dev_org.foundation.state.{part}") is not None
+    ] == []
+    assert importlib.import_module("dev_org.foundation.state.pg.pg_store").PostgresStore is PostgresStore
 
 
 #: An import that still reads one of the store's files from ``state`` itself, not from ``state.pg``.
 _PARTS = "|".join(PG_PARTS)
 OLD_IMPORT = re.compile(
-    rf"dev_org\.state\.({_PARTS})\b"
-    rf"|from dev_org\.state import (\([^)]*|[^\n]*)\b({_PARTS})\b"
+    rf"dev_org\.foundation\.state\.({_PARTS})\b"
+    rf"|from dev_org\.foundation\.state import (\([^)]*|[^\n]*)\b({_PARTS})\b"
     rf"|from \.({_PARTS}) import"
 )
 
@@ -403,7 +412,7 @@ def _old_imports(path: Path) -> list[str]:
 
 
 def test_no_file_in_src_or_tests_reads_the_store_from_its_old_address() -> None:
-    root = Path(__file__).resolve().parents[4]
+    root = Path(__file__).resolve().parents[5]
     files = sorted((root / "src").rglob("*.py")) + sorted((root / "tests").rglob("*.py"))
     files.remove(Path(__file__).resolve())  # this file's own examples of the old forms
     found = [line for path in files for line in _old_imports(path)]
@@ -412,10 +421,10 @@ def test_no_file_in_src_or_tests_reads_the_store_from_its_old_address() -> None:
 
 def test_the_old_address_pattern_catches_each_old_form() -> None:
     old = (
-        "from dev_org.state.pg_store import PostgresStore",
-        "from dev_org.state import PostgresStore, pg_migrations",
-        "from dev_org.state import (\n    pg_graph,\n)",
+        "from dev_org.foundation.state.pg_store import PostgresStore",
+        "from dev_org.foundation.state import PostgresStore, pg_migrations",
+        "from dev_org.foundation.state import (\n    pg_graph,\n)",
         "from .pg_sessions import save_session",
     )
     assert [text for text in old if not OLD_IMPORT.search(text)] == []
-    assert OLD_IMPORT.search("from dev_org.state.pg import pg_migrations") is None
+    assert OLD_IMPORT.search("from dev_org.foundation.state.pg import pg_migrations") is None

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dev_org.core import retry_failures
-from dev_org.core.carry_over import LeftBehind, brief_section
+from dev_org.core.delivery.attempts import retry_failures
+from dev_org.core.delivery.attempts.carry_over import LeftBehind, brief_section
 
 
 def test_brief_names_kept_work_three_tests_conflicts_and_answer() -> None:

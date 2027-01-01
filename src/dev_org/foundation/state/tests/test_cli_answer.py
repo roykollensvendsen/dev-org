@@ -23,13 +23,14 @@ from typing import get_protocol_members
 import pytest
 
 from dev_org import cli
-from dev_org.agents.protocol import ATTEMPT_ENV
-from dev_org.commands import answer as answer_command
-from dev_org.commands import durable_store, message_wiring
-from dev_org.commands import status as status_module
-from dev_org.core.message_channel import MessageEvents
-from dev_org.state.models import Event, Task
-from dev_org.state.store import InMemoryStore, TaskStore
+from dev_org.adapters.agents.protocol import ATTEMPT_ENV
+from dev_org.core.run.sessions.message_channel import MessageEvents
+from dev_org.entries.cli import durable_store
+from dev_org.entries.commands import answer as answer_command
+from dev_org.entries.commands import status as status_module
+from dev_org.entries.commands.message import message_wiring
+from dev_org.foundation.state.models import Event, Task
+from dev_org.foundation.state.store import InMemoryStore, TaskStore
 
 NOW = datetime(2026, 12, 2, 9, 31, tzinfo=UTC).astimezone()
 
@@ -96,7 +97,7 @@ def _patch_log(
 @pytest.fixture(autouse=True)
 def fix_now(monkeypatch: pytest.MonkeyPatch) -> None:
     """A fixed moment for the ``at <time>`` line."""
-    from dev_org.commands import answer as answer_module  # noqa: PLC0415 - a seam to the module under test
+    from dev_org.entries.commands import answer as answer_module  # noqa: PLC0415 - a seam to the module under test
 
     monkeypatch.setattr(answer_module, "_now", lambda: NOW)
 

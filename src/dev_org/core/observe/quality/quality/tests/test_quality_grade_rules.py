@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import jobs as quality_jobs
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import stability
-from dev_org.core.quality.profile import CLEAN
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import jobs as quality_jobs
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import stability
+from dev_org.core.observe.quality.quality.profile import CLEAN
 
 if TYPE_CHECKING:
     from pathlib import Path

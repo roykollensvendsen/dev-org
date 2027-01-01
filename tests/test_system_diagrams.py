@@ -17,18 +17,19 @@ PAGE = DOCS / "system-diagrams.md"
 OVERVIEW = DOCS / "system-overview.puml"
 SRC = ROOT / "src" / "dev_org"
 
-_PATH = re.compile(r"\b((?:core|agents|gateway|state|loop_wiring|loop_control)/[\w/]+(?:\.py)?)")
+#: A module path under one of the six layer folders (ADR-DEV-047).
+_PATH = re.compile(r"\b((?:foundation|model|adapters|core|service|entries)/[\w/]+(?:\.py)?)")
 
 RUNNING_PARTS = {
-    "core/board_loop": "board loop",
-    "core/delivery": "delivery runner",
-    "core/delivery/checks": "delivery checks",
-    "agents/claude_code": "Claude Code",
-    "agents/acp": "OpenCode",
-    "core/ci_handback": "CI hand-back",
-    "core/merge": "merge pass",
-    "core/backlog_groom": "backlog groomer",
-    "core/flow": "flow watch",
+    "core/board/loop/board_loop": "board loop",
+    "core/delivery/steps/delivery": "delivery runner",
+    "core/delivery/steps/delivery/checks": "delivery checks",
+    "adapters/agents/claude_code": "Claude Code",
+    "adapters/agents/acp": "OpenCode",
+    "core/merge/ci/ci_handback": "CI hand-back",
+    "core/merge/steps/merge": "merge pass",
+    "model/backlog/backlog_groom": "backlog groomer",
+    "core/observe/flow/flow": "flow watch",
 }
 
 PLANNED = ("Worker API", "webhook", "Podman", "A2A")

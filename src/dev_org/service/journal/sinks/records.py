@@ -13,15 +13,15 @@ import re
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org import settings
-from dev_org.core.log import FileLogStore, LogError, LogRecord
-from dev_org.hub_store import open_hub_store
-from dev_org.sinks.log_place import chosen_store
-from dev_org.sinks.record_builders import RECORD_BUILDERS, FollowedEvent
-from dev_org.state.models import Attempt, Task
-from dev_org.state.store import AttemptStore, EventStore, TaskStore
-from dev_org.state.trace_event import event_from_trace
-from dev_org.state.trace_file import append_record
+from dev_org.core.observe.log.log import FileLogStore, LogError, LogRecord
+from dev_org.foundation.state.models import Attempt, Task
+from dev_org.foundation.state.store import AttemptStore, EventStore, TaskStore
+from dev_org.foundation.state.trace_event import event_from_trace
+from dev_org.foundation.state.trace_file import append_record
+from dev_org.service import settings
+from dev_org.service.hosts.hub_store import open_hub_store
+from dev_org.service.journal.sinks.log_place import chosen_store
+from dev_org.service.journal.sinks.record_builders import RECORD_BUILDERS, FollowedEvent
 
 if TYPE_CHECKING:
     import pathlib
@@ -37,7 +37,7 @@ def log_store(place: str | pathlib.Path | None = None) -> FileLogStore:
     """The one log store, from the one log setting (LOG-R2, LOG-R9).
 
     This composition root (ADR-DEV-013) chooses the concrete store: the
-    core contract in :mod:`dev_org.core.log` knows the record shape, the
+    core contract in :mod:`dev_org.core.observe.log.log` knows the record shape, the
     closed catalogue and the order, never where the store lives. The
     place comes from ``place``, else the ``DEVORG_LOG_DIR`` setting,
     else the operator default; a ``[log] copy`` setting copies it (t-GH-913).

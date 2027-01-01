@@ -15,9 +15,9 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality.profile import CLEAN
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality.profile import CLEAN
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -76,8 +76,8 @@ def _measure(tmp_path: Path, name: str, files: Mapping[str, str], *, groups: boo
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(text)
     profile = CLEAN if groups else replace(CLEAN, groups={})
-    if name == "moved":  # the commands folder the profile splits has moved too
-        profile = replace(profile, split=("core", "entries.commands"))
+    if name != "moved":  # today's commands folder sat at the top, where the profile no longer splits
+        profile = replace(profile, split=("core", "commands"))
     doc: dict[str, Any] = quality.measure(root, adapter=PythonAdapter(), profile=profile)
     return doc
 

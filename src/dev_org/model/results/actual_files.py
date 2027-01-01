@@ -10,8 +10,8 @@ The block stands between two marker lines (BOARD-R47). A new write replaces
 only that block; every other part of the body stays as written, ``## Expected
 files`` and a person's own ``## Actual files`` included. This module holds only
 the text rule that writes the block; reading it is part of the issue grammar in
-:mod:`dev_org.core.slice_parser`, which the board reads anyway (issue #5309).
-Writing the block onto the board is :mod:`dev_org.core.actual_files_record`
+:mod:`dev_org.model.slices.slice_parser`, which the board reads anyway (issue #5309).
+Writing the block onto the board is :mod:`dev_org.core.delivery.checks.actual_files_record`
 (issue #4890).
 """
 
@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core import slice_parser
+from dev_org.model.slices import slice_parser
 
 if TYPE_CHECKING:
     import collections.abc

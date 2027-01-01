@@ -34,8 +34,8 @@ from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
-from dev_org.core.machines_door import GO_SWITCH, SpendRefused
-from dev_org.state.operation_journal import PostgresOperationJournal
+from dev_org.foundation.state.operation_journal import PostgresOperationJournal
+from dev_org.model.machines.machines_door import GO_SWITCH, SpendRefused
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

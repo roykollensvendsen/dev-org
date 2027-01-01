@@ -18,9 +18,9 @@ import pytest
 from _nested_run import plain_env
 from claude_agent_sdk import ClaudeAgentOptions, ResultMessage
 
-from dev_org.agents.claude_code import ClaudeCodeAdapter
-from dev_org.agents.delivery_tmp import TMP_VARIABLES, delivery_tmp_path, with_delivery_tmp
-from dev_org.state.models import Attempt, Task
+from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
+from dev_org.adapters.agents.delivery_tmp import TMP_VARIABLES, delivery_tmp_path, with_delivery_tmp
+from dev_org.foundation.state.models import Attempt, Task
 
 if TYPE_CHECKING:
     import pathlib

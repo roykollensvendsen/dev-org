@@ -10,8 +10,8 @@ from typing import Any
 
 from rich.text import Text
 
-from dev_org.tui import board_order
-from dev_org.tui.widgets import (
+from dev_org.entries.tui import board_order
+from dev_org.entries.tui.widgets import (
     WIDE,
     WIDEST,
     ago,
@@ -19,7 +19,7 @@ from dev_org.tui.widgets import (
     hub_name,
     spent_of_cap,
 )
-from dev_org.tui.world import AMBER, HELD, RED, YEL, Hub, Issue, Session, World, at, mk, ref
+from dev_org.entries.tui.world import AMBER, HELD, RED, YEL, Hub, Issue, Session, World, at, mk, ref
 
 Cols = list[tuple[str, int]]
 Rows = list[tuple[str, list[Any]]]

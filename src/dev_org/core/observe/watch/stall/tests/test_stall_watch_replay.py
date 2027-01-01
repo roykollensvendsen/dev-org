@@ -17,15 +17,16 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core import merge_pass, stall_memory
-from dev_org.core.stall import lesson as stall_lesson
-from dev_org.core.stall import relief as stall_relief
-from dev_org.core.stall import watch as stall_watch
+from dev_org.core.merge.gate import merge_pass
+from dev_org.core.observe.watch import stall_memory
+from dev_org.core.observe.watch.stall import lesson as stall_lesson
+from dev_org.core.observe.watch.stall import relief as stall_relief
+from dev_org.core.observe.watch.stall import watch as stall_watch
 
 if TYPE_CHECKING:
     import pytest
 
-TRACE = (Path(__file__).resolve().parents[5] / "tests") / "fixtures" / "stall" / "conflict-head-1604.jsonl"
+TRACE = (Path(__file__).resolve().parents[7] / "tests") / "fixtures" / "stall" / "conflict-head-1604.jsonl"
 Event = tuple[datetime, str, dict[str, object]]
 
 
@@ -75,7 +76,7 @@ def _no_process(*args: object, **_kwargs: object) -> None:
 def _isolate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the replay's memory in a test folder and refuse every subprocess."""
     memory = tmp_path / "stalls.json"
-    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", memory)
+    monkeypatch.setattr("dev_org.core.observe.watch.stall_memory.STATE_PATH", memory)
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", memory.with_name("likeness.json"))
     monkeypatch.setattr(stall_lesson, "trace_path", lambda: TRACE)
     for name in ("run", "Popen", "check_output", "check_call", "call"):

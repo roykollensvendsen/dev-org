@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from dev_org.core.flow.diagnosis import Diagnosis, Finding
+    from dev_org.core.observe.flow.flow.diagnosis import Diagnosis, Finding
 
 #: The prefix every merge-side finding's kind carries.
 MERGE = "merge-"

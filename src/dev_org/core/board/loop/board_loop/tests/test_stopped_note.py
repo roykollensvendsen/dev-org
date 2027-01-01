@@ -13,14 +13,14 @@ import pytest
 from tests.test_board_loop import issue
 from tests.test_stopped_note_posted import CRASH, ISSUE, NOT_MET, REFUSED, _BrokenEngine, _Rig
 
-from dev_org.core import checks_handback
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.lifecycle import OUTCOME_FAILED
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.checks import checks_handback
+from dev_org.model.board.lifecycle import OUTCOME_FAILED
 
 if TYPE_CHECKING:
     import pathlib
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 OTHER = "GH-2784"
 

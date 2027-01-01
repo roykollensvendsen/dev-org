@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.backlog import archive, closed_pulls
-from dev_org.commands import show_kept_pull
-from dev_org.core import board_front
+from dev_org.core.board.issues import board_front
+from dev_org.entries.commands.show import show_kept_pull
+from dev_org.foundation.archive.backlog import archive, closed_pulls
 
 if TYPE_CHECKING:
     from pathlib import Path

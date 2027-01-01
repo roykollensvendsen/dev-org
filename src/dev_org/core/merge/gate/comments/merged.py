@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core import comments
+from dev_org.core.merge.gate import comments
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

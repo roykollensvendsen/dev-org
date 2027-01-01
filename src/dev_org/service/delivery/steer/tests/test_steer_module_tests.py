@@ -14,11 +14,11 @@ from pathlib import Path
 
 from tests.test_architecture import _dev_org_targets, _within
 
-from dev_org.core.module_tests import classify, read_modules
+from dev_org.core.delivery.checks.module_tests import classify, read_modules
 
-ROOT = Path(__file__).resolve().parents[4]
-STEER = "dev_org.steer"
-STEER_FILE = "src/dev_org/steer/__init__.py"
+ROOT = Path(__file__).resolve().parents[6]
+STEER = "dev_org.service.delivery.steer"
+STEER_FILE = "src/dev_org/service/delivery/steer/__init__.py"
 #: The folder's own tests folder, which holds this file.
 OWN_TESTS = Path(__file__).parent.relative_to(ROOT).as_posix()
 
@@ -49,7 +49,7 @@ def _unnamed(root: Path, named: set[str]) -> list[str]:
 def test_a_steer_change_runs_only_the_named_tests() -> None:
     result = classify([STEER_FILE], "pull_request", read_modules(ROOT))
     assert result["code"] == "false", "the whole suite would run"
-    assert result["folders"] == "src/dev_org/steer"
+    assert result["folders"] == "src/dev_org/service/delivery/steer"
     named = _named_tests()
     assert OWN_TESTS in named
     assert set(result["tests"].split()) == named
@@ -59,7 +59,9 @@ def test_the_list_of_tests_is_not_copied_into_this_file() -> None:
     """A second, hand-typed copy made two lists clash on every merge (PR #6476)."""
     named = _named_tests()
     copied = _copied(Path(__file__).read_text(encoding="utf-8"), named)
-    assert copied == set(), f"read these from src/dev_org/steer/module.toml instead: {sorted(copied)}"
+    assert copied == set(), (
+        f"read these from src/dev_org/service/delivery/steer/module.toml instead: {sorted(copied)}"
+    )
     # A copy written as a set of strings is seen.
     entry = min(named)
     assert _copied(f"TESTS = {{{entry!r}}}\n", named) == {entry}
@@ -76,7 +78,7 @@ def test_the_copy_that_clashed_in_pr_6476_is_seen() -> None:
 
 
 def test_a_change_to_the_guide_alone_runs_the_guide_test() -> None:
-    result = classify(["src/dev_org/steer/AGENTS.md"], "pull_request", read_modules(ROOT))
+    result = classify(["src/dev_org/service/delivery/steer/AGENTS.md"], "pull_request", read_modules(ROOT))
     assert result["code"] == "false", "the whole suite would run"
     assert OWN_TESTS in result["tests"].split()
 
@@ -84,7 +86,7 @@ def test_a_change_to_the_guide_alone_runs_the_guide_test() -> None:
 def test_every_test_that_imports_steer_is_named() -> None:
     named = _named_tests()
     missing = _unnamed(ROOT, named)
-    assert missing == [], f"add to the tests in src/dev_org/steer/module.toml: {missing}"
+    assert missing == [], f"add to the tests in src/dev_org/service/delivery/steer/module.toml: {missing}"
     # Taken off the list, a test outside the folder that imports it is reported by its name.
     outside = min(test for test in named if test.endswith(".py"))
     assert _unnamed(ROOT, named - {outside}) == [outside]
@@ -92,11 +94,11 @@ def test_every_test_that_imports_steer_is_named() -> None:
 
 def test_each_way_to_import_steer_is_seen(tmp_path: Path) -> None:
     samples = {
-        "tests/test_whole.py": "from dev_org import cli, steer\n",
-        "tests/test_name.py": "from dev_org.steer import _can_steer\n",
-        "tests/deep/test_inside.py": "def test_x():\n    import dev_org.steer\n",
-        "src/dev_org/tui/tests/test_view.py": "from dev_org import steer as s\n",
-        "tests/test_command.py": "from dev_org.commands import steer\n",
+        "tests/test_whole.py": "from dev_org.service.delivery import attempts, steer\n",
+        "tests/test_name.py": "from dev_org.service.delivery.steer import _can_steer\n",
+        "tests/deep/test_inside.py": "def test_x():\n    import dev_org.service.delivery.steer\n",
+        "src/dev_org/entries/tui/tests/test_view.py": "from dev_org.service.delivery import steer as s\n",
+        "tests/test_command.py": "from dev_org.entries.commands import steer\n",
     }
     for name, text in samples.items():
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)

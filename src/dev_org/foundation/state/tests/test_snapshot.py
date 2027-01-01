@@ -28,12 +28,14 @@ from dev_org.core import (
     SnapshotService,
     TaskLifecycle,
 )
-from dev_org.core.activation import ActivationGates
-from dev_org.core.scheduler import Scheduler
-from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore
+from dev_org.core.board.loop.scheduler import Scheduler
+from dev_org.core.generation.switch.activation import ActivationGates
+from dev_org.foundation.state.models import Task
+from dev_org.foundation.state.store import InMemoryStore
 
-SNAPSHOT_SOURCE = Path(__file__).resolve().parents[4] / "src" / "dev_org" / "core" / "snapshot.py"
+SNAPSHOT_SOURCE = (
+    Path(__file__).resolve().parents[5] / "src" / "dev_org" / "core" / "run" / "machines" / "snapshot.py"
+)
 
 
 def make_task(task_id: str = "t-1", *, priority: str = "P2") -> Task:

@@ -1,9 +1,9 @@
 """Write the files a delivery's branch really changed onto its issue.
 
-:mod:`dev_org.core.actual_files` reads and builds the ``## Actual files``
+:mod:`dev_org.model.results.actual_files` reads and builds the ``## Actual files``
 section as plain text; this module writes it through a board gateway. The
 write stands apart so the text rules import nothing, and the file rules of
-:mod:`dev_org.core.board_files` can lean on them without leaning on the
+:mod:`dev_org.model.board.board_files` can lean on them without leaning on the
 board's errors (issue #4890).
 """
 
@@ -12,8 +12,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.actual_files import with_actual_files
-from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
+from dev_org.model.board.board_states import BoardUnreadableError, BoardWriteError
+from dev_org.model.results.actual_files import with_actual_files
 
 if TYPE_CHECKING:
     import collections.abc

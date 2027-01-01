@@ -13,19 +13,19 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, cast
 
-from dev_org.core.branches import issue_number_from_branch
-from dev_org.core.merge.conflicts import (
+from dev_org.core.merge.steps.merge.conflicts import (
     _CONFLICT_ACTIONS,
     ConflictResolutionGateway,
     _conflict_commands,
     _conflict_facts,
     classify_conflict,
 )
-from dev_org.core.merge.model import DecisionAction, MergeDecision
+from dev_org.core.merge.steps.merge.model import DecisionAction, MergeDecision
+from dev_org.model.names.branches import issue_number_from_branch
 
 if TYPE_CHECKING:
-    from dev_org.core.merge.conflicts import ConflictKind
-    from dev_org.core.merge.model import MergeState, MergeStatus, PullRequest
+    from dev_org.core.merge.steps.merge.conflicts import ConflictKind
+    from dev_org.core.merge.steps.merge.model import MergeState, MergeStatus, PullRequest
 
     #: What one repair produced: the message, the event type and its payload.
     Repair = tuple[str, str, dict[str, object]]

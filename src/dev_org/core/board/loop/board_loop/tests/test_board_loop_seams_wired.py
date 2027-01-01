@@ -10,12 +10,12 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org import stuck_pr_wiring
-from dev_org.core.board_loop import stuck_from
-from dev_org.core.board_loop.loop import BoardLoop
-from dev_org.core.board_loop.open_pr_limit import BEHIND_IN_CONFLICT, RED_CHECK, StuckPr
+from dev_org.core.board.loop.board_loop import stuck_from
+from dev_org.core.board.loop.board_loop.loop import BoardLoop
+from dev_org.core.board.loop.board_loop.open_pr_limit import BEHIND_IN_CONFLICT, RED_CHECK, StuckPr
+from dev_org.service.board import stuck_pr_wiring
 
-SRC = pathlib.Path(__file__).resolve().parents[5] / "src"
+SRC = pathlib.Path(__file__).resolve().parents[7] / "src"
 
 #: Seams meant to stay off in every builder, each with its reason. None is today.
 MEANT_OFF: dict[str, str] = {}

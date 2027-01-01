@@ -5,14 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.backlog.join_small import join_small_issues, joinable, joins
-from dev_org.core.board import BoardIssue
-from dev_org.core.idle_groom_round import groom_after_empty_look
+from dev_org.core.plan.groom.idle_groom_round import groom_after_empty_look
+from dev_org.foundation.archive.backlog.join_small import join_small_issues, joinable, joins
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from dev_org.core.backlog_groom import GroomNeed
+    from dev_org.model.backlog.backlog_groom import GroomNeed
 
 
 @dataclass(frozen=True)
@@ -64,11 +64,18 @@ def _four() -> list[FakeIssue]:
         _issue(
             11,
             ["The list is sorted."],
-            ["src/dev_org/backlog/lookup.py", "src/dev_org/backlog/tests/test_backlog_lookup.py"],
+            [
+                "src/dev_org/foundation/archive/backlog/lookup.py",
+                "src/dev_org/foundation/archive/backlog/tests/test_backlog_lookup.py",
+            ],
         ),
-        _issue(12, ["The list keeps its order.", "Nothing is lost."], ["src/dev_org/backlog/lookup.py"]),
-        _issue(13, ["A guide reads well."], ["src/dev_org/backlog/export.py"]),
-        _issue(14, ["The view shows a row."], ["src/dev_org/tui/top.py"]),
+        _issue(
+            12,
+            ["The list keeps its order.", "Nothing is lost."],
+            ["src/dev_org/foundation/archive/backlog/lookup.py"],
+        ),
+        _issue(13, ["A guide reads well."], ["src/dev_org/foundation/archive/backlog/export.py"]),
+        _issue(14, ["The view shows a row."], ["src/dev_org/entries/tui/top.py"]),
     ]
 
 
@@ -88,13 +95,13 @@ def test_joined_issue_keeps_every_criterion_and_links_what_it_replaces() -> None
     assert "- [ ] 2. The list keeps its order. (from issue #12)" in body
     assert "- [ ] 3. Nothing is lost. (from issue #12)" in body
     assert "issue #11, issue #12" in body
-    assert "- src/dev_org/backlog/tests/test_backlog_lookup.py" in body
+    assert "- src/dev_org/foundation/archive/backlog/tests/test_backlog_lookup.py" in body
     assert board.filed[0]["labels"] == ["ready"]
     assert all("joined into issue #900" in comment for _, comment in board.closed)
 
 
 def test_never_joins_a_prio_one_issue_or_an_epic() -> None:
-    files = ["src/dev_org/backlog/lookup.py"]
+    files = ["src/dev_org/foundation/archive/backlog/lookup.py"]
     urgent = _issue(21, ["Unblock."], files, labels=frozenset({"ready", "prio:1"}))
     epic = _issue(22, ["Plan."], files, labels=frozenset({"ready", "type:epic"}))
     plain = _issue(23, ["Small."], files)
@@ -104,13 +111,13 @@ def test_never_joins_a_prio_one_issue_or_an_epic() -> None:
 
 
 def test_never_joins_issues_whose_criteria_total_more_than_three() -> None:
-    files = ["src/dev_org/backlog/lookup.py"]
+    files = ["src/dev_org/foundation/archive/backlog/lookup.py"]
     two, other_two = _issue(31, ["A.", "B."], files), _issue(32, ["C.", "D."], files)
     assert joins([two, other_two]) == []
 
 
 def test_never_joins_an_issue_that_waits_on_an_open_issue_or_is_held() -> None:
-    files = ["src/dev_org/backlog/lookup.py"]
+    files = ["src/dev_org/foundation/archive/backlog/lookup.py"]
     waiting = _issue(41, ["A."], files, dependencies={"40": "open"})
     held = _issue(42, ["B."], files, has_open_pr=True)
     not_ready = _issue(43, ["C."], files, labels=frozenset())
@@ -118,7 +125,7 @@ def test_never_joins_an_issue_that_waits_on_an_open_issue_or_is_held() -> None:
 
 
 def test_joins_at_most_three_issues() -> None:
-    files = ["src/dev_org/backlog/lookup.py"]
+    files = ["src/dev_org/foundation/archive/backlog/lookup.py"]
     groups = joins([_issue(50 + n, [f"C{n}."], files) for n in range(1, 5)])
     assert [[member.number for member in group] for group in groups] == [[51, 52, 53]]
 

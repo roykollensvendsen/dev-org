@@ -27,11 +27,11 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from dev_org.commands.loop_stop_reason import StopReasons
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import RESTART_WAIT_S, BoardLoop
-from dev_org.sinks import loop_journal
-from dev_org.state.trace_file import append_record
+from dev_org.core.board.loop.board_loop import RESTART_WAIT_S, BoardLoop
+from dev_org.entries.commands.work.loop_stop_reason import StopReasons
+from dev_org.foundation.state.trace_file import append_record
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.journal.sinks import loop_journal
 
 if TYPE_CHECKING:
     from collections.abc import Callable

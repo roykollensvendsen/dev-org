@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.agents.acp.adapter import AcpAdapter
+from dev_org.adapters.agents.acp.adapter import AcpAdapter
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

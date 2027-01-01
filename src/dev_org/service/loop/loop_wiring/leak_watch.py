@@ -19,21 +19,21 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import gh_app_run
-from dev_org.core import leak_lesson
-from dev_org.core.stall.lesson import FAILURES, LABEL
-from dev_org.loop_wiring import backlog_backup
-from dev_org.loop_wiring.flow_lesson import file_lesson
-from dev_org.state import forms
+from dev_org.core.merge.main_watch import leak_lesson
+from dev_org.core.observe.watch.stall.lesson import FAILURES, LABEL
+from dev_org.foundation.state import forms
+from dev_org.service.hosts import gh_app_run
+from dev_org.service.loop.loop_wiring import backlog_backup
+from dev_org.service.loop.loop_wiring.flow_lesson import file_lesson
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.stall.lesson import LessonBoard
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
+    from dev_org.core.observe.watch.stall.lesson import LessonBoard
 
 #: The script that counts the leaks; it sits in the checkout the loop runs from.
-SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "leak_count.py"
+SCRIPT = Path(__file__).resolve().parents[5] / "scripts" / "leak_count.py"
 
 #: How long the count may take: it downloads one artifact per run.
 TIMEOUT_SECONDS = 600

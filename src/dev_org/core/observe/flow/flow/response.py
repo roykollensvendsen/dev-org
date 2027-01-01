@@ -25,12 +25,18 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.flow.diagnosis import Diagnosis, Finding, diagnose
-from dev_org.core.flow.lanes import SUPPLY_KIND, with_supply
-from dev_org.core.flow.lesson_returns import KIND_MARKER, ClosedLessons, LessonKey, key_of, lesson_key
-from dev_org.core.flow.merge_side_findings import merge_side_explains
-from dev_org.core.flow.rate import DROPPED, RECENT, _moment
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
+from dev_org.core.observe.flow.flow.diagnosis import Diagnosis, Finding, diagnose
+from dev_org.core.observe.flow.flow.lanes import SUPPLY_KIND, with_supply
+from dev_org.core.observe.flow.flow.lesson_returns import (
+    KIND_MARKER,
+    ClosedLessons,
+    LessonKey,
+    key_of,
+    lesson_key,
+)
+from dev_org.core.observe.flow.flow.merge_side_findings import merge_side_explains
+from dev_org.core.observe.flow.flow.rate import DROPPED, RECENT, _moment
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, READY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -124,25 +130,31 @@ _FALLBACK = (
 #: takes no issue without an "Expected files" section.
 _FILES: dict[str, tuple[str, ...]] = {
     "same-test-fails": (),  # the failing test's own file, read from the evidence
-    "engine-stops-early": ("src/dev_org/agents/stop_guard.py", "src/dev_org/agents/tests/test_stop_guard.py"),
-    "ran-out-of-time": ("src/dev_org/core/limits.py", "tests/test_limits.py"),
-    "repicked-with-ready-pr": ("src/dev_org/core/ready_pr_guard.py", "tests/test_ready_pr_never_repicked.py"),
+    "engine-stops-early": (
+        "src/dev_org/adapters/agents/stop_guard.py",
+        "src/dev_org/adapters/agents/tests/test_stop_guard.py",
+    ),
+    "ran-out-of-time": ("src/dev_org/core/board/loop/limits.py", "tests/test_limits.py"),
+    "repicked-with-ready-pr": (
+        "src/dev_org/core/merge/drafts/ready_pr_guard.py",
+        "tests/test_ready_pr_never_repicked.py",
+    ),
     "guard-ended-delivery": (
-        "src/dev_org/agents/credential_guard.py",
-        "src/dev_org/agents/tests/test_guard_refusal_continues.py",
+        "src/dev_org/adapters/agents/credential_guard.py",
+        "src/dev_org/adapters/agents/tests/test_guard_refusal_continues.py",
     ),
-    "lanes-idle": ("src/dev_org/core/limits.py", "tests/test_limits.py"),
+    "lanes-idle": ("src/dev_org/core/board/loop/limits.py", "tests/test_limits.py"),
     "merge-conflict-at-head": (
-        "src/dev_org/core/merge/conflict_pass.py",
-        "src/dev_org/core/merge/arm_every.py",
-        "src/dev_org/core/merge/tests/test_merge_pass_no_head_of_line.py",
+        "src/dev_org/core/merge/steps/merge/conflict_pass.py",
+        "src/dev_org/core/merge/steps/merge/arm_every.py",
+        "src/dev_org/core/merge/steps/merge/tests/test_merge_pass_no_head_of_line.py",
     ),
-    "merge-red-past-limit": ("src/dev_org/core/red_pr_sweep.py", "tests/test_red_pr_sweep.py"),
+    "merge-red-past-limit": ("src/dev_org/core/merge/ci/red_pr_sweep.py", "tests/test_red_pr_sweep.py"),
     "merge-ready-passed-over": (
-        "src/dev_org/core/merge/arm_every.py",
-        "src/dev_org/core/merge/tests/test_merge_arm_every.py",
+        "src/dev_org/core/merge/steps/merge/arm_every.py",
+        "src/dev_org/core/merge/steps/merge/tests/test_merge_arm_every.py",
     ),
-    "merge-hold-put-back": ("src/dev_org/core/ci_hold.py", "tests/test_ci_hold_release.py"),
+    "merge-hold-put-back": ("src/dev_org/core/merge/gate/ci_hold.py", "tests/test_ci_hold_release.py"),
 }
 
 

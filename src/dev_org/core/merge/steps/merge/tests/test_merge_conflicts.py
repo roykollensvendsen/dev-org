@@ -15,7 +15,7 @@ leaving them for a person:
   ``partial/`` tag, and the issue is delivered again from main.
 
 The classifier (:func:`classify_conflict`) and the merge pass (:class:`from
-dev_org.core.merge import MergeService`) are deterministic policy; the gateway
+dev_org.core.merge.steps.merge import MergeService`) are deterministic policy; the gateway
 owns the git and GitHub work. These tests prove the decision and the contract
 call with a fake gateway, exactly as the other merge-gate tests do.
 """
@@ -28,10 +28,11 @@ from typing import Any
 
 import pytest
 
-from dev_org.core.delivery import DeliveryRunner, history_rewrite, message_faults
-from dev_org.core.delivery.messages import _CHANGELOG_EXPUNGE_SUBJECT, _is_changelog_expunge
-from dev_org.core.delivery_upkeep.generators import Generator
-from dev_org.core.merge import (
+from dev_org.adapters.gateway.github import GitHubAdapter, rebase_taking_main
+from dev_org.core.delivery.attempts.delivery_upkeep.generators import Generator
+from dev_org.core.delivery.steps.delivery import DeliveryRunner, history_rewrite, message_faults
+from dev_org.core.delivery.steps.delivery.messages import _CHANGELOG_EXPUNGE_SUBJECT, _is_changelog_expunge
+from dev_org.core.merge.steps.merge import (
     GENERATED_FILES,
     ConflictResolutionGateway,
     MergeDecision,
@@ -40,8 +41,7 @@ from dev_org.core.merge import (
     PullRequest,
     classify_conflict,
 )
-from dev_org.core.merge.conflicts import _conflict_facts
-from dev_org.gateway.github import GitHubAdapter, rebase_taking_main
+from dev_org.core.merge.steps.merge.conflicts import _conflict_facts
 
 #: A branch only dev-org's own record opens (delivery_branch's pattern).
 OWN_BRANCH = "devorg-t-GH-11-fix"
@@ -345,7 +345,14 @@ def test_a_changelog_document_counts_as_a_changelog(name: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "name", ["src/dev_org/core/quality/history.py", "changes.py", "news.py", "history.json", "changelog.sh"]
+    "name",
+    [
+        "src/dev_org/core/observe/quality/quality/history.py",
+        "changes.py",
+        "news.py",
+        "history.json",
+        "changelog.sh",
+    ],
 )
 def test_a_source_file_named_like_a_changelog_is_not_one(name: str) -> None:
     faults = message_faults("feat: Add a feature\n", changed_lines=1, file_names=(name,))

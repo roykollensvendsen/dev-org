@@ -8,7 +8,7 @@ before anyone changes the CI workflow (DEL-R67).
 
 It reads the newest merged pull requests, keeps those that changed no file
 CI counts as code (``CODE_PATTERNS``, the same list as the CI rule in
-``src/dev_org/core/module_tests.py``), and prints the median and the slowest time
+``src/dev_org/core/delivery/checks/module_tests.py``), and prints the median and the slowest time
 of their required checks. A pull request's time runs from the first required
 check's start to the last one's end. Each pull request over one minute is
 named, with the job that took longest on its last commit.

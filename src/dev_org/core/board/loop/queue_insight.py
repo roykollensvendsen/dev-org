@@ -4,7 +4,7 @@ Implements the insight side of acceptance test A74: a human-identified MCP
 client asks for the reason for a queue delay, and the answer goes straight
 to the store through a core use case, with no dashboard in the path. This
 module is the read-only use case; the MCP server that exposes it lives in
-``dev_org.mcp`` (ADR-DEV-013).
+``dev_org.entries.api.mcp`` (ADR-DEV-013).
 
 The delay reason is computed deterministically from the durable store: how
 long the task has sat in its status, whether it is waiting on a CI check, and
@@ -19,12 +19,12 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org.core.work_view import STALE_AFTER, WorkRecords, WorkView
+from dev_org.core.board.issues.work_view import STALE_AFTER, WorkRecords, WorkView
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.state.models import CiWaitCondition, Event
+    from dev_org.foundation.state.models import CiWaitCondition, Event
 
 #: A clock the caller hands in: called with nothing, it returns the current time.
 type Now = Callable[[], datetime]

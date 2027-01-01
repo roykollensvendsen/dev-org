@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.commands import check, check_workers
-from dev_org.core.limits import parse_limits
+from dev_org.core.board.loop.limits import parse_limits
+from dev_org.entries.commands import check
+from dev_org.entries.commands.check import check_workers
 
 if TYPE_CHECKING:
     import pytest
@@ -43,9 +44,9 @@ def test_the_check_writes_the_count_and_its_reason(
 def test_the_loop_lanes_follow_the_loop_limits(monkeypatch: pytest.MonkeyPatch) -> None:
     """The lanes come from the loop's lane limits, so the real check divides by them."""
     monkeypatch.setattr(
-        "dev_org.settings.load_limits", lambda: parse_limits("[limits]\nrunning_at_once = 4\n")
+        "dev_org.service.settings.load_limits", lambda: parse_limits("[limits]\nrunning_at_once = 4\n")
     )
-    monkeypatch.setattr("dev_org.loop_control.machine_room.places", lambda _limits: lambda: None)
+    monkeypatch.setattr("dev_org.service.loop.loop_control.machine_room.places", lambda _limits: lambda: None)
     monkeypatch.delenv("DEVORG_TEST_WORKERS", raising=False)
     monkeypatch.setattr("os.cpu_count", lambda: 12)
     assert check_workers.current() == (3, "12 cores shared by 4 lane(s)")

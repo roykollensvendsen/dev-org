@@ -1,6 +1,6 @@
 # The graph library
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -24,4 +24,4 @@ This folder answers questions about a directed graph.
 
 ## How to run its tests
 
-`uv run python -m pytest src/dev_org/graph/tests/test_graph_library.py`
+`uv run python -m pytest src/dev_org/foundation/support/graph/tests/test_graph_library.py`

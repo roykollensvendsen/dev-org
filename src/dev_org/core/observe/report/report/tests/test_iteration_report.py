@@ -1,6 +1,6 @@
 """The iteration report: the share that ends partial, by criteria count.
 
-src/dev_org/core/iteration_report.py counts one iteration's deliveries
+src/dev_org/core/generation/build/iteration_report.py counts one iteration's deliveries
 by the size of the issue they delivered (BOARD-R26): the share that
 ended ``partial`` for issues with two criteria and for those with
 three. The report only reads; the BOARD-R5 limits it reports on stand
@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.iteration_report import DeliveryOutcome, build_iteration_report
-from dev_org.core.split import MAX_CRITERIA, MIN_CRITERIA
+from dev_org.core.generation.build.iteration_report import DeliveryOutcome, build_iteration_report
+from dev_org.core.plan.slices.split import MAX_CRITERIA, MIN_CRITERIA
 
 
 def _outcomes() -> tuple[DeliveryOutcome, ...]:

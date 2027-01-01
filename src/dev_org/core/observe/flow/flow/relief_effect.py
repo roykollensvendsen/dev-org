@@ -15,14 +15,14 @@ import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow.response import LESSON_LABELS, TITLE_MAX
-from dev_org.core.flow.unexplained import LESSON_LABEL
+from dev_org.core.observe.flow.flow.response import LESSON_LABELS, TITLE_MAX
+from dev_org.core.observe.flow.flow.unexplained import LESSON_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from datetime import datetime
 
-    from dev_org.core.flow.response import LessonBoard
+    from dev_org.core.observe.flow.flow.response import LessonBoard
 
 #: The record of a relief the next round found had not lifted its blocker.
 INEFFECTIVE = "flow.relief_ineffective"

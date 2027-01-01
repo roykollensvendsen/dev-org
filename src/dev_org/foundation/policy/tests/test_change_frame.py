@@ -18,7 +18,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from dev_org.core import ChangeFrame, ChangeProposal, PolicyController, PromotionService
-from dev_org.policy.engine import CREATE_PR, Rule
+from dev_org.foundation.policy.engine import CREATE_PR, Rule
 
 NOW = datetime(2026, 11, 27, 10, 0, tzinfo=UTC)
 

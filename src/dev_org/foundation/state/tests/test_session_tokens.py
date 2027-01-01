@@ -7,10 +7,10 @@ import json
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import issued_tokens
-from dev_org.commands import durable_store
-from dev_org.commands import sessions as sessions_command
-from dev_org.state.store import InMemoryStore
+from dev_org.entries.cli import durable_store
+from dev_org.entries.commands import sessions as sessions_command
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.support import issued_tokens
 
 if TYPE_CHECKING:
     import pytest

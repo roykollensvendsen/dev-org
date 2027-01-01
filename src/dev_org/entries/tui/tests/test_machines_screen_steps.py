@@ -15,11 +15,11 @@ from typing import Any
 
 from textual.widgets import DataTable, Static
 
-from dev_org.tui import sections
-from dev_org.tui.sections import MachinesScreen
-from dev_org.tui.tests.complexity_door import complexity
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import Hub, Machine, Session, World
+from dev_org.entries.tui import sections
+from dev_org.entries.tui.sections import MachinesScreen
+from dev_org.entries.tui.tests.complexity_door import complexity
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import Hub, Machine, Session, World
 
 #: Every function the split took out of ``MachinesScreen.update_body``, and what the head line counts with.
 STEPS = ("lanes_in_use", "trouble_first", "lane_marks", "work_on", "free_room", "machine_cells")

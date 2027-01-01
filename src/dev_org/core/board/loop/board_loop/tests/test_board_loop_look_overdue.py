@@ -5,9 +5,9 @@ from __future__ import annotations
 import threading
 from typing import TYPE_CHECKING
 
-from dev_org.commands import work
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_loop.look_overdue import LookWatchdog
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop.look_overdue import LookWatchdog
+from dev_org.entries.commands import work
 
 if TYPE_CHECKING:
     from pathlib import Path

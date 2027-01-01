@@ -14,17 +14,17 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core import inbox
-from dev_org.core.board_holds import INBOX_REASON
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.log import FileLogStore
-from dev_org.core.log.schema import word_for
-from dev_org.state.tests.test_board_inbox import _payload, _read
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.observe.log.log import FileLogStore
+from dev_org.core.observe.log.log.schema import word_for
+from dev_org.core.plan.groom import inbox
+from dev_org.foundation.state.tests.test_board_inbox import _payload, _read
+from dev_org.model.board.board_holds import INBOX_REASON
 
 if TYPE_CHECKING:
     import pathlib
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 Events = list[tuple[str, dict[str, object]]]
 

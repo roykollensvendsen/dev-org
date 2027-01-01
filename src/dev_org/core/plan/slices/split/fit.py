@@ -4,7 +4,7 @@ An engine tends to give every criterion its own part, and ``approve``
 refuses any part that keeps fewer than two criteria. Before a proposal is
 posted, :func:`join_thin_parts` joins each such part with a neighbour, and
 :func:`check_fits` runs the very check ``approve`` runs
-(:func:`~dev_org.core.split.proposal.validate_proposal`), so a proposal that
+(:func:`~dev_org.core.plan.slices.split.proposal.validate_proposal`), so a proposal that
 can never be carried out is refused instead of posted. This is policy over
 the proposal alone: it knows nothing of the engine that wrote it.
 """
@@ -14,7 +14,13 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.backlog_groom import (
+from dev_org.core.plan.slices.split.proposal import (
+    SplitError,
+    is_one_whole_part,
+    proposal_from_dict,
+    validate_proposal,
+)
+from dev_org.model.backlog.backlog_groom import (
     MAX_CRITERIA,
     MIN_CRITERIA,
     GroomRefusedError,
@@ -23,19 +29,13 @@ from dev_org.core.backlog_groom import (
     split_limit_faults,
     title_faults,
 )
-from dev_org.core.slice_faults import parse_body
-from dev_org.core.slice_parser import parse_slice
-from dev_org.core.split.proposal import (
-    SplitError,
-    is_one_whole_part,
-    proposal_from_dict,
-    validate_proposal,
-)
+from dev_org.model.slices.slice_faults import parse_body
+from dev_org.model.slices.slice_parser import parse_slice
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from dev_org.core.split.proposal import SplitPart, SplitProposal
+    from dev_org.core.plan.slices.split.proposal import SplitPart, SplitProposal
 
 
 def _merged(first: SplitPart, second: SplitPart) -> SplitPart:

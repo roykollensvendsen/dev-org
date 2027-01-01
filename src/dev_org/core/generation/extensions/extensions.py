@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from dev_org.core.manifest import ExtensionManifest
+    from dev_org.core.generation.extensions.manifest import ExtensionManifest
 
 #: The extension lifecycle statuses (A58), in order.
 ExtensionStatus = Literal["experimental", "qualified", "recommended", "deprecated"]

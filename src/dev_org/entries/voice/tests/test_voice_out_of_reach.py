@@ -23,13 +23,13 @@ import anyio
 from mcp.client.session import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
-from dev_org.voice.instruction import (
+from dev_org.entries.voice.instruction import (
     INSTRUCTION_TEXT,
     UNREACHABLE_SAY,
     words_when_no_tool_answers,
 )
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 FIXTURE = ROOT / "example" / "shop"
 MANIFEST = ROOT / "plugins" / "devorg" / "manifest.json"
 

@@ -7,11 +7,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.knowledge import KnowledgeMemory, ScopeRefusedError
-from dev_org.knowledge import memory as memory_module
-from dev_org.state.models import KnowledgeRecord
-from dev_org.state.store import InMemoryStore
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.foundation.state.models import KnowledgeRecord
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.support.knowledge import KnowledgeMemory, ScopeRefusedError
+from dev_org.foundation.support.knowledge import memory as memory_module
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

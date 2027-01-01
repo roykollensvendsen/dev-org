@@ -8,14 +8,14 @@ from typing import TYPE_CHECKING, override
 from textual.app import App
 from textual.binding import Binding
 
-from dev_org.tui import pictures
-from dev_org.tui.screens import OrgScreen
-from dev_org.tui.sections import FollowScreen, MovesScreen, NeedsScreen, PlacesScreen, VersionsScreen
+from dev_org.entries.tui import pictures
+from dev_org.entries.tui.screens import OrgScreen
+from dev_org.entries.tui.sections import FollowScreen, MovesScreen, NeedsScreen, PlacesScreen, VersionsScreen
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.tui.world import World
+    from dev_org.entries.tui.world import World
 
 SECTION_KEYS = Binding.Group("sections")
 PROJECT_KEYS = Binding.Group("project filter")

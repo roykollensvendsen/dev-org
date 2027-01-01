@@ -7,9 +7,9 @@ Now one round prepares one issue per idle lane.
 
 from __future__ import annotations
 
-from dev_org.core import limits
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
+from dev_org.core.board.loop import limits
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.model.board.board import BoardIssue
 
 BODY = "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n\n## Depends on\n\n- nothing\n"
 

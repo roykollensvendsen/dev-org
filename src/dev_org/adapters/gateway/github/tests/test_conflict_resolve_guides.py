@@ -16,13 +16,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.branches import is_folder_guide, merge_guide_edits
-from dev_org.gateway.github import rebase_taking_main
+from dev_org.adapters.gateway.github import rebase_taking_main
+from dev_org.model.names.branches import is_folder_guide, merge_guide_edits
 
 if TYPE_CHECKING:
     import pathlib
 
-GUIDE = "src/dev_org/agents/AGENTS.md"
+GUIDE = "src/dev_org/adapters/agents/AGENTS.md"
 
 # The base guide the two deliveries part from: the two ``quality_rust*`` lines
 # sit directly above the two ``move_python*`` lines.
@@ -66,7 +66,7 @@ def _diverged(
     _git(repo, "init", "-b", "main")
     _git(repo, "config", "user.email", "t@example.org")
     _git(repo, "config", "user.name", "t")
-    (repo / "src" / "dev_org" / "agents").mkdir(parents=True)
+    (repo / "src" / "dev_org" / "adapters" / "agents").mkdir(parents=True)
     _write(repo, GUIDE, base_text)
     _write(repo, "code.py", "x = 1\n")
     _git(repo, "add", "-A")
@@ -90,9 +90,9 @@ def _diverged(
 
 def test_only_folder_guides_are_resolvable_by_line() -> None:
     assert is_folder_guide("AGENTS.md")
-    assert is_folder_guide("src/dev_org/agents/AGENTS.md")
+    assert is_folder_guide("src/dev_org/adapters/agents/AGENTS.md")
     assert not is_folder_guide("spec/README.md")
-    assert not is_folder_guide("src/dev_org/agents/README.md")
+    assert not is_folder_guide("src/dev_org/adapters/agents/README.md")
 
 
 def test_merge_writes_both_sides_of_neighbouring_guide_edits() -> None:

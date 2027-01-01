@@ -17,17 +17,19 @@ import sys
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_errors, hub_facts
-from dev_org.core import hub_checks, loop_lock, stop_request
-from dev_org.loop_control import checks_pause, refusal_pause
-from dev_org.state import forms, generations
+from dev_org.core.board.loop import loop_lock, stop_request
+from dev_org.foundation.state import forms, generations
+from dev_org.model.machines import hub_checks
+from dev_org.service.hosts import hub_facts
+from dev_org.service.loop import cli_errors
+from dev_org.service.loop.loop_control import checks_pause, refusal_pause
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Iterator, Sequence
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.core.board_loop import BoardLoop
+    from dev_org.core.board.loop.board_loop import BoardLoop
+    from dev_org.model.board.board import BoardIssue
 
 #: The loop-wide graceful-stop marker: `dev-org interrupt` writes it, and a
 #: running `dev-org work --loop` polls it at each cycle boundary so a separate

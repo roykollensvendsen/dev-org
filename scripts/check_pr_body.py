@@ -333,7 +333,7 @@ def decisions_faults(body: str, issue_body: str) -> list[str]:
 
 
 def try_command(issue_body: str) -> str:
-    """The command under ``## How to try it``, read as ``dev_org.core.slice_parser`` reads it."""
+    """The command under ``## How to try it``, read as ``dev_org.model.slices.slice_parser`` reads it."""
     in_code = False
     text = re.sub(r"<!--.*?-->", "", issue_body.replace("\r\n", "\n"), flags=re.DOTALL)
     for raw in section(text, "## How to try it").splitlines():

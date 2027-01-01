@@ -1,6 +1,6 @@
 # The board and pull request adapters
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -48,7 +48,7 @@ contracts in `protocol.py` and never learns which service answers.
   policy first. Opening and arming a merge also check ownership and are journaled.
 - A changed contract changes every adapter that offers it, stand-ins included.
 - Take the `gh` runner as an argument (`GhRunner`); never import credentials.
-- Keep a branch's head under a tag before deleting it (`src/dev_org/gateway/github/tests/test_nothing_lost.py`).
+- Keep a branch's head under a tag before deleting it (`src/dev_org/adapters/gateway/github/tests/test_nothing_lost.py`).
 
 ## What it may use
 
@@ -56,5 +56,5 @@ Only what `uses` in `module.toml` lists; `tests/test_architecture.py` checks it.
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-fix-upward-import](../../../skills/dev-org-fix-upward-import/SKILL.md)
+- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-fix-upward-import](../../../../skills/dev-org-fix-upward-import/SKILL.md)

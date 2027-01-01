@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import hashlib
 
-from dev_org.providers.contracts import (
+from dev_org.adapters.machines.providers.contracts import (
     DEFAULT_CAPABILITIES,
     CapabilityReport,
     ExecutionProfile,

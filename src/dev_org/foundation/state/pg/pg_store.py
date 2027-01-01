@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
-from dev_org.state.models import (
+from dev_org.foundation.state.models import (
     Attempt,
     BacklogChange,
     BacklogTask,
@@ -41,7 +41,7 @@ from dev_org.state.models import (
     Reservation,
     Task,
 )
-from dev_org.state.pg import pg_backlog, pg_graph, pg_migrations, pg_operations, pg_sessions
+from dev_org.foundation.state.pg import pg_backlog, pg_graph, pg_migrations, pg_operations, pg_sessions
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping

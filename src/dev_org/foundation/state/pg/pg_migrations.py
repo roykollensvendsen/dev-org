@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org.state.pg import pg_backlog
+from dev_org.foundation.state.pg import pg_backlog
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

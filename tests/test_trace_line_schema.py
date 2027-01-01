@@ -15,21 +15,22 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import loop_events, service, settings, tmux_view
-from dev_org.agents.acp import trace as engine_trace
-from dev_org.agents.credential_guard import RefusalCounter
-from dev_org.commands.backup import _report_failure
-from dev_org.commands.merge import _merge_event_sink
-from dev_org.core.delivery_error import DeliveryRefusedError
-from dev_org.gateway.board_read import kept_copy
-from dev_org.loop_control import restart
-from dev_org.loop_wiring import escalation, merge_pass
-from dev_org.sinks import loop_journal, records
-from dev_org.state import forms, trace_file
-from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore
-from dev_org.stored_board_wiring import _journal
-from dev_org.trace_records.trace import load_trace
+from dev_org.adapters.agents.acp import trace as engine_trace
+from dev_org.adapters.agents.credential_guard import RefusalCounter
+from dev_org.adapters.gateway.board_read import kept_copy
+from dev_org.entries.commands.backup import _report_failure
+from dev_org.entries.commands.merge import _merge_event_sink
+from dev_org.foundation.state import forms, trace_file
+from dev_org.foundation.state.models import Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.state.trace_records.trace import load_trace
+from dev_org.model.contracts.delivery_error import DeliveryRefusedError
+from dev_org.service import settings
+from dev_org.service.board.stored_board_wiring import _journal
+from dev_org.service.journal.sinks import loop_journal, records
+from dev_org.service.loop import loop_events, service, tmux_view
+from dev_org.service.loop.loop_control import restart
+from dev_org.service.loop.loop_wiring import escalation, merge_pass
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -134,7 +135,7 @@ def test_no_code_appends_to_the_trace_past_its_one_writer() -> None:
         for path in sorted((ROOT / "src" / "dev_org").rglob("*.py"))
         if "tests" not in path.parts and own_append.search(path.read_text(encoding="utf-8"))
     ]
-    assert found == ["src/dev_org/state/trace_file.py"]
+    assert found == ["src/dev_org/foundation/state/trace_file.py"]
 
 
 def test_the_writer_leaves_the_callers_record_alone(trace: pathlib.Path) -> None:

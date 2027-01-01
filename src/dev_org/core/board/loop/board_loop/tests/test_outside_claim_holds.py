@@ -13,9 +13,9 @@ from typing import TYPE_CHECKING
 
 from tests.loop_lanes import then
 
-from dev_org.core import attempt_claim
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.attempts import attempt_claim
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -13,22 +13,22 @@ import importlib.util
 import json
 from pathlib import Path
 
-from dev_org.agents.refill_source import RefillSource, RefillStep
-from dev_org.core.backlog_refill import REFILL_EVENT, Candidate
-from dev_org.core.board import BoardIssue
-from dev_org.core.quality import shortcuts
-from dev_org.core.quality.profile import CLEAN
-from dev_org.core.refill_hotspots import Hotspot
+from dev_org.adapters.agents.refill_source import RefillSource, RefillStep
+from dev_org.core.observe.quality.quality import shortcuts
+from dev_org.core.observe.quality.quality.profile import CLEAN
+from dev_org.model.backlog.backlog_refill import REFILL_EVENT, Candidate
+from dev_org.model.backlog.refill_hotspots import Hotspot
+from dev_org.model.board.board import BoardIssue
 
 HELD_EPIC = BoardIssue("3322", "Held epic", labels=frozenset({"type:epic"}), body="Built on ADR-DEV-043.\n")
 SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
-HOT = Hotspot("agents", (("src/dev_org/agents/session_history.py", "render", 16),))
+HOT = Hotspot("agents", (("src/dev_org/adapters/agents/session_history.py", "render", 16),))
 
 
 def _answer() -> str:
     body = (
         "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n\n"
-        "## Expected files\n\n- src/dev_org/core/views/\n\n## Depends on\n\n- nothing\n"
+        "## Expected files\n\n- src/dev_org/core/observe/views/views/\n\n## Depends on\n\n- nothing\n"
     )
     item = {"epic": 3322, "title": "V1 views", "priority": 2, "creates": [], "body": body}
     return "```json\n" + json.dumps([item]) + "\n```"
@@ -98,17 +98,17 @@ def test_no_agents_module_holds_the_hotspot_cleanups() -> None:
     imports = [(path, name) for path in files for name in _imported_modules(path)]
     named = [f"{path}: {name}" for path, name in imports if _names_agents_hotspots(name)]
     assert named == []
-    assert importlib.util.find_spec("dev_org.agents.refill_hotspots") is None
+    assert importlib.util.find_spec("dev_org.adapters.agents.refill_hotspots") is None
 
 
 def test_the_work_command_reads_the_hotspot_cleanups_without_a_shortcut() -> None:
     """Issue #3610: the refill wiring's hotspot import lands in core-common, which no shortcut counts."""
-    wiring = _imported_modules(SRC / "commands" / "refill_wiring.py")
-    assert "dev_org.core.refill_hotspots.Hotspot" in wiring
-    assert CLEAN.layer_of("core.refill_hotspots") == "core-common"
-    assert CLEAN.layer_of("core.refill_hotspots") not in shortcuts.ADAPTERS
+    wiring = _imported_modules(SRC / "entries" / "commands" / "work" / "refill_wiring.py")
+    assert "dev_org.model.backlog.refill_hotspots.Hotspot" in wiring
+    assert CLEAN.layer_of("model.backlog.refill_hotspots") == "core-common"
+    assert CLEAN.layer_of("model.backlog.refill_hotspots") not in shortcuts.ADAPTERS
 
 
 def _names_agents_hotspots(module: str) -> bool:
     """Whether a dotted import names the hotspot cleanups inside the agents."""
-    return module.startswith("dev_org.agents") and "refill_hotspots" in module
+    return module.startswith("dev_org.adapters.agents") and "refill_hotspots" in module

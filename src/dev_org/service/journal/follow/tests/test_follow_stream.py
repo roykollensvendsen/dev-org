@@ -15,9 +15,9 @@ from typing import TYPE_CHECKING
 import psycopg
 import pytest
 
-from dev_org.follow.watch import durable_events
-from dev_org.state import PostgresStore
-from dev_org.state.models import Event
+from dev_org.foundation.state import PostgresStore
+from dev_org.foundation.state.models import Event
+from dev_org.service.journal.follow.watch import durable_events
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

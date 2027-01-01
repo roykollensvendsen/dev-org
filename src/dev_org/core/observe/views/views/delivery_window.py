@@ -11,7 +11,7 @@ This module is core policy: it turns log records into the exact rows a pane
 draws, and knows nothing about tmux, a store or a terminal. The caller owns
 the reading of the log, the pane's size, the redraw clock and the tmux
 commands. Other modules import these names through
-:mod:`dev_org.core.views.windows`, which the ``views@1`` contract names.
+:mod:`dev_org.core.observe.views.views.windows`, which the ``views@1`` contract names.
 """
 
 from __future__ import annotations
@@ -19,10 +19,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.log import word_for
-from dev_org.core.views.issue_state import MARKS, NOT_A_SIGN_OF_LIFE
-from dev_org.core.views.log_view import STANDARD_WIDTH, WORD_WIDTH, fold
-from dev_org.core.views.needs import (
+from dev_org.core.observe.log.log import word_for
+from dev_org.core.observe.views.views.issue_state import MARKS, NOT_A_SIGN_OF_LIFE
+from dev_org.core.observe.views.views.log_view import STANDARD_WIDTH, WORD_WIDTH, fold
+from dev_org.core.observe.views.views.needs import (
     _at,
     _attempt_row,
     _engine_row,
@@ -31,26 +31,26 @@ from dev_org.core.views.needs import (
     _next_row,
     _title_of,
 )
-from dev_org.core.views.needs_facts import _Facts, _facts, _issue_records
-from dev_org.core.views.text import (
+from dev_org.core.observe.views.views.needs_facts import _Facts, _facts, _issue_records
+from dev_org.core.observe.views.views.text import (
     CLAIMED_MARK,
     clean_text,
     display_width,
     log_reading,
     truth_bar,
 )
-from dev_org.core.views.text import cut_right as _cut_right
-from dev_org.core.views.text import ellipsis as _ellipsis
-from dev_org.core.views.text import filled_bar as _bar
-from dev_org.core.views.text import moment_short as _moment_short
-from dev_org.core.views.text import record_text as _clean_text
-from dev_org.core.views.text import take as _take
+from dev_org.core.observe.views.views.text import cut_right as _cut_right
+from dev_org.core.observe.views.views.text import ellipsis as _ellipsis
+from dev_org.core.observe.views.views.text import filled_bar as _bar
+from dev_org.core.observe.views.views.text import moment_short as _moment_short
+from dev_org.core.observe.views.views.text import record_text as _clean_text
+from dev_org.core.observe.views.views.text import take as _take
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
 
-    from dev_org.core.log import LogRecord
+    from dev_org.core.observe.log.log import LogRecord
 
 #: The header rows that can give way, in the order they go (TMUX-R14).
 GIVE_WAY_ORDER = (7, 6, 5, 4, 3, 8)

@@ -14,11 +14,11 @@ import threading
 from contextlib import suppress
 from typing import Any, cast
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.delivery.tests.test_criteria_changed_note import _git, _repo
-from dev_org.core.log import FileLogStore, LoopLog
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.delivery.steps.delivery.tests.test_criteria_changed_note import _git, _repo
+from dev_org.core.observe.log.log import FileLogStore, LoopLog
+from dev_org.model.board.board import BoardIssue
 
 STARTED = (
     "## Why\n\nThe docs are thin.\n\n"

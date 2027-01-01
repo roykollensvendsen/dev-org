@@ -1,6 +1,6 @@
 """The real loop's watch for a silent delivery (issue #5159).
 
-The core's :class:`~dev_org.core.board_loop.silent_lanes.SilenceWatch` asks
+The core's :class:`~dev_org.core.board.loop.board_loop.silent_lanes.SilenceWatch` asks
 how long a delivery has been quiet. Here that is read from the trace's tail
 (the issue's last event) and from the processes whose working folder is the
 issue's workspace: any such process means the delivery still lives.
@@ -14,14 +14,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core import attempt_claim
-from dev_org.core.board_loop.silent_lanes import SilenceWatch
-from dev_org.core.branches import PARTIAL_PREFIX, keep_tag
-from dev_org.git_run import run_git
-from dev_org.state import forms
+from dev_org.core.board.loop.board_loop.silent_lanes import SilenceWatch
+from dev_org.core.delivery.attempts import attempt_claim
+from dev_org.foundation.state import forms
+from dev_org.foundation.support.git_run import run_git
+from dev_org.model.names.branches import PARTIAL_PREFIX, keep_tag
 
 if TYPE_CHECKING:
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: How much of the trace's tail is read for an issue's last event.
 TAIL_BYTES = 4_000_000

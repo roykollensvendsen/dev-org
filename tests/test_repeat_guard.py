@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from dev_org.core.repeat_guard import Attempt, RepeatGuard, attempt_from_record
+from dev_org.core.board.loop.repeat_guard import Attempt, RepeatGuard, attempt_from_record
 
 #: Records copied from the trace of 18-19 December, five of each run.
 _WORKSPACE = "/home/roy/.local/state/dev-org/work/devorg/726-follow-is-log"

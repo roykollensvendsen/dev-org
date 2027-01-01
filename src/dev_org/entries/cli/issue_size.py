@@ -2,7 +2,7 @@
 
 It reads the trace and the pull requests of the last 14 days, joins each
 delivery with its issue's body and the files its pull request touched, and
-prints the measure of :mod:`dev_org.core.split.size`. The issue check uses
+prints the measure of :mod:`dev_org.core.plan.slices.split.size`. The issue check uses
 the same history to estimate a new issue's minutes and warn.
 """
 
@@ -16,10 +16,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import gh_app_run
-from dev_org.core.split import size
-from dev_org.graph import Digraph
-from dev_org.trace_records.trace import read_trace_records
+from dev_org.core.plan.slices.split import size
+from dev_org.foundation.state.trace_records.trace import read_trace_records
+from dev_org.foundation.support.graph import Digraph
+from dev_org.service.hosts import gh_app_run
 
 if TYPE_CHECKING:
     import argparse

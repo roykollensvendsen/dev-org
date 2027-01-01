@@ -14,15 +14,15 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.agents.test_scope import is_whole_suite_run
-from dev_org.state.models import Event
+from dev_org.adapters.agents.test_scope import is_whole_suite_run
+from dev_org.foundation.state.models import Event
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from claude_agent_sdk import SessionMessage
 
-    from dev_org.state.models import Attempt
+    from dev_org.foundation.state.models import Attempt
 
 
 def transcript_events(attempt: Attempt, messages: Sequence[SessionMessage]) -> list[Event]:

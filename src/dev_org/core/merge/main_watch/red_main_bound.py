@@ -13,12 +13,12 @@ import datetime as dt
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.red_runs import WAITS_FOR_MAIN
+from dev_org.model.results.red_runs import WAITS_FOR_MAIN
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
-    from dev_org.core.main_runs import MainRun
+    from dev_org.model.results.main_runs import MainRun
 
 #: How long main may stay red before the loop starts no new work.
 RED_LIMIT = dt.timedelta(hours=2)

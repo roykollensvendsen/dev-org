@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.main_mend import MainMend
-from dev_org.core.main_watch import ISSUE_LABELS, TITLE_MARK
+from dev_org.core.merge.main_watch.main_mend import MainMend
+from dev_org.core.merge.main_watch.main_watch import ISSUE_LABELS, TITLE_MARK
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

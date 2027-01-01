@@ -34,9 +34,9 @@ from typing import Any
 
 import coverage
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import profile as quality_profile
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import profile as quality_profile
 
 #: The variable GitHub sets to the file that becomes the run's summary page.
 _SUMMARY_ENV = "GITHUB_STEP_SUMMARY"

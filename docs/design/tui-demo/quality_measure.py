@@ -61,9 +61,9 @@ RANK = {"state": 0, "support": 0, "policy": 1, "core-common": 1, "agents": 2, "g
         "service": 4, "commands": 5, "tui": 5, "voice": 5, "api": 5}
 #: Rules tests/test_architecture.py enforces (rule 2 and rule 5).
 FORBIDDEN = {
-    "core": ("dev_org.providers", "dev_org.runtime", "dev_org.agents.acp_adapter",
-             "dev_org.gateway.github", "dev_org.gateway.redmine"),
-    "providers": ("dev_org.agents", "dev_org.gateway"),
+    "core": ("dev_org.adapters.machines.providers", "dev_org.adapters.machines.runtime", "dev_org.adapters.agents.acp_adapter",
+             "dev_org.adapters.gateway.github", "dev_org.adapters.gateway.redmine"),
+    "providers": ("dev_org.adapters.agents", "dev_org.adapters.gateway"),
 }
 
 
@@ -805,7 +805,7 @@ def main() -> None:
             "imports": "ast over every dev_org import outside TYPE_CHECKING blocks; lazy (in-function) imports counted, and also kept apart as top-level-only",
             "modules": "a top-level package or file of src/dev_org; inside core and commands, each file or folder",
             "layers": "rank order state/support 0, policy/core-common 1, agents/gateway/machines 2, core 3, service 4, commands/tui/voice/api 5; an import to a higher rank is upward",
-            "coverage": "coverage.py line+branch over tests/ and src/dev_org/tui/tests" if cov is not None else "not measured",
+            "coverage": "coverage.py line+branch over tests/ and src/dev_org/entries/tui/tests" if cov is not None else "not measured",
             "grades": "complexity: share of functions too big, CC over 10 or a body over 40 lines or over 5 arguments (A<=2%,B<=4,C<=7,D<=12,E); coupling: upward imports + modules in cycles + modules in the zone of pain + SDP breaks with an instability gap of 0.25 or more (A 0,B<=2,C<=5,D<=10,E); coverage (A>=90,B>=80,C>=70,D>=60,E); size: share of lines in files over 800 (A 0,B<=10%,C<=25,D<=50,E); responsibility: extra jobs, the jobs modules do beyond one each (A 0,B<=2,C<=5,D<=10,E); shown as the target, not graded: a body over 20 lines, over 3 arguments, flag arguments (Clean Code ch. 3); overall: mean of the letters, a half rounded toward worse",
         },
         "system": {

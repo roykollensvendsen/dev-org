@@ -1,7 +1,7 @@
 """After a merge pass, ask each hard-won delivery what it taught, and propose the lesson (issue #5798).
 
-``dev_org.core.hard_won`` tells which merges had to fight, and
-``dev_org.core.module_learning`` holds the session's question and the checks
+``dev_org.core.plan.modules.hard_won`` tells which merges had to fight, and
+``dev_org.core.plan.modules.module_learning`` holds the session's question and the checks
 on its answer (MOD-R7). This file hands them the loop's trace, a session that
 may only read the code, and GitHub. The trace reader and the auto-merge
 gateway come ready-made from the command line as :class:`LearningParts`
@@ -24,13 +24,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org import engine_facts, settings
-from dev_org.commands import learning_pull
-from dev_org.core import module_learning
-from dev_org.core.adapter_contracts.board import BoardAdapter
-from dev_org.core.adapter_contracts.gateway import GitPrAdapter, MergeAdapter
-from dev_org.core.delivery_door import default_workspace
-from dev_org.core.hard_won import (
+from dev_org.core.delivery.attempts.delivery_door import default_workspace
+from dev_org.core.merge.gate.pr_risk import decided_risk
+from dev_org.core.merge.steps.merge import MERGE_IDENTITY, MergeStateStore
+from dev_org.core.plan.modules import module_learning
+from dev_org.core.plan.modules.hard_won import (
     ASKED_EVENT,
     EVENTS,
     FOREIGN_COMMIT,
@@ -38,15 +36,18 @@ from dev_org.core.hard_won import (
     HardWonMerges,
     has_foreign_commit,
 )
-from dev_org.core.merge import MERGE_IDENTITY, MergeStateStore
-from dev_org.core.pr_risk import decided_risk
-from dev_org.state import forms
+from dev_org.entries.cli import learning_pull
+from dev_org.foundation.state import forms
+from dev_org.model.contracts.adapter_contracts.board import BoardAdapter
+from dev_org.model.contracts.adapter_contracts.gateway import GitPrAdapter, MergeAdapter
+from dev_org.service import settings
+from dev_org.service.delivery import engine_facts
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
     from pathlib import Path
 
-    from dev_org.core.merge import MergeGateway
+    from dev_org.core.merge.steps.merge import MergeGateway
 
     Sink = Callable[[str, dict[str, object]], None]
     #: Runs one job, now or later on a thread of its own.

@@ -9,7 +9,7 @@ opening one if none exists. No other client is ever moved (TMUX-R21, TMUX-R1).
 Safety first (TMUX-R25, TMUX-R28, TMUX-R30): the command refuses before it
 sends a tmux command when tmux is missing or older than 3.2 (exit 3), and it
 refuses when a session named ``devorg`` runs without dev-org's ``@devorg``
-mark (exit 4); both go on ``dev_org.cli_shell``'s error lines. A delivery runs
+mark (exit 4); both go on ``dev_org.entries.cli.cli_shell``'s error lines. A delivery runs
 unchanged without tmux, and every fact the window shows is also in ``status``,
 ``show``, ``log`` and ``transcript``.
 
@@ -25,8 +25,15 @@ import os
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, tmux_view
-from dev_org.core.tmux_door import DEVORG, TmuxSessions, session_target, tmux_available, window_target
+from dev_org.core.run.sessions.tmux_door import (
+    DEVORG,
+    TmuxSessions,
+    session_target,
+    tmux_available,
+    window_target,
+)
+from dev_org.entries.cli import cli_shell
+from dev_org.service.loop import tmux_view
 
 if TYPE_CHECKING:
     import argparse

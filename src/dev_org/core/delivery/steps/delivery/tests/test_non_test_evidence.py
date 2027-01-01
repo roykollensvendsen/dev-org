@@ -8,10 +8,10 @@ evidence a criterion needs.
 
 from __future__ import annotations
 
-from dev_org.agents.acp import AcpAdapter
-from dev_org.agents.claude_code import ClaudeCodeAdapter
-from dev_org.core.delivery.engine_report import EngineReport
-from dev_org.core.delivery.evidence import BranchHead, criterion_evidence_lines
+from dev_org.adapters.agents.acp import AcpAdapter
+from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
+from dev_org.core.delivery.steps.delivery.engine_report import EngineReport
+from dev_org.core.delivery.steps.delivery.evidence import BranchHead, criterion_evidence_lines
 
 _ISSUE = """## Why
 

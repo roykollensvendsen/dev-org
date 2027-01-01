@@ -19,15 +19,15 @@ from typing import Any, Literal
 
 import pytest
 
-from dev_org import cli_view
-from dev_org.commands.status.gather import _place, _View
-from dev_org.commands.status.render import entry_lines
-from dev_org.core.board import BoardIssue
-from dev_org.core.log import LogRecord
-from dev_org.core.views.delivery_window import DeliveryInput, render_delivery_window
-from dev_org.state.models import Attempt, Event, Task
-from dev_org.voice.look import LookService
-from dev_org.voice.say import build_say
+from dev_org.core.observe.log.log import LogRecord
+from dev_org.core.observe.views.views.delivery_window import DeliveryInput, render_delivery_window
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands.status.gather import _place, _View
+from dev_org.entries.commands.status.render import entry_lines
+from dev_org.entries.voice.look import LookService
+from dev_org.entries.voice.say import build_say
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.model.board.board import BoardIssue
 
 ROOT = Path(__file__).resolve().parents[1]
 SHOP = ROOT / "example" / "shop"

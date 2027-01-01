@@ -8,10 +8,15 @@ it could not take when its lane stays idle.
 
 from __future__ import annotations
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_loop.open_pr_limit import BEHIND_IN_CONFLICT, MEND_HEADING, RED_CHECK, StuckPr
-from dev_org.core.limits import DEFAULT_OPEN_PR_LIMIT
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop.open_pr_limit import (
+    BEHIND_IN_CONFLICT,
+    MEND_HEADING,
+    RED_CHECK,
+    StuckPr,
+)
+from dev_org.core.board.loop.limits import DEFAULT_OPEN_PR_LIMIT
+from dev_org.model.board.board import BoardIssue
 
 Events = list[tuple[str, dict[str, object]]]
 

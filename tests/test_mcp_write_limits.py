@@ -9,12 +9,12 @@ agent that asked (P15, ADR-DEV-030).
 from __future__ import annotations
 
 from dev_org import cli
-from dev_org.identity import verify_identity
-from dev_org.mcp import acts
-from dev_org.mcp.service import McpService
-from dev_org.policy import OWNER_ONLY_COMMANDS
-from dev_org.policy.engine import PolicyEngine
-from dev_org.state.store import InMemoryStore
+from dev_org.entries.api.mcp import acts
+from dev_org.entries.api.mcp.service import McpService
+from dev_org.foundation.policy import OWNER_ONLY_COMMANDS
+from dev_org.foundation.policy.engine import PolicyEngine
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.support.identity import verify_identity
 
 AGENT = {
     "actor_id": "agent-7",

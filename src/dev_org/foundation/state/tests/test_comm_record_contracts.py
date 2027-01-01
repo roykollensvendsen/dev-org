@@ -6,24 +6,24 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.comm import SessionComms
-from dev_org.core.message_channel import MessageChannel
-from dev_org.knowledge import KnowledgeMemory, KnowledgeProposal
-from dev_org.state.models import ClientSession, Event, KnowledgeRecord, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.core.run.sessions.comm import SessionComms
+from dev_org.core.run.sessions.message_channel import MessageChannel
+from dev_org.foundation.state.models import ClientSession, Event, KnowledgeRecord, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.support.knowledge import KnowledgeMemory, KnowledgeProposal
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from pydantic import BaseModel
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[5]
 
 #: The files that send messages and remember lessons.
 SOURCES = (
-    "src/dev_org/core/message_channel.py",
-    "src/dev_org/core/comm.py",
-    "src/dev_org/knowledge/memory.py",
+    "src/dev_org/core/run/sessions/message_channel.py",
+    "src/dev_org/core/run/sessions/comm.py",
+    "src/dev_org/foundation/support/knowledge/memory.py",
 )
 
 #: The times a record is stamped with, which differ between two runs.
@@ -191,7 +191,9 @@ def _imports(source: Path) -> set[str]:
 def test_messages_and_memory_do_not_take_the_whole_store() -> None:
     """No file here imports the whole store, and a full exchange stores the same records."""
     for name in SOURCES:
-        whole_store = {n for n in _imports(ROOT / name) if f"{n}.".startswith("dev_org.state.store.")}
+        whole_store = {
+            n for n in _imports(ROOT / name) if f"{n}.".startswith("dev_org.foundation.state.store.")
+        }
         assert whole_store == set(), name
 
     narrow, whole = _CommsOnly(), InMemoryStore()

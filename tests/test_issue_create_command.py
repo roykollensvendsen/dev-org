@@ -58,8 +58,8 @@ def test_a_broken_body_or_long_title_opens_nothing_and_lists_every_fault(
 
 
 def test_the_command_reaches_the_board_through_the_wiring_and_core_door() -> None:
-    text = (ROOT / "src" / "dev_org" / "commands" / "issue_edit.py").read_text(encoding="utf-8")
+    text = (ROOT / "src" / "dev_org" / "entries" / "commands" / "issue_edit.py").read_text(encoding="utf-8")
 
     assert "board_wiring.show_board" in text
     assert "board_front.create_issue" in text
-    assert "dev_org.gateway" not in text
+    assert "dev_org.adapters.gateway" not in text

@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from dev_org.gateway.github.pr_diff import GitHubPrDiffMixin
+from dev_org.adapters.gateway.github.pr_diff import GitHubPrDiffMixin
 
 
 class _StubAdapter(GitHubPrDiffMixin):
@@ -31,7 +31,7 @@ def test_file_changes_keep_patch_and_blob_and_fill_missing_fields() -> None:
     adapter = _StubAdapter(
         [
             {
-                "filename": "src/dev_org/tui/app.py",
+                "filename": "src/dev_org/entries/tui/app.py",
                 "status": "modified",
                 "patch": "@@ -1 +1 @@\n+x",
                 "sha": "b1",
@@ -44,7 +44,12 @@ def test_file_changes_keep_patch_and_blob_and_fill_missing_fields() -> None:
 
     assert adapter.paths == ["/repos/owner/repo/pulls/7/files?per_page=100"]
     assert changes == [
-        {"filename": "src/dev_org/tui/app.py", "status": "modified", "patch": "@@ -1 +1 @@\n+x", "sha": "b1"},
+        {
+            "filename": "src/dev_org/entries/tui/app.py",
+            "status": "modified",
+            "patch": "@@ -1 +1 @@\n+x",
+            "sha": "b1",
+        },
         {
             "filename": "docs/design/tui-demo/shots/real/board.png",
             "status": "added",

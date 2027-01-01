@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.log.schema import (
+from dev_org.core.observe.log.log.schema import (
     IDLE_REPEAT_S,
     QUIET_S,
     LogRecord,
@@ -24,12 +24,12 @@ from dev_org.core.log.schema import (
     pause_words,
     stop_words,
 )
-from dev_org.core.log.usage import format_duration
+from dev_org.core.observe.log.log.usage import format_duration
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from dev_org.core.log.store import FileLogStore
+    from dev_org.core.observe.log.log.store import FileLogStore
 
 
 #: The events that end a running delivery.

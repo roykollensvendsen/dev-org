@@ -16,11 +16,11 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import profile as quality_profile
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import profile as quality_profile
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[7]
 NOTE = ROOT / "docs" / "design" / "interface-shortcuts.md"
 
 
@@ -188,7 +188,7 @@ def _imported_modules(dotted: str) -> set[str]:
 
 def _imports_an_adapter(dotted: str) -> bool:
     parts = (name.split(".") for name in _imported_modules(dotted))
-    return any(len(p) > 1 and p[0] == "dev_org" and p[1] in ADAPTER_LAYERS for p in parts)
+    return any(len(p) > 2 and p[:2] == ["dev_org", "adapters"] and p[2] in ADAPTER_LAYERS for p in parts)
 
 
 def test_owner_imports_the_adapter_column_is_what_the_owners_import() -> None:

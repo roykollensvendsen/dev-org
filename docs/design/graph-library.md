@@ -20,9 +20,9 @@ Read on main at commit `734bbc5`.
 
 | Question | Backlog graph | Import graph |
 |---|---|---|
-| Is there a circle? | `find_circle` in `core/dependency_graph.py` | `cycles` in `core/quality/measure.py` |
+| Is there a circle? | `find_circle` in `model/board/dependency_graph.py` | `cycles` in `core/observe/quality/quality/measure.py` |
 | What comes first? | `order` in the same file | `derived_levels` in the same file |
-| What does it reach? | `path` in the same file | `reach` in `core/quality/propagation.py` |
+| What does it reach? | `path` in the same file | `reach` in `core/observe/quality/quality/propagation.py` |
 | What if a link goes? | nothing | PR #4221 (issue #4205), open when this was written |
 
 So the need is documented and has two real users, as section 3.3 of the
@@ -35,7 +35,7 @@ that one module depends on, is 9.78 percent.
 
 ## What the library is
 
-The folder is `src/dev_org/graph/`. It imports no other dev-org module, and
+The folder is `src/dev_org/foundation/support/graph/`. It imports no other dev-org module, and
 its `module.toml` says so with an empty `uses` list, which the architecture
 tests enforce. It belongs to the existing `support` layer at the bottom, so
 no new layer is added and every layer above may use it.
@@ -118,12 +118,12 @@ commands, terminal view, the loop
         |                 |
   backlog area        code area         what a change means, and its rules
         |                 |
-        +--- dev_org.graph ---+         nodes, arrows, answers
+        +--- dev_org.foundation.support.graph ---+         nodes, arrows, answers
 ```
 
 Both area modules sit in the existing `core` layer. No new layer is added.
 
-**The backlog area**, in `core/dependency_graph.py`, reads issues into a graph
+**The backlog area**, in `model/board/dependency_graph.py`, reads issues into a graph
 and keeps the graph in the store. A circle is always refused.
 
 | Named change | On the graph | Rule |
@@ -132,7 +132,7 @@ and keeps the graph in the store. A circle is always refused.
 | deliver an issue | remove the arrows to and from it | only when it closed as completed |
 | split an issue | split a node | each part keeps or gets its own arrows; no circle among the parts |
 
-**The code area**, a new file in `core/quality/`, reads imports into a graph.
+**The code area**, a new file in `core/observe/quality/quality/`, reads imports into a graph.
 A cycle may already be there, so it is shown and not refused.
 
 | Named change | On the graph | What is then done in the code |
@@ -145,7 +145,7 @@ Each named change says which new cycle or upward import it would cause. A cut
 also says what it does to propagation cost, measured again after each cut,
 because one cut changes what the next is worth. A join is not judged by that
 cost: it is a share of all modules, so having fewer of them can raise it. The grades and their limits stay in
-`core/quality/` too. Drawing stays in the commands and the terminal view.
+`core/observe/quality/quality/` too. Drawing stays in the commands and the terminal view.
 
 The two areas share the library and nothing else. A common "area" interface is
 left out, because no caller needs to treat a backlog and a code base alike.

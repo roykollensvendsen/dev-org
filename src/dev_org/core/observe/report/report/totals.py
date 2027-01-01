@@ -2,7 +2,7 @@
 
 One pass over the log's records gives how many attempts ran, merged and
 stopped, what they cost, how long they took and why most stopped. The
-numbers land in the report model of :mod:`dev_org.core.report.model`.
+numbers land in the report model of :mod:`dev_org.core.observe.report.report.model`.
 """
 
 from __future__ import annotations
@@ -13,15 +13,15 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
-from dev_org.core.report.engine_errors import EngineErrors, engine_errors
-from dev_org.core.report.model import Count, Deliveries, IdleSpells, Relief, StoppedMost, _int
-from dev_org.core.report.step_in_rows import EDITED, StepInRow
-from dev_org.core.step_ins import event_step_in
+from dev_org.core.generation.judge.step_ins import event_step_in
+from dev_org.core.observe.report.report.engine_errors import EngineErrors, engine_errors
+from dev_org.core.observe.report.report.model import Count, Deliveries, IdleSpells, Relief, StoppedMost, _int
+from dev_org.core.observe.report.report.step_in_rows import EDITED, StepInRow
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from dev_org.core.log import LogRecord
+    from dev_org.core.observe.log.log import LogRecord
 
 # -- the log folded into delivery numbers ---------------------------------
 

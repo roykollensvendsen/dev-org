@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.backlog import closed_copy
+from dev_org.foundation.archive.backlog import closed_copy
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -13,12 +13,14 @@ from typing import TYPE_CHECKING
 
 from test_cli_merge_paths import FakeAdapter, _pr
 
-from dev_org import cli, service, settings
-from dev_org.commands import flow_lessons
-from dev_org.commands import merge as merge_command
-from dev_org.core import merge_pass
-from dev_org.gateway.service import GatewayService
-from dev_org.loop_wiring import merge_gateway
+from dev_org import cli
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.core.merge.gate import merge_pass
+from dev_org.entries.commands import merge as merge_command
+from dev_org.entries.commands.flow import flow_lessons
+from dev_org.service import settings
+from dev_org.service.loop import service
+from dev_org.service.loop.loop_wiring import merge_gateway
 
 if TYPE_CHECKING:
     import pytest
@@ -66,7 +68,7 @@ def test_the_service_builds_no_merge_gateway() -> None:
 def test_the_merge_command_merges_a_green_pull_request(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: None)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", lambda _command: None)
     monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness-state.json")
     adapter = FakeAdapter([_pr("5")])

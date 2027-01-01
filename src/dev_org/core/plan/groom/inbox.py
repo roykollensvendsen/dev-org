@@ -2,7 +2,7 @@
 
 An issue somebody opens without being the owner or dev-org waits in the
 inbox: the board read marks it and the selection skips it with the reason
-``waits for the owner in the inbox`` (``dev_org.core.board_holds``, issue
+``waits for the owner in the inbox`` (``dev_org.model.board.board_holds``, issue
 #4453). The owner accepts it with the ``accepted`` label, and then it is
 eligible like any other; one the owner turns down never gets the label, so
 it is never picked. This module journals each such decision as one record
@@ -13,10 +13,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.log import make_record
+from dev_org.core.observe.log.log import make_record
 
 if TYPE_CHECKING:
-    from dev_org.core.log import FileLogStore, LogRecord
+    from dev_org.core.observe.log.log import FileLogStore, LogRecord
 
 #: The owner accepted an outside issue.
 ACCEPTED = "accepted"

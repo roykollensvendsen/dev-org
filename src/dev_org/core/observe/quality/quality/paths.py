@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.quality.stability import CLEAR_SDP
+from dev_org.core.observe.quality.quality.stability import CLEAR_SDP
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

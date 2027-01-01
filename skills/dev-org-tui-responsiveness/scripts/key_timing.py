@@ -13,7 +13,7 @@ import time
 
 import _world
 
-from dev_org.tui.top import DevOrgTop
+from dev_org.entries.tui.top import DevOrgTop
 
 KEYS = ["enter", "tab", "tab", "tab", "escape", "2", "3", "4", "1"] * 2
 

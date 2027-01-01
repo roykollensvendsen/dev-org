@@ -12,9 +12,10 @@ from typing import TYPE_CHECKING
 
 from tests.loop_lanes import wait_for_lanes
 
-from dev_org.core import attempt_count, draft_body
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import CHECKS_BROKEN_AFTER, BoardLoop
+from dev_org.core.board.loop.board_loop import CHECKS_BROKEN_AFTER, BoardLoop
+from dev_org.core.merge.drafts import draft_body
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.results import attempt_count
 
 if TYPE_CHECKING:
     import pathlib

@@ -17,8 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell
-from dev_org.commands import modules as _modules
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.commands import modules as _modules
 
 if TYPE_CHECKING:
     import argparse
@@ -45,7 +45,7 @@ class Part:
 
 
 def _short(name: str) -> str:
-    """A module's folder below the package: ``dev_org.core.quality`` -> ``core/quality``."""
+    """A module's folder below the package: ``dev_org.core.observe.quality.quality`` -> ``core/quality``."""
     return name.split(".", 1)[1].replace(".", "/") if "." in name else name
 
 

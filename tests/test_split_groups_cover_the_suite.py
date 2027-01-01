@@ -19,7 +19,7 @@ import sys
 import pytest
 from _nested_run import plain_env
 
-from dev_org.commands import check
+from dev_org.entries.commands import check
 
 ROOT = pathlib.Path(__file__).parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "checks.yml"

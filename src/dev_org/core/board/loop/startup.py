@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from dev_org.core.nodes import NodeRegistry
+    from dev_org.core.run.machines.nodes import NodeRegistry
 
 
 @runtime_checkable

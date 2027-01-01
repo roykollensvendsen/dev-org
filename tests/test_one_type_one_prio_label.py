@@ -12,9 +12,9 @@ import argparse
 
 import pytest
 
-from dev_org.commands import ready_check as ready_check_module
-from dev_org.core.board import BoardIssue, pick
-from dev_org.core.slice_parser import parse_issue
+from dev_org.entries.commands import ready_check as ready_check_module
+from dev_org.model.board.board import BoardIssue, pick
+from dev_org.model.slices.slice_parser import parse_issue
 
 BODY = """## Why
 

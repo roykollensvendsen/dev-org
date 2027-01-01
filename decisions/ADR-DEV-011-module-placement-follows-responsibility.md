@@ -10,7 +10,7 @@ Accepted. Decided by the project owner on 2026-11-28.
 ## Context
 
 During issue #62 the A2A adapter was first written into
-`src/dev_org/core/extensions.py`, next to the extension lifecycle. The two
+`src/dev_org/core/generation/extensions/extensions.py`, next to the extension lifecycle. The two
 shared one issue and one PR, and both concern things entering the
 organization from outside, so they were placed together. A review caught
 the error: an adapter that talks to something outside the core belongs
@@ -67,7 +67,7 @@ move the code, not to change the guard.
 
 - `decisions/ADR-DEV-001-small-integrable-changes.md` (temporary interface
   ownership — the companion rule to responsibility-based placement).
-- `src/dev_org/core/extensions.py` and `src/dev_org/gateway/a2a.py` (the
+- `src/dev_org/core/generation/extensions/extensions.py` and `src/dev_org/gateway/a2a.py` (the
   error this record names).
 - `tests/test_architecture.py` (the guard that makes the concrete case
   a failing test).

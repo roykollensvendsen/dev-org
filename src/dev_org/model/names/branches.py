@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from difflib import SequenceMatcher
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery_error import DeliveryError
+from dev_org.model.contracts.delivery_error import DeliveryError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

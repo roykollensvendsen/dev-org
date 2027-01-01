@@ -4,7 +4,7 @@ The stall watch names a rule by its id, such as ``green-not-armed``. The owner
 reads it as words, and the status view, ``dev-org needs`` and the terminal
 view's Needs you list all take those words from this one table. The views may
 not import the stall watch, so the ids are written here as text; a test in
-``src/dev_org/tui/tests/test_needs_stalls.py`` holds the table to the watch's rules.
+``src/dev_org/entries/tui/tests/test_needs_stalls.py`` holds the table to the watch's rules.
 """
 
 from __future__ import annotations

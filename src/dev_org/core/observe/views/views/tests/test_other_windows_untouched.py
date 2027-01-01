@@ -20,8 +20,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.tmux import TmuxSessions
-from dev_org.core.tmux.names import window_target
+from dev_org.core.run.sessions.tmux import TmuxSessions
+from dev_org.core.run.sessions.tmux.names import window_target
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

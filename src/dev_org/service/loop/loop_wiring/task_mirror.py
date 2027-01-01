@@ -3,7 +3,7 @@
 Step 2 of the own-backlog plan (epic #4283, docs/design/own-backlog.md): the
 store holds whole tasks, filled from GitHub at each look while GitHub still
 decides. This step turns a look's open issues into stored ``BacklogTask``
-records through ``dev_org.backlog.fill``; the store keeps one
+records through ``dev_org.foundation.archive.backlog.fill``; the store keeps one
 ``BacklogChange`` for each save that changes a task. It came out of the merge
 pass, which had grown a fifth job. The caller hands in the store and the sink.
 """
@@ -13,15 +13,15 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.backlog.fill import StoredIssue, close_missing
-from dev_org.backlog.fill import fill as fill_backlog
-from dev_org.hub_store import UNREACHABLE
+from dev_org.foundation.archive.backlog.fill import StoredIssue, close_missing
+from dev_org.foundation.archive.backlog.fill import fill as fill_backlog
+from dev_org.service.hosts.hub_store import UNREACHABLE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.store import BacklogStore
+    from dev_org.model.board.board import BoardIssue
 
 #: What a backlog store raises when it cannot keep a task: the hub's database is
 #: out of reach or errs, a record is refused (ValueError) or the store is closed.

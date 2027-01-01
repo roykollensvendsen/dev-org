@@ -6,10 +6,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import board_wiring, cli, hub_facts, service
-from dev_org.core import hub_checks
-from dev_org.core.board import BoardIssue
-from dev_org.sinks import loop_journal
+from dev_org import cli
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.machines import hub_checks
+from dev_org.service.hosts import board_wiring, hub_facts
+from dev_org.service.journal.sinks import loop_journal
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     import pathlib

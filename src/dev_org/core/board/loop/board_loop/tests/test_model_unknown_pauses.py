@@ -12,15 +12,15 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.commands.credit_wiring import EngineErrors, watching
-from dev_org.core.adapter_contracts.engine import ModelUnknownError
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_loop.out_of_credit import CreditWatch
-from dev_org.core.board_loop.provider_pause import MODEL_LINE, model_asks, refused_model
-from dev_org.core.delivery.tests.test_engine_error import FailingEngine, _runner, workspace
-from dev_org.core.provider_refusal import ProviderRefusedError
-from dev_org.core.views.needs import refusal_lines
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop.out_of_credit import CreditWatch
+from dev_org.core.board.loop.board_loop.provider_pause import MODEL_LINE, model_asks, refused_model
+from dev_org.core.delivery.failures.provider_refusal import ProviderRefusedError
+from dev_org.core.delivery.steps.delivery.tests.test_engine_error import FailingEngine, _runner, workspace
+from dev_org.core.observe.views.views.needs import refusal_lines
+from dev_org.entries.commands.work.credit_wiring import EngineErrors, watching
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.contracts.adapter_contracts.engine import ModelUnknownError
 
 if TYPE_CHECKING:
     import pathlib

@@ -6,15 +6,17 @@ import subprocess
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.core import checks_handback, draft_body, junit_results
-from dev_org.core.delivery import late_checks
-from dev_org.core.delivery.attempt import _a_check_failed
-from dev_org.core.delivery.checks import ChecksMixin
-from dev_org.core.delivery.pr_body import _checked_text, _checks_passed
-from dev_org.core.delivery.tests.test_delivery import _make_runner
-from dev_org.core.delivery.tried import FIRST_LINES
-from dev_org.core.junit_results import JUNIT_FAILED
-from dev_org.core.lifecycle import attempt_outcome
+from dev_org.core.delivery.checks import checks_handback
+from dev_org.core.delivery.steps.delivery import late_checks
+from dev_org.core.delivery.steps.delivery.attempt import _a_check_failed
+from dev_org.core.delivery.steps.delivery.checks import ChecksMixin
+from dev_org.core.delivery.steps.delivery.pr_body import _checked_text, _checks_passed
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import _make_runner
+from dev_org.core.delivery.steps.delivery.tried import FIRST_LINES
+from dev_org.core.merge.drafts import draft_body
+from dev_org.model.board.lifecycle import attempt_outcome
+from dev_org.model.results import junit_results
+from dev_org.model.results.junit_results import JUNIT_FAILED
 
 if TYPE_CHECKING:
     import pathlib
@@ -166,7 +168,7 @@ def test_a_late_try_command_stops_when_the_delivery_time_is_up(tmp_path: pathlib
 
 _EARLIER_JUNIT = """<?xml version="1.0" encoding="utf-8"?>
 <testsuites><testsuite name="pytest" failures="1" tests="1">
-<testcase classname="dev_org.core.quality.tests.test_quality_ratchet" name="test_no_module_grows" time="0.1">
+<testcase classname="dev_org.core.observe.quality.quality.tests.test_quality_ratchet" name="test_no_module_grows" time="0.1">
 <failure message="AssertionError: grew">trace</failure></testcase>
 </testsuite></testsuites>
 """
@@ -206,9 +208,7 @@ def test_a_run_whose_checks_ran_reads_its_junit_file_and_says_nothing_of_an_unch
     assert "not checked locally" not in _checked_text(verification, "401e1f8d2abc")
 
 
-_RUFF_FAULT = (
-    "src/dev_org/backlog/tests/test_backlog_close.py:18:8: F401 [*] `dev_org.service` imported but unused"
-)
+_RUFF_FAULT = "src/dev_org/foundation/archive/backlog/tests/test_backlog_close.py:18:8: F401 [*] `dev_org.service.loop.service` imported but unused"
 
 
 class _FailingLint(_Checks):
@@ -249,7 +249,7 @@ def test_a_late_failing_lint_opens_a_draft_naming_the_rule_and_file(tmp_path: pa
     assert _a_check_failed(verification)  # a failed check keeps the pull request a draft
     text = _checked_text(verification, "acba5d7580a1")
     assert "F401" in text
-    assert "src/dev_org/backlog/tests/test_backlog_close.py:18" in text
+    assert "src/dev_org/foundation/archive/backlog/tests/test_backlog_close.py:18" in text
 
 
 def test_an_early_delivery_does_not_run_the_lint_gate_twice(tmp_path: pathlib.Path) -> None:

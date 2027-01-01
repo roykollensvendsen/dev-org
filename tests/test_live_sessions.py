@@ -10,17 +10,17 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents import quality_python
-from dev_org.core import delivery as delivery_runner
-from dev_org.core import live_sessions
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import propagation
-from dev_org.loop_control import start as loop_start
+from dev_org.adapters.agents import quality_python
+from dev_org.core.delivery.steps import delivery as delivery_runner
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import propagation
+from dev_org.core.run.sessions import live_sessions
+from dev_org.service.loop.loop_control import start as loop_start
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from dev_org.core.adapter_contracts.language import FileFacts
+    from dev_org.model.contracts.adapter_contracts.language import FileFacts
 
 ROOT = Path(__file__).parent.parent
 
@@ -77,14 +77,14 @@ def test_the_loop_reads_the_live_session_without_the_delivery_package() -> None:
     assert vars(loop_start)["live_engine_session_from_trace"] is live_sessions.live_engine_session_from_trace
     package = Path(loop_start.__file__).parent
     reached = set().union(*(_imports(path) for path in package.glob("*.py")))
-    assert {name for name in reached if name.startswith("dev_org.core.delivery")} == set()
-    delivery = Path(live_sessions.__file__).parent / "delivery"
+    assert {name for name in reached if name.startswith("dev_org.core.delivery.steps.delivery")} == set()
+    delivery = Path(live_sessions.__file__).parents[3] / "core" / "delivery" / "steps" / "delivery"
     assert not (delivery / "live_session.py").exists()
 
 
 def test_loop_control_declares_the_live_sessions_module_and_not_the_runner() -> None:
     """The module list loop control may import names the reader's home, never the delivery runner."""
-    manifest = Path(loop_start.__file__).parent / "module.toml"
+    manifest = Path(loop_start.__file__).parents[3] / "service" / "loop" / "loop_control" / "module.toml"
     uses = set(tomllib.loads(manifest.read_text(encoding="utf-8"))["module"]["uses"])
     assert live_sessions.__name__ in uses
     assert delivery_runner.__name__ not in uses
@@ -104,7 +104,7 @@ def test_every_caller_takes_the_live_session_reader_from_its_new_place() -> None
         for path in callers
     }
     assert {name: places for name, places in named.items() if places} == {
-        "src/dev_org/loop_control/start.py": [live_sessions.__name__],
+        "src/dev_org/service/loop/loop_control/start.py": [live_sessions.__name__],
         "scripts/night-watch.sh": [live_sessions.__name__],
     }
 
@@ -128,7 +128,7 @@ def test_importing_the_delivery_package_again_would_raise_the_propagation_cost()
         module = quality.module_of(path.relative_to(package))
         read.setdefault(module, []).append(adapter.read(package, path))
     edges = set(quality.import_edges(read))
-    old_import = ("loop_control", "core.delivery")
+    old_import = ("service.loop.loop_control", "core.delivery.steps.delivery")
     assert set(old_import) <= set(read)
     assert old_import not in edges
     saved = _propagation_cost(edges | {old_import}, set(read)) - _propagation_cost(edges, set(read))

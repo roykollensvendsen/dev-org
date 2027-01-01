@@ -10,8 +10,8 @@ import functools
 import re
 from typing import TYPE_CHECKING, Any
 
-from dev_org.tui import shots, shots_tabs
-from dev_org.tui.quality import rows as quality_rows
+from dev_org.entries.tui import shots, shots_tabs
+from dev_org.entries.tui.quality import rows as quality_rows
 
 if TYPE_CHECKING:
     import pytest

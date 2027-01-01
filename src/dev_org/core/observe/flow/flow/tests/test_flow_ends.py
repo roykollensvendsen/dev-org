@@ -5,32 +5,35 @@ from __future__ import annotations
 import ast
 from datetime import UTC, datetime
 
-from dev_org.core import maintainers
-from dev_org.core.flow import ends
+from dev_org.core.observe.flow.flow import ends
+from dev_org.core.plan.modules import maintainers
 
 SRC = maintainers.default_root() / "src" / "dev_org" / "core"
 
 
 def _flow_imports(path: str) -> list[tuple[str, str]]:
-    """Each ``(module, name)`` the file imports from ``dev_org.core.flow``."""
+    """Each ``(module, name)`` the file imports from ``dev_org.core.observe.flow.flow``."""
     tree = ast.parse((SRC / path).read_text(encoding="utf-8"))
     return [
         (node.module or "", alias.name)
         for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("dev_org.core.flow")
+        if isinstance(node, ast.ImportFrom)
+        and (node.module or "").startswith("dev_org.core.observe.flow.flow")
         for alias in node.names
     ]
 
 
 def test_issue_diagnosis_borrows_no_private_name() -> None:
-    imported = _flow_imports("issue_diagnosis.py")
+    imported = _flow_imports("delivery/failures/issue_diagnosis.py")
 
-    assert ("dev_org.core.flow.ends", "end_of") in imported
+    assert ("dev_org.core.observe.flow.flow.ends", "end_of") in imported
     assert [pair for pair in imported if pair[1].startswith("_")] == []
 
 
 def test_the_ends_file_does_not_import_the_diagnosis() -> None:
-    assert [module for module, _name in _flow_imports("flow/ends.py") if module.endswith("diagnosis")] == []
+    assert [
+        module for module, _name in _flow_imports("observe/flow/flow/ends.py") if module.endswith("diagnosis")
+    ] == []
 
 
 def test_a_delivery_ended_record_reads_as_one_finished_attempt() -> None:

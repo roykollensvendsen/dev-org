@@ -9,12 +9,12 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from tests.test_board_loop import issue as board_issue
 
-from dev_org.agents.ssh import NodeLanes
-from dev_org.agents.ssh import node as ssh_node
-from dev_org.agents.ssh.node import SshNode, SshNodeError
-from dev_org.commands import node_work_wiring
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery.messages import delivery_trailers, node_trailers
+from dev_org.adapters.agents.ssh import NodeLanes
+from dev_org.adapters.agents.ssh import node as ssh_node
+from dev_org.adapters.agents.ssh.node import SshNode, SshNodeError
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.steps.delivery.messages import delivery_trailers, node_trailers
+from dev_org.entries.commands.work import node_work_wiring
 
 if TYPE_CHECKING:
     from pathlib import Path

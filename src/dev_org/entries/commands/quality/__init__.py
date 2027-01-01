@@ -1,6 +1,6 @@
 """``dev-org quality``: the checkout's code quality per module, layer and system (issue #1609).
 
-Measures ``src/dev_org`` of the current checkout with :mod:`dev_org.core.quality`,
+Measures ``src/dev_org`` of the current checkout with :mod:`dev_org.core.observe.quality.quality`,
 and reads line and branch coverage from ``coverage.json`` when the checkout has
 one. A Rust project (a ``Cargo.toml``, no ``pyproject.toml`` and no
 ``src/dev_org``) is measured with the Rust adapter, its coverage read from
@@ -22,15 +22,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org import cli_shell, quality_backfill, quality_reading
-from dev_org.core import quality_door as quality
-from dev_org.core.runner import _git as runner_git
-from dev_org.state import forms
+from dev_org.core.generation.build.runner import _git as runner_git
+from dev_org.core.observe.quality import quality_door as quality
+from dev_org.entries.cli import cli_shell
+from dev_org.foundation.state import forms
+from dev_org.service.journal import quality_backfill, quality_reading
 
 if TYPE_CHECKING:
     import argparse
 
-    from dev_org.core.adapter_contracts.language import LanguageAdapter
+    from dev_org.model.contracts.adapter_contracts.language import LanguageAdapter
 
 #: The history file's name in the state folder: one JSON line per main commit.
 HISTORY_FILE = quality.HISTORY_FILE

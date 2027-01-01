@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_review import OpenPullRequest, review_free_lane
+from dev_org.core.board.issues.board_review import OpenPullRequest, review_free_lane
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from dev_org.core.backlog_groom import GroomNeed
+    from dev_org.model.backlog.backlog_groom import GroomNeed
 
 Events = list[tuple[str, dict[str, object]]]
 

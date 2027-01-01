@@ -6,8 +6,8 @@ gate does not import the whole service for it.
 
 from __future__ import annotations
 
-from dev_org import cli_errors
-from dev_org.profile import mandate_refusal
+from dev_org.foundation.support.profile import mandate_refusal
+from dev_org.service.loop import cli_errors
 
 
 def gate_privileged(command: str) -> None:

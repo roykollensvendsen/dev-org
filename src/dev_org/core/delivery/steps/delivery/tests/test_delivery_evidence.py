@@ -9,15 +9,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core import retry_failures
-from dev_org.core.delivery.engine_report import EngineReport
-from dev_org.core.delivery.evidence import (
+from dev_org.core.delivery.attempts import retry_failures
+from dev_org.core.delivery.steps.delivery.engine_report import EngineReport
+from dev_org.core.delivery.steps.delivery.evidence import (
     BranchHead,
     branch_holds_test,
     criterion_evidence_lines,
     read_junit_results,
 )
-from dev_org.core.lifecycle import attempt_outcome
+from dev_org.model.board.lifecycle import attempt_outcome
 
 if TYPE_CHECKING:
     from pathlib import Path

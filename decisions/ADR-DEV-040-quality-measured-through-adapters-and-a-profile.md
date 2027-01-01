@@ -2,7 +2,7 @@
 
 How it is enforced: pending issue #1686, which adds the adapter protocol,
 the profile and their tests. The view's side is TUI-11 to TUI-17 in
-[the terminal view's specification](../src/dev_org/tui/SPEC.md#the-quality-tab-how-good-the-code-is).
+[the terminal view's specification](../src/dev_org/entries/tui/SPEC.md#the-quality-tab-how-good-the-code-is).
 
 | | |
 |---|---|

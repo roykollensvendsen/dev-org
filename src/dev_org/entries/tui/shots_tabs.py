@@ -15,14 +15,14 @@ from typing import TYPE_CHECKING, Any
 
 from textual.widgets import TabbedContent
 
-from dev_org.tui import screens, stats, upkeep
-from dev_org.tui.quality import screen as quality
+from dev_org.entries.tui import screens, stats, upkeep
+from dev_org.entries.tui.quality import screen as quality
 
 if TYPE_CHECKING:
     from textual.pilot import Pilot
     from textual.widget import Widget
 
-    from dev_org.tui.top import DevOrgTop
+    from dev_org.entries.tui.top import DevOrgTop
 
 #: The project the tabs are drawn for, from the demo trace.
 PROJECT = "shop"

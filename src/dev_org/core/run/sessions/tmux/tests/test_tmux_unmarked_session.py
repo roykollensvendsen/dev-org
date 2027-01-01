@@ -18,10 +18,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import tmux_view
-from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions
-from dev_org.core.tmux.claim import claim_dedicated_session
-from dev_org.loop_wiring import tmux as loop_tmux
+from dev_org.core.run.sessions.tmux import DEVORG_TMUX_SERVER, TmuxSessions
+from dev_org.core.run.sessions.tmux.claim import claim_dedicated_session
+from dev_org.service.loop import tmux_view
+from dev_org.service.loop.loop_wiring import tmux as loop_tmux
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

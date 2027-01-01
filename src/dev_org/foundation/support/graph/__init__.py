@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Hashable, Iterable, Mapping
 
-    from dev_org.graph._engine import Engine
+    from dev_org.foundation.support.graph._engine import Engine
 
 __all__ = ["CycleError", "Digraph", "UnknownNodeError", "UnplacedArrowError"]
 
@@ -66,7 +66,7 @@ class Digraph[N: Hashable]:
 
     @cached_property
     def _engine(self) -> Engine[N]:
-        from dev_org.graph._engine import Engine  # noqa: PLC0415 - networkx is slow to load, so only when asked
+        from dev_org.foundation.support.graph._engine import Engine  # noqa: PLC0415 - networkx is slow to load, so only when asked
 
         return Engine(self.arrows)
 

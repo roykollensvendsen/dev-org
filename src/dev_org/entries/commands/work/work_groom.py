@@ -6,25 +6,26 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org import engine_choice, service
-from dev_org.backlog.join_small import JoinBoard, join_small_issues
-from dev_org.commands.groom_apply import (
+from dev_org.core.plan.groom.groom_door import FailedProposals, close_repeats, file_guide_trims
+from dev_org.core.plan.groom.guide_trim import TrimBoard
+from dev_org.core.plan.groom.repeated_issue import RepeatBoard
+from dev_org.entries.commands.work.groom_apply import (
     StandingBoard,
     WholeBoard,
     holder,
     standing_applier,
     whole_keeper,
 )
-from dev_org.core.groom_door import FailedProposals, close_repeats, file_guide_trims
-from dev_org.core.guide_trim import TrimBoard
-from dev_org.core.repeated_issue import RepeatBoard
+from dev_org.foundation.archive.backlog.join_small import JoinBoard, join_small_issues
+from dev_org.service.delivery import engine_choice
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.groom_door import BoardIssue, GroomNeed
-    from dev_org.core.released_split import KeptPartial
-    from dev_org.core.stopped_groom import ReadStopped, WriteStopped
+    from dev_org.core.plan.groom.groom_door import BoardIssue, GroomNeed
+    from dev_org.core.plan.groom.stopped_groom import ReadStopped, WriteStopped
+    from dev_org.model.slices.released_split import KeptPartial
 
 
 class GroomedBoard(StandingBoard, WholeBoard, TrimBoard, RepeatBoard, JoinBoard, Protocol):

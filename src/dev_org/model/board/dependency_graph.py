@@ -18,14 +18,14 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING
 
-from dev_org.core.issue_circle import issue_edges
-from dev_org.graph import Digraph
+from dev_org.foundation.support.graph import Digraph
+from dev_org.model.board.issue_circle import issue_edges
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.state.store import GraphStore
+    from dev_org.foundation.state.store import GraphStore
+    from dev_org.model.board.board import BoardIssue
 
 
 class CircleError(ValueError):

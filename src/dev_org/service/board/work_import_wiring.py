@@ -14,12 +14,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import cli_errors, hub_store
-from dev_org.gateway import migration
+from dev_org.adapters.gateway import migration
+from dev_org.service.hosts import hub_store
+from dev_org.service.loop import cli_errors
 
 if TYPE_CHECKING:
-    from dev_org.state.models import BacklogTask
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.models import BacklogTask
+    from dev_org.foundation.state.store import BacklogStore
 
 #: Who the store records as having saved the imported tasks.
 IMPORTED_BY = "dev-org import"

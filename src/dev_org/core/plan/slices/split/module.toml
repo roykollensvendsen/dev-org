@@ -1,25 +1,25 @@
 # The issue splitter (MOD-R2, issue #2672, docs/design/module-map.md): it
 # proposes how a too-large issue is divided, checks the proposal, writes its
 # texts, and carries it out on the board. fit.py uses
-# dev_org.core.backlog_groom for the title rules an engine's answer must meet,
-# and carry_out.py dev_org.core.main_watch for the red-main issue's title mark.
+# dev_org.model.backlog.backlog_groom for the title rules an engine's answer must meet,
+# and carry_out.py dev_org.core.merge.main_watch.main_watch for the red-main issue's title mark.
 # tests/test_architecture.py refuses an import from this folder's code into
 # any dev_org module not listed under uses.
 
 [module]
-name = "dev_org.core.split"
+name = "dev_org.core.plan.slices.split"
 uses = [
-    "dev_org.core.backlog_groom",
-    "dev_org.core.board",
-    "dev_org.core.comments",
-    "dev_org.core.decisions_carried",
-    "dev_org.core.dependency_graph",
-    "dev_org.core.labels",
-    "dev_org.core.main_watch",
-    "dev_org.core.slice_faults",
-    "dev_org.core.slice_parser",
-    "dev_org.core.spec_surface",
-    "dev_org.core.verdicts",
+    "dev_org.model.backlog.backlog_groom",
+    "dev_org.model.board.board",
+    "dev_org.core.merge.gate.comments",
+    "dev_org.core.plan.groom.decisions_carried",
+    "dev_org.model.board.dependency_graph",
+    "dev_org.model.names.labels",
+    "dev_org.core.merge.main_watch.main_watch",
+    "dev_org.model.slices.slice_faults",
+    "dev_org.model.slices.slice_parser",
+    "dev_org.core.plan.spec.spec_surface",
+    "dev_org.model.results.verdicts",
 ]
 
 # Who looks after the issue splitter: read by dev-org who and the delivery brief.

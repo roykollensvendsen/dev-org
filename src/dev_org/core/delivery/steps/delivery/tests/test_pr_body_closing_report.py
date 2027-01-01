@@ -9,9 +9,15 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from dev_org.core.delivery.closing_report import CLOSING_CAP, HEADING, MARK, NOT_STATED, against_closing
-from dev_org.core.delivery.pr_body import PrBodyMixin, PrFacts
-from dev_org.core.lifecycle import CriterionEvidence, attempt_outcome
+from dev_org.core.delivery.steps.delivery.closing_report import (
+    CLOSING_CAP,
+    HEADING,
+    MARK,
+    NOT_STATED,
+    against_closing,
+)
+from dev_org.core.delivery.steps.delivery.pr_body import PrBodyMixin, PrFacts
+from dev_org.model.board.lifecycle import CriterionEvidence, attempt_outcome
 
 _STATE = "The PR body states the shortcuts before and after."
 _TESTED = "Checked: tests/test_x.py::test_unrelated passed."
@@ -87,7 +93,7 @@ def test_a_wrapped_closing_report_passes_the_broken_line_check() -> None:
     import importlib.util  # noqa: PLC0415 - the host's script is loaded by path, as the runner runs it
     from pathlib import Path  # noqa: PLC0415
 
-    script = Path(__file__).resolve().parents[5] / "scripts" / "check_pr_body.py"
+    script = Path(__file__).resolve().parents[7] / "scripts" / "check_pr_body.py"
     spec = importlib.util.spec_from_file_location("check_pr_body", script)
     assert spec is not None
     assert spec.loader is not None

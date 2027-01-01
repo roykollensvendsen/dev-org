@@ -15,9 +15,9 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from dev_org import cli_view
-from dev_org.commands import health
-from dev_org.core.board import BoardIssue
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands import health
+from dev_org.model.board.board import BoardIssue
 
 NOW = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
 MERGE = health.MergePass(

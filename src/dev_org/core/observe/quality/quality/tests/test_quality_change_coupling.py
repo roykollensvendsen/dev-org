@@ -5,10 +5,10 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.commands import quality as quality_command
-from dev_org.core.quality import groom as quality_groom
-from dev_org.core.quality import history as quality_history
-from dev_org.core.quality import profile as quality_profile
+from dev_org.core.observe.quality.quality import groom as quality_groom
+from dev_org.core.observe.quality.quality import history as quality_history
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.entries.commands import quality as quality_command
 
 if TYPE_CHECKING:
     from pathlib import Path

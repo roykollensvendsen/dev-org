@@ -13,14 +13,15 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import hub_store, stored_board_wiring
-from dev_org.backlog import backup_write, lookup, restore
-from dev_org.state import InMemoryStore
+from dev_org.foundation.archive.backlog import backup_write, lookup, restore
+from dev_org.foundation.state import InMemoryStore
+from dev_org.service.board import stored_board_wiring
+from dev_org.service.hosts import hub_store
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.store import BacklogStore
 
 ENTRIES: list[dict[str, Any]] = [
     {"number": 1, "kind": "issue", "title": "one", "state": "open", "body": "", "labels": []},

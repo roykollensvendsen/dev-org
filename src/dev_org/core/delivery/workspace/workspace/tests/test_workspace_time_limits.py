@@ -8,10 +8,10 @@ import types
 
 import pytest
 
-from dev_org.core.delivery_error import DeliveryError
-from dev_org.core.workspace import git_limit, housekeeping, rebase
+from dev_org.core.delivery.workspace.workspace import git_limit, housekeeping, rebase
+from dev_org.model.contracts.delivery_error import DeliveryError
 
-WORKSPACE = pathlib.Path(__file__).resolve().parents[5] / "src/dev_org/core/workspace"
+WORKSPACE = pathlib.Path(__file__).resolve().parents[7] / "src/dev_org/core/delivery/workspace/workspace"
 
 
 def _sleeping_git(tmp_path: pathlib.Path) -> str:

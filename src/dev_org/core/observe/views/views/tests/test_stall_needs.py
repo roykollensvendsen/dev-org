@@ -12,8 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from dev_org.commands import needs as needs_command
-from dev_org.core.views.needs import open_stall_rows
+from dev_org.core.observe.views.views.needs import open_stall_rows
+from dev_org.entries.commands import needs as needs_command
 
 READ_AT = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
 
@@ -81,8 +81,8 @@ def test_a_journal_time_without_a_zone_still_gets_its_age() -> None:
 def _needs_text(monkeypatch: pytest.MonkeyPatch, journal: list[dict[str, object]]) -> list[str]:
     """What ``dev-org needs`` prints for ``journal``, with the stall watch's memory holding one stall."""
     remembered = [{"rule": "green-not-armed", "subject": "PR #1590", "age_minutes": 30}]
-    monkeypatch.setattr("dev_org.core.stall_memory.open_stalls", lambda _now: remembered)
-    monkeypatch.setattr("dev_org.commands.status.needs_you_lines", lambda _overview: [])
+    monkeypatch.setattr("dev_org.core.observe.watch.stall_memory.open_stalls", lambda _now: remembered)
+    monkeypatch.setattr("dev_org.entries.commands.status.needs_you_lines", lambda _overview: [])
     overview = SimpleNamespace(trace_records=journal, now=READ_AT, blocks={"needs_you": []})
     return needs_command.needs_lines(overview, [])  # type: ignore[arg-type]
 

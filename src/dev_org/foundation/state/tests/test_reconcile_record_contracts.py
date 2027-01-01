@@ -6,10 +6,10 @@ import ast
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from dev_org import reconcilers
-from dev_org.loop_wiring import merge_pass
-from dev_org.reconcilers import StoreLockReconciler
-from dev_org.state.models import Attempt, Reservation, Task
+from dev_org.foundation.state.models import Attempt, Reservation, Task
+from dev_org.service.loop import reconcilers
+from dev_org.service.loop.loop_wiring import merge_pass
+from dev_org.service.loop.reconcilers import StoreLockReconciler
 
 
 class TasksAttemptsAndReservations:
@@ -94,12 +94,16 @@ def test_the_loop_sets_up_its_repairs_from_a_narrow_store() -> None:
 
 
 def test_the_lock_repair_does_not_take_the_whole_store() -> None:
-    whole = {"dev_org.state.Store", "dev_org.state.store", "dev_org.state.store.Store"}
+    whole = {
+        "dev_org.foundation.state.Store",
+        "dev_org.foundation.state.store",
+        "dev_org.foundation.state.store.Store",
+    }
     repair = imported_names(Path(reconcilers.__file__).read_text(encoding="utf-8"))
     loop = imported_names(Path(merge_pass.__file__).read_text(encoding="utf-8"))
 
-    assert "dev_org.state.models.Reservation" in repair  # the reading finds imports
-    assert "dev_org.reconcilers.LockRecords" in loop
+    assert "dev_org.foundation.state.models.Reservation" in repair  # the reading finds imports
+    assert "dev_org.service.loop.reconcilers.LockRecords" in loop
     assert not whole & (repair | loop)
 
 

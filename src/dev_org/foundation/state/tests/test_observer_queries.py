@@ -13,7 +13,7 @@ measured evidence for the fix:
 - writer append latency is reported as history grows.
 
 The tests need a reachable PostgreSQL on a disposable database, exactly like
-``src/dev_org/state/tests/test_pg_store.py``; they skip when none is configured so CI without a
+``src/dev_org/foundation/state/tests/test_pg_store.py``; they skip when none is configured so CI without a
 database still passes.
 """
 
@@ -30,9 +30,9 @@ if TYPE_CHECKING:
     import pathlib
 
 from dev_org import cli
-from dev_org.follow import watch as follow_watch
-from dev_org.state import PostgresStore
-from dev_org.state.models import Event
+from dev_org.foundation.state import PostgresStore
+from dev_org.foundation.state.models import Event
+from dev_org.service.journal.follow import watch as follow_watch
 
 
 def _event(key: int, *, task_id: str = "t-1") -> Event:

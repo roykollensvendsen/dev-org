@@ -1,14 +1,14 @@
 """Compare the look's saved tasks with what GitHub gave, and report each difference (issue #4467).
 
 Epic #4283 step 2 keeps a whole copy of the backlog in dev-org's own store
-while GitHub still decides. The fill (:mod:`dev_org.backlog.fill`, issue
+while GitHub still decides. The fill (:mod:`dev_org.foundation.archive.backlog.fill`, issue
 #4439) saves each open issue as a stored task; this module reads those tasks
 back at the same look and compares them with the issues the loop read, so the
 store is shown to hold the same as GitHub day after day. Each difference is
 written as a ``backlog.differs`` event that names the issue and the field, and
 a look that finds none writes that too.
 
-The comparison is :func:`dev_org.core.task_diff.task_diff`; this module only
+The comparison is :func:`dev_org.core.board.store.task_diff.task_diff`; this module only
 turns its findings into per-issue journal events, on top of the two counts
 that the agreement-time report reads (issue #4616). A store that is down, or a
 read-back that fails, writes a ``backlog.diff_failed`` event and never stops
@@ -21,13 +21,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.task_diff import DIFF_FAILED, DIFFED, task_diff
+from dev_org.core.board.store.task_diff import DIFF_FAILED, DIFFED, task_diff
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.store import BacklogStore
+    from dev_org.model.board.board import BoardIssue
 
 #: The journal record of one open issue whose stored task differs, naming it and the field.
 DIFFERS = "backlog.differs"

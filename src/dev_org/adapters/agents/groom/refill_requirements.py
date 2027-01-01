@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.refill_spec import requirement_paragraphs
-from dev_org.core.spec_coverage import named_by_epics
+from dev_org.model.backlog.refill_spec import requirement_paragraphs
+from dev_org.model.backlog.spec_coverage import named_by_epics
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

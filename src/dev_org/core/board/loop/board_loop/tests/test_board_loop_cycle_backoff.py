@@ -12,12 +12,12 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.cli_shell import CliError
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.loop_cycle import MAX_FAILURE_PAUSE_S, UNHEALTHY_AFTER, CycleBackoff
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.loop_cycle import MAX_FAILURE_PAUSE_S, UNHEALTHY_AFTER, CycleBackoff
+from dev_org.entries.cli.cli_shell import CliError
 
 if TYPE_CHECKING:
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 
 def _run_failing(

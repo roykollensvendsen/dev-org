@@ -13,8 +13,8 @@ from typing import Any
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as quality
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
 
 ROOT = pathlib.Path(__file__).parent.parent
 
@@ -29,7 +29,7 @@ def _record(head: dict[str, Any], module: str) -> dict[str, Any]:
     return next(m for m in head["modules"] if m["module"] == module)
 
 
-@pytest.mark.parametrize("module", ["commands.work", "commands.merge"])
+@pytest.mark.parametrize("module", ["entries.commands.work", "entries.commands.merge"])
 def test_the_quality_measure_counts_no_shortcut_in_the_work_and_merge_commands(
     head: dict[str, Any], module: str
 ) -> None:

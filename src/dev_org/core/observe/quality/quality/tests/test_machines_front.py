@@ -1,6 +1,6 @@
 """The commands issue #3848 names reach the machines only through the core (issue #3848).
 
-Issue #3502 gave the commands one door, ``dev_org.core.machines_door``.
+Issue #3502 gave the commands one door, ``dev_org.model.machines.machines_door``.
 Issue #3848 named the place, upkeep and shell modules as the ones to move.
 These tests pin those three to the door, and the door to the core alone.
 """
@@ -14,15 +14,19 @@ from typing import Any
 import pytest
 from tests import test_architecture as rules
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import machines_door
-from dev_org.core.quality import measure
-from dev_org.core.quality import profile as quality_profile
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.model.machines import machines_door
 
 #: The modules issue #3848 names, as the quality document calls them.
-NAMED = ("commands.places", "commands.upkeep", "cli_shell")
+NAMED = ("entries.commands.places", "entries.cli.upkeep", "entries.cli.cli_shell")
 #: The machines layer under every name it has had.
-MACHINES = ("dev_org.machines", "dev_org.providers", "dev_org.runtime")
+MACHINES = ("dev_org.machines", "dev_org.adapters.machines.providers", "dev_org.adapters.machines.runtime")
+
+
+#: The core the door may use, under the folders the old ``dev_org.core`` was split into (ADR-DEV-047).
+CORE = ("dev_org.core", "dev_org.model")
 
 
 def _imports(path: Path) -> list[str]:
@@ -54,11 +58,11 @@ def test_the_named_commands_import_no_machines_module() -> None:
 
 
 def test_the_door_depends_only_on_the_core() -> None:
-    """AC2: the door imports only the standard library and the core itself."""
+    """AC2: the door imports only the standard library and the core itself, its model included."""
     outside = [
         n
         for n in _imports(Path(machines_door.__file__))
-        if n.startswith("dev_org") and not n.startswith("dev_org.core")
+        if n.startswith("dev_org") and not n.startswith(CORE)
     ]
     assert outside == []
 

@@ -13,10 +13,10 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core import comments
-from dev_org.core.comments import sentences
+from dev_org.core.merge.gate import comments
+from dev_org.core.merge.gate.comments import sentences
 
-PACKAGE = "dev_org.core.comments"
+PACKAGE = "dev_org.core.merge.gate.comments"
 OFFERED = (
     "MAX_LINE_LENGTH",
     "format_absolute_time",
@@ -71,14 +71,14 @@ def test_sentences_import_nothing_from_the_comments_package() -> None:
 @pytest.mark.parametrize(
     "source",
     [
-        "import dev_org.core.comments",
-        "from dev_org.core import comments",
-        "from dev_org.core.comments import finish",
-        "from dev_org.core.comments.done import post_done",
+        "import dev_org.core.merge.gate.comments",
+        "from dev_org.core.merge.gate import comments",
+        "from dev_org.core.merge.gate.comments import finish",
+        "from dev_org.core.merge.gate.comments.done import post_done",
         "from . import finish",
         "from .done import post_done",
         "from .. import comments",
-        "def late():\n    from dev_org.core import comments",
+        "def late():\n    from dev_org.core.merge.gate import comments",
     ],
 )
 def test_import_guard_sees_every_way_into_the_package(source: str) -> None:

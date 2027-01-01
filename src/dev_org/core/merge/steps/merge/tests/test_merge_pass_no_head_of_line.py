@@ -9,8 +9,8 @@ and its reason names every PR it looked at.
 
 from __future__ import annotations
 
-from dev_org.core.merge import MergePolicy, MergeService, MergeState
-from dev_org.core.merge.tests.test_merge_gates import _pr, _StatusGateway
+from dev_org.core.merge.steps.merge import MergePolicy, MergeService, MergeState
+from dev_org.core.merge.steps.merge.tests.test_merge_gates import _pr, _StatusGateway
 
 _DIRTY = {"state": "dirty", "failed_checks": []}
 _CLEAN = {"state": "clean", "failed_checks": []}

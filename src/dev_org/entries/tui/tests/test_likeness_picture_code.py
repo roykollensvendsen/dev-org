@@ -14,17 +14,17 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.core import likeness_refusal, likeness_screens, merge_pass
-from dev_org.core.merge_pass import LIKENESS_LABEL, hold_for_likeness
-from dev_org.gateway.github import GitHubAdapter
-from dev_org.tui import shots, shots_tabs
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.core.merge.gate import likeness_refusal, likeness_screens, merge_pass
+from dev_org.core.merge.gate.merge_pass import LIKENESS_LABEL, hold_for_likeness
+from dev_org.entries.tui import shots, shots_tabs
 
 if TYPE_CHECKING:
     from types import ModuleType
 
 SAME = {"needs@80": "Needs you", "org@80": "Organisation"}
 #: The files of PR #3290, less its tests.
-PICTURE_CODE = ["src/dev_org/core/stall/watch.py", "src/dev_org/tui/shots_tabs.py"]
+PICTURE_CODE = ["src/dev_org/core/observe/watch/stall/watch.py", "src/dev_org/entries/tui/shots_tabs.py"]
 
 
 class RecordedGitHub(GitHubAdapter):
@@ -69,7 +69,7 @@ def _pass(github: RecordedGitHub, tmp_path: Path) -> dict[str, object]:
 
 @pytest.mark.parametrize("name", ["shots.py", "shots_tabs.py"])
 def test_a_picture_code_only_pr_with_the_same_screens_is_not_held(tmp_path: Path, name: str) -> None:
-    github = RecordedGitHub([PICTURE_CODE[0], f"src/dev_org/tui/{name}"], SAME)
+    github = RecordedGitHub([PICTURE_CODE[0], f"src/dev_org/entries/tui/{name}"], SAME)
     for _ in range(2):
         assert not _pass(github, tmp_path).get("needs_human")
     assert github.labels == [LIKENESS_LABEL]
@@ -79,23 +79,23 @@ def test_a_picture_code_only_pr_with_the_same_screens_is_not_held(tmp_path: Path
 @pytest.mark.parametrize(
     ("files", "head", "named", "unnamed"),
     [
-        (["src/dev_org/tui/needs.py"], {**SAME, "needs@80": "New row"}, "needs@80", "org@80"),
+        (["src/dev_org/entries/tui/needs.py"], {**SAME, "needs@80": "New row"}, "needs@80", "org@80"),
         (PICTURE_CODE, {**SAME, "needs@80": "New row"}, "needs@80", "org@80"),
-        (["src/dev_org/tui/upkeep.py"], {**SAME, "tab-upkeep@120": "x"}, "tab-upkeep", "tab-stats"),
+        (["src/dev_org/entries/tui/upkeep.py"], {**SAME, "tab-upkeep@120": "x"}, "tab-upkeep", "tab-stats"),
         (
-            [*PICTURE_CODE, "src/dev_org/tui/stats.py"],
+            [*PICTURE_CODE, "src/dev_org/entries/tui/stats.py"],
             {**SAME, "tab-stats@120": "x"},
             "tab-stats",
             "versions",
         ),
         (
-            [*PICTURE_CODE, "src/dev_org/tui/shots_stats.json"],
+            [*PICTURE_CODE, "src/dev_org/entries/tui/shots_stats.json"],
             {**SAME, "stats-main-red@120": "x"},
             "stats-main-red",
             "versions",
         ),
         (["docs/design/tui-demo/shots/real/project-shop.svg"], SAME, "tab-stats", "versions"),
-        (["src/dev_org/tui/needs.py"], None, "needs, follow", "@80"),
+        (["src/dev_org/entries/tui/needs.py"], None, "needs, follow", "@80"),
     ],
 )
 def test_a_held_pr_gets_one_comment_naming_the_screens(
@@ -113,20 +113,20 @@ def test_a_held_pr_gets_one_comment_naming_the_screens(
 
 def test_picture_code_passes_the_gate_and_a_real_screen_change_is_held(tmp_path: Path) -> None:
     picture = RecordedGitHub(PICTURE_CODE, SAME)
-    screen = RecordedGitHub(["src/dev_org/tui/needs.py"], {**SAME, "needs@80": "New row"})
+    screen = RecordedGitHub(["src/dev_org/entries/tui/needs.py"], {**SAME, "needs@80": "New row"})
     assert not _pass(picture, tmp_path / "picture").get("needs_human")
     assert _pass(screen, tmp_path / "screen")["needs_human"]
 
 
 def test_a_comment_too_long_for_github_still_names_the_screens(tmp_path: Path) -> None:
-    github = RecordedGitHub(["src/dev_org/tui/needs.py"], {**SAME, "needs@80": "x" * 70_000})
+    github = RecordedGitHub(["src/dev_org/entries/tui/needs.py"], {**SAME, "needs@80": "x" * 70_000})
     _pass(github, tmp_path)
     assert "needs@80" in github.comments[0]
     assert len(github.comments[0]) < 65_536
 
 
 def test_the_wait_comment_is_never_read_as_the_persons_words(tmp_path: Path) -> None:
-    github = RecordedGitHub(["src/dev_org/tui/upkeep.py"], SAME)
+    github = RecordedGitHub(["src/dev_org/entries/tui/upkeep.py"], SAME)
     _pass(github, tmp_path)
 
     class Comments:

@@ -14,21 +14,23 @@ from __future__ import annotations
 import contextlib
 from typing import TYPE_CHECKING, Any
 
-from dev_org import board_wiring, delivery_work_wiring, stuck_pr_wiring, workspace_wiring
-from dev_org.attempts.finish import advance_checking, finish_attempt
-from dev_org.attempts.steps import Seams, load_attempts, start_once_seamed
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery_identity import delivery_identity
-from dev_org.gateway.board_dir import BoardDirAdapter, BoardDirError
-from dev_org.gateway.clock import Clock
-from dev_org.gateway.engine_script import ScriptedEngine, ScriptError
-from dev_org.gateway.github_dir import GitHubDirAdapter, GitHubDirError
-from dev_org.loop_control.start import AttemptParts
+from dev_org.adapters.gateway.board_dir import BoardDirAdapter, BoardDirError
+from dev_org.adapters.gateway.clock import Clock
+from dev_org.adapters.gateway.engine_script import ScriptedEngine, ScriptError
+from dev_org.adapters.gateway.github_dir import GitHubDirAdapter, GitHubDirError
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.model.results.delivery_identity import delivery_identity
+from dev_org.service.board import stuck_pr_wiring
+from dev_org.service.delivery import delivery_work_wiring
+from dev_org.service.delivery.attempts.finish import advance_checking, finish_attempt
+from dev_org.service.delivery.attempts.steps import Seams, load_attempts, start_once_seamed
+from dev_org.service.hosts import board_wiring, workspace_wiring
+from dev_org.service.loop.loop_control.start import AttemptParts
 
 if TYPE_CHECKING:
     import argparse
 
-    from dev_org.attempts.steps import SeamedLook
+    from dev_org.service.delivery.attempts.steps import SeamedLook
 
 __all__ = ["ATTEMPT_PARTS", "look_seams", "seamed_look"]
 

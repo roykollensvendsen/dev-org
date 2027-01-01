@@ -1,6 +1,7 @@
 # The issue comment writers
 
-Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../../AGENTS.md)
+above it.
 
 ## What it is for
 
@@ -33,7 +34,7 @@ the module's, not an engine's.
 - `sentences.py`: the sentence helpers every kind is laid out with -- times,
   durations, wrapping and quotes. It imports nothing from the package.
 - `tests/`: the module's own tests (issue #6065); run only them with
-  `uv run pytest src/dev_org/core/comments/tests`.
+  `uv run pytest src/dev_org/core/merge/gate/comments/tests`.
 
 ## Where a new kind belongs
 
@@ -41,7 +42,8 @@ A comment that words one of BOARD-R23's occasions is a renderer and a posting
 function in `__init__.py`, with its opening in `OPENINGS`. A new kind large
 enough to be its own job does as `done` and `not-a-slice` do: its file here,
 imported back through `__init__.py` so every public name stays importable from
-`dev_org.core.comments`. The split proposal's own words stay with the slice
+`dev_org.core.merge.gate.comments`. The split proposal's own words stay with the
+slice
 that owns splitting; this folder keeps only the writer and its formats.
 
 ## What it may use
@@ -54,4 +56,4 @@ job (ADR-DEV-011, ADR-DEV-012).
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-architecture](../../../../../../skills/dev-org-architecture/SKILL.md)

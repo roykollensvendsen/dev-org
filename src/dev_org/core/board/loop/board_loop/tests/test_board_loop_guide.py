@@ -7,14 +7,14 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.commands import who
-from dev_org.core.board_files import EXPERT_LIMIT
+from dev_org.entries.commands import who
+from dev_org.model.board.board_files import EXPERT_LIMIT
 
 if TYPE_CHECKING:
     import pytest
 
-ROOT = Path(__file__).resolve().parents[5]
-FOLDER = ROOT / "src" / "dev_org" / "core" / "board_loop"
+ROOT = Path(__file__).resolve().parents[7]
+FOLDER = ROOT / "src" / "dev_org" / "core" / "board" / "loop" / "board_loop"
 GUIDE = FOLDER / "AGENTS.md"
 STEPS = "The steps of one look at the board"
 
@@ -63,7 +63,9 @@ def test_the_steps_name_functions_that_exist() -> None:
 
 def test_every_board_loop_file_is_named_in_the_guide() -> None:
     missing = _unnamed(FOLDER, GUIDE.read_text(encoding="utf-8"))
-    assert missing == [], f"src/dev_org/core/board_loop/AGENTS.md does not name {', '.join(missing)}"
+    assert missing == [], (
+        f"src/dev_org/core/board/loop/board_loop/AGENTS.md does not name {', '.join(missing)}"
+    )
 
 
 def test_a_file_the_guide_does_not_list_is_found(tmp_path: Path) -> None:
@@ -74,9 +76,9 @@ def test_a_file_the_guide_does_not_list_is_found(tmp_path: Path) -> None:
 
 
 def test_who_names_the_board_loop_guide(capsys: pytest.CaptureFixture[str]) -> None:
-    args = argparse.Namespace(target="src/dev_org/core/board_loop/selection.py", json=False)
+    args = argparse.Namespace(target="src/dev_org/core/board/loop/board_loop/selection.py", json=False)
     assert who.who(args, root=ROOT) == 0
-    assert "module expert: src/dev_org/core/board_loop/AGENTS.md" in capsys.readouterr().out
+    assert "module expert: src/dev_org/core/board/loop/board_loop/AGENTS.md" in capsys.readouterr().out
 
 
 def test_the_rules_say_a_new_file_gets_its_own_line() -> None:

@@ -1,7 +1,7 @@
 """Bring the backlog backup back into an empty store (issue #5126, epic #4283).
 
 The store is becoming the only full copy of the backlog, so the daily backup
-must be readable back into an empty dev-org. ``dev_org.backlog.restore``
+must be readable back into an empty dev-org. ``dev_org.foundation.archive.backlog.restore``
 reads one backup file and saves every issue entry as a stored task; a file
 it cannot read is refused by name and the store is left unchanged.
 """
@@ -14,16 +14,16 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.backlog import backup_write, restore
-from dev_org.gateway.github.backlog_copy import backlog_entry
-from dev_org.loop_wiring.backlog_backup import take_daily_backup
-from dev_org.state import InMemoryStore
-from dev_org.state.models import BacklogTask
+from dev_org.adapters.gateway.github.backlog_copy import backlog_entry
+from dev_org.foundation.archive.backlog import backup_write, restore
+from dev_org.foundation.state import InMemoryStore
+from dev_org.foundation.state.models import BacklogTask
+from dev_org.service.loop.loop_wiring.backlog_backup import take_daily_backup
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.store import BacklogStore
 
 DAY = datetime(2026, 12, 27, 12, 0, tzinfo=UTC)
 #: The fields a backup carries for an issue, compared one by one after a restore.

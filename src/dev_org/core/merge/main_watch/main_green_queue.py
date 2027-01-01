@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.red_runs import RedRun
+    from dev_org.model.results.red_runs import RedRun
 
 #: How many waiting pull requests are checked again at the same time.
 AT_ONCE = 2

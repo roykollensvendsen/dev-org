@@ -23,7 +23,7 @@ default suite. It needs the dev-org keys (``~/.config/dev-org/keys.env``),
 the trial go, and a cap:
 
     DEV_ORG_TRIAL_ALLOWED=1 DEV_ORG_TRIAL_CAP_USD=2 \\
-      uv run python -m pytest src/dev_org/providers/tests/test_live_trial.py -m live -q
+      uv run python -m pytest src/dev_org/adapters/machines/providers/tests/test_live_trial.py -m live -q
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ from live_helpers import (
     wait_ssh_ready,
 )
 
-from dev_org.providers.attestation import fetch, verify
+from dev_org.adapters.machines.providers.attestation import fetch, verify
 
 KEYS = pathlib.Path.home() / ".config" / "dev-org" / "keys.env"
 HIPPIUS_API = "https://api.hippius.com/api"

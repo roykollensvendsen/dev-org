@@ -2,7 +2,7 @@
 
 Before, the core's limits imported the places list from the runtime, so a module
 everyone may use reached up into the machines layer (ADR-DEV-043). The values
-and their parser moved to ``dev_org.core.places``; the old path only passes on
+and their parser moved to ``dev_org.model.machines.places``; the old path only passes on
 the same objects, and the core's imports of the runtime may only go down.
 """
 
@@ -10,9 +10,9 @@ from __future__ import annotations
 
 from tests.test_architecture import CORE, SRC, _dev_org_targets, _within
 
-from dev_org.core import places as core_places
-from dev_org.core.quality import profile as quality_profile
-from dev_org.runtime import places as old_places
+from dev_org.adapters.machines.runtime import places as old_places
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.model.machines import places as core_places
 
 #: How many imports from the core into the runtime are left (issue #3473): lower it, never raise it.
 CORE_IMPORTS_OF_RUNTIME = 0
@@ -30,10 +30,10 @@ def core_imports_of(package: str) -> list[str]:
 
 
 def test_the_limits_import_no_runtime_module() -> None:
-    targets = _dev_org_targets(SRC / "core" / "limits.py")
-    assert not [target for target in targets if _within(target, "dev_org.runtime")]
-    assert "dev_org.core.places.Places" in targets
-    assert quality_profile.CLEAN.layer_of("core.places") == "core-common"
+    targets = _dev_org_targets(SRC / "core" / "board" / "loop" / "limits.py")
+    assert not [target for target in targets if _within(target, "dev_org.adapters.machines.runtime")]
+    assert "dev_org.model.machines.places.Places" in targets
+    assert quality_profile.CLEAN.layer_of("model.machines.places") == "core-common"
 
 
 def test_the_old_places_path_re_exports_the_core_one() -> None:
@@ -45,5 +45,5 @@ def test_the_old_places_path_re_exports_the_core_one() -> None:
 
 
 def test_the_core_imports_of_the_runtime_layer_only_go_down() -> None:
-    found = core_imports_of("dev_org.runtime")
+    found = core_imports_of("dev_org.adapters.machines.runtime")
     assert len(found) <= CORE_IMPORTS_OF_RUNTIME, "the core imports the runtime again: " + ", ".join(found)

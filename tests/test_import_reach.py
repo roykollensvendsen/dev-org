@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from dev_org.core import import_reach, module_tests
+from dev_org.core.delivery.checks import import_reach, module_tests
 
 TREE = {
     "src/dev_org/__init__.py": "",
@@ -25,7 +25,7 @@ TREE = {
     "src/dev_org/core/module.toml": '[module]\nname = "dev_org.core"\nguards = ["tests/test_ceiling.py"]\n',
     "pyproject.toml": "",
 }
-RULE = Path(__file__).parent.parent / "src/dev_org/core/import_reach.py"
+RULE = Path(__file__).parent.parent / "src/dev_org/core/delivery/checks/import_reach.py"
 
 
 def _tree(root: Path) -> Path:
@@ -262,12 +262,12 @@ def test_a_module_change_runs_the_tests_of_a_module_importing_it(tmp_path: Path)
 def test_the_tmux_change_of_31_12_runs_the_window_names_test() -> None:
     """PR #6210 changed the tmux module; its checks missed this test, and main went red at 02.45 UTC."""
     changed = [
-        "src/dev_org/core/tmux/AGENTS.md",
-        "src/dev_org/core/tmux/__init__.py",
-        "src/dev_org/core/tmux/frame.py",
-        "src/dev_org/core/tmux/own.py",
-        "src/dev_org/core/tmux/tests/test_tmux_role_window.py",
-        "src/dev_org/core/views/tests/test_tmux_own_marks.py",
+        "src/dev_org/core/run/sessions/tmux/AGENTS.md",
+        "src/dev_org/core/run/sessions/tmux/__init__.py",
+        "src/dev_org/core/run/sessions/tmux/frame.py",
+        "src/dev_org/core/run/sessions/tmux/own.py",
+        "src/dev_org/core/run/sessions/tmux/tests/test_tmux_role_window.py",
+        "src/dev_org/core/observe/views/views/tests/test_tmux_own_marks.py",
     ]
     outputs = module_tests.plan(changed, "pull_request", ROOT)
     assert outputs["code"] == "false"
@@ -276,20 +276,20 @@ def test_the_tmux_change_of_31_12_runs_the_window_names_test() -> None:
 
 def test_the_new_shared_test_of_31_12_runs_the_moved_log_tests_guard() -> None:
     """A new shared test took a moved log test's name, and main went red at 04.29 UTC; PR #6258 renamed it."""
-    changed = ["src/dev_org/commands/deliver.py", "tests/test_deliver_refusals_logged.py"]
+    changed = ["src/dev_org/entries/commands/deliver/__init__.py", "tests/test_deliver_refusals_logged.py"]
     chosen = import_reach.with_near(["tests/test_deliver_refusals_logged.py"], changed, ROOT)
     # The tree has grown since, so the choice may now be the whole suite, which runs the guard too.
-    assert chosen == () or "src/dev_org/core/log/tests/test_log_tests_place.py" in chosen
+    assert chosen == () or "src/dev_org/core/observe/log/log/tests/test_log_tests_place.py" in chosen
     alone = import_reach.with_near(changed[1:], changed[1:], ROOT)
-    assert "src/dev_org/core/log/tests/test_log_tests_place.py" in alone
+    assert "src/dev_org/core/observe/log/log/tests/test_log_tests_place.py" in alone
 
 
 def test_the_pr_body_change_of_31_12_runs_the_mutation_list_guard() -> None:
     """Commit a90a2d0ad changed a file the mutation list names; its checks missed the guard, and main went red."""
     changed = [
-        "src/dev_org/core/delivery/AGENTS.md",
-        "src/dev_org/core/delivery/open_issue_words.py",
-        "src/dev_org/core/delivery/pr_body.py",
+        "src/dev_org/core/delivery/steps/delivery/AGENTS.md",
+        "src/dev_org/core/delivery/steps/delivery/open_issue_words.py",
+        "src/dev_org/core/delivery/steps/delivery/pr_body.py",
     ]
     outputs = module_tests.plan(changed, "pull_request", ROOT)
     # A choice of the whole suite runs the guard too.
@@ -360,11 +360,11 @@ def test_a_test_joining_a_source_folder_without_a_line_in_the_table_is_refused(t
 def test_the_gateway_file_change_of_31_12_runs_both_gateway_folder_guards() -> None:
     """PR #6386 added a gateway file; its checks missed the two tests listing that folder, and main went red."""
     changed = [
-        "src/dev_org/gateway/AGENTS.md",
-        "src/dev_org/gateway/github/__init__.py",
-        "src/dev_org/gateway/github_ci_handback.py",
-        "src/dev_org/gateway/once_claims.py",
-        "src/dev_org/gateway/tests/test_github_ci_handback.py",
+        "src/dev_org/adapters/gateway/AGENTS.md",
+        "src/dev_org/adapters/gateway/github/__init__.py",
+        "src/dev_org/adapters/gateway/github_ci_handback.py",
+        "src/dev_org/adapters/gateway/once_claims.py",
+        "src/dev_org/adapters/gateway/tests/test_github_ci_handback.py",
     ]
     guards = {"tests/test_gateway_guide.py", "tests/test_gateway_jobs_note.py"}
     assert guards <= set(import_reach.path_readers(changed, ROOT))
@@ -410,7 +410,7 @@ def test_the_table_covers_every_watched_path() -> None:
 def test_a_docs_change_runs_the_layer_diagram_test_in_its_module_folder() -> None:
     """Issue #6375 moved the diagram test into the quality folder; the table must follow it."""
     readers = import_reach.path_readers(["docs/architecture/layers-and-imports.md"], ROOT)
-    assert "src/dev_org/core/quality/tests/test_architecture_diagram.py" in readers
+    assert "src/dev_org/core/observe/quality/quality/tests/test_architecture_diagram.py" in readers
 
 
 def test_the_decision_record_change_of_31_12_runs_the_decisions_guard() -> None:

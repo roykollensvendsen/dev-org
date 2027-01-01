@@ -14,19 +14,20 @@ from typing import TYPE_CHECKING, cast
 import pytest
 from tests.test_epic_progress_step import StandInGitHub
 
-from dev_org import settings
-from dev_org.core import merge_pass as core_merge_pass
-from dev_org.core import ready_on_ci_round, stall_memory, stranded_drafts
-from dev_org.core.merge import front as merge_front
-from dev_org.core.merge.merged_record import issue_closed_by, write_merge_record
-from dev_org.core.stall import lesson as stall_lesson
-from dev_org.loop_wiring import leak_watch, merge_pass, merge_step
+from dev_org.core.merge.drafts import ready_on_ci_round, stranded_drafts
+from dev_org.core.merge.gate import merge_pass as core_merge_pass
+from dev_org.core.merge.steps.merge import front as merge_front
+from dev_org.core.merge.steps.merge.merged_record import issue_closed_by, write_merge_record
+from dev_org.core.observe.watch import stall_memory
+from dev_org.core.observe.watch.stall import lesson as stall_lesson
+from dev_org.service import settings
+from dev_org.service.loop.loop_wiring import leak_watch, merge_pass, merge_step
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
 
 RULE = "merged-issue-open"
 

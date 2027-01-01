@@ -1,6 +1,6 @@
 # ADR-DEV-020: Parallel delivery — one worktree per delivery, independent by file set
 
-How it is enforced: `src/dev_org/state/tests/test_parallel.py` and `tests/test_check_parallel.py`.
+How it is enforced: `src/dev_org/foundation/state/tests/test_parallel.py` and `tests/test_check_parallel.py`.
 
 ## Status
 
@@ -23,7 +23,7 @@ shared workspace (one checkout overwrites the other) and on shared files.
 
 The live evidence is the night of Dec 1→2: ten deliveries, and roughly eight
 rebase/merge conflicts on shared files (`CHANGELOG.md`, `dev-org-specification.md`,
-`src/dev_org/cli.py`, `src/dev_org/completion.py`) that an operator resolved
+`src/dev_org/cli.py`, `src/dev_org/entries/cli/completion.py`) that an operator resolved
 by hand, always "keep both". The delivery flow rebases onto a moving main
 (`_rebase_onto_main`) and a conflict is a documented blockage, never
 force-resolved. Under concurrency, that blockage would be routine.

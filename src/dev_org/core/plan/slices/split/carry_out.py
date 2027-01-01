@@ -1,8 +1,8 @@
 """Carry a split out on the board: flag a large delivery, then make its slices.
 
 Two board-facing steps of a split live here, apart from proposing and
-rendering it (:mod:`dev_org.core.split.proposal`,
-:mod:`dev_org.core.split.render`). :func:`flag_split_needs` is the
+rendering it (:mod:`dev_org.core.plan.slices.split.proposal`,
+:mod:`dev_org.core.plan.slices.split.render`). :func:`flag_split_needs` is the
 proactive pass of BOARD-R49 and BOARD-R52: it marks an open delivery too
 large for one slice with ``needs:split`` once, writes the one ``split`` note,
 and mends a title that alone is too long instead of splitting it (t-GH-824,
@@ -11,7 +11,7 @@ it carries the newest proposal out exactly once (BOARD-R30, BOARD-R31).
 
 This module knows only the :class:`SplitBoard` contract; choosing the
 concrete board adapter is the caller's job (ADR-DEV-012). Every name another
-module uses stays importable from :mod:`dev_org.core.split`.
+module uses stays importable from :mod:`dev_org.core.plan.slices.split`.
 """
 
 from __future__ import annotations
@@ -21,32 +21,32 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.backlog_groom import MAX_CRITERIA
-from dev_org.core.comments import SPLIT, CommentBoard, PostResult, post_split_note
-from dev_org.core.labels import NEEDS_SPLIT_LABEL
-from dev_org.core.main_watch import TITLE_MARK as RED_MAIN_MARK
-from dev_org.core.slice_parser import (
-    parse_slice,
-)
-from dev_org.core.split import carry_steps as steps
-from dev_org.core.split.proposal import (
+from dev_org.core.merge.gate.comments import SPLIT, CommentBoard, PostResult, post_split_note
+from dev_org.core.merge.main_watch.main_watch import TITLE_MARK as RED_MAIN_MARK
+from dev_org.core.plan.slices.split import carry_steps as steps
+from dev_org.core.plan.slices.split.proposal import (
     ANSWERED_MARKER,
     MAX_EXPECTED_FILES,
     MAX_TITLE_CHARS,
     SPLIT_MARKER,
     validate_proposal,
 )
-from dev_org.core.split.render import (
+from dev_org.core.plan.slices.split.render import (
     render_ask_split_note,
     render_renamed_title_comment,
+)
+from dev_org.model.backlog.backlog_groom import MAX_CRITERIA
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL
+from dev_org.model.slices.slice_parser import (
+    parse_slice,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from datetime import datetime
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.core.split.proposal import SplitProposal
+    from dev_org.core.plan.slices.split.proposal import SplitProposal
+    from dev_org.model.board.board import BoardIssue
 
 _SPLIT_SLICE = re.compile(r"<!-- devorg:split-slice (\d+) part (\d+) -->")
 
@@ -404,7 +404,7 @@ def carry_out_split(
     finished carry-out writes nothing at all. With ``dry_run`` nothing is
     written: the result names the parts that would be created.
 
-    Each step is a named function of :mod:`dev_org.core.split.carry_steps`.
+    Each step is a named function of :mod:`dev_org.core.plan.slices.split.carry_steps`.
     Raises :class:`SplitError` -- changing nothing -- when no proposal is
     proposed, when the proposal does not cover the issue, when a delivery
     of the issue is in flight, or when a new slice would have no files;

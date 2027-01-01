@@ -20,12 +20,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import attempt_records, cli
-from dev_org.commands import approve as approve_command
-from dev_org.core import log as log_core
-from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
-from dev_org.core.log import FileLogStore
-from dev_org.gateway.board_dir import BOARD_DIR_ENV
+from dev_org import cli
+from dev_org.adapters.gateway.board_dir import BOARD_DIR_ENV
+from dev_org.core.observe.log import log as log_core
+from dev_org.core.observe.log.log import FileLogStore
+from dev_org.entries.commands import approve as approve_command
+from dev_org.model.contracts.adapter_contracts.engine import ATTEMPT_ENV
+from dev_org.service.delivery import attempt_records
 
 if TYPE_CHECKING:
     import pathlib
@@ -148,7 +149,7 @@ def test_approve_with_no_proposal_and_stop_with_nothing_running_each_exit_one_an
 ) -> None:
     """AC1: both calls exit 1, and the error names the state and the next command."""
     monkeypatch.setattr(approve_command, "_board_for", lambda _repo: RecordingBoard())
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: False)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", lambda _command: False)
     del rig
 
     assert cli.main(["approve", str(ISSUE)]) == 1
@@ -170,7 +171,7 @@ def test_a_refused_approve_or_stop_leaves_the_board_the_log_and_the_state_folder
     """AC2: the files of the board, the log and the state folder, and the board double, are unchanged."""
     split_board = RecordingBoard()
     monkeypatch.setattr(approve_command, "_board_for", lambda _repo: split_board)
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: False)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", lambda _command: False)
     before = _snapshot(*rig)
     assert any(path.endswith(attempt_records.ATTEMPTS_FILENAME) for path in before)
 

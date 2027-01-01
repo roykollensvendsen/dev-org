@@ -7,8 +7,8 @@ import pathlib
 import re
 from typing import TYPE_CHECKING, get_protocol_members
 
-from dev_org.core import comm, message_channel, session_registry
-from dev_org.state.store import EventStore, KnowledgeStore, SessionStore
+from dev_org.core.run.sessions import comm, message_channel, session_registry
+from dev_org.foundation.state.store import EventStore, KnowledgeStore, SessionStore
 
 if TYPE_CHECKING:
     from collections.abc import Callable

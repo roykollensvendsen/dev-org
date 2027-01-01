@@ -1,6 +1,7 @@
 """A log whose loops died again and again gets each missing end once (LOG-R5, issue #2601).
 
-``src/dev_org/core/log/tests/test_log_steps.py`` pins the whole record for one lost loop at a time;
+``src/dev_org/core/observe/log/log/tests/test_log_steps.py`` pins the whole record for one lost loop at a
+time;
 this follows one log through several losses, each recovered in turn.
 """
 
@@ -9,8 +10,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.log import FileLogStore, LogRecord, LoopLog, make_record
-from dev_org.core.log_catalogue import EVENT_CATALOGUE
+from dev_org.core.observe.log.log import FileLogStore, LogRecord, LoopLog, make_record
+from dev_org.core.observe.log.log_catalogue import EVENT_CATALOGUE
 
 if TYPE_CHECKING:
     from pathlib import Path

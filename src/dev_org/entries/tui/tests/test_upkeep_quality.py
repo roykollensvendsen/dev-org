@@ -10,9 +10,9 @@ import pytest
 from textual.app import App
 from textual.widgets import DataTable, Static
 
-from dev_org.tui import upkeep
-from dev_org.tui.tests.complexity_door import python_adapter
-from dev_org.tui.upkeep import UpkeepTab, runs_text
+from dev_org.entries.tui import upkeep
+from dev_org.entries.tui.tests.complexity_door import python_adapter
+from dev_org.entries.tui.upkeep import UpkeepTab, runs_text
 
 if TYPE_CHECKING:
     from textual.app import ComposeResult

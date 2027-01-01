@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from dev_org.core.protected_paths import SPECIFICATION_PATHS, is_protected
+from dev_org.core.generation.switch.protected_paths import SPECIFICATION_PATHS, is_protected
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -121,7 +121,7 @@ def is_spec_path(path: str) -> bool:
     document, ``spec/``, ``suite/`` and ``generations/``. A path outside them
     is not a change to the specification and is judged by DEL-R21 like any
     other change. The match is owned by
-    :func:`dev_org.core.protected_paths.is_protected`, so the class's paths
+    :func:`dev_org.core.generation.switch.protected_paths.is_protected`, so the class's paths
     and patterns live in one place (GEN-R46).
     """
     return is_protected(path)

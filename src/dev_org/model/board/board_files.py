@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, Self
 
-from dev_org.core.slice_parser import parse_issue
+from dev_org.model.slices.slice_parser import parse_issue
 
 if TYPE_CHECKING:
     import collections.abc

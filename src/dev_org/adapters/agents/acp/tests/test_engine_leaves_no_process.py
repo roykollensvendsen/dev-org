@@ -28,11 +28,11 @@ from contextlib import asynccontextmanager, suppress
 
 import pytest  # noqa: TC002 - only the test annotations use pytest here
 
-from dev_org.agents.acp.adapter import AcpAdapter
-from dev_org.agents.acp.process import adopt_engine_group, end_process_group
-from dev_org.commands.doctor import checks as doctor_module
-from dev_org.core.delivery import DeliveryRunner
-from dev_org.core.processes import ProcessInfo
+from dev_org.adapters.agents.acp.adapter import AcpAdapter
+from dev_org.adapters.agents.acp.process import adopt_engine_group, end_process_group
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.core.delivery.workspace.processes import ProcessInfo
+from dev_org.entries.commands.doctor import checks as doctor_module
 
 # --------------------------------------------------------------------------
 # AC1: everything the engine starts runs in one process group dev-org ends.
@@ -134,7 +134,7 @@ def test_a_child_the_engine_started_does_not_outlive_the_session(
     child_pid_file = tmp_path / "child.pid"
     command = f"(sleep 300 & echo $! > {child_pid_file}); sleep 300"
     captured, fake = _spawn_real_engine(command, child_pid_file)
-    monkeypatch.setattr("dev_org.agents.acp.adapter.spawn_agent_process", fake)
+    monkeypatch.setattr("dev_org.adapters.agents.acp.adapter.spawn_agent_process", fake)
 
     adapter = AcpAdapter(command="sh", version="test")
 
@@ -217,7 +217,7 @@ def test_before_its_own_check_the_delivery_ends_leftover_engine_processes(
     person_process = ProcessInfo(pid=90002, command="vim docs", owner=None)
     live_sibling = ProcessInfo(pid=90003, command="uv run dev-org check", owner="12345")
     monkeypatch.setattr(
-        "dev_org.core.delivery.git_steps.proc.processes_with_cwd",
+        "dev_org.core.delivery.steps.delivery.git_steps.proc.processes_with_cwd",
         lambda _folder: [
             engine_leftover,
             person_process,
@@ -225,7 +225,7 @@ def test_before_its_own_check_the_delivery_ends_leftover_engine_processes(
             ProcessInfo(pid=90000, command="qwop", owner=""),
         ],
     )
-    monkeypatch.setattr("dev_org.core.delivery.git_steps.proc.kill", killed.append)
+    monkeypatch.setattr("dev_org.core.delivery.steps.delivery.git_steps.proc.kill", killed.append)
     runner._active_worktree = workspace  # noqa: SLF001 - the seam under test
 
     runner._end_leftover_processes_in_folder("GH-879")  # noqa: SLF001 - the seam under test
@@ -253,8 +253,10 @@ def test_no_leftover_processes_writes_no_event(
     workspace.mkdir(parents=True)
     events: list[dict[str, object]] = []
     runner = _make_runner(workspace, events)
-    monkeypatch.setattr("dev_org.core.delivery.git_steps.proc.processes_with_cwd", lambda _folder: [])
-    monkeypatch.setattr("dev_org.core.delivery.git_steps.proc.kill", lambda _pid: None)
+    monkeypatch.setattr(
+        "dev_org.core.delivery.steps.delivery.git_steps.proc.processes_with_cwd", lambda _folder: []
+    )
+    monkeypatch.setattr("dev_org.core.delivery.steps.delivery.git_steps.proc.kill", lambda _pid: None)
     runner._active_worktree = workspace  # noqa: SLF001 - the seam under test
 
     runner._end_leftover_processes_in_folder("GH-879")  # noqa: SLF001 - the seam under test
@@ -282,7 +284,9 @@ def test_doctor_lists_an_engine_process_running_in_an_ended_delivery(
     left = ProcessInfo(pid=91001, command="uv run dev-org check", owner="")
     person = ProcessInfo(pid=91002, command="vim", owner=None)
     live = ProcessInfo(pid=91003, command="uv run dev-org check", owner="12345")
-    monkeypatch.setattr("dev_org.core.processes.processes_with_cwd", lambda _folder: [left, person, live])
+    monkeypatch.setattr(
+        "dev_org.core.delivery.workspace.processes.processes_with_cwd", lambda _folder: [left, person, live]
+    )
 
     row = doctor_module._leftover_process_note()  # noqa: SLF001 - the seam under test
 
@@ -302,6 +306,6 @@ def test_doctor_lists_nothing_when_no_ended_delivery_holds_a_process(
     folder = tmp_path / "devorg-879-x"
     folder.mkdir(parents=True)
     monkeypatch.setattr(doctor_module, "_ended_delivery_folders", lambda: [folder])
-    monkeypatch.setattr("dev_org.core.processes.processes_with_cwd", lambda _folder: [])
+    monkeypatch.setattr("dev_org.core.delivery.workspace.processes.processes_with_cwd", lambda _folder: [])
 
     assert doctor_module._leftover_process_note() is None  # noqa: SLF001

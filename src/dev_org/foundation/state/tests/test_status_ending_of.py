@@ -11,14 +11,22 @@ import pathlib
 from datetime import datetime, timedelta
 from typing import Literal
 
-from dev_org.agents.quality_python import complexity
-from dev_org.commands.status.gather import _ending_of
-from dev_org.state.models import Attempt, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.entries.commands.status.gather import _ending_of
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
 
 NOW = datetime(2026, 12, 21, 12, 0).astimezone()
 YESTERDAY = NOW - timedelta(days=1)
-GATHER = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org" / "commands" / "status" / "gather.py"
+GATHER = (
+    pathlib.Path(__file__).resolve().parents[5]
+    / "src"
+    / "dev_org"
+    / "entries"
+    / "commands"
+    / "status"
+    / "gather.py"
+)
 
 
 type Status = Literal["running", "waiting", "completed", "failed", "interrupted"]

@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from dev_org.tui.world import Issue
+    from dev_org.entries.tui.world import Issue
 
 #: Reason openings of a slice that passed every gate and waits only for the loop to start
 #: again (``board_loop``'s engine and checks stops). Any reason not named here or in

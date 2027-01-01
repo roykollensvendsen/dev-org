@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.commands import stats_bottleneck, stats_checks, stats_models
+from dev_org.entries.commands.stats import stats_bottleneck, stats_checks, stats_models
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable

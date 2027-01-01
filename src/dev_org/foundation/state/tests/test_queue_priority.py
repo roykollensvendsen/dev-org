@@ -12,9 +12,9 @@ a P2 task created before a P0 was dispatched first) and is green after it.
 
 from datetime import UTC, datetime
 
-from dev_org.core.lifecycle import TaskLifecycle
-from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore
+from dev_org.foundation.state.models import Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.lifecycle import TaskLifecycle
 
 
 def _clock() -> datetime:

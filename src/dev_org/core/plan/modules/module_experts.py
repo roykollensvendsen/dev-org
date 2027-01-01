@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.module_scope import MODULE_ROOT, ModuleScope
+from dev_org.core.plan.modules.module_scope import MODULE_ROOT, ModuleScope, module_folders
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -58,11 +58,12 @@ def expert_brief(module: str) -> str:
 
 def module_of(path: str) -> str | None:
     """The module whose folder holds a repository path, or None."""
+    holders = [(folder, name) for name, folder in module_folders().items() if path.startswith(folder)]
+    if holders:
+        return max(holders)[1]
     prefix = f"{MODULE_ROOT}/"
-    if not path.startswith(prefix):
-        return None
     rest = path.removeprefix(prefix)
-    if "/" not in rest:
+    if not path.startswith(prefix) or "/" not in rest:
         return None
     return rest.split("/", 1)[0]
 

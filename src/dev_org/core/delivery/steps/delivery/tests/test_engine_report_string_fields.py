@@ -8,9 +8,13 @@ and the trace event that names a field dev-org cannot read.
 
 from __future__ import annotations
 
-from dev_org.agents.acp import AcpAdapter
-from dev_org.agents.claude_code import ClaudeCodeAdapter
-from dev_org.core.delivery.engine_report import UNREAD_EVENT, parse_engine_report, unread_record
+from dev_org.adapters.agents.acp import AcpAdapter
+from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
+from dev_org.core.delivery.steps.delivery.engine_report import (
+    UNREAD_EVENT,
+    parse_engine_report,
+    unread_record,
+)
 
 #: The shape of the report the session of issue #1387 wrote: one string per field.
 REPORT_1387 = {
@@ -18,7 +22,9 @@ REPORT_1387 = {
     "intent": "The board showed a closed issue as open. Now it reads the closing state.",
     "changed": "The board reader takes the issue's state from the closing event.",
     "weak_points": "Only the GitHub board is covered.",
-    "criteria": {"1": "src/dev_org/core/board_loop/tests/test_board.py::test_closed_issue_reads_closed"},
+    "criteria": {
+        "1": "src/dev_org/core/board/loop/board_loop/tests/test_board.py::test_closed_issue_reads_closed"
+    },
 }
 
 

@@ -7,11 +7,11 @@ from pathlib import Path
 
 from tests.test_board_loop import issue
 
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.idle_watch.idle import IDLE_LIMIT_S, IdleWatch, grouped
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.observe.flow.flow.top_blocker import top_blocker
+from dev_org.core.observe.watch.idle_watch.idle import IDLE_LIMIT_S, IdleWatch, grouped
 
-SPELL = (Path(__file__).resolve().parents[5] / "tests") / "data" / "idle_spells" / "3606_waits_on_3325.jsonl"
+SPELL = (Path(__file__).resolve().parents[7] / "tests") / "data" / "idle_spells" / "3606_waits_on_3325.jsonl"
 
 #: The seven ready issues issue #3606 names as waiting for #3325 to merge, 24 December 06.30-06.52 Oslo.
 WAITING_ON_3325 = ("3454", "3471", "3472", "3489", "3490", "3491", "3492")

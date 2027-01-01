@@ -9,10 +9,12 @@ from collections.abc import Callable
 
 import pytest
 
-from dev_org import cli, service
-from dev_org.cli_shell import CliError, Exit
-from dev_org.commands import approve, login, merge, privilege, steer
-from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
+from dev_org import cli
+from dev_org.entries.cli import privilege
+from dev_org.entries.cli.cli_shell import CliError, Exit
+from dev_org.entries.commands import approve, login, merge, steer
+from dev_org.model.contracts.adapter_contracts.engine import ATTEMPT_ENV
+from dev_org.service.loop import service
 
 _SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 _OLD_NAME = "service." + "_gate_privileged"
@@ -76,7 +78,9 @@ def _imported_names(path: pathlib.Path) -> set[str]:
 @pytest.mark.parametrize("command", ["steer", "login", "approve"])
 def test_gate_only_commands_no_longer_import_the_service(command: str) -> None:
     """The three commands that needed the service only for the gate no longer import it."""
-    assert "dev_org.service" not in _imported_names(_SRC / "commands" / f"{command}.py")
+    assert "dev_org.service.loop.service" not in _imported_names(
+        _SRC / "entries" / "commands" / f"{command}.py"
+    )
 
 
 class _ReachedError(Exception):

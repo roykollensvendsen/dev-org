@@ -18,9 +18,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core import audit as _audit
-from dev_org.core.audit import KINDS, AuditFinding, AuditRepairer, AuditSource, OpenHold, TraceRow
-from dev_org.core.board import BoardIssue
+from dev_org.core.observe.watch import audit as _audit
+from dev_org.core.observe.watch.audit import (
+    KINDS,
+    AuditFinding,
+    AuditRepairer,
+    AuditSource,
+    OpenHold,
+    TraceRow,
+)
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from collections.abc import Callable

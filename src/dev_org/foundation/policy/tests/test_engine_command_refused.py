@@ -11,8 +11,8 @@ from typing import Any
 import pytest
 
 from dev_org import cli
-from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
-from dev_org.policy.owner_only import COMMAND_CLASSES, ENGINE_REFUSED, CommandClass, engine_may_run
+from dev_org.foundation.policy.owner_only import COMMAND_CLASSES, ENGINE_REFUSED, CommandClass, engine_may_run
+from dev_org.model.contracts.adapter_contracts.engine import ATTEMPT_ENV
 
 MARK = "5395.0d290da35e6d"
 

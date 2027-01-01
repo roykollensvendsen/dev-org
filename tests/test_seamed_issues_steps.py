@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.attempts import records
-from dev_org.attempts.records import _seamed_issues
-from dev_org.gateway.board_dir import BoardDirAdapter
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.adapters.gateway.board_dir import BoardDirAdapter
+from dev_org.service.delivery.attempts import records
+from dev_org.service.delivery.attempts.records import _seamed_issues
 
 _LIMIT = 10
 

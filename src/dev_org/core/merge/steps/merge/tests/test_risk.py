@@ -27,22 +27,22 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.merge import PullRequest
-from dev_org.core.merge.review_ask import review_comment
-from dev_org.core.pr_risk import risk_facts
-from dev_org.core.risk import (
+from dev_org.core.merge.gate.pr_risk import risk_facts
+from dev_org.core.merge.gate.risk import (
     DEFAULT_RISK_RULES,
     RiskClassifier,
     effective,
     independent_review_required,
     risk_section,
 )
-from dev_org.loop_wiring.merge_pass import loop_merge_snapshots
+from dev_org.core.merge.steps.merge import PullRequest
+from dev_org.core.merge.steps.merge.review_ask import review_comment
+from dev_org.service.loop.loop_wiring.merge_pass import loop_merge_snapshots
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from dev_org.core.pr_risk import PrFileTexts
+    from dev_org.core.merge.gate.pr_risk import PrFileTexts
 
 
 def make() -> RiskClassifier:
@@ -65,10 +65,10 @@ def test_a_secret_policy_migration_ci_or_activation_path_is_high_risk() -> None:
     for path in (
         "src/dev_org/identity/root.py",
         "secrets/gateway.key",
-        "src/dev_org/policy/engine.py",
+        "src/dev_org/foundation/policy/engine.py",
         "migrations/0002_widen.sql",
         ".github/workflows/ci.yml",
-        "src/dev_org/core/activation.py",
+        "src/dev_org/core/generation/switch/activation.py",
     ):
         # Even next to an ordinary low risk file, the high path decides.
         assert classifier.classify(paths=("docs/README.md", path), labels=()) == "high"
@@ -121,7 +121,7 @@ def test_no_class_has_a_human_gate_before_the_gate_exists() -> None:
     assert independent_review_required("low", gate=False) is False
 
 
-ACTIVATION = "src/dev_org/core/activation.py"
+ACTIVATION = "src/dev_org/core/generation/switch/activation.py"
 
 BEFORE = '''"""Activate a version."""
 
@@ -168,7 +168,7 @@ def _edited(old: str, new: str) -> str:
 
 def test_a_parameter_type_in_activation_is_not_high_risk_but_a_condition_is() -> None:
     """Issue #2975, on the real file: its type changes freely, its decisions do not."""
-    text = (Path(__file__).resolve().parents[5] / ACTIVATION).read_text(encoding="utf-8")
+    text = (Path(__file__).resolve().parents[7] / ACTIVATION).read_text(encoding="utf-8")
     typed = text.replace("store: ActivationEvents)", "store: object)")
     changed = text.replace("if not ", "if ", 1)
     assert text not in (typed, changed)
@@ -293,11 +293,11 @@ def test_a_type_in_a_class_with_no_reader_of_types_is_not_high_risk(base: str) -
 def test_a_store_narrowed_to_what_a_service_needs_is_not_high_risk() -> None:
     """Issue #2975, the change that started it: a field and a parameter ask for less of the store."""
     before = (
-        "from dataclasses import dataclass\n\nfrom dev_org.state.store import Store\n\n\n"
+        "from dataclasses import dataclass\n\nfrom dev_org.foundation.state.store import Store\n\n\n"
         "@dataclass\nclass Service:\n    store: Store\n\n\n"
         "def build(store: Store) -> Service:\n    return Service(store)\n"
     )
-    after = before.replace("dev_org.state.store import Store", "dev_org.core.events import Events")
+    after = before.replace("dev_org.foundation.state.store import Store", "dev_org.core.events import Events")
     after = after.replace("store: Store", "store: Events")
     assert after.count("Events") == 3
     assert _judged(before, after) == "low"

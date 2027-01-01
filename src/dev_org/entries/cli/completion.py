@@ -1,6 +1,6 @@
 """Shell completion for the dev-org command line (t-GH-202).
 
-The command names here and the table of options in ``dev_org.command_options`` are the one
+The command names here and the table of options in ``dev_org.entries.cli.command_options`` are the one
 source of truth for both the parser that ``--help`` reads and the completion scripts that
 ``dev-org completion`` prints, so the two can never drift.
 ``dev-org completion bash`` prints a bash ``complete`` function; ``dev-org completion zsh``
@@ -12,10 +12,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.command_options import COMMAND_OPTIONS
+from dev_org.entries.cli.command_options import COMMAND_OPTIONS
 
 if TYPE_CHECKING:
-    from dev_org.command_options import Option
+    from dev_org.entries.cli.command_options import Option
 
 PROG = "dev-org"
 

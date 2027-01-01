@@ -7,10 +7,10 @@ every priority label found, and keeps the loop from picking the issue.
 
 from __future__ import annotations
 
-from dev_org.core import comments
-from dev_org.core.board import BoardIssue, pick, slice_reasons
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.slice_parser import FAULT_ORDER, parse_issue
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.merge.gate import comments
+from dev_org.model.board.board import BoardIssue, pick, slice_reasons
+from dev_org.model.slices.slice_parser import FAULT_ORDER, parse_issue
 
 BODY = """## Why
 

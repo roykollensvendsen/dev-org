@@ -3,18 +3,21 @@
 from __future__ import annotations
 
 import ast
+import importlib.util
 import pathlib
 from datetime import UTC, datetime
 
 import pytest
 
-from dev_org import workspace_wiring
-from dev_org.core import audit, audit_door, board, workspace
-from dev_org.state.store import InMemoryStore
+from dev_org.core.delivery.workspace import workspace
+from dev_org.core.observe.watch import audit, audit_door
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board import board
+from dev_org.service.hosts import workspace_wiring
 
-SRC = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org"
-COMMAND = SRC / "commands" / "audit.py"
-DOOR = "dev_org.core.audit_door"
+SRC = pathlib.Path(__file__).resolve().parents[7] / "src" / "dev_org"
+COMMAND = SRC / "entries" / "commands" / "audit.py"
+DOOR = "dev_org.core.observe.watch.audit_door"
 
 # Each name the door hands on unchanged, and the core module it comes from.
 ORIGINS = {
@@ -28,7 +31,25 @@ ORIGINS = {
 }
 
 #: Modules of later domains (ADR-DEV-047) the observe-domain door must not import (issue #6438).
-LATER_DOMAINS = {"dev_org.core.work_view", "dev_org.core.workspace", "dev_org.core.stored_board"}
+LATER_DOMAINS = {
+    "dev_org.core.board.issues.work_view",
+    "dev_org.core.delivery.workspace.workspace",
+    "dev_org.core.board.store.stored_board",
+}
+
+
+def _submodules(node: ast.ImportFrom) -> list[str]:
+    """The modules a ``from package import x`` names, wherever the layer folders nest them (ADR-DEV-047)."""
+    found = []
+    for alias in node.names:
+        name = f"{node.module}.{alias.name}"
+        try:
+            spec = importlib.util.find_spec(name)
+        except ModuleNotFoundError:
+            spec = None
+        if spec is not None:
+            found.append(name)
+    return found
 
 
 def _names(node: ast.AST) -> list[str]:
@@ -37,9 +58,7 @@ def _names(node: ast.AST) -> list[str]:
         return [alias.name for alias in node.names]
     if not isinstance(node, ast.ImportFrom) or not node.module:
         return []
-    if node.module == "dev_org.core":
-        return [f"dev_org.core.{alias.name}" for alias in node.names]
-    return [node.module]
+    return _submodules(node) or [node.module]
 
 
 def _modules(path: pathlib.Path) -> set[str]:
@@ -57,9 +76,13 @@ def test_the_audit_command_imports_only_the_audit_door() -> None:
 
 
 def test_the_audit_door_knows_no_adapter() -> None:
-    """The door imports only core modules, never the gateway or an engine (ADR-DEV-012)."""
-    ours = {name for name in _modules(SRC / "core" / "audit_door.py") if name.startswith("dev_org")}
-    assert {name for name in ours if not name.startswith("dev_org.core")} == set()
+    """The door imports only core modules, its model included, never the gateway or an engine (ADR-DEV-012)."""
+    ours = {
+        name
+        for name in _modules(SRC / "core" / "observe" / "watch" / "audit_door.py")
+        if name.startswith("dev_org")
+    }
+    assert {name for name in ours if not name.startswith(("dev_org.core", "dev_org.model"))} == set()
 
 
 @pytest.mark.parametrize(("name", "origin"), ORIGINS.items())
@@ -92,7 +115,7 @@ def test_the_audit_door_calls_the_core_at_run_time(monkeypatch: pytest.MonkeyPat
 
 def test_the_audit_door_imports_no_later_domain() -> None:
     """The door shows what happened; the command hands it the branches and work rows (issue #6438)."""
-    assert _modules(SRC / "core" / "audit_door.py") & LATER_DOMAINS == set()
+    assert _modules(SRC / "core" / "observe" / "watch" / "audit_door.py") & LATER_DOMAINS == set()
 
 
 def test_the_work_rows_are_the_work_views_snapshot() -> None:

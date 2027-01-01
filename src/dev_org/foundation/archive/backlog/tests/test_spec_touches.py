@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from dev_org import cli
-from dev_org.backlog import lookup
-from dev_org.core import spec_touches
+from dev_org.core.plan.spec import spec_touches
+from dev_org.foundation.archive.backlog import lookup
 
 if TYPE_CHECKING:
     from pathlib import Path

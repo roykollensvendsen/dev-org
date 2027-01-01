@@ -9,9 +9,7 @@ from pathlib import Path
 
 from _nested_run import plain_env
 
-from dev_org.commands import check
-from dev_org.commands.check import _gates
-from dev_org.core.contracts import (
+from dev_org.core.plan.modules.contracts import (
     CONTRACT_CHANGE_LABEL,
     ContractTest,
     Declared,
@@ -22,6 +20,8 @@ from dev_org.core.contracts import (
     untested_uses,
     version_problems,
 )
+from dev_org.entries.commands import check
+from dev_org.entries.commands.check import _gates
 
 PROVIDER_TOML = """
 [module]

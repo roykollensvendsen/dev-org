@@ -433,8 +433,8 @@ one that does not exist. When no such test can be named, the rule is
 ```text
 **BOARD-R14** `built` The loop never picks an issue labelled `type:epic`,
 and never one that lacks the label `ready`. See BOARD-E6.
-Proven by
-`src/dev_org/core/board_loop/tests/test_board.py::test_an_epic_is_not_eligible`.
+Proven by `src/dev_org/core/board/loop/board_loop/tests/test_board.py`,
+`test_an_epic_is_not_eligible`.
 ```
 
 **An example** is a caption line, then a marker line, then a fence, with no

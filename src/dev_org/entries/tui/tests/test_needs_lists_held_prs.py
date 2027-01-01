@@ -13,13 +13,13 @@ from typing import TYPE_CHECKING, Any
 
 from textual.widgets import DataTable, Static
 
-from dev_org.follow import needs
-from dev_org.tui import command
-from dev_org.tui.sections import NO_NEEDS
-from dev_org.tui.top import DevOrgTop
+from dev_org.entries.tui import command
+from dev_org.entries.tui.sections import NO_NEEDS
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.service.journal.follow import needs
 
 if TYPE_CHECKING:
-    from dev_org.tui.world import World
+    from dev_org.entries.tui.world import World
 
 NOW = datetime(2026, 12, 17, 18, 52, tzinfo=UTC)
 HELD = {

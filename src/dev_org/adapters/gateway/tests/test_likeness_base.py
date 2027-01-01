@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING
 
 from rich.console import Console
 
-from dev_org.core import likeness_screens
-from dev_org.gateway.pr_shots import AfterDelivery, ScreenTexts
+from dev_org.adapters.gateway.pr_shots import AfterDelivery, ScreenTexts
+from dev_org.core.merge.gate import likeness_screens
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -185,7 +185,9 @@ def _delivery_checkout(tmp_path: Path) -> tuple[Path, str]:
 def test_the_pictures_section_draws_before_at_the_merge_base_not_today_main(tmp_path: Path) -> None:
     checkout, head = _delivery_checkout(tmp_path)
     host, events = DescriptionHost(), list[dict[str, object]]()
-    step = AfterDelivery(host, lambda _pr: ["src/dev_org/tui/view.py"], checkout, events.append, _real_runner)
+    step = AfterDelivery(
+        host, lambda _pr: ["src/dev_org/entries/tui/view.py"], checkout, events.append, _real_runner
+    )
     step(pr="7", head=head)
     before = [content for path, content in host.files.items() if "/before/" in path]
     assert len(before) == 1, events

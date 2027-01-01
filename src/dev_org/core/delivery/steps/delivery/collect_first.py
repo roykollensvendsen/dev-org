@@ -16,15 +16,15 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.core.check_extras import UV_RUN
-from dev_org.core.ci_reason_lines import collection_failures
-from dev_org.core.delivery.errors import DeliveryError
+from dev_org.core.delivery.steps.delivery.errors import DeliveryError
+from dev_org.core.merge.ci.ci_reason_lines import collection_failures
+from dev_org.model.results.check_extras import UV_RUN
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Mapping
 
-    from dev_org.core.delivery.checks import CheckRunner
+    from dev_org.core.delivery.steps.delivery.checks import CheckRunner
 
 #: The collection CI's ``groups`` job runs, in the environment CI and the local checks use:
 #: without the optional extras, a test that imports the store's driver fails to collect.

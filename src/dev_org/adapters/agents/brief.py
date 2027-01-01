@@ -11,7 +11,7 @@ from __future__ import annotations
 import pathlib
 from typing import Final
 
-from dev_org.core.cargo_results import is_rust_project
+from dev_org.model.results.cargo_results import is_rust_project
 
 #: The longest commit subject the message table accepts (GIT-R3).
 SUBJECT_LIMIT: Final = 72
@@ -40,17 +40,17 @@ GUIDE_RULE: Final = (
 
 #: The check that refuses a module whose upward imports, cycles or complex
 #: functions rose from the main it started from (acceptance A87).
-QUALITY_RATCHET_TEST: Final = "src/dev_org/core/quality/tests/test_quality_ratchet.py"
+QUALITY_RATCHET_TEST: Final = "src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet.py"
 #: The ratchet's own rule for a small SDP break on an old import (issue #5486).
-QUALITY_SDP_TEST: Final = "src/dev_org/core/quality/tests/test_quality_ratchet_sdp.py"
+QUALITY_SDP_TEST: Final = "src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet_sdp.py"
 #: The ratchet's refusal of a rise in propagation cost (issue #5547).
-QUALITY_COST_TEST: Final = "src/dev_org/core/quality/tests/test_quality_ratchet_cost.py"
+QUALITY_COST_TEST: Final = "src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet_cost.py"
 
 #: On 20 December PR #2104 (issue #2097) put a new module in the agents layer
 #: that imported the core, and only CI ran the quality ratchet that refuses it.
 LAYER_RULE: Final = (
     "A module may not import a module of a higher layer (the order is in "
-    "`src/dev_org/core/quality/profile.py`; the agents may read core-common but "
+    "`src/dev_org/core/observe/quality/quality/profile.py`; the agents may read core-common but "
     "never the rest of the core): put a rule the agents need in the core's "
     f"common part, or let the caller pass it in. Run `{QUALITY_RATCHET_TEST}`, "
     f"`{QUALITY_SDP_TEST}` and `{QUALITY_COST_TEST}` before you finish."
@@ -94,7 +94,7 @@ CARGO_CACHE_RULE: Final = "Never stage cargo's build folder, `target`."
 def _dev_org_only_rules() -> tuple[str, ...]:
     """The rules that name dev-org's own tests and folders (issue #3155).
 
-    A Rust project has no ``src/dev_org/core/quality/tests/test_quality_ratchet.py`` and no
+    A Rust project has no ``src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet.py`` and no
     ``src/dev_org`` layer order, so its engine is never told to run them.
     """
     return (GROWTH_RULE, GUIDE_RULE, LAYER_RULE, COMPLEXITY_RULE)

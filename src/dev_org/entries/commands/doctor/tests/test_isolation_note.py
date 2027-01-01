@@ -13,9 +13,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.commands import doctor
-from dev_org.commands.doctor.checks import CHECK_NAMES, ISOLATION_NOTE, NOT_REQUIRED, Row
-from dev_org.commands.status.tests import test_cli_show as story
+from dev_org.entries.commands import doctor
+from dev_org.entries.commands.doctor.checks import CHECK_NAMES, ISOLATION_NOTE, NOT_REQUIRED, Row
+from dev_org.entries.commands.status.tests import test_cli_show as story
 
 if TYPE_CHECKING:
     import pytest

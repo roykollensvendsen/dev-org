@@ -13,12 +13,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, issued_tokens, steer
-from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
-from dev_org.follow import watch
+from dev_org import cli
+from dev_org.foundation.support import issued_tokens
+from dev_org.model.contracts.adapter_contracts.engine import ATTEMPT_ENV
+from dev_org.service.delivery import steer
+from dev_org.service.journal.follow import watch
 
 if TYPE_CHECKING:
-    from dev_org.state.models import Event
+    from dev_org.foundation.state.models import Event
 
 TASK = "t-GH-5483"
 ARGV = ["steer", "--task", TASK, "--text", "hello", "--actor", "roy", "--org", "o-1", "--project", "p-1"]
@@ -65,7 +67,7 @@ def engine(monkeypatch: pytest.MonkeyPatch) -> _Engine:
     double = _Engine()
     monkeypatch.delenv(ATTEMPT_ENV, raising=False)
     monkeypatch.setenv(issued_tokens.OPERATOR_ENV, issued_tokens.issue("session", "ses-roy", actor_id="roy"))
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: None)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", lambda _command: None)
     monkeypatch.setattr(steer, "SessionSteer", lambda: double)
     return double
 

@@ -17,8 +17,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.task_diff import DIFF_FAILED, DIFFED
-from dev_org.state import forms
+from dev_org.core.board.store.task_diff import DIFF_FAILED, DIFFED
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

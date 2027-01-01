@@ -20,11 +20,11 @@ from datetime import UTC, datetime, timedelta
 import anyio
 import pytest
 
-from dev_org.mcp import IdentityDeniedError, McpServer, McpService
-from dev_org.mcp.identity import verify_identity
-from dev_org.policy import CREATE_PR, PUBLISH_BRANCH, PolicyEngine, Rule
-from dev_org.state.models import Attempt, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.entries.api.mcp import IdentityDeniedError, McpServer, McpService
+from dev_org.entries.api.mcp.identity import verify_identity
+from dev_org.foundation.policy import CREATE_PR, PUBLISH_BRANCH, PolicyEngine, Rule
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
 
 #: A human with read access but no write mandate in the worker profile.
 HUMAN = {

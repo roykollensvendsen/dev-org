@@ -12,7 +12,7 @@ commands' ``--help`` output joined them for the same reason (issue #4424).
 
 The list lives outside the delivery package (issue #5306), so ``dev-org
 check`` reads it without reaching the runner; the rewrite itself stays in
-:mod:`dev_org.core.delivery.generators`.
+:mod:`dev_org.core.delivery.steps.delivery.generators`.
 """
 
 from __future__ import annotations

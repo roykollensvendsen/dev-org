@@ -16,15 +16,22 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
-FOLDERS = ("core", "policy", "state")
+#: The three folders, below ``src/dev_org`` in the layer folders of ADR-DEV-047.
+FOLDERS = ("core", "foundation/policy", "foundation/state")
 #: Code and the settings that ship beside it; the Markdown guides are not source.
 SOURCE_SUFFIXES = {".py", ".toml", ".yml"}
 #: Matched inside longer names too, so ``TargonClient`` and ``subnets`` count.
 VENDOR_WORDS = re.compile(r"targon|hippius|trajrl|bittensor|subnet", re.IGNORECASE)
 
 #: Files that may hold a supplier's word, as ``path under src/dev_org: reason``.
-#: Empty today. An entry whose file no longer needs it fails the test.
-EXCEPTIONS: dict[str, str] = {}
+#: An entry whose file no longer needs it fails the test.
+EXCEPTIONS: dict[str, str] = {
+    "foundation/state/trace_records/rented_rows.py": (
+        "the trace records sat outside the three folders until the layer-folder move "
+        "(ADR-DEV-047) put them under foundation/state; the move switches on no check "
+        "that was off, so the word waits for its own issue"
+    ),
+}
 
 
 def _source_files(src: pathlib.Path) -> Iterator[pathlib.Path]:
@@ -73,21 +80,22 @@ def test_the_core_names_no_supplier() -> None:
 
 def test_every_guarded_folder_is_really_read() -> None:
     """A renamed folder must not leave the rule passing on nothing."""
-    read = {path.relative_to(SRC).parts[0] for path in _source_files(SRC)}
+    names = [path.relative_to(SRC).as_posix() for path in _source_files(SRC)]
+    read = {folder for folder in FOLDERS for name in names if name.startswith(f"{folder}/")}
     assert read == set(FOLDERS)
 
 
 def test_a_made_up_core_file_that_names_a_supplier_is_refused(tmp_path: pathlib.Path) -> None:
     _plant(tmp_path, "core/rent.py", '"""Rent a machine."""\n\nclient = TargonClient()\n')
-    _plant(tmp_path, "policy/deep/limits.py", "# HIPPIUS and Bittensor\n")
-    _plant(tmp_path, "state/module.toml", 'job = "trajrl_machines"\nplace = "subnets"\n')
-    _plant(tmp_path, "gateway/rent.py", "import targon\n")
+    _plant(tmp_path, "foundation/policy/deep/limits.py", "# HIPPIUS and Bittensor\n")
+    _plant(tmp_path, "foundation/state/module.toml", 'job = "trajrl_machines"\nplace = "subnets"\n')
+    _plant(tmp_path, "adapters/gateway/rent.py", "import targon\n")
     assert vendor_word_faults(tmp_path, {}) == [
         "core/rent.py:3: Targon",
-        "policy/deep/limits.py:1: HIPPIUS",
-        "policy/deep/limits.py:1: Bittensor",
-        "state/module.toml:1: trajrl",
-        "state/module.toml:2: subnet",
+        "foundation/policy/deep/limits.py:1: HIPPIUS",
+        "foundation/policy/deep/limits.py:1: Bittensor",
+        "foundation/state/module.toml:1: trajrl",
+        "foundation/state/module.toml:2: subnet",
     ]
 
 

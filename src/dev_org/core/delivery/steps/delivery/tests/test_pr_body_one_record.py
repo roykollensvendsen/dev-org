@@ -12,8 +12,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org.core.delivery.pr_body import PrBodyMixin, PrFacts
-from dev_org.core.lifecycle import (
+from dev_org.core.delivery.steps.delivery.pr_body import PrBodyMixin, PrFacts
+from dev_org.model.board.lifecycle import (
     OUTCOME_COMPLETE,
     OUTCOME_PARTIAL,
     OUTCOME_STOPPED,

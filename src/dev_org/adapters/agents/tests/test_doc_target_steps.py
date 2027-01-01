@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core import doc_criteria
-from dev_org.core.doc_criteria import DocTarget, doc_target
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.delivery.checks import doc_criteria
+from dev_org.core.delivery.checks.doc_criteria import DocTarget, doc_target
 
 _CASES: dict[str, tuple[str, DocTarget | None]] = {
     "a quoted file and a quoted phrase": (

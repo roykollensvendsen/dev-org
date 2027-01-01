@@ -12,19 +12,19 @@ import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast
 
-from dev_org import settings
-from dev_org.core.merge import MergeStateStore
-from dev_org.core.views import log_view
-from dev_org.loop_wiring import merge_pass
-from dev_org.loop_wiring.timed_gateway import TimedGateway
-from dev_org.sinks import records
+from dev_org.core.merge.steps.merge import MergeStateStore
+from dev_org.core.observe.views.views import log_view
+from dev_org.service import settings
+from dev_org.service.journal.sinks import records
+from dev_org.service.loop.loop_wiring import merge_pass
+from dev_org.service.loop.loop_wiring.timed_gateway import TimedGateway
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     import pytest
 
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
 
 _PR = "61"
 _ISSUE = "610"

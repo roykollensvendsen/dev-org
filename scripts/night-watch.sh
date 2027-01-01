@@ -315,7 +315,7 @@ re_exec_if_replaced() {
 #: relaunches this script.
 RESTART_MIN_PERIOD="${RESTART_MIN_PERIOD:-1800}"        # 30 minutes at most
 #: Which changed paths and commit bodies need a restart (DEL-R58) is decided
-#: once, by ``dev_org.loop_control.restart_need``; the watch only reads git
+#: once, by ``dev_org.service.loop.loop_control.restart_need``; the watch only reads git
 #: and logs its answer. The checkout that runs the decision, the rig unless a
 #: test points elsewhere (issue #5422).
 RESTART_NEED_ROOT="${RESTART_NEED_ROOT:-}"
@@ -397,12 +397,12 @@ restart_need_line() {
     paths=$(git -C "$DEV_ORG_HOME" diff --name-only "$1" "$2" 2>/dev/null) || return 1
     bodies=$(git -C "$DEV_ORG_HOME" log --format=%B "$1..$2" 2>/dev/null) || return 1
     printf '%s\n--\n%s\n' "$paths" "$bodies" | (cd "${RESTART_NEED_ROOT:-$DEV_ORG_HOME}" \
-        && timeout 60 env -u OPENAI_API_KEY uv run python -m dev_org.loop_control.restart_need 2>>"$LOG")
+        && timeout 60 env -u OPENAI_API_KEY uv run python -m dev_org.service.loop.loop_control.restart_need 2>>"$LOG")
 }
 
 #: Whether a merged pull request in the window asks for a restart (DEL-R58).
 #: dev-org merges its own pull requests with ``gh pr merge --auto --rebase``
-#: (src/dev_org/core/merge.py, ADR-DEV-011/012), so the pull request's body
+#: (src/dev_org/core/merge/steps/merge/__init__.py, ADR-DEV-011/012), so the pull request's body
 #: never lands in the range's commits — the commit-body read above cannot see
 #: a rebase-merged description. The body of a merged pull request lives in
 #: GitHub, so this asks GitHub itself: one bounded ``gh pr list`` reads the
@@ -600,7 +600,7 @@ loop_stuck() {
 
 #: The live delivery engine session the trace records, or empty when none is
 #: open (issue #529). The liveness decision lives in the app's core
-#: (dev_org.core.live_sessions.live_engine_session_from_trace), so the watch and its
+#: (dev_org.core.run.sessions.live_sessions.live_engine_session_from_trace), so the watch and its
 #: regression tests share the exact same logic and cannot drift: the trace — the
 #: engine's own recorded work — is the authoritative signal, not a process
 #: pattern that misses a separate engine/ACP process. Best-effort: a trace that
@@ -609,7 +609,7 @@ loop_stuck() {
 live_trace_session() {
     (cd "$DEV_ORG_HOME" && timeout 5 uv run python - "$LOOP_EVENTS" <<'PY' ) 2>/dev/null
 import sys
-from dev_org.core.live_sessions import live_engine_session_from_trace
+from dev_org.core.run.sessions.live_sessions import live_engine_session_from_trace
 
 
 def main() -> None:
@@ -1165,7 +1165,7 @@ start_loop() {
 }
 
 #: Start a fresh loop, but never over a live delivery. When a delivery session
-#: (a follow/tmux process still carrying the ``devorg-t-GH-<n>`` tag) is
+#: (a service/journal/follow/tmux process still carrying the ``devorg-t-GH-<n>`` tag) is
 #: working, a restart must wait for it: starting a fresh loop while the
 #: delivery is mid-work kills the engine session, leaves the branch dirty, and
 #: the next attempt refuses to start over it — one more blocked issue (Dec
