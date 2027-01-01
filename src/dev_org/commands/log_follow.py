@@ -159,6 +159,21 @@ def print_page(
     Both print through this one function, so the history a follow opens
     with is the page the operator just read (LOG-R19).
     """
+    print_records(records, settings, until=until, kept=kept_pending(store))
+
+
+def print_records(
+    records: Sequence[LogRecord],
+    settings: FollowSettings,
+    *,
+    until: datetime | None,
+    kept: int,
+) -> None:
+    """Print the log page of ``records``, with ``kept`` events not in the log yet.
+
+    A client that reads through the hub has no store of its own, so it
+    prints here with none kept (CLI-R40).
+    """
     for line in log_view.render(
         records,
         log_view.LogView(
@@ -170,7 +185,7 @@ def print_page(
             narrow=settings.narrow,
             color=settings.color,
             utf8=settings.utf8,
-            kept_pending=kept_pending(store),
+            kept_pending=kept,
         ),
     ):
         cli_shell.result(line)
