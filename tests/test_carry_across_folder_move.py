@@ -7,6 +7,9 @@ import pathlib
 import subprocess
 import sys
 
+from dev_org.core.generation.build.runner import ProgramRun
+from dev_org.service.loop.loop_wiring import folder_carry
+
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
 carry_module = importlib.import_module("carry_across_move")
 
@@ -109,8 +112,29 @@ def test_a_branch_that_holds_the_move_needs_no_carry(tmp_path: pathlib.Path) -> 
 def test_a_real_conflict_is_named(tmp_path: pathlib.Path) -> None:
     _before, move = scene(tmp_path)
     user = tmp_path / "src" / "dev_org" / "core" / "user.py"
-    user.write_text(user.read_text().replace(NEW_IMPORT, "from dev_org.foundation.state.trace import TRACE\n"))
+    user.write_text(
+        user.read_text().replace(NEW_IMPORT, "from dev_org.foundation.state.trace import TRACE\n")
+    )
     commit(tmp_path, "a rival edit of the same line")
     result = carry_module.carry(tmp_path, "old-branch", "main", move)
     assert not result.clean
     assert result.conflicts == ["src/dev_org/core/user.py"]
+
+
+def test_the_conflict_step_carries_first_and_records_its_own_event(
+    tmp_path: pathlib.Path, monkeypatch: object
+) -> None:
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "carry_across_move.py").write_text("")
+    answers = {"gh": "old-branch\n", "git": "", sys.executable: "carried cleanly: abc123\n"}
+    monkeypatch.setattr(  # type: ignore[attr-defined]
+        folder_carry, "run_program", lambda args, **_: ProgramRun(0, answers[args[0]], "", {}, [])
+    )
+    events: list[tuple[str, dict[str, object]]] = []
+    handed: list[str] = []
+    step = folder_carry.carrying_first(
+        lambda pr: handed.append(pr) or "its engine", tmp_path, lambda *e: events.append(e)
+    )
+    assert step("6673") == "the folder move carry"
+    assert handed == []
+    assert events == [("merge.folder_move_carried", {"pr": "6673", "branch": "old-branch", "head": "abc123"})]
