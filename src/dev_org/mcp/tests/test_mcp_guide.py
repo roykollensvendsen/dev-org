@@ -10,11 +10,12 @@ from typing import TYPE_CHECKING
 
 from dev_org.commands import who
 from dev_org.core.board_files import EXPERT_LIMIT
+from dev_org.core.module_tests import chosen_tests
 
 if TYPE_CHECKING:
     import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[4]
 FOLDER = ROOT / "src" / "dev_org" / "mcp"
 GUIDE = FOLDER / "AGENTS.md"
 
@@ -94,3 +95,9 @@ def test_a_file_the_guide_does_not_list_is_found(tmp_path: Path) -> None:
         (tmp_path / name).touch()
     guide = "## What is here\n\n- `listed.py`: it calls `mentioned.py`.\n"
     assert _unnamed(tmp_path, guide) == ["mentioned.py"]
+
+
+def test_a_change_to_the_entry_alone_runs_this_guide_test() -> None:
+    chosen = chosen_tests(["src/dev_org/mcp/server.py"], ROOT)
+    here = Path(__file__).resolve().relative_to(ROOT).as_posix()
+    assert [test for test in chosen if f"{here}/".startswith(f"{test}/")] != [], chosen
