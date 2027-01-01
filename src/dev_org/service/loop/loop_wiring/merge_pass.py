@@ -28,6 +28,7 @@ from dev_org.core.merge.gate.pr_risk import risk_facts
 from dev_org.core.merge.gate.review_facts import review_summary
 from dev_org.core.merge.steps.merge import MergeFront, MergeStateStore, make_merge_policy
 from dev_org.core.merge.steps.merge.review_ask import ask_after_fix, mark_awaited
+from dev_org.core.merge.steps.merge.verdict_memory import VerdictMemory
 from dev_org.core.observe.watch.stall import watch as stall_watch
 from dev_org.core.plan.slices import split as _split
 from dev_org.core.plan.spec import spec_label
@@ -98,6 +99,7 @@ def loop_merge_pass(
     asked_after_fix: set[tuple[str, str]] = set()  # each fixed head asks its reviewer once (issue #4965)
     door = loop_merge_front(gateway_type)
     kept_pulls = ClosedPulls()  # a copy of each pull request that leaves the open list (issue #5029)
+    verdicts = VerdictMemory()  # an unchanged pull request is not judged again (issue #6683)
 
     def _pass() -> str:
         adapter = door.adapter(repo)
@@ -110,7 +112,9 @@ def loop_merge_pass(
         open_issues = epics(adapter, sink) if epics is not None else None
         service = door.service(adapter, store, on_event=sink, delivery_running=delivery_running)
         try:
-            snapshots = stale_review.ask_again(loop_merge_snapshots(adapter), adapter, service.on_event)
+            snapshots = stale_review.ask_again(
+                loop_merge_snapshots(adapter, verdicts), adapter, service.on_event
+            )
         except Exception as error:  # noqa: BLE001 - a read failure must not arm anything or stop the loop
             return f"merge skipped: the pull requests cannot be read: {error}"
         merge_pass_clock.note_open_prs(len(snapshots))
@@ -122,6 +126,7 @@ def loop_merge_pass(
         snapshots = in_stage(STALL_WATCH, lambda: read(snapshots, adapter))
         snapshots = mark_awaited(snapshots, reviews_asked(service))
         snapshots = ask_after_fix(snapshots, adapter, asked_after_fix, record, datetime.now(UTC))
+        snapshots = verdicts.fresh_first(snapshots)  # one just turned green is armed first (issue #6683)
         lanes = in_stage(STALL_WATCH, lambda: stall_lanes(attempts, adapter, sink))
         # Read after the pass, which reloads the state another pass may have saved meanwhile (issue #3707).
         live = stall_watch.LiveFacts(
@@ -219,47 +224,58 @@ def with_working(
     return marked
 
 
-def loop_merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
+def loop_merge_snapshots(
+    adapter: GitHubAdapter, verdicts: VerdictMemory | None = None
+) -> list[dict[str, object]]:
     """Read the open PRs and shape them with the merge gates' facts.
 
     Mirrors the ``dev-org merge`` command's snapshot builder, so the loop
     sees exactly the gates ``core/merge/`` decides on: risk, reviews, the
     protected class, required checks, and strict up-to-date. A protected PR
     is never handed to the arming gate as armable — its ``protected`` fact is
-    set from the changed paths (DEL-R22).
+    set from the changed paths (DEL-R22). Given ``verdicts``, a PR whose head
+    and last update are unchanged keeps its last facts unread (issue #6683).
     """
     protection = adapter.branch_protection()
-    snapshots: list[dict[str, object]] = []
-    for raw in adapter.list_open_prs():
-        number = str(raw.get("number") or "")
-        try:
-            reviews = adapter.pr_reviews(pr=number)
-        except Exception:  # noqa: BLE001 - no review evidence means no review
-            reviews = []
-        try:
-            paths = adapter.pr_files(pr=number)
-        except Exception:  # noqa: BLE001 - an unreadable diff cannot raise the class
-            paths = []
-        # Only each reviewer's latest review counts, as on GitHub (issue #1334).
-        review_present, approvals, blocking = review_summary(reviews)
-        protected_classes = protected_classes_for(paths)
-        labels, body = label_names(raw.get("labels")), str(raw.get("body") or "")
-        snapshots.append(
-            {
-                **raw,
-                **risk_facts(adapter, number, paths=paths, labels=labels, body=body),
-                "changed_paths": paths,
-                "protected": bool(protected_classes),
-                "protected_class": protected_classes[0] if protected_classes else None,
-                "protected_digest": _protected_digest(adapter, number) if protected_classes else "",
-                "review_present": review_present,
-                "approvals": approvals,
-                "blocking_findings": blocking,
-                "required_checks": bool(protection.get("required_checks")),
-                "strict_up_to_date": bool(protection.get("strict")),
-            }
-        )
+    memory = verdicts or VerdictMemory()
+    judged = memory.judge(adapter.list_open_prs(), lambda raw: _judge_pr(adapter, raw))
+    snapshots = [
+        {
+            **snapshot,
+            "required_checks": bool(protection.get("required_checks")),
+            "strict_up_to_date": bool(protection.get("strict")),
+        }
+        for snapshot in judged
+    ]
     return [ci_hold.hold(snapshot, adapter) for snapshot in spec_label.mark(snapshots, adapter)]
+
+
+def _judge_pr(adapter: GitHubAdapter, raw: Mapping[str, object]) -> dict[str, object]:
+    """One PR with its reviews, changed paths, risk and protected class, read from GitHub."""
+    number = str(raw.get("number") or "")
+    try:
+        reviews = adapter.pr_reviews(pr=number)
+    except Exception:  # noqa: BLE001 - no review evidence means no review
+        reviews = []
+    try:
+        paths = adapter.pr_files(pr=number)
+    except Exception:  # noqa: BLE001 - an unreadable diff cannot raise the class
+        paths = []
+    # Only each reviewer's latest review counts, as on GitHub (issue #1334).
+    review_present, approvals, blocking = review_summary(reviews)
+    protected_classes = protected_classes_for(paths)
+    labels, body = label_names(raw.get("labels")), str(raw.get("body") or "")
+    return {
+        **raw,
+        **risk_facts(adapter, number, paths=paths, labels=labels, body=body),
+        "changed_paths": paths,
+        "protected": bool(protected_classes),
+        "protected_class": protected_classes[0] if protected_classes else None,
+        "protected_digest": _protected_digest(adapter, number) if protected_classes else "",
+        "review_present": review_present,
+        "approvals": approvals,
+        "blocking_findings": blocking,
+    }
 
 
 def _protected_digest(adapter: GitHubAdapter, number: str) -> str:

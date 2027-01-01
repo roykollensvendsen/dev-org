@@ -21,8 +21,8 @@ this folder (slice M1, issue #1637).
   be armed; they only decide, never act (slice M2, issue #2185).
 - `protected_approval.py`: whether the operator's approval of a protected PR still holds after a push (issue #5976).
 - `conflict_pass.py`: `ConflictPass`, repairing or closing one conflicted own pull request per pass.
-- `arm_every.py`: `ArmEvery`, the service's step that arms every gated pull
-  request in one pass; it calls the conflict files below.
+- `arm_every.py`: `ArmEvery`, arming every gated pull request in one pass; it calls the conflict files below.
+- `verdict_memory.py`: `VerdictMemory`, judging only new or changed pull requests, and those first (issue #6683).
 - `partial_release.py`: `PartialRelease`, the service's step that releases a
   stale partial draft (a draft dev-org opened but did not finish): it tags the
   work, closes the draft and lets the issue be picked again (issue #2079).
