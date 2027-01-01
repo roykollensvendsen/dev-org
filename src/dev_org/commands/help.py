@@ -24,6 +24,8 @@ import textwrap
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
+from dev_org.commands.help_examples import EXAMPLES_AND_SEE_ALSO
+
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Iterable
@@ -351,16 +353,24 @@ def _same_words(sentence: str, purpose: str) -> bool:
     return sentence.rstrip(".").casefold() == purpose.rstrip(".").casefold()
 
 
+def _written(name: str, part: str) -> tuple[object, ...]:
+    """The ``part`` of ``name``'s help: from its written block, else from the shorter table."""
+    if name in _COMMAND_HELP:
+        return _strings(_COMMAND_HELP[name].get(part))
+    examples, see_also = EXAMPLES_AND_SEE_ALSO.get(name, ((), ()))
+    return examples if part == "examples" else see_also
+
+
 def examples_block(name: str) -> str:
     """The examples part of ``name``'s help, or empty when none is written."""
-    shown = _strings(_COMMAND_HELP.get(name, {}).get("examples"))
+    shown = _written(name, "examples")
     return "\n".join(["Examples", *(f"  {example}" for example in shown)]) if shown else ""
 
 
 def _closing(name: str) -> str:
     """The exit codes of ``name``, then the commands to see also when it names any."""
     lines = [shared_exit_codes_help(name)]
-    seen = _strings(_COMMAND_HELP.get(name, {}).get("see_also"))
+    seen = _written(name, "see_also")
     if seen:
         lines.append("See also: " + ", ".join(str(item) for item in seen))
     return "\n".join(lines)
