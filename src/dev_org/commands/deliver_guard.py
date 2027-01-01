@@ -8,6 +8,15 @@ from __future__ import annotations
 
 from dev_org import board_wiring, cli_shell
 from dev_org.core.board import wait_reasons
+from dev_org.core.board_holds import EDITED_BY_OTHER_REASON, READY_BY_OTHER_REASON, UNTRUSTED_TEXT
+from dev_org.sinks.engine_refusal import NOT_READY
+
+
+def refusal_code(message: str) -> str:
+    """The log's reason code for a refusal: ``untrusted_text`` for DEL-R39's guard, else ``not_ready``."""
+    if any(words in message for words in (READY_BY_OTHER_REASON, EDITED_BY_OTHER_REASON)):
+        return UNTRUSTED_TEXT
+    return NOT_READY
 
 
 def guard_deliverable(number: int, *, repo: str) -> None:
