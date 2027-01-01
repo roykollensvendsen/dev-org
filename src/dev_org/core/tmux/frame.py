@@ -20,6 +20,7 @@ from dev_org.core.tmux.names import (
     session_target,
     window_target,
 )
+from dev_org.core.tmux.transcript_pane import fit_transcript_pane
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -73,6 +74,14 @@ class DevorgFrame:
         name is the issue number alone. A failure is a diagnostic with
         ``window_id`` ``None``, never raised.
         """
+        window_id, diagnostics = self._find_or_open_issue_window(issue)
+        transcript = self.window_commands.get("transcript")
+        if window_id is not None and transcript is not None:  # TMUX-R20: the right pane from 120 columns
+            diagnostics += fit_transcript_pane(self.run, window_id, transcript.replace("{issue}", str(issue)))
+        return window_id, diagnostics
+
+    def _find_or_open_issue_window(self, issue: int) -> tuple[str | None, list[str]]:
+        """The issue's window, opened, placed and marked when it has none yet."""
         existing = self._window_for(issue=issue)[0]
         if existing is not None:
             return existing, []

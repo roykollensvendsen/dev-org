@@ -38,6 +38,8 @@ every session on it (AGENTS.md at the root, issue #330, t-GH-688).
   whether a window carries that mark itself (issue #6193).
 - `claim.py` - marks an unmarked `devorg` session on dev-org's own server
   as dev-org's when its windows carry dev-org's window mark.
+- `transcript_pane.py` - the transcript pane at the right of a delivery window
+  120 columns wide or more, closed again below that (TMUX-R20).
 - `live.py` - which issues keep a delivery window: a live claim or a running session.
 - `status_line.py` - the bottom line of the `devorg` session: line 1 of
   `dev-org status`, as window 0 draws it.
