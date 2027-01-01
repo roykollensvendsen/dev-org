@@ -23,18 +23,24 @@ import os
 import re
 import sys
 from datetime import UTC, datetime, timedelta, timezone
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from dev_org import cli_errors, cli_shell
-from dev_org.commands import log_follow, log_hub
+from dev_org.commands import log_follow
 from dev_org.commands.log_follow import FollowSettings, Window
 from dev_org.core.log_door import FileLogStore, LogError, LogReadRefusedError, LogRecord, LogTail, log_view
 from dev_org.profile import hub_client_token
 from dev_org.sinks.records import log_store
+from dev_org.state import forms
+from dev_org.state.local_api_client import request
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Sequence
+    from pathlib import Path
+
+#: How many records one request to the hub asks for; the hub gives at most this many.
+HUB_PAGE = 500
 
 #: The project a view of an empty log names: the repository this program
 #: delivers on, as every command that takes one defaults to it.
@@ -120,13 +126,53 @@ def _through_hub(args: argparse.Namespace, window: Window, token: str, *, follow
             why="a client reads the log only through the hub, and the hub serves no follow yet",
             next_step="dev-org log",
         )
-    records = log_hub.read_records(token)
+    records = read_through_hub(token, forms.api_socket_path())
     if getattr(args, "json", False):
         _json_rows(records, window)
         return int(cli_shell.Exit.OK)
     settings = _follow_settings(args, records, window)
     log_follow.print_records(records, settings, until=window.until, kept=0)
     return int(cli_shell.Exit.OK)
+
+
+def read_through_hub(token: str, path: Path) -> list[LogRecord]:
+    """Every record of the hub's log page, oldest first, a page at a time (CLI-R40).
+
+    A session holds a token, never the store's address or password, so it
+    asks the hub's socket at ``path`` for the records the hub would print.
+    """
+    records: list[LogRecord] = []
+    while True:
+        page = _hub_page(path, token, start=len(records))
+        records.extend(LogRecord.from_dict(item) for item in page if isinstance(item, dict))
+        if len(page) < HUB_PAGE:
+            return records
+
+
+def _hub_page(path: Path, token: str, *, start: int) -> list[Any]:
+    """One page from ``start``: exit 3 naming the socket when unreachable, exit 4 when refused."""
+    try:
+        reply = request(path, "events", token, log=True, start=start, limit=HUB_PAGE)
+    except (OSError, ValueError) as error:
+        raise cli_shell.unreachable(
+            "the log cannot be read through the hub",
+            why=f"the hub's socket {path} cannot be reached: {error}",
+            next_step="start dev-org api serve on the hub, then: dev-org log",
+        ) from None
+    if reply.get("refused"):
+        raise cli_shell.not_allowed(
+            "the hub refused to show the log",
+            why=f"token check: {reply.get('error')}",
+            next_step="ask the operator for a session token from dev-org login",
+        )
+    result = reply.get("result")
+    if not reply.get("ok") or not isinstance(result, list):
+        raise cli_shell.unreachable(
+            "the log cannot be read through the hub",
+            why=f"the hub's socket {path} answered: {reply.get('error') or 'no records'}",
+            next_step="dev-org doctor on the hub",
+        )
+    return result
 
 
 def _window(args: argparse.Namespace) -> Window:
