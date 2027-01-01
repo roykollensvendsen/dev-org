@@ -201,7 +201,10 @@ def _status_first_sentences(
 
 
 def _status_say(data: dict[str, Any], ctx: dict[str, Any], opts: _Opts) -> str:
-    """The overview: loop and count first, what runs, counts, unknown, needs last."""
+    """The overview in the order of VOICE-R5: answer, what runs, counts, unknown, needs last.
+
+    A part with nothing to say gives no sentence; the parts left keep their order.
+    """
     now: datetime = ctx["now"]
     loop = data.get("loop") or {}
     state = loop.get("state")
