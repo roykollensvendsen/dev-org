@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from dev_org.core.board.issues import status_door
 from dev_org.entries.cli import cli_view, durable_store
+from dev_org.entries.commands.status import in_flight
 from dev_org.entries.commands.status.merged_today import merged_today
 from dev_org.foundation.support import hub_repo
 from dev_org.service import settings
@@ -426,13 +427,15 @@ def _place(
 def _place_running(
     issue: BoardIssue, attempt: Attempt, store: StatusRecords | None, now: datetime
 ) -> tuple[str, Entry]:
-    """A running attempt: running or quiet, or in NEXT when it died or went stale."""
+    """A running attempt: running or quiet until its PR opens (CLI-R20), or NEXT when dead or stale."""
     attempt, answers = _settle(store, attempt, now=now)
     if attempt.status != "running":
         # Past its claim with nothing alive: written as ended (GH-990).
         return "next", (issue, attempt, "died")
-    live = _seam("_lane_facts")(store, attempt)[0]
-    if not live or not settle.attempt_running(attempt, now=now, answers=answers):
+    stage = in_flight.stage(_events_or_none(store, attempt) or [])
+    if stage == "opened":
+        return "checking", (issue, attempt, "checking")
+    if stage != "finishing" and not _lane_running(store, attempt, now=now, answers=answers):
         # A stale session a restart left behind: the newest lifecycle marker
         # closed it, so it is not a running lane (t-GH-607). It waits in NEXT
         # for a pick, never counted as running capacity.
@@ -441,6 +444,12 @@ def _place_running(
     silent = seen is not None and (now - seen) >= cli_view.QUIET_AFTER
     quiet = silent or _quiet_recorded(store, attempt)
     return "running", (issue, attempt, "quiet" if quiet else "running")
+
+
+def _lane_running(store: StatusRecords | None, attempt: Attempt, *, now: datetime, answers: bool) -> bool:
+    """Whether the supervisor counts the attempt's lane as live and running (t-GH-607, GH-990)."""
+    live = _seam("_lane_facts")(store, attempt)[0]
+    return bool(live) and settle.attempt_running(attempt, now=now, answers=answers)
 
 
 def _place_failed(
