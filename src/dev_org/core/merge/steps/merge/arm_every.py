@@ -45,6 +45,7 @@ from dev_org.core.merge.steps.merge.likeness_overdue import forget_likeness_wait
 from dev_org.core.merge.steps.merge.review_ask import ask_for_review, review_ask_due
 from dev_org.model.contracts.adapter_contracts.conflict import ConflictHandOff
 from dev_org.model.contracts.adapter_contracts.gateway import (
+    BehindMainRefusedError,
     ClosedRefusedError,
     DraftRefusedError,
     RebaseRefusedError,
@@ -200,7 +201,20 @@ class ArmEvery:
         except ClosedRefusedError:  # closed since the read, as PR #4997 was (issue #5014)
             walk.passed_over.append(f"#{pr.number} (closed since the pass read it)")
             return
+        except BehindMainRefusedError:  # clean on GitHub yet behind main, as PR #6665 was (issue #6688)
+            walk.passed_over.append(f"#{pr.number} ({self._update_behind(pr)})")
+            return
         walk.armed.append((pr, decision))
+
+    def _update_behind(self, pr: PullRequest) -> str:
+        """Ask for a branch update of a PR GitHub refused as behind main; say how it went.
+
+        GitHub did not mark PR #6665 as behind, so the pass never updated it,
+        and the same refusal would end every pass until someone did.
+        """
+        if self._rebase(pr):
+            return "behind main; branch updated"
+        return "behind main; branch update refused"
 
     def _hold(self, pr: PullRequest, decision: MergeDecision, walk: _Walk) -> None:
         """Ask for the review a gated-out PR needs, time its wait, and hand on its conflict (issue #5786)."""
