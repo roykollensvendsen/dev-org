@@ -106,7 +106,12 @@ _TURN_OVER = [*_STARTED, _event("session.ended", 5)]
 _CHECKED = [*_TURN_OVER, _event("checks.local", 3, result="passed")]
 _PUSHED = [*_CHECKED, _event("branch.pushed", 2, branch="devorg/13")]
 
-IN_FLIGHT = {"started": _STARTED, "local checks": _CHECKED, "push": _PUSHED}
+IN_FLIGHT = {
+    "started": _STARTED,
+    "local checks still at work": _TURN_OVER,
+    "local checks done": _CHECKED,
+    "push": _PUSHED,
+}
 
 
 @pytest.mark.parametrize("step", list(IN_FLIGHT))
