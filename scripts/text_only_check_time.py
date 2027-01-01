@@ -7,8 +7,8 @@ minute. This script measures that on pull requests that have already merged,
 before anyone changes the CI workflow (DEL-R67).
 
 It reads the newest merged pull requests, keeps those that changed no file
-under ``src/``, ``tests/`` or ``.github/workflows/`` and neither
-``pyproject.toml`` nor ``uv.lock``, and prints the median and the slowest time
+CI counts as code (``CODE_PATTERNS``, the same list as the CI rule in
+``src/dev_org/core/module_tests.py``), and prints the median and the slowest time
 of their required checks. A pull request's time runs from the first required
 check's start to the last one's end. Each pull request over one minute is
 named, with the job that took longest on its last commit.
@@ -34,12 +34,22 @@ import statistics
 import sys
 from dataclasses import dataclass
 from datetime import datetime
+from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
 
-#: The paths that make a change more than text (GEN-R51, issue #5885).
-CODE_PREFIXES = ("src/", "tests/", ".github/workflows/")
-CODE_FILES = ("pyproject.toml", "uv.lock")
+#: The paths that make a change more than text (GEN-R51, issue #5885): the
+#: CI rule's own list, copied so this script runs without the package;
+#: ``tests/test_text_or_code_paths.py`` fails when the two differ (issue #6583).
+CODE_PATTERNS = (
+    "src/*",
+    "tests/*",
+    "conftest.py",
+    "pyproject.toml",
+    "uv.lock",
+    ".github/workflows/*",
+    "scripts/*.py",
+)
 #: The required checks of main, used when branch protection cannot be read.
 DEFAULT_REQUIRED = ("commits", "checks (3.14)")
 #: GEN-R51's promise: the text checks finish within a minute.
@@ -59,7 +69,7 @@ class Measured:
 
 def is_text_only(paths: list[str]) -> bool:
     """Whether none of ``paths`` can change running code or the workflow."""
-    return not any(path.startswith(CODE_PREFIXES) or path in CODE_FILES for path in paths)
+    return not any(fnmatch(path, pattern) for path in paths for pattern in CODE_PATTERNS)
 
 
 def _moment(stamp: str) -> datetime:
