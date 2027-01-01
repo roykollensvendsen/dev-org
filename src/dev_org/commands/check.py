@@ -198,12 +198,23 @@ def _gates() -> list[str]:
         # process, so a file leaning on another's leftover state is caught
         # before main (DEL-R66, GEN-R50, issue #5091).
         gates.append(f"{UV_RUN} python scripts/run_tests_alone.py")
-        gates.append(
-            f"mkdir -p .devorg && {UV_RUN} pytest -q "
-            f"-n {_test_workers()} {split_args()} {speed_selection(os.environ)} --junitxml={_JUNIT_XML}"
-            f"{_chosen_tests()}"
-        )
+        gates.append(f"mkdir -p .devorg && {suite_command()}")
     return gates
+
+
+#: The options CI adds to the suite's command in its workflow, so the local run
+#: shuffles and leaves the cache off exactly as CI does (RUN-R3, issue #6577).
+#: tests/test_check_matches_ci.py fails when the two drift apart.
+CI_SUITE_OPTIONS = "-p no:cacheprovider -p randomly"
+
+
+def suite_command() -> str:
+    """The pytest command the check runs the suite with, as CI runs it."""
+    return (
+        f"{UV_RUN} pytest -q {CI_SUITE_OPTIONS} "
+        f"-n {_test_workers()} {split_args()} {speed_selection(os.environ)} --junitxml={_JUNIT_XML}"
+        f"{_chosen_tests()}"
+    )
 
 
 def _chosen_tests() -> str:
