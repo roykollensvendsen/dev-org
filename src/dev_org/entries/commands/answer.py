@@ -172,7 +172,7 @@ def answer(args: argparse.Namespace) -> int:
                 "at": now.astimezone(UTC).isoformat(),
                 "line": first,
                 "message_id": event.id,
-                "needs_you_count": None if after.counted == "unknown" else after.needs_you,
+                "needs_you_count": after.known_count,
             }
         )
         return int(Exit.OK)
