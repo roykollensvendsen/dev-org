@@ -29,7 +29,7 @@ from dev_org.core.board_files import (
     overlap_partners,
     shared_file,
 )
-from dev_org.core.board_holds import in_inbox
+from dev_org.core.board_holds import EDITED_BY_OTHER_REASON, READY_BY_OTHER_REASON, in_inbox
 from dev_org.core.demo_marks import demo_faults
 from dev_org.core.issue_circle import closing_circle, issue_edges
 from dev_org.core.labels import (
@@ -255,12 +255,12 @@ def _ready_by_other(issue: BoardIssue) -> str | None:
     """
     if READY_LABEL not in issue.labels or issue.ready_by_operator:
         return None
-    return "ready set by someone else"
+    return READY_BY_OTHER_REASON
 
 
 def _edited_by_other(issue: BoardIssue) -> str | None:
     """A body edited by anyone else since ``ready`` is untrusted text (DEL-R39)."""
-    return "edited by someone else" if issue.edited_by_other else None
+    return EDITED_BY_OTHER_REASON if issue.edited_by_other else None
 
 
 def _has_open_pr(issue: BoardIssue) -> str | None:
