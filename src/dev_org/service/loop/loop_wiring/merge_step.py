@@ -12,6 +12,7 @@ the core keeps knowing only callables (ADR-DEV-012).
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.adapters.gateway.github_ci_handback import (
@@ -43,6 +44,7 @@ from dev_org.service.loop.loop_control import StoppedHold
 from dev_org.service.loop.loop_wiring import leak_watch
 from dev_org.service.loop.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.service.loop.loop_wiring.epic_progress import EpicProgress
+from dev_org.service.loop.loop_wiring.folder_carry import carrying_first
 from dev_org.service.loop.loop_wiring.timed_gateway import TimedGateway
 
 if TYPE_CHECKING:
@@ -124,7 +126,8 @@ def conflict_step_on(board: Callable[[], GitHubAdapter], on_event: Sink) -> Call
         gateway = TimedGateway(board=adapter, git=adapter, merge=adapter, policy=make_merge_policy())
         return hand_on_any(gateway, pr, lambda kind, payload, _message: on_event(kind, payload))
 
-    return hand_on
+    # A PR cut before the folder move is carried across it first (issue #6679).
+    return carrying_first(hand_on, Path.cwd(), on_event)
 
 
 def loop_red_sweep(board: Callable[[], GitHubAdapter], on_event: Sink) -> RedPrSweep:
