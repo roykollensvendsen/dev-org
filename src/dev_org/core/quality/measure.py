@@ -74,7 +74,9 @@ def only_marks_a_package(rel: Path, facts: FileFacts, profile: Profile = CLEAN) 
     folder = ".".join(rel.parts[:-1])
     if folder in profile.split or not profile.is_group(folder):
         return False
-    return not (facts.functions or facts.classes or facts.imports or facts.type_imports or facts.dynamic_imports)
+    return not (
+        facts.functions or facts.classes or facts.imports or facts.type_imports or facts.dynamic_imports
+    )
 
 
 def grade(value: float, cuts: tuple[float, ...], *, higher_better: bool = False) -> str:
