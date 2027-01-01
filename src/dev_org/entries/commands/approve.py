@@ -17,8 +17,9 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.board.issues import board_front
 from dev_org.core.plan.slices.split import ApproveResult, SplitBoard, SplitError, carry_out_split
-from dev_org.entries.cli import privilege
+from dev_org.entries.cli import cli_shell, privilege
 from dev_org.entries.cli.cli_shell import failed, issue_arg, refuse_inside_engine, unreachable, wrong_state
+from dev_org.entries.commands import status
 from dev_org.foundation.support import hub_repo
 from dev_org.service.hosts import board_wiring
 
@@ -80,7 +81,9 @@ def approve(args: argparse.Namespace) -> int:
             why=str(error),
             next_step=f"run dev-org approve {number} again to go on where it stopped",
         ) from error
-    print(_result_line(outcome))  # noqa: T201
+    cli_shell.result(_result_line(outcome))
+    # CLI-R25: the operator learns at once whether anything else waits.
+    cli_shell.result(status.needs_you_line(status.issue_now(number).needs_you))
     return 0
 
 
