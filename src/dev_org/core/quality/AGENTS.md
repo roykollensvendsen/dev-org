@@ -16,6 +16,7 @@ This folder grades every module, layer and the whole system for code quality, ke
 - `functions.py`: the most complex, the longest and the widest functions, for the Complexity view.
 - `history.py`: the small per-module history, thinned to the last commit of each old day.
 - `project_store.py`: where another project's documents and history are kept, apart from dev-org's.
+- `folder_size.py`: how many entries each source folder holds and may hold, and which folders an issue's files sit in that are full.
 - `upward.py`: lists each import that points up a layer, by file and line.
 - `moved_upward.py`: the upward imports a `dev-org move` created in the files it changed.
 - `shortcuts.py`: lists each import from an interface straight into an adapter, past the core.
@@ -36,9 +37,8 @@ This folder grades every module, layer and the whole system for code quality, ke
 
 ## How a measurement becomes a grade and a history
 
-1. An adapter of `agents` reads each file and gives language facts.
-2. `measure.py` tallies functions, sizes, imports and coverage into one document of modules, layers and the system.
-3. Each measure is graded A to E against `profile.py`'s cuts; the overall grade is their mean, unmeasured ones left out. `history.py` keeps a small record of each commit, `keep_document` the newest documents; `groom.py` files a cleanup issue for the worst graded measure.
+1. An adapter of `agents` reads each file and gives language facts; `measure.py` tallies functions, sizes, imports and coverage into one document of modules, layers and the system.
+2. Each measure is graded A to E against `profile.py`'s cuts; the overall grade is their mean, unmeasured ones left out. `history.py` keeps a small record of each commit, `keep_document` the newest documents; `groom.py` files a cleanup issue for the worst graded measure.
 
 ## Steps for adding a measure
 
