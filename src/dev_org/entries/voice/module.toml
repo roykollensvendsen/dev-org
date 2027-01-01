@@ -53,6 +53,7 @@ tests = [
     "src/dev_org/entries/voice/tests/test_voice_unknown.py",
     "src/dev_org/entries/voice/tests/test_voice_unknown_issue.py",
     "src/dev_org/entries/voice/tests/test_voice_unknown_not_zero.py",
+    "src/dev_org/entries/voice/tests/test_voice_whole_write.py",
     "src/dev_org/entries/voice/tests/test_voice_words_lane.py",
     "src/dev_org/entries/voice/tests/test_readers_skip_unknown_events.py",
     "src/dev_org/entries/voice/tests/test_state_mark_and_word.py",
