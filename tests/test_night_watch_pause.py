@@ -18,7 +18,8 @@ import subprocess
 
 import pytest
 
-from dev_org import cli, loop_control
+from dev_org import cli, cli_view, loop_control
+from dev_org.commands.status import gather
 from dev_org.core import hub_checks
 from dev_org.loop_control import pause as loop_pause
 from dev_org.state import forms
@@ -89,6 +90,16 @@ def test_a_pause_without_a_reason_is_refused(tmp_path: pathlib.Path) -> None:
     assert loop_pause.pause(argparse.Namespace(reason="  ")) == 2
     assert loop_pause.read_pause() is None
     assert _watch_rounds(tmp_path, rounds=1) == ["loop started"]
+
+
+def test_status_shows_the_pause_and_its_reason_while_it_lasts() -> None:
+    """AC2: the status header names the pause, its reason, and the command that lifts it."""
+    assert cli.main(["pause", "--reason", "folder move"]) == 0
+    lines = cli_view.header(gather.stopped_loop(), [])
+    assert lines[1:] == ["paused: folder move", "  dev-org resume"]
+    assert lines[0].startswith("loop stopped at ")
+    assert cli.main(["resume"]) == 0
+    assert cli_view.header(gather.stopped_loop(), [])[1:] == ["  dev-org start"]
 
 
 def test_resume_lifts_the_pause_so_the_next_round_starts_the_loop(tmp_path: pathlib.Path) -> None:
