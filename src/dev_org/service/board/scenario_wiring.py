@@ -26,7 +26,7 @@ from dev_org.core.merge.gate.comments import (
     comment_kind,
     newest_not_a_slice_codes,
 )
-from dev_org.foundation.state.trace_records.trace import read_trace
+from dev_org.foundation.state.trace_records.trace import iter_trace
 from dev_org.service import settings
 from dev_org.service.hosts import gh_app_run
 
@@ -73,7 +73,7 @@ class RigCaseWatch:
             return seen
         # The trace is long and a merge is final, so it is read once per issue.
         if number not in self._ended:
-            self._ended[number] = attempts_ended(read_trace(self._trace), number, self._since)
+            self._ended[number] = attempts_ended(iter_trace(self._trace), number, self._since)
         return replace(seen, attempts_ended=self._ended[number])
 
 

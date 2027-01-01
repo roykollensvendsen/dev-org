@@ -44,10 +44,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org.core.board.loop.board_loop.out_of_credit import credit_lines
+from dev_org.core.board.loop.board_loop.out_of_credit import CREDIT_BACK, OUT_OF_CREDIT, credit_lines
 from dev_org.core.merge.main_watch.leak_lesson import health_line, read_kept
 from dev_org.entries.cli import cli_shell, cli_view
-from dev_org.entries.commands.status.backup_line import backup_lines
+from dev_org.entries.commands.status.backup_line import BACKED_UP, MISSED, backup_lines
 from dev_org.entries.commands.status.health_fit import fit_screen
 from dev_org.entries.commands.status.health_gather import (
     REPO,
@@ -76,6 +76,11 @@ from dev_org.foundation.state import forms
 from dev_org.model.results.model_failures import model_call_lines
 from dev_org.service import settings
 from dev_org.service.loop import service
+
+#: The trace's event types the health screen reads: refusals, credit, backups and model calls (issue #6718).
+_HEALTH_KINDS = frozenset(
+    {"loop.failed", OUT_OF_CREDIT, CREDIT_BACK, BACKED_UP, MISSED, "session.engine_error", "session.usage"}
+)
 
 if TYPE_CHECKING:
     import argparse
@@ -113,7 +118,7 @@ def health(args: argparse.Namespace) -> int:
     merge = _merge_pass_heartbeat(now=now)
     # The newest refused delivery (t-GH-615) and last night's failed and
     # retried model calls per model (t-GH-835), read from the same trace.
-    records = service.read_trace_records(settings.CONFIG_DIR / "follow.jsonl")
+    records = service.records_of(settings.CONFIG_DIR / "follow.jsonl", _HEALTH_KINDS)
     refusal = last_refusal(records, now=now)
     report = _render(
         HealthFacts(
