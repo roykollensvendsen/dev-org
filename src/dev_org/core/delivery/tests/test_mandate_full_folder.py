@@ -39,7 +39,11 @@ def _mandate(root: Path, files: list[str], monkeypatch: pytest.MonkeyPatch) -> s
     task = Task(id="t-GH-7", organization_id="o", project_id="p", external_id="GH-7", title="t")
     run = _Run("GH-7", "t", {"title": "t", "body": body}, task, Attempt(id="a-1", task_id=task.id), "b")
     runner = SimpleNamespace(
-        architecture_directive=lambda: "", _active_dir=lambda: root, _git=None, _continued_pr=None
+        architecture_directive=lambda: "",
+        _active_dir=lambda: root,
+        _git=None,
+        _continued_pr=None,
+        _operator_comments=lambda _run: "",
     )
     return str(vars(AttemptMixin)["_mandate"](runner, run, ""))
 
