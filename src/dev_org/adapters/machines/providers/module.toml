@@ -2,9 +2,9 @@
 # docs/design/module-map.md): this folder talks to the vendors that lend
 # dev-org a machine, checks their proof of what runs there, and guards the
 # spending. The attestation and trajrl folders are parts of this module. It
-# uses three other dev_org modules: the journal where the spend guard records
-# each paid operation, the job values in the core's machines door, and the
-# time limit every git call keeps.
+# uses four other dev_org modules: the journal where the spend guard records
+# each paid operation, the job values in the core's machines door, the time
+# limit every git call keeps, and the trace rows of a rental (issue #6662).
 # tests/test_architecture.py refuses an import from this folder's code into
 # any dev_org module not listed under uses; the module's own parts are always
 # allowed.
@@ -15,6 +15,7 @@ uses = [
     "dev_org.model.machines.machines_door",
     "dev_org.foundation.support.git_run",
     "dev_org.foundation.state.operation_journal",
+    "dev_org.foundation.state.trace_records.rented_rows",
 ]
 
 # Who looks after the rented machines: read by dev-org who and the delivery brief.
