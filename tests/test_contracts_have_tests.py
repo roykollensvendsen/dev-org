@@ -3,11 +3,15 @@
 A module writes each contract it offers under its ``contracts/`` folder
 (MOD-R9). The providing side's test names the contract the way a consumer's
 does, with ``pytest.mark.contract("dev_org.agents:engine@1")``, in a test file
-inside the module's own folder. The consumer side is checked in a later slice.
+inside the module's own folder.
 
-Contracts main already had without such a test are listed in
-``KNOWN_UNTESTED`` and only warn; a new contract without one fails. The check
-reads files with the standard library alone.
+The consumer side (issue #6599): each ``uses`` entry in a ``module.toml`` that
+names a contract, as ``dev_org.agents:engine@1``, needs a test in the
+consuming module's folder that carries that mark.
+
+Gaps main already had are listed in ``KNOWN_UNTESTED`` and
+``KNOWN_UNTESTED_USES`` and only warn; a new gap fails. The check reads files
+with the standard library alone.
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ import time
 import warnings
 from pathlib import Path
 
-from dev_org.core.contracts import find_contract_tests
+from dev_org.core.contracts import declared, find_contract_tests, untested_uses
 
 SOURCE = Path(__file__).resolve().parents[1] / "src"
 
@@ -105,4 +109,82 @@ def test_every_contract_on_main_has_a_provider_test_or_is_known() -> None:
         warnings.warn(f"{name} has no test on its providing side", stacklevel=1)
     assert new_untested(untested, KNOWN_UNTESTED) == []
     assert sorted(KNOWN_UNTESTED.difference(untested)) == [], "remove these from KNOWN_UNTESTED"
+    assert seconds < 1
+
+
+#: Contract uses main had on 01.01 with no marked test on the consumer's side. Shrink only.
+KNOWN_UNTESTED_USES = frozenset(
+    {
+        "dev_org.attempts uses dev_org.agents:engine@1",
+        "dev_org.attempts uses dev_org.agents:remote-engine@1",
+        "dev_org.attempts uses dev_org.agents:sandbox-engine@2",
+        "dev_org.follow uses dev_org.core.views:views@1",
+        "dev_org.gateway.board_read uses dev_org.gateway:gateway@1",
+        "dev_org.loop_wiring uses dev_org.agents:refill-engine@1",
+        "dev_org.loop_wiring uses dev_org.core.delivery:delivery-claim@1",
+        "dev_org.loop_wiring uses dev_org.gateway:merge-step@1",
+        "dev_org.steer uses dev_org.agents:session-steer@1",
+    }
+)
+
+
+def consumer_gaps(source: Path) -> dict[str, str]:
+    """Each contract use under ``source`` with no marked test, mapped to the folder where it belongs.
+
+    A use is written ``consumer uses module:contract@N``, so the known list
+    and the failure name the same thing.
+    """
+    pages = sorted(source.rglob("module.toml"))
+    modules = [
+        declared(str(page.parent.relative_to(source)), page.read_text(encoding="utf-8")) for page in pages
+    ]
+    files = {
+        str(path.relative_to(source)): path.read_text(encoding="utf-8") for path in source.rglob("test_*.py")
+    }
+    gaps = untested_uses(modules, find_contract_tests(files))
+    return {f"{module.name} uses {use}": module.folder for module, use in gaps}
+
+
+def new_gap_messages(gaps: dict[str, str], known: frozenset[str]) -> list[str]:
+    """Why each gap not on the known list fails: the consumer, the contract and the folder for the test."""
+    return [
+        f'{name}, but no test under {folder}/ carries pytest.mark.contract("{name.rpartition(" uses ")[2]}")'
+        for name, folder in gaps.items()
+        if name not in known
+    ]
+
+
+def _consumer(source: Path, module: str, use: str) -> Path:
+    """Write a module folder whose ``module.toml`` uses the contract ``use``, and return the folder."""
+    folder = source.joinpath(*module.split("."))
+    folder.mkdir(parents=True)
+    text = f'[module]\nname = "{module}"\nuses = ["{use}"]\n'
+    (folder / "module.toml").write_text(text, encoding="utf-8")
+    return folder
+
+
+def test_a_new_use_without_a_consumer_test_fails_until_the_test_is_added(tmp_path: Path) -> None:
+    view = _consumer(tmp_path, "shop.view", "shop.engine:engine@1")
+    message = (
+        'shop.view uses shop.engine:engine@1, but no test under shop/view/ carries pytest.mark.contract("'
+    )
+    assert new_gap_messages(consumer_gaps(tmp_path), frozenset()) == [message + 'shop.engine:engine@1")']
+    _provider_test(view, "shop.engine:engine@1")
+    assert consumer_gaps(tmp_path) == {}
+
+
+def test_a_known_use_without_a_consumer_test_only_warns(tmp_path: Path) -> None:
+    _consumer(tmp_path, "shop.view", "shop.engine:engine@1")
+    assert new_gap_messages(consumer_gaps(tmp_path), frozenset({"shop.view uses shop.engine:engine@1"})) == []
+
+
+def test_every_contract_use_on_main_has_a_consumer_test_or_is_known() -> None:
+    """Known gaps warn by name; a new gap fails, and so does a known one that is now closed."""
+    started = time.monotonic()
+    gaps = consumer_gaps(SOURCE)
+    seconds = time.monotonic() - started
+    for name in sorted(KNOWN_UNTESTED_USES.intersection(gaps)):
+        warnings.warn(f"{name} with no test on the consumer's side", stacklevel=1)
+    assert new_gap_messages(gaps, KNOWN_UNTESTED_USES) == []
+    assert sorted(KNOWN_UNTESTED_USES.difference(gaps)) == [], "remove these from KNOWN_UNTESTED_USES"
     assert seconds < 1
