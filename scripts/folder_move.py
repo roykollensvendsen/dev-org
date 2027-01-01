@@ -1800,14 +1800,25 @@ def apply_fixups(summary: Summary) -> bool:
     tracked = git("ls-files").splitlines()
     for patch in sorted(FIXUPS.glob("*.patch")):
         text = _follow_moved_files(patch.read_text(encoding="utf-8"), tracked)
-        done = subprocess.run(
-            ["git", "apply", "--index", "-"], input=text, capture_output=True, text=True, check=False
-        )
-        if done.returncode != 0:
-            print(f"the fixup {patch.name} does not apply: {done.stderr.strip()[:400]}", file=sys.stderr)
-            return False
+        for part in re.split(r"(?m)^(?=diff --git )", text):
+            if not part.strip():
+                continue
+            error = _apply(part)
+            if error and _apply(part, "--reverse", "--check"):
+                print(f"the fixup {patch.name} does not apply: {error[:400]}", file=sys.stderr)
+                return False
+            if error:
+                # The rewrite already made this file's change, as a rule the move learnt later does.
+                summary.counts["fixup files the rewrite already made"] += 1
         summary.counts["fixups applied"] += 1
     return True
+
+
+def _apply(patch: str, *flags: str) -> str:
+    """Apply one file's patch to the index and the tree; git's error, or empty when it applied."""
+    command = ["git", "apply", *(flags or ("--index",)), "-"]
+    done = subprocess.run(command, input=patch, capture_output=True, text=True, check=False)
+    return done.stderr.strip() or "git apply failed" if done.returncode else ""
 
 
 def _follow_moved_files(text: str, tracked: list[str]) -> str:
