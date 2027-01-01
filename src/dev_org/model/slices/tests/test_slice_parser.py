@@ -134,7 +134,7 @@ def test_the_specifications_own_board_e2_is_a_slice_with_the_form_of_board_e15()
     #13 of the story reads as a slice with the form of BOARD-E15. The example
     has no ``## Source``, so it also gets the note of BOARD-R44.
     """
-    page = (Path(__file__).parent.parent / "spec" / "surfaces" / "board-and-issues.md").read_text()
+    page = (Path(__file__).resolve().parents[5] / "spec" / "surfaces" / "board-and-issues.md").read_text()
     lines = page.splitlines()
     start = next(i for i, line in enumerate(lines) if line.startswith("**Example BOARD-E2.**"))
     fence = next(i for i in range(start + 1, len(lines)) if lines[i].startswith("```"))
@@ -270,7 +270,7 @@ def test_the_dry_run_and_ready_check_share_the_whole_grammar_verdict():
 
 
 def test_the_template_holds_the_grammar_and_the_fault_words():
-    template = (Path(__file__).parent.parent / ".github" / "ISSUE_TEMPLATE" / "slice.md").read_text()
+    template = (Path(__file__).resolve().parents[5] / ".github" / "ISSUE_TEMPLATE" / "slice.md").read_text()
     headings = tuple(line for line in template.splitlines() if line.startswith("## "))
     assert headings == SECTION_NAMES
     words: dict[str, str] = {}
