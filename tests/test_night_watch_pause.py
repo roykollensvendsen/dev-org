@@ -109,3 +109,10 @@ def test_resume_lifts_the_pause_so_the_next_round_starts_the_loop(tmp_path: path
     assert loop_pause.read_pause() is None
     assert _run_state() == "running"
     assert _watch_rounds(tmp_path, rounds=1) == ["loop started"]
+
+
+def test_resume_without_a_pause_changes_nothing(capsys: pytest.CaptureFixture[str]) -> None:
+    """AC2: with no pause there is nothing to lift, so the loop is not started."""
+    assert cli.main(["resume"]) == 0
+    assert "the loop is not paused; nothing changed" in capsys.readouterr().out
+    assert not (forms.state_dir() / "loop-state.json").exists()

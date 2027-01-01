@@ -410,6 +410,21 @@ dev-org stop: the loop is stopped; nothing new starts and nothing merges
   dev-org start
 ```
 
+The night watch starts a stopped loop again on its next round. For planned
+work that needs the loop off for hours, `dev-org pause --reason TEXT` stops it
+the way `stop` does and keeps a pause record the watch honours: while it
+lasts, the watch starts no loop and logs `paused: <reason>` each round, and
+`dev-org status` shows the reason. `dev-org resume` lifts the pause and starts
+the loop; with no pause it changes nothing. A pause always says why:
+
+```console
+$ dev-org pause
+dev-org pause: say why with --reason TEXT
+$ dev-org resume
+dev-org resume: the loop is not paused; nothing changed
+  dev-org start
+```
+
 ## Explore and complete
 
 `dev-org --help` lists every command and each command's own `--help` shows
