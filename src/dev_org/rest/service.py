@@ -97,10 +97,11 @@ class RestService:
         return self._entries.queue_delay(principal=principal, task_id=task_id)
 
     def _session(self, token: str | None) -> dict[str, Any]:
-        """The issued session record ``token`` proves, or a refusal (issue #271)."""
+        """The issued session record ``token`` proves, or a refusal that says why (issue #271, CLI-R41)."""
         record = issued_tokens.lookup(token, "session", path=self.ledger)
         if record is None:
-            msg = "token refused: not an issued, unexpired, unrevoked session token"
+            reason = issued_tokens.refusal(token, "session", path=self.ledger) or "the token is not accepted"
+            msg = f"token refused: {reason}"
             raise PermissionError(msg)
         return record
 
