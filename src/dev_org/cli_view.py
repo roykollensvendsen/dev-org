@@ -339,7 +339,7 @@ def loop_lines(loop: Loop) -> list[str]:
     """The loop's own line(s) of the header, in the words of CLI-R17."""
     if loop.state == "stopped":
         when = f" at {clock(loop.at)}" if loop.at is not None else ""
-        return [f"loop stopped{when}, as you asked"]
+        return [f"loop stopped{when}, as you asked", *([loop.cause] if loop.cause else [])]
     if loop.state == "paused":
         when = f" since {clock(loop.at)}" if loop.at is not None else ""
         lines = [f"loop paused{when}:"]
@@ -379,8 +379,15 @@ def header(
     for source in sources:
         lines.extend(source_lines(source, now=now))
     if command and loop.state in ("stopped", "lost"):
-        lines.append("  dev-org start")
+        lines.append(_restart_command(loop))
     return lines
+
+
+def _restart_command(loop: Loop) -> str:
+    """The command that runs a stopped or lost loop again: a stop with a cause is a pause (issue #6640)."""
+    if loop.state == "stopped" and loop.cause:
+        return "  dev-org resume"
+    return "  dev-org start"
 
 
 def alarm(

@@ -22,6 +22,7 @@ from dev_org import board_wiring, cli_view, hub_repo, loop_control, settings
 from dev_org.attempts import settle
 from dev_org.commands import durable_store
 from dev_org.core import status_door
+from dev_org.loop_control import pause as loop_pause
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -139,11 +140,19 @@ def _loop_state(*, board_ok: bool) -> cli_view.Loop:
     if not board_ok:
         return cli_view.Loop(state="paused", at=_seam("_now")(), cause="the board cannot be reached")
     if asked:
-        return cli_view.Loop(state="stopped", at=_seam("_now")())
+        return stopped_loop()
     pause = status_door.standing_pause(_trace())
     if pause is not None:
         return cli_view.Loop(state="paused", at=pause.since, cause=pause.cause)
     return cli_view.Loop(state="running")
+
+
+def stopped_loop() -> cli_view.Loop:
+    """A loop the operator stopped, with the reason of a pause for planned work (issue #6640)."""
+    held = loop_pause.read_pause()
+    if held is None:
+        return cli_view.Loop(state="stopped", at=_seam("_now")())
+    return cli_view.Loop(state="stopped", at=held.since or _seam("_now")(), cause=f"paused: {held.reason}")
 
 
 def _stop_asked() -> bool:
