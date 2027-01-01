@@ -72,5 +72,8 @@ def _guard_and_log(issue: int, *, repo: str) -> None:
     try:
         deliver_guard.guard_deliverable(issue, repo=repo)
     except CliError as error:
-        journal_deliver_refusal(issue, error=error.message, why=error.why or "", next_step=error.next)
+        reason = deliver_guard.refusal_code(error.message)
+        journal_deliver_refusal(
+            issue, error=error.message, why=error.why or "", next_step=error.next, reason=reason
+        )
         raise
