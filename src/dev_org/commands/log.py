@@ -157,7 +157,7 @@ def _hub_page(path: Path, token: str, *, start: int) -> list[Any]:
         raise cli_shell.unreachable(
             "the log cannot be read through the hub",
             why=f"the hub's socket {path} cannot be reached: {error}",
-            next_step="start dev-org api serve on the hub, then: dev-org log",
+            next_step="on the hub, run: dev-org api serve",
         ) from None
     if reply.get("refused"):
         raise cli_shell.not_allowed(
@@ -170,7 +170,7 @@ def _hub_page(path: Path, token: str, *, start: int) -> list[Any]:
         raise cli_shell.unreachable(
             "the log cannot be read through the hub",
             why=f"the hub's socket {path} answered: {reply.get('error') or 'no records'}",
-            next_step="dev-org doctor on the hub",
+            next_step="on the hub, run: dev-org doctor",
         )
     return result
 
