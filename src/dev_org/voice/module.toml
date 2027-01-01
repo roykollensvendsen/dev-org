@@ -28,6 +28,7 @@ tests = [
     "src/dev_org/voice/tests/test_voice_look_data.py",
     "src/dev_org/voice/tests/test_voice_lost_loop.py",
     "src/dev_org/voice/tests/test_voice_module_tests.py",
+    "src/dev_org/voice/tests/test_voice_needs_me_order.py",
     "src/dev_org/voice/tests/test_voice_news.py",
     "src/dev_org/voice/tests/test_voice_no_near_number.py",
     "src/dev_org/voice/tests/test_voice_one_question.py",
