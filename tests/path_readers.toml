@@ -12,6 +12,7 @@
 
 [readers]
 "src/dev_org/core/quality/tests/test_architecture_diagram.py" = ["docs/"]
+"src/dev_org/core/workspace/tests/test_workspace_guide.py" = ["src/dev_org/core/workspace/"]
 "tests/test_4317_folder_file_listing.py" = ["src/dev_org/loop_wiring/"]
 "tests/test_a77_rest_mcp_equivalence.py" = ["src/dev_org/core/"]
 "tests/test_adapter_plugin_record.py" = ["decisions/"]
@@ -109,4 +110,3 @@
 "tests/test_verdicts.py" = ["docs/", "skills/"]
 "tests/test_watch_restart_need.py" = ["docs/"]
 "tests/test_work_board_door.py" = ["docs/"]
-"tests/test_workspace_guide.py" = ["src/dev_org/core/workspace/"]
