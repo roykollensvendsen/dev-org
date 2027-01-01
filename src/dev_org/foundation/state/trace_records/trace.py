@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Protocol
 from dev_org.foundation.state.models import Attempt, Task
 from dev_org.foundation.state.store import AttemptStore, EventStore, TaskStore
 from dev_org.foundation.state.trace_event import event_from_trace
+from dev_org.foundation.state.trace_records import kind_index
 
 if TYPE_CHECKING:
     import pathlib
@@ -53,22 +54,26 @@ def parse_line(line: bytes) -> dict[str, object] | None:
 def iter_kinds(path: pathlib.Path, kinds: Collection[str]) -> Iterator[dict[str, object]]:
     """Each record of the trace whose event type is one of ``kinds``, streamed (issue #6718).
 
-    A line that does not hold one of the names as text is passed over unparsed,
-    so a reader of a few event types spends no time on the rest of the trace.
+    The lines come from the index kept beside the trace (issue #6750), so only
+    what the trace gained since the last call is scanned; the indexed lines are
+    read by seeking to them. A last line not yet ended is read as it stands.
     The type is read from ``event_type``, or ``type`` on an older record.
     """
     names = frozenset(kinds)
-    needles = tuple(name.encode() for name in names)
+    offsets, end = kind_index.kind_offsets(path, names)
     try:
         with path.open("rb") as lines:
-            for line in lines:
-                if not any(needle in line for needle in needles):
-                    continue
-                record = parse_line(line)
-                if record is not None and (record.get("event_type") or record.get("type")) in names:
+            for offset in offsets:
+                lines.seek(offset)
+                record = parse_line(lines.readline())
+                if record is not None:
                     yield record
+            lines.seek(end)
+            last = parse_line(lines.read())
     except OSError:
         return
+    if last is not None and (last.get("event_type") or last.get("type")) in names:
+        yield last
 
 
 def records_of(path: pathlib.Path, kinds: Collection[str]) -> list[dict[str, object]]:

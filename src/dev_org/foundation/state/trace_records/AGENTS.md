@@ -12,6 +12,8 @@ trace does not reach the follow view's other parts (issue #5510).
 ## What is here
 
 - `__init__.py`: says what the folder is, and holds no code.
+- `kind_index.py`: keeps, beside the trace, where each event type a reader asks
+  for was written, so `records_of` scans only what the trace gained since.
 - `recovery.py`: the narrow issue/attempt/event store the trace fallback loads into.
 - `rented_rows.py`: the trace rows of a TrajRL machine rented and returned, and
   the machines that run now.
