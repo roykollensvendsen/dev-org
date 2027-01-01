@@ -74,6 +74,17 @@ def test_the_folder_size_rule_warns_fails_and_lets_an_allowed_count_fall(tmp_pat
     ]
 
 
+def test_a_folder_left_holding_only_caches_is_not_counted(tmp_path: pathlib.Path) -> None:
+    """A checkout keeps a moved module's cache folder; that leftover is no entry anyone reads."""
+    src = tmp_path / "pkg"
+    (src / "moved" / "inner" / "__pycache__").mkdir(parents=True)
+    (src / "moved" / "inner" / "__pycache__" / "old.cpython-314.pyc").write_bytes(b"")
+    (src / "kept").mkdir()
+    (src / "kept" / "module.py").write_text("", encoding="utf-8")
+    (src / "cli.py").write_text("", encoding="utf-8")
+    assert folder_sizes(src)["pkg"] == 2
+
+
 def test_the_folder_size_tests_are_kept_beside_the_quality_module() -> None:
     """The quality module owns these tests, so they sit in its folder, not the shared one (issue #6621)."""
     assert (
