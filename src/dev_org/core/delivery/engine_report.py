@@ -50,6 +50,8 @@ class EngineReport:
     weak_points: tuple[str, ...] = ()
     criteria: dict[str, str] = field(default_factory=dict)
     unread: tuple[str, ...] = ()
+    #: The engine's split of the rest (a BOARD-E16 object), for the note of a time-out (issue #6521).
+    split: dict[str, object] | None = None
 
 
 def report_lines(value: object) -> tuple[tuple[str, ...], bool]:
@@ -86,7 +88,24 @@ def parse_engine_report(data: object) -> EngineReport | None:
     criteria, readable = report_criteria(data.get("criteria"))
     if not readable:
         unread.append("criteria")
-    return EngineReport(**sentences, criteria=criteria, unread=tuple(unread))
+    split, readable = report_split(data.get("split"))
+    if not readable:
+        unread.append("split")
+    return EngineReport(**sentences, criteria=criteria, unread=tuple(unread), split=split)
+
+
+def report_split(value: object) -> tuple[dict[str, object] | None, bool]:
+    """The engine's split answer as a map, and whether its shape was readable.
+
+    A missing field is no answer and readable; anything but a map is no
+    answer and not readable. Whether the map is a usable split is the
+    split module's question (BOARD-R29), asked when the note is written.
+    """
+    if value is None:
+        return None, True
+    if not isinstance(value, dict):
+        return None, False
+    return {str(key): item for key, item in value.items()}, True
 
 
 def report_criteria(value: object) -> tuple[dict[str, str], bool]:
