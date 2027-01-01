@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org.core.delivery.attempts.attempt_claim import release_stopped
 from dev_org.core.observe.log.log import FileLogStore, LogError, LogRecord, make_record
-from dev_org.entries.cli import cli_shell
+from dev_org.entries.cli import cli_shell, cli_view
 from dev_org.foundation.state import forms
 from dev_org.model.board.board_states import BoardWriteError
 from dev_org.service.delivery.attempt_records import (
@@ -73,6 +73,21 @@ def stop_issue(args: argparse.Namespace, *, number: int, seams: StopSeams) -> in
     attempts = load_attempts(place)
     entry = _running_entry(number, attempts)
     return end_attempt_stopped(number=number, entry=entry, attempts=attempts, state_dir=place, seams=seams)
+
+
+#: The closing line when the count cannot be read: never 0 (BOX-R6).
+COUNT_UNKNOWN = f"how many need you now is {cli_view.unknown()}: the board could not be read"
+
+
+def needs_you_after_stop(number: int, needs_you: frozenset[str] | None) -> str:
+    """The closing line of a stop (CLI-R25): the count of what needs the operator, the stopped issue in it.
+
+    ``needs_you`` are the issues the board says need the operator, or None when
+    it could not be read; the stop stands either way.
+    """
+    if needs_you is None:
+        return COUNT_UNKNOWN
+    return cli_view.needs_you_line(len(needs_you | {str(number)}))
 
 
 def show_stop_issue(number: int, attempts: dict[str, dict[str, Any]]) -> int:

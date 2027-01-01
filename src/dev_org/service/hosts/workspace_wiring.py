@@ -42,6 +42,7 @@ __all__ = [
     "discard_branch",
     "engine_processes",
     "folder_cards",
+    "folder_needs_you",
     "open_pr_heads",
     "work_rows",
 ]
@@ -75,6 +76,22 @@ def folder_cards(at: Clock) -> _FolderCards | None:
     """The board folder's cards when ``DEVORG_BOARD_DIR`` names one, else None."""
     board_dir = os.environ.get(BOARD_DIR_ENV, "").strip()
     return _FolderCards(BoardDirAdapter(board_dir, at)) if board_dir else None
+
+
+#: The board column whose cards wait on the operator.
+NEEDS_YOU_COLUMN = "Needs you"
+
+
+def folder_needs_you(directory: str) -> frozenset[str] | None:
+    """The issues whose card stands in "Needs you" on the board folder, or None when it cannot be read."""
+    try:
+        cards = BoardDirAdapter(directory).read_project().get("cards")
+    except BoardDirError:
+        return None
+    if not isinstance(cards, list):
+        return None
+    waiting = [card for card in cards if isinstance(card, dict) and card.get("column") == NEEDS_YOU_COLUMN]
+    return frozenset(str(card.get("number")) for card in waiting)
 
 
 #: How long, in seconds, the read of a branch's open pull requests may take (DEL-R51).

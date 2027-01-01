@@ -37,7 +37,7 @@ def rig(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathlib.Path
     monkeypatch.setenv("DEVORG_LOG_DIR", str(tmp_path / "log"))
     monkeypatch.setenv("DEVORG_BOARD_DIR", str(tmp_path / "board"))
     # The closing count of what needs you (CLI-R25) never reads the real board here.
-    monkeypatch.setattr(status, "issue_now", lambda _n: status.IssueNow(lines=[], needs_you=0))
+    monkeypatch.setattr(status, "needs_you_numbers", frozenset)
     monkeypatch.setattr(loop_control, "STOP_MARKER", forms.loop_stop_path())
     (tmp_path / "board").mkdir()
     card = {"cards": [{"number": 13, "column": "Running", "labels": ["ready"], "now": "running"}]}

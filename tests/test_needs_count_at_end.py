@@ -37,6 +37,8 @@ def _needing(monkeypatch: pytest.MonkeyPatch, count: int) -> None:
     entries = [(SimpleNamespace(external_id=str(900 + n)),) for n in range(count)]
     seen = SimpleNamespace(blocks={"needs_you": entries}, view=None)
     monkeypatch.setattr(status, "read_overview", lambda _argv: seen)
+    numbers = frozenset(str(entry[0].external_id) for entry in entries)
+    monkeypatch.setattr(status, "needs_you_numbers", lambda: numbers)
 
 
 def _approvable(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -92,21 +94,24 @@ def test_a_dry_run_of_approve_prints_no_count(
 def test_stop_of_an_issue_ends_with_the_needs_you_count(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """``dev-org stop 17`` ends the attempt, then counts what still needs you."""
+    """``dev-org stop 17`` ends the attempt, then counts what still needs you, #17 itself included."""
     _stoppable(monkeypatch, tmp_path)
     _needing(monkeypatch, 1)
     assert cli.main(["stop", "17"]) == 0
-    assert _last_line(capsys) == "1 needs you now"
+    assert _last_line(capsys) == "2 need you now"
 
 
 def test_with_nothing_waiting_both_say_so_and_exit_0(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """With an empty NEEDS YOU block each command still ends on the count, and exits 0."""
+    """With an empty NEEDS YOU block each command still ends on the count, and exits 0.
+
+    The stop then counts only the issue it stopped (issue #6603).
+    """
     _needing(monkeypatch, 0)
     _approvable(monkeypatch)
     assert cli.main(["approve", "16"]) == 0
     assert _last_line(capsys) == "0 need you now"
     _stoppable(monkeypatch, tmp_path)
     assert cli.main(["stop", "17"]) == 0
-    assert _last_line(capsys) == "0 need you now"
+    assert _last_line(capsys) == "1 needs you now"
