@@ -172,7 +172,7 @@ def answer(args: argparse.Namespace) -> int:
                 "at": now.astimezone(UTC).isoformat(),
                 "line": first,
                 "message_id": event.id,
-                "needs_you_count": after.needs_you,
+                "needs_you_count": None if after.counted == "unknown" else after.needs_you,
             }
         )
         return int(Exit.OK)
@@ -184,7 +184,7 @@ def _print_answered(first: str, after: status.IssueNow, text: str) -> None:
     """What was done, the issue now, the words read back, and what still needs you (CLI-R25)."""
     for line in [first, *after.lines, "  your answer:", f'  "{text}"']:
         cli_shell.result(line)
-    cli_shell.result(status.needs_you_line(after.needs_you))
+    cli_shell.result(status.closing_line(after))
 
 
 class SayRecords(TaskStore, Protocol):
