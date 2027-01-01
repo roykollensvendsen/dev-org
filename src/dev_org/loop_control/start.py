@@ -54,6 +54,8 @@ class AttemptParts:
     stuck_prs: Callable[[str], Callable[[], list[Any]]]
     #: Reads a repository's open issues from the board, so loop control never imports the board wiring.
     fetch: Callable[[str], list[BoardIssue]]
+    #: Creates the BOARD-R9 labels a repository lacks, before the first look (issue #6501).
+    ensure_labels: Callable[[str], object]
 
 
 # -- the GEN-R44 seams: one look with the board folder, the scripted engine,
@@ -185,6 +187,9 @@ def _start_once_default(
     if pause is not None:
         print(f"dev-org start: {pause}")  # noqa: T201
         return 1
+    # The loop knows exactly BOARD-R9's labels and creates a missing one with
+    # its description; an existing one and the area: family are left alone.
+    attempts.ensure_labels(args.repo)
 
     def deliver(issue: BoardIssue) -> object:
         # The loop's ``loop.delivered`` names the pull request when one was
