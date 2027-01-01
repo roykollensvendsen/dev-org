@@ -84,13 +84,18 @@ def _fault(page: str) -> str | None:
     return _order_fault(names)
 
 
+def _broken(pages: dict[str, str]) -> list[str]:
+    """One line per command whose page breaks CLI-R29, naming the command and the fault."""
+    faults = {name: _fault(page) for name, page in pages.items()}
+    return [f"dev-org {name} --help: {fault}" for name, fault in faults.items() if fault]
+
+
 def test_every_command_help_has_its_parts_in_order(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """CLI-R29: each command of the table prints purpose, usage, sentences and the rest in order."""
     monkeypatch.setenv("COLUMNS", str(HELP_WIDTH))
-    faults = {name: _fault(_page(name, capsys)) for name in COMMANDS}
-    broken = [f"dev-org {name} --help: {fault}" for name, fault in faults.items() if fault]
+    broken = _broken({name: _page(name, capsys) for name in COMMANDS})
     assert not broken, "\n".join(broken)
 
 
@@ -125,3 +130,19 @@ def test_the_check_refuses_more_than_three_sentences_before_the_examples() -> No
     wordy = _GOOD.replace("One sentence. Two.", "One. Two. Three. Four.")
     assert _fault(wordy) == "its sentences part says 4 sentences, more than 3"
     assert _fault(_GOOD.replace("One sentence. Two.", "One. Two. Three.")) is None
+
+
+def test_a_fault_names_the_command_and_the_part_out_of_order() -> None:
+    """CLI-R29: the failure line says which command broke the order, and at which part."""
+    swapped = _GOOD.replace("Exit codes: 0 done.\n", "").replace("Options:", "Exit codes: 0 done.\nOptions:")
+    assert _broken({"good": _GOOD, "swapped": swapped}) == [
+        "dev-org swapped --help: its options part stands after its exit codes part"
+    ]
+
+
+def test_a_fault_names_the_command_that_says_too_many_sentences() -> None:
+    """CLI-R29: the failure line names the command whose text before its examples is too long."""
+    wordy = _GOOD.replace("One sentence. Two.", "One. Two. Three. Four.")
+    assert _broken({"wordy": wordy}) == [
+        "dev-org wordy --help: its sentences part says 4 sentences, more than 3"
+    ]
