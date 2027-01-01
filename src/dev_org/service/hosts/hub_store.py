@@ -13,9 +13,9 @@ from __future__ import annotations
 
 import psycopg
 
-from dev_org.profile import ProfileError, hub_credentialed, require_hub_dsn
-from dev_org.redaction import hide_password
-from dev_org.state.pg.pg_store import PostgresStore
+from dev_org.foundation.state.pg.pg_store import PostgresStore
+from dev_org.foundation.support.profile import ProfileError, hub_credentialed, require_hub_dsn
+from dev_org.foundation.support.redaction import hide_password
 
 # What "the hub's store cannot be reached" means: no usable DSN, a database
 # that refuses or errs, or a network that fails.

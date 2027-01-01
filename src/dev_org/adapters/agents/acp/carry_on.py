@@ -12,12 +12,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Final
 
-from dev_org.agents.stop_guard import MIN_LEFT_S
+from dev_org.adapters.agents.stop_guard import MIN_LEFT_S
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from dev_org.agents.stop_guard import StopGuard
+    from dev_org.adapters.agents.stop_guard import StopGuard
 
 #: Ends that are no early stop: the turn was cancelled, or the model refused it.
 _FINAL_STOPS: Final = frozenset({"cancelled", "refusal"})

@@ -13,15 +13,15 @@ from typing import Any
 
 import pytest
 
-from dev_org.core.main_watch import MainRun, Merge, Wait, decide, issue_for
-from dev_org.core.main_watch_step import MainWatchStep
-from dev_org.gateway.github.ci import GitHubCiMixin
+from dev_org.adapters.gateway.github.ci import GitHubCiMixin
+from dev_org.core.merge.main_watch.main_watch import MainRun, Merge, Wait, decide, issue_for
+from dev_org.core.merge.main_watch.main_watch_step import MainWatchStep
 
 T0 = dt.datetime(2026, 12, 23, 9, 56, tzinfo=dt.UTC)
 LOG = (
-    (pathlib.Path(__file__).resolve().parents[5] / "tests") / "fixtures" / "red_main_group_log.txt"
+    (pathlib.Path(__file__).resolve().parents[6] / "tests") / "fixtures" / "red_main_group_log.txt"
 ).read_text(encoding="utf-8")
-FAIL = "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py::test_the_recorded_times_cover_the_suite"
+FAIL = "src/dev_org/core/delivery/steps/delivery/tests/test_durations_cover_the_suite.py::test_the_recorded_times_cover_the_suite"
 MESSAGE = "AssertionError: 207 of 822 test files (25.2%) have no measured time"
 NOTHING = "There is nothing to revert"
 
@@ -112,7 +112,7 @@ def test_the_issue_says_there_is_nothing_to_revert_when_no_merge_touches_the_tes
 
 
 def test_a_merge_that_touches_the_test_is_still_the_suspect() -> None:
-    host = Host("src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py")
+    host = Host("src/dev_org/core/delivery/steps/delivery/tests/test_durations_cover_the_suite.py")
     _, events = _look(host)
     assert NOTHING not in host.filed[0]["body"]
     assert "dev-org reverts" in host.filed[0]["body"]

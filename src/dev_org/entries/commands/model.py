@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.attempts import dispatch
-from dev_org.core.delivery_error import DeliveryError
+from dev_org.model.contracts.delivery_error import DeliveryError
+from dev_org.service.delivery.attempts import dispatch
 
 if TYPE_CHECKING:
     import argparse

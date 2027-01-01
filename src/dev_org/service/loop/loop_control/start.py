@@ -17,21 +17,22 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org import loop_events, settings
-from dev_org.core import loop_lock as _loop_lock
-from dev_org.core.adapter_contracts.seam_names import BOARD_DIR_ENV, GITHUB_DIR_ENV, SCRIPT_ENV
-from dev_org.core.limits import LimitsError
-from dev_org.core.live_sessions import live_engine_session_from_trace
-from dev_org.loop_control import restart as _restart
-from dev_org.settings import load_limits as _load_limits
-from dev_org.state import forms, generations
+from dev_org.core.board.loop import loop_lock as _loop_lock
+from dev_org.core.board.loop.limits import LimitsError
+from dev_org.core.run.sessions.live_sessions import live_engine_session_from_trace
+from dev_org.foundation.state import forms, generations
+from dev_org.model.contracts.adapter_contracts.seam_names import BOARD_DIR_ENV, GITHUB_DIR_ENV, SCRIPT_ENV
+from dev_org.service import settings
+from dev_org.service.loop import loop_events
+from dev_org.service.loop.loop_control import restart as _restart
+from dev_org.service.settings import load_limits as _load_limits
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
     from pathlib import Path
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 
 @dataclass(frozen=True)
@@ -85,7 +86,7 @@ def other_generation_runs(attempts: AttemptParts) -> bool:
 def _refuse_start(locked: _loop_lock.Refusal) -> None:
     """Print a GEN-R36 refusal in GEN-E8's shape.
 
-    ``locked`` is the :class:`~dev_org.core.loop_lock.Refusal` naming the
+    ``locked`` is the :class:`~dev_org.core.board.loop.loop_lock.Refusal` naming the
     generation that stands in the way. The message names that generation and,
     when a delivery is known to be in flight, the attempt.
     """

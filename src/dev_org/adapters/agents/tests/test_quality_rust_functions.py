@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.agents.quality_rust.functions import read_functions
+from dev_org.adapters.agents.quality_rust.functions import read_functions
 
 if TYPE_CHECKING:
-    from dev_org.core.adapter_contracts.language import FunctionFacts
+    from dev_org.model.contracts.adapter_contracts.language import FunctionFacts
 
 _SOURCE = """\
 // fn hidden() { }

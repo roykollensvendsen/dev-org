@@ -11,13 +11,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring
-from dev_org.commands import iteration as command
+from dev_org.entries.cli import iteration as command
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     import argparse
 
-    from dev_org.core.adapter_contracts.board import MilestoneBoard
+    from dev_org.model.contracts.adapter_contracts.board import MilestoneBoard
 
 
 def github_board(repo: str) -> MilestoneBoard:

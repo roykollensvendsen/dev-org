@@ -14,16 +14,16 @@ import psycopg
 import pytest
 from pydantic import ValidationError
 
-from dev_org.state import InMemoryStore, PostgresStore
-from dev_org.state.backlog_history import graph_at, tasks_at
-from dev_org.state.backup import STORE_TABLES
-from dev_org.state.models import BacklogTask
-from dev_org.state.pg import pg_backlog, pg_migrations
+from dev_org.foundation.state import InMemoryStore, PostgresStore
+from dev_org.foundation.state.backlog_history import graph_at, tasks_at
+from dev_org.foundation.state.backup import STORE_TABLES
+from dev_org.foundation.state.models import BacklogTask
+from dev_org.foundation.state.pg import pg_backlog, pg_migrations
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.store import BacklogStore
 
 DAY = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
 

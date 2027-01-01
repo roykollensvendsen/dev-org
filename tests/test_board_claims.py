@@ -1,7 +1,7 @@
 """The pull request hold rules, tested in their own module (issue #3071).
 
 An open pull request holds the issues it will close, so dev-org never delivers
-the same issue twice. Those rules stand in ``dev_org.core.board_holds``; these
+the same issue twice. Those rules stand in ``dev_org.model.board.board_holds``; these
 tests call that module directly, and check that it never reaches back into the
 board it was moved out of.
 """
@@ -11,10 +11,12 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.core.board_holds import issues_held_by_open_prs, pr_claims
-from dev_org.core.labels import PARTIAL_LABEL
+from dev_org.model.board.board_holds import issues_held_by_open_prs, pr_claims
+from dev_org.model.names.labels import PARTIAL_LABEL
 
-MODULE = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "core" / "board_holds.py"
+MODULE = (
+    pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "model" / "board" / "board_holds.py"
+)
 
 
 def _branch_issue(branch: str) -> str:
@@ -45,4 +47,4 @@ def _imported_modules(source: str) -> set[str]:
 
 def test_the_hold_rules_never_import_the_board() -> None:
     imported = _imported_modules(MODULE.read_text(encoding="utf-8"))
-    assert "dev_org.core.board" not in imported
+    assert "dev_org.model.board.board" not in imported

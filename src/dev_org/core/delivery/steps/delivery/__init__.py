@@ -26,24 +26,21 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core import attempt_count, draft_end, draft_retry, retry_failures, stranded_drafts
-from dev_org.core.board_holds import refuse_untrusted_ready
-from dev_org.core.branches import _issue_number, delivery_branch, is_delivery_branch, issue_slug
-from dev_org.core.ci_handback import stop_after_merge
-from dev_org.core.delivery import endings, on_main, stopped_note
-from dev_org.core.delivery.attempt import AttemptMixin
-from dev_org.core.delivery.checks import last_check_time_from as last_check_time_from
-from dev_org.core.delivery.checks import run_check as run_check
-from dev_org.core.delivery.claim import AttemptClaimMixin
-from dev_org.core.delivery.errors import DeliveryError
-from dev_org.core.delivery.merge_event import pr_merged_event, review_mandate_amendment
-from dev_org.core.delivery.messages import (
+from dev_org.core.delivery.attempts import retry_failures
+from dev_org.core.delivery.steps.delivery import endings, on_main, stopped_note
+from dev_org.core.delivery.steps.delivery.attempt import AttemptMixin
+from dev_org.core.delivery.steps.delivery.checks import last_check_time_from as last_check_time_from
+from dev_org.core.delivery.steps.delivery.checks import run_check as run_check
+from dev_org.core.delivery.steps.delivery.claim import AttemptClaimMixin
+from dev_org.core.delivery.steps.delivery.errors import DeliveryError
+from dev_org.core.delivery.steps.delivery.merge_event import pr_merged_event, review_mandate_amendment
+from dev_org.core.delivery.steps.delivery.messages import (
     TRAILER_KEYS,
     apply_delivery_trailers,
     delivery_trailers,
     message_faults,
 )
-from dev_org.core.delivery.ports import (
+from dev_org.core.delivery.steps.delivery.ports import (
     DeliveryGateway,
     EngineAdapter,
     IssueLabelGateway,
@@ -53,25 +50,30 @@ from dev_org.core.delivery.ports import (
     PrFinalizeGateway,
     ReviewGateway,
 )
-from dev_org.core.delivery.pricing import ModelPrice as ModelPrice
-from dev_org.core.delivery.pricing import model_price as model_price
-from dev_org.core.delivery.pricing import provider_of as provider_of
-from dev_org.core.delivery_error import DeliveryRefusal as DeliveryRefusal
-from dev_org.core.delivery_error import DeliveryRefusedError as DeliveryRefusedError
-from dev_org.core.delivery_identity import DELIVERY_AUTHOR_EMAIL as DELIVERY_AUTHOR_EMAIL
-from dev_org.core.delivery_identity import DELIVERY_AUTHOR_NAME as DELIVERY_AUTHOR_NAME
-from dev_org.core.delivery_identity import delivery_identity as delivery_identity
-from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
-from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
-from dev_org.core.workspace import worktrees
-from dev_org.policy.engine import CREATE_PR, PUBLISH_BRANCH, PolicyEngine, Rule
-from dev_org.state import forms
-from dev_org.state.models import Attempt, Task
+from dev_org.core.delivery.steps.delivery.pricing import ModelPrice as ModelPrice
+from dev_org.core.delivery.steps.delivery.pricing import model_price as model_price
+from dev_org.core.delivery.steps.delivery.pricing import provider_of as provider_of
+from dev_org.core.delivery.workspace.workspace import worktrees
+from dev_org.core.merge.ci.ci_handback import stop_after_merge
+from dev_org.core.merge.drafts import draft_end, draft_retry, stranded_drafts
+from dev_org.foundation.policy.engine import CREATE_PR, PUBLISH_BRANCH, PolicyEngine, Rule
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.models import Attempt, Task
+from dev_org.model.board.board_holds import refuse_untrusted_ready
+from dev_org.model.contracts.delivery_error import DeliveryRefusal as DeliveryRefusal
+from dev_org.model.contracts.delivery_error import DeliveryRefusedError as DeliveryRefusedError
+from dev_org.model.names.branches import _issue_number, delivery_branch, is_delivery_branch, issue_slug
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
+from dev_org.model.names.labels import PARTIAL_LABEL as LABEL_PARTIAL
+from dev_org.model.results import attempt_count
+from dev_org.model.results.delivery_identity import DELIVERY_AUTHOR_EMAIL as DELIVERY_AUTHOR_EMAIL
+from dev_org.model.results.delivery_identity import DELIVERY_AUTHOR_NAME as DELIVERY_AUTHOR_NAME
+from dev_org.model.results.delivery_identity import delivery_identity as delivery_identity
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.lifecycle import AttemptOutcome
+    from dev_org.model.board.lifecycle import AttemptOutcome
 
 
 #: The default durable root for per-delivery worktrees (ADR-DEV-020).
@@ -88,7 +90,7 @@ def default_worktrees_root() -> pathlib.Path:
     """The worktrees root to use when the caller does not supply one.
 
     Defaults to the delivery working-copy folder of DEL-R28,
-    :func:`dev_org.state.forms.work_dir` (``~/.local/state/dev-org/work/``),
+    :func:`dev_org.foundation.state.forms.work_dir` (``~/.local/state/dev-org/work/``),
     which a generation of any version resolves to the same folder (GEN-R37).
     An operator who wants the working copies on a particular disk names a root
     outright with ``DEVORG_WORKTREES_ROOT``.

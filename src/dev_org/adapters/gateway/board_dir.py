@@ -21,9 +21,9 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.adapter_contracts import seam_names
-from dev_org.core.board_states import redated
-from dev_org.gateway.clock import Clock, parse_clock
+from dev_org.adapters.gateway.clock import Clock, parse_clock
+from dev_org.model.board.board_states import redated
+from dev_org.model.contracts.adapter_contracts import seam_names
 
 if TYPE_CHECKING:
     from datetime import datetime

@@ -8,9 +8,9 @@ owns and which skills it loads, and the skills hold the steps.
 
 - How `dev-org top` and the other terminal output read to the person who
   uses them: speed of every key, what each screen says, what misleads.
-- Modules: `src/dev_org/tui/` (its module expert is that folder's
-  `AGENTS.md`), and `src/dev_org/cli_view.py` for widths and colour.
-- The wording of a command error, built in `src/dev_org/cli_errors.py`.
+- Modules: `src/dev_org/entries/tui/` (its module expert is that folder's
+  `AGENTS.md`), and `src/dev_org/entries/cli/cli_view.py` for widths and colour.
+- The wording of a command error, built in `src/dev_org/service/loop/cli_errors.py`.
 
 ## Command errors fit three lines of 80 columns
 
@@ -25,7 +25,7 @@ owns and which skills it loads, and the skills hold the steps.
   role from the `why:` line, and the delivery needed another commit to bring
   it back.
 - Other tests pin the wording of a refusal, for example
-  `src/dev_org/steer/tests/test_cli_errors.py` and `src/dev_org/steer/tests/test_cli_session.py`. Before you
+  `src/dev_org/service/delivery/steer/tests/test_cli_errors.py` and `src/dev_org/service/delivery/steer/tests/test_cli_session.py`. Before you
   change the words, search `tests/` for the old phrase and change those
   tests in the same commit, so CI does not go red on a wording change.
 

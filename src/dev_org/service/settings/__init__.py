@@ -15,9 +15,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.places import Limits, LimitsError, parse_limits
-from dev_org.state import forms
-from dev_org.state.trace_file import append_record
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.trace_file import append_record
+from dev_org.model.machines.places import Limits, LimitsError, parse_limits
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -175,7 +175,7 @@ def load_limits() -> Limits:
     an absent line keeps the documented default, and a file that cannot be
     read, an unknown key or a value that does not parse starts nothing. This
     seam owns the read (the composition root's job, ADR-DEV-012) and hands the
-    text to the pure :func:`dev_org.core.limits.parse_limits`; an error names
+    text to the pure :func:`dev_org.core.board.loop.limits.parse_limits`; an error names
     the file, line and key and propagates as :class:`LimitsError` for the
     caller to print and exit 1.
 
@@ -200,7 +200,7 @@ def scratch_dir() -> pathlib.Path:
 
     The ``[project] scratch_dir`` line of the settings names it; without one,
     the default is the state folder's ``work/scratch`` of
-    :func:`dev_org.state.forms.scratch_dir`. Either way it is on disk, never
+    :func:`dev_org.foundation.state.forms.scratch_dir`. Either way it is on disk, never
     in ``/tmp`` (which lives in memory on the rig and filled up on 14
     December, breaking every delivery's local checks). The composition root
     owns the read; the folder is passed to whoever makes an attempt's engine
@@ -366,7 +366,7 @@ def project_check_commands(repo: str) -> tuple[str, ...]:
 #: dev-org's own repository, whose screens are listed below when the settings name none.
 OWN_REPO = "roykollensvendsen/dev-org"
 #: The module that draws a command's printed text; named whole so the wiring check sees it is used.
-TEXTSHOT_MODULE = "dev_org.gateway.pr_shots.textshot"
+TEXTSHOT_MODULE = "dev_org.adapters.gateway.pr_shots.textshot"
 #: Draw what ``dev-org <command>`` prints as a terminal picture at ``{out}``.
 _TEXTSHOT = (
     "uv run --all-extras dev-org {0} 2>&1"
@@ -376,17 +376,20 @@ _TEXTSHOT = (
 OWN_SCREENS: tuple[dict[str, object], ...] = (
     {
         "name": "terminal view",
-        "files": ["src/dev_org/tui/"],
-        "command": "uv run --all-extras python -m dev_org.tui.shots {out}",
+        "files": ["src/dev_org/entries/tui/"],
+        "command": "uv run --all-extras python -m dev_org.entries.tui.shots {out}",
     },
     {
         "name": "dev-org status",
-        "files": ["src/dev_org/commands/status/", "src/dev_org/core/status_door.py"],
+        "files": ["src/dev_org/entries/commands/status/", "src/dev_org/core/board/issues/status_door.py"],
         "command": _TEXTSHOT.format("status"),
     },
     {
         "name": "dev-org quality",
-        "files": ["src/dev_org/commands/quality.py", "src/dev_org/core/quality/"],
+        "files": [
+            "src/dev_org/entries/commands/quality/__init__.py",
+            "src/dev_org/core/observe/quality/quality/",
+        ],
         "command": _TEXTSHOT.format("quality"),
     },
 )

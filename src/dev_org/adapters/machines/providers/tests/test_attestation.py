@@ -1,6 +1,6 @@
 """AMD SEV-SNP attestation, checked against the firmware ABI and a self-made chain.
 
-The attestation module (src/dev_org/providers/attestation.py) verifies that
+The attestation module (src/dev_org/adapters/machines/providers/attestation.py) verifies that
 a rented machine is a genuine AMD SEV-SNP VM with debugging off, before
 anything is sent to it (A68, section 7.2). These tests:
 
@@ -29,8 +29,8 @@ from cryptography.x509.oid import NameOID
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-from dev_org.providers.attestation import AttestationError, verify
-from dev_org.providers.attestation.amd import (
+from dev_org.adapters.machines.providers.attestation import AttestationError, verify
+from dev_org.adapters.machines.providers.attestation.amd import (
     DEBUG_BIT,
     ECDSA_P384,
     REPORT_SIZE,

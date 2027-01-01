@@ -18,12 +18,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.labels import NEEDS_SPLIT_LABEL
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: How many released red drafts on the same test hold the issue.
 HOLD_AFTER = 3

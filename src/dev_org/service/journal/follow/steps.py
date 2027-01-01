@@ -11,15 +11,15 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import text_fit
-from dev_org.core.log import DeliveryWork, delivery_work_line
-from dev_org.core.work_view import _describe as _describe_payload
-from dev_org.follow.context import ENDS, told_by
+from dev_org.core.board.issues.work_view import _describe as _describe_payload
+from dev_org.core.observe.log.log import DeliveryWork, delivery_work_line
+from dev_org.foundation.support import text_fit
+from dev_org.service.journal.follow.context import ENDS, told_by
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.state.models import Event
+    from dev_org.foundation.state.models import Event
 
 
 @dataclass

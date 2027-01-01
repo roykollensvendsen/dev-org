@@ -3,7 +3,7 @@
 Each check takes an event's name, a field's name and a value, and raises
 :class:`InvalidRecordError` when the value is not of the type the log page's
 type table names. :func:`_check_field_type` picks the check by the field's
-name. The record schema (:mod:`dev_org.core.log.schema`) builds on this
+name. The record schema (:mod:`dev_org.core.observe.log.log.schema`) builds on this
 module and is never imported here, so the refusals a check raises and the
 small tests of a value that both need live here too.
 """
@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import NoReturn, TypeGuard, cast
 
-from dev_org.core.log.payload_fields import (
+from dev_org.core.observe.log.log.payload_fields import (
     BOOL_OR_NONE_FIELDS,
     INT_FIELDS,
     LIST_OF_INT_FIELDS,

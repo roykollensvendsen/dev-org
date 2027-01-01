@@ -15,11 +15,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.cli_shell import CliError
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
-from dev_org.core.log import FileLogStore, LoopLog
-from dev_org.core.loop_cycle import guarded_cycle
+from dev_org.core.board.loop.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
+from dev_org.core.board.loop.loop_cycle import guarded_cycle
+from dev_org.core.observe.log.log import FileLogStore, LoopLog
+from dev_org.entries.cli.cli_shell import CliError
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from pathlib import Path

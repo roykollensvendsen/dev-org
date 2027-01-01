@@ -1,6 +1,6 @@
 """The GitHub adapter keeps its pull request and conflict work in their own files (issue #1558).
 
-The adapter in ``dev_org.gateway.github`` used to hold every GitHub action in
+The adapter in ``dev_org.adapters.gateway.github`` used to hold every GitHub action in
 one file. These tests pin where the pull request and conflict methods now
 live, that the adapter still offers them under the same names, that each
 file of the folder stays under the 800-line cap, and that the two new files
@@ -14,8 +14,8 @@ import pathlib
 
 import pytest
 
-from dev_org.core.quality import profile as quality_profile
-from dev_org.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.core.observe.quality.quality import profile as quality_profile
 
 FOLDER = pathlib.Path(__file__).resolve().parents[1]
 
@@ -35,12 +35,12 @@ CONFLICT_METHODS = ("pr_conflict", "regenerate_conflict_pr", "close_removed_code
 
 @pytest.mark.parametrize("name", PULL_METHODS)
 def test_the_pull_request_methods_live_in_their_own_file(name: str) -> None:
-    assert getattr(GitHubAdapter, name).__module__ == "dev_org.gateway.github.pulls"
+    assert getattr(GitHubAdapter, name).__module__ == "dev_org.adapters.gateway.github.pulls"
 
 
 @pytest.mark.parametrize("name", CONFLICT_METHODS)
 def test_the_conflict_methods_live_in_their_own_file(name: str) -> None:
-    assert getattr(GitHubAdapter, name).__module__ == "dev_org.gateway.github.conflicts"
+    assert getattr(GitHubAdapter, name).__module__ == "dev_org.adapters.gateway.github.conflicts"
 
 
 def test_every_file_of_the_github_adapter_stays_under_800_lines() -> None:
@@ -70,6 +70,6 @@ def _shared(module: str) -> bool:
 @pytest.mark.parametrize("name", ["pulls.py", "conflicts.py"])
 def test_the_new_files_use_only_shared_core_modules_and_the_folder(name: str) -> None:
     for module in _dev_org_imports(FOLDER / name):
-        inside = module.startswith("dev_org.gateway.github.")
+        inside = module.startswith("dev_org.adapters.gateway.github.")
         shared = _shared(module)
-        assert inside or shared or module.startswith("dev_org.state"), module
+        assert inside or shared or module.startswith("dev_org.foundation.state"), module

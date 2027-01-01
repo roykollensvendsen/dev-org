@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.core.idle_watch.idle import IdleWatch
-from dev_org.loop_wiring.stall_facts import unexplained_idle_sink
+from dev_org.core.observe.watch.idle_watch.idle import IdleWatch
+from dev_org.service.loop.loop_wiring.stall_facts import unexplained_idle_sink
 
 T0 = datetime(2026, 12, 25, 9, 0, tzinfo=UTC)
 REASON = "waits on #7"

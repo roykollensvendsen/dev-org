@@ -14,11 +14,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import cli_errors, work_import_wiring
-from dev_org.commands import durable_store
+from dev_org.entries.cli import durable_store
+from dev_org.service.board import work_import_wiring
+from dev_org.service.loop import cli_errors
 
 if TYPE_CHECKING:
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.store import BacklogStore
 
 
 def import_file(file: str | None) -> int:

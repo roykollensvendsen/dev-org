@@ -16,25 +16,25 @@ from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue
 
-from dev_org.core.board import BoardIssue, pick
-from dev_org.core.board_holds import pr_claims
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.ci_handback import CiHandback
-from dev_org.core.delivery.tests.test_delivery import (
+from dev_org.adapters.gateway.github_sent_back import CONFLICT_MARK, sent_back_source
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import (
     FakeBoard,
     FakeGateway,
     FakeGit,
 )
-from dev_org.core.flow.diagnosis import diagnose
-from dev_org.core.ready_pr_guard import (
+from dev_org.core.merge.ci.ci_handback import CiHandback
+from dev_org.core.merge.drafts.ready_pr_guard import (
     holds_ready_pr,
     ready_pr_at,
     ready_pr_on_branch,
     ready_withheld,
 )
-from dev_org.core.red_runs import RedRun
-from dev_org.core.review_retry import CONFLICT_EVENT, Review, ReviewRetry, SentBack
-from dev_org.gateway.github_sent_back import CONFLICT_MARK, sent_back_source
+from dev_org.core.merge.gate.review_retry import CONFLICT_EVENT, Review, ReviewRetry, SentBack
+from dev_org.core.observe.flow.flow.diagnosis import diagnose
+from dev_org.model.board.board import BoardIssue, pick
+from dev_org.model.board.board_holds import pr_claims
+from dev_org.model.results.red_runs import RedRun
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -57,7 +57,7 @@ _READY_PR = {
 def _board(holder_body: str) -> list[BoardIssue]:
     """Issue #1110 held by its ready PR, and a candidate sharing its file."""
     held, ready = pr_claims([_READY_PR], branch_issue=_branch_issue)
-    shared = issue("1109", body="- src/dev_org/core/fetch_retry.py\n")
+    shared = issue("1109", body="- src/dev_org/core/delivery/attempts/fetch_retry.py\n")
     holder = dataclasses.replace(
         issue("1110", body=holder_body), has_open_pr="1110" in held, has_ready_pr="1110" in ready
     )
@@ -75,7 +75,7 @@ def test_a_ready_pr_claims_its_issue_by_branch_and_body() -> None:
 
 def test_a_ready_pr_holder_is_never_advanced() -> None:
     """The overlap gate reports the hold and never routes to a ready PR's issue."""
-    board = _board("- src/dev_org/core/fetch_retry.py\n")
+    board = _board("- src/dev_org/core/delivery/attempts/fetch_retry.py\n")
     skips: list[tuple[str, str]] = []
     chosen = pick(board, peers=board, on_skip=lambda i, why: skips.append((i.external_id, why)))
     assert chosen is None
@@ -84,7 +84,7 @@ def test_a_ready_pr_holder_is_never_advanced() -> None:
 
 def test_a_fresh_loop_never_picks_the_ready_pr_issue_after_its_body_changes() -> None:
     """A loop just after a restart hand-off, with the body edited between looks."""
-    shared = "- src/dev_org/core/fetch_retry.py\n"
+    shared = "- src/dev_org/core/delivery/attempts/fetch_retry.py\n"
     bodies = [shared, shared + "- tests/x.py\n"]
     started: list[str] = []
 

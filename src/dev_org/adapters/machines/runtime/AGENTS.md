@@ -1,21 +1,21 @@
 # Where work runs
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../AGENTS.md) above it.
 
 ## What it is for
 
 This folder says how many deliveries a machine has room for, stops new ones
 when a disk is full, and runs their checks in a sealed container. A mistake can
 overload the machine or show a check the hub's keys. It measures and answers;
-the board loop decides what to start. `commands/work.py`, `commands/flow.py`
-and `attempts/run.py` put it to use.
+the board loop decides what to start. `entries/commands/work/__init__.py`, `entries/commands/flow/__init__.py`
+and `service/delivery/attempts/run.py` put it to use.
 
 ## What is here
 
 - `__init__.py`: `ExecutionBackend`, the contract for a container that is made,
   inspected and ended; it also passes on two names from `podman.py`.
 - `places.py`: the old path of the `[limits]` settings and `Places`, the
-  answer to "how many fit here"; it only passes on `dev_org.core.places`.
+  answer to "how many fit here"; it only passes on `dev_org.model.machines.places`.
 - `capacity.py`: measures cores, memory and disk, and counts the deliveries
   that fit on this machine.
 - `disk_guard.py`: names the work, temporary or database folder whose disk is too full,
@@ -37,20 +37,20 @@ and `attempts/run.py` put it to use.
 
 ## Rules for a change
 
-- `core/places.py` measures nothing and reads no file: both layers import it.
+- `model/machines/places.py` measures nothing and reads no file: both layers import it.
 - A new limit needs its key, its kind, its default, a field in `Limits` and a
-  line in `parse_limits`, all in `core/places.py`.
+  line in `parse_limits`, all in `model/machines/places.py`.
 - One rule counts room everywhere: `count_places`.
 - A check never runs outside its box: a box that cannot be made is a failed
   check. Name what the box may see; never list what to hide.
 
 ## What it may use
 
-Only `dev_org.core.places`, the places values in the core's common part:
+Only `dev_org.model.machines.places`, the places values in the core's common part:
 `uses` in `module.toml` lists nothing else.
 `tests/test_architecture.py` checks it.
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-delivery-verification](../../../skills/dev-org-delivery-verification/SKILL.md)
+- [dev-org-architecture](../../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-delivery-verification](../../../../../skills/dev-org-delivery-verification/SKILL.md)

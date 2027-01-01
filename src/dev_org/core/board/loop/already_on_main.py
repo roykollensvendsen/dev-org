@@ -20,12 +20,12 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.board_files import declared_files
+from dev_org.model.board.board_files import declared_files
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: GitHub's 422 when a branch adds no commit on top of main.
 NO_COMMITS = re.compile(r"No commits between", re.IGNORECASE)

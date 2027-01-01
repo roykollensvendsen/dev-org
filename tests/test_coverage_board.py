@@ -13,8 +13,10 @@ from pathlib import Path
 
 import pytest
 
-from dev_org import board_wiring, cli, settings
-from dev_org.gateway.local import LocalBoard
+from dev_org import cli
+from dev_org.adapters.gateway.local import LocalBoard
+from dev_org.service import settings
+from dev_org.service.hosts import board_wiring
 
 SPEC = "# Shed\n\n**ABC-R1.** Take a tool.\n\n**ABC-R2.** See what is late.\n\n**ABC-R3.** Mend.\n"
 

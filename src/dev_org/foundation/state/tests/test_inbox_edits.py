@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.inbox_edits import IssueText, brief_text, note_edit
-from dev_org.state.inbox import ProposalFile
+from dev_org.core.plan.groom.inbox_edits import IssueText, brief_text, note_edit
+from dev_org.foundation.state.inbox import ProposalFile
 
 if TYPE_CHECKING:
     import pathlib

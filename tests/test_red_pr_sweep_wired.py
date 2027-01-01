@@ -12,15 +12,15 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, cast
 
-from dev_org.loop_wiring import merge_step
+from dev_org.service.loop.loop_wiring import merge_step
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     import pytest
 
-    from dev_org.core.red_pr_sweep import RedPrSweep
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
+    from dev_org.core.merge.ci.red_pr_sweep import RedPrSweep
 
 #: The ``loop.merge`` records of issue #4390's evidence; each merge restarted the loop.
 _MERGES = [

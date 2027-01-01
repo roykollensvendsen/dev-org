@@ -14,8 +14,8 @@ from __future__ import annotations
 import dataclasses
 from datetime import UTC, datetime, timedelta
 
-from dev_org.core.merge import MergeDecision, MergePolicy, MergeService, MergeState, PullRequest
-from dev_org.core.merge_pass import STALL_AFTER
+from dev_org.core.merge.gate.merge_pass import STALL_AFTER
+from dev_org.core.merge.steps.merge import MergeDecision, MergePolicy, MergeService, MergeState, PullRequest
 
 START = datetime(2026, 12, 16, 16, 55, tzinfo=UTC)
 

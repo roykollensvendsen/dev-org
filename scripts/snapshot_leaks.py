@@ -32,7 +32,7 @@ from pathlib import Path
 
 from leak_count import WORKFLOW
 
-from dev_org.gh_token import run_gh
+from dev_org.foundation.support.gh_token import run_gh
 
 
 def _gh() -> str:

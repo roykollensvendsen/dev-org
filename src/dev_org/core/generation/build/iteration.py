@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Collection
 
-    from dev_org.core.version import SpecVersion
+    from dev_org.core.generation.switch.version import SpecVersion
 
 #: The three fates a freeze can record for an open decision.
 TAKEN_BY_DEFAULT = "taken by default"

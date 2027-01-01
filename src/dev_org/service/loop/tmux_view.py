@@ -5,7 +5,7 @@ frame, a starting delivery's window, the ``devorg-<task>`` sessions, and the
 pane commands they run. It decides nothing about an attempt. It imports neither
 the service nor the loop wiring, so the service can use it without taking the
 loop's merge pass along (issue #4488). The loop's own tick over these windows
-is in ``dev_org.loop_wiring.tmux``.
+is in ``dev_org.service.loop.loop_wiring.tmux``.
 The trace file is asked of the sinks at call time, so a test that moves the
 config folder moves it for these helpers too.
 """
@@ -18,10 +18,10 @@ import sys
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions, live, tmux_available
-from dev_org.sinks import records as _sinks
-from dev_org.state import forms
-from dev_org.state.trace_file import append_record
+from dev_org.core.run.sessions.tmux import DEVORG_TMUX_SERVER, TmuxSessions, live, tmux_available
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.trace_file import append_record
+from dev_org.service.journal.sinks import records as _sinks
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -1,6 +1,6 @@
 # ADR-DEV-021: The CI red-retry policy lives in the core as a contract, not in a board adapter
 
-How it is enforced: `src/dev_org/agents/tests/test_retry_count.py` and
+How it is enforced: `src/dev_org/adapters/agents/tests/test_retry_count.py` and
 `tests/test_architecture_adapter_imports.py::test_the_core_and_the_service_import_no_adapter_layer`.
 
 ## Status

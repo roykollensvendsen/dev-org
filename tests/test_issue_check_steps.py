@@ -7,11 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from dev_org import board_wiring, cli
-from dev_org.agents.quality_python import complexity
-from dev_org.commands import issue_check
-from dev_org.core.board import BoardIssue
-from dev_org.core.delivery import DeliveryError
+from dev_org import cli
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.delivery.steps.delivery import DeliveryError
+from dev_org.entries.commands import issue_check
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.hosts import board_wiring
 
 _GOOD_BODY = """## Why
 

@@ -13,7 +13,7 @@ gives the share per bucket. It reads no board and writes nothing:
 building a report moves no limit. The limits change only from a
 report like this one, judged by a person and then moved in the one
 place that enforces them (``MIN_CRITERIA`` and ``MAX_CRITERIA`` in
-:mod:`dev_org.core.split`), never by the report itself.
+:mod:`dev_org.core.plan.slices.split`), never by the report itself.
 """
 
 from __future__ import annotations
@@ -21,12 +21,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.backlog_groom import MAX_CRITERIA, MIN_CRITERIA
+from dev_org.model.backlog.backlog_groom import MAX_CRITERIA, MIN_CRITERIA
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-    from dev_org.core.log import LogRecord
+    from dev_org.core.observe.log.log import LogRecord
 
 #: The criteria counts the report gives a share for (BOARD-R26).
 REPORTED_CRITERIA_COUNTS = (2, 3)

@@ -12,17 +12,18 @@ from annotationlib import Format, get_annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast, get_protocol_members
 
-from dev_org import issued_tokens, service
-from dev_org.core.comm import CommsRecords
-from dev_org.identity import verify_identity
-from dev_org.mcp import service as mcp_service
-from dev_org.mcp.service import McpService
-from dev_org.policy import PolicyEngine
-from dev_org.rest import service as rest_service
-from dev_org.rest.service import RestRecords, RestService
-from dev_org.service import EntryRecords
-from dev_org.state.models import Attempt, CiWaitCondition, ClientSession, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.core.run.sessions.comm import CommsRecords
+from dev_org.entries.api.mcp import service as mcp_service
+from dev_org.entries.api.mcp.service import McpService
+from dev_org.entries.api.rest import service as rest_service
+from dev_org.entries.api.rest.service import RestRecords, RestService
+from dev_org.foundation.policy import PolicyEngine
+from dev_org.foundation.state.models import Attempt, CiWaitCondition, ClientSession, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.support import issued_tokens
+from dev_org.foundation.support.identity import verify_identity
+from dev_org.service.loop import service
+from dev_org.service.loop.service import EntryRecords
 
 if TYPE_CHECKING:
     from types import ModuleType

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org import quality_reading
-from dev_org.agents.quality_rust import RustAdapter
-from dev_org.commands import quality as quality_command
-from dev_org.core.adapter_contracts.language import ClassFacts
+from dev_org.adapters.agents.quality_rust import RustAdapter
+from dev_org.entries.commands import quality as quality_command
+from dev_org.model.contracts.adapter_contracts.language import ClassFacts
+from dev_org.service.journal import quality_reading
 
 if TYPE_CHECKING:
     from pathlib import Path

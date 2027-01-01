@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from dev_org.core.keep import KeptItem
+    from dev_org.core.board.loop.keep import KeptItem
 
 #: The share of the free disk the kept folders may take before doctor warns.
 DEFAULT_SHARE = 0.25

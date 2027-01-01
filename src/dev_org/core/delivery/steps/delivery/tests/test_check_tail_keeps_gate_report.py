@@ -10,9 +10,9 @@ import operator
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.commands import check as check_command
-from dev_org.core.checks_handback import handback_mandate
-from dev_org.core.delivery.checks import GATE_FAILED, ChecksMixin
+from dev_org.core.delivery.checks.checks_handback import handback_mandate
+from dev_org.core.delivery.steps.delivery.checks import GATE_FAILED, ChecksMixin
+from dev_org.entries.commands import check as check_command
 
 if TYPE_CHECKING:
     import pathlib
@@ -23,7 +23,7 @@ RUFF_FAILURE = """\
 test workers: 2 (4 cores shared by 2 lane(s))
 gate failed: uv run ruff check . && uv run ruff format --check .
 E501 Line too long (111 > 110)
-   --> src/dev_org/core/flow/same_test_hold.py:213:111
+   --> src/dev_org/core/observe/flow/flow/same_test_hold.py:213:111
     |
 211 |     lines += [
 212 |         "",
@@ -67,7 +67,7 @@ def test_a_failed_gate_keeps_its_report_from_the_gate_line_on(tmp_path: pathlib.
     tail = _Runner(tmp_path, RUFF_FAILURE).tail()
     assert tail[0] == "gate failed: uv run ruff check . && uv run ruff format --check ."
     assert "E501 Line too long (111 > 110)" in tail
-    assert "   --> src/dev_org/core/flow/same_test_hold.py:213:111" in tail
+    assert "   --> src/dev_org/core/observe/flow/flow/same_test_hold.py:213:111" in tail
 
 
 def test_the_hand_back_prompt_names_the_file_and_the_rule(tmp_path: pathlib.Path) -> None:

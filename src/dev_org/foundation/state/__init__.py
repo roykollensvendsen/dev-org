@@ -1,10 +1,10 @@
 """State and events module: durable state, checkpoints, and the event log."""
 
-from dev_org.state.backup import STORE_TABLES, BackupError, BackupService, RestoreResult
-from dev_org.state.backup_check import MAX_DUMP_AGE_DAYS, BackupCheck, CheckResult
-from dev_org.state.log_exporter import ExportFailure, ExportReport, LogExporter
-from dev_org.state.messages import Message, MessageInbox
-from dev_org.state.models import (
+from dev_org.foundation.state.backup import STORE_TABLES, BackupError, BackupService, RestoreResult
+from dev_org.foundation.state.backup_check import MAX_DUMP_AGE_DAYS, BackupCheck, CheckResult
+from dev_org.foundation.state.log_exporter import ExportFailure, ExportReport, LogExporter
+from dev_org.foundation.state.messages import Message, MessageInbox
+from dev_org.foundation.state.models import (
     Attempt,
     Checkpoint,
     CiWaitCondition,
@@ -13,9 +13,9 @@ from dev_org.state.models import (
     Reservation,
     Task,
 )
-from dev_org.state.operation_journal import PostgresOperationJournal
-from dev_org.state.pg.pg_store import PostgresStore
-from dev_org.state.store import (
+from dev_org.foundation.state.operation_journal import PostgresOperationJournal
+from dev_org.foundation.state.pg.pg_store import PostgresStore
+from dev_org.foundation.state.store import (
     AttemptStore,
     EventStore,
     InMemoryStore,

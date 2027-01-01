@@ -14,17 +14,17 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.agents.groom_proposer import GroomProposer
-from dev_org.agents.groom_rules import SKILL_PATH, grooming_section, with_rules
-from dev_org.core.backlog_groom import (
+from dev_org.adapters.agents.groom_proposer import GroomProposer
+from dev_org.adapters.agents.groom_rules import SKILL_PATH, grooming_section, with_rules
+from dev_org.model.backlog.backlog_groom import (
     GROOM_MARKER,
     GroomNeed,
     GroomRefusedError,
     groom_idle_lane,
     issue_text_faults,
 )
-from dev_org.core.board import BoardIssue
-from dev_org.loop_wiring.groom_split import SPLIT_STEPS
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring.groom_split import SPLIT_STEPS
 
 if TYPE_CHECKING:
     from pathlib import Path

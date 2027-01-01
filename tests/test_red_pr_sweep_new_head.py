@@ -11,10 +11,10 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.ci_handback import FAILED_AGAIN_EVENT, RERUN_EVENT, _red_payload
-from dev_org.core.ready_on_ci_round import WaitingDrafts
-from dev_org.core.red_pr_sweep import RedPrSweep, noting
-from dev_org.core.red_runs import RedRun
+from dev_org.core.merge.ci.ci_handback import FAILED_AGAIN_EVENT, RERUN_EVENT, _red_payload
+from dev_org.core.merge.ci.red_pr_sweep import RedPrSweep, noting
+from dev_org.core.merge.drafts.ready_on_ci_round import WaitingDrafts
+from dev_org.model.results.red_runs import RedRun
 
 if TYPE_CHECKING:
     from collections.abc import Callable

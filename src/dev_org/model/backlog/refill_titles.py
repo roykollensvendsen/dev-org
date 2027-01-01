@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Final
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: The share of a draft's title words an open issue's title must hold for the draft to be a repeat.
 SAME_TITLE_SHARE: Final = 0.8

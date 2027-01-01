@@ -21,14 +21,14 @@ from acp.client.connection import (  # type: ignore[attr-defined]  # SDK does no
     TextContentBlock,
 )
 
-from dev_org.agents.report_shape import REPORT_REMINDER
+from dev_org.adapters.agents.report_shape import REPORT_REMINDER
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from acp.client.connection import ClientSideConnection
 
-    from dev_org.state.models import Task
+    from dev_org.foundation.state.models import Task
 
 
 def report_written(workspace: str) -> bool:

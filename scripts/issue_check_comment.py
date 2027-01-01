@@ -32,7 +32,7 @@ import os
 import shutil
 import subprocess
 
-from dev_org.core.slice_parser import parse_body
+from dev_org.model.slices.slice_parser import parse_body
 
 #: The stable marker a post by this script carries, so the next run of the
 #: same issue can find and edit (or remove) its own comment instead of adding

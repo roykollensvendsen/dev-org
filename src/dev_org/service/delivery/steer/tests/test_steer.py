@@ -6,9 +6,10 @@ import ast
 import tomllib
 from pathlib import Path
 
-from dev_org import service, steer
-from dev_org.agents import quality_python
-from dev_org.core.quality import history as quality_history
+from dev_org.adapters.agents import quality_python
+from dev_org.core.observe.quality.quality import history as quality_history
+from dev_org.service.delivery import steer
+from dev_org.service.loop import service
 
 ROOT = Path(steer.__file__).parent.parent
 
@@ -21,8 +22,8 @@ def test_steer_takes_only_the_record_contracts_it_calls() -> None:
     facts = [quality_python.facts(ast.parse(f.read_text()), f.relative_to(ROOT), "dev_org", 1) for f in files]
     assert quality_history.whole_store(facts) == []
     uses = tomllib.loads((ROOT / "steer" / "module.toml").read_text())["module"]["uses"]
-    assert "dev_org.state" not in uses
-    assert {"dev_org.state.models", "dev_org.hub_store"} <= set(uses)
+    assert "dev_org.foundation.state" not in uses
+    assert {"dev_org.foundation.state.models", "dev_org.service.hosts.hub_store"} <= set(uses)
 
 
 MOVED = (
@@ -38,7 +39,7 @@ MOVED = (
 
 def test_steer_functions_are_defined_in_the_steer_folder() -> None:
     for name in MOVED:
-        assert getattr(steer, name).__module__ == "dev_org.steer", name
+        assert getattr(steer, name).__module__ == "dev_org.service.delivery.steer", name
 
 
 def test_service_keeps_no_copy_of_the_steer_functions() -> None:

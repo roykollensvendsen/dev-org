@@ -12,12 +12,14 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.core import stall_memory
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.reconcile import KINDS, Leftover, ReconcileOperation
-from dev_org.core.stall import watch as stall_watch
-from dev_org.loop_wiring import merge_pass
-from dev_org.reconcilers import (
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.reconcile import KINDS, Leftover, ReconcileOperation
+from dev_org.core.observe.watch import stall_memory
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.foundation.state.models import Attempt, Reservation, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.service.loop.loop_wiring import merge_pass
+from dev_org.service.loop.reconcilers import (
     AttemptOnClosedIssueReconciler,
     BranchWithoutPrReconciler,
     EngineWithoutOwnerReconciler,
@@ -25,8 +27,6 @@ from dev_org.reconcilers import (
     StoreLockReconciler,
     WorktreeWithoutDeliveryReconciler,
 )
-from dev_org.state.models import Attempt, Reservation, Task
-from dev_org.state.store import InMemoryStore
 
 
 class DoubleReconciler:
@@ -345,7 +345,7 @@ NAMED_AT = datetime(2026, 12, 25, 0, 45, 31, 458567, tzinfo=UTC)
 
 def _replay_3975(tmp_path, monkeypatch, engines: dict[str, list[int]]) -> list[tuple[str, dict]]:
     """Each merge pass from the issue's close to the stall: end what runs, mark the lanes, watch."""
-    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "stalls.json")
+    monkeypatch.setattr("dev_org.core.observe.watch.stall_memory.STATE_PATH", tmp_path / "stalls.json")
     attempt = STALLED_3975["attempt"]
     started = NAMED_AT - timedelta(seconds=STALLED_3975["attempt_age_seconds"])
     lane = {"issue": 3975, "attempt": attempt, "state": "running", "issue_state": "closed"}

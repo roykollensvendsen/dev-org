@@ -3,7 +3,7 @@
 When a slice's pull request is merged, dev-org ticks the boxes of the
 criteria its verdicts checked and writes the ``done`` comment
 (BOARD-R25). The sentence helpers and the writer it shares with the
-other kinds stand in the package, :mod:`dev_org.core.comments`, which
+other kinds stand in the package, :mod:`dev_org.core.merge.gate.comments`, which
 they are read from when a comment is written.
 """
 
@@ -11,16 +11,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core import comments
-from dev_org.core.slice_parser import parse_slice
-from dev_org.core.verdicts import tick_criteria_in_body
+from dev_org.core.merge.gate import comments
+from dev_org.model.results.verdicts import tick_criteria_in_body
+from dev_org.model.slices.slice_parser import parse_slice
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
 
-    from dev_org.core.comments import CommentBoard, PostResult
-    from dev_org.core.verdicts import CriterionVerdict
+    from dev_org.core.merge.gate.comments import CommentBoard, PostResult
+    from dev_org.model.results.verdicts import CriterionVerdict
 
 
 def render_done_comment(

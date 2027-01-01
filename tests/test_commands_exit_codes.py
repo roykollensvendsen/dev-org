@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from dev_org import cli
-from dev_org.commands.commands import describe
+from dev_org.entries.commands.commands import describe
 
 
 def _listed_commands(capsys: pytest.CaptureFixture[str]) -> dict[str, dict[str, Any]]:

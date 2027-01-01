@@ -22,9 +22,11 @@ import re
 import sys
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org import board_wiring, cli_shell, hub_repo
-from dev_org.core import epic_drafts, requirement_refs
-from dev_org.core.requirement_epics import EPIC_LABEL
+from dev_org.core.plan.spec import epic_drafts, requirement_refs
+from dev_org.core.plan.spec.requirement_epics import EPIC_LABEL
+from dev_org.entries.cli import cli_shell
+from dev_org.foundation.support import hub_repo
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     import argparse

@@ -9,10 +9,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.state.store import InMemoryStore
+from dev_org.foundation.state.store import InMemoryStore
 
 if TYPE_CHECKING:
-    from dev_org.state.models import Attempt, Event, Task
+    from dev_org.foundation.state.models import Attempt, Event, Task
 
 
 class StatusOnly:

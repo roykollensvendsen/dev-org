@@ -17,11 +17,11 @@ import jsonschema
 import pytest
 
 from dev_org import cli
-from dev_org.commands import graph as graph_module
-from dev_org.commands import status as status_module
-from dev_org.core.board import BoardIssue
-from dev_org.state.models import Attempt, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.entries.commands import graph as graph_module
+from dev_org.entries.commands import status as status_module
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.board import BoardIssue
 
 SCHEMA_PATH = pathlib.Path(cli.__file__).parent / "schemas" / "dev-org.view.v1.json"
 

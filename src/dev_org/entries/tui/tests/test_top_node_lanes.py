@@ -5,8 +5,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.tui import command
-from dev_org.tui.node_lanes import NodeRow, configured
+from dev_org.entries.tui import command
+from dev_org.entries.tui.node_lanes import NodeRow, configured
 
 if TYPE_CHECKING:
     import pytest

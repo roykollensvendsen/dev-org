@@ -10,7 +10,7 @@ same names (DEL-R28, GEN-R37).
 The rule is *one form* : a path or a name is defined here and nowhere else, so
 two generations can never drift apart by one of them choosing a different file
 or a different branch prefix. The names of the labels already live, once, in
-:mod:`dev_org.core.labels` (BOARD-R9) ; this module does not repeat them. The
+:mod:`dev_org.model.names.labels` (BOARD-R9) ; this module does not repeat them. The
 name of a delivery branch follows GIT-R1, one branch per issue, and the tmux
 session the single ``devorg`` session of TMUX-R1.
 

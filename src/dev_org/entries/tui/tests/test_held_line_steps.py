@@ -10,10 +10,10 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.tui import widgets
-from dev_org.tui.tests.complexity_door import complexity
-from dev_org.tui.widgets import held_line
-from dev_org.tui.world import HELD, RED, YEL, Hub, Issue, World
+from dev_org.entries.tui import widgets
+from dev_org.entries.tui.tests.complexity_door import complexity
+from dev_org.entries.tui.widgets import held_line
+from dev_org.entries.tui.world import HELD, RED, YEL, Hub, Issue, World
 
 NARROW, WIDE = 80, 200
 #: The reasons as the view knows them; the first two wait for the owner, the third frees itself.

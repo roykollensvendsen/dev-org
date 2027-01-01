@@ -21,9 +21,9 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring
-from dev_org.core.board_loop import BoardLoop
-from dev_org.gateway.local import LocalBoard
+from dev_org.adapters.gateway.local import LocalBoard
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     from collections.abc import Callable

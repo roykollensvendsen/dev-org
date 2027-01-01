@@ -16,11 +16,11 @@ import jsonschema
 import pytest
 
 from dev_org import cli
-from dev_org.commands import status as status_module
-from dev_org.core.board import BoardIssue
-from dev_org.core.stored_board import STORED_NOTICE, open_issues, stored_edges
-from dev_org.state.models import BacklogTask
-from dev_org.state.store import InMemoryStore
+from dev_org.core.board.store.stored_board import STORED_NOTICE, open_issues, stored_edges
+from dev_org.entries.commands import status as status_module
+from dev_org.foundation.state.models import BacklogTask
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.board import BoardIssue
 
 SCHEMA_PATH = pathlib.Path(cli.__file__).parent / "schemas" / "dev-org.view.v1.json"
 _AT = datetime(2026, 12, 26, 9, 0, tzinfo=UTC)

@@ -6,10 +6,10 @@ import contextlib
 import json
 from typing import TYPE_CHECKING
 
-from dev_org.commands import repeat_wiring
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop.loop import BoardLoop
-from dev_org.core.repeat_guard import TITLE_MARK
+from dev_org.core.board.loop.board_loop.loop import BoardLoop
+from dev_org.core.board.loop.repeat_guard import TITLE_MARK
+from dev_org.entries.commands.work import repeat_wiring
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

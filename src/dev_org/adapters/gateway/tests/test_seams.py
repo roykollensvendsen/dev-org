@@ -26,14 +26,15 @@ import pytest
 if TYPE_CHECKING:
     import pathlib
 
-from dev_org import cli, service
-from dev_org.commands import show as show_module
-from dev_org.core import hub_checks
-from dev_org.core.log import FileLogStore
-from dev_org.gateway.board_dir import BOARD_DIR_ENV
-from dev_org.gateway.clock import CLOCK_ENV, Clock
-from dev_org.gateway.engine_script import SCRIPT_ENV, ScriptedEngine
-from dev_org.gateway.github_dir import GITHUB_DIR_ENV
+from dev_org import cli
+from dev_org.adapters.gateway.board_dir import BOARD_DIR_ENV
+from dev_org.adapters.gateway.clock import CLOCK_ENV, Clock
+from dev_org.adapters.gateway.engine_script import SCRIPT_ENV, ScriptedEngine
+from dev_org.adapters.gateway.github_dir import GITHUB_DIR_ENV
+from dev_org.core.observe.log.log import FileLogStore
+from dev_org.entries.commands import show as show_module
+from dev_org.model.machines import hub_checks
+from dev_org.service.loop import service
 
 DAY = "2026-12-02"
 

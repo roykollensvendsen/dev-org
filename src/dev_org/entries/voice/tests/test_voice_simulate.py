@@ -15,15 +15,15 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.state import forms
-from dev_org.voice import plugin as plugin_module
+from dev_org.entries.voice import plugin as plugin_module
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.voice.plugin import VoicePlugin
+    from dev_org.entries.voice.plugin import VoicePlugin
 
-FIXTURE = pathlib.Path(__file__).resolve().parents[4] / "example" / "shop"
+FIXTURE = pathlib.Path(__file__).resolve().parents[5] / "example" / "shop"
 
 #: The recordings open now, each the paths opened or listed during it; empty when none is on.
 _SEEN: list[list[str]] = []

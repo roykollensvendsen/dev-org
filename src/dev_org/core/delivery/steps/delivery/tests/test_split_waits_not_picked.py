@@ -18,22 +18,22 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_board_loop import issue as slice_issue
 
-from dev_org.commands import ready_check as ready_check_module
-from dev_org.core.board import BoardIssue, pick, slice_reasons
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery import (
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.steps.delivery import (
     LABEL_NEEDS_SPLIT,
     DeliveryRunner,
     IssueLabelGateway,
 )
-from dev_org.core.delivery.tests.test_delivery import (
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import (
     BudgetReachedEngine,
     FakeBoard,
     ReleasingFakeGit,
     ReleasingGateway,
 )
-from dev_org.core.labels import NEEDS_SPLIT_LABEL
-from dev_org.core.lifecycle import OUTCOME_PARTIAL
+from dev_org.entries.commands import ready_check as ready_check_module
+from dev_org.model.board.board import BoardIssue, pick, slice_reasons
+from dev_org.model.board.lifecycle import OUTCOME_PARTIAL
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL
 
 if TYPE_CHECKING:
     import pathlib

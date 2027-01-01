@@ -8,12 +8,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop.run_state import RunState
-from dev_org.core.decision_hold import read_statuses
-from dev_org.core.flow.ready_top_blocker import RULE, ReadyTopBlocker
-from dev_org.core.idle_watch.idle import IDLE_LIMIT_S, IdleWatch
-from dev_org.loop_wiring.flow_watch import ready_blocker_watch
+from dev_org.core.board.loop.board_loop.run_state import RunState
+from dev_org.core.observe.flow.flow.ready_top_blocker import RULE, ReadyTopBlocker
+from dev_org.core.observe.watch.idle_watch.idle import IDLE_LIMIT_S, IdleWatch
+from dev_org.model.backlog.decision_hold import read_statuses
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring.flow_watch import ready_blocker_watch
 
 if TYPE_CHECKING:
     from pathlib import Path

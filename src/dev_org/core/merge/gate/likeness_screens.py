@@ -55,17 +55,17 @@ RECORDED_PREFIXES = ("tab-", "stats-")
 
 #: Files that draw one known part of the view; any other file may draw every screen.
 _DRAWN_BY = (
-    ("src/dev_org/tui/quality", ("tab-quality",)),
-    ("src/dev_org/tui/stats", ("tab-stats",)),
-    ("src/dev_org/tui/upkeep.py", ("tab-upkeep",)),
-    ("src/dev_org/tui/project_parts.py", PROJECT_TABS),
-    ("src/dev_org/tui/shots_", PROJECT_TABS),
+    ("src/dev_org/entries/tui/quality", ("tab-quality",)),
+    ("src/dev_org/entries/tui/stats", ("tab-stats",)),
+    ("src/dev_org/entries/tui/upkeep.py", ("tab-upkeep",)),
+    ("src/dev_org/entries/tui/project_parts.py", PROJECT_TABS),
+    ("src/dev_org/entries/tui/shots_", PROJECT_TABS),
     ("docs/design/tui-demo/shots/real/project-", PROJECT_TABS),
     ("docs/design/tui-demo/shots/real/stats-", ("tab-stats",)),
 )
 
 #: The code that takes the pictures, ``tui/shots*.py``; no user ever sees what it draws.
-_PICTURE_CODE = "src/dev_org/tui/shots"
+_PICTURE_CODE = "src/dev_org/entries/tui/shots"
 
 #: Recorded pictures of a project tab, which the comparison never renders.
 #: A change to one of these could look "identical" while its tab changed (issue

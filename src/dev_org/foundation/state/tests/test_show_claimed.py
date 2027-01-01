@@ -11,12 +11,13 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, cli
-from dev_org.commands import show as show_command
-from dev_org.commands.status import show_gather
-from dev_org.core.board import BoardIssue
-from dev_org.state.models import Attempt, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org import cli
+from dev_org.entries.commands import show as show_command
+from dev_org.entries.commands.status import show_gather
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     import pytest

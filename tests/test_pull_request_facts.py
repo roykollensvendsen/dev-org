@@ -10,7 +10,7 @@ dev-org's own facts are kept even then.
 
 from __future__ import annotations
 
-from dev_org.core.pull_request import PullRequestRecord, pull_request_object
+from dev_org.core.board.issues.pull_request import PullRequestRecord, pull_request_object
 
 
 def test_without_github_facts_github_owned_fields_read_not_known():

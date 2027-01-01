@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from dev_org.gateway.github.main_watch import REVERT_MARK, GitHubMainWatchMixin
+from dev_org.adapters.gateway.github.main_watch import REVERT_MARK, GitHubMainWatchMixin
 
 
 class PullsHost(GitHubMainWatchMixin):

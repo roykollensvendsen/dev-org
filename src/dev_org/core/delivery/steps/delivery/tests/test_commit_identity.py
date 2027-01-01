@@ -17,10 +17,10 @@ from typing import TYPE_CHECKING, Any, cast
 import pytest
 from tests.test_scenario_uncommitted import ISSUE, LEFTOVER, _case, _hold_solution
 
-from dev_org.agents.scripted_engine import ScriptedEngine
-from dev_org.core.delivery import DeliveryRunner
-from dev_org.core.delivery.tests.test_draft_closes_after_three import _Gateway
-from dev_org.core.delivery_identity import delivery_identity
+from dev_org.adapters.agents.scripted_engine import ScriptedEngine
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.core.delivery.steps.delivery.tests.test_draft_closes_after_three import _Gateway
+from dev_org.model.results.delivery_identity import delivery_identity
 
 if TYPE_CHECKING:
     import pathlib

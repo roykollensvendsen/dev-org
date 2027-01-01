@@ -39,8 +39,8 @@ import secrets
 import psycopg
 from psycopg import conninfo
 
-from dev_org.core.attempt_claim import pid_alive
-from dev_org.state.backup import STORE_TABLES
+from dev_org.core.delivery.attempts.attempt_claim import pid_alive
+from dev_org.foundation.state.backup import STORE_TABLES
 
 #: The operational database, where pilot history lives (and which a test run
 #: must never touch). All five modules shared this name in their default DSN

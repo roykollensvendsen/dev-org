@@ -8,10 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from dev_org import cli, cli_errors, quality_reading
-from dev_org.agents.move.python import PythonMover, definition_offset
-from dev_org.agents.quality_rust import RustAdapter
-from dev_org.core.adapter_contracts.move import MISSING, NO_MOVER
+from dev_org import cli
+from dev_org.adapters.agents.move.python import PythonMover, definition_offset
+from dev_org.adapters.agents.quality_rust import RustAdapter
+from dev_org.model.contracts.adapter_contracts.move import MISSING, NO_MOVER
+from dev_org.service.journal import quality_reading
+from dev_org.service.loop import cli_errors
 
 pytest.importorskip("rope")
 
@@ -91,7 +93,7 @@ def test_definition_offset_finds_functions_classes_and_variables() -> None:
 
 
 def test_the_architecture_skill_sends_engines_to_dev_org_move_first() -> None:
-    skill = Path(__file__).resolve().parents[4] / "skills" / "dev-org-architecture" / "SKILL.md"
+    skill = Path(__file__).resolve().parents[5] / "skills" / "dev-org-architecture" / "SKILL.md"
     text = skill.read_text(encoding="utf-8")
     assert "try `dev-org move SOURCE NAME TARGET` first" in text
     assert "Edit by hand only what the tool cannot do" in text

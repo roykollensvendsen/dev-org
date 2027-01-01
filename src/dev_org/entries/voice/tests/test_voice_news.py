@@ -21,12 +21,12 @@ from typing import Any
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.voice import news as news_module
-from dev_org.voice.look import LookService, load_snapshot
-from dev_org.voice.news import MAX_SENTENCES, NEWS_LEAD, NewsStore, build_news, news_item
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.entries.voice import news as news_module
+from dev_org.entries.voice.look import LookService, load_snapshot
+from dev_org.entries.voice.news import MAX_SENTENCES, NEWS_LEAD, NewsStore, build_news, news_item
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 FIXTURE = ROOT / "example" / "shop"
 BASENOW = datetime(2026, 12, 2, 8, 31, tzinfo=UTC)
 

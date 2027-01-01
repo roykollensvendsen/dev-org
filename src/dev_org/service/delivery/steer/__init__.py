@@ -1,6 +1,6 @@
 """Who may steer a running session, and the evidence a steer leaves (issue #1652).
 
-Moved out of ``dev_org.service`` unchanged (slice S5 of the module map): the
+Moved out of ``dev_org.service.loop.service`` unchanged (slice S5 of the module map): the
 role check, the task -> session lookup on the durable log, the operator's
 verified scope, and the admission and consumption events a steer records.
 """
@@ -11,13 +11,14 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org import cli_errors, issued_tokens
-from dev_org.access_levels import AccessLevel, role_access_level
-from dev_org.agents.session_steer import SessionSteer, SteerError
-from dev_org.follow.watch import durable_events
-from dev_org.hub_store import open_hub_store
-from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
-from dev_org.state.models import Event
+from dev_org.adapters.agents.session_steer import SessionSteer, SteerError
+from dev_org.foundation.state.models import Event
+from dev_org.foundation.support import issued_tokens
+from dev_org.foundation.support.access_levels import AccessLevel, role_access_level
+from dev_org.foundation.support.identity import IdentityDeniedError, PrincipalContext, verify_identity
+from dev_org.service.hosts.hub_store import open_hub_store
+from dev_org.service.journal.follow.watch import durable_events
+from dev_org.service.loop import cli_errors
 
 if TYPE_CHECKING:
     import argparse

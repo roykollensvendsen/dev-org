@@ -11,10 +11,11 @@ import ast
 import inspect
 from typing import TYPE_CHECKING
 
-from dev_org import cli, settings
-from dev_org.commands import project as command
-from dev_org.core import requirement_epics as check
-from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
+from dev_org import cli
+from dev_org.adapters.gateway.local import LocalBoard, LocalBoardAdapter
+from dev_org.core.plan.spec import requirement_epics as check
+from dev_org.entries.commands import project as command
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -72,5 +73,5 @@ def _imported_modules(module: ModuleType) -> set[str]:
 def test_criterion_three_the_check_reads_epics_through_the_contract_only() -> None:
     """The check and its command reach the epics through the board contract, never a gateway."""
     imported = _imported_modules(check) | _imported_modules(command)
-    assert "dev_org.core.adapter_contracts.board" in imported
-    assert not [name for name in imported if name.startswith("dev_org.gateway")]
+    assert "dev_org.model.contracts.adapter_contracts.board" in imported
+    assert not [name for name in imported if name.startswith("dev_org.adapters.gateway")]

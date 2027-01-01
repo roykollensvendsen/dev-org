@@ -13,17 +13,20 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from dev_org import cli, cli_shell, cli_view, service, settings, tmux_view
-from dev_org.commands import attach as _attach_cmd
-from dev_org.commands.tmux import _tmux_state
-from dev_org.core.log import make_record
-from dev_org.core.tmux import TmuxSessions
-from dev_org.core.views import overview, windows
-from dev_org.core.work_view import STALE_AFTER, WorkView
-from dev_org.state.models import Attempt, Event, Task
-from dev_org.state.store import InMemoryStore
-from dev_org.state.trace_event import event_from_trace
-from dev_org.trace_records import trace as follow_trace
+from dev_org import cli
+from dev_org.core.board.issues.work_view import STALE_AFTER, WorkView
+from dev_org.core.observe.log.log import make_record
+from dev_org.core.observe.views.views import overview, windows
+from dev_org.core.run.sessions.tmux import TmuxSessions
+from dev_org.entries.cli import cli_shell, cli_view
+from dev_org.entries.commands import attach as _attach_cmd
+from dev_org.entries.commands.tmux import _tmux_state
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.state.trace_event import event_from_trace
+from dev_org.foundation.state.trace_records import trace as follow_trace
+from dev_org.service import settings
+from dev_org.service.loop import service, tmux_view
 
 
 class FakeTmux:

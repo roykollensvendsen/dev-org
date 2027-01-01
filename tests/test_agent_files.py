@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.board_files import EXPERT_LIMIT
+from dev_org.model.board.board_files import EXPERT_LIMIT
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "skills"
@@ -94,7 +94,7 @@ def test_a_domain_expert_names_what_it_covers_and_only_skills_that_exist(expert:
 
 
 def test_the_terminal_view_s_agent_file_names_its_skills_the_same_way() -> None:
-    agents = ROOT / "src" / "dev_org" / "tui" / "AGENTS.md"
+    agents = ROOT / "src" / "dev_org" / "entries" / "tui" / "AGENTS.md"
     named = _named_skills(agents)
     assert "dev-org-tui-responsiveness" in named
     assert "dev-org-tui-walkthrough" in named

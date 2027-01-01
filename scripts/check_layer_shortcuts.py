@@ -27,8 +27,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
 import check_shortcuts
 
-from dev_org.core.quality import profile as quality_profile
-from dev_org.core.quality.shortcuts import ADAPTERS, INTERFACES
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.core.observe.quality.quality.shortcuts import ADAPTERS, INTERFACES
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

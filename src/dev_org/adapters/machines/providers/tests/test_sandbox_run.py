@@ -32,22 +32,29 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import delivery_wiring
-from dev_org.agents.quality_python import complexity, noqa_count
-from dev_org.attempts import sandbox_job
-from dev_org.commands import sandbox as sandbox_cmd
-from dev_org.providers import jobs as jobs_module
-from dev_org.providers.job_request import JobRequest
-from dev_org.providers.jobs import KEY_PREFIX, ROOM_BUNDLE, ROOM_CHECKOUT, JobResult, new_key, run_job
-from dev_org.providers.sandbox_io import (
+from dev_org.adapters.agents.quality_python import complexity, noqa_count
+from dev_org.adapters.machines.providers import jobs as jobs_module
+from dev_org.adapters.machines.providers.job_request import JobRequest
+from dev_org.adapters.machines.providers.jobs import (
+    KEY_PREFIX,
+    ROOM_BUNDLE,
+    ROOM_CHECKOUT,
+    JobResult,
+    new_key,
+    run_job,
+)
+from dev_org.adapters.machines.providers.sandbox_io import (
     ExecResult,
     FakeSandbox,
     SandboxError,
     SandboxSpec,
     UnsupportedOperation,
 )
-from dev_org.providers.spend import CAP_SETTING, GO_SWITCH, SpendGuard, SpendRefused
-from dev_org.state.operation_journal import PostgresOperationJournal
+from dev_org.adapters.machines.providers.spend import CAP_SETTING, GO_SWITCH, SpendGuard, SpendRefused
+from dev_org.entries.commands import sandbox as sandbox_cmd
+from dev_org.foundation.state.operation_journal import PostgresOperationJournal
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.delivery.attempts import sandbox_job
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

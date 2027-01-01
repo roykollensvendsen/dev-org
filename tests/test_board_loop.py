@@ -24,19 +24,9 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.loop_lanes import then, wait_for_lanes
 
-from dev_org import board_wiring, checkout_staleness, cli, hub_facts, loop_control, service, stuck_pr_wiring
-from dev_org.commands import ready_check as ready_check_module
-from dev_org.commands import workspace_round
-from dev_org.core.board import (
-    BoardIssue,
-    dependency_states,
-    eligible,
-    open_dependencies,
-    pick,
-    select,
-    slice_reasons,
-)
-from dev_org.core.board_loop import (
+from dev_org import cli
+from dev_org.adapters.gateway.local import LocalBoard
+from dev_org.core.board.loop.board_loop import (
     CHECKS_BROKEN_AFTER,
     CHECKS_BROKEN_RECOVERY_S,
     ENGINE_RECOVERY_S,
@@ -45,11 +35,24 @@ from dev_org.core.board_loop import (
     CheckoutStaleError,
     CheckoutStatus,
 )
-from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
-from dev_org.core.log import FileLogStore, LoopLog
-from dev_org.core.merge import MergePolicy, MergeService
-from dev_org.gateway.local import LocalBoard
-from dev_org.loop_wiring import merge_pass
+from dev_org.core.merge.steps.merge import MergePolicy, MergeService
+from dev_org.core.observe.log.log import FileLogStore, LoopLog
+from dev_org.entries.commands import ready_check as ready_check_module
+from dev_org.entries.commands.work import workspace_round
+from dev_org.model.board.board import (
+    BoardIssue,
+    dependency_states,
+    eligible,
+    open_dependencies,
+    pick,
+    select,
+    slice_reasons,
+)
+from dev_org.model.board.board_states import BoardUnreadableError, BoardWriteError
+from dev_org.service.board import stuck_pr_wiring
+from dev_org.service.hosts import board_wiring, hub_facts
+from dev_org.service.loop import checkout_staleness, loop_control, service
+from dev_org.service.loop.loop_wiring import merge_pass
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -560,7 +563,9 @@ def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
     monkeypatch.setattr(merge_pass, "loop_blockage_check", lambda _repo: lambda: False)
     monkeypatch.setattr(merge_pass, "loop_propose_splits", lambda _repo, _fetch: lambda: "")
     # The daily sum of stops reads the board's open issues too (issue #4500).
-    monkeypatch.setattr("dev_org.commands.work.daily_losses_watch", lambda *_args, **_kwargs: _NoWatch())
+    monkeypatch.setattr(
+        "dev_org.entries.commands.work.daily_losses_watch", lambda *_args, **_kwargs: _NoWatch()
+    )
 
     args = argparse.Namespace(
         repo="owner/repo",

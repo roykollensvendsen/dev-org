@@ -15,16 +15,16 @@ from typing import TYPE_CHECKING
 import pytest
 from textual.widgets import DataTable
 
-from dev_org.commands.follow import follow_document
-from dev_org.trace_records.trace_tail import TraceTail
-from dev_org.tui import command, widgets
-from dev_org.tui.tests.test_top_live_refresh import NOW, _write_big
-from dev_org.tui.top import DevOrgTop
+from dev_org.entries.commands.follow import follow_document
+from dev_org.entries.tui import command, widgets
+from dev_org.entries.tui.tests.test_top_live_refresh import NOW, _write_big
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.foundation.state.trace_records.trace_tail import TraceTail
 
 if TYPE_CHECKING:
     import pathlib
 
-    from dev_org.tui.world import World
+    from dev_org.entries.tui.world import World
 
 # The keys the owner times: Enter opens the project row and Esc comes back, Tab
 # moves to the next table, then each section key.

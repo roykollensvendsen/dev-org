@@ -2,7 +2,7 @@
 
 A complete board read names every open issue and open pull request. A number
 the last complete read saw open that this one does not has closed, so it is
-read once from GitHub and kept by :mod:`dev_org.backlog.archive`, which a
+read once from GitHub and kept by :mod:`dev_org.foundation.archive.backlog.archive`, which a
 later lookup reads without GitHub. Best effort: a failed read keeps nothing.
 """
 
@@ -11,12 +11,12 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
-from dev_org.backlog import archive
+from dev_org.foundation.archive.backlog import archive
 
 if TYPE_CHECKING:
     from collections.abc import Collection
 
-    from dev_org.core.adapter_contracts.gateway import GhRunner
+    from dev_org.model.contracts.adapter_contracts.gateway import GhRunner
 
 #: The most closed tasks one look reads, so a first look on a big board stays short.
 MOST_PER_LOOK = 20

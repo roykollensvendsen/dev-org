@@ -13,9 +13,9 @@ from typing import cast
 
 import pytest
 
-from dev_org.core.log import CLAIMED_FIELDS, ENGINE_SOURCED, make_record
-from dev_org.core.log_catalogue import EVENT_CATALOGUE
-from dev_org.core.views.log_view import GAP, TIME_WIDTH, WORD_WIDTH, LogView, render
+from dev_org.core.observe.log.log import CLAIMED_FIELDS, ENGINE_SOURCED, make_record
+from dev_org.core.observe.log.log_catalogue import EVENT_CATALOGUE
+from dev_org.core.observe.views.views.log_view import GAP, TIME_WIDTH, WORD_WIDTH, LogView, render
 
 #: A wide issue number, so the issue column is wider than its least (LOG-R10).
 ISSUE = 60870

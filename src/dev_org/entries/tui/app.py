@@ -20,11 +20,10 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from dev_org import cli_view
-from dev_org.commands import file_slots
-from dev_org.tui import health as health_view
-from dev_org.tui import model
-from dev_org.tui.model import (
+from dev_org.entries.cli import cli_view, file_slots
+from dev_org.entries.tui import health as health_view
+from dev_org.entries.tui import model
+from dev_org.entries.tui.model import (
     LEVELS,
     MACHINES,
     SCREEN_TARGETS,

@@ -14,13 +14,20 @@ from tests.test_architecture import DECLARED_USES, SRC, undeclared_imports
 from tests.test_module_uses_declared import imported_names
 
 from dev_org import cli
-from dev_org.commands import modules as module_map
+from dev_org.entries.commands import modules as module_map
 
 if TYPE_CHECKING:
     import pathlib
 
-#: Each entry's folder, with the other entry's.
-ENTRIES = [("mcp", "rest"), ("rest", "mcp")]
+#: Each entry's dotted name below ``dev_org``, with the other entry's (ADR-DEV-047 layer folders).
+MCP = "entries.api.mcp"
+REST = "entries.api.rest"
+ENTRIES = [(MCP, REST), (REST, MCP)]
+
+
+def _folder(entry: str) -> pathlib.Path:
+    """The entry's folder below ``src/dev_org``."""
+    return SRC.joinpath(*entry.split("."))
 
 
 def _unused_uses(module: module_map.Module) -> list[str]:
@@ -38,26 +45,28 @@ def _printed_block(text: str, name: str) -> list[str]:
     return lines[start:end]
 
 
-@pytest.mark.parametrize("entry", ["mcp", "rest"])
+@pytest.mark.parametrize("entry", [MCP, REST])
 def test_each_entry_lists_exactly_the_modules_it_imports(entry: str) -> None:
-    declared = module_map.read_module(SRC / entry / DECLARED_USES)
+    declared = module_map.read_module(_folder(entry) / DECLARED_USES)
     assert declared.name == f"dev_org.{entry}"
     assert declared.uses, "the entry's module.toml lists no uses"
-    assert undeclared_imports(SRC / entry) == []
+    assert undeclared_imports(_folder(entry)) == []
     assert _unused_uses(declared) == [], "listed under uses, but no file of the entry imports it"
 
 
 @pytest.mark.parametrize(("entry", "other"), ENTRIES)
 def test_an_undeclared_import_is_refused(entry: str, other: str, tmp_path: pathlib.Path) -> None:
-    declared = module_map.read_module(SRC / entry / DECLARED_USES)
+    declared = module_map.read_module(_folder(entry) / DECLARED_USES)
     assert not [use for use in declared.uses or () if module_map.within(use.module, f"dev_org.{other}")]
 
-    sample = shutil.copytree(SRC / entry, tmp_path / entry, ignore=shutil.ignore_patterns("__pycache__"))
+    sample = shutil.copytree(
+        _folder(entry), tmp_path / entry.rsplit(".", 1)[-1], ignore=shutil.ignore_patterns("__pycache__")
+    )
     (sample / "stray.py").write_text(
-        f"from dev_org.core.limits import Limits\nfrom dev_org.{other} import service\n"
+        f"from dev_org.core.board.loop.limits import Limits\nfrom dev_org.{other} import service\n"
     )
     assert undeclared_imports(sample) == [
-        f"dev_org.{entry} (stray.py) imports dev_org.core.limits.Limits, which it does not declare",
+        f"dev_org.{entry} (stray.py) imports dev_org.core.board.loop.limits.Limits, which it does not declare",
         f"dev_org.{entry} (stray.py) imports dev_org.{other}.service, which it does not declare",
     ]
 
@@ -70,7 +79,7 @@ def test_both_entries_use_the_entry_service(capsys: pytest.CaptureFixture[str]) 
     """
     assert cli.main(["modules"]) == 0
     printed = capsys.readouterr().out
-    for entry in ("mcp", "rest"):
+    for entry in (MCP, REST):
         block = _printed_block(printed, f"dev_org.{entry}")
-        assert "  -> dev_org.entry_service [module]" in block
-        assert "  -> dev_org.service [module]" not in block
+        assert "  -> dev_org.service.loop.entry_service [module]" in block
+        assert "  -> dev_org.service.loop.service [module]" not in block

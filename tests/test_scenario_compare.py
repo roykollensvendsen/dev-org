@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from dev_org.core.scenario_compare import STEPS, case_changes, change_text, compare_newest, newest_pair
+from dev_org.core.generation.scenarios.scenario_compare import (
+    STEPS,
+    case_changes,
+    change_text,
+    compare_newest,
+    newest_pair,
+)
 
 
 def _run(started: str, *cases: dict[str, object], scenario: str = "synthetic") -> dict[str, object]:

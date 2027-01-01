@@ -1,6 +1,6 @@
 # The idle watch
 
-Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -37,5 +37,5 @@ of `core/flow/last_look.py` and the send-back event names of
 
 ## Skills it loads
 
-- [dev-org-flow-diagnosis](../../../../skills/dev-org-flow-diagnosis/SKILL.md)
-- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-flow-diagnosis](../../../../../../skills/dev-org-flow-diagnosis/SKILL.md)
+- [dev-org-architecture](../../../../../../skills/dev-org-architecture/SKILL.md)

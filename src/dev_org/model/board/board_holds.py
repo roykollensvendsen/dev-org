@@ -4,7 +4,7 @@ Working out from the open pull requests which issues they hold (by the issue
 their branch names, and by the closing keywords their body carries) keeps one
 job apart from the board's selection (issue #4075): the board read and the
 retry rules both ask this, and the board keeps its size under the limit.
-``dev_org.core.board`` re-exports the four public names, so its callers do not
+``dev_org.model.board.board`` re-exports the four public names, so its callers do not
 change.
 
 The rules read a pull request as a plain mapping and take ``branch_issue`` as
@@ -18,8 +18,8 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.delivery_error import DeliveryRefusedError
-from dev_org.core.labels import ACCEPTED_LABEL, PARTIAL_LABEL, READY_LABEL
+from dev_org.model.contracts.delivery_error import DeliveryRefusedError
+from dev_org.model.names.labels import ACCEPTED_LABEL, PARTIAL_LABEL, READY_LABEL
 
 if TYPE_CHECKING:
     import collections.abc

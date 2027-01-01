@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from dev_org import session_history_wiring, steer
-from dev_org.cli_errors import read_refused
-from dev_org.cli_shell import CliError, Exit, result, unreachable, usage
+from dev_org.entries.cli.cli_shell import CliError, Exit, result, unreachable, usage
+from dev_org.service.delivery import session_history_wiring, steer
+from dev_org.service.loop.cli_errors import read_refused
 
 if TYPE_CHECKING:
     import argparse

@@ -9,8 +9,8 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from dev_org.core import labels
-from dev_org.loop_control import start as loop_start
+from dev_org.model.names import labels
+from dev_org.service.loop.loop_control import start as loop_start
 
 
 class LabelGateway:

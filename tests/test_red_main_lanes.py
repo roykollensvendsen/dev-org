@@ -9,10 +9,16 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass
 
-from dev_org.core.main_watch import TITLE_MARK, MainRun
-from dev_org.core.main_watch_step import MainWatchStep
-from dev_org.core.red_main_bound import LANES_FULL, RED_TOO_LONG, UNKNOWN, LaneRoom, waiting_for_main
-from dev_org.core.red_runs import waits_for_main_lines
+from dev_org.core.merge.main_watch.main_watch import TITLE_MARK, MainRun
+from dev_org.core.merge.main_watch.main_watch_step import MainWatchStep
+from dev_org.core.merge.main_watch.red_main_bound import (
+    LANES_FULL,
+    RED_TOO_LONG,
+    UNKNOWN,
+    LaneRoom,
+    waiting_for_main,
+)
+from dev_org.model.results.red_runs import waits_for_main_lines
 
 T0 = dt.datetime(2026, 12, 23, 9, 56, tzinfo=dt.UTC)
 TEST = "tests/test_flow.py::test_a_test_no_pull_request_touched"

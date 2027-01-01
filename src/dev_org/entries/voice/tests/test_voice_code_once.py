@@ -14,15 +14,15 @@ import shutil
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from dev_org.voice import plugin as plugin_module
-from dev_org.voice.codes import CodeStore
-from dev_org.voice.look import LookService
-from dev_org.voice.steer import SteerService
+from dev_org.entries.voice import plugin as plugin_module
+from dev_org.entries.voice.codes import CodeStore
+from dev_org.entries.voice.look import LookService
+from dev_org.entries.voice.steer import SteerService
 
 if TYPE_CHECKING:
     import pytest
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 FIXTURE = ROOT / "example" / "shop"
 NOW = datetime(2026, 12, 2, 8, 31, tzinfo=UTC)
 SAY_TEXT = "Keep the currency symbol in front of the amount."

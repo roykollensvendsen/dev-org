@@ -5,12 +5,15 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.core import delivery, delivery_error
+from dev_org.core.delivery.steps import delivery
+from dev_org.model.contracts import delivery_error
 
 #: The board loop's own folder, whose files may not reach into the runner.
-BOARD_LOOP = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org" / "core" / "board_loop"
+BOARD_LOOP = (
+    pathlib.Path(__file__).resolve().parents[7] / "src" / "dev_org" / "core" / "board" / "loop" / "board_loop"
+)
 #: The delivery runner's package.
-RUNNER = "dev_org.core.delivery"
+RUNNER = "dev_org.core.delivery.steps.delivery"
 
 
 def _imported_names(source: str) -> set[str]:
@@ -21,7 +24,7 @@ def _imported_names(source: str) -> set[str]:
             names.update(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
             # A relative import is resolved from the board loop's own package.
-            package = ["dev_org", "core", "board_loop"]
+            package = ["dev_org", "core", "board", "loop", "board_loop"]
             above = package[: len(package) - node.level + 1] if node.level else []
             parts = [*above, *filter(None, [node.module])]
             names.update(".".join([*parts, alias.name]) for alias in node.names)
@@ -37,21 +40,21 @@ def test_both_names_give_the_same_refusal_classes() -> None:
     """The shared file defines both classes, and the runner offers the very same ones."""
     assert delivery.DeliveryRefusedError is delivery_error.DeliveryRefusedError
     assert delivery.DeliveryRefusal is delivery_error.DeliveryRefusal
-    assert delivery_error.DeliveryRefusedError.__module__ == "dev_org.core.delivery_error"
-    assert delivery_error.DeliveryRefusal.__module__ == "dev_org.core.delivery_error"
+    assert delivery_error.DeliveryRefusedError.__module__ == "dev_org.model.contracts.delivery_error"
+    assert delivery_error.DeliveryRefusal.__module__ == "dev_org.model.contracts.delivery_error"
 
 
 def test_every_form_of_runner_import_is_seen() -> None:
     """The reader below catches each way to import the runner, and not its shared neighbour."""
     for line in (
-        "import dev_org.core.delivery",
-        "from dev_org.core import delivery",
-        "from dev_org.core.delivery import DeliveryRunner",
-        "from dev_org.core.delivery.errors import DeliveryError",
-        "from ..delivery import DeliveryRunner",
+        "import dev_org.core.delivery.steps.delivery",
+        "from dev_org.core.delivery.steps import delivery",
+        "from dev_org.core.delivery.steps.delivery import DeliveryRunner",
+        "from dev_org.core.delivery.steps.delivery.errors import DeliveryError",
+        "from ....delivery.steps.delivery import DeliveryRunner",
     ):
         assert _runner_imports(line), line
-    assert not _runner_imports("from dev_org.core.delivery_error import DeliveryRefusedError")
+    assert not _runner_imports("from dev_org.model.contracts.delivery_error import DeliveryRefusedError")
 
 
 def test_the_board_loop_imports_nothing_from_the_runner() -> None:

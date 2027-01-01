@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.tmux import own
-from dev_org.core.tmux.names import (
+from dev_org.core.run.sessions.tmux import own
+from dev_org.core.run.sessions.tmux.names import (
     DEVORG,
     OWNED_MARK,
     TmuxResult,
@@ -20,7 +20,7 @@ from dev_org.core.tmux.names import (
     session_target,
     window_target,
 )
-from dev_org.core.tmux.transcript_pane import fit_transcript_pane
+from dev_org.core.run.sessions.tmux.transcript_pane import fit_transcript_pane
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -167,7 +167,7 @@ class DevorgFrame:
         ``TMUX-R22``/``TMUX-R23`` — while the loop runs and a tmux server is
         up, the caller calls this at least every 5 seconds: it lays the frame
         (``status``/``loop``), opens a window for every issue in the list
-        (those with a live attempt, ``dev_org.core.tmux.live``) and closes
+        (those with a live attempt, ``dev_org.core.run.sessions.tmux.live``) and closes
         every other delivery window dev-org marked, however its delivery ended,
         so the session comes back at once as a new one when the whole ``devorg``
         session is closed. The caller decides the issue list from the log, so

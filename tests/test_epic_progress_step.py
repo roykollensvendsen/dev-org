@@ -13,18 +13,18 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from dev_org import settings
-from dev_org.core import ready_on_ci_round, stranded_drafts
-from dev_org.core.merge import front as merge_front
-from dev_org.core.stall import watch as stall_watch
-from dev_org.gateway.github.issue_history import GitHubIssueHistoryMixin
-from dev_org.loop_wiring import leak_watch, merge_pass, merge_step
+from dev_org.adapters.gateway.github.issue_history import GitHubIssueHistoryMixin
+from dev_org.core.merge.drafts import ready_on_ci_round, stranded_drafts
+from dev_org.core.merge.steps.merge import front as merge_front
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.service import settings
+from dev_org.service.loop.loop_wiring import leak_watch, merge_pass, merge_step
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
 
 EPIC = 10
 OPERATORS_WORDS = "## Outcome\n\nA customer goes from a full cart to a paid order.\n"

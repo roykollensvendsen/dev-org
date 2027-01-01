@@ -13,21 +13,21 @@ from tests.test_architecture import DECLARED_USES, SRC, undeclared_imports
 from tests.test_module_uses_declared import imported_names
 
 from dev_org import cli
-from dev_org.commands import modules as module_map
+from dev_org.entries.commands import modules as module_map
 
 if TYPE_CHECKING:
     import pathlib
 
     import pytest
 
-QUALITY = SRC / "core" / "quality"
-NAME = "dev_org.core.quality"
+QUALITY = SRC / "core" / "observe" / "quality" / "quality"
+NAME = "dev_org.core.observe.quality.quality"
 BLOCK = [
     NAME,
-    "  -> dev_org.core.adapter_contracts [module]",
-    "  -> dev_org.core.runner [module]",
-    "  -> dev_org.graph [module]",
-    "  -> dev_org.state.forms [module]",
+    "  -> dev_org.model.contracts.adapter_contracts [module]",
+    "  -> dev_org.core.generation.build.runner [module]",
+    "  -> dev_org.foundation.support.graph [module]",
+    "  -> dev_org.foundation.state.forms [module]",
 ]
 
 
@@ -55,10 +55,12 @@ def test_an_unlisted_import_from_the_quality_code_is_refused(tmp_path: pathlib.P
     sample = tmp_path / "quality"
     sample.mkdir()
     shutil.copy(QUALITY / DECLARED_USES, sample / DECLARED_USES)
-    (sample / "fine.py").write_text("from dev_org.core.adapter_contracts.language import FileFacts\n")
-    (sample / "stray.py").write_text("from dev_org.settings import Setting\n")
+    (sample / "fine.py").write_text(
+        "from dev_org.model.contracts.adapter_contracts.language import FileFacts\n"
+    )
+    (sample / "stray.py").write_text("from dev_org.service.settings import Setting\n")
     assert undeclared_imports(sample, module_map.read_modules(SRC)) == [
-        "dev_org.core.quality (stray.py) imports dev_org.settings.Setting, which it does not declare",
+        f"{NAME} (stray.py) imports dev_org.service.settings.Setting, which it does not declare",
     ]
 
 

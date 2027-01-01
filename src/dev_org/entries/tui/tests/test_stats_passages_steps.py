@@ -12,9 +12,9 @@ import pathlib
 from datetime import UTC, datetime
 from itertools import permutations
 
-from dev_org.commands import stats_series
-from dev_org.commands.stats_series import Passage, passages
-from dev_org.tui.tests.complexity_door import complexity
+from dev_org.entries.commands.stats import stats_series
+from dev_org.entries.commands.stats.stats_series import Passage, passages
+from dev_org.entries.tui.tests.complexity_door import complexity
 
 Event = dict[str, object]
 

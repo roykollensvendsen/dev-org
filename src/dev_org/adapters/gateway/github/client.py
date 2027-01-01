@@ -25,17 +25,17 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 import jwt
 
-from dev_org import gh_token
-from dev_org.core.branches import (
+from dev_org.adapters.gateway.github.cut_short import cut_short_message, tries_for
+from dev_org.adapters.gateway.github.import_join import join_python_imports
+from dev_org.adapters.gateway.github.mend_side import keep_mend_sides
+from dev_org.foundation.support import gh_token
+from dev_org.model.names.branches import (
     is_folder_guide,
     is_module_file,
     merge_guide_edits,
     merge_json_maps,
     merge_module_lists,
 )
-from dev_org.gateway.github.cut_short import cut_short_message, tries_for
-from dev_org.gateway.github.import_join import join_python_imports
-from dev_org.gateway.github.mend_side import keep_mend_sides
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 
-from dev_org.providers.attestation.common import AttestationError, VerificationLevel
+from dev_org.adapters.machines.providers.attestation.common import AttestationError, VerificationLevel
 
 #: The GPU architectures dev-org accepts for confidential compute.
 KNOWN_ARCHES = frozenset({"HOPPER", "BLACKWELL"})

@@ -3,18 +3,38 @@
 from __future__ import annotations
 
 import ast
+import importlib.util
 import pathlib
 
 import pytest
 
-from dev_org import board_wiring
-from dev_org.commands.status import gather, health_gather
-from dev_org.core import ready_faults, status_door
-from dev_org.core.board import BoardIssue
-from dev_org.gateway.local import LocalBoard
+from dev_org.adapters.gateway.local import LocalBoard
+from dev_org.core.board.issues import ready_faults, status_door
+from dev_org.entries.commands.status import gather, health_gather
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.hosts import board_wiring
 
-SRC = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org"
-ADAPTERS = ("dev_org.gateway", "dev_org.agents", "dev_org.providers", "dev_org.runtime")
+SRC = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org"
+ADAPTERS = (
+    "dev_org.adapters.gateway",
+    "dev_org.adapters.agents",
+    "dev_org.adapters.machines.providers",
+    "dev_org.adapters.machines.runtime",
+)
+
+
+def _submodules(node: ast.ImportFrom) -> list[str]:
+    """The modules a ``from package import x`` names, wherever the layer folders nest them (ADR-DEV-047)."""
+    found = []
+    for alias in node.names:
+        name = f"{node.module}.{alias.name}"
+        try:
+            spec = importlib.util.find_spec(name)
+        except ModuleNotFoundError:
+            spec = None
+        if spec is not None:
+            found.append(name)
+    return found
 
 
 def _imports(path: pathlib.Path) -> list[str]:
@@ -58,13 +78,13 @@ def test_a_reader_that_cannot_read_the_board_raises_through_the_door() -> None:
 
 def test_the_door_imports_no_adapter() -> None:
     """The core knows only the reader's contract (ADR-DEV-012)."""
-    assert _reaches_an_adapter(SRC / "core" / "status_door.py") == []
+    assert _reaches_an_adapter(SRC / "core" / "board" / "issues" / "status_door.py") == []
 
 
 def test_the_status_and_health_gatherers_import_no_gateway_module() -> None:
     """Neither gatherer reaches the gateway, also not inside a function."""
     for name in ("gather.py", "health_gather.py"):
-        assert _reaches_an_adapter(SRC / "commands" / "status" / name) == [], name
+        assert _reaches_an_adapter(SRC / "entries" / "commands" / "status" / name) == [], name
 
 
 def _core_reads_past_the_door(path: pathlib.Path) -> list[str]:
@@ -73,7 +93,9 @@ def _core_reads_past_the_door(path: pathlib.Path) -> list[str]:
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         reached.extend(_modules_named(node))
     return [
-        name for name in reached if name.startswith("dev_org.core.") and name != "dev_org.core.status_door"
+        name
+        for name in reached
+        if name.startswith("dev_org.core.") and name != "dev_org.core.board.issues.status_door"
     ]
 
 
@@ -83,31 +105,29 @@ def _modules_named(node: ast.AST) -> list[str]:
         return [alias.name for alias in node.names]
     if not isinstance(node, ast.ImportFrom) or not node.module:
         return []
-    if node.module == "dev_org.core":
-        return [f"dev_org.core.{alias.name}" for alias in node.names]
-    return [node.module]
+    return _submodules(node) or [node.module]
 
 
 def test_the_status_and_health_gatherers_read_the_core_only_through_the_door() -> None:
     """Neither gatherer imports a core module other than the status door (issue #4038)."""
     for name in ("gather.py", "health_gather.py"):
-        assert _core_reads_past_the_door(SRC / "commands" / "status" / name) == [], name
+        assert _core_reads_past_the_door(SRC / "entries" / "commands" / "status" / name) == [], name
 
 
 def test_the_door_check_names_a_core_module_imported_past_it(tmp_path: pathlib.Path) -> None:
     """The check catches each import form that reaches past the door."""
     source = tmp_path / "gatherer.py"
     source.write_text(
-        "from dev_org.core import board, status_door\n"
-        "import dev_org.core.work_view\n"
-        "from dev_org.core.flow import rate\n"
-        "from dev_org.core.status_door import BoardIssue\n",
+        "from dev_org.core.board.issues import show, status_door\n"
+        "import dev_org.core.board.issues.work_view\n"
+        "from dev_org.core.observe.flow.flow import rate\n"
+        "from dev_org.core.board.issues.status_door import BoardIssue\n",
         encoding="utf-8",
     )
     assert sorted(_core_reads_past_the_door(source)) == [
-        "dev_org.core.board",
-        "dev_org.core.flow",
-        "dev_org.core.work_view",
+        "dev_org.core.board.issues.show",
+        "dev_org.core.board.issues.work_view",
+        "dev_org.core.observe.flow.flow.rate",
     ]
 
 
@@ -131,7 +151,7 @@ def test_the_door_hands_dependency_numbers_and_bodies_to_the_chosen_readers() ->
 
 def test_the_ready_check_imports_no_gateway_module() -> None:
     """The ready check reaches its reads only through the door (issue #3531)."""
-    assert _reaches_an_adapter(SRC / "commands" / "ready_check.py") == []
+    assert _reaches_an_adapter(SRC / "entries" / "commands" / "ready_check.py") == []
 
 
 def test_both_gatherers_read_a_local_board_through_the_wiring_reader(

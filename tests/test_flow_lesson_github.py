@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.stall.lesson import LessonBoard
-from dev_org.gateway.github import GitHubAdapter
-from dev_org.loop_wiring.flow_lesson import file_lesson
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.core.observe.watch.stall.lesson import LessonBoard
+from dev_org.service.loop.loop_wiring.flow_lesson import file_lesson
 
 if TYPE_CHECKING:
     from pathlib import Path

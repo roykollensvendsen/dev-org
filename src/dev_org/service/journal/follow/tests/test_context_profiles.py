@@ -29,17 +29,19 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, delivery_wiring, issued_tokens
-from dev_org import profile as pf
-from dev_org.cli_shell import CliError, Exit
-from dev_org.commands import privilege
-from dev_org.core.delivery_upkeep import sweep as delivery_workspace
-from dev_org.core.message_channel import MessageChannel
-from dev_org.follow import watch as follow_watch
-from dev_org.sinks import records as sinks_records
-from dev_org.state.messages import MessageInbox
-from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore
+from dev_org import cli
+from dev_org.core.delivery.attempts.delivery_upkeep import sweep as delivery_workspace
+from dev_org.core.run.sessions.message_channel import MessageChannel
+from dev_org.entries.cli import privilege
+from dev_org.entries.cli.cli_shell import CliError, Exit
+from dev_org.foundation.state.messages import MessageInbox
+from dev_org.foundation.state.models import Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.support import issued_tokens
+from dev_org.foundation.support import profile as pf
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.journal.follow import watch as follow_watch
+from dev_org.service.journal.sinks import records as sinks_records
 
 if TYPE_CHECKING:
     from collections.abc import Callable

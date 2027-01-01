@@ -10,9 +10,9 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core import contracts
-from dev_org.core.contracts import Declared, Provided, version_problems
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.plan.modules import contracts
+from dev_org.core.plan.modules.contracts import Declared, Provided, version_problems
 
 ENGINE_FILE = "shop/engine/contracts/engine.md"
 STORE_FILE = "shop/store/contracts/store.md"

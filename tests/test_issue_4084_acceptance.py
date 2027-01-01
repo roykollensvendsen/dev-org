@@ -15,12 +15,12 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import settings
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import flow as flow_command
-from dev_org.commands import flow_pace
-from dev_org.commands.status import gather as status_gather
-from dev_org.core.quality import measure as quality
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.entries.commands import flow as flow_command
+from dev_org.entries.commands.flow import flow_pace
+from dev_org.entries.commands.status import gather as status_gather
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     import pytest
@@ -34,22 +34,24 @@ VIEWS = (
     "status/health_gather.py",
     "health.py",
     "tmux.py",
-    "stats.py",
-    "flow_pace.py",
-    "flow_hourly.py",
+    "stats/__init__.py",
+    "flow/flow_pace.py",
+    "flow/flow_hourly.py",
 )
 
 #: The views that needed nothing else from the service and dropped it.
-NO_SERVICE = ("stats.py", "flow_pace.py", "flow_hourly.py")
+NO_SERVICE = ("stats/__init__.py", "flow/flow_pace.py", "flow/flow_hourly.py")
 
-_SERVICE_IMPORT = re.compile(r"^from dev_org(?: import .*\bservice\b|\.service import)", re.MULTILINE)
+_SERVICE_IMPORT = re.compile(
+    r"^from dev_org\.service\.loop(?: import .*\bservice\b|\.service import)", re.MULTILINE
+)
 
 #: The service's fan-in in ``dev-org quality --json`` before this issue.
 FAN_IN_BEFORE = 17
 
 
 def _text(name: str) -> str:
-    return (SOURCE / "commands" / name).read_text(encoding="utf-8")
+    return (SOURCE / "entries" / "commands" / name).read_text(encoding="utf-8")
 
 
 def test_criterion_1_the_views_read_the_folder_from_settings() -> None:
@@ -101,5 +103,5 @@ def test_criterion_3_the_service_has_fewer_modules_leaning_on_it() -> None:
     """Fan-in is lower by one for each view that no longer imports the service."""
     assert [name for name in NO_SERVICE if _SERVICE_IMPORT.search(_text(name))] == []
     doc = quality.measure(SOURCE, adapter=PythonAdapter())
-    (service,) = [m for m in doc["modules"] if m["module"] == "service"]
+    (service,) = [m for m in doc["modules"] if m["module"] == "service.loop.service"]
     assert service["fan_in"] <= FAN_IN_BEFORE - len(NO_SERVICE)

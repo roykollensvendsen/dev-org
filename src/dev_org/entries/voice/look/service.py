@@ -12,10 +12,10 @@ state directory it is given. The mark moves only after an ``ok`` or a
 ``nothing`` answer; a call within 60 seconds gets the same answer
 again; the first call covers 24 hours (VOICE-R24).
 
-The records are read in :mod:`dev_org.voice.look.records` and the
-fields shaped in :mod:`dev_org.voice.look.data`; this module keeps
+The records are read in :mod:`dev_org.entries.voice.look.records` and the
+fields shaped in :mod:`dev_org.entries.voice.look.data`; this module keeps
 :class:`LookService` and the whats-new mark. The package
-:mod:`dev_org.voice.look` names the public parts, so callers import
+:mod:`dev_org.entries.voice.look` names the public parts, so callers import
 from there as before.
 """
 
@@ -27,7 +27,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from dev_org.voice.look.data import (
+from dev_org.entries.voice.look.data import (
     _delivery_data,
     _issue_object,
     _needs_count,
@@ -39,9 +39,9 @@ from dev_org.voice.look.data import (
     _whats_new_groups,
     source_state,
 )
-from dev_org.voice.look.limits import source_limit
-from dev_org.voice.look.recap import recap_answer
-from dev_org.voice.look.records import (
+from dev_org.entries.voice.look.limits import source_limit
+from dev_org.entries.voice.look.recap import recap_answer
+from dev_org.entries.voice.look.records import (
     FIRST_COVERAGE,
     GROUP_PRIORITY,
     LOCAL_ZONE,
@@ -58,8 +58,8 @@ from dev_org.voice.look.records import (
     load_snapshot,
     parse_issue,
 )
-from dev_org.voice.news import NewsStore, news_item
-from dev_org.voice.say import parse_time
+from dev_org.entries.voice.news import NewsStore, news_item
+from dev_org.entries.voice.say import parse_time
 
 if TYPE_CHECKING:
     from pathlib import Path

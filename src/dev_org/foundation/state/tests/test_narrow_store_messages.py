@@ -1,6 +1,6 @@
 """Messages and knowledge keep to the shared contracts of their records (issue #2947).
 
-Each kind of stored record has one shared contract in ``dev_org.state``. The
+Each kind of stored record has one shared contract in ``dev_org.foundation.state``. The
 stand-ins here are cut from those contracts, so a service that starts using
 another kind of record fails, whatever its own contract says.
 """
@@ -15,19 +15,19 @@ from typing import TYPE_CHECKING, cast, get_protocol_members
 
 import pytest
 
-from dev_org.core import comm, message_channel
-from dev_org.core.comm import SessionComms
-from dev_org.core.message_channel import MessageChannel
-from dev_org.knowledge import memory
-from dev_org.knowledge.memory import KnowledgeMemory, KnowledgeProposal
-from dev_org.state.models import ClientSession, Task
-from dev_org.state.store import EventStore, InMemoryStore, KnowledgeStore, SessionStore
+from dev_org.core.run.sessions import comm, message_channel
+from dev_org.core.run.sessions.comm import SessionComms
+from dev_org.core.run.sessions.message_channel import MessageChannel
+from dev_org.foundation.state.models import ClientSession, Task
+from dev_org.foundation.state.store import EventStore, InMemoryStore, KnowledgeStore, SessionStore
+from dev_org.foundation.support.knowledge import memory
+from dev_org.foundation.support.knowledge.memory import KnowledgeMemory, KnowledgeProposal
 
 if TYPE_CHECKING:
     from types import ModuleType
 
-    from dev_org.core.comm import CommsRecords
-    from dev_org.knowledge.memory import KnowledgeRecords
+    from dev_org.core.run.sessions.comm import CommsRecords
+    from dev_org.foundation.support.knowledge.memory import KnowledgeRecords
 
 
 def _operations(*contracts: type) -> set[str]:

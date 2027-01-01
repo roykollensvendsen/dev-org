@@ -14,8 +14,8 @@ import pathlib
 import subprocess
 from typing import Any, cast
 
-from dev_org.core import draft_end
-from dev_org.core.delivery import DeliveryRunner
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.core.merge.drafts import draft_end
 
 
 def _git(where: pathlib.Path, *args: str) -> str:

@@ -10,9 +10,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from dev_org.commands.status.show_render import human_view
-from dev_org.core import epic
-from dev_org.core.show import show_object
+from dev_org.core.board.issues.show import show_object
+from dev_org.core.plan.spec import epic
+from dev_org.entries.commands.status.show_render import human_view
 
 _EPIC = 100
 _WHEN = datetime(2026, 12, 31, 12, 0, tzinfo=UTC)

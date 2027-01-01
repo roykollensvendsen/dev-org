@@ -14,13 +14,13 @@ from tests.test_architecture import DECLARED_USES, SRC, undeclared_imports
 from tests.test_module_uses_declared import imported_names
 
 from dev_org import cli
-from dev_org.commands import modules as module_map
+from dev_org.entries.commands import modules as module_map
 
 if TYPE_CHECKING:
     import pathlib
 
-LOOP_CONTROL = SRC / "loop_control"
-NAME = "dev_org.loop_control"
+LOOP_CONTROL = SRC / "service" / "loop" / "loop_control"
+NAME = "dev_org.service.loop.loop_control"
 PAGE = SRC.parent.parent / "docs" / "design" / "module-map.md"
 
 

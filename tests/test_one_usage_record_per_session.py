@@ -18,12 +18,12 @@ from types import SimpleNamespace
 import pytest
 from _nested_run import plain_env
 
-from dev_org.agents.scripted_engine import ScriptedEngine
-from dev_org.core.delivery.attempt import AttemptMixin, _Run
-from dev_org.core.delivery.attempt_steps import AttemptStepsMixin
-from dev_org.core.delivery.errors import DeliveryError
-from dev_org.core.scenario import load_scenario
-from dev_org.state.models import Attempt, Task
+from dev_org.adapters.agents.scripted_engine import ScriptedEngine
+from dev_org.core.delivery.steps.delivery.attempt import AttemptMixin, _Run
+from dev_org.core.delivery.steps.delivery.attempt_steps import AttemptStepsMixin
+from dev_org.core.delivery.steps.delivery.errors import DeliveryError
+from dev_org.core.generation.scenarios.scenario import load_scenario
+from dev_org.foundation.state.models import Attempt, Task
 
 ROOT = pathlib.Path(__file__).parent.parent
 SCENARIO = ROOT / "example" / "scenario"

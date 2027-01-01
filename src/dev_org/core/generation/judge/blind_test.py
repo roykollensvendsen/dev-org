@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.blind_judge import (
+from dev_org.core.generation.judge.blind_judge import (
     AGREEMENT_PER_QUESTION,
     BUILDERS,
     MATCH_PER_BUILDER_QUESTION,
@@ -35,7 +35,7 @@ from dev_org.core.blind_judge import (
     compare_two,
     lower_of_two,
 )
-from dev_org.core.blind_questions import (
+from dev_org.core.generation.judge.blind_questions import (
     BLIND_1,
     QUESTION_SET_NAME,
     QuestionSet,

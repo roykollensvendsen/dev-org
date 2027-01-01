@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.log import (
+from dev_org.core.observe.log.log import (
     DeliveryDiff,
     DeliveryWork,
     LogRecord,

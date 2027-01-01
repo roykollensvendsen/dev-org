@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from dev_org.core import delivery
-from dev_org.core.delivery.pricing import ModelPrice, model_price, provider_of
+from dev_org.core.delivery.steps import delivery
+from dev_org.core.delivery.steps.delivery.pricing import ModelPrice, model_price, provider_of
 
 
 def test_a_known_model_keeps_its_price_and_provider() -> None:

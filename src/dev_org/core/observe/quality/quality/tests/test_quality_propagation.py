@@ -6,10 +6,10 @@ import ast
 from pathlib import Path
 from typing import Any
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import history, propagation
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality.profile import CLEAN
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import history, propagation
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality.profile import CLEAN
 
 #: a leans on b, b on c, d on c; e stands alone.
 FIVE = {
@@ -67,7 +67,7 @@ def test_the_cap_keeps_a_worse_letter() -> None:
     assert propagation.capped("A", 0) == "A"
 
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[7]
 RECORD = ROOT / "decisions" / "ADR-DEV-045-coupling-graded-by-propagation-cost.md"
 
 
@@ -94,12 +94,12 @@ OWN_WALKS = {"_Union", "_depends_on", "_pop_component", "_level_from"}
 
 
 def test_the_measures_ask_the_graph_library_and_walk_no_graph_themselves() -> None:
-    folder = ROOT / "src" / "dev_org" / "core" / "quality"
+    folder = ROOT / "src" / "dev_org" / "core" / "observe" / "quality" / "quality"
     for name in ("measure.py", "propagation.py", "jobs.py"):
         tree = ast.parse((folder / name).read_text())
         defined = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef | ast.ClassDef)}
         imported = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
-        assert "dev_org.graph" in imported, name
+        assert "dev_org.foundation.support.graph" in imported, name
         assert not defined & OWN_WALKS, name
     ring = {"a": {"b"}, "b": {"c"}, "c": {"a"}, "d": {"a"}}
     assert propagation.reach(ring, "abcde") == {"a": 2, "b": 2, "c": 2, "d": 3, "e": 0}

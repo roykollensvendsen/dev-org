@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.commands import tests_owners
-from dev_org.core import maintainers
+from dev_org.core.plan.modules import maintainers
+from dev_org.entries.commands import tests_owners
 
 if TYPE_CHECKING:
     import pytest
@@ -89,6 +89,8 @@ def test_no_shared_test_file_is_owned_by_the_stall_watch_alone() -> None:
     """The stall watch's own tests live in its folder, not in ``tests/`` (MOD-R1, issue #6139)."""
     files = tests_owners.report(Path(__file__).resolve().parents[1])["files"]
     alone = [
-        entry["path"] for entry in files if entry["owner"] == "dev_org.core.stall" and not entry["shared"]
+        entry["path"]
+        for entry in files
+        if entry["owner"] == "dev_org.core.observe.watch.stall" and not entry["shared"]
     ]
     assert alone == []

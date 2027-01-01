@@ -17,8 +17,8 @@ MOVED = (
     "test_local_board_milestone.py",
     "test_redmine.py",
 )
-OLD = "dev_org.gateway.protocol"
-CORE = "dev_org.core.adapter_contracts."
+OLD = "dev_org.adapters.gateway.protocol"
+CORE = "dev_org.model.contracts.adapter_contracts."
 
 
 def _moved_test(name: str) -> pathlib.Path:

@@ -6,7 +6,7 @@ import json
 import threading
 from typing import TYPE_CHECKING
 
-from dev_org.state import trace_file
+from dev_org.foundation.state import trace_file
 
 if TYPE_CHECKING:
     import pathlib

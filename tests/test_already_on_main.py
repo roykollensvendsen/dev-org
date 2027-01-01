@@ -9,21 +9,21 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from dev_org.commands import work
-from dev_org.commands.already_on_main import already_on_main
-from dev_org.core.already_on_main import AlreadyOnMain, MergedWork
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery import DeliveryRunner, make_policy
-from dev_org.core.delivery.engine_report import SCHEMA
-from dev_org.gateway.github import GitHubAdapter
-from dev_org.gateway.github.already_on_main import GitHubAlreadyOnMainMixin
-from dev_org.gateway.service import GatewayService
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway.github.already_on_main import GitHubAlreadyOnMainMixin
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.core.board.loop.already_on_main import AlreadyOnMain, MergedWork
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.steps.delivery import DeliveryRunner, make_policy
+from dev_org.core.delivery.steps.delivery.engine_report import SCHEMA
+from dev_org.entries.commands import work
+from dev_org.entries.commands.work.already_on_main import already_on_main
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
-    from dev_org.core.adapter_contracts.board import BoardAdapter
-    from dev_org.core.adapter_contracts.gateway import GitPrAdapter
-    from dev_org.gateway.github.client import JSON
+    from dev_org.adapters.gateway.github.client import JSON
+    from dev_org.model.contracts.adapter_contracts.board import BoardAdapter
+    from dev_org.model.contracts.adapter_contracts.gateway import GitPrAdapter
 
 _422 = "GitHub 422: No commits between main and devorg/1586-the-log-page"
 _BODY = (

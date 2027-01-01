@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.flow.stopped_count import COUNTED, GROWING, StoppedCountWatch
-from dev_org.loop_wiring.flow_watch import stopped_count_watch
+from dev_org.core.observe.flow.flow.stopped_count import COUNTED, GROWING, StoppedCountWatch
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring.flow_watch import stopped_count_watch
 
 START = datetime(2026, 12, 25, 8, 0, tzinfo=UTC)
 

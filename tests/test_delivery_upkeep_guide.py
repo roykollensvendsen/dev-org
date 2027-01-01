@@ -6,17 +6,17 @@ import argparse
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.commands import modules as module_map
-from dev_org.commands import who
-from dev_org.core import maintainers
-from dev_org.core.board_files import EXPERT_LIMIT
+from dev_org.core.plan.modules import maintainers
+from dev_org.entries.commands import modules as module_map
+from dev_org.entries.commands import who
+from dev_org.model.board.board_files import EXPERT_LIMIT
 
 if TYPE_CHECKING:
     import pytest
 
 ROOT = maintainers.default_root()
-FOLDER = ROOT / "src" / "dev_org" / "core" / "delivery_upkeep"
-NAME = "dev_org.core.delivery_upkeep"
+FOLDER = ROOT / "src" / "dev_org" / "core" / "delivery" / "attempts" / "delivery_upkeep"
+NAME = "dev_org.core.delivery.attempts.delivery_upkeep"
 
 
 def _sections(guide: str) -> dict[str, str]:
@@ -36,7 +36,7 @@ def test_the_folder_lists_exactly_the_modules_its_code_imports() -> None:
     uses = sorted(use.module for use in declared.uses or ())
 
     assert declared.name == NAME
-    assert uses == ["dev_org.core.keep", "dev_org.state.forms"]
+    assert uses == ["dev_org.core.board.loop.keep", "dev_org.foundation.state.forms"]
     assert sorted(_outside_targets()) == uses
     known = module_map.read_modules(FOLDER.parents[1])
     assert module_map.undeclared(declared, _outside_targets(), known) == []
@@ -54,10 +54,10 @@ def test_the_guide_names_its_job_its_files_and_its_test_command() -> None:
 
 
 def test_who_names_the_folder_and_its_guide(capsys: pytest.CaptureFixture[str]) -> None:
-    target = "src/dev_org/core/delivery_upkeep/sweep.py"
+    target = "src/dev_org/core/delivery/attempts/delivery_upkeep/sweep.py"
     args = argparse.Namespace(target=target, repo="owner/repo", json=False)
 
     assert who.who(args, read_body=lambda _repo, _number: "", root=ROOT) == 0
     out = capsys.readouterr().out
     assert NAME in out
-    assert "module expert: src/dev_org/core/delivery_upkeep/AGENTS.md" in out
+    assert "module expert: src/dev_org/core/delivery/attempts/delivery_upkeep/AGENTS.md" in out

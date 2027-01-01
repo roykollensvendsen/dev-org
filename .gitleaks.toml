@@ -34,6 +34,6 @@ regexTarget = "match"
 regexes = ['''password=devorg\b''']
 
 [[allowlists]]
-description = "Python source, not a key: `token_hash, revoked_at=now` in src/dev_org/identity.py, where the scan takes the argument after the word token for its value. It is on main, so history keeps it."
+description = "Python source, not a key: `token_hash, revoked_at=now` in src/dev_org/foundation/support/identity.py, where the scan takes the argument after the word token for its value. It is on main, so history keeps it."
 regexTarget = "secret"
 regexes = ['''^revoked_at=now$''']

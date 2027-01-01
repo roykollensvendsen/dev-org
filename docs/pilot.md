@@ -16,7 +16,7 @@ says dev-org must first do the client's highest-priority clarified work, and
 acceptance test A03 requires priority to carry all the way to the necessary
 resource.
 
-The agreed check is `src/dev_org/state/tests/test_queue_priority.py`:
+The agreed check is `src/dev_org/foundation/state/tests/test_queue_priority.py`:
 
 - it was red before the fix (`next_ready` returned the P2 task);
 - it is green after the fix, where `Store.ready_tasks` orders the ready
@@ -87,21 +87,21 @@ The parts that need a real component are documented here and in the step-1
 registry as live tests:
 
 - **Claude Code end to end (A51, A17).** The Claude Code adapter
-  (`src/dev_org/agents/claude_code.py`) runs the unmodified CLI under the
+  (`src/dev_org/adapters/agents/claude_code.py`) runs the unmodified CLI under the
   user's native `claude.ai` login, verified live in
-  `src/dev_org/agents/tests/test_agent_adapter_contract.py` (it runs a real turn and asserts no
+  `src/dev_org/adapters/agents/tests/test_agent_adapter_contract.py` (it runs a real turn and asserts no
   `ANTHROPIC_API_KEY`). OpenCode satisfies the same contract
-  (`src/dev_org/agents/tests/test_agent_adapter_contract.py`), and a full end-to-end delivery
+  (`src/dev_org/adapters/agents/tests/test_agent_adapter_contract.py`), and a full end-to-end delivery
   with either engine is the step-2 handover's job. See
   `docs/engines.md` for the capability report.
 - **Sandbox isolation (A20, A40).** Rootless Podman probes are written as
-  live markers in `src/dev_org/runtime/tests/test_runtime_podman.py` and run where `podman` is
+  live markers in `src/dev_org/adapters/machines/runtime/tests/test_runtime_podman.py` and run where `podman` is
   installed (`uv run pytest -m live`); they are skipped in CI because CI has
   no Podman.
 - **Real GitHub board/Git/CI (A41).** The deterministic doubles prove the
   ordering; the real gateway needs the GitHub App install and CI, and a
   live run opens a real PR waiting on real checks. A read-only live probe
-  now exists first: `src/dev_org/state/tests/test_live_pilot.py` (marked `live`) fetches a
+  now exists first: `src/dev_org/foundation/state/tests/test_live_pilot.py` (marked `live`) fetches a
   real issue over the authenticated GitHub read and runs it through the
   core — no PR, no write, no model cost. It is the running verification
   that the live GitHub contact and the core line up before a real PR is

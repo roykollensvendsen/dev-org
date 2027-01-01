@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.ci_handback import DONE_ELSEWHERE_EVENT, merged_pr, stop_after_merge
+from dev_org.core.merge.ci.ci_handback import DONE_ELSEWHERE_EVENT, merged_pr, stop_after_merge
 
 
 class _StoppedError(Exception):

@@ -13,10 +13,10 @@ from typing import Any
 
 from textual.widgets import DataTable, TabbedContent
 
-from dev_org.tui import detail, screens, sections
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.widgets import Table
-from dev_org.tui.world import Issue, World
+from dev_org.entries.tui import detail, screens, sections
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.widgets import Table
+from dev_org.entries.tui.world import Issue, World
 
 ROWS = 60
 SIZE = (120, 40)

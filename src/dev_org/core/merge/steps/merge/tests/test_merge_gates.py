@@ -25,7 +25,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org.core.merge import (
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.core.generation.switch.protected_paths import protected_changes_digest
+from dev_org.core.merge.steps.merge import (
     MergeGateway,
     MergePolicy,
     MergeService,
@@ -37,15 +39,13 @@ from dev_org.core.merge import (
     make_merge_policy,
     pull_request_from_mapping,
 )
-from dev_org.core.merge.protected_approval import (
+from dev_org.core.merge.steps.merge.protected_approval import (
     APPROVAL_DROPPED,
     APPROVAL_KEPT,
     WAITS_FOR_OPERATOR,
     record_approval,
 )
-from dev_org.core.protected_paths import protected_changes_digest
-from dev_org.gateway.service import GatewayService
-from dev_org.loop_wiring.merge_pass import loop_merge_snapshots
+from dev_org.service.loop.loop_wiring.merge_pass import loop_merge_snapshots
 
 #: A branch only dev-org's own record opens (delivery_branch's pattern).
 OWN_BRANCH = "devorg-t-GH-11-fix"

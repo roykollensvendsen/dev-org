@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dev_org.tui import quality_head
-from dev_org.tui.quality import coupling_trend, trend
+from dev_org.entries.tui import quality_head
+from dev_org.entries.tui.quality import coupling_trend, trend
 
 
 def test_a_trend_chart_title_names_the_newest_history_record() -> None:

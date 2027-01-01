@@ -25,12 +25,19 @@ import psycopg
 import pytest
 from psycopg import conninfo
 
-from dev_org import cli_shell, settings
-from dev_org.commands import backup as backup_command
-from dev_org.commands import durable_store
-from dev_org.state import BackupError, BackupService, PostgresStore
-from dev_org.state.backup import STORE_TABLES
-from dev_org.state.models import Attempt, CiWaitCondition, Event, KnowledgeRecord, Reservation, Task
+from dev_org.entries.cli import cli_shell, durable_store
+from dev_org.entries.commands import backup as backup_command
+from dev_org.foundation.state import BackupError, BackupService, PostgresStore
+from dev_org.foundation.state.backup import STORE_TABLES
+from dev_org.foundation.state.models import (
+    Attempt,
+    CiWaitCondition,
+    Event,
+    KnowledgeRecord,
+    Reservation,
+    Task,
+)
+from dev_org.service import settings
 
 #: The container's name and its internal DSN: localhost inside the container
 #: is the database itself, and its own pg_dump/pg_restore match its version.
@@ -376,7 +383,7 @@ def test_backup_and_restore_command_lines_carry_no_password(monkeypatch: pytest.
         captured.append(list(command))
         return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
 
-    monkeypatch.setattr("dev_org.state.backup.subprocess.run", fake_run)
+    monkeypatch.setattr("dev_org.foundation.state.backup.subprocess.run", fake_run)
 
     quoted = str(Path("/tmp/quoted.dump"))  # noqa: S108 - a throwaway arg, never created
     service.backup(dsn=dsn, path=Path(quoted), pgpass_file="/tmp/quoted.pgpass")  # noqa: S108

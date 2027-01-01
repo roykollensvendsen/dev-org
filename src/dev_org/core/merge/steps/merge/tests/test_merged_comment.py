@@ -11,7 +11,7 @@ from __future__ import annotations
 import dataclasses
 from datetime import UTC, datetime
 
-from dev_org.core.merge import MergePolicy, MergeService, MergeState, PullRequest
+from dev_org.core.merge.steps.merge import MergePolicy, MergeService, MergeState, PullRequest
 
 _NOW = datetime(2026, 12, 29, 9, 20, tzinfo=UTC)
 

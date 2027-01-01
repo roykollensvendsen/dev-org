@@ -11,8 +11,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.dead_draft import drop_dead_drafts
-from dev_org.core.merge import MergePolicy, MergeService, PullRequest
+from dev_org.core.merge.drafts.dead_draft import drop_dead_drafts
+from dev_org.core.merge.steps.merge import MergePolicy, MergeService, PullRequest
 
 if TYPE_CHECKING:
     from collections.abc import Callable

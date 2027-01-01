@@ -12,9 +12,10 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, settings
-from dev_org.commands import stats_github, stats_repairs, stats_series
-from dev_org.settings import load_limits
+from dev_org.entries.cli import cli_shell, cli_view
+from dev_org.entries.commands.stats import stats_github, stats_repairs, stats_series
+from dev_org.service import settings
+from dev_org.service.settings import load_limits
 
 if TYPE_CHECKING:
     import argparse

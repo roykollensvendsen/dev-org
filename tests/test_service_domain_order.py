@@ -12,10 +12,14 @@ from __future__ import annotations
 import pathlib
 import tomllib
 
-from dev_org.commands import modules as module_map
+from dev_org.entries.commands import modules as module_map
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
-RENAMES = tomllib.loads((SRC / "core" / "quality" / "renames.toml").read_text())["renames"]
+RENAMES = tomllib.loads((SRC / "core" / "observe" / "quality" / "quality" / "renames.toml").read_text())[
+    "renames"
+]
+#: The measured modules by their names after the move.
+MEASURED = frozenset(RENAMES.values())
 #: The service layer's domains, bottom first (ADR-DEV-047).
 ORDER = (
     "service.settings",
@@ -26,28 +30,33 @@ ORDER = (
     "service.board",
 )
 #: The importers the issue names.
-IMPORTERS = ("service", "entry_service", "delivery_wiring", "machines_choice")
+IMPORTERS = (
+    "service.loop.service",
+    "service.loop.entry_service",
+    "service.delivery.delivery_wiring",
+    "service.hosts.machines_choice",
+)
 
 
 def _measured(target: str) -> str | None:
-    """The measured module (a rename-table key) a dotted import name falls in, longest first."""
+    """The measured module (a new name in the rename table) a dotted import name falls in, longest first."""
     parts = target.removeprefix("dev_org.").split(".")
     for n in range(len(parts), 0, -1):
         key = ".".join(parts[:n])
-        if key in RENAMES:
+        if key in MEASURED:
             return key
     return None
 
 
 def _imported_modules(module: str) -> set[str]:
-    """The measured modules one top-level module imports."""
+    """The measured modules one module file imports."""
     path = SRC.joinpath(*module.split(".")).with_suffix(".py")
     return {key for target in module_map.dev_org_targets(path) if (key := _measured(target))}
 
 
 def _domain(module: str) -> int | None:
     """Where a module's row falls in the service order, or None outside the service layer."""
-    found = [i for i, name in enumerate(ORDER) if RENAMES[module].startswith(f"{name}.")]
+    found = [i for i, name in enumerate(ORDER) if module.startswith(f"{name}.")]
     return found[0] if found else None
 
 
@@ -61,5 +70,5 @@ def _later_imports(importer: str) -> list[str]:
 def test_the_loop_delivery_and_machine_choice_import_no_later_domain() -> None:
     """AC1: no edge to board wiring or to the attempts package points up the domain order."""
     assert {importer: _later_imports(importer) for importer in IMPORTERS} == {i: [] for i in IMPORTERS}
-    assert "attempts" not in _imported_modules("machines_choice")
-    assert _domain("board_wiring") == ORDER.index("service.hosts")
+    assert "service.delivery.attempts" not in _imported_modules("service.hosts.machines_choice")
+    assert _domain("service.hosts.board_wiring") == ORDER.index("service.hosts")

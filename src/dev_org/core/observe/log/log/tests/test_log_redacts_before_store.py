@@ -12,8 +12,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org.core.log import make_record
-from dev_org.core.log_door import FileLogStore
+from dev_org.core.observe.log.log import make_record
+from dev_org.core.observe.log.log_door import FileLogStore
 
 if TYPE_CHECKING:
     from pathlib import Path

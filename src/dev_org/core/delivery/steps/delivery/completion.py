@@ -11,12 +11,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.issue_line import last_lines
+from dev_org.model.board.issue_line import last_lines
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from dev_org.core.lifecycle import AttemptOutcome
+    from dev_org.model.board.lifecycle import AttemptOutcome
 
 
 def unwired_complete(outcome: AttemptOutcome, unwired: Sequence[str]) -> bool:

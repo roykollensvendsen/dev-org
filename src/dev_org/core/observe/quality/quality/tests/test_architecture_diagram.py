@@ -7,14 +7,14 @@ import pathlib
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org import quality_reading
-from dev_org.core.quality import diagram
+from dev_org.core.observe.quality.quality import diagram
+from dev_org.service.journal import quality_reading
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from types import ModuleType
 
-ROOT = pathlib.Path(__file__).resolve().parents[5]
+ROOT = pathlib.Path(__file__).resolve().parents[7]
 SYSTEM_DIAGRAMS = ROOT / "docs" / "architecture" / "system-diagrams.md"
 
 

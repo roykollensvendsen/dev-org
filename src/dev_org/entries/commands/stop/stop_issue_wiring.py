@@ -1,10 +1,10 @@
 """The stop command's wiring: it hands the stop the board and clock the composition root chose.
 
 ``dev-org stop <issue>`` ends an attempt through the contracts in
-:mod:`dev_org.commands.stop_issue` only (ADR-DEV-012). The board folder
+:mod:`dev_org.entries.commands.stop.stop_issue` only (ADR-DEV-012). The board folder
 setting (``DEVORG_BOARD_DIR``), the folder-backed board that tells its error
 as the core's ``BoardWriteError``, and the clock are chosen in
-:mod:`dev_org.workspace_wiring` (issue #3530), so neither this module nor the
+:mod:`dev_org.service.hosts.workspace_wiring` (issue #3530), so neither this module nor the
 command imports a gateway module.
 """
 
@@ -12,9 +12,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import workspace_wiring
-from dev_org.commands import stop_issue as command
-from dev_org.workspace_wiring import BOARD_DIR_ENV
+from dev_org.entries.commands.stop import stop_issue as command
+from dev_org.service.hosts import workspace_wiring
+from dev_org.service.hosts.workspace_wiring import BOARD_DIR_ENV
 
 if TYPE_CHECKING:
     import argparse

@@ -19,11 +19,14 @@ from typing import TYPE_CHECKING
 
 from tests.narrow_records import IssueRecordsOnly
 
-from dev_org import board_wiring, cli_view, service
-from dev_org.commands import health
-from dev_org.commands.status import health_gather as gather
-from dev_org.core import model_failures, status_door
-from dev_org.core.board import BoardIssue
+from dev_org.core.board.issues import status_door
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands import health
+from dev_org.entries.commands.status import health_gather as gather
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.results import model_failures
+from dev_org.service.hosts import board_wiring
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     import pathlib

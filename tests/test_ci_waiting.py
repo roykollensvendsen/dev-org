@@ -15,9 +15,9 @@ Plus the referenced acceptance tests A02, A11, A42.
 from __future__ import annotations
 
 from dev_org.core import CiWaiter, TaskLifecycle
-from dev_org.core.lifecycle import READY, READY_FOR_REPROCESSING, WAITING
-from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore
+from dev_org.foundation.state.models import Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.lifecycle import READY, READY_FOR_REPROCESSING, WAITING
 
 
 class FakeCi:

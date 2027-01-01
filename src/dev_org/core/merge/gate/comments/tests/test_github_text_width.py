@@ -2,7 +2,7 @@
 
 BOARD-R7 holds text dev-org writes on GitHub to 80 characters a line,
 because a comment arrives as a notice on the operator's phone (BOARD-R23).
-This file renders each comment kind of ``dev_org.core.comments`` from a
+This file renders each comment kind of ``dev_org.core.merge.gate.comments`` from a
 fixed example with long, realistic facts, and fails naming the kind and
 the line that is too wide. A URL line, a code line (indented by four
 spaces or inside a fence) and the hidden last line that names the kind
@@ -18,9 +18,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core import comments
-from dev_org.core.comments import inbox
-from dev_org.core.verdicts import CriterionVerdict, VerdictKind
+from dev_org.core.merge.gate import comments
+from dev_org.core.merge.gate.comments import inbox
+from dev_org.model.results.verdicts import CriterionVerdict, VerdictKind
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -38,7 +38,7 @@ Something is wrong.
 ## Expected files
 
 the change touches the comment writer and its tests, nothing more than that
-- src/dev_org/core/comments/a_rather_long_module_name_for_the_example.py
+- src/dev_org/core/merge/gate/comments/a_rather_long_module_name_for_the_example.py
 - not a path at all but a sentence that keeps going past the end of the line
 
 ## Depends on

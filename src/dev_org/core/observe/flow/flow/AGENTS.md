@@ -1,6 +1,6 @@
 # The merge-rate measure and its diagnosis
 ## What it is for
-This folder measures how fast work merges, finds the cause of a fall, and files a lesson issue (epic #1146). It never changes a check or a PR to raise the rate. Its own tests are in `tests/`, its rules in [SPEC.md](SPEC.md), and a design note of its own goes in `docs/` here. Read this file, SPEC.md and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+This folder measures how fast work merges, finds the cause of a fall, and files a lesson issue (epic #1146). It never changes a check or a PR to raise the rate. Its own tests are in `tests/`, its rules in [SPEC.md](SPEC.md), and a design note of its own goes in `docs/` here. Read this file, SPEC.md and the repository's [AGENTS.md](../../../../../../AGENTS.md) above it.
 
 ## What is here
 - `__init__.py`: re-exports the names of `events.py`, and nothing else.
@@ -56,4 +56,4 @@ This folder measures how fast work merges, finds the cause of a fall, and files 
 ## What it may use
 Only what `uses` in `module.toml` lists (`tests/test_architecture.py`); the caller hands in trace and board.
 ## Skills it loads
-- [dev-org-flow-diagnosis](../../../../skills/dev-org-flow-diagnosis/SKILL.md) and [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-flow-diagnosis](../../../../../../skills/dev-org-flow-diagnosis/SKILL.md) and [dev-org-architecture](../../../../../../skills/dev-org-architecture/SKILL.md)

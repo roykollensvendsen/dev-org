@@ -14,11 +14,11 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.loop_lanes import wait_for_lanes
 
-from dev_org.core.already_on_main import AlreadyOnMain
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop, holding_label_writes
-from dev_org.core.labels import KNOWN_LABELS
-from dev_org.core.limits import Places
+from dev_org.core.board.loop.already_on_main import AlreadyOnMain
+from dev_org.core.board.loop.board_loop import BoardLoop, holding_label_writes
+from dev_org.core.board.loop.limits import Places
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.names.labels import KNOWN_LABELS
 
 if TYPE_CHECKING:
     from collections.abc import Callable

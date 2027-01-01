@@ -13,8 +13,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org.core.log import LogRecord, make_record
-from dev_org.core.views.log_view import LogView, render
+from dev_org.core.observe.log.log import LogRecord, make_record
+from dev_org.core.observe.views.views.log_view import LogView, render
 
 READ_AT = datetime(2026, 12, 2, 9, 0, tzinfo=UTC)
 START = datetime(2026, 12, 2, 8, 0, tzinfo=UTC)

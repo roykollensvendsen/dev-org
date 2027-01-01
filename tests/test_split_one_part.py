@@ -12,13 +12,13 @@ from __future__ import annotations
 
 import json
 
-from dev_org.agents.groom_proposer import GroomProposer
-from dev_org.commands.groom_apply import holder, whole_keeper
-from dev_org.core.backlog_groom import KEPT_WHOLE_COMMENT, GroomNeed, serve_groom_needs
-from dev_org.core.board import BoardIssue
-from dev_org.core.groom_hold import FailedProposals
-from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
-from dev_org.loop_wiring.groom_split import SPLIT_STEPS
+from dev_org.adapters.agents.groom_proposer import GroomProposer
+from dev_org.core.plan.groom.groom_hold import FailedProposals
+from dev_org.entries.commands.work.groom_apply import holder, whole_keeper
+from dev_org.model.backlog.backlog_groom import KEPT_WHOLE_COMMENT, GroomNeed, serve_groom_needs
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL, READY_LABEL
+from dev_org.service.loop.loop_wiring.groom_split import SPLIT_STEPS
 
 #: Issue #3361 as it stood on 24 December, criteria shortened: the last attempt touched 16 files.
 BODY_3361 = "\n".join(
@@ -35,8 +35,8 @@ BODY_3361 = "\n".join(
         "",
         "## Expected files",
         "",
-        "- src/dev_org/core/merge_pass.py",
-        "- src/dev_org/core/main_watch_step.py",
+        "- src/dev_org/core/merge/gate/merge_pass.py",
+        "- src/dev_org/core/merge/main_watch/main_watch_step.py",
         "",
         "## Depends on",
         "",
@@ -61,7 +61,7 @@ The status line should name the lane.
 
 ## Expected files
 
-- src/dev_org/tui/status.py
+- src/dev_org/entries/tui/status.py
 - tests/test_status_lane.py
 
 ## Depends on

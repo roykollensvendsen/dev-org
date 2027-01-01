@@ -7,7 +7,7 @@ import re
 import tomllib
 from pathlib import Path
 
-from dev_org.commands import check
+from dev_org.entries.commands import check
 
 ROOT = Path(__file__).parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "shuffled-order.yml"

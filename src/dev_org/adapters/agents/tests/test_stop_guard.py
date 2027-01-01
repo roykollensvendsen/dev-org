@@ -10,10 +10,10 @@ import subprocess
 import time
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast
 
-from dev_org.agents.brief import SESSION_GOAL_RULE
-from dev_org.agents.claude_code import ClaudeCodeAdapter
-from dev_org.agents.stop_guard import StopGuard, budget_seconds, criteria_numbers
-from dev_org.state.models import Attempt, Task
+from dev_org.adapters.agents.brief import SESSION_GOAL_RULE
+from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
+from dev_org.adapters.agents.stop_guard import StopGuard, budget_seconds, criteria_numbers
+from dev_org.foundation.state.models import Attempt, Task
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -708,10 +708,10 @@ def _import_sources(path: pathlib.Path) -> set[str]:
 
 
 def test_the_engine_guards_read_the_engine_contract_from_the_core() -> None:
-    agents = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org" / "agents"
+    agents = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org" / "adapters" / "agents"
     sources = {name: _import_sources(agents / name) for name in ENGINE_GUARDS}
-    assert not [name for name, found in sources.items() if "dev_org.agents.protocol" in found]
-    assert all("dev_org.core.adapter_contracts.engine" in found for found in sources.values())
+    assert not [name for name, found in sources.items() if "dev_org.adapters.agents.protocol" in found]
+    assert all("dev_org.model.contracts.adapter_contracts.engine" in found for found in sources.values())
 
 
 def _git_head(workspace: str) -> str:

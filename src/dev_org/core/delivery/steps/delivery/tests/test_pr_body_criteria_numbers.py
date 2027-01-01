@@ -7,8 +7,8 @@ Its "Made by:" line also printed "unknown" where the model was not known.
 
 from __future__ import annotations
 
-from dev_org.core.delivery.pr_body import PrBodyMixin
-from dev_org.core.lifecycle import OUTCOME_COMPLETE, AttemptOutcome, CriterionEvidence
+from dev_org.core.delivery.steps.delivery.pr_body import PrBodyMixin
+from dev_org.model.board.lifecycle import OUTCOME_COMPLETE, AttemptOutcome, CriterionEvidence
 
 
 class _Writer(PrBodyMixin):

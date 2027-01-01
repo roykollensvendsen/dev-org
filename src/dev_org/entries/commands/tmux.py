@@ -5,9 +5,11 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org import cli_view, service, settings, tmux_view
-from dev_org.core.tmux_door import tmux_available
-from dev_org.trace_records import trace as follow_trace
+from dev_org.core.run.sessions.tmux_door import tmux_available
+from dev_org.entries.cli import cli_view
+from dev_org.foundation.state.trace_records import trace as follow_trace
+from dev_org.service import settings
+from dev_org.service.loop import service, tmux_view
 
 if TYPE_CHECKING:
     import argparse

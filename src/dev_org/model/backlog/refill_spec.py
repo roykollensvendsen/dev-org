@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.core.spec_coverage import check_spec_coverage
+from dev_org.model.backlog.spec_coverage import check_spec_coverage
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

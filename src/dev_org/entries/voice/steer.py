@@ -2,7 +2,7 @@
 
 A steer tool works in two steps (VOICE-R16, VOICE-R17). Step one
 changes nothing, logs nothing, and returns ``needs_yes`` with the
-read-back as ``say`` and a one-time code from :mod:`dev_org.voice.codes`.
+read-back as ``say`` and a one-time code from :mod:`dev_org.entries.voice.codes`.
 Step two is the same tool called with only the code, after a clear
 yes: it reads the state again, refuses when the question no longer
 fits, otherwise carries the action out, marks the log event as made
@@ -27,9 +27,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from dev_org.voice.codes import CodeStore, OpenCode
-from dev_org.voice.say import build_say
-from dev_org.voice.steer_facts import (
+from dev_org.entries.voice.codes import CodeStore, OpenCode
+from dev_org.entries.voice.say import build_say
+from dev_org.entries.voice.steer_facts import (
     _RUNNING_STATES,
     _candidates,
     _find,
@@ -53,7 +53,7 @@ from dev_org.voice.steer_facts import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.voice.look import LookService
+    from dev_org.entries.voice.look import LookService
 
 #: Whether the caller holds a valid voice token: given, or asked each call.
 TokenValid = bool | Callable[[], bool] | None

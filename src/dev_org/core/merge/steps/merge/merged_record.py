@@ -15,7 +15,7 @@ import re
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from dev_org.core.comments.merged import NO_APPROVAL, merged_comment_written, render_merged_comment
+from dev_org.core.merge.gate.comments.merged import NO_APPROVAL, merged_comment_written, render_merged_comment
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     #: The gateway's comment reader and comment writer.
     Board = tuple[Callable[[str], object], Callable[[str, str], object]]
 
-_LOG = logging.getLogger("dev_org.core.merge")
+_LOG = logging.getLogger("dev_org.core.merge.steps.merge")
 
 #: Who approved a merge, by its rule (GIT-R23's table).
 APPROVED_BY = {

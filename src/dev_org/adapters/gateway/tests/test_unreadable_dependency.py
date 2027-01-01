@@ -11,13 +11,13 @@ import json
 import subprocess
 from pathlib import Path
 
-from dev_org import gh_token
-from dev_org import service as cli
-from dev_org.commands import ready_check as ready_check_module
-from dev_org.core.board import BoardIssue, dependency_states, pick, slice_reasons
-from dev_org.gateway import dependency_reads
-from dev_org.gateway.scenario.watch import _ISSUE_FIELDS as ISSUE_FIELDS
-from dev_org.gateway.scenario.watch import GhCaseWatch
+from dev_org.adapters.gateway import dependency_reads
+from dev_org.adapters.gateway.scenario.watch import _ISSUE_FIELDS as ISSUE_FIELDS
+from dev_org.adapters.gateway.scenario.watch import GhCaseWatch
+from dev_org.entries.commands import ready_check as ready_check_module
+from dev_org.foundation.support import gh_token
+from dev_org.model.board.board import BoardIssue, dependency_states, pick, slice_reasons
+from dev_org.service.loop import service as cli
 
 BODY_HEAD = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
@@ -242,7 +242,7 @@ def test_neither_is_not_found_and_a_failed_read_stays_unreadable() -> None:
 
 
 def test_no_gateway_file_imports_the_app_credentials() -> None:
-    """The gateway never imports ``dev_org.gh_auth``, so the two form no cycle (issue #1679)."""
+    """The gateway never imports ``dev_org.service.hosts.gh_auth``, so the two form no cycle (issue #1679)."""
     gateway = Path(dependency_reads.__file__).parent
     sources = sorted(gateway.glob("*.py"))
     importers = [path.name for path in sources if "gh_auth" in path.read_text(encoding="utf-8")]

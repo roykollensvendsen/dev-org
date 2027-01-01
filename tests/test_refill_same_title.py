@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from dev_org.core.backlog_refill import Candidate, DraftMend, plan_mended
-from dev_org.core.board import BoardIssue
-from dev_org.core.refill_titles import same_title, title_words
+from dev_org.model.backlog.backlog_refill import Candidate, DraftMend, plan_mended
+from dev_org.model.backlog.refill_titles import same_title, title_words
+from dev_org.model.board.board import BoardIssue
 
 
 def _body(epic: str, *files: str) -> str:

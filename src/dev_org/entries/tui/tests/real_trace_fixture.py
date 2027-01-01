@@ -13,17 +13,17 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow import issue_flow
-from dev_org.state import forms
-from dev_org.tui import model, now_flow, real_events
+from dev_org.core.observe.flow.flow import issue_flow
+from dev_org.entries.tui import model, now_flow, real_events
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     import pytest
 
-    from dev_org.tui.world import World
+    from dev_org.entries.tui.world import World
 
 NOW = datetime(2026, 12, 17, 14, 0, tzinfo=UTC)
-SOURCE = pathlib.Path(__file__).resolve().parents[2]
+SOURCE = pathlib.Path(__file__).resolve().parents[3]
 
 
 def _at(minutes_ago: int) -> str:

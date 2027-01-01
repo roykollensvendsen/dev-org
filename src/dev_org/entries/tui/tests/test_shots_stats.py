@@ -5,7 +5,7 @@ from __future__ import annotations
 import functools
 from typing import TYPE_CHECKING, Any
 
-from dev_org.tui import shots, shots_stats, stats, stats_charts
+from dev_org.entries.tui import shots, shots_stats, stats, stats_charts
 
 if TYPE_CHECKING:
     import pytest

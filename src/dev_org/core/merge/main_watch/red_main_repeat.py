@@ -17,15 +17,15 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.main_runs import ClosedIssue
-from dev_org.core.main_watch import files_point_to
+from dev_org.core.merge.main_watch.main_watch import files_point_to
+from dev_org.model.results.main_runs import ClosedIssue
 
 __all__ = ["ClosedIssue", "RepeatIssues", "closing_merge", "holds_fix", "match_for", "reopen"]
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from dev_org.core.main_runs import MainRun, Merge
+    from dev_org.model.results.main_runs import MainRun, Merge
 
 #: How far back a closed watch issue is reopened rather than a new one filed.
 REOPEN_WITHIN = dt.timedelta(days=7)

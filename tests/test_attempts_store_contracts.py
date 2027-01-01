@@ -10,25 +10,27 @@ import tomllib
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, get_protocol_members
 
-from dev_org import attempt_records, board_wiring, delivery_wiring, settings
-from dev_org.attempts import settle
-from dev_org.core.delivery import DeliveryRunner
-from dev_org.gateway.service import OperationJournal
-from dev_org.sinks import records as sinks_records
-from dev_org.state.store import AttemptStore, EventStore
-from dev_org.state.tests import test_architecture_store as whole_store_list
+from dev_org.adapters.gateway.service import OperationJournal
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.foundation.state.store import AttemptStore, EventStore
+from dev_org.foundation.state.tests import test_architecture_store as whole_store_list
+from dev_org.service import settings
+from dev_org.service.delivery import attempt_records, delivery_wiring
+from dev_org.service.delivery.attempts import settle
+from dev_org.service.hosts import board_wiring
+from dev_org.service.journal.sinks import records as sinks_records
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     import pytest
 
-    from dev_org.state.models import Attempt, Event, Task
+    from dev_org.foundation.state.models import Attempt, Event, Task
 
 ATTEMPTS = pathlib.Path(settle.__file__).parent
 #: The contract for every kind of record, and the two stores that keep them all.
 WHOLE_STORE = re.compile(r"\b(?:Store|InMemoryStore|PostgresStore)\b")
-STORE_MODULE = "dev_org.state.store"
+STORE_MODULE = "dev_org.foundation.state.store"
 
 
 def test_attempts_never_name_the_whole_store() -> None:
@@ -130,11 +132,13 @@ def _keep_records_in(
     keys.write_text("TEST_API_KEY=sk-test\n", encoding="utf-8")
     monkeypatch.setattr(settings, "KEYS_FILE", keys)
     monkeypatch.setattr(settings, "read_key", lambda _name: "1234")
-    monkeypatch.setattr("dev_org.hub_facts.refused_attempt", lambda *_a, **_k: None)
+    monkeypatch.setattr("dev_org.service.hosts.hub_facts.refused_attempt", lambda *_a, **_k: None)
     monkeypatch.setattr(settings, "engine_model", lambda: "test/model")
     monkeypatch.setattr(delivery_wiring, "_durable_operation_journal", OperationJournal)
     monkeypatch.setattr(board_wiring, "GitHubAdapter", lambda **_: object())
-    monkeypatch.setattr("dev_org.engine_facts.opencode_adapter", lambda: lambda **_: object())
+    monkeypatch.setattr(
+        "dev_org.service.delivery.engine_facts.opencode_adapter", lambda: lambda **_: object()
+    )
     monkeypatch.setattr(delivery_wiring, "apply_tmux_view", lambda **_: None)
     monkeypatch.setattr(delivery_wiring, "DeliveryRunner", _FinishingRunner)
 
@@ -194,7 +198,9 @@ def test_an_attempts_file_written_before_the_move_reads_the_same(tmp_path: pathl
 def test_the_stored_attempts_module_takes_no_attempts_package_along() -> None:
     """The stored attempts' module imports no attempts package, and the package uses it (issue #4489)."""
     own = pathlib.Path(attempt_records.__file__).read_text(encoding="utf-8")
-    assert "dev_org.attempts" not in own.replace("dev_org.attempt_records", "")
+    assert "dev_org.service.delivery.attempts" not in own.replace(
+        "dev_org.service.delivery.attempt_records", ""
+    )
     steps = (ATTEMPTS / "steps.py").read_text(encoding="utf-8")
-    assert "from dev_org.attempt_records import" in steps
+    assert "from dev_org.service.delivery.attempt_records import" in steps
     assert "def load_attempts" not in (ATTEMPTS / "records.py").read_text(encoding="utf-8")

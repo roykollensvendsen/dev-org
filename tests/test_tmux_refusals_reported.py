@@ -8,9 +8,11 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org import cli, service, settings, tmux_view
-from dev_org.commands import tmux as tmux_command
-from dev_org.core.tmux import TmuxSessions
+from dev_org import cli
+from dev_org.core.run.sessions.tmux import TmuxSessions
+from dev_org.entries.commands import tmux as tmux_command
+from dev_org.service import settings
+from dev_org.service.loop import service, tmux_view
 
 if TYPE_CHECKING:
     import pathlib

@@ -23,10 +23,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org.gateway.pr_shots import compose, demos
-from dev_org.gateway.pr_shots import screens as screens_mod
-from dev_org.gateway.pr_shots.base import git_line, merge_base
-from dev_org.gateway.pr_shots.text import (
+from dev_org.adapters.gateway.pr_shots import compose, demos
+from dev_org.adapters.gateway.pr_shots import screens as screens_mod
+from dev_org.adapters.gateway.pr_shots.base import git_line, merge_base
+from dev_org.adapters.gateway.pr_shots.text import (
     BRANCH,
     COMPOSED,
     Comparison,
@@ -38,7 +38,7 @@ from dev_org.gateway.pr_shots.text import (
 )
 
 #: A pull request that changes a file under this folder gets pictures.
-VIEW_FOLDER = "src/dev_org/tui/"
+VIEW_FOLDER = "src/dev_org/entries/tui/"
 
 #: What taking or posting pictures may raise; none of it fails the delivery.
 FAILURES = (OSError, subprocess.SubprocessError, RuntimeError, ValueError, KeyError, TypeError)
@@ -81,7 +81,7 @@ def take(checkout: Path, out: Path, runner: Runner) -> dict[str, bytes]:
     The runner runs one command in a folder and raises when it fails; the
     caller gives it, so this module never starts a process of its own.
     """
-    runner([*PYTHON, "-m", "dev_org.tui.shots", str(out)], checkout)
+    runner([*PYTHON, "-m", "dev_org.entries.tui.shots", str(out)], checkout)
     return {p.stem: p.read_bytes() for p in sorted(out.glob("*.svg"))}
 
 
@@ -238,7 +238,7 @@ class AfterDelivery:
 
 def side_texts(checkout: Path, out: Path, runner: Runner) -> dict[str, str]:
     """The text of each screen as drawn by the code in ``checkout``, from the same fixed demo trace."""
-    runner([*PYTHON, "-m", "dev_org.tui.shots", "--texts", str(out)], checkout)
+    runner([*PYTHON, "-m", "dev_org.entries.tui.shots", "--texts", str(out)], checkout)
     loaded = json.loads(out.read_text(encoding="utf-8"))
     if not isinstance(loaded, dict):
         msg = "the screens' text is not a mapping"

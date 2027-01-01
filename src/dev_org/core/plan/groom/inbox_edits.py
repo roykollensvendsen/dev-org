@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from dev_org.state.inbox import EditProposal, ProposalFile
+from dev_org.foundation.state.inbox import EditProposal, ProposalFile
 
 
 @dataclass(frozen=True)

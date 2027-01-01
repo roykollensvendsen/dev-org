@@ -8,11 +8,11 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.board import BoardIssue
-from dev_org.core.split import SplitFlag, SplitPart, SplitProposal, carry_out, flag_split_needs
-from dev_org.core.split.proposal import ANSWERED_MARKER, SPLIT_MARKER
-from dev_org.core.split.render import render_ask_split_note, render_renamed_title_comment
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.plan.slices.split import SplitFlag, SplitPart, SplitProposal, carry_out, flag_split_needs
+from dev_org.core.plan.slices.split.proposal import ANSWERED_MARKER, SPLIT_MARKER
+from dev_org.core.plan.slices.split.render import render_ask_split_note, render_renamed_title_comment
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from collections.abc import Callable

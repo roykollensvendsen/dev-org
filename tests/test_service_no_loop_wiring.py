@@ -16,26 +16,22 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import (
-    board_wiring,
-    delivery_wiring,
-    delivery_work_wiring,
-    loop_events,
-    service,
-    settings,
-    tmux_view,
-)
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import propagation
-from dev_org.loop_control import start
-from dev_org.loop_wiring import merge_pass
-from dev_org.loop_wiring import tmux as loop_tmux
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import propagation
+from dev_org.service import settings
+from dev_org.service.delivery import delivery_wiring, delivery_work_wiring
+from dev_org.service.hosts import board_wiring
+from dev_org.service.loop import loop_events, service, tmux_view
+from dev_org.service.loop.loop_control import start
+from dev_org.service.loop.loop_wiring import merge_pass
+from dev_org.service.loop.loop_wiring import tmux as loop_tmux
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
-PACKAGE = pathlib.Path(service.__file__).parent
+#: The package root: the service module sits in its layer and domain folders (ADR-DEV-047).
+PACKAGE = pathlib.Path(service.__file__).parents[2]
 
 
 def _loaded_by(module: str) -> set[str]:
@@ -47,17 +43,17 @@ def _loaded_by(module: str) -> set[str]:
 
 def _wiring(names: set[str]) -> list[str]:
     """The loop wiring's own modules among ``names``."""
-    return sorted(name for name in names if name.startswith("dev_org.loop_wiring"))
+    return sorted(name for name in names if name.startswith("dev_org.service.loop.loop_wiring"))
 
 
-@pytest.mark.parametrize("module", ["dev_org.tmux_view", "dev_org.loop_events"])
+@pytest.mark.parametrize("module", ["dev_org.service.loop.tmux_view", "dev_org.service.loop.loop_events"])
 def test_the_new_modules_load_neither_the_wiring_nor_the_service(module: str) -> None:
     """Criterion 1: the window functions and the loop's journal stand on their own."""
     loaded = _loaded_by(module)
 
     assert module in loaded
     assert _wiring(loaded) == []
-    assert "dev_org.service" not in loaded
+    assert "dev_org.service.loop.service" not in loaded
 
 
 def test_the_loop_wiring_uses_the_moved_functions() -> None:
@@ -72,9 +68,9 @@ def test_the_loop_wiring_uses_the_moved_functions() -> None:
 
 def test_the_service_loads_no_loop_wiring() -> None:
     """Criterion 2: importing the service leaves the merge pass and its wiring unloaded."""
-    loaded = _loaded_by("dev_org.service")
+    loaded = _loaded_by("dev_org.service.loop.service")
 
-    assert "dev_org.service" in loaded
+    assert "dev_org.service.loop.service" in loaded
     assert _wiring(loaded) == []
 
 
@@ -128,10 +124,12 @@ def test_the_old_import_would_raise_the_propagation_cost(monkeypatch: pytest.Mon
     monkeypatch.setattr(propagation, "reach", keep_graph)
     measured = quality.measure(PACKAGE, adapter=PythonAdapter())
     names = [row["module"] for row in measured["modules"]]
-    assert "loop_wiring" in names
-    assert "loop_wiring" not in graph["service"]
+    assert "service.loop.loop_wiring" in names
+    assert "service.loop.loop_wiring" not in graph["service.loop.service"]
 
-    with_old_import = graph | {"service": graph["service"] | {"loop_wiring"}}
+    with_old_import = graph | {
+        "service.loop.service": graph["service.loop.service"] | {"service.loop.loop_wiring"}
+    }
     old_cost = propagation.cost(count_reach(with_old_import, names).values(), len(names))
 
     assert old_cost is not None

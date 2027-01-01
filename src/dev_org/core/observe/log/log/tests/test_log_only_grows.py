@@ -11,12 +11,12 @@ from __future__ import annotations
 import threading
 from typing import TYPE_CHECKING
 
-from dev_org.core.log import FileLogStore, make_record
+from dev_org.core.observe.log.log import FileLogStore, make_record
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.core.log import LogRecord
+    from dev_org.core.observe.log.log import LogRecord
 
 EACH_WRITER = 25
 

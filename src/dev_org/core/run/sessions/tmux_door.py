@@ -9,7 +9,7 @@ part's own object, handed on unchanged.
 
 from __future__ import annotations
 
-from dev_org.core.tmux import DEVORG, TmuxSessions, tmux_available
-from dev_org.core.tmux.names import session_target, window_target
+from dev_org.core.run.sessions.tmux import DEVORG, TmuxSessions, tmux_available
+from dev_org.core.run.sessions.tmux.names import session_target, window_target
 
 __all__ = ["DEVORG", "TmuxSessions", "session_target", "tmux_available", "window_target"]

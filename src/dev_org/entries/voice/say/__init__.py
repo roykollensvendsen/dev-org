@@ -23,7 +23,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from dev_org.voice.say.common import (
+from dev_org.entries.voice.say.common import (
     MAX_FIRST_SAY,
     MAX_QUOTED,
     MAX_SAY,
@@ -45,9 +45,9 @@ from dev_org.voice.say.common import (
     quote_text,
     split_sentences,
 )
-from dev_org.voice.say.delivery import _delivery_say, _next_say, _recap_say
-from dev_org.voice.say.status import _needs_me_say, _status_say, _whats_new_say
-from dev_org.voice.say.steer import _failure_say, _steer_answer_say
+from dev_org.entries.voice.say.delivery import _delivery_say, _next_say, _recap_say
+from dev_org.entries.voice.say.status import _needs_me_say, _status_say, _whats_new_say
+from dev_org.entries.voice.say.steer import _failure_say, _steer_answer_say
 
 if TYPE_CHECKING:
     from collections.abc import Callable

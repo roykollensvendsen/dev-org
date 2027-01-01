@@ -20,12 +20,12 @@ from tests import test_stall_merged_issue_open as merged_open_test
 from tests.test_status_ready_faults import DELIVERY, GOOD_BODY, NO_CRITERIA
 
 from dev_org import cli
-from dev_org.commands import status as status_module
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop.quiet_lanes import LastSign, QuietWatch
-from dev_org.core.dead_draft import drop_dead_drafts
-from dev_org.core.ready_faults import ready_faults
-from dev_org.state.models import Attempt
+from dev_org.core.board.issues.ready_faults import ready_faults
+from dev_org.core.board.loop.board_loop.quiet_lanes import LastSign, QuietWatch
+from dev_org.core.merge.drafts.dead_draft import drop_dead_drafts
+from dev_org.entries.commands import status as status_module
+from dev_org.foundation.state.models import Attempt
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     import pytest

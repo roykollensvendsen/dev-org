@@ -7,14 +7,14 @@ import json
 from pathlib import Path
 
 import dev_org
-from dev_org import engine_facts, engine_spend
-from dev_org.agents import engine_settings, registry
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure
-from dev_org.core.quality import profile as quality_profile
+from dev_org.adapters.agents import engine_settings, registry
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.service.delivery import engine_facts, engine_spend
 
 SOURCE = Path(dev_org.__file__).parent
-LANE_COMMANDS = ("places", "engine_lanes_wiring", "rented_lanes", "rented_places")
+LANE_COMMANDS = ("places", "work/engine_lanes_wiring", "work/rented_lanes", "work/rented_places")
 DAY = "2026-12-21"
 
 
@@ -32,9 +32,9 @@ def _imports(path: Path) -> set[str]:
 def test_the_lane_commands_import_no_engine_adapter() -> None:
     """AC1: the four files import nothing from the agents, and all four ask the door."""
     for name in LANE_COMMANDS:
-        imports = _imports(SOURCE / "commands" / f"{name}.py")
-        assert not {i for i in imports if f"{i}.".startswith("dev_org.agents.")}, name
-        assert "dev_org.engine_facts" in imports, name
+        imports = _imports(SOURCE / "entries" / "commands" / f"{name}.py")
+        assert not {i for i in imports if f"{i}.".startswith("dev_org.adapters.agents.")}, name
+        assert "dev_org.service.delivery.engine_facts" in imports, name
 
 
 def _trace() -> list[dict[str, object]]:
@@ -81,7 +81,7 @@ def test_the_engine_door_gives_the_adapters_numbers(tmp_path: Path) -> None:
 
 def test_the_engine_door_sits_in_the_service_layer() -> None:
     """AC3: the profile names the door's layer, and nothing it imports is above it."""
-    assert quality_profile.CLEAN.members["engine_facts"] == "service"
+    assert quality_profile.CLEAN.members["service.delivery.engine_facts"] == "service"
     doc = measure.measure(SOURCE, adapter=PythonAdapter())
-    door = next(m for m in doc["modules"] if m["module"] == "engine_facts")
+    door = next(m for m in doc["modules"] if m["module"] == "service.delivery.engine_facts")
     assert (door["layer"], door["upward_imports"]) == ("service", 0)

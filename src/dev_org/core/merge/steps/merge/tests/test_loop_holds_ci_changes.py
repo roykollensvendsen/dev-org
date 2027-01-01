@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core import ci_hold_text
-from dev_org.core.merge import MergeService, MergeStateStore, make_merge_policy
-from dev_org.core.pr_risk import decided_risk
-from dev_org.gateway.service import GatewayService
-from dev_org.loop_wiring import merge_pass
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.core.merge.gate import ci_hold_text
+from dev_org.core.merge.gate.pr_risk import decided_risk
+from dev_org.core.merge.steps.merge import MergeService, MergeStateStore, make_merge_policy
+from dev_org.service.loop.loop_wiring import merge_pass
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -13,15 +13,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.quality.measure import import_edges, target_module
-from dev_org.core.quality.profile import CLEAN, Profile
-from dev_org.core.quality.propagation import cost
-from dev_org.graph import Digraph
+from dev_org.core.observe.quality.quality.measure import import_edges, target_module
+from dev_org.core.observe.quality.quality.profile import CLEAN, Profile
+from dev_org.core.observe.quality.quality.propagation import cost
+from dev_org.foundation.support.graph import Digraph
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
 
-    from dev_org.core.adapter_contracts.language import FileFacts
+    from dev_org.model.contracts.adapter_contracts.language import FileFacts
 
 #: The import graph a trial works on: each module and the modules it imports.
 Graph = dict[str, frozenset[str]]

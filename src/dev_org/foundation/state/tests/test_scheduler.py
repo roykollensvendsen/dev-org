@@ -19,8 +19,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from dev_org.core import ImprovementBudget, Scheduler
-from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore
+from dev_org.foundation.state.models import Task
+from dev_org.foundation.state.store import InMemoryStore
 
 
 def make_task(task_id: str, *, kind: str = "production", priority: str = "P2") -> Task:

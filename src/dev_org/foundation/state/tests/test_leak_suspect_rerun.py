@@ -12,14 +12,14 @@ from typing import TYPE_CHECKING
 import live_state_writes as writes
 import pytest
 
-from dev_org.state import forms
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
 #: The suite's own folder, whose helpers the seeded project loads.
-_TESTS = pathlib.Path(__file__).resolve().parents[4] / "tests"
+_TESTS = pathlib.Path(__file__).resolve().parents[5] / "tests"
 
 #: A seeded project whose only plugin is the suite's folder guard.
 _CONFTEST = 'pytest_plugins = ["_live_folders_guard"]\n'

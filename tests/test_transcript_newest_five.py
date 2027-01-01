@@ -14,10 +14,10 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.commands import transcript as transcript_module
-from dev_org.commands import transcript_journal
-from dev_org.core.board import BoardIssue
-from dev_org.session_history_wiring import Entry
+from dev_org.entries.commands import transcript as transcript_module
+from dev_org.entries.commands.transcript import transcript_journal
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.delivery.session_history_wiring import Entry
 
 if TYPE_CHECKING:
     import pytest

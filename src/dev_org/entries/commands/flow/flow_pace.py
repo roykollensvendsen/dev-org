@@ -12,10 +12,12 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, hub_repo, settings
-from dev_org.commands import flow_hourly
-from dev_org.core.flow import hourly, pace
-from dev_org.core.flow import rate as flow_rate
+from dev_org.core.observe.flow.flow import hourly, pace
+from dev_org.core.observe.flow.flow import rate as flow_rate
+from dev_org.entries.cli import cli_shell, cli_view
+from dev_org.entries.commands.flow import flow_hourly
+from dev_org.foundation.support import hub_repo
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     import argparse

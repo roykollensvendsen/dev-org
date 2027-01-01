@@ -9,13 +9,13 @@ import sys
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.commands import deploy
-from dev_org.gateway import ssh_host
+from dev_org.adapters.gateway import ssh_host
+from dev_org.entries.commands import deploy
 
 if TYPE_CHECKING:
     import pytest
 
-GATEWAY = "dev_org.gateway"
+GATEWAY = "dev_org.adapters.gateway"
 
 
 def _imported(node: ast.AST) -> list[str]:
@@ -40,8 +40,11 @@ def _gateway_names(source: str) -> list[str]:
 
 def test_deploy_names_no_gateway_module(monkeypatch: pytest.MonkeyPatch) -> None:
     """AC1: neither an import nor a text names the gateway, and the host comes from the door."""
-    late = 'import importlib\nimportlib.import_module("dev_org.gateway.ssh_host")\n'
-    assert _gateway_names(late + "from dev_org.gateway import ssh_host\n") == ["dev_org.gateway.ssh_host"] * 2
+    late = 'import importlib\nimportlib.import_module("dev_org.adapters.gateway.ssh_host")\n'
+    assert (
+        _gateway_names(late + "from dev_org.adapters.gateway import ssh_host\n")
+        == ["dev_org.adapters.gateway.ssh_host"] * 2
+    )
     assert _gateway_names(pathlib.Path(deploy.__file__).read_text(encoding="utf-8")) == []
 
     asked: list[str] = []
@@ -66,8 +69,8 @@ def test_deploy_names_no_gateway_module(monkeypatch: pytest.MonkeyPatch) -> None
 
 def test_loading_deploy_loads_no_settings_and_no_ssh_host() -> None:
     """AC2: a fresh process, since this one has already loaded both."""
-    script = "import sys, dev_org.commands.deploy; print(*sys.modules, sep='\\n')"
+    script = "import sys, dev_org.entries.commands.deploy; print(*sys.modules, sep='\\n')"
     run = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=True)
     loaded = set(run.stdout.split())
-    assert "dev_org.commands.deploy" in loaded
-    assert loaded.isdisjoint({"dev_org.settings", "dev_org.gateway.ssh_host"})
+    assert "dev_org.entries.commands.deploy" in loaded
+    assert loaded.isdisjoint({"dev_org.service.settings", "dev_org.adapters.gateway.ssh_host"})

@@ -18,8 +18,8 @@ import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.gateway.pr_shots import compose
-from dev_org.gateway.pr_shots.text import BRANCH, COMPOSED, framed, raw_url, with_section
+from dev_org.adapters.gateway.pr_shots import compose
+from dev_org.adapters.gateway.pr_shots.text import BRANCH, COMPOSED, framed, raw_url, with_section
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

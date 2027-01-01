@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.schema_change import is_migration, only_adds
+from dev_org.model.results.schema_change import is_migration, only_adds
 
-MIGRATIONS = "src/dev_org/state/pg/pg_migrations.py"
+MIGRATIONS = "src/dev_org/foundation/state/pg/pg_migrations.py"
 BEFORE = 'STEPS = [\n    "CREATE TABLE a (id INT)",\n]\n'
 
 
@@ -81,4 +81,4 @@ def test_a_migration_is_known_by_its_path() -> None:
 
 def test_any_other_path_is_not_a_migration() -> None:
     """A path without the word is not read as a schema change."""
-    assert not is_migration("src/dev_org/core/merge/review_ask.py")
+    assert not is_migration("src/dev_org/core/merge/steps/merge/review_ask.py")

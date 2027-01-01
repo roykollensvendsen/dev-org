@@ -1,6 +1,6 @@
 # The board loop
 
-Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -56,5 +56,5 @@ happens when one fails. A fault here stops all work. `loop_wiring/` and `command
 Only what `uses` in `module.toml` lists: core modules, never GitHub, tmux or an engine.
 
 ## Skills it loads
-- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-flow-diagnosis](../../../../skills/dev-org-flow-diagnosis/SKILL.md)
+- [dev-org-architecture](../../../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-flow-diagnosis](../../../../../../skills/dev-org-flow-diagnosis/SKILL.md)

@@ -2,7 +2,7 @@
 
 The core defines it: run a script there, copy a file there, and the result of
 each. The core knows only what the machine offers, never how it is reached;
-``dev_org.host_choice`` picks the adapter that fulfils this.
+``dev_org.service.hosts.host_choice`` picks the adapter that fulfils this.
 """
 
 from __future__ import annotations

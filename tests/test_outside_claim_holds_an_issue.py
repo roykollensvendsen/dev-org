@@ -18,14 +18,17 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.loop_lanes import then
 
-from dev_org import cli, loop_control
-from dev_org.commands import diagnosis_wiring, durable_store
-from dev_org.commands import next as next_module
-from dev_org.core import attempt_claim, loop_handover
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.state import forms
-from dev_org.stored_board_wiring import BoardRead
+from dev_org import cli
+from dev_org.core.board.loop import loop_handover
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.attempts import attempt_claim
+from dev_org.entries.cli import durable_store
+from dev_org.entries.commands import next as next_module
+from dev_org.entries.commands.diagnose import diagnosis_wiring
+from dev_org.foundation.state import forms
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.board.stored_board_wiring import BoardRead
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

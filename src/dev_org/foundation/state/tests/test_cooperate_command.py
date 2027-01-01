@@ -6,12 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from dev_org import cli, service
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import cooperate as cooperate_command
-from dev_org.commands import durable_store
-from dev_org.state.models import ClientSession, Task
-from dev_org.state.store import InMemoryStore
+from dev_org import cli
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.entries.cli import durable_store
+from dev_org.entries.commands import cooperate as cooperate_command
+from dev_org.foundation.state.models import ClientSession, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.service.loop import service
 
 _LIMIT = 10
 _TASK = Task(

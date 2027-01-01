@@ -5,9 +5,9 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.state.generation_record import scorecard
-from dev_org.state.generation_record import scorecard as record_scorecard
-from dev_org.state.generation_record import text as record
+from dev_org.foundation.state.generation_record import scorecard
+from dev_org.foundation.state.generation_record import scorecard as record_scorecard
+from dev_org.foundation.state.generation_record import text as record
 
 #: A record's twin with one kept, one worse and one lost row, one in each deciding tier.
 MIXED: dict[str, object] = {
@@ -70,30 +70,30 @@ def _imported(source: str) -> set[str]:
 
 def _imports_the_record(source: str) -> bool:
     """Whether a file of the state folder imports ``record.py``, by its full or relative name."""
-    return bool(_imported(source) & {"dev_org.state.record", ".record"})
+    return bool(_imported(source) & {"dev_org.foundation.state.record", ".record"})
 
 
 def test_the_scorecard_never_imports_the_record() -> None:
     for name in ("scorecard_lines", "row_verdict_text"):
         assert getattr(record, name) is getattr(record_scorecard, name)
         assert getattr(record, name) is getattr(scorecard, name)
-        assert getattr(record, name).__module__ == "dev_org.state.generation_record.scorecard"
+        assert getattr(record, name).__module__ == "dev_org.foundation.state.generation_record.scorecard"
     for module in (record_scorecard, scorecard):
         source = pathlib.Path(module.__file__).read_text(encoding="utf-8")
         assert not _imports_the_record(source)
-        assert not (_imported(source) & {"dev_org.state.generation_record.text", ".text"})
+        assert not (_imported(source) & {"dev_org.foundation.state.generation_record.text", ".text"})
 
 
 def test_each_way_to_import_the_record_is_seen() -> None:
     ways = (
-        "import dev_org.state.record",
-        "from dev_org.state import record",
-        "from dev_org.state.record import render",
+        "import dev_org.foundation.state.record",
+        "from dev_org.foundation.state import record",
+        "from dev_org.foundation.state.record import render",
         "from . import record",
         "from .record import render",
     )
     assert [way for way in ways if not _imports_the_record(way)] == []
-    assert not _imports_the_record("from dev_org.state.record_check import as_dict")
+    assert not _imports_the_record("from dev_org.foundation.state.record_check import as_dict")
 
 
 def test_a_kept_a_worse_and_a_lost_row_print_as_before() -> None:

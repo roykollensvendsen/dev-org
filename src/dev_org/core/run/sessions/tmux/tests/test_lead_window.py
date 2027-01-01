@@ -18,11 +18,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core import tmux
-from dev_org.core.tmux import DEVORG, TmuxSessions
-from dev_org.loop_wiring.tmux import _lead_recorded as lead_recorded
-from dev_org.loop_wiring.tmux import _tmux_tick as tick
-from dev_org.sinks import loop_journal
+from dev_org.core.run.sessions import tmux
+from dev_org.core.run.sessions.tmux import DEVORG, TmuxSessions
+from dev_org.service.journal.sinks import loop_journal
+from dev_org.service.loop.loop_wiring.tmux import _lead_recorded as lead_recorded
+from dev_org.service.loop.loop_wiring.tmux import _tmux_tick as tick
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

@@ -16,13 +16,13 @@ from typing import TYPE_CHECKING, Self
 import pytest
 from claude_agent_sdk import ResultMessage
 
-from dev_org.agents.claude_code import ClaudeCodeAdapter
-from dev_org.agents.turn_limit import TurnLimit
-from dev_org.core import checks_handback
-from dev_org.core.adapter_contracts.engine import DeliveryPartialError
-from dev_org.core.checks_handback import Room, hand_back_red_checks
-from dev_org.core.delivery import late_checks
-from dev_org.state.models import Attempt, Task
+from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
+from dev_org.adapters.agents.turn_limit import TurnLimit
+from dev_org.core.delivery.checks import checks_handback
+from dev_org.core.delivery.checks.checks_handback import Room, hand_back_red_checks
+from dev_org.core.delivery.steps.delivery import late_checks
+from dev_org.foundation.state.models import Attempt, Task
+from dev_org.model.contracts.adapter_contracts.engine import DeliveryPartialError
 
 if TYPE_CHECKING:
     import pathlib

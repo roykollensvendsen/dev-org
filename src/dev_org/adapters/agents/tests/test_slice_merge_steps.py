@@ -6,9 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import slice_merge
-from dev_org.core.slice_merge import LineChange, SliceMerge, SliceMergeKind, _replacement_kind, decide
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.generation.build import slice_merge
+from dev_org.core.generation.build.slice_merge import (
+    LineChange,
+    SliceMerge,
+    SliceMergeKind,
+    _replacement_kind,
+    decide,
+)
 
 _LIMIT = 10
 _PATH = "spec/delivery.md"

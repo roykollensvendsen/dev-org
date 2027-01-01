@@ -15,15 +15,15 @@ from pathlib import Path
 import pytest
 from _nested_run import isolated_env, plain_env
 
-from dev_org.tui.tests import shots
+from dev_org.entries.tui.tests import shots
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[5]
 PICTURE_TESTS = [
-    "src/dev_org/tui/tests/test_stats_shots.py",
-    "src/dev_org/tui/tests/test_stats_charts.py",
-    "src/dev_org/tui/tests/test_stats_checks.py",
-    "src/dev_org/tui/tests/test_top_real_data.py",
-    "src/dev_org/tui/tests/test_top_matches_demo.py",
+    "src/dev_org/entries/tui/tests/test_stats_shots.py",
+    "src/dev_org/entries/tui/tests/test_stats_charts.py",
+    "src/dev_org/entries/tui/tests/test_stats_checks.py",
+    "src/dev_org/entries/tui/tests/test_top_real_data.py",
+    "src/dev_org/entries/tui/tests/test_top_matches_demo.py",
 ]
 
 

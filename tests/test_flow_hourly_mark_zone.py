@@ -10,10 +10,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import settings
 from dev_org.cli import build_parser
-from dev_org.commands import flow as flow_command
-from dev_org.core.flow import hourly as flow_hourly
+from dev_org.core.observe.flow.flow import hourly as flow_hourly
+from dev_org.entries.commands import flow as flow_command
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

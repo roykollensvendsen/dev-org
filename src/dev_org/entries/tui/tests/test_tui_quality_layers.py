@@ -12,14 +12,14 @@ import pytest
 from rich.text import Text
 from textual.widgets import DataTable
 
-from dev_org.tui import screens
-from dev_org.tui.quality import layers as quality_layers
-from dev_org.tui.quality import sublevels as quality_sublevels
-from dev_org.tui.quality.screen import LAYERS, Explain, QualityTab
-from dev_org.tui.tests.key_rounds import best_of_rounds
-from dev_org.tui.tests.test_tui_quality_modules import DOC as KEPT
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org.entries.tui import screens
+from dev_org.entries.tui.quality import layers as quality_layers
+from dev_org.entries.tui.quality import sublevels as quality_sublevels
+from dev_org.entries.tui.quality.screen import LAYERS, Explain, QualityTab
+from dev_org.entries.tui.tests.key_rounds import best_of_rounds
+from dev_org.entries.tui.tests.test_tui_quality_modules import DOC as KEPT
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
 
 #: TUI-17: switching to the view or moving a row costs at most this much of the view's own time.
 LIMIT = 0.1
@@ -36,7 +36,7 @@ DOC: dict[str, Any] = {
         {"from": "tui", "to": "core", "imports": 12},
         {"from": "state", "to": "core", "imports": 3},
     ],
-    "upward": [{"from": "state", "to": "core.log", "imports": 3}],
+    "upward": [{"from": "state", "to": "core.observe.log.log", "imports": 3}],
 }
 
 
@@ -98,7 +98,7 @@ def test_the_notes_name_cycles_imports_up_sdp_breaks_and_the_zone_of_pain() -> N
 
 
 def test_the_layer_pictures_sit_beside_the_demos_with_every_difference_named() -> None:
-    shots = Path(__file__).parents[4] / "docs" / "design" / "tui-demo" / "shots" / "quality"
+    shots = Path(__file__).parents[5] / "docs" / "design" / "tui-demo" / "shots" / "quality"
     page = (shots / "layers.md").read_text()
     for name in ("demo-layers.svg", "real-layers.svg", "real-layers-explain.svg"):
         assert name in page
@@ -272,7 +272,7 @@ def test_the_sublevels_view_shows_every_sub_level_of_the_kept_document_in_the_ta
     asyncio.run(run())
 
 
-_DESIGN = Path(__file__).resolve().parents[4] / "docs" / "design" / "tui-demo"
+_DESIGN = Path(__file__).resolve().parents[5] / "docs" / "design" / "tui-demo"
 #: The sub-levels the approved draft drew, measured on main's own code (22 Dec 2026): 24 rows.
 DRAFT_DOC = _DESIGN / "quality-draft.json"
 #: The sub-levels `dev-org quality --json` measured on main on 25 Dec 2026: 30 rows.

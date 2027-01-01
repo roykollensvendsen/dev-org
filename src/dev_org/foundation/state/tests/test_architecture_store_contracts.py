@@ -1,7 +1,7 @@
 """One guard: no new file takes the contract for every kind of stored record.
 
 dev-org keeps seven kinds of record (tasks, attempts, events and so on), and
-``Store`` in ``dev_org.state`` is the contract that covers them all. Epic #2917
+``Store`` in ``dev_org.foundation.state`` is the contract that covers them all. Epic #2917
 moves each part of dev-org over to small contracts for only the records it
 uses. This guard keeps every file from asking for the whole contract, a file
 that was narrowed included (issue #2932, issue #2938, issue #2985). Only the
@@ -21,25 +21,25 @@ import pathlib
 import re
 from typing import Protocol
 
-from dev_org.state import log_exporter
-from dev_org.state.store import EventStore, Store, TaskStore
+from dev_org.foundation.state import log_exporter
+from dev_org.foundation.state.store import EventStore, Store, TaskStore
 
-SRC = pathlib.Path(__file__).resolve().parents[2]
+SRC = pathlib.Path(__file__).resolve().parents[3]
 
 #: The store's own files: the one that defines ``Store`` and carries it out in
 #: memory, the one that offers it by name, and the database store. Every other
 #: file in ``state`` is held to the rule too (issue #3117, issue #3136).
-STORE_FILES = ("state/__init__.py", "state/store.py", "state/pg/pg_store.py")
+STORE_FILES = ("foundation/state/__init__.py", "foundation/state/store.py", "foundation/state/pg/pg_store.py")
 
 #: The entries that were excused until they took small contracts (issue #3039),
 #: and the follow view, which reads only events, issues and attempts (issue #3167).
 NARROWED_ENTRIES = (
-    "service.py",
-    "mcp/service.py",
-    "rest/service.py",
-    "follow/steps.py",
-    "trace_records/trace.py",
-    "follow/watch.py",
+    "service/loop/service.py",
+    "entries/api/mcp/service.py",
+    "entries/api/rest/service.py",
+    "service/journal/follow/steps.py",
+    "foundation/state/trace_records/trace.py",
+    "service/journal/follow/watch.py",
 )
 
 
@@ -111,18 +111,32 @@ def _write(src: pathlib.Path, name: str, source: str) -> None:
 
 def test_a_new_user_of_the_whole_store_is_refused(tmp_path: pathlib.Path) -> None:
     ways_to_take_it = {
-        "core/typed.py": ("if TYPE_CHECKING:\n    from dev_org.state.store import Store\n", 2),
-        "core/wrapped.py": ("from dev_org.state import (\n    Event,\n    Store as Everything,\n)\n", 1),
+        "core/typed.py": ("if TYPE_CHECKING:\n    from dev_org.foundation.state.store import Store\n", 2),
+        "core/wrapped.py": (
+            "from dev_org.foundation.state import (\n    Event,\n    Store as Everything,\n)\n",
+            1,
+        ),
         "core/near.py": ("from ..state.store import Store\n", 1),
-        "core/dotted.py": ("from dev_org.state import store\n\ndef run(kept: store.Store) -> None: ...\n", 3),
-        "core/quoted.py": ("from dev_org.state import store\n\nkept: 'store.Store | None' = None\n", 3),
-        "core/returned.py": ("from dev_org.state import store\n\ndef opened() -> 'store.Store': ...\n", 3),
+        "core/dotted.py": (
+            "from dev_org.foundation.state import store\n\ndef run(kept: store.Store) -> None: ...\n",
+            3,
+        ),
+        "core/quoted.py": (
+            "from dev_org.foundation.state import store\n\nkept: 'store.Store | None' = None\n",
+            3,
+        ),
+        "core/returned.py": (
+            "from dev_org.foundation.state import store\n\ndef opened() -> 'store.Store': ...\n",
+            3,
+        ),
     }
     for name, (source, _line) in ways_to_take_it.items():
         _write(tmp_path, name, source)
     # These two never take the contract.
-    _write(tmp_path, "core/narrow.py", "from dev_org.state.store import InMemoryStore, TaskStore\n")
-    _write(tmp_path, "core/words.py", '"""Mentions from dev_org.state.store import Store."""\n')
+    _write(
+        tmp_path, "core/narrow.py", "from dev_org.foundation.state.store import InMemoryStore, TaskStore\n"
+    )
+    _write(tmp_path, "core/words.py", '"""Mentions from dev_org.foundation.state.store import Store."""\n')
 
     assert _refusals(tmp_path) == [
         _refusal(name, ways_to_take_it[name][1]) for name in sorted(ways_to_take_it)
@@ -130,38 +144,44 @@ def test_a_new_user_of_the_whole_store_is_refused(tmp_path: pathlib.Path) -> Non
 
 
 def test_a_new_user_in_the_state_folder_is_refused_too(tmp_path: pathlib.Path) -> None:
-    _write(tmp_path, "state/new.py", '"""New."""\n\nfrom dev_org.state.store import Store\n')
-    _write(tmp_path, "state/near.py", "from .store import Store\n")
+    _write(
+        tmp_path,
+        "foundation/state/new.py",
+        '"""New."""\n\nfrom dev_org.foundation.state.store import Store\n',
+    )
+    _write(tmp_path, "foundation/state/near.py", "from .store import Store\n")
     # Only the store's own files are excused, not files elsewhere with the same names.
-    _write(tmp_path, "state/deeper/store.py", "from dev_org.state.store import Store\n")
+    _write(tmp_path, "foundation/state/deeper/store.py", "from dev_org.foundation.state.store import Store\n")
     for name in STORE_FILES:
         assert (SRC / name).is_file()
-        _write(tmp_path, name, "from dev_org.state.store import Store\n")
+        _write(tmp_path, name, "from dev_org.foundation.state.store import Store\n")
 
     assert _refusals(tmp_path) == [
-        _refusal("state/deeper/store.py", 1),
-        _refusal("state/near.py", 1),
-        _refusal("state/new.py", 3),
+        _refusal("foundation/state/deeper/store.py", 1),
+        _refusal("foundation/state/near.py", 1),
+        _refusal("foundation/state/new.py", 3),
     ]
-    assert _refusal("state/new.py", 3).startswith("state/new.py:3 takes the whole Store")
+    assert _refusal("foundation/state/new.py", 3).startswith(
+        "foundation/state/new.py:3 takes the whole Store"
+    )
 
 
 def test_every_other_file_in_the_real_state_folder_is_checked(tmp_path: pathlib.Path) -> None:
     # Copy main's state folder, then make each file but the store's own take the contract.
     state = {
         path.relative_to(SRC).as_posix()
-        for path in (SRC / "state").rglob("*.py")
+        for path in (SRC / "foundation" / "state").rglob("*.py")
         if "tests" not in path.relative_to(SRC).parts
     } - set(STORE_FILES)
-    assert "state/log_exporter.py" in state
+    assert "foundation/state/log_exporter.py" in state
     for name in state | set(STORE_FILES):
-        _write(tmp_path, name, "from dev_org.state.store import Store\n")
+        _write(tmp_path, name, "from dev_org.foundation.state.store import Store\n")
 
     assert _refusals(tmp_path) == [_refusal(name, 1) for name in sorted(state)]
 
 
 def test_a_file_from_the_old_list_is_refused_with_its_file_and_line(tmp_path: pathlib.Path) -> None:
-    source = '"""Once on the list."""\n\nfrom dev_org.state.store import Store\n'
+    source = '"""Once on the list."""\n\nfrom dev_org.foundation.state.store import Store\n'
     _write(tmp_path, "core/scheduler.py", source)
 
     (refusal,) = _refusals(tmp_path)
@@ -170,7 +190,7 @@ def test_a_file_from_the_old_list_is_refused_with_its_file_and_line(tmp_path: pa
 
 
 def test_the_refusal_names_the_small_contracts_to_take_instead(tmp_path: pathlib.Path) -> None:
-    _write(tmp_path, "core/new.py", "from dev_org.state.store import Store\n")
+    _write(tmp_path, "core/new.py", "from dev_org.foundation.state.store import Store\n")
 
     (refusal,) = _refusals(tmp_path)
     assert refusal.startswith("core/new.py:1 takes the whole Store")
@@ -187,7 +207,7 @@ def test_only_the_store_s_own_files_take_the_whole_store() -> None:
 def test_an_entry_that_slips_back_to_the_whole_store_is_refused(tmp_path: pathlib.Path) -> None:
     for name in NARROWED_ENTRIES:
         assert (SRC / name).is_file()
-        _write(tmp_path, name, "from dev_org.state.store import Store\n")
+        _write(tmp_path, name, "from dev_org.foundation.state.store import Store\n")
     assert _refusals(tmp_path) == [_refusal(name, 1) for name in sorted(NARROWED_ENTRIES)]
 
 
@@ -195,4 +215,6 @@ def test_the_event_export_asks_only_for_issues_and_events() -> None:
     # The class line lists the contracts, and the exporter takes that class (issue #3117).
     assert set(log_exporter.ExportRecords.__bases__) - {Protocol} == {TaskStore, EventStore}
     assert log_exporter.LogExporter.__init__.__annotations__["store"] == "ExportRecords"
-    assert _line_taking_the_whole_store((SRC / "state" / "log_exporter.py").read_text()) is None
+    assert (
+        _line_taking_the_whole_store((SRC / "foundation" / "state" / "log_exporter.py").read_text()) is None
+    )

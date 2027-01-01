@@ -15,14 +15,19 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.quality.measure import import_edges, module_of, only_marks_a_package, target_module
-from dev_org.core.quality.profile import CLEAN, Profile
-from dev_org.core.quality.propagation import removal_gains
+from dev_org.core.observe.quality.quality.measure import (
+    import_edges,
+    module_of,
+    only_marks_a_package,
+    target_module,
+)
+from dev_org.core.observe.quality.quality.profile import CLEAN, Profile
+from dev_org.core.observe.quality.quality.propagation import removal_gains
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-    from dev_org.core.adapter_contracts.language import FileFacts, LanguageAdapter
+    from dev_org.model.contracts.adapter_contracts.language import FileFacts, LanguageAdapter
 
 #: The document's field that keeps the costliest edges, so a reader never measures again.
 FIELD = "costly_edges"

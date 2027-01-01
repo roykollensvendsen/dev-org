@@ -16,7 +16,7 @@ import pathlib
 import pytest
 
 from dev_org import cli
-from dev_org.core.epic_drafts import EpicDraftsError, read_drafts, waiting_order
+from dev_org.core.plan.spec.epic_drafts import EpicDraftsError, read_drafts, waiting_order
 
 #: The tool-shed epics as a project start might write them: A waits for
 #: nothing, B waits for A, and C waits for both A and B.
@@ -141,8 +141,8 @@ def test_epic_drafts_imports_no_adapter() -> None:
     # The look is a pure function over the texts it is given: its own source
     # imports nothing from the board, git, gateway or engine layers, so the
     # later filing command may call it the same way (ADR-DEV-011, ADR-DEV-012).
-    source = (ROOT / "src/dev_org/core/epic_drafts.py").read_text()
-    forbidden = ("dev_org.gateway", "dev_org.agents", "dev_org.core.board")
+    source = (ROOT / "src/dev_org/core/plan/spec/epic_drafts.py").read_text()
+    forbidden = ("dev_org.adapters.gateway", "dev_org.adapters.agents", "dev_org.model.board.board")
     names: set[str] = set()
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import):

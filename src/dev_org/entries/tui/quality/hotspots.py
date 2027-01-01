@@ -13,8 +13,8 @@ from typing import Any, Literal
 
 from rich.text import Text
 
-from dev_org.core.quality import groom as quality_groom
-from dev_org.tui.quality import rows as quality_rows
+from dev_org.core.observe.quality.quality import groom as quality_groom
+from dev_org.entries.tui.quality import rows as quality_rows
 
 VIEW = "Hotspots"
 #: The history column's header when no history is kept yet.

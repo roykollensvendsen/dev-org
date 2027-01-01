@@ -11,9 +11,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.core.flow.relief_effect import ReliefEffect, relief_marker
-from dev_org.core.flow.unexplained_idle import UnexplainedIdle as IdleLesson
-from dev_org.loop_wiring.stall_facts import unexplained_idle_sink
+from dev_org.core.observe.flow.flow.relief_effect import ReliefEffect, relief_marker
+from dev_org.core.observe.flow.flow.unexplained_idle import UnexplainedIdle as IdleLesson
+from dev_org.service.loop.loop_wiring.stall_facts import unexplained_idle_sink
 
 T0 = datetime(2026, 12, 24, 9, 0, tzinfo=UTC)
 ROUND = timedelta(minutes=15)

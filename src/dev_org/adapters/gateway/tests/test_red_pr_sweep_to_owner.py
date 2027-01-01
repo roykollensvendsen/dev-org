@@ -18,24 +18,25 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core import ready_on_ci_round, stall_memory
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
-from dev_org.core.red_pr_sweep import TO_DELIVERY_EVENT, TO_OWNER_EVENT, RedPrSweep
-from dev_org.core.red_runs import OWNER_NOTE
-from dev_org.core.stall import watch as stall_watch
-from dev_org.gateway.github_ci_handback import (
+from dev_org.adapters.gateway.github_ci_handback import (
     DIAGNOSIS_FIX_LABELS,
     diagnosis_fix_title,
     red_diagnosis_to_delivery_on,
     red_prs_on,
     red_without_engine_on,
 )
+from dev_org.core.merge.ci.red_pr_sweep import TO_DELIVERY_EVENT, TO_OWNER_EVENT, RedPrSweep
+from dev_org.core.merge.drafts import ready_on_ci_round
+from dev_org.core.observe.watch import stall_memory
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, READY_LABEL
+from dev_org.model.results.red_runs import OWNER_NOTE
 
 if TYPE_CHECKING:
     import pytest
 
 _TRACE = (
-    (Path(__file__).resolve().parents[4] / "tests")
+    (Path(__file__).resolve().parents[5] / "tests")
     / "fixtures"
     / "stalls"
     / "red_on_a_diagnosis_branch.jsonl"

@@ -2,7 +2,7 @@
 
 ``dev-org lookup issue <n>`` and ``dev-org lookup pr <n>`` print one task's
 title, state, links and body from dev-org's own copy: the newest backlog
-backup in the state folder, which :mod:`dev_org.backlog.lookup` reads. Nothing
+backup in the state folder, which :mod:`dev_org.foundation.archive.backlog.lookup` reads. Nothing
 is asked of GitHub, so the history a delivery needs stays readable while
 GitHub is down. ``--json`` prints the same task as one document.
 
@@ -15,9 +15,9 @@ from __future__ import annotations
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from dev_org import cli_errors
-from dev_org.backlog import lookup as copy
-from dev_org.commands import backlog
+from dev_org.entries.cli import backlog
+from dev_org.foundation.archive.backlog import lookup as copy
+from dev_org.service.loop import cli_errors
 
 if TYPE_CHECKING:
     import argparse

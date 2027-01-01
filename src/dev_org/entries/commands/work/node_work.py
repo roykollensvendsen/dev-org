@@ -5,7 +5,7 @@ the settings name other machines with lanes, its ``deliver`` is wrapped so
 the loop's own lanes fill first and then each reachable machine's.
 
 This command knows only what a machine and a set of lanes must offer, as the
-core's machines door names it; ``dev_org.machines_choice`` picks which lanes
+core's machines door names it; ``dev_org.service.hosts.machines_choice`` picks which lanes
 they are, and ``node_work_wiring`` hands them in (issue #3532).
 """
 
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from pathlib import Path
 
-    from dev_org.core.machines_door import BuildLanes, Machine
+    from dev_org.model.machines.machines_door import BuildLanes, Machine
 
 #: What a node runs for one delivery: the worktree, the engine, the local checks and the push.
 REMOTE_DELIVERY = 'uv run dev-org deliver "$DEV_ORG_ISSUE" --wait'

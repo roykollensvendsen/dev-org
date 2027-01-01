@@ -2,16 +2,17 @@
 
 ``--json`` prints the issue as one ``dev-org.issue.v1`` object and other
 programs read it; a local board reads the same form for people. Nothing here
-prints: the object is the data, and :mod:`dev_org.commands.status.show_render`
+prints: the object is the data, and :mod:`dev_org.entries.commands.status.show_render`
 turns it into text or a view document.
 """
 
 from __future__ import annotations
 
-from dev_org import board_wiring, cli_shell
-from dev_org.commands.status import show_claimed, show_gather, show_phase_cost
-from dev_org.core import board_front
-from dev_org.core.show import show_object
+from dev_org.core.board.issues import board_front
+from dev_org.core.board.issues.show import show_object
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.commands.status import show_claimed, show_gather, show_phase_cost
+from dev_org.service.hosts import board_wiring
 
 # --------------------------------------------------------------------------
 # The board-owned object of BOARD-R41, for ``--json`` and a local board

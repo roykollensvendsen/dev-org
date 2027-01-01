@@ -9,7 +9,7 @@ is named too (issue #2723), and so is one left in conflict with main (issue
 pass, over the snapshots the pass already holds, never changes a PR, and
 writes ``flow.stalled`` once when a rule stays broken past its limit and
 ``flow.unstalled`` when it holds again. The open stalls are kept in a small
-JSON memory, in ``dev_org.core.stall_memory``, that ``dev-org needs`` reads (issue #4259).
+JSON memory, in ``dev_org.core.observe.watch.stall_memory``, that ``dev-org needs`` reads (issue #4259).
 """
 
 from __future__ import annotations
@@ -20,13 +20,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core import ci_hold_text, green_draft, merge_pass, red_pr_sweep, stall_memory
-from dev_org.core.branches import is_own_branch
-from dev_org.core.labels import NEEDS_HUMAN_LABEL
-from dev_org.core.stall import lesson as stall_lesson
-from dev_org.core.stall import merged_open
-from dev_org.core.stall import relief as stall_relief
-from dev_org.core.stall_memory import (
+from dev_org.core.merge.ci import red_pr_sweep
+from dev_org.core.merge.drafts import green_draft
+from dev_org.core.merge.gate import ci_hold_text, merge_pass
+from dev_org.core.observe.watch import stall_memory
+from dev_org.core.observe.watch.stall import lesson as stall_lesson
+from dev_org.core.observe.watch.stall import merged_open
+from dev_org.core.observe.watch.stall import relief as stall_relief
+from dev_org.core.observe.watch.stall_memory import (
     CHECKS_UNFINISHED,
     CONFLICT_LEFT,
     CONFLICT_LEFT_LIMIT,
@@ -40,6 +41,8 @@ from dev_org.core.stall_memory import (
     REREVIEW_OVERDUE,
     SKIPPED_AGAIN,
 )
+from dev_org.model.names.branches import is_own_branch
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

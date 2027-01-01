@@ -22,8 +22,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from dev_org.gateway.redmine import RedmineAdapter
-from dev_org.gateway.redmine_http import RedmineError, RedmineHttp, RedmineServer
+from dev_org.adapters.gateway.redmine import RedmineAdapter
+from dev_org.adapters.gateway.redmine_http import RedmineError, RedmineHttp, RedmineServer
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

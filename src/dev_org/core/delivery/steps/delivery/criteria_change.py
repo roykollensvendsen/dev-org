@@ -16,12 +16,12 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
-from dev_org.core.slice_parser import parse_slice
+from dev_org.model.slices.slice_parser import parse_slice
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from dev_org.core.delivery.ports import DeliveryGateway
+    from dev_org.core.delivery.steps.delivery.ports import DeliveryGateway
 
 __all__ = ["NOT_COMPARED", "changed_note", "criteria_words", "reread_note"]
 

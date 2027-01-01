@@ -1,6 +1,6 @@
 # The lessons memory
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -17,7 +17,7 @@ section 8.6). A request for another project's lessons is refused.
 
 ## What it may use
 
-Only the shape of the stored records, `dev_org.state.models`, as its
+Only the shape of the stored records, `dev_org.foundation.state.models`, as its
 `module.toml` lists.
 
 ## Its tests

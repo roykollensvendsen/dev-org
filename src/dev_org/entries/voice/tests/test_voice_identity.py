@@ -16,14 +16,14 @@ from datetime import UTC, datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.identity import login_voice, revoke_voice, voice_token, voice_token_valid
-from dev_org.voice.look import LookService
-from dev_org.voice.plugin import VoicePlugin
+from dev_org.entries.voice.look import LookService
+from dev_org.entries.voice.plugin import VoicePlugin
+from dev_org.foundation.support.identity import login_voice, revoke_voice, voice_token, voice_token_valid
 
 if TYPE_CHECKING:
     import pytest
 
-FIXTURE = pathlib.Path(__file__).resolve().parents[4] / "example" / "shop"
+FIXTURE = pathlib.Path(__file__).resolve().parents[5] / "example" / "shop"
 
 
 def token_env(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> tuple[pathlib.Path, pathlib.Path]:

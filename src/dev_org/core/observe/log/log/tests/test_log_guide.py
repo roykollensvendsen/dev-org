@@ -7,14 +7,14 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.commands import who
-from dev_org.core.board_files import EXPERT_LIMIT
+from dev_org.entries.commands import who
+from dev_org.model.board.board_files import EXPERT_LIMIT
 
 if TYPE_CHECKING:
     import pytest
 
-ROOT = Path(__file__).resolve().parents[5]
-FOLDER = ROOT / "src" / "dev_org" / "core" / "log"
+ROOT = Path(__file__).resolve().parents[7]
+FOLDER = ROOT / "src" / "dev_org" / "core" / "observe" / "log" / "log"
 GUIDE = FOLDER / "AGENTS.md"
 STEPS = "Adding a new kind of record"
 
@@ -63,7 +63,10 @@ def test_the_steps_name_files_and_code_that_exist() -> None:
     assert paths
     assert sorted(path for path in paths if not any((place / path).is_file() for place in places)) == []
     names = set(re.findall(r"`([A-Z]+_[A-Z]+|[a-z]+_[a-z]+)`", steps))
-    sources = [*FOLDER.glob("*.py"), ROOT / "src" / "dev_org" / "sinks" / "record_builders.py"]
+    sources = [
+        *FOLDER.glob("*.py"),
+        ROOT / "src" / "dev_org" / "service" / "journal" / "sinks" / "record_builders.py",
+    ]
     code = "\n".join(path.read_text(encoding="utf-8") for path in sources)
     assert names
     assert sorted(names - set(re.findall(r"^(?:def )?(\w+)[(:]", code, flags=re.MULTILINE))) == []
@@ -71,7 +74,7 @@ def test_the_steps_name_files_and_code_that_exist() -> None:
 
 def test_every_log_file_is_named_in_the_guide() -> None:
     missing = _unnamed(FOLDER, GUIDE.read_text(encoding="utf-8"))
-    assert missing == [], f"src/dev_org/core/log/AGENTS.md does not name {', '.join(missing)}"
+    assert missing == [], f"src/dev_org/core/observe/log/log/AGENTS.md does not name {', '.join(missing)}"
 
 
 def test_a_file_the_guide_does_not_list_is_found(tmp_path: Path) -> None:
@@ -82,6 +85,6 @@ def test_a_file_the_guide_does_not_list_is_found(tmp_path: Path) -> None:
 
 
 def test_who_names_the_log_guide(capsys: pytest.CaptureFixture[str]) -> None:
-    args = argparse.Namespace(target="src/dev_org/core/log/schema.py", json=False)
+    args = argparse.Namespace(target="src/dev_org/core/observe/log/log/schema.py", json=False)
     assert who.who(args, root=ROOT) == 0
-    assert "module expert: src/dev_org/core/log/AGENTS.md" in capsys.readouterr().out
+    assert "module expert: src/dev_org/core/observe/log/log/AGENTS.md" in capsys.readouterr().out

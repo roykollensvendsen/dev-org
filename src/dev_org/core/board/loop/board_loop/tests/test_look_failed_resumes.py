@@ -21,10 +21,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_loop.look_pause import LOOK_FAILED
-from dev_org.sinks.records import log_record_for
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop.look_pause import LOOK_FAILED
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.journal.sinks.records import log_record_for
 
 if TYPE_CHECKING:
     from collections.abc import Callable

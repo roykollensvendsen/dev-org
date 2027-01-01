@@ -11,11 +11,11 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.core.branches import MEND_TITLE_MARK
-from dev_org.core.main_watch import TITLE_MARK
-from dev_org.core.merge.conflict_resolve import CONFLICT_STEP, ENGINE_STEP, hand_on
-from dev_org.gateway.github import GitHubAdapter
-from dev_org.gateway.github.mend_side import main_hunk_lines
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway.github.mend_side import main_hunk_lines
+from dev_org.core.merge.main_watch.main_watch import TITLE_MARK
+from dev_org.core.merge.steps.merge.conflict_resolve import CONFLICT_STEP, ENGINE_STEP, hand_on
+from dev_org.model.names.branches import MEND_TITLE_MARK
 
 if TYPE_CHECKING:
     import pathlib

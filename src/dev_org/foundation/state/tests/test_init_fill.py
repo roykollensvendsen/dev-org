@@ -16,8 +16,8 @@ if TYPE_CHECKING:
     import pytest
 
 from dev_org import cli
-from dev_org.core import repository_fill
-from dev_org.state import forms
+from dev_org.core.plan.repository import repository_fill
+from dev_org.foundation.state import forms
 
 FORM = ".github/ISSUE_TEMPLATE/slice.md"
 WORKFLOW = ".github/workflows/checks.yml"

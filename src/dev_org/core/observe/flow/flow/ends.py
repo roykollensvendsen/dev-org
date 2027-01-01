@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
-from dev_org.core.verdicts import SKIPPED_HERE, VerdictKind
+from dev_org.model.results.verdicts import SKIPPED_HERE, VerdictKind
 
 #: How dev-org ends a delivery whose issue closed or merged meanwhile (issue
 #: #1409). dev-org stopped it, not the engine, so it is no early-stop lesson

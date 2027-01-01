@@ -12,7 +12,7 @@ from decimal import Decimal
 
 import pytest
 
-from dev_org.core import budget
+from dev_org.core.generation.build import budget
 
 
 def _epic(

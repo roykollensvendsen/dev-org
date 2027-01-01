@@ -13,10 +13,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.voice.say import outside_quotes
-from dev_org.voice.say.common import _clean_spoken, issue_phrase
-from dev_org.voice.say.needs import stall_sentences
-from dev_org.voice.tests.test_voice_plain_english import (
+from dev_org.entries.voice.say import outside_quotes
+from dev_org.entries.voice.say.common import _clean_spoken, issue_phrase
+from dev_org.entries.voice.say.needs import stall_sentences
+from dev_org.entries.voice.tests.test_voice_plain_english import (
     LOOK_CALLS,
     STEER_CALLS,
     VARIANTS,

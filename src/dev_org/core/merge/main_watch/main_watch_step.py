@@ -1,6 +1,6 @@
 """Run the main watch once per look of the running loop (t-GH-1310).
 
-``dev_org.core.main_watch`` decides what to do about a red main; this step is
+``dev_org.core.merge.main_watch.main_watch`` decides what to do about a red main; this step is
 the part the loop calls. Each look it reads main's recent runs and merges
 through a gateway the caller chooses (ADR-DEV-012), acts on the decision,
 and journals ``main.red`` while main is red. While main is red the loop's
@@ -19,18 +19,18 @@ import datetime as dt
 import json
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core import main_watch, red_main_repeat
-from dev_org.core.board import BoardIssue, slice_reasons
-from dev_org.core.main_failures import FailureReader
-from dev_org.core.red_main_bound import UNKNOWN
+from dev_org.core.merge.main_watch import main_watch, red_main_repeat
+from dev_org.core.merge.main_watch.main_failures import FailureReader
+from dev_org.core.merge.main_watch.red_main_bound import UNKNOWN
+from dev_org.model.board.board import BoardIssue, slice_reasons
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
     from pathlib import Path
 
-    from dev_org.core.main_mend import MainMend
-    from dev_org.core.red_main_bound import LaneRoom
-    from dev_org.core.red_main_repeat import RepeatIssues
+    from dev_org.core.merge.main_watch.main_mend import MainMend
+    from dev_org.core.merge.main_watch.red_main_bound import LaneRoom
+    from dev_org.core.merge.main_watch.red_main_repeat import RepeatIssues
 
 
 class MainWatchGateway(Protocol):

@@ -16,14 +16,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.follow import watch as follow_watch
-from dev_org.state.trace_event import event_from_trace
-from dev_org.trace_records.trace import read_trace_records
+from dev_org.foundation.state.trace_event import event_from_trace
+from dev_org.foundation.state.trace_records.trace import read_trace_records
+from dev_org.service.journal.follow import watch as follow_watch
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from dev_org.state.models import Event
+    from dev_org.foundation.state.models import Event
 
 #: One delivery picked, worked on twice, and merged, as the loop records it.
 _RECORDED: list[dict[str, object]] = [
@@ -168,7 +168,8 @@ def _store_names(source: Path) -> set[str]:
     return {
         alias.name
         for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module in {"dev_org.state", "dev_org.state.store"}
+        if isinstance(node, ast.ImportFrom)
+        and node.module in {"dev_org.foundation.state", "dev_org.foundation.state.store"}
         for alias in node.names
     }
 

@@ -9,12 +9,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, service
-from dev_org.agents.quality_python import complexity
-from dev_org.commands import reconstruct as rebuild
+from dev_org import cli
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.entries.commands import reconstruct as rebuild
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
-    from dev_org.state.models import Event
+    from dev_org.foundation.state.models import Event
 
 _WHEN = "2026-10-01T08:00:00+00:00"
 _UNREADABLE = """error: the log cannot be read
@@ -76,7 +77,7 @@ def database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Database:
     (tmp_path / "follow.jsonl").write_text("\n".join([*lines, "not a record"]), encoding="utf-8")
     fake = _Database()
     monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: None)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", lambda _command: None)
     monkeypatch.setattr(service, "hub_credentialed", lambda: True)
     monkeypatch.setattr(rebuild, "require_hub_dsn", lambda: "a database address")
     monkeypatch.setattr(service.psycopg, "connect", lambda _dsn: fake)

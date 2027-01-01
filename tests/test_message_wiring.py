@@ -6,8 +6,9 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org import engine_facts, service
-from dev_org.commands import message_wiring
+from dev_org.entries.commands.message import message_wiring
+from dev_org.service.delivery import engine_facts
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     import pytest
@@ -59,7 +60,7 @@ def _imported(source: str) -> set[str]:
     return names
 
 
-_ENGINE_MODULES = {"dev_org.agents.registry", "dev_org.agents.engine_settings"}
+_ENGINE_MODULES = {"dev_org.adapters.agents.registry", "dev_org.adapters.agents.engine_settings"}
 
 
 def test_the_service_builds_no_engine_sink() -> None:
@@ -67,5 +68,5 @@ def test_the_service_builds_no_engine_sink() -> None:
     source = Path(service.__file__).read_text(encoding="utf-8")
 
     assert _imported(source) & _ENGINE_MODULES == set()
-    grown = f"{source}\nfrom dev_org.agents import registry as engine_registry\n"
-    assert _imported(grown) & _ENGINE_MODULES == {"dev_org.agents.registry"}
+    grown = f"{source}\nfrom dev_org.adapters.agents import registry as engine_registry\n"
+    assert _imported(grown) & _ENGINE_MODULES == {"dev_org.adapters.agents.registry"}

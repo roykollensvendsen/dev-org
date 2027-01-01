@@ -12,7 +12,7 @@ with whatever the adapter raised. Building the record never raises, so the
 delivery always ends exactly as it would without it (A28).
 
 Whether the provider refused to serve at all, for lack of credit or for a
-refused key, is read by ``dev_org.core.provider_refusal`` (DEL-R20).
+refused key, is read by ``dev_org.core.delivery.failures.provider_refusal`` (DEL-R20).
 """
 
 from __future__ import annotations

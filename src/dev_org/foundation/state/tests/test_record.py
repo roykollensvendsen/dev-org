@@ -14,11 +14,11 @@ import re
 
 import pytest
 
-from dev_org.state.generation_record import scorecard as record_scorecard
-from dev_org.state.generation_record import text as record
-from dev_org.state.generation_record import text as record_text
+from dev_org.foundation.state.generation_record import scorecard as record_scorecard
+from dev_org.foundation.state.generation_record import text as record
+from dev_org.foundation.state.generation_record import text as record_text
 
-SPEC = pathlib.Path(__file__).resolve().parents[4] / "spec" / "generations.md"
+SPEC = pathlib.Path(__file__).resolve().parents[5] / "spec" / "generations.md"
 
 
 def _block(marker: str, fence: str) -> str:

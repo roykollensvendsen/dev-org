@@ -19,8 +19,8 @@ from __future__ import annotations
 import dataclasses
 from typing import TYPE_CHECKING
 
-from dev_org.core.failure_diagnosis import CAPPED, DIAGNOSED, passing
-from dev_org.core.repeat_guard import Attempt, attempt_from_record
+from dev_org.core.board.loop.repeat_guard import Attempt, attempt_from_record
+from dev_org.core.delivery.failures.failure_diagnosis import CAPPED, DIAGNOSED, passing
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping

@@ -11,8 +11,8 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
-from dev_org.core import processes
-from dev_org.core.processes import ProcessInfo
+from dev_org.core.delivery.workspace import processes
+from dev_org.core.delivery.workspace.processes import ProcessInfo
 
 if TYPE_CHECKING:
     import pathlib

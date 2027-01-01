@@ -11,17 +11,17 @@ the core's own object, handed on unchanged.
 
 from __future__ import annotations
 
-from dev_org.core.adapter_contracts.board import MilestoneBoard
-from dev_org.core.iteration_report import build_iteration_report, delivery_outcomes
-from dev_org.core.log import LogError, LogRecord
-from dev_org.core.report import render
-from dev_org.core.report.iteration_close import (
+from dev_org.core.generation.build.iteration_report import build_iteration_report, delivery_outcomes
+from dev_org.core.observe.log.log import LogError, LogRecord
+from dev_org.core.observe.report.report import render
+from dev_org.core.observe.report.report.iteration_close import (
     SLICE_DONE,
     SLICE_MOVED_OUT,
     IterationSources,
     SliceStatus,
     build_report,
 )
+from dev_org.model.contracts.adapter_contracts.board import MilestoneBoard
 
 __all__ = [
     "SLICE_DONE",

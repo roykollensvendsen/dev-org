@@ -20,14 +20,14 @@ from typing import TYPE_CHECKING
 
 from _view_test_ids import view_test_ids
 
-from dev_org.core.delivery.messages import message_faults
+from dev_org.core.delivery.steps.delivery.messages import message_faults
 
 if TYPE_CHECKING:
     from types import ModuleType
 
     import pytest
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[7]
 LIMIT_SHARE = 0.25
 REFRESH_COMMAND = "uv run pytest --store-durations --durations-path .test_durations"
 
@@ -154,7 +154,7 @@ def test_four_groups_junit_times_cover_every_test_they_ran(tmp_path: Path) -> No
 
 def _view_module(root: Path) -> None:
     """Declare ``src/view/tests`` as the terminal view's tests in a made-up suite."""
-    module = root / "src" / "dev_org" / "tui" / "module.toml"
+    module = root / "src" / "dev_org" / "entries" / "tui" / "module.toml"
     module.parent.mkdir(parents=True)
     module.write_text('[module]\ntests = ["src/view/tests"]\n', encoding="utf-8")
 

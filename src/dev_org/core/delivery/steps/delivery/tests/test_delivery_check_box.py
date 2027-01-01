@@ -17,20 +17,24 @@ import _process_guard
 import pytest
 from tests.podman_needed import CONTAINER_MARK, needs_podman, podman_missing
 
-from dev_org import delivery_wiring
-from dev_org.attempts import run as attempt_run
-from dev_org.commands import check
-from dev_org.core import processes
-from dev_org.core.delivery import attempt
-from dev_org.core.delivery.checks import CHECK_MARGIN_S, CHECK_RESERVE_FALLBACK_S, last_check_time_from
-from dev_org.core.delivery.tests.test_delivery import _make_runner
-from dev_org.runtime.check_box import BOX_FAILED, CheckBox
+from dev_org.adapters.machines.runtime.check_box import BOX_FAILED, CheckBox
+from dev_org.core.delivery.steps.delivery import attempt
+from dev_org.core.delivery.steps.delivery.checks import (
+    CHECK_MARGIN_S,
+    CHECK_RESERVE_FALLBACK_S,
+    last_check_time_from,
+)
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import _make_runner
+from dev_org.core.delivery.workspace import processes
+from dev_org.entries.commands import check
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.delivery.attempts import run as attempt_run
 
-ROOT = pathlib.Path(__file__).resolve().parents[5]
+ROOT = pathlib.Path(__file__).resolve().parents[7]
 VIEW_TESTS = [
-    "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py",
-    "src/dev_org/tui/tests",
-    "src/dev_org/tui/tests/test_tui_owns_its_folder.py",
+    "src/dev_org/core/delivery/steps/delivery/tests/test_durations_cover_the_suite.py",
+    "src/dev_org/entries/tui/tests",
+    "src/dev_org/entries/tui/tests/test_tui_owns_its_folder.py",
     "tests/test_tui_suite_time.py",
 ]
 
@@ -258,7 +262,7 @@ def test_a_change_in_the_views_folder_checks_only_that_folders_tests(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """From the branch's changed files, through the sealed box, to the test command itself."""
-    tree = _delivered(tmp_path, "src/dev_org/tui/app.py", "src/dev_org/tui/tests/test_new.py")
+    tree = _delivered(tmp_path, "src/dev_org/entries/tui/app.py", "src/dev_org/entries/tui/tests/test_new.py")
 
     line, result = _suite_line(tmp_path, monkeypatch, tree)
 
@@ -270,7 +274,7 @@ def test_a_module_and_its_named_test_changed_together_check_the_same_tests_as_ci
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The view names a test in the shared folder; CI's own script and the box agree on it (issue #3021)."""
-    changed = ["src/dev_org/tui/app.py", "src/dev_org/tui/tests/test_tui_owns_its_folder.py"]
+    changed = ["src/dev_org/entries/tui/app.py", "src/dev_org/entries/tui/tests/test_tui_owns_its_folder.py"]
     tree = _delivered(tmp_path, *changed)
     in_ci = subprocess.run(
         [sys.executable, str(ROOT / "scripts/ci_changes.py"), "pull_request"],
@@ -289,12 +293,12 @@ def test_a_module_and_its_named_test_changed_together_check_the_same_tests_as_ci
     assert set(VIEW_TESTS) <= set(ci_tests.removeprefix("tests=").split())
 
 
-@pytest.mark.parametrize("other", ["src/dev_org/service.py", "src/dev_org/tui/module.toml", "README.md"])
+@pytest.mark.parametrize("other", ["src/dev_org/cli.py", "src/dev_org/entries/tui/module.toml", "README.md"])
 def test_a_change_the_rule_cannot_narrow_checks_the_whole_suite(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, other: str
 ) -> None:
     """Code outside every module, a changed declaration, or no code at all."""
-    inside = [] if other == "README.md" else ["src/dev_org/tui/app.py"]
+    inside = [] if other == "README.md" else ["src/dev_org/entries/tui/app.py"]
     tree = _delivered(tmp_path, *inside)
     with (tree / other).open("a") as file:
         file.write("# changed\n")
@@ -313,7 +317,7 @@ def test_a_file_moved_out_of_no_module_checks_the_whole_suite(
     """The old path counts too, as in CI."""
     tree = _delivered(tmp_path, "src/dev_org/loose.py")
     _git(tree, "branch", "-f", "main")
-    _git(tree, "mv", "src/dev_org/loose.py", "src/dev_org/tui/loose.py")
+    _git(tree, "mv", "src/dev_org/loose.py", "src/dev_org/entries/tui/loose.py")
     _git(tree, "commit", "-m", "move")
 
     assert _suite_line(tmp_path, monkeypatch, tree)[1]["tests"] == []
@@ -327,11 +331,11 @@ def _engine_start(
     tmp_path: pathlib.Path, *, expected: str, whole: int | None
 ) -> tuple[str, dict[str, object]]:
     """The budget a real attempt gives its engine for an issue expecting this file, and what it recorded."""
-    tree = _delivered(tmp_path, "src/dev_org/tui/app.py")
+    tree = _delivered(tmp_path, "src/dev_org/entries/tui/app.py")
     measured = {
-        "src/dev_org/tui/tests/test_a.py::test_a": 10,
-        "src/dev_org/tui/tests/test_tui_owns_its_folder.py::test_b": 4,
-        "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py::test_d": 3,
+        "src/dev_org/entries/tui/tests/test_a.py::test_a": 10,
+        "src/dev_org/entries/tui/tests/test_tui_owns_its_folder.py::test_b": 4,
+        "src/dev_org/core/delivery/steps/delivery/tests/test_durations_cover_the_suite.py::test_d": 3,
         "tests/test_tui_suite_time.py::test_e": 3,
         "tests/test_other.py::test_c": 80,
     }
@@ -362,7 +366,7 @@ def test_the_time_kept_is_the_chosen_tests_share_of_the_measured_time(
     tmp_path: pathlib.Path, whole: int | None, kept: int
 ) -> None:
     """The view's tests take a fifth of the suite, so the engine gets the other four fifths back."""
-    budget, record = _engine_start(tmp_path, expected="src/dev_org/tui/app.py", whole=whole)
+    budget, record = _engine_start(tmp_path, expected="src/dev_org/entries/tui/app.py", whole=whole)
 
     assert record["tests"] == VIEW_TESTS
     assert record["checks_time_s"] == kept
@@ -375,7 +379,7 @@ def test_a_change_outside_every_module_keeps_the_whole_suites_time(
     tmp_path: pathlib.Path, whole: int | None, reserved: int
 ) -> None:
     """The kept time never shrinks for a check that runs everything."""
-    budget, record = _engine_start(tmp_path, expected="src/dev_org/service.py", whole=whole)
+    budget, record = _engine_start(tmp_path, expected="src/dev_org/cli.py", whole=whole)
 
     assert record["tests"] == []
     assert budget == f"{1800 - reserved}s"

@@ -12,8 +12,8 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 
-from dev_org.commands.doctor.checks import Row
-from dev_org.state import MAX_DUMP_AGE_DAYS, BackupCheck, forms
+from dev_org.entries.commands.doctor.checks import Row
+from dev_org.foundation.state import MAX_DUMP_AGE_DAYS, BackupCheck, forms
 
 #: The command that proves the backup again, named on every note.
 _FIX = "dev-org backup --check"

@@ -13,12 +13,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.agents import reading_session
-from dev_org.agents.reading_session import Reading
-from dev_org.commands import issue_check, work
-from dev_org.core.board import BoardIssue, slice_reasons
-from dev_org.core.flow import losses, losses_daily, self_questions
-from dev_org.loop_wiring import self_questions as wiring
+from dev_org.adapters.agents import reading_session
+from dev_org.adapters.agents.reading_session import Reading
+from dev_org.core.observe.flow.flow import losses, losses_daily, self_questions
+from dev_org.entries.commands import issue_check, work
+from dev_org.model.board.board import BoardIssue, slice_reasons
+from dev_org.service.loop.loop_wiring import self_questions as wiring
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -39,10 +39,10 @@ def _answer(**changes: object) -> str:
         "answers": {str(n): f"answer {n}" for n in range(1, len(ASKED) + 1)},
         "shown": True,
         "root_cause": "The splitter reads one part that takes every criterion as a failure.",
-        "evidence": ["src/dev_org/core/split/size.py refuses a proposal of one part"],
+        "evidence": ["src/dev_org/core/plan/slices/split/size.py refuses a proposal of one part"],
         "title": "A whole issue is read as a failed split, again and again",
         "criterion": "A proposal of one part that takes every criterion keeps the issue whole.",
-        "expected_files": ["src/dev_org/core/split/size.py", "tests/test_split_whole.py"],
+        "expected_files": ["src/dev_org/core/plan/slices/split/size.py", "tests/test_split_whole.py"],
     }
     return f"I read the code.\n\n```json\n{json.dumps(data | changes)}\n```\n"
 
@@ -313,7 +313,7 @@ def _reader(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> reading_session.
         yield tmp_path
 
     monkeypatch.setattr(reading_session, "own_worktree", tree)
-    monkeypatch.setattr("dev_org.agents.reading_session.shutil.which", lambda _name: "/bin/claude")
+    monkeypatch.setattr("dev_org.adapters.agents.reading_session.shutil.which", lambda _name: "/bin/claude")
     return reading_session.ClaudeCodeReader(tmp_path, work=tmp_path)
 
 
@@ -327,7 +327,7 @@ def test_the_session_can_only_read_and_has_a_time_limit(
         return subprocess.CompletedProcess(command, 0, json.dumps(_TURN) + "\n" + json.dumps(_RESULT), "")
 
     reader = _reader(monkeypatch, tmp_path)
-    monkeypatch.setattr("dev_org.agents.reading_session.subprocess.run", run)
+    monkeypatch.setattr("dev_org.adapters.agents.reading_session.subprocess.run", run)
     assert reader("why?") == Reading("done", 42, 9)
     ((command, options),) = calls
     assert command[command.index("--tools") + 1] == "Read,Grep,Glob"
@@ -342,7 +342,7 @@ def test_a_session_cut_at_its_limit_keeps_the_tokens_it_spent(
         raise subprocess.TimeoutExpired(command, 900, output=json.dumps(_TURN).encode() + b'\n{"type": "ass')
 
     reader = _reader(monkeypatch, tmp_path)
-    monkeypatch.setattr("dev_org.agents.reading_session.subprocess.run", run)
+    monkeypatch.setattr("dev_org.adapters.agents.reading_session.subprocess.run", run)
     assert reader("why?") == Reading("", 5, 2, "cut at its limit of 900 seconds")
 
 
@@ -368,10 +368,12 @@ def test_the_loop_runs_the_session_after_the_daily_sum(
     def session(_checkout: Path) -> object:
         return lambda _prompt: Reading(_answer(), 10, 5)
 
-    monkeypatch.setattr("dev_org.service.CONFIG_DIR", tmp_path)
-    monkeypatch.setattr("dev_org.loop_wiring.merge_pass.loop_blockage_check", lambda _repo: lambda: False)
+    monkeypatch.setattr("dev_org.service.loop.service.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(
+        "dev_org.service.loop.loop_wiring.merge_pass.loop_blockage_check", lambda _repo: lambda: False
+    )
     monkeypatch.setattr(work, "_groom_board", lambda _repo: board)
-    monkeypatch.setattr("dev_org.engine_facts.ClaudeCodeReader", session)
+    monkeypatch.setattr("dev_org.service.delivery.engine_facts.ClaudeCodeReader", session)
     monkeypatch.setattr(wiring, "in_background", lambda job: job())
     check = work._blockage_check("owner/repo", emit, 0, list)  # noqa: SLF001 - the loop's own step
     check()

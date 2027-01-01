@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from dev_org.core.lifecycle import CriterionEvidence
+    from dev_org.model.board.lifecycle import CriterionEvidence
 
 #: The most characters of the engine's last message the body carries.
 CLOSING_CAP = 4000

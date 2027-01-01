@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from dev_org.core.review_facts import latest_reviews
+from dev_org.core.merge.gate.review_facts import latest_reviews
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

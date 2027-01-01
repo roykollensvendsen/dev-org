@@ -14,17 +14,17 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.likeness_refusal import REFUSED_LABEL
-from dev_org.core.merge import MergeService, MergeState
-from dev_org.core.merge_pass import LIKENESS_LABEL, hold_for_likeness
-from dev_org.core.sent_back import LIKENESS_EVENT
-from dev_org.gateway.github_sent_back import sent_back_source
+from dev_org.adapters.gateway.github_sent_back import sent_back_source
+from dev_org.core.merge.gate.likeness_refusal import REFUSED_LABEL
+from dev_org.core.merge.gate.merge_pass import LIKENESS_LABEL, hold_for_likeness
+from dev_org.core.merge.steps.merge import MergeService, MergeState
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.results.sent_back import LIKENESS_EVENT
 
 if TYPE_CHECKING:
     import pytest
 
-SRC = Path(__file__).resolve().parents[5] / "src" / "dev_org"
+SRC = Path(__file__).resolve().parents[7] / "src" / "dev_org"
 
 
 class FakeGitHub:
@@ -118,7 +118,7 @@ def _pass(github: FakeGitHub, state_path: Path, events: list[tuple[str, dict[str
 
 def test_view_pr_without_label_is_held_once_and_next_pr_armed(tmp_path: Path) -> None:
     github = FakeGitHub()
-    github.add("10", ["src/dev_org/tui/app.py"])
+    github.add("10", ["src/dev_org/entries/tui/app.py"])
     github.add("11", ["docs/design/tui-demo/shots/real/board.svg"])
     github.add("12", ["src/dev_org/core/board_loop.py"])
     events: list[tuple[str, dict[str, object]]] = []
@@ -135,7 +135,7 @@ def test_view_pr_without_label_is_held_once_and_next_pr_armed(tmp_path: Path) ->
 
 def test_view_pr_with_label_is_merged(tmp_path: Path) -> None:
     github = FakeGitHub()
-    github.add("20", ["src/dev_org/tui/app.py"], labels=(LIKENESS_LABEL,))
+    github.add("20", ["src/dev_org/entries/tui/app.py"], labels=(LIKENESS_LABEL,))
     events: list[tuple[str, dict[str, object]]] = []
 
     assert _pass(github, tmp_path / "likeness.json", events) == "20"
@@ -144,31 +144,34 @@ def test_view_pr_with_label_is_merged(tmp_path: Path) -> None:
 
 def test_push_after_label_takes_it_off_and_holds_the_pr(tmp_path: Path) -> None:
     github = FakeGitHub()
-    github.add("30", ["src/dev_org/tui/app.py"], labels=(LIKENESS_LABEL,), head="a1")
+    github.add("30", ["src/dev_org/entries/tui/app.py"], labels=(LIKENESS_LABEL,), head="a1")
     github.add("31", ["README.md"])
     state = tmp_path / "likeness.json"
     events: list[tuple[str, dict[str, object]]] = []
     hold_for_likeness(github.list_open_prs(), github, lambda e, p: events.append((e, p)), state)
 
     github.prs["30"]["head_sha"] = "b2"  # a new push to the branch that changes the screen file
-    github.patches["30"] = {"src/dev_org/tui/app.py": "@@ -1 +1 @@\n+a different screen"}
+    github.patches["30"] = {"src/dev_org/entries/tui/app.py": "@@ -1 +1 @@\n+a different screen"}
     assert _pass(github, state, events) == "31"
 
     assert ("unlabel", "30") in github.calls
     assert LIKENESS_LABEL not in github.prs["30"]["labels"]  # type: ignore[operator]
     assert ("merge.likeness_withdrawn", {"pr": "30", "head_sha": "b2"}) in events
-    assert ("merge.waits_for_likeness", {"pr": "30", "file": "src/dev_org/tui/app.py"}) in events
+    assert ("merge.waits_for_likeness", {"pr": "30", "file": "src/dev_org/entries/tui/app.py"}) in events
     assert ("arm", "30") not in github.calls
 
 
 def test_armed_view_pr_losing_its_label_is_disarmed(tmp_path: Path) -> None:
     github = FakeGitHub()
-    github.add("40", ["src/dev_org/tui/app.py"], labels=(LIKENESS_LABEL,), head="a1")
+    github.add("40", ["src/dev_org/entries/tui/app.py"], labels=(LIKENESS_LABEL,), head="a1")
     state = tmp_path / "likeness.json"
     hold_for_likeness(github.list_open_prs(), github, None, state)
     github.prs["40"].update(head_sha="b2", auto_merge_armed=True)
 
-    github.files["40"] = ["src/dev_org/tui/app.py", "src/dev_org/tui/board.py"]  # the push adds a screen file
+    github.files["40"] = [
+        "src/dev_org/entries/tui/app.py",
+        "src/dev_org/entries/tui/board.py",
+    ]  # the push adds a screen file
 
     held = hold_for_likeness(github.list_open_prs(), github, None, state)
 
@@ -180,8 +183,8 @@ def test_rebase_that_only_brings_in_main_keeps_the_label(tmp_path: Path) -> None
     """Issue #1260: a rebase whose own view diff is unchanged keeps likeness:ok."""
     shot = "docs/design/tui-demo/shots/real/board.svg"
     github = FakeGitHub()
-    github.add("70", ["src/dev_org/tui/app.py", shot], labels=(LIKENESS_LABEL,), head="a1")
-    github.patches["70"] = {"src/dev_org/tui/app.py": "@@ -10,2 +10,3 @@ def view\n+row"}
+    github.add("70", ["src/dev_org/entries/tui/app.py", shot], labels=(LIKENESS_LABEL,), head="a1")
+    github.patches["70"] = {"src/dev_org/entries/tui/app.py": "@@ -10,2 +10,3 @@ def view\n+row"}
     state = tmp_path / "likeness.json"
     events: list[tuple[str, dict[str, object]]] = []
     hold_for_likeness(github.list_open_prs(), github, lambda e, p: events.append((e, p)), state)
@@ -189,7 +192,7 @@ def test_rebase_that_only_brings_in_main_keeps_the_label(tmp_path: Path) -> None
     # The loop rebases onto main: a test file from main comes along, and the
     # same change to the view now sits lower in the file.
     github.prs["70"]["head_sha"] = "b2"
-    github.patches["70"] = {"src/dev_org/tui/app.py": "@@ -14,2 +14,3 @@ def view\n+row"}
+    github.patches["70"] = {"src/dev_org/entries/tui/app.py": "@@ -14,2 +14,3 @@ def view\n+row"}
     assert _pass(github, state, events) == "70"
 
     assert ("unlabel", "70") not in github.calls
@@ -203,7 +206,7 @@ def test_rebase_that_only_brings_in_main_keeps_the_label(tmp_path: Path) -> None
 def test_push_changing_a_screenshot_takes_the_label_off(tmp_path: Path) -> None:
     shot = "docs/design/tui-demo/shots/real/board.png"
     github = FakeGitHub()
-    github.add("80", ["src/dev_org/tui/app.py", shot], labels=(LIKENESS_LABEL,), head="a1")
+    github.add("80", ["src/dev_org/entries/tui/app.py", shot], labels=(LIKENESS_LABEL,), head="a1")
     github.patches["80"] = {shot: ""}  # a binary screenshot: no patch, named by its blob
     state = tmp_path / "likeness.json"
     events: list[tuple[str, dict[str, object]]] = []
@@ -231,7 +234,7 @@ def test_unreadable_diff_after_a_push_takes_the_label_off(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     github = FakeGitHub()
-    github.add("90", ["src/dev_org/tui/app.py"], labels=(LIKENESS_LABEL,), head="a1")
+    github.add("90", ["src/dev_org/entries/tui/app.py"], labels=(LIKENESS_LABEL,), head="a1")
     state = tmp_path / "likeness.json"
     hold_for_likeness(github.list_open_prs(), github, None, state)
 
@@ -248,7 +251,9 @@ def test_unreadable_diff_after_a_push_takes_the_label_off(
 
 def test_pr_touching_no_view_file_merges_as_before(tmp_path: Path) -> None:
     github = FakeGitHub()
-    github.add("50", ["src/dev_org/core/merge.py", "src/dev_org/core/merge/tests/test_merge_gates.py"])
+    github.add(
+        "50", ["src/dev_org/core/merge.py", "src/dev_org/core/merge/steps/merge/tests/test_merge_gates.py"]
+    )
     events: list[tuple[str, dict[str, object]]] = []
 
     assert _pass(github, tmp_path / "likeness.json", events) == "50"
@@ -290,7 +295,7 @@ def test_dev_org_never_adds_the_likeness_label() -> None:
 
 def _refused_view_pr(github: FakeGitHub) -> None:
     """PR #100 of issue #99 changes the view; a person marked it not alike, with a comment."""
-    github.add("100", ["src/dev_org/tui/stats.py"], labels=(REFUSED_LABEL,), head="a1")
+    github.add("100", ["src/dev_org/entries/tui/stats.py"], labels=(REFUSED_LABEL,), head="a1")
     github.prs["100"]["branch"] = "devorg/99-ratchet-view"
     github.comments["100"] = ["The demo draws the Ratchet view as a chart, not a table."]
 
@@ -330,7 +335,7 @@ def test_push_after_likeness_no_takes_it_off_and_waits_for_a_new_check(tmp_path:
     assert ("unlabel", "100") in github.calls
     assert REFUSED_LABEL not in github.prs["100"]["labels"]  # type: ignore[operator]
     assert ("merge.likeness_refusal_lifted", {"pr": "100", "head_sha": "b2"}) in events
-    assert ("merge.waits_for_likeness", {"pr": "100", "file": "src/dev_org/tui/stats.py"}) in events
+    assert ("merge.waits_for_likeness", {"pr": "100", "file": "src/dev_org/entries/tui/stats.py"}) in events
     board = BoardIssue(external_id="GH-99", title="Ratchet view", has_open_pr=True)
     assert sent_back_source(lambda: github)(board) is None
 

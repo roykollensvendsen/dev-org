@@ -30,8 +30,8 @@ import os
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
 
-from dev_org.core import keep
-from dev_org.state import forms
+from dev_org.core.board.loop import keep
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     import pathlib

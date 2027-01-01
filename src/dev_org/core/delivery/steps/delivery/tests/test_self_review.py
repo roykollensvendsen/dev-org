@@ -10,12 +10,18 @@ import threading
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.commands import quality as quality_command
-from dev_org.core.delivery import self_review, self_review_step
-from dev_org.core.delivery.open_pr import Opening, open_reviewed_pr
-from dev_org.core.delivery.self_review import EVENT, FixHooks, SelfReviewInput, facts_of, run_self_review
-from dev_org.core.quality import self_reviews
-from dev_org.core.quality.self_reviews import outcome_counts, outcome_line, read_rounds
+from dev_org.core.delivery.steps.delivery import self_review, self_review_step
+from dev_org.core.delivery.steps.delivery.open_pr import Opening, open_reviewed_pr
+from dev_org.core.delivery.steps.delivery.self_review import (
+    EVENT,
+    FixHooks,
+    SelfReviewInput,
+    facts_of,
+    run_self_review,
+)
+from dev_org.core.observe.quality.quality import self_reviews
+from dev_org.core.observe.quality.quality.self_reviews import outcome_counts, outcome_line, read_rounds
+from dev_org.entries.commands import quality as quality_command
 
 if TYPE_CHECKING:
     import pytest
@@ -23,7 +29,7 @@ if TYPE_CHECKING:
 DIFF = (
     "diff --git a/src/dev_org/core/a.py b/src/dev_org/core/a.py\n"
     "--- a/src/dev_org/core/a.py\n+++ b/src/dev_org/core/a.py\n"
-    "+from dev_org.state import forms\n+x = 1\n-y = 2\n"
+    "+from dev_org.foundation.state import forms\n+x = 1\n-y = 2\n"
 )
 ISSUE = "Title\n\n## Expected files\n\n- src/dev_org/core/a.py\n\n## Depends on\n"
 WHERE = {"task_id": "t", "attempt_id": "a", "external_id": "GH-1"}
@@ -81,7 +87,7 @@ def test_self_review_runs_beside_the_text_review_before_the_pull_request_opens()
     assert isinstance(payload, dict)
     assert payload["outcome"] == "nothing"
     assert payload["added"] == 2
-    assert payload["new_imports"] == ["dev_org.core.a -> dev_org.state"]
+    assert payload["new_imports"] == ["dev_org.core.a -> dev_org.foundation.state"]
 
 
 def test_a_late_self_review_still_opens_the_pull_request(monkeypatch: object) -> None:

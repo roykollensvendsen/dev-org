@@ -154,7 +154,7 @@ def results_by_name(root: Element) -> dict[str, str]:
     """Each case's result under its bare name and its full ``path::name`` (t-GH-1330).
 
     The full name holds the folder, so a test in a module's own folder
-    (``src/dev_org/tui/tests/``) is found by the name the engine reports.
+    (``src/dev_org/entries/tui/tests/``) is found by the name the engine reports.
     A failure already recorded stands over a later run of the same name.
     """
     results: dict[str, str] = {}

@@ -1,6 +1,6 @@
 """dev-org's upkeep jobs, read from its own record (issue #1839).
 
-``python -m dev_org.commands.upkeep`` prints the document the Upkeep tab of
+``python -m dev_org.entries.cli.upkeep`` prints the document the Upkeep tab of
 ``dev-org top`` reads, so the view never reads the trace itself (TUI-1).
 
 The same rules as the approved demo's builder,
@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
-from dev_org.state import forms
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

@@ -44,7 +44,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.providers.contracts import CapabilityReport
+from dev_org.adapters.machines.providers.contracts import CapabilityReport
 
 if TYPE_CHECKING:
     from decimal import Decimal

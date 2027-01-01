@@ -5,7 +5,7 @@ harness on 20.12. The demo (`docs/design/tui-demo/quality_demo.py`, approved
 at fffa1800 on `devorg/quality-tab-demo`) drew its own
 `quality-measured.json` (commit ec02a454). The built tab drew the kept
 quality document of main at cd28d1ac, read through
-`dev_org.core.quality.latest` as the tab reads it.
+`dev_org.core.observe.quality.quality.latest` as the tab reads it.
 
 | Approved demo | Built tab, main's real data |
 | --- | --- |

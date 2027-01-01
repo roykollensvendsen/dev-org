@@ -16,13 +16,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import git_run
-from dev_org.agents import diagnosis_engine
-from dev_org.commands import sandbox
-from dev_org.core import runner, task_set
-from dev_org.core.delivery.errors import DeliveryError
-from dev_org.core.delivery.git_steps import GitStepsMixin
-from dev_org.providers import jobs
+from dev_org.adapters.agents import diagnosis_engine
+from dev_org.adapters.machines.providers import jobs
+from dev_org.core.delivery.steps.delivery.errors import DeliveryError
+from dev_org.core.delivery.steps.delivery.git_steps import GitStepsMixin
+from dev_org.core.generation.build import runner, task_set
+from dev_org.entries.commands import sandbox
+from dev_org.foundation.support import git_run
 
 if TYPE_CHECKING:
     from collections.abc import Callable

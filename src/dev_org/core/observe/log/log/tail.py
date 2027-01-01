@@ -13,8 +13,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org.core.log.field_checks import LogReadRefusedError
-from dev_org.core.log.schema import LogRecord, _log_fail
+from dev_org.core.observe.log.log.field_checks import LogReadRefusedError
+from dev_org.core.observe.log.log.schema import LogRecord, _log_fail
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -41,7 +41,7 @@ class LogTail:
         After the file shrank or was replaced, every record is new again. A
         line still being written (no newline yet) waits for the next look. A
         whole line that cannot be read is a corrupt journal and raises
-        :class:`~dev_org.core.log.schema.LogError`, as a whole read does (LOG-R8).
+        :class:`~dev_org.core.observe.log.log.schema.LogError`, as a whole read does (LOG-R8).
         """
         status = self._status()
         if status is None:

@@ -13,10 +13,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import board_wiring, settings
-from dev_org.agents.quality_python import complexity
-from dev_org.cli_shell import CliError
-from dev_org.commands import check
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.entries.cli.cli_shell import CliError
+from dev_org.entries.commands import check
+from dev_org.service import settings
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     from collections.abc import Callable

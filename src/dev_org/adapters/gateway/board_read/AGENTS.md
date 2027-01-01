@@ -1,7 +1,7 @@
 # The loop's board reads
 
 Read this file, the [gateway's guide](../AGENTS.md) and the repository's
-[AGENTS.md](../../../../AGENTS.md) above them.
+[AGENTS.md](../../../../../AGENTS.md) above them.
 
 ## What it is for
 
@@ -45,5 +45,5 @@ the local board and the gh runner only through the gateway contract's names.
 ## Its tests
 
 Its own tests are in `tests/` here; run only them with
-`uv run pytest src/dev_org/gateway/board_read/tests`. After changing a
+`uv run pytest src/dev_org/adapters/gateway/board_read/tests`. After changing a
 `gh` call, also run `uv run pytest tests/test_open_pr_holds_issue.py`.

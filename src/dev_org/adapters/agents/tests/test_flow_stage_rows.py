@@ -13,10 +13,10 @@ from pathlib import Path
 
 import pytest
 
-from dev_org import cli_view
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import flow as flow_module
-from dev_org.commands.flow import _print_stages
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands import flow as flow_module
+from dev_org.entries.commands.flow import _print_stages
 
 _NOW = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
 _YESTERDAY = _NOW - timedelta(days=1)

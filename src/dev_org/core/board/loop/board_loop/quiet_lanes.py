@@ -14,12 +14,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.log import QUIET_S
+from dev_org.core.observe.log.log import QUIET_S
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: The trace event written once for each silence of a running attempt.
 QUIET_EVENT = "delivery.quiet"

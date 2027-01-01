@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.session_registry import SessionRegistry
-from dev_org.identity import IdentityDeniedError
-from dev_org.state.store import InMemoryStore
+from dev_org.core.run.sessions.session_registry import SessionRegistry
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.support.identity import IdentityDeniedError
 
 
 def _claims(*, session_id: str | None, actor_type: str = "human", actor_id: str = "roy") -> dict[str, object]:

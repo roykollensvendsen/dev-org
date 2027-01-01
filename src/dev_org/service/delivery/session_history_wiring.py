@@ -9,7 +9,7 @@ names, so neither the commands nor the service import the session adapters
 
 from __future__ import annotations
 
-from dev_org.agents.session_history import (
+from dev_org.adapters.agents.session_history import (
     Entry,
     SessionHistory,
     claude_code_folder,
@@ -17,7 +17,7 @@ from dev_org.agents.session_history import (
     transcript_entries,
     transcript_supported,
 )
-from dev_org.agents.session_store import opencode_session_store
+from dev_org.adapters.agents.session_store import opencode_session_store
 
 __all__ = [
     "Entry",

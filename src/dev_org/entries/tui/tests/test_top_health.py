@@ -20,10 +20,10 @@ from pathlib import Path
 
 import pytest
 
-from dev_org import cli_view
-from dev_org.state import forms
-from dev_org.tui import app, health
-from dev_org.tui import command as top_command
+from dev_org.entries.cli import cli_view
+from dev_org.entries.tui import app, health
+from dev_org.entries.tui import command as top_command
+from dev_org.foundation.state import forms
 
 SNAPSHOTS = Path(__file__).parent / "snapshots" / "top"
 WIDTHS = (80, 120)

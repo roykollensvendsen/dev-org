@@ -9,8 +9,8 @@ to the worker's running session through the engine adapter. The command the
 ``status`` view suggests must work as printed; this command is that command.
 
 Resolving which task a typed issue number stands for is this caller's job,
-through the durable store, the same way :mod:`dev_org.commands.status` and
-:mod:`dev_org.commands.show` do. The channel knows only the task's event log
+through the durable store, the same way :mod:`dev_org.entries.commands.status` and
+:mod:`dev_org.entries.commands.show` do. The channel knows only the task's event log
 and the engine's ``deliver_message`` contract (ADR-DEV-012); the caller
 chooses the sink.
 
@@ -26,23 +26,25 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org import cli_errors, cli_shell
-from dev_org import steer as _steer
-from dev_org.cli_errors import Code
-from dev_org.cli_shell import Exit, issue_arg, text_arg
-from dev_org.commands import durable_store, message_wiring, privilege, status
-from dev_org.core.message_channel import MessageChannel, MessageEvents
-from dev_org.profile import hub_client_token
-from dev_org.state import forms
-from dev_org.state.local_api_client import request
-from dev_org.state.models import Event
-from dev_org.state.store import TaskStore
+from dev_org.core.run.sessions.message_channel import MessageChannel, MessageEvents
+from dev_org.entries.cli import cli_shell, durable_store, privilege
+from dev_org.entries.cli.cli_shell import Exit, issue_arg, text_arg
+from dev_org.entries.commands import status
+from dev_org.entries.commands.message import message_wiring
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.local_api_client import request
+from dev_org.foundation.state.models import Event
+from dev_org.foundation.state.store import TaskStore
+from dev_org.foundation.support.profile import hub_client_token
+from dev_org.service.delivery import steer as _steer
+from dev_org.service.loop import cli_errors
+from dev_org.service.loop.cli_errors import Code
 
 if TYPE_CHECKING:
     import argparse
     from pathlib import Path
 
-    from dev_org.state.models import Attempt, Task
+    from dev_org.foundation.state.models import Attempt, Task
 
 
 class AnswerRecords(TaskStore, MessageEvents, Protocol):

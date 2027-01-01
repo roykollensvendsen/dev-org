@@ -6,9 +6,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core import ready_on_ci, ready_on_ci_round
-from dev_org.core.draft_promote import DRAFT_LABELS
-from dev_org.core.ready_on_ci import WAITING_ON_CI, WaitingDraft, look, waiting_reason
+from dev_org.core.merge.drafts import ready_on_ci, ready_on_ci_round
+from dev_org.core.merge.drafts.draft_promote import DRAFT_LABELS
+from dev_org.core.merge.drafts.ready_on_ci import WAITING_ON_CI, WaitingDraft, look, waiting_reason
 
 if TYPE_CHECKING:
     import pathlib

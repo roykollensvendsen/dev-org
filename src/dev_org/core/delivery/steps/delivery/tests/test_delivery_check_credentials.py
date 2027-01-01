@@ -6,8 +6,8 @@ import json
 import operator
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery.check_env import checks_environment, is_credential
-from dev_org.core.delivery.tests.test_delivery import _make_runner
+from dev_org.core.delivery.steps.delivery.check_env import checks_environment, is_credential
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import _make_runner
 
 if TYPE_CHECKING:
     import pathlib

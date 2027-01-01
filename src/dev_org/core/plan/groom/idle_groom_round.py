@@ -15,7 +15,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.backlog_groom import (
+from dev_org.core.plan.groom.stopped_groom import regroom_stopped
+from dev_org.model.backlog.backlog_groom import (
     Emit,
     GroomNeed,
     Propose,
@@ -23,12 +24,11 @@ from dev_org.core.backlog_groom import (
     held_back_candidates,
     serve_groom_needs,
 )
-from dev_org.core.stopped_groom import regroom_stopped
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
     #: Files the trim issues full guides need, given the round's issues (issue #3845).
     Trim = Callable[[Sequence[BoardIssue], Emit], object]

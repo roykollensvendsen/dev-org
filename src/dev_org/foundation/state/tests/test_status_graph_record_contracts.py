@@ -11,10 +11,10 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.commands import status as status_module
-from dev_org.core.board import BoardIssue
-from dev_org.state.models import Attempt, Event, Task
-from dev_org.state.store import GraphStore, InMemoryStore
+from dev_org.entries.commands import status as status_module
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.foundation.state.store import GraphStore, InMemoryStore
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     import pytest

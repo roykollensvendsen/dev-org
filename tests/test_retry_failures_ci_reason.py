@@ -11,19 +11,20 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core import ready_on_ci, ready_on_ci_round, retry_failures
-from dev_org.core.ci_reason_lines import MOST_LINES, reasons_by_check
+from dev_org.core.delivery.attempts import retry_failures
+from dev_org.core.merge.ci.ci_reason_lines import MOST_LINES, reasons_by_check
+from dev_org.core.merge.drafts import ready_on_ci, ready_on_ci_round
 
 if TYPE_CHECKING:
     import pathlib
 
 _STAMP = "2026-12-27T09:49:12.0000000Z "
 _F401 = [
-    "src/dev_org/core/board_loop/tests/test_merge_pass_timer.py:10:29: F401 [*] `dev_org.service` imported but unused",
-    "tests/test_merge_pass_pick.py:9:29: F401 [*] `dev_org.service` imported but unused",
-    "tests/test_merge_pass_gate.py:11:29: F401 [*] `dev_org.service` imported but unused",
-    "tests/test_merge_pass_watch.py:8:29: F401 [*] `dev_org.service` imported but unused",
-    "tests/test_merge_pass_round.py:12:29: F401 [*] `dev_org.service` imported but unused",
+    "src/dev_org/core/board/loop/board_loop/tests/test_merge_pass_timer.py:10:29: F401 [*] `dev_org.service.loop.service` imported but unused",
+    "tests/test_merge_pass_pick.py:9:29: F401 [*] `dev_org.service.loop.service` imported but unused",
+    "tests/test_merge_pass_gate.py:11:29: F401 [*] `dev_org.service.loop.service` imported but unused",
+    "tests/test_merge_pass_watch.py:8:29: F401 [*] `dev_org.service.loop.service` imported but unused",
+    "tests/test_merge_pass_round.py:12:29: F401 [*] `dev_org.service.loop.service` imported but unused",
 ]
 #: The job log of PR #5118's lint failure, as GitHub gives it.
 _LOG_5118 = "\n".join(
@@ -77,7 +78,7 @@ def test_retry_names_the_ruff_rule_and_file_of_a_red_lint_gate(
 
     assert "## What failed last time" in text
     assert "F401" in text
-    assert "src/dev_org/core/board_loop/tests/test_merge_pass_timer.py" in text
+    assert "src/dev_org/core/board/loop/board_loop/tests/test_merge_pass_timer.py" in text
     assert "gate failed" not in text  # the gate's own line says nothing the check name does not
 
 
@@ -116,9 +117,9 @@ _SCAN_LOG = "\n".join(
         "Finding:     ...(records_path, token_hash, \x1b[1;3;mthe-found-value\x1b[0m or datetime.now(...",
         "Secret:      \x1b[1;3;mthe-found-value\x1b[0m",
         "RuleID:      generic-api-key",
-        "File:        src/dev_org/identity.py",
+        "File:        src/dev_org/foundation/support/identity.py",
         "Line:        243",
-        f"Fingerprint: {_COMMIT}:src/dev_org/identity.py:generic-api-key:243",
+        f"Fingerprint: {_COMMIT}:src/dev_org/foundation/support/identity.py:generic-api-key:243",
         "\x1b[90m6:14AM\x1b[0m \x1b[33mWRN\x1b[0m \x1b[1mleaks found: 1\x1b[0m",
         "##[error]Process completed with exit code 1.",
     ]
@@ -139,7 +140,9 @@ def test_ci_red_names_each_leak_finding_without_its_value(register: ready_on_ci_
     ready_on_ci_round.look_round(_RedScanGitHub({"secrets": _SCAN_LOG}), events.__setitem__, register)
 
     reasons = events["delivery.ci_red"]["reasons"]
-    assert reasons == {"secrets": [f"generic-api-key at src/dev_org/identity.py:243 in commit {_COMMIT}"]}
+    assert reasons == {
+        "secrets": [f"generic-api-key at src/dev_org/foundation/support/identity.py:243 in commit {_COMMIT}"]
+    }
     assert "the-found-value" not in str(events)
 
 

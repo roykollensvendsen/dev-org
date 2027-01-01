@@ -1,0 +1,38 @@
+# The loop's composition: the service, the entry service, loop control and wiring.
+# A domain folder of ADR-DEV-047. It may import a sibling domain of its layer only
+# when it is listed under uses, and the siblings listed sit earlier in the layer's
+# domain order; the lower layers it reads are listed as well.
+
+[module]
+name = "dev_org.service.loop"
+purpose = "The loop's composition: the service, the entry service, loop control and wiring."
+uses = [
+    "dev_org.adapters.agents",
+    "dev_org.adapters.gateway",
+    "dev_org.adapters.machines",
+    "dev_org.core.board",
+    "dev_org.core.delivery",
+    "dev_org.core.generation",
+    "dev_org.core.merge",
+    "dev_org.core.observe",
+    "dev_org.core.plan",
+    "dev_org.core.run",
+    "dev_org.foundation.archive",
+    "dev_org.foundation.policy",
+    "dev_org.foundation.state",
+    "dev_org.foundation.support",
+    "dev_org.model.backlog",
+    "dev_org.model.board",
+    "dev_org.model.contracts",
+    "dev_org.model.machines",
+    "dev_org.model.names",
+    "dev_org.model.results",
+    "dev_org.model.slices",
+    "dev_org.service.hosts",
+    "dev_org.service.journal",
+    "dev_org.service.settings",
+]
+
+# Who looks after the domain folder: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"

@@ -19,7 +19,7 @@ import dataclasses
 import re
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.main_watch import ISSUE_LABELS
+from dev_org.core.merge.main_watch.main_watch import ISSUE_LABELS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping

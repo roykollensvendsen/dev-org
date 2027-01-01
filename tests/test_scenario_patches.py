@@ -10,8 +10,8 @@ import sys
 import pytest
 from _nested_run import plain_env
 
-from dev_org.core.board_files import expected_files
-from dev_org.core.scenario import load_scenario
+from dev_org.core.generation.scenarios.scenario import load_scenario
+from dev_org.model.board.board_files import expected_files
 
 ROOT = pathlib.Path(__file__).parent.parent
 SCENARIO = ROOT / "example" / "scenario"

@@ -16,16 +16,17 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, issued_tokens
-from dev_org.commands import api as api_command
-from dev_org.commands import log as log_command
-from dev_org.core.log import make_record
-from dev_org.policy.engine import PolicyEngine
-from dev_org.rest.service import RestService
-from dev_org.rest.socket_server import LocalApiServer
-from dev_org.sinks import records
-from dev_org.sinks.records import log_store
-from dev_org.state.store import InMemoryStore
+from dev_org import cli
+from dev_org.core.observe.log.log import make_record
+from dev_org.entries.api.rest.service import RestService
+from dev_org.entries.api.rest.socket_server import LocalApiServer
+from dev_org.entries.commands import api as api_command
+from dev_org.entries.commands import log as log_command
+from dev_org.foundation.policy.engine import PolicyEngine
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.support import issued_tokens
+from dev_org.service.journal.sinks import records
+from dev_org.service.journal.sinks.records import log_store
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

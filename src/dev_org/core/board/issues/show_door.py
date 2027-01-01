@@ -11,9 +11,7 @@ handed on unchanged.
 
 from __future__ import annotations
 
-from dev_org.core.board import BoardIssue, eligible, open_dependencies
-from dev_org.core.branches import delivery_branch
-from dev_org.core.log import (
+from dev_org.core.observe.log.log import (
     cost_line,
     format_duration,
     format_money,
@@ -23,6 +21,8 @@ from dev_org.core.log import (
     used_line,
     word_for,
 )
+from dev_org.model.board.board import BoardIssue, eligible, open_dependencies
+from dev_org.model.names.branches import delivery_branch
 
 __all__ = [
     "BoardIssue",

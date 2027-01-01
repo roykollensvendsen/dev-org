@@ -10,13 +10,13 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.backlog_groom import groom_needs
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.waiting_blockers import no_eligible_payload, waiting_on
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.model.backlog.backlog_groom import groom_needs
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.board.waiting_blockers import no_eligible_payload, waiting_on
 
 if TYPE_CHECKING:
-    from dev_org.core.backlog_groom import GroomNeed
+    from dev_org.model.backlog.backlog_groom import GroomNeed
 
 BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n\n"

@@ -1,6 +1,6 @@
 """A kept partial tried on main in a scratch worktree, and opened as a PR (issue #3927).
 
-The core's :func:`~dev_org.core.released_split.open_if_whole` decides; this
+The core's :func:`~dev_org.model.slices.released_split.open_if_whole` decides; this
 adapter does the git, test and GitHub work it names (ADR-DEV-012). The
 scratch worktree is created from ``origin/main``, the tag is merged into it,
 and it is removed again whatever the result.
@@ -12,14 +12,14 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.released_split import saved_tag
-from dev_org.core.runner import run_program
-from dev_org.git_run import run_git
+from dev_org.core.generation.build.runner import run_program
+from dev_org.foundation.support.git_run import run_git
+from dev_org.model.slices.released_split import saved_tag
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: How long the named tests may run before the attempt counts as failed.
 TEST_TIMEOUT = 900

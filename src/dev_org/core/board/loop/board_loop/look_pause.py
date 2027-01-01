@@ -11,8 +11,8 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.core.board_loop.policy import failure_reason
-from dev_org.core.delivery_error import GITHUB_UNREACHABLE
+from dev_org.core.board.loop.board_loop.policy import failure_reason
+from dev_org.model.contracts.delivery_error import GITHUB_UNREACHABLE
 
 if TYPE_CHECKING:
     from collections.abc import Callable

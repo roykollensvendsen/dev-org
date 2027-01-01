@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.ci_handback import CiHandback
-from dev_org.core.red_runs import RedRun
-from dev_org.core.repeated_red import ONLY_ON_CI_EVENT, CiOnlyFailures
+from dev_org.core.merge.ci.ci_handback import CiHandback
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.results.red_runs import RedRun
+from dev_org.model.results.repeated_red import ONLY_ON_CI_EVENT, CiOnlyFailures
 
 TEST = "tests/test_tmux.py::test_one_server_holds_the_socket"
 MESSAGE = "AssertionError: two tmux servers hold /tmp/tmux-1001/default"

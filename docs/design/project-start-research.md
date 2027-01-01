@@ -375,15 +375,15 @@ test guards against "done" said too early.
 ### It exists
 
 - `dev-org init --hub` makes the settings and state folders of a new *hub*,
-  the place one project is run from (`src/dev_org/hub_init.py`).
+  the place one project is run from (`src/dev_org/foundation/support/hub_init.py`).
 - `dev-org deploy` puts a hub on another machine. The repository must exist.
 - `dev-org issue-check` tells whether a text follows the issue form, before it
   becomes an issue.
 - `dev-org graph` shows what waits for what, over the open issues.
 - *Refill* writes the next small issues from the open epics when few are left
-  (`src/dev_org/core/backlog_refill.py`). Splitting and grooming mend issues
-  that are too large or unclear (`src/dev_org/core/split/`,
-  `src/dev_org/core/backlog_groom.py`).
+  (`src/dev_org/model/backlog/backlog_refill.py`). Splitting and grooming mend issues
+  that are too large or unclear (`src/dev_org/core/plan/slices/split/`,
+  `src/dev_org/model/backlog/backlog_groom.py`).
 - Check commands can be set for each repository, so a project need not be in
   Python.
 - `scripts/spec_pages.py` checks the form of dev-org's own specification.
@@ -393,7 +393,7 @@ test guards against "done" said too early.
 - Plain `dev-org init` is to look over a repository, and set up its board and
   checks. It must be safe to run again. For a new project it must make "the
   smallest runnable function with an acceptance test" (sections 4 and 11). The command
-  answers "not built". `src/dev_org/core/startup.py` holds a first library for
+  answers "not built". `src/dev_org/core/board/loop/startup.py` holds a first library for
   it, which no command uses. Issue #60 and epic #16 are closed all the same.
 - One hub for each project, under a common parent (ADR-DEV-030, proposed).
 - Tasks in dev-org's own graph, with GitHub only showing them (ADR-DEV-046).

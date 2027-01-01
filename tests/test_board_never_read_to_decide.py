@@ -16,18 +16,18 @@ import subprocess
 from functools import partial
 from pathlib import Path
 
-from dev_org.core.board_loop import BoardLoop
-from dev_org.gateway.board_read import reads
+from dev_org.adapters.gateway.board_read import reads
+from dev_org.core.board.loop.board_loop import BoardLoop
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
 
 #: The modules that decide: the board loop, the board read and the merge.
 DECIDING = (
-    SRC / "core" / "board_loop",
-    SRC / "gateway" / "board_read",
-    SRC / "core" / "merge",
+    SRC / "core" / "board" / "loop" / "board_loop",
+    SRC / "adapters" / "gateway" / "board_read",
+    SRC / "core" / "merge" / "steps" / "merge",
     *sorted((SRC / "core").glob("merge_*.py")),
-    SRC / "core" / "slice_merge.py",
+    SRC / "core" / "generation" / "build" / "slice_merge.py",
 )
 
 #: A read of the board's items or fields: a GraphQL selection or a gh project listing.
@@ -161,7 +161,7 @@ COMMAND = ["gh", "project", "field-list", "1"]
 
 
 def test_the_scan_names_the_file_and_line_of_a_board_read() -> None:
-    name = "src/dev_org/core/board_loop/planted.py"
+    name = "src/dev_org/core/board/loop/board_loop/planted.py"
 
     assert board_reads_in(PLANTED, name) == [f"{name}:4", f"{name}:5", f"{name}:10"]
 
@@ -173,13 +173,13 @@ def _mutations(text: str) -> list[str]:
 
 
 def test_the_status_and_now_writes_stay_allowed() -> None:
-    gateway = (SRC / "gateway" / "github" / "__init__.py").read_text(encoding="utf-8")
+    gateway = (SRC / "adapters" / "gateway" / "github" / "__init__.py").read_text(encoding="utf-8")
     writes = [text for text in _mutations(gateway) if "updateProjectV2ItemFieldValue" in text]
     assert len(writes) == 2  # one sets Status, one sets Now (BOARD-R21)
 
     planted = "\n".join(f"WRITE_{index} = {text!r}" for index, text in enumerate(writes))
 
-    assert board_reads_in(planted, "src/dev_org/core/board_loop/planted.py") == []
+    assert board_reads_in(planted, "src/dev_org/core/board/loop/board_loop/planted.py") == []
     failing = FakeGitHub(board_readable=False)
     for text in writes:
         assert failing(["gh", "api", "graphql", "-f", f"query={text}"]).returncode == 0

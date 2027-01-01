@@ -16,8 +16,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core import ci_budget, ready_on_ci, ready_on_ci_round
-from dev_org.core.junit_results import (
+from dev_org.core.merge.ci import ci_budget
+from dev_org.core.merge.drafts import ready_on_ci, ready_on_ci_round
+from dev_org.model.results.junit_results import (
     HEAD_NOT_CHECKED,
     JUNIT_FAILED,
     UNKNOWN_TESTS,
@@ -33,7 +34,7 @@ from dev_org.core.junit_results import (
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from dev_org.core.lifecycle import AttemptOutcome
+    from dev_org.model.board.lifecycle import AttemptOutcome
 
 #: The most failing tests ``delivery.ended`` names, so a broken suite does not flood it.
 MOST_TESTS = 10

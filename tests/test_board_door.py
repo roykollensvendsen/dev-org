@@ -13,14 +13,14 @@ import pathlib
 
 import pytest
 
-from dev_org import board_wiring
-from dev_org.commands.status import gather, health_gather, show_object
-from dev_org.core import board_front, status_door
-from dev_org.core.board import BoardIssue
+from dev_org.core.board.issues import board_front, status_door
+from dev_org.entries.commands.status import gather, health_gather, show_object
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.hosts import board_wiring
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 COMMANDS = ("gather.py", "health_gather.py", "show_gather.py", "show_object.py")
-DOORS = ("status_door.py", "board_front.py")
+DOORS = ("board/issues/status_door.py", "board/issues/board_front.py")
 
 
 def _imported(path: pathlib.Path) -> list[str]:
@@ -35,7 +35,7 @@ def _imported(path: pathlib.Path) -> list[str]:
 
 
 def _gateway_imports(path: pathlib.Path) -> list[str]:
-    return [name for name in _imported(path) if name.startswith("dev_org.gateway")]
+    return [name for name in _imported(path) if name.startswith("dev_org.adapters.gateway")]
 
 
 @pytest.mark.parametrize("name", DOORS)
@@ -45,7 +45,7 @@ def test_each_board_door_depends_on_no_gateway_module(name: str) -> None:
 
 @pytest.mark.parametrize("name", COMMANDS)
 def test_the_status_health_and_show_commands_import_no_gateway_module(name: str) -> None:
-    assert _gateway_imports(SRC / "commands" / "status" / name) == []
+    assert _gateway_imports(SRC / "entries" / "commands" / "status" / name) == []
 
 
 def test_status_and_health_read_open_issues_only_through_the_status_door(

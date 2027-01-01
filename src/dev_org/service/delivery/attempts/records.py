@@ -2,9 +2,9 @@
 
 A seamed attempt runs as separate steps, each one picking up where the last
 stopped. Between steps its state lives in the state folder: ``attempts.json``
-holds the attempts in flight (loaded and saved by :mod:`dev_org.attempt_records`),
+holds the attempts in flight (loaded and saved by :mod:`dev_org.service.delivery.attempt_records`),
 ``created.jsonl`` proves what dev-org created (DEL-R36, kept by
-:mod:`dev_org.state.created_things`), and the delivery branch of each issue is
+:mod:`dev_org.foundation.state.created_things`), and the delivery branch of each issue is
 named the GIT-R1 way. These are the GEN-R44 seams: one
 look with the board folder, the scripted engine, the GitHub folder and the
 clock (CLI-R39, BOARD-R27).
@@ -19,15 +19,15 @@ import subprocess
 from datetime import UTC
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.board import UNREADABLE, BoardIssue, dependency_states
-from dev_org.core.delivery_error import DeliveryError
+from dev_org.model.board.board import UNREADABLE, BoardIssue, dependency_states
+from dev_org.model.contracts.delivery_error import DeliveryError
 
 if TYPE_CHECKING:
     import pathlib
     from datetime import datetime
 
-    from dev_org.core.adapter_contracts.board import BoardAdapter
-    from dev_org.core.log import FileLogStore, LogRecord
+    from dev_org.core.observe.log.log import FileLogStore, LogRecord
+    from dev_org.model.contracts.adapter_contracts.board import BoardAdapter
 
 
 class _PrFinder(Protocol):

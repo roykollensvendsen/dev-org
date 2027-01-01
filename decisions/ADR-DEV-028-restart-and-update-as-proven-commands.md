@@ -1,6 +1,6 @@
 # ADR-DEV-028: Restart and update dev-org's engine as proven commands
 
-How it is enforced: `src/dev_org/loop_control/tests/test_cli_restart_update.py` and
+How it is enforced: `src/dev_org/service/loop/loop_control/tests/test_cli_restart_update.py` and
 `tests/test_documented_commands.py`.
 
 ## Status

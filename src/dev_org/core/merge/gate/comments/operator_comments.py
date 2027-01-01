@@ -13,8 +13,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
 
-from dev_org.core.board_holds import DEVORG_LOGINS, UNTRUSTED_TEXT
-from dev_org.core.comments import QUESTION, comment_kind
+from dev_org.core.merge.gate.comments import QUESTION, comment_kind
+from dev_org.model.board.board_holds import DEVORG_LOGINS, UNTRUSTED_TEXT
 
 #: The trace record of one comment kept from the engine.
 LEFT_OUT_EVENT = "delivery.comment_left_out"

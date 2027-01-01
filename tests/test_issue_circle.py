@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from dev_org.core.issue_circle import closing_circle, issue_edges
+from dev_org.model.board.issue_circle import closing_circle, issue_edges
 
 
 @dataclass

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.voice.say.common import (
+from dev_org.entries.voice.say.common import (
     _ago,
     _capitalised,
     _clean_spoken,
@@ -22,7 +22,7 @@ from dev_org.voice.say.common import (
     needs_words,
     quote_text,
 )
-from dev_org.voice.say.status import (
+from dev_org.entries.voice.say.status import (
     _lost_details,
     _lost_opening,
     _no_such_issue_say,

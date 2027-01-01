@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import backlog_refill
-from dev_org.core.backlog_refill import Candidate, DraftMend, RefillPlan, plan_mended, plan_refill
-from dev_org.core.board import BoardIssue
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.model.backlog import backlog_refill
+from dev_org.model.backlog.backlog_refill import Candidate, DraftMend, RefillPlan, plan_mended, plan_refill
+from dev_org.model.board.board import BoardIssue
 
 _LIMIT = 10
 _FLIGHT, _PR, _READY = "flight.py", "pr.py", "ready.py"

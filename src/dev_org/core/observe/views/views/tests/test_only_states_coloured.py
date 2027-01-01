@@ -21,14 +21,14 @@ from tests.test_tmux import _started as _any_started
 from tests.test_tmux import _story13 as _any_story13
 from tests.test_tmux import _win_rec as _any_win_rec
 
-from dev_org.core.views import overview, windows
-from dev_org.core.views.issue_state import issue_mark
-from dev_org.core.views.state_colour import MARK_STATES, STATE_COLOURS, TMUX_COLOUR_NAMES
+from dev_org.core.observe.views.views import overview, windows
+from dev_org.core.observe.views.views.issue_state import issue_mark
+from dev_org.core.observe.views.views.state_colour import MARK_STATES, STATE_COLOURS, TMUX_COLOUR_NAMES
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.log import LogRecord
+    from dev_org.core.observe.log.log import LogRecord
 
 #: The window stories' own record makers, typed for this test (tests/test_tmux.py).
 READ_AT = _ANY_READ_AT

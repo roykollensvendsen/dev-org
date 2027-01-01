@@ -6,10 +6,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from dev_org.core.delivery import make_policy
-from dev_org.core.delivery.git_steps import GitStepsMixin
-from dev_org.gateway.service import GatewayService
-from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.core.delivery.steps.delivery import make_policy
+from dev_org.core.delivery.steps.delivery.git_steps import GitStepsMixin
+from dev_org.foundation.policy.engine import CREATE_PR, PolicyEngine, Rule
 
 #: The runner's push step, called on a small stand-in for the runner.
 PUSH = vars(GitStepsMixin)["_push"]

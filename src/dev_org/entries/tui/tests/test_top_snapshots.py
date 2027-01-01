@@ -17,11 +17,12 @@ from pathlib import Path
 
 import pytest
 
-from dev_org import cli, cli_view
-from dev_org.tui import app, screens
-from dev_org.tui import command as top_command
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org import cli
+from dev_org.entries.cli import cli_view
+from dev_org.entries.tui import app, screens
+from dev_org.entries.tui import command as top_command
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
 
 SNAPSHOTS = Path(__file__).parent / "snapshots" / "top"
 WIDTHS = (40, 80, 120)

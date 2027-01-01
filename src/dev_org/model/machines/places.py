@@ -3,7 +3,7 @@
 The runtime counts the places and needs the room per delivery from
 ``[limits]``; the core decides what to do with both. So the value types and
 the pure parser live here, in the core's common part, which the runtime may
-read, and :mod:`dev_org.core.limits` imports them from here (issue #3473,
+read, and :mod:`dev_org.core.board.loop.limits` imports them from here (issue #3473,
 ADR-DEV-043). Nothing here measures a machine or reads a file.
 
 Every limit the loop (the program that picks and delivers issues) respects is

@@ -17,7 +17,7 @@ from rich.rule import Rule
 from rich.table import Table
 from rich.text import Text
 
-from dev_org.commands import stats_bottleneck
+from dev_org.entries.commands.stats import stats_bottleneck
 
 #: The first six figures describe the window; the rest compare it with the span before.
 OWN = 6

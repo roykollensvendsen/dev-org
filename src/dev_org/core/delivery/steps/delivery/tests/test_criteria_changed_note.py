@@ -17,10 +17,10 @@ from typing import Any, cast
 
 import pytest
 
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.delivery.criteria_change import NOT_COMPARED, changed_note
-from dev_org.core.delivery.pr_body import PrFacts
-from dev_org.core.delivery.tests.test_pr_body_refused import OUTCOMES, VERIFICATION, _Writer
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.delivery.steps.delivery.criteria_change import NOT_COMPARED, changed_note
+from dev_org.core.delivery.steps.delivery.pr_body import PrFacts
+from dev_org.core.delivery.steps.delivery.tests.test_pr_body_refused import OUTCOMES, VERIFICATION, _Writer
 
 STARTED = (
     "## Why\n\nThe docs are thin.\n\n"

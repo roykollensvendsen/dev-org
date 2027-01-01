@@ -5,7 +5,7 @@ per job, with what starts it, when it last ran, how often in 24 hours and what
 it achieved. A red row failed or ran without effect, an amber '?' row wrote
 nothing to the record in 24 hours, and Enter opens a job's last runs.
 
-The rows come from the document ``python -m dev_org.commands.upkeep`` prints,
+The rows come from the document ``python -m dev_org.entries.cli.upkeep`` prints,
 read in its own process when the tab is first shown, so no key waits on it.
 """
 
@@ -39,7 +39,7 @@ async def read_upkeep() -> dict[str, Any]:
     The document is built in its own process, so reading the trace never holds
     the view's interpreter and a key stays quick while it reads.
     """
-    argv = [sys.executable, "-m", "dev_org.commands.upkeep"]
+    argv = [sys.executable, "-m", "dev_org.entries.cli.upkeep"]
     try:
         proc = await asyncio.create_subprocess_exec(
             *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL

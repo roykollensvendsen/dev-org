@@ -16,19 +16,19 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core import fetch_retry as fr
-from dev_org.core.adapter_contracts.engine import EngineError
-from dev_org.core.conflict_end import end_on_conflict
-from dev_org.core.delivery_error import DeliveryError
-from dev_org.core.ready_pr_guard import resolve_held_conflict
-from dev_org.core.rebase_handback import resolve_by_engine
-from dev_org.core.workspace.git_limit import GIT_TIMEOUT, timed_out
+from dev_org.core.delivery.attempts import fetch_retry as fr
+from dev_org.core.delivery.workspace.workspace.git_limit import GIT_TIMEOUT, timed_out
+from dev_org.core.merge.drafts.ready_pr_guard import resolve_held_conflict
+from dev_org.core.merge.gate.rebase_handback import resolve_by_engine
+from dev_org.model.contracts.adapter_contracts.engine import EngineError
+from dev_org.model.contracts.delivery_error import DeliveryError
+from dev_org.model.results.conflict_end import end_on_conflict
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from dev_org.state.models import Attempt, Task
+    from dev_org.foundation.state.models import Attempt, Task
 
 #: How long an issue whose attempt ended by starting again from main is held
 #: before the loop may pick it (t-GH-799 AC3). One hour: a re-pick sooner

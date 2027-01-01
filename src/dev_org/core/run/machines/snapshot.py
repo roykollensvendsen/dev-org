@@ -21,9 +21,9 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from dev_org.core.activation import ActivationService
-    from dev_org.state.models import Checkpoint, Task
-    from dev_org.state.store import TaskStore
+    from dev_org.core.generation.switch.activation import ActivationService
+    from dev_org.foundation.state.models import Checkpoint, Task
+    from dev_org.foundation.state.store import TaskStore
 
 #: The schema this snapshot format uses (section 7.2: schema version).
 SNAPSHOT_SCHEMA = "dev-org.snapshot.v1"

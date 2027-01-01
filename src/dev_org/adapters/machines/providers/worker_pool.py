@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from dev_org.providers.contracts import WorkerPoolSpec
+    from dev_org.adapters.machines.providers.contracts import WorkerPoolSpec
 
 
 @dataclass

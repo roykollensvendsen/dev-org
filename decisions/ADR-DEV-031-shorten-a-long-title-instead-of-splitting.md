@@ -1,6 +1,6 @@
 # ADR-DEV-031: dev-org shortens an over-long title instead of splitting for it
 
-How it is enforced: `src/dev_org/core/split/tests/test_split.py`.
+How it is enforced: `src/dev_org/core/plan/slices/split/tests/test_split.py`.
 
 ## Status
 

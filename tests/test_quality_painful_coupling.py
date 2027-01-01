@@ -6,11 +6,11 @@ from typing import TYPE_CHECKING, Any
 
 from rich.console import Console
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import stability
-from dev_org.tui.quality import layers as quality_layers
-from dev_org.tui.quality import rows as quality_rows
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import stability
+from dev_org.entries.tui.quality import layers as quality_layers
+from dev_org.entries.tui.quality import rows as quality_rows
 
 if TYPE_CHECKING:
     from pathlib import Path

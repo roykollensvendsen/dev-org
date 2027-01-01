@@ -3,7 +3,7 @@
 A snapshot is the board, the log, the loop and the sources of one
 records folder, with one named variant laid over them. A source that
 cannot be read is masked here, before any answer is shaped: what only
-that source knows becomes ``None``. :mod:`dev_org.voice.look.data`
+that source knows becomes ``None``. :mod:`dev_org.entries.voice.look.data`
 shapes the answers from what this module reads.
 """
 
@@ -15,8 +15,8 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
-from dev_org.voice.look.limits import read_within
-from dev_org.voice.say import parse_time
+from dev_org.entries.voice.look.limits import read_within
+from dev_org.entries.voice.say import parse_time
 
 if TYPE_CHECKING:
     from collections.abc import Callable

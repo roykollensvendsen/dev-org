@@ -5,10 +5,10 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.commands import shared_failure_wiring
-from dev_org.core.junit_results import UNKNOWN_TESTS
-from dev_org.core.main_watch import ISSUE_LABELS
-from dev_org.core.shared_failure import EVENT, TITLE_MARK, SharedFailureWatch
+from dev_org.core.delivery.failures.shared_failure import EVENT, TITLE_MARK, SharedFailureWatch
+from dev_org.core.merge.main_watch.main_watch import ISSUE_LABELS
+from dev_org.entries.commands.work import shared_failure_wiring
+from dev_org.model.results.junit_results import UNKNOWN_TESTS
 
 if TYPE_CHECKING:
     import pathlib
@@ -50,11 +50,11 @@ def _ended(issue: str, pr: int, changed: list[str], failing: list[str] | None = 
 #: The 19 December shape: six deliveries of six issues, none touching the timing test.
 DEC_19 = [
     _ended("GH-1797", 1901, ["src/dev_org/core/flow.py", "tests/test_flow.py"]),
-    _ended("GH-1798", 1902, ["src/dev_org/core/labels.py"]),
+    _ended("GH-1798", 1902, ["src/dev_org/model/names/labels.py"]),
     _ended("GH-1779", 1903, ["docs/development/work-protocol.md"]),
-    _ended("GH-1824", 1904, ["src/dev_org/core/budget.py"]),
-    _ended("GH-1882", 1905, ["src/dev_org/core/merge_pass.py"]),
-    _ended("GH-1885", 1906, ["src/dev_org/core/keep.py"]),
+    _ended("GH-1824", 1904, ["src/dev_org/core/generation/build/budget.py"]),
+    _ended("GH-1882", 1905, ["src/dev_org/core/merge/gate/merge_pass.py"]),
+    _ended("GH-1885", 1906, ["src/dev_org/core/board/loop/keep.py"]),
 ]
 
 
@@ -98,7 +98,7 @@ def test_a_delivery_that_touches_the_test_breaks_the_streak() -> None:
     board = Board()
     records = [
         _ended("GH-1", 1, []),
-        _ended("GH-2", 2, ["src/dev_org/tui/tui_top_keys.py"]),
+        _ended("GH-2", 2, ["src/dev_org/entries/tui/tui_top_keys.py"]),
         _ended("GH-3", 3, []),
         _ended("GH-4", 4, []),
     ]

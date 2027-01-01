@@ -18,8 +18,8 @@ import tempfile
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery_upkeep import pytest_slots
-from dev_org.state import forms
+from dev_org.core.delivery.attempts.delivery_upkeep import pytest_slots
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable

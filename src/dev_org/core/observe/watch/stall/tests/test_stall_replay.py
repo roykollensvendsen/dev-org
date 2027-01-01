@@ -17,12 +17,12 @@ from typing import Any
 
 import pytest
 
-from dev_org.core import merge_pass
-from dev_org.core.stall import lesson as stall_lesson
-from dev_org.core.stall import watch as stall_watch
+from dev_org.core.merge.gate import merge_pass
+from dev_org.core.observe.watch.stall import lesson as stall_lesson
+from dev_org.core.observe.watch.stall import watch as stall_watch
 
 T0 = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
-FIXTURES = (Path(__file__).resolve().parents[5] / "tests") / "fixtures"
+FIXTURES = (Path(__file__).resolve().parents[7] / "tests") / "fixtures"
 
 
 @dataclass(frozen=True)
@@ -178,7 +178,7 @@ def _turned_green(number: int) -> datetime:
 
 def _replay_head(board: FakeBoard, memory: Path, monkeypatch: pytest.MonkeyPatch) -> list[Event]:
     """Every event the merge pass records over the fixture, with the fake clock's time."""
-    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", memory)
+    monkeypatch.setattr("dev_org.core.observe.watch.stall_memory.STATE_PATH", memory)
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", memory.with_name("likeness.json"))
     monkeypatch.setattr(stall_lesson, "trace_path", lambda: CONFLICT_AT_HEAD)
     events: list[Event] = []

@@ -8,15 +8,16 @@ from typing import Any
 
 import pytest
 
-from dev_org import cli, settings
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.board import BoardIssue
-from dev_org.core.log import LOG_DIR_ENV
-from dev_org.core.quality import measure as quality
-from dev_org.core.repeated_issue import Repeat, close_repeats, repeats, same_title
-from dev_org.loop_events import loop_event_sink
-from dev_org.service import read_trace_records
-from dev_org.sinks.records import log_record_for
+from dev_org import cli
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.log.log import LOG_DIR_ENV
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.plan.groom.repeated_issue import Repeat, close_repeats, repeats, same_title
+from dev_org.model.board.board import BoardIssue
+from dev_org.service import settings
+from dev_org.service.journal.sinks.records import log_record_for
+from dev_org.service.loop.loop_events import loop_event_sink
+from dev_org.service.loop.service import read_trace_records
 
 #: The four "Needs you" issues of 25 December 2026, with their own epic lines.
 NEEDS_YOU = [
@@ -105,7 +106,9 @@ def measured() -> dict[str, Any]:
 
 
 def _grouping_row(measured: dict[str, Any]) -> dict[str, Any]:
-    rows: list[dict[str, Any]] = [m for m in measured["modules"] if m["module"] == "core.repeated_issue"]
+    rows: list[dict[str, Any]] = [
+        m for m in measured["modules"] if m["module"] == "core.plan.groom.repeated_issue"
+    ]
     (row,) = rows
     return row
 

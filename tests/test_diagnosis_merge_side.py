@@ -16,8 +16,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow.diagnosis import diagnose
-from dev_org.trace_records.trace import read_trace
+from dev_org.core.observe.flow.flow.diagnosis import diagnose
+from dev_org.foundation.state.trace_records.trace import read_trace
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

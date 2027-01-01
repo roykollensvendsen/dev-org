@@ -6,13 +6,13 @@ import ast
 from pathlib import Path
 
 import dev_org
-from dev_org import engine_facts
-from dev_org.agents import diagnosis_engine, engine_settings, groom_proposer, reading_session
+from dev_org.adapters.agents import diagnosis_engine, engine_settings, groom_proposer, reading_session
+from dev_org.service.delivery import engine_facts
 
-WORK = Path(dev_org.__file__).parent / "commands" / "work.py"
+WORK = Path(dev_org.__file__).parent / "entries" / "commands" / "work" / "__init__.py"
 #: The work command's idle grooming, moved to a file of its own (issue #5511).
 WORK_GROOM = WORK.with_name("work_groom.py")
-NOTE = Path(__file__).resolve().parents[4] / "docs" / "design" / "shortcut-imports.md"
+NOTE = Path(__file__).resolve().parents[5] / "docs" / "design" / "shortcut-imports.md"
 
 #: What the work command takes from the door, with the adapter file that owns it.
 OWNERS = {
@@ -48,8 +48,8 @@ def test_the_work_command_imports_no_engine_adapter() -> None:
     """AC1: no import of the agents anywhere in the command; the door gives all it used."""
     trees = [ast.parse(path.read_text(encoding="utf-8")) for path in (WORK, WORK_GROOM)]
     imports = set().union(*map(_imports, trees))
-    assert not {name for name in imports if f"{name}.".startswith(("dev_org.agents.", "."))}
-    assert "dev_org.engine_facts" in imports
+    assert not {name for name in imports if f"{name}.".startswith(("dev_org.adapters.agents.", "."))}
+    assert "dev_org.service.delivery.engine_facts" in imports
     # The groom proposer is built in cli and handed to the command (issue #3322).
     assert set().union(*map(_asked_of_the_door, trees)) == set(OWNERS) - {"GroomProposer", "claude_print"}
 
@@ -69,7 +69,7 @@ def test_the_work_command_engine_rows_are_marked_done() -> None:
     rows = [
         line
         for line in NOTE.read_text(encoding="utf-8").splitlines()
-        if line.startswith("| `src/dev_org/commands/work.py` |") and "| agents." in line
+        if line.startswith("| `src/dev_org/entries/commands/work/__init__.py` |") and "| agents." in line
     ]
     assert len(rows) == 4
     for row in rows:

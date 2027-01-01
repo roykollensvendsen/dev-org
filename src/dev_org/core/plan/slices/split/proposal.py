@@ -6,8 +6,8 @@ criteria, and no parts depend in a circle. This module holds the proposal
 objects, reads and writes the BOARD-E16 JSON object, finds the newest
 proposal among an issue's comments, checks a proposal against BOARD-R29,
 and builds one from a session's grouping of a surface page. Rendering the
-comments and slice bodies is :mod:`dev_org.core.split.render`; carrying a
-proposal out is :mod:`dev_org.core.split`.
+comments and slice bodies is :mod:`dev_org.core.plan.slices.split.render`; carrying a
+proposal out is :mod:`dev_org.core.plan.slices.split`.
 """
 
 from __future__ import annotations
@@ -17,14 +17,14 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.backlog_groom import MAX_CRITERIA, MIN_CRITERIA
-from dev_org.core.dependency_graph import DependencyGraph
-from dev_org.core.labels import READY_LABEL
+from dev_org.model.backlog.backlog_groom import MAX_CRITERIA, MIN_CRITERIA
+from dev_org.model.board.dependency_graph import DependencyGraph
+from dev_org.model.names.labels import READY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
-    from dev_org.core.spec_surface import SpecSurface
+    from dev_org.core.plan.spec.spec_surface import SpecSurface
 
     _ProposalRule = Callable[["SplitProposal", "_Check"], list[str]]
     _FieldReader = Callable[[object], object]

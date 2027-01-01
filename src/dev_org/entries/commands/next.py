@@ -12,19 +12,23 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, hub_repo, loop_control, stored_board_wiring
-from dev_org.commands import durable_store
-from dev_org.core import attempt_claim, board_files, loop_handover
-from dev_org.core import board as board_core
-from dev_org.core.labels import READY_LABEL
-from dev_org.state import forms
+from dev_org.core.board.loop import loop_handover
+from dev_org.core.delivery.attempts import attempt_claim
+from dev_org.entries.cli import cli_shell, cli_view, durable_store
+from dev_org.foundation.state import forms
+from dev_org.foundation.support import hub_repo
+from dev_org.model.board import board as board_core
+from dev_org.model.board import board_files
+from dev_org.model.names.labels import READY_LABEL
+from dev_org.service.board import stored_board_wiring
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     import argparse
 
-    from dev_org.commands.status.show_gather import IssueRecords
-    from dev_org.core.board import BoardIssue
-    from dev_org.stored_board_wiring import BoardRead
+    from dev_org.entries.commands.status.show_gather import IssueRecords
+    from dev_org.model.board.board import BoardIssue
+    from dev_org.service.board.stored_board_wiring import BoardRead
 
 #: The labels that mark an issue as waiting on the operator.
 NEEDS_YOU_LABELS = ("needs:human", "partial", "needs:split", "needs:decision")

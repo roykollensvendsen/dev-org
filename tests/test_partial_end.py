@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
-from dev_org.core.issue_line import NOT_FINISHED, last_lines
-from dev_org.core.partial_end import body_keeps_issue_open, closing_sentences, out_of_time_end
+from dev_org.core.delivery.attempts.partial_end import (
+    body_keeps_issue_open,
+    closing_sentences,
+    out_of_time_end,
+)
+from dev_org.model.board.issue_line import NOT_FINISHED, last_lines
 
 
 def test_out_of_time_with_work_opens_partial_draft_and_asks_split() -> None:

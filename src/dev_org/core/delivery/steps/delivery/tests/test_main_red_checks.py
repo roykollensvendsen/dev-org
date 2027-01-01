@@ -4,16 +4,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core import checks_handback, red_runs
-from dev_org.core.board import BoardIssue
-from dev_org.core.checks_handback import Room
-from dev_org.core.ci_handback import MAIN_FAILURE_EVENT, CiHandback
-from dev_org.core.delivery.attempt import _a_check_failed
-from dev_org.core.delivery.checks import ChecksMixin
-from dev_org.core.delivery.pr_body import _checked_text
-from dev_org.core.junit_results import JUNIT_FAILED
-from dev_org.core.lifecycle import attempt_outcome
-from dev_org.core.red_runs import RedRun
+from dev_org.core.delivery.checks import checks_handback
+from dev_org.core.delivery.checks.checks_handback import Room
+from dev_org.core.delivery.steps.delivery.attempt import _a_check_failed
+from dev_org.core.delivery.steps.delivery.checks import ChecksMixin
+from dev_org.core.delivery.steps.delivery.pr_body import _checked_text
+from dev_org.core.merge.ci.ci_handback import MAIN_FAILURE_EVENT, CiHandback
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.board.lifecycle import attempt_outcome
+from dev_org.model.results import red_runs
+from dev_org.model.results.junit_results import JUNIT_FAILED
+from dev_org.model.results.red_runs import RedRun
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

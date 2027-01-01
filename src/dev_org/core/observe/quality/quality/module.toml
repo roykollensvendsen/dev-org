@@ -7,12 +7,12 @@
 # allowed.
 
 [module]
-name = "dev_org.core.quality"
+name = "dev_org.core.observe.quality.quality"
 uses = [
-    "dev_org.core.adapter_contracts",
-    "dev_org.core.runner",
-    "dev_org.graph",
-    "dev_org.state.forms",
+    "dev_org.model.contracts.adapter_contracts",
+    "dev_org.core.generation.build.runner",
+    "dev_org.foundation.support.graph",
+    "dev_org.foundation.state.forms",
 ]
 
 # Who looks after the code-quality measure: read by dev-org who and the delivery brief.

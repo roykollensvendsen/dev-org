@@ -10,10 +10,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.delivery_error import DeliveryError
-from dev_org.gateway.board_read import kept_copy, reads
-from dev_org.state import forms
+from dev_org.adapters.gateway.board_read import kept_copy, reads
+from dev_org.foundation.state import forms
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.contracts.delivery_error import DeliveryError
 
 if TYPE_CHECKING:
     from collections.abc import Callable

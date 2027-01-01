@@ -8,28 +8,50 @@ changed a file outside it is refused before a pull request opens, naming
 the files. A change to the contract between modules is a manager's issue
 and carries no module label, so it keeps the whole repository.
 
-This module is pure: it reads an issue's labels and a list of changed
-paths, and decides. It runs no git and opens nothing; the delivery passes
-the facts in and turns a refusal into its own error.
+This module reads an issue's labels and a list of changed paths, and
+decides. It runs no git; the one file it opens is the move's table of
+where each module's folder went (ADR-DEV-047). The delivery passes the
+facts in and turns a refusal into its own error.
 """
 
 from __future__ import annotations
 
+import functools
+import tomllib
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core import maintainers
-from dev_org.core.slice_parser import parse_issue
+from dev_org.core.plan.modules import maintainers
+from dev_org.model.slices.slice_parser import parse_issue
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from pathlib import Path
 
 MODULE_LABEL_PREFIX = "module:"
 """The label prefix that gives an issue to one module's agent."""
 
 MODULE_ROOT = "src/dev_org"
 """Where the module folders live, relative to the repository root."""
+
+#: The table of ADR-DEV-047: each module's name before the layer-folder move, and its dotted place after.
+RENAMES = Path(__file__).resolve().parents[2] / "observe" / "quality" / "quality" / "renames.toml"
+
+
+@functools.cache
+def module_folders() -> dict[str, str]:
+    """Each module label's folder, relative to the repository root, with a slash.
+
+    A module label keeps the name the module had before the layer-folder move
+    (ADR-DEV-047); the move's own table says which folder that name went to.
+    """
+    renames = tomllib.loads(RENAMES.read_text(encoding="utf-8"))["renames"]
+    package = Path(__file__).resolve().parents[3]
+    return {
+        name: f"{MODULE_ROOT}/{place.replace('.', '/')}/"
+        for name, place in renames.items()
+        if (package / place.replace(".", "/")).is_dir()
+    }
 
 
 class ModuleScopeError(RuntimeError):
@@ -45,7 +67,7 @@ class ModuleScope:
     @property
     def folder(self) -> str:
         """The module's folder, relative to the repository root, with a slash."""
-        return f"{MODULE_ROOT}/{self.name}/"
+        return module_folders().get(self.name, f"{MODULE_ROOT}/{self.name}/")
 
     @property
     def agent_file(self) -> str:

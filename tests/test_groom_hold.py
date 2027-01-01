@@ -9,16 +9,16 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org.commands.groom_apply import holder
-from dev_org.core.backlog_groom import SplitProposalRefusedError
-from dev_org.core.board import BoardIssue
-from dev_org.core.groom_hold import MOVE_THEN_REPOINT, FailedProposals, retry_brief
-from dev_org.core.idle_groom_round import groom_after_empty_look
+from dev_org.core.plan.groom.groom_hold import MOVE_THEN_REPOINT, FailedProposals, retry_brief
+from dev_org.core.plan.groom.idle_groom_round import groom_after_empty_look
+from dev_org.entries.commands.work.groom_apply import holder
+from dev_org.model.backlog.backlog_groom import SplitProposalRefusedError
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.core.backlog_groom import GroomNeed
+    from dev_org.model.backlog.backlog_groom import GroomNeed
 
 BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n\n"

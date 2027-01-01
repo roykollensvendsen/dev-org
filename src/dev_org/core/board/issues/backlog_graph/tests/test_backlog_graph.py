@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.backlog_graph import issue_lookup
-from dev_org.core.backlog_graph.graph import BacklogCircleError, BacklogGraph, TaskList
-from dev_org.core.quality import history as quality_history
-from dev_org.state import InMemoryStore
-from dev_org.state.models import BacklogTask
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.board.issues.backlog_graph import issue_lookup
+from dev_org.core.board.issues.backlog_graph.graph import BacklogCircleError, BacklogGraph, TaskList
+from dev_org.core.observe.quality.quality import history as quality_history
+from dev_org.foundation.state import InMemoryStore
+from dev_org.foundation.state.models import BacklogTask
 
 DAY = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
 
@@ -161,21 +161,29 @@ def test_issue_5094_three_tasks_with_one_dependency_draw_the_same_graph() -> Non
 
 def test_the_backlog_graph_imports_nothing_from_the_record_store() -> None:
     """Issue #5230: no file of the backlog graph imports the record store, only its models."""
-    folder = Path(__file__).resolve().parents[5] / "src" / "dev_org" / "core" / "backlog_graph"
+    folder = (
+        Path(__file__).resolve().parents[7]
+        / "src"
+        / "dev_org"
+        / "core"
+        / "board"
+        / "issues"
+        / "backlog_graph"
+    )
     sources = "".join(path.read_text(encoding="utf-8") for path in sorted(folder.glob("*.py")))
-    assert "dev_org.state.store" not in sources
-    assert "dev_org.state.models" in sources
+    assert "dev_org.foundation.state.store" not in sources
+    assert "dev_org.foundation.state.models" in sources
 
 
 def test_the_quality_measure_lists_no_backlog_graph_file_as_taking_the_whole_store(tmp_path: Path) -> None:
     """Issue #5230: the ``whole_store`` measure of ``dev-org quality --json`` finds no backlog graph file."""
-    root = Path(__file__).resolve().parents[5] / "src" / "dev_org"
+    root = Path(__file__).resolve().parents[7] / "src" / "dev_org"
     adapter = PythonAdapter()
-    files = sorted((root / "core" / "backlog_graph").glob("*.py"))
+    files = sorted((root / "core" / "board" / "issues" / "backlog_graph").glob("*.py"))
     assert quality_history.whole_store([adapter.read(root, path) for path in files]) == []
     wide = tmp_path / "dev_org" / "core" / "backlog_graph"
     wide.mkdir(parents=True)
-    (wide / "wide.py").write_text("from dev_org.state import Store\n", encoding="utf-8")
+    (wide / "wide.py").write_text("from dev_org.foundation.state import Store\n", encoding="utf-8")
     found = quality_history.whole_store([adapter.read(tmp_path / "dev_org", wide / "wide.py")])
     assert found == ["core/backlog_graph/wide.py"]
 

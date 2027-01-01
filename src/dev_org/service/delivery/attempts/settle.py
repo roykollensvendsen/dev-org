@@ -12,7 +12,7 @@ import contextlib
 from datetime import timedelta
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.state.models import Attempt, Event
+from dev_org.foundation.state.models import Attempt, Event
 
 if TYPE_CHECKING:
     from datetime import datetime

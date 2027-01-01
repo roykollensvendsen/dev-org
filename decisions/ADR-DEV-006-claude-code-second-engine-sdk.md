@@ -1,7 +1,7 @@
 # ADR-DEV-006: Claude Code as the second agent engine, over its official SDK
 
-How it is enforced: `src/dev_org/agents/tests/test_claude_code_delivery.py` and
-`src/dev_org/agents/tests/test_agent_adapter_contract.py`.
+How it is enforced: `src/dev_org/adapters/agents/tests/test_claude_code_delivery.py` and
+`src/dev_org/adapters/agents/tests/test_agent_adapter_contract.py`.
 
 ## Status
 

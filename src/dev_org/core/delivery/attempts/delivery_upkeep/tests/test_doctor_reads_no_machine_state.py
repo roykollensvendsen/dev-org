@@ -20,11 +20,11 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import cli
-from dev_org.commands import doctor as doctor_module
-from dev_org.commands import lessons as lessons_module
-from dev_org.commands.doctor import checks as checks_module
-from dev_org.commands.status.tests import test_cli_show as story
-from dev_org.core.delivery_upkeep import scratch as delivery_package
+from dev_org.core.delivery.attempts.delivery_upkeep import scratch as delivery_package
+from dev_org.entries.commands import doctor as doctor_module
+from dev_org.entries.commands import lessons as lessons_module
+from dev_org.entries.commands.doctor import checks as checks_module
+from dev_org.entries.commands.status.tests import test_cli_show as story
 
 if TYPE_CHECKING:
     import pathlib

@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import argparse
 
-from dev_org.commands import issue_check
-from dev_org.core.board import BoardIssue, pick
-from dev_org.core.board_files import held_files, holder_of
-from dev_org.core.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.entries.commands import issue_check
+from dev_org.model.board.board import BoardIssue, pick
+from dev_org.model.board.board_files import held_files, holder_of
 
 BODY = """## Why
 

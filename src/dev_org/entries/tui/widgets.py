@@ -11,9 +11,22 @@ from textual.containers import VerticalScroll
 from textual.screen import ModalScreen, Screen
 from textual.widgets import DataTable, Static
 
-from dev_org.tui.dialogs import Help
-from dev_org.tui.keybar import KeyBar
-from dev_org.tui.world import AMBER, ATTENTION, GREEN, HELD, MAG, RED, YEL, Hub, Issue, Session, World, mk
+from dev_org.entries.tui.dialogs import Help
+from dev_org.entries.tui.keybar import KeyBar
+from dev_org.entries.tui.world import (
+    AMBER,
+    ATTENTION,
+    GREEN,
+    HELD,
+    MAG,
+    RED,
+    YEL,
+    Hub,
+    Issue,
+    Session,
+    World,
+    mk,
+)
 
 if TYPE_CHECKING:
     from textual.widgets.data_table import CursorType

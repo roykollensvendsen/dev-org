@@ -10,13 +10,13 @@ import sys
 import pytest
 from _nested_run import plain_env
 
-from dev_org.agents.protocol import EngineError
-from dev_org.agents.scripted_engine import ScriptedEngine
-from dev_org.core.board_files import expected_files
-from dev_org.core.engine_error import failure_kind
-from dev_org.core.scenario import ScenarioCase, load_scenario
-from dev_org.core.slice_parser import parse_body
-from dev_org.state.models import Attempt, Task
+from dev_org.adapters.agents.protocol import EngineError
+from dev_org.adapters.agents.scripted_engine import ScriptedEngine
+from dev_org.core.delivery.failures.engine_error import failure_kind
+from dev_org.core.generation.scenarios.scenario import ScenarioCase, load_scenario
+from dev_org.foundation.state.models import Attempt, Task
+from dev_org.model.board.board_files import expected_files
+from dev_org.model.slices.slice_parser import parse_body
 
 ROOT = pathlib.Path(__file__).parent.parent
 SCENARIO = ROOT / "example" / "scenario"

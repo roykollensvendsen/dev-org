@@ -21,7 +21,7 @@ import live_state_writes
 import pytest
 from _nested_run import plain_env
 
-from dev_org import service
+from dev_org.service.loop import service
 
 #: Every test here names the operator's real config folder on purpose, to prove the guard catches it.
 pytestmark = pytest.mark.real_home

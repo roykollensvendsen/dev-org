@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 
-from dev_org.core.delivery.checks import CHECKS_MEASURED_EVENT, last_check_time_from
+from dev_org.core.delivery.steps.delivery.checks import CHECKS_MEASURED_EVENT, last_check_time_from
 
 LIMIT_S = 1800
 

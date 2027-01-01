@@ -11,14 +11,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.merge import HELD_BY_HAND, HELD_FOR_LIKENESS, MergeService, MergeState
-from dev_org.core.merge.tests.test_likeness_gate import FakeGitHub
-from dev_org.core.merge_pass import hold_for_likeness
+from dev_org.core.merge.gate.merge_pass import hold_for_likeness
+from dev_org.core.merge.steps.merge import HELD_BY_HAND, HELD_FOR_LIKENESS, MergeService, MergeState
+from dev_org.core.merge.steps.merge.tests.test_likeness_gate import FakeGitHub
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-VIEW_FILE = "src/dev_org/tui/app.py"
+VIEW_FILE = "src/dev_org/entries/tui/app.py"
 
 
 def _message(github: FakeGitHub, tmp_path: Path) -> str:

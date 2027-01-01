@@ -12,14 +12,14 @@ import inspect
 from pathlib import Path
 from unittest.mock import create_autospec
 
-from dev_org.agents.protocol import AgentAdapter
-from dev_org.core.handover import HandoverService
-from dev_org.core.lifecycle import TaskLifecycle
-from dev_org.state.models import Checkpoint, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.adapters.agents.protocol import AgentAdapter
+from dev_org.core.delivery.attempts.handover import HandoverService
+from dev_org.foundation.state.models import Checkpoint, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.lifecycle import TaskLifecycle
 
-CORE = Path(__file__).resolve().parents[4] / "src" / "dev_org" / "core"
-GATEWAY_SERVICE = "dev_org.gateway.service"
+CORE = Path(__file__).resolve().parents[5] / "src" / "dev_org" / "core"
+GATEWAY_SERVICE = "dev_org.adapters.gateway.service"
 
 
 def _imported(source: str) -> set[str]:
@@ -64,14 +64,14 @@ def test_a_handover_runs_without_a_gateway() -> None:
 def test_the_core_never_imports_the_gateway_service() -> None:
     # Each way of writing the import is seen, also when only type checking reads it.
     for written in (
-        "import dev_org.gateway.service",
-        "from dev_org.gateway import service",
-        "if TYPE_CHECKING:\n    from dev_org.gateway.service import GatewayService",
+        "import dev_org.adapters.gateway.service",
+        "from dev_org.adapters.gateway import service",
+        "if TYPE_CHECKING:\n    from dev_org.adapters.gateway.service import GatewayService",
     ):
         assert GATEWAY_SERVICE in _imported(written)
 
     files = sorted(path for path in CORE.rglob("*.py") if "tests" not in path.relative_to(CORE).parts)
-    assert CORE / "handover.py" in files
+    assert CORE / "delivery" / "attempts" / "handover.py" in files
     importers = [
         str(path.relative_to(CORE))
         for path in files

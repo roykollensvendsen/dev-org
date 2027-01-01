@@ -7,13 +7,14 @@ import ast
 from tests import test_architecture as rules
 from tests.test_interfaces_import_no_adapter import adapter_imports
 
-from dev_org.commands import issue_check, ready_check
-from dev_org.core import delivery, slice_check_door
+from dev_org.core.delivery.steps import delivery
+from dev_org.core.plan.slices import slice_check_door
+from dev_org.entries.commands import issue_check, ready_check
 
-DOOR = rules.CORE / "slice_check_door.py"
+DOOR = rules.CORE / "plan" / "slices" / "slice_check_door.py"
 COMMANDS = ("ready_check.py", "issue_check.py")
 #: The doors the two commands may open into the core; nothing else of it.
-DOORS = ("dev_org.core.slice_check_door", "dev_org.core.status_door")
+DOORS = ("dev_org.core.plan.slices.slice_check_door", "dev_org.core.board.issues.status_door")
 
 
 def _names_from(node: ast.AST) -> list[str]:
@@ -25,7 +26,7 @@ def _names_from(node: ast.AST) -> list[str]:
 
 
 def _core_imports(command: str) -> list[str]:
-    tree = ast.parse((rules.SRC / "commands" / command).read_text())
+    tree = ast.parse((rules.SRC / "entries" / "commands" / command).read_text())
     names = [name for node in ast.walk(tree) for name in _names_from(node)]
     return sorted(name for name in names if name.startswith("dev_org.core"))
 
@@ -42,7 +43,9 @@ def test_the_slice_checks_use_only_their_door() -> None:
 
 def test_neither_check_imports_the_delivery_module() -> None:
     for command in COMMANDS:
-        assert "dev_org.core.delivery" not in {name.rsplit(".", 1)[0] for name in _core_imports(command)}
+        assert "dev_org.core.delivery.steps.delivery" not in {
+            name.rsplit(".", 1)[0] for name in _core_imports(command)
+        }
     assert vars(ready_check)["DeliveryError"] is delivery.DeliveryError
     assert vars(issue_check)["DeliveryError"] is slice_check_door.DeliveryError
 
@@ -50,7 +53,7 @@ def test_neither_check_imports_the_delivery_module() -> None:
 def test_the_door_takes_delivery_error_from_its_own_file() -> None:
     tree = ast.parse(DOOR.read_text())
     names = [name for node in ast.walk(tree) for name in _names_from(node)]
-    assert [name for name in names if f"{name}.".startswith("dev_org.core.delivery.")] == []
+    assert [name for name in names if f"{name}.".startswith("dev_org.core.delivery.steps.delivery.")] == []
     assert slice_check_door.DeliveryError is delivery.DeliveryError
 
 

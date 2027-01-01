@@ -7,12 +7,12 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.commands.diagnose import read_trace
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_loop.bounded_step import SPLIT_BOUND_S
-from dev_org.core.flow.diagnosis import issue_durations, issues_durations
-from dev_org.core.flow.tests.attempt_trace import attempt_events
-from dev_org.core.loop_cycle import SPLIT_PROPOSAL_INTERVAL_S
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop.bounded_step import SPLIT_BOUND_S
+from dev_org.core.board.loop.loop_cycle import SPLIT_PROPOSAL_INTERVAL_S
+from dev_org.core.observe.flow.flow.diagnosis import issue_durations, issues_durations
+from dev_org.core.observe.flow.flow.tests.attempt_trace import attempt_events
+from dev_org.entries.commands.diagnose import read_trace
 
 if TYPE_CHECKING:
     from collections.abc import Callable

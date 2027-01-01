@@ -15,14 +15,14 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.commands import graph as graph_module
-from dev_org.commands import status as status_module
-from dev_org.core.board import BoardIssue
-from dev_org.state.store import InMemoryStore
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.entries.commands import graph as graph_module
+from dev_org.entries.commands import status as status_module
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
-    from dev_org.state.store import Store
+    from dev_org.foundation.state.store import Store
 
 #: The status state of each stand-in issue; any other issue is ready.
 _STATUS = {"1": "done", "2": "running", "4": "failed"}

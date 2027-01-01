@@ -19,13 +19,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.merge import MergePolicy, MergeService, MergeState, PullRequest
-from dev_org.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.core.merge.steps.merge import MergePolicy, MergeService, MergeState, PullRequest
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
-GATEWAY = pathlib.Path(__file__).resolve().parents[3] / "gateway"
+GATEWAY = pathlib.Path(__file__).resolve().parents[5] / "adapters" / "gateway"
 OTHER_FLAGS = frozenset({"--squash", "--merge"})
 METHOD_KEYS = frozenset({"merge_method", "mergeMethod"})
 REBASE_VALUES = frozenset({"'rebase'", "'REBASE'"})

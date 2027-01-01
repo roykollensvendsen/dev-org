@@ -12,8 +12,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org.agents import AgentAdapter, Capabilities
-from dev_org.state.models import Attempt, Checkpoint, Event, Reservation, Task
+from dev_org.adapters.agents import AgentAdapter, Capabilities
+from dev_org.foundation.state.models import Attempt, Checkpoint, Event, Reservation, Task
 
 
 def test_a_task_carries_a_stable_id_and_its_external_board_reference():

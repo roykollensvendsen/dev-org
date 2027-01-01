@@ -17,10 +17,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org.attempts.finish import finish_attempt
-from dev_org.attempts.steps import SeamedLook, Seams, _start_attempt
-from dev_org.core.board import BoardIssue
-from dev_org.state.created_things import CreatedThings
+from dev_org.foundation.state.created_things import CreatedThings
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.delivery.attempts.finish import finish_attempt
+from dev_org.service.delivery.attempts.steps import SeamedLook, Seams, _start_attempt
 
 if TYPE_CHECKING:
     import pathlib

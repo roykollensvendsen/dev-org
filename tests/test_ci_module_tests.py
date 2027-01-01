@@ -29,15 +29,25 @@ _ci_changes = importlib.util.module_from_spec(_spec)
 sys.modules["ci_changes"] = _ci_changes  # a dataclass looks its module up by name
 _spec.loader.exec_module(_ci_changes)
 
-VIEW_FILES = ["src/dev_org/tui/app.py", "src/dev_org/tui/tests/test_top_snapshots.py"]
+VIEW_FILES = ["src/dev_org/entries/tui/app.py", "src/dev_org/entries/tui/tests/test_top_snapshots.py"]
 # The view's own tests and, between them in sorted order, its guards (issue #5226).
 VIEW_TESTS = (
-    "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py src/dev_org/tui/tests"
-    " src/dev_org/tui/tests/test_tui_owns_its_folder.py tests/test_tui_suite_time.py"
+    "src/dev_org/core/delivery/steps/delivery/tests/test_durations_cover_the_suite.py src/dev_org/entries/tui/tests"
+    " src/dev_org/entries/tui/tests/test_tui_owns_its_folder.py tests/test_tui_suite_time.py"
 )
-STATE_FILE = "src/dev_org/state/store.py"
+STATE_FILE = "src/dev_org/foundation/state/store.py"
 WHOLE_SUITE = {"code": "true", "docs": "false", "folders": "", "tests": ""}
 DECLARED = _ci_changes.read_modules()
+#: The layer folders of ADR-DEV-047; a folder right inside one is a domain folder.
+LAYER_FOLDERS = ("foundation", "model", "adapters", "core", "service", "entries")
+#: The state's store file in the made-up checkout of the ``modules`` fixture.
+SAMPLE_STATE_FILE = "src/dev_org/state/store.py"
+
+
+def _is_domain(module: Any) -> bool:
+    """Whether a module is a domain folder such as ``src/dev_org/entries/commands``, which names no tests."""
+    parts = Path(module.folder).parts
+    return len(parts) == len(("src", "dev_org", "layer", "domain")) and parts[2] in LAYER_FOLDERS
 
 
 def _classify(*paths: str, event: str = "pull_request", modules: list[Any] | None = None) -> dict[str, str]:
@@ -72,38 +82,46 @@ def modules(tmp_path: Path) -> list[Any]:
 
 
 def test_each_change_runs_its_modules_and_their_users_or_everything() -> None:
-    """The repository's own declarations, with a test named for each module that names none yet."""
+    """The repository's own declarations, with a test named for each module that names none yet.
+
+    A domain folder's declaration lists uses for the folder guard only, so it is given no test.
+    """
     named = [
         module
-        if module.tests
+        if module.tests or _is_domain(module)
         else _ci_changes.Module(module.name, module.folder, module.uses, (module.name,))
         for module in DECLARED
     ]
     view = _classify(*VIEW_FILES, modules=named)
-    assert view == {"code": "false", "docs": "false", "folders": "src/dev_org/tui", "tests": VIEW_TESTS}
+    assert view == {
+        "code": "false",
+        "docs": "false",
+        "folders": "src/dev_org/entries/tui",
+        "tests": VIEW_TESTS,
+    }
 
     state = _classify(STATE_FILE, modules=named)
     users = {
         module.name: set(module.tests)
         for module in named
-        if any(use.startswith("dev_org.state") for use in module.uses)
+        if any(use.startswith("dev_org.foundation.state") for use in module.uses)
     }
-    assert {"dev_org.gateway", "dev_org.policy", "dev_org.tui"} <= set(users)
+    assert {"dev_org.adapters.gateway", "dev_org.foundation.policy", "dev_org.entries.tui"} <= set(users)
     chosen = set(state["tests"].split())
     assert state["code"] == "false"
-    assert "src/dev_org/state/tests/test_store_contract.py" in chosen
+    assert "src/dev_org/foundation/state/tests/test_store_contract.py" in chosen
     for name, tests in users.items():
         assert tests <= chosen, name
     # core.tmux reaches the state only through core.log; core.comments never does.
     by_name = {module.name: set(module.tests) for module in named}
-    assert by_name["dev_org.core.tmux"] <= chosen
-    assert not by_name["dev_org.core.comments"] & chosen
+    assert by_name["dev_org.core.run.sessions.tmux"] <= chosen
+    assert not by_name["dev_org.core.merge.gate.comments"] & chosen
 
-    assert _classify("src/dev_org/service.py", modules=named) == WHOLE_SUITE
+    assert _classify("src/dev_org/service/loop/service.py", modules=named) == WHOLE_SUITE
 
 
 def test_a_module_used_through_others_runs_all_their_tests(modules: list[Any]) -> None:
-    result = _classify(STATE_FILE, modules=modules)
+    result = _classify(SAMPLE_STATE_FILE, modules=modules)
     assert (
         result["tests"]
         == "src/dev_org/core/log/tests/test_log.py src/dev_org/core/report/tests/test_report.py tests/test_state.py"
@@ -170,7 +188,7 @@ def test_a_pull_request_in_the_view_runs_only_its_tests_today() -> None:
     assert _classify(*VIEW_FILES, "README.md") == {
         "code": "false",
         "docs": "true",
-        "folders": "src/dev_org/tui",
+        "folders": "src/dev_org/entries/tui",
         "tests": VIEW_TESTS,
     }
 
@@ -178,13 +196,13 @@ def test_a_pull_request_in_the_view_runs_only_its_tests_today() -> None:
 @pytest.mark.parametrize(
     "other",
     [
-        "src/dev_org/service.py",
+        "src/dev_org/service/loop/service.py",
         "src/dev_org/tuikit.py",
         "tests/test_x.py",
         "pyproject.toml",
         "scripts/ci_groups.py",
         ".github/workflows/checks.yml",
-        "src/dev_org/tui/module.toml",
+        "src/dev_org/entries/tui/module.toml",
     ],
 )
 def test_code_outside_every_module_or_a_changed_declaration_runs_the_whole_suite(other: str) -> None:
@@ -196,7 +214,7 @@ def test_an_affected_module_without_named_tests_runs_the_whole_suite(tmp_path: P
     _module(tmp_path, "log", ["dev_org.state"], [])
     declared = _ci_changes.read_modules(tmp_path)
     assert _classify("src/dev_org/log/x.py", modules=declared) == WHOLE_SUITE
-    assert _classify(STATE_FILE, modules=declared) == WHOLE_SUITE
+    assert _classify(SAMPLE_STATE_FILE, modules=declared) == WHOLE_SUITE
 
 
 def test_every_push_to_main_runs_the_whole_suite(modules: list[Any]) -> None:
@@ -245,7 +263,7 @@ def test_the_workflow_runs_the_chosen_tests_and_waits_on_them() -> None:
 
 def test_the_rule_reads_on_the_older_python_ci_starts_with() -> None:
     """The job that sorts the files installs nothing, so the machine's own Python loads the rule."""
-    rule = (ROOT / "src/dev_org/core/module_tests.py").read_text()
+    rule = (ROOT / "src/dev_org/core/delivery/checks/module_tests.py").read_text()
     tree = ast.parse(rule, feature_version=(3, 12))
     # Only an import statement runs at load time; a module name passed to
     # importlib inside a function is tried, and the path is the fallback.
@@ -257,15 +275,15 @@ def test_the_rule_reads_on_the_older_python_ci_starts_with() -> None:
 def test_the_script_prints_the_jobs_outputs() -> None:
     done = subprocess.run(
         [sys.executable, str(SCRIPT), "pull_request"],
-        input="src/dev_org/tui/app.py\nREADME.md\n",
+        input="src/dev_org/entries/tui/app.py\nREADME.md\n",
         capture_output=True,
         text=True,
         check=True,
     )
     lines = done.stdout.splitlines()
-    assert lines[:3] == ["code=false", "docs=true", "folders=src/dev_org/tui"]
+    assert lines[:3] == ["code=false", "docs=true", "folders=src/dev_org/entries/tui"]
     # The view's tests, with the tests one import step away (issue #6259).
     assert set(VIEW_TESTS.split()) <= set(lines[3].removeprefix("tests=").split())
     # The gates come after the tests, from the same plan (issue #5864).
     assert [line.partition("=")[0] for line in lines[4:]] == ["lint", "typed", "gates"]
-    assert "lint=src/dev_org/tui/app.py" in lines
+    assert "lint=src/dev_org/entries/tui/app.py" in lines

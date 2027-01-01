@@ -19,7 +19,7 @@ script prints the job's outputs, one `name=value` line each:
   test files the changed Python files reach through their imports are the
   `tests` instead, and the changed files the `folders` (issue #5758).
 
-The rule itself is `src/dev_org/core/module_tests.py`, which a delivery's own
+The rule itself is `src/dev_org/core/delivery/checks/module_tests.py`, which a delivery's own
 check uses too (issue #2952). This job installs nothing, so the file is loaded
 by its path instead of imported from the package.
 """
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from types import ModuleType
 
 ROOT = Path(__file__).resolve().parent.parent
-RULE = ROOT / "src" / "dev_org" / "core" / "module_tests.py"
+RULE = ROOT / "src" / "dev_org" / "core" / "delivery" / "checks" / "module_tests.py"
 
 
 def _load_rule() -> ModuleType:

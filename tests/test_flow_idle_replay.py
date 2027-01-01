@@ -33,10 +33,10 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.flow.unexplained_idle import GRACE
-from dev_org.core.flow.unexplained_idle import UnexplainedIdle as IdleLesson
-from dev_org.core.idle_watch.idle import IdleWatch
-from dev_org.core.idle_watch.idle_relief import RULES
+from dev_org.core.observe.flow.flow.unexplained_idle import GRACE
+from dev_org.core.observe.flow.flow.unexplained_idle import UnexplainedIdle as IdleLesson
+from dev_org.core.observe.watch.idle_watch.idle import IdleWatch
+from dev_org.core.observe.watch.idle_watch.idle_relief import RULES
 
 SPELLS = Path(__file__).parent / "data" / "idle_spells"
 

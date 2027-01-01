@@ -14,7 +14,7 @@ import dataclasses
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from dev_org.state.models import Attempt, Event, Task
+    from dev_org.foundation.state.models import Attempt, Event, Task
 
 
 @dataclasses.dataclass

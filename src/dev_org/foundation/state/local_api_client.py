@@ -3,7 +3,7 @@
 A session outside the hub asks the hub's socket instead of opening the store
 (CLI-R40). This side needs only the socket path and the token, and imports
 nothing of dev-org, so a command that asks the hub does not reach the
-service that answers. The server's side is :mod:`dev_org.rest.socket_server`.
+service that answers. The server's side is :mod:`dev_org.entries.api.rest.socket_server`.
 """
 
 from __future__ import annotations

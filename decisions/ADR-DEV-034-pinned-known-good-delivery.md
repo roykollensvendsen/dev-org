@@ -1,6 +1,6 @@
 # ADR-DEV-034: Deliveries run a pinned known-good dev-org
 
-How it is enforced: `src/dev_org/settings/tests/test_delivery_pin.py`.
+How it is enforced: `src/dev_org/service/settings/tests/test_delivery_pin.py`.
 
 ## Status
 
@@ -75,5 +75,5 @@ the same commit.
 
 - `scripts/night-watch.sh` (`advance_rig` fast-forwards the rig), the topic
   of t-GH-657 and t-GH-589.
-- `src/dev_org/service.py` (the loop, the delivery runner, the merge gate).
+- `src/dev_org/service/loop/service.py` (the loop, the delivery runner, the merge gate).
 - The 14 December pull request text rule failure this guards against.

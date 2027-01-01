@@ -11,8 +11,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
-from dev_org.state import backlog_history
-from dev_org.state.models import BacklogChange, BacklogTask
+from dev_org.foundation.state import backlog_history
+from dev_org.foundation.state.models import BacklogChange, BacklogTask
 
 if TYPE_CHECKING:
     from datetime import datetime

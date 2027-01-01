@@ -17,17 +17,24 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import gh_app_run, settings
-from dev_org.core.comments import FAULT_WORDS, SPLIT, STOPPED, comment_kind, newest_not_a_slice_codes
-from dev_org.gateway.scenario.board import GhScenarioBoard
-from dev_org.gateway.scenario.watch import GhCaseWatch
-from dev_org.trace_records.trace import read_trace
+from dev_org.adapters.gateway.scenario.board import GhScenarioBoard
+from dev_org.adapters.gateway.scenario.watch import GhCaseWatch
+from dev_org.core.merge.gate.comments import (
+    FAULT_WORDS,
+    SPLIT,
+    STOPPED,
+    comment_kind,
+    newest_not_a_slice_codes,
+)
+from dev_org.foundation.state.trace_records.trace import read_trace
+from dev_org.service import settings
+from dev_org.service.hosts import gh_app_run
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
 
-    from dev_org.core.adapter_contracts.scenario import CaseObservation, CaseWatch
-    from dev_org.core.scenario_door import CaseNotes, ScenarioBoard
+    from dev_org.core.generation.scenarios.scenario_door import CaseNotes, ScenarioBoard
+    from dev_org.model.contracts.adapter_contracts.scenario import CaseObservation, CaseWatch
 
 
 def attempts_ended(records: Iterable[Mapping[str, object]], number: str, since: datetime) -> int:

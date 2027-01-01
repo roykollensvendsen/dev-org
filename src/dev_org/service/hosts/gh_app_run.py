@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import gh_auth, gh_token, settings
+from dev_org.foundation.support import gh_token
+from dev_org.service import settings
+from dev_org.service.hosts import gh_auth
 
 if TYPE_CHECKING:
     import subprocess

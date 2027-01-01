@@ -15,13 +15,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core import attempt_count, draft_end
-from dev_org.core.verdicts import SKIPPED_HERE
+from dev_org.core.merge.drafts import draft_end
+from dev_org.model.results import attempt_count
+from dev_org.model.results.verdicts import SKIPPED_HERE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from dev_org.core.lifecycle import AttemptOutcome
+    from dev_org.model.board.lifecycle import AttemptOutcome
 
 #: The evidence lines CI decides: a test skipped here, or one that passed while other checks did not.
 CI_DECIDES = (SKIPPED_HERE, "Claimed:")

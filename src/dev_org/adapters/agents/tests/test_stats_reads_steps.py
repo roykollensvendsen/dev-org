@@ -10,9 +10,11 @@ import subprocess
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import gh_app_run, hub_repo
-from dev_org.agents.quality_python import complexity
-from dev_org.commands import stats, stats_github
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.entries.commands import stats
+from dev_org.entries.commands.stats import stats_github
+from dev_org.foundation.support import hub_repo
+from dev_org.service.hosts import gh_app_run
 
 if TYPE_CHECKING:
     from pathlib import Path

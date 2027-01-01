@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from dev_org.core.board_loop.open_pr_limit import BEHIND_IN_CONFLICT, RED_CHECK, StuckPr
+from dev_org.core.board.loop.board_loop.open_pr_limit import BEHIND_IN_CONFLICT, RED_CHECK, StuckPr
 
 _CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)", re.IGNORECASE)
 _RED = {"FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"}

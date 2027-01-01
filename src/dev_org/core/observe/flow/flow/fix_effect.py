@@ -21,10 +21,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow import losses as flow_losses
-from dev_org.core.flow.lesson_returns import LESSON_PRIORITY, ReturnsBoard
-from dev_org.core.flow.losses_daily import FIX_CHECKED
-from dev_org.core.flow.stale_quality import moment
+from dev_org.core.observe.flow.flow import losses as flow_losses
+from dev_org.core.observe.flow.flow.lesson_returns import LESSON_PRIORITY, ReturnsBoard
+from dev_org.core.observe.flow.flow.losses_daily import FIX_CHECKED
+from dev_org.core.observe.flow.flow.stale_quality import moment
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

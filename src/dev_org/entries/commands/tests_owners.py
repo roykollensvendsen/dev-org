@@ -15,10 +15,10 @@ import json
 from collections import Counter
 from typing import TYPE_CHECKING, Any
 
-from dev_org import cli_shell
-from dev_org.commands.modules import dev_org_targets
-from dev_org.core import maintainers
-from dev_org.core.module_tests import read_modules
+from dev_org.core.delivery.checks.module_tests import read_modules
+from dev_org.core.plan.modules import maintainers
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.commands.modules import dev_org_targets
 
 if TYPE_CHECKING:
     import argparse

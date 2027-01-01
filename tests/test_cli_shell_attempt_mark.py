@@ -8,11 +8,11 @@ import sys
 from pathlib import Path
 
 import dev_org
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as quality
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
 
 ROOT = Path(dev_org.__file__).parent
-SHELL = ROOT / "cli_shell.py"
+SHELL = ROOT / "entries" / "cli" / "cli_shell.py"
 NOTE = Path(__file__).resolve().parents[1] / "docs" / "design" / "shortcut-imports.md"
 
 
@@ -30,8 +30,8 @@ def _imports(tree: ast.Module) -> set[str]:
 def test_the_shell_reads_the_attempt_mark_from_the_core() -> None:
     """AC1: the mark comes from the core contract, and the command line still loads on its own."""
     imports = _imports(ast.parse(SHELL.read_text(encoding="utf-8")))
-    assert "dev_org.core.adapter_contracts.engine.ATTEMPT_ENV" in imports
-    assert not {name for name in imports if f"{name}.".startswith(("dev_org.agents.", "."))}
+    assert "dev_org.model.contracts.adapter_contracts.engine.ATTEMPT_ENV" in imports
+    assert not {name for name in imports if f"{name}.".startswith(("dev_org.adapters.agents.", "."))}
     # A fresh process, because this one has already loaded the modules in some other order.
     loaded = subprocess.run(
         [sys.executable, "-c", "import dev_org.cli"], capture_output=True, text=True, check=False
@@ -42,12 +42,12 @@ def test_the_shell_reads_the_attempt_mark_from_the_core() -> None:
 def test_the_shell_holds_no_shortcut() -> None:
     """AC2: the quality measure over the whole package lists no shortcut in the shell."""
     modules = quality.measure(ROOT, None, adapter=PythonAdapter())["modules"]
-    assert [m["shortcut_lines"] for m in modules if m["module"] == "cli_shell"] == [[]]
+    assert [m["shortcut_lines"] for m in modules if m["module"] == "entries.cli.cli_shell"] == [[]]
 
 
 def test_the_shell_row_is_marked_done() -> None:
     """AC3: the note's one row for the shell says which issue removed the shortcut."""
     lines = NOTE.read_text(encoding="utf-8").splitlines()
-    rows = [line for line in lines if line.startswith("| `src/dev_org/cli_shell.py` |")]
+    rows = [line for line in lines if line.startswith("| `src/dev_org/entries/cli/cli_shell.py` |")]
     assert len(rows) == 1
     assert rows[0].endswith("| agents (done, issue #3593) |")

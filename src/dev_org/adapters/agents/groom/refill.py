@@ -1,6 +1,6 @@
 """The idle lane's refill: an engine drafts the next slices of the open epics (issue #1531).
 
-The core's :mod:`dev_org.core.backlog_refill` decides *which* candidate
+The core's :mod:`dev_org.model.backlog.backlog_refill` decides *which* candidate
 slices to file so the free ready stock reaches twice the lanes; it leaves
 where candidates come from and how an issue is filed to its caller
 (ADR-DEV-012). This adapter is both:
@@ -25,8 +25,9 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.agents.groom.refill_requirements import named_requirements_section
-from dev_org.core.backlog_refill import (
+from dev_org.adapters.agents.groom.refill_requirements import named_requirements_section
+from dev_org.foundation.support.git_run import GitTimeoutError, run_git
+from dev_org.model.backlog.backlog_refill import (
     REFILL_EVENT,
     STOCK_PER_LANE,
     Candidate,
@@ -36,17 +37,22 @@ from dev_org.core.backlog_refill import (
     refill,
     source_note,
 )
-from dev_org.core.labels import TYPE_EPIC_LABEL
-from dev_org.core.refill_hotspots import EPIC_SOURCE, HOTSPOT_TOP, Hotspot, hotspot_lines, with_cleanups
-from dev_org.core.refill_spec import requirements_section
-from dev_org.core.slice_parser import CRITERIA_MAX, EPIC_LINE, FILES_MAX, TITLE_MAX
-from dev_org.git_run import GitTimeoutError, run_git
+from dev_org.model.backlog.refill_hotspots import (
+    EPIC_SOURCE,
+    HOTSPOT_TOP,
+    Hotspot,
+    hotspot_lines,
+    with_cleanups,
+)
+from dev_org.model.backlog.refill_spec import requirements_section
+from dev_org.model.names.labels import TYPE_EPIC_LABEL
+from dev_org.model.slices.slice_parser import CRITERIA_MAX, EPIC_LINE, FILES_MAX, TITLE_MAX
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from dev_org.core.backlog_refill import Emit, FileIssue
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.backlog.backlog_refill import Emit, FileIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: The pause after a draft that filed nothing, so an empty answer is not asked again each look.
 REFILL_EVERY_S = 1800

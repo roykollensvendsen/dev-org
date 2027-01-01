@@ -7,11 +7,19 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from dev_org.core import draft_promote, ready_on_ci
-from dev_org.core.comments.out_of_draft import ChecksRun, render_out_of_draft
-from dev_org.core.delivery import DeliveryError
-from dev_org.core.delivery.tests.test_draft_body_refreshed import _failing_check, _repo, _StepEngine
-from dev_org.core.delivery.tests.test_draft_promoted_on_pass import _CheckedRunner, _GitHub, _passing_check
+from dev_org.core.delivery.steps.delivery import DeliveryError
+from dev_org.core.delivery.steps.delivery.tests.test_draft_body_refreshed import (
+    _failing_check,
+    _repo,
+    _StepEngine,
+)
+from dev_org.core.delivery.steps.delivery.tests.test_draft_promoted_on_pass import (
+    _CheckedRunner,
+    _GitHub,
+    _passing_check,
+)
+from dev_org.core.merge.drafts import draft_promote, ready_on_ci
+from dev_org.core.merge.gate.comments.out_of_draft import ChecksRun, render_out_of_draft
 
 if TYPE_CHECKING:
     from pathlib import Path

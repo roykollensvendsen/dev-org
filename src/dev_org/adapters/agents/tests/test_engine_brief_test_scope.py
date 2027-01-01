@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.agents.acp import OpenCodeApcAdapter
-from dev_org.agents.claude_code import ClaudeCodeAdapter
-from dev_org.agents.test_scope import (
+from dev_org.adapters.agents.acp import OpenCodeApcAdapter
+from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
+from dev_org.adapters.agents.test_scope import (
     AFFECTED_TESTS_RULE,
     _targets_a_path,
     count_whole_suite_runs,
@@ -48,10 +48,10 @@ def test_a_whole_suite_run_is_recognised(command: str) -> None:
 @pytest.mark.parametrize(
     "command",
     [
-        "uv run pytest -q src/dev_org/core/delivery/tests/test_delivery.py",
-        "pytest src/dev_org/core/log/tests/test_log.py::test_follow_clears_the_live_line",
+        "uv run pytest -q src/dev_org/core/delivery/steps/delivery/tests/test_delivery.py",
+        "pytest src/dev_org/core/observe/log/log/tests/test_log.py::test_follow_clears_the_live_line",
         "uv run pytest -q -k report",
-        "uv run ruff check src/dev_org/agents/claude_code.py",
+        "uv run ruff check src/dev_org/adapters/agents/claude_code.py",
         "git status",
     ],
 )

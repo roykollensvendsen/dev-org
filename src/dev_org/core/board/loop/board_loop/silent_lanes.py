@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, MutableMapping
     from threading import Thread
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: How long a delivery may stay without an event and without a live child.
 SILENCE_LIMIT_S = 15 * 60

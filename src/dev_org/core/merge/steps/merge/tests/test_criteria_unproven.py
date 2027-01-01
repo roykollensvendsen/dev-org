@@ -15,13 +15,13 @@ from typing import Any
 
 import pytest
 
-from dev_org.core import draft_body, ready_on_ci, ready_on_ci_round
-from dev_org.core.delivery import late_checks
-from dev_org.core.delivery.attempt import _a_check_failed
-from dev_org.core.lifecycle import CriterionEvidence, attempt_outcome
-from dev_org.core.merge import MergeService, MergeState
-from dev_org.core.merge.model import PullRequest
-from dev_org.core.ready_on_ci_round import UNPROVEN_WAITS
+from dev_org.core.delivery.steps.delivery import late_checks
+from dev_org.core.delivery.steps.delivery.attempt import _a_check_failed
+from dev_org.core.merge.drafts import draft_body, ready_on_ci, ready_on_ci_round
+from dev_org.core.merge.drafts.ready_on_ci_round import UNPROVEN_WAITS
+from dev_org.core.merge.steps.merge import MergeService, MergeState
+from dev_org.core.merge.steps.merge.model import PullRequest
+from dev_org.model.board.lifecycle import CriterionEvidence, attempt_outcome
 
 NOW = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
 

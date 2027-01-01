@@ -14,8 +14,8 @@ from typing import Any, Literal
 from rich.console import Group
 from rich.text import Text
 
-from dev_org.core.quality import stability
-from dev_org.tui.quality import rows as quality_rows
+from dev_org.core.observe.quality.quality import stability
+from dev_org.entries.tui.quality import rows as quality_rows
 
 VIEW = "Coupling hotspots"
 TITLE = (

@@ -23,7 +23,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from dev_org.core.backlog_groom import (
+from dev_org.model.backlog.backlog_groom import (
     HUMAN_LABEL,
     Emit,
     GroomNeed,
@@ -32,7 +32,7 @@ from dev_org.core.backlog_groom import (
     missing_sections,
     readiness_findings,
 )
-from dev_org.core.board import BoardIssue, priority_of
+from dev_org.model.board.board import BoardIssue, priority_of
 
 #: Sentences dev-org writes into a body only when the engine left nothing;
 #: a body that still holds one is worth rebuilding once the branch has moved.

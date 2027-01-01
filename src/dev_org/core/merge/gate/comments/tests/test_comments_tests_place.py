@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dev_org.commands import tests_owners
-from dev_org.core import maintainers
+from dev_org.core.plan.modules import maintainers
+from dev_org.entries.commands import tests_owners
 
 HERE = Path(__file__).parent
 ROOT = maintainers.default_root()
-MODULE = "dev_org.core.comments"
+MODULE = "dev_org.core.merge.gate.comments"
 MOVED = (
     "test_issue_comments.py",
     "test_not_a_slice.py",
@@ -21,10 +21,10 @@ MOVED = (
 #: moved yet. Each later move takes its name off this list; nothing joins it.
 NOT_YET_MOVED = frozenset(
     {
-        "src/dev_org/core/comments/tests/test_comment_sentences.py",
-        "src/dev_org/core/comments/tests/test_comment_text_helpers.py",
-        "src/dev_org/core/comments/tests/test_github_text_width.py",
-        "src/dev_org/core/comments/tests/test_inbox_comments.py",
+        "src/dev_org/core/merge/gate/comments/tests/test_comment_sentences.py",
+        "src/dev_org/core/merge/gate/comments/tests/test_comment_text_helpers.py",
+        "src/dev_org/core/merge/gate/comments/tests/test_github_text_width.py",
+        "src/dev_org/core/merge/gate/comments/tests/test_inbox_comments.py",
     }
 )
 
@@ -63,4 +63,4 @@ def test_the_folder_guide_gives_the_command_that_runs_only_these_tests() -> None
     guide = (HERE.parent / "AGENTS.md").read_text(encoding="utf-8")
 
     assert "- `tests/`:" in guide
-    assert "`uv run pytest src/dev_org/core/comments/tests`" in guide
+    assert "`uv run pytest src/dev_org/core/merge/gate/comments/tests`" in guide

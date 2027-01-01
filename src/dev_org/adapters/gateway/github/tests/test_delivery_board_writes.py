@@ -22,15 +22,9 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from tests.test_board_forbidden_writes import BOARD, BODY, EPICS, REPO, GitHub, Write, github
 
-from dev_org import cli, delivery_wiring, gh_app_run, settings
-from dev_org.agents.scripted_engine import ScriptedEngine
-from dev_org.attempts import run as attempt_run
-from dev_org.commands import deliver
-from dev_org.core.adapter_contracts.engine import DeliveryPartialError
-from dev_org.core.attempt_count import FAILURE_LIMIT
-from dev_org.core.delivery.checks import run_check
-from dev_org.core.epic import END_MARKER, START_MARKER, insert_progress_block
-from dev_org.gateway.github.tests.test_board_never_does import (
+from dev_org import cli
+from dev_org.adapters.agents.scripted_engine import ScriptedEngine
+from dev_org.adapters.gateway.github.tests.test_board_never_does import (
     READY,
     Call,
     Change,
@@ -42,14 +36,23 @@ from dev_org.gateway.github.tests.test_board_never_does import (
     changes,
     owner_writes,
 )
-from dev_org.state import forms
+from dev_org.core.delivery.steps.delivery.checks import run_check
+from dev_org.core.plan.spec.epic import END_MARKER, START_MARKER, insert_progress_block
+from dev_org.entries.commands import deliver
+from dev_org.foundation.state import forms
+from dev_org.model.contracts.adapter_contracts.engine import DeliveryPartialError
+from dev_org.model.results.attempt_count import FAILURE_LIMIT
+from dev_org.service import settings
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.delivery.attempts import run as attempt_run
+from dev_org.service.hosts import gh_app_run
 
 if TYPE_CHECKING:
     import urllib.request
     from collections.abc import Callable, Iterable
     from pathlib import Path
 
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
 
 __all__ = ["github"]
 

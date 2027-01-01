@@ -19,11 +19,12 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_cli_status import NOW, _stall_row, _write_trace, story_env
 
-from dev_org import cli, loop_control
-from dev_org.commands import doctor as doctor_module
-from dev_org.commands.doctor import checks
-from dev_org.commands.doctor.checks import _check_github, _check_main, _check_tmux
-from dev_org.commands.status.tests.test_cli_show import _rows, hold_story
+from dev_org import cli
+from dev_org.entries.commands import doctor as doctor_module
+from dev_org.entries.commands.doctor import checks
+from dev_org.entries.commands.doctor.checks import _check_github, _check_main, _check_tmux
+from dev_org.entries.commands.status.tests.test_cli_show import _rows, hold_story
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -4,9 +4,9 @@ A command may not import the machines layer, the runtime and the providers
 (epic #3322). It asks for what it needs through the contracts here:
 ``LoopMachine``, ``RentedRooms``, and ``Machine`` with ``Lanes`` for the other
 machines the loop fills (issue #3532). The machine ``dev-org deploy`` sets up
-has its own contract, ``dev_org.core.adapter_contracts.host``. The core knows
+has its own contract, ``dev_org.model.contracts.adapter_contracts.host``. The core knows
 only what they offer; the caller hands in the adapter that fulfils them
-(ADR-DEV-012), which ``dev_org.machines_choice`` picks. The plain values of a
+(ADR-DEV-012), which ``dev_org.service.hosts.machines_choice`` picks. The plain values of a
 rented job live here too, in the core's common part, so the providers read
 them without importing upward.
 """
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from decimal import Decimal
     from pathlib import Path
 
-    from dev_org.core.places import Limits, Places
+    from dev_org.model.machines.places import Limits, Places
 
 #: The switch that allows a paid run: only the exact value ``on`` switches it on.
 GO_SWITCH = "DEVORG_PAID_RUNS"

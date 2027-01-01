@@ -17,17 +17,17 @@ import time
 from itertools import islice
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.hub_store import REFUSED_VALUE, UNREACHABLE, open_hub_store
-from dev_org.sinks.records import ensure_task_and_attempt, record_moment
-from dev_org.state.store import AttemptStore, TaskStore
-from dev_org.state.trace_event import event_from_trace
+from dev_org.foundation.state.store import AttemptStore, TaskStore
+from dev_org.foundation.state.trace_event import event_from_trace
+from dev_org.service.hosts.hub_store import REFUSED_VALUE, UNREACHABLE, open_hub_store
+from dev_org.service.journal.sinks.records import ensure_task_and_attempt, record_moment
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable, Iterable
     from contextlib import AbstractContextManager
 
-    from dev_org.state.models import Event
+    from dev_org.foundation.state.models import Event
 
 #: The trace lines written in one transaction.
 BATCH_LINES = 500

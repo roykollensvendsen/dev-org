@@ -34,20 +34,20 @@ from datetime import UTC, datetime, timedelta
 from http.client import HTTPException
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.flow.unexplained_idle import UnexplainedIdle
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, label_names
-from dev_org.core.stall.lesson import FAILURES as LESSON_FAILURES
-from dev_org.core.stall.lesson import record_safely
-from dev_org.loop_wiring.flow_lesson import RULE as IDLE_RULE
-from dev_org.loop_wiring.trace_lines import TraceLines
-from dev_org.trace_records.trace import _DELIVERY_ENDS
+from dev_org.core.observe.flow.flow.unexplained_idle import UnexplainedIdle
+from dev_org.core.observe.watch.stall.lesson import FAILURES as LESSON_FAILURES
+from dev_org.core.observe.watch.stall.lesson import record_safely
+from dev_org.foundation.state.trace_records.trace import _DELIVERY_ENDS
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, label_names
+from dev_org.service.loop.loop_wiring.flow_lesson import RULE as IDLE_RULE
+from dev_org.service.loop.loop_wiring.trace_lines import TraceLines
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
-    from dev_org.core.flow.response import LessonBoard
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
+    from dev_org.core.observe.flow.flow.response import LessonBoard
 
 _LOG = logging.getLogger(__name__)
 

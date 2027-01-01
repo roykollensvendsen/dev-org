@@ -25,8 +25,8 @@ import shutil
 import sys
 from collections.abc import Callable, Sequence
 
-from dev_org.gh_token import run_gh
-from dev_org.state import forms
+from dev_org.foundation.state import forms
+from dev_org.foundation.support.gh_token import run_gh
 
 TRIAL_REPO = "roykollensvendsen/devorg-rust-trial"
 START_TAG = "start"

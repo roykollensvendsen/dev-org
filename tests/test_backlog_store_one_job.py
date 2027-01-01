@@ -3,7 +3,7 @@
 The quality measure counted the backlog code as a twelfth job of ``state``
 while the store took the backlog task types for type checks only. A real
 import links that code to the store's job. This fast test pins the import,
-so the slow measure in ``src/dev_org/state/tests/test_pg_folder_measure.py`` need not be the
+so the slow measure in ``src/dev_org/foundation/state/tests/test_pg_folder_measure.py`` need not be the
 first to notice it gone.
 """
 
@@ -12,7 +12,15 @@ from __future__ import annotations
 import ast
 import pathlib
 
-STORE = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "state" / "pg" / "pg_store.py"
+STORE = (
+    pathlib.Path(__file__).resolve().parents[1]
+    / "src"
+    / "dev_org"
+    / "foundation"
+    / "state"
+    / "pg"
+    / "pg_store.py"
+)
 
 
 def _names_imported_at_load(module: ast.Module, source: str) -> set[str]:
@@ -26,7 +34,7 @@ def _names_imported_at_load(module: ast.Module, source: str) -> set[str]:
 
 def test_the_store_imports_the_backlog_types_when_it_loads() -> None:
     module = ast.parse(STORE.read_text(encoding="utf-8"))
-    imported = _names_imported_at_load(module, "dev_org.state.models")
+    imported = _names_imported_at_load(module, "dev_org.foundation.state.models")
     assert {"BacklogTask", "BacklogChange"} <= imported
 
 

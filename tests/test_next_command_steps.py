@@ -17,12 +17,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import board_wiring, cli, loop_control
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import durable_store
-from dev_org.commands import next as next_module
-from dev_org.core import loop_handover
-from dev_org.core.board import BoardIssue
+from dev_org import cli
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.board.loop import loop_handover
+from dev_org.entries.cli import durable_store
+from dev_org.entries.commands import next as next_module
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.hosts import board_wiring
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

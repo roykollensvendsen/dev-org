@@ -1,6 +1,6 @@
 """Board selection: the next clear, eligible issue (the loop's choice).
 
-src/dev_org/core/board.py chooses the next delivery from the open issues:
+src/dev_org/model/board/board.py chooses the next delivery from the open issues:
 a delivery (not an epic), no open PR/branch, no human decision needed, and
 the highest priority first. These tests pin the selection rules so the
 loop cannot be silently widened.
@@ -8,8 +8,9 @@ loop cannot be silently widened.
 
 from __future__ import annotations
 
-import dev_org.core.board as board_module
-from dev_org.core.board import (
+import dev_org.model.board.board as board_module
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.model.board.board import (
     AttemptText,
     BoardIssue,
     edit_notice,
@@ -22,14 +23,13 @@ from dev_org.core.board import (
     slice_reasons,
     wait_reasons,
 )
-from dev_org.core.board_files import (
+from dev_org.model.board.board_files import (
     declared_files,
     expected_files,
     files_overlap,
     has_expected_files,
     overlap_partners,
 )
-from dev_org.core.board_loop import BoardLoop
 
 
 def issue(number: str, **kwargs: object) -> BoardIssue:
@@ -134,7 +134,7 @@ def test_parse_blocked_by_is_gone():
 def test_has_expected_files_requires_at_least_one_bullet():
     assert (
         has_expected_files(
-            "## Expected files\n- src/board.py\n- src/dev_org/core/board_loop/tests/test_board.py\n"
+            "## Expected files\n- src/board.py\n- src/dev_org/core/board/loop/board_loop/tests/test_board.py\n"
         )
         is True
     )
@@ -145,8 +145,8 @@ def test_has_expected_files_requires_at_least_one_bullet():
 
 def test_expected_files_returns_the_declared_names():
     assert expected_files(
-        "## Expected files\n- src/board.py\n- src/dev_org/core/board_loop/tests/test_board.py\n"
-    ) == frozenset({"src/board.py", "src/dev_org/core/board_loop/tests/test_board.py"})
+        "## Expected files\n- src/board.py\n- src/dev_org/core/board/loop/board_loop/tests/test_board.py\n"
+    ) == frozenset({"src/board.py", "src/dev_org/core/board/loop/board_loop/tests/test_board.py"})
     assert expected_files("Expected files:\n- src/board.py\n") == frozenset({"src/board.py"})
     assert expected_files("## Expected files\n") == frozenset()
     assert expected_files("A body with no listing.") == frozenset()
@@ -165,7 +165,7 @@ def test_select_skips_a_candidate_whose_files_overlap_running_work():
         issue(
             "41",
             labels=("prio:2",),
-            body="## Expected files\n- src/dev_org/core/board_loop/tests/test_board.py\n",
+            body="## Expected files\n- src/dev_org/core/board/loop/board_loop/tests/test_board.py\n",
         ),
     ]
     chosen = select(board, running_files=[frozenset({"src/board.py"})])
@@ -241,7 +241,7 @@ def test_select_fills_a_priority_hole_when_the_highest_band_overlaps():
         issue(
             "51",
             labels=("prio:2",),
-            body="## Expected files\n- src/dev_org/core/board_loop/tests/test_board.py\n",
+            body="## Expected files\n- src/dev_org/core/board/loop/board_loop/tests/test_board.py\n",
         ),
     ]
     chosen = select(board, running_files=[frozenset({"src/board.py"})])
@@ -306,7 +306,7 @@ def test_wait_reasons_names_every_gate_the_operator_cares_about():
     blocked = issue(
         "20",
         labels=("prio:3", "needs:human"),
-        body="## Expected files\n- src/board.py\n- src/dev_org/core/board_loop/tests/test_board.py\n",
+        body="## Expected files\n- src/board.py\n- src/dev_org/core/board/loop/board_loop/tests/test_board.py\n",
         has_open_pr=True,
     )
     reasons = wait_reasons(blocked, peers=(peer,))
@@ -369,7 +369,7 @@ def test_overlap_partners_lists_peer_ids_and_ignores_self_and_disjoint_peers():
     mine = issue("30", body="## Expected files\n- src/board.py\n")
     holding = issue(
         "31",
-        body="## Expected files\n- src/board.py\n- src/dev_org/core/board_loop/tests/test_board.py\n",
+        body="## Expected files\n- src/board.py\n- src/dev_org/core/board/loop/board_loop/tests/test_board.py\n",
         has_open_pr=True,
     )
     disjoint = issue("32", body="## Expected files\n- docs/work-protocol.md\n", has_open_pr=True)

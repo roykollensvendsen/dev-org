@@ -16,10 +16,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, loop_control
-from dev_org.commands import status as status_module
-from dev_org.gateway.board_read import kept_copy
-from dev_org.voice.look import LookService
+from dev_org import cli
+from dev_org.adapters.gateway.board_read import kept_copy
+from dev_org.entries.commands import status as status_module
+from dev_org.entries.voice.look import LookService
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     import pathlib

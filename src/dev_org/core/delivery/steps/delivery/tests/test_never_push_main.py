@@ -13,14 +13,14 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from dev_org.core.branches import push_refusal
-from dev_org.core.delivery.errors import DeliveryError
-from dev_org.core.delivery.git_steps import GitStepsMixin
+from dev_org.core.delivery.steps.delivery.errors import DeliveryError
+from dev_org.core.delivery.steps.delivery.git_steps import GitStepsMixin
+from dev_org.model.names.branches import push_refusal
 
 if TYPE_CHECKING:
     import pathlib
 
-    from dev_org.core.delivery.ports import DeliveryGateway
+    from dev_org.core.delivery.steps.delivery.ports import DeliveryGateway
 
 
 class _Pusher(GitStepsMixin):

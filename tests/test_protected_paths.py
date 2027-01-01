@@ -10,7 +10,7 @@ words of GEN-R16.
 
 from __future__ import annotations
 
-from dev_org.core import protected_paths as pp
+from dev_org.core.generation.switch import protected_paths as pp
 
 # ---------------------------------------------------------------------------
 # DEL-E16: ``*`` within one folder, ``**`` across folders

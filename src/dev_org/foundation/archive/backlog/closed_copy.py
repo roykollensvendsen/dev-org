@@ -3,7 +3,7 @@
 Epic #4283 asks that every old issue can be looked up without GitHub. When
 dev-org records ``issue.closed``, :func:`keep_closed_issue` stores the issue's
 number, title, body, labels, close reason and time closed as one record in
-the archive of :mod:`dev_org.backlog.archive`; storing it twice keeps one.
+the archive of :mod:`dev_org.foundation.archive.backlog.archive`; storing it twice keeps one.
 :func:`look_up` reads it back from disk. The loop still decides from GitHub
 (BOARD-R1); this copy is only for looking things up.
 """
@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org.backlog import archive
+from dev_org.foundation.archive.backlog import archive
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

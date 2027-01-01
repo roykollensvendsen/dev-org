@@ -15,15 +15,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.commands import status as _status
-from dev_org.core.graph_door import eligible
+from dev_org.core.observe.graph.graph_door import eligible
+from dev_org.entries.commands import status as _status
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-    from dev_org.commands.status.gather import StatusRecords
-    from dev_org.core.graph_door import BoardIssue
-    from dev_org.state.models import Attempt, Event
+    from dev_org.core.observe.graph.graph_door import BoardIssue
+    from dev_org.entries.commands.status.gather import StatusRecords
+    from dev_org.foundation.state.models import Attempt, Event
 
 NONE = "none"
 UNKNOWN = "unknown"

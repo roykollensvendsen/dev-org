@@ -17,13 +17,13 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from tests.test_collection_error_reason import LOCAL_COLLECTION
 
-from dev_org.agents.protocol import DeliveryPartialError, EngineError
-from dev_org.core.delivery import attempt as attempt_module
-from dev_org.core.delivery import collect_first
-from dev_org.core.delivery.attempt import AttemptMixin
-from dev_org.core.delivery.errors import DeliveryError
-from dev_org.core.lifecycle import OUTCOME_COMPLETE, OUTCOME_FAILED, OUTCOME_PARTIAL
-from dev_org.state.models import Attempt, Task
+from dev_org.adapters.agents.protocol import DeliveryPartialError, EngineError
+from dev_org.core.delivery.steps.delivery import attempt as attempt_module
+from dev_org.core.delivery.steps.delivery import collect_first
+from dev_org.core.delivery.steps.delivery.attempt import AttemptMixin
+from dev_org.core.delivery.steps.delivery.errors import DeliveryError
+from dev_org.foundation.state.models import Attempt, Task
+from dev_org.model.board.lifecycle import OUTCOME_COMPLETE, OUTCOME_FAILED, OUTCOME_PARTIAL
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

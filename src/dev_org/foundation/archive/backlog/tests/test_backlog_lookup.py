@@ -7,8 +7,10 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import board_wiring, cli, gh_token
-from dev_org.backlog import lookup
+from dev_org import cli
+from dev_org.foundation.archive.backlog import lookup
+from dev_org.foundation.support import gh_token
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     from pathlib import Path

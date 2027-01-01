@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Literal
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from dev_org.state.models import Approval
+    from dev_org.foundation.state.models import Approval
 
 Decision = Literal["allow", "deny", "requires approval"]
 

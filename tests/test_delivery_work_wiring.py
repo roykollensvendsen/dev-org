@@ -11,9 +11,12 @@ import pathlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org import delivery_work_wiring, look_wiring, service, settings
-from dev_org.commands import work
-from dev_org.loop_control import start
+from dev_org.entries.commands import work
+from dev_org.service import settings
+from dev_org.service.board import look_wiring
+from dev_org.service.delivery import delivery_work_wiring
+from dev_org.service.loop import service
+from dev_org.service.loop.loop_control import start
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -14,8 +14,8 @@ from pathlib import Path
 import coverage
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as quality
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
 
 ROOT = Path(__file__).parent.parent
 

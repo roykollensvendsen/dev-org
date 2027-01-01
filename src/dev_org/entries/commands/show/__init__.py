@@ -1,8 +1,8 @@
 """The ``show`` command: one issue in full (CLI-R22).
 
 This is the command's entry point. The facts are read by
-:mod:`dev_org.commands.status.show_gather` and written as text by
-:mod:`dev_org.commands.status.show_render`; this module picks the form the
+:mod:`dev_org.entries.commands.status.show_gather` and written as text by
+:mod:`dev_org.entries.commands.status.show_render`; this module picks the form the
 arguments ask for and prints what the renderer returns.
 
 When the board cannot be read, ``--json`` reads the issue from dev-org's own
@@ -16,22 +16,24 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, cli_errors, cli_shell
-from dev_org.commands import durable_store, show_kept_pull
-from dev_org.commands.status import show_gather, show_object, show_render
-from dev_org.commands.status.show_gather import REPO
-from dev_org.core import show as core_show
-from dev_org.core.backlog_graph import issue_lookup
-from dev_org.core.backlog_graph.graph import BacklogGraph
-from dev_org.hub_store import UNREACHABLE
-from dev_org.state.models import GITHUB_TRACKER
+from dev_org.core.board.issues import show as core_show
+from dev_org.core.board.issues.backlog_graph import issue_lookup
+from dev_org.core.board.issues.backlog_graph.graph import BacklogGraph
+from dev_org.entries.cli import cli_shell, durable_store
+from dev_org.entries.commands.show import show_kept_pull
+from dev_org.entries.commands.status import show_gather, show_object, show_render
+from dev_org.entries.commands.status.show_gather import REPO
+from dev_org.foundation.state.models import GITHUB_TRACKER
+from dev_org.service.hosts import board_wiring
+from dev_org.service.hosts.hub_store import UNREACHABLE
+from dev_org.service.loop import cli_errors
 
 if TYPE_CHECKING:
     import argparse
     from datetime import datetime
 
-    from dev_org.state.models import BacklogTask
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.models import BacklogTask
+    from dev_org.foundation.state.store import BacklogStore
 
 #: What reading the stored backlog raises when its database is lost or errs.
 _STORE_FAILURES = (*UNREACHABLE, RuntimeError, ValueError)

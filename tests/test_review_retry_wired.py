@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from dev_org.commands import work
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.review_retry import REVIEW_HEADING, ReviewRetry
-from dev_org.gateway.github_sent_back import sent_back_source
+from dev_org.adapters.gateway.github_sent_back import sent_back_source
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.merge.gate.review_retry import REVIEW_HEADING, ReviewRetry
+from dev_org.entries.commands import work
+from dev_org.model.board.board import BoardIssue
 
 BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n\n"

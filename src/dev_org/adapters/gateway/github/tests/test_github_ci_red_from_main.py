@@ -8,22 +8,22 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from dev_org.core.ready_on_ci import WaitingDraft
-from dev_org.core.ready_on_ci_round import WaitingDrafts, look_round
-from dev_org.core.red_pr_sweep import FROM_MAIN_EVENT, SWEPT_EVENT, RedPrSweep
-from dev_org.gateway.github.ci import (
+from dev_org.adapters.gateway.github.ci import (
     GitHubCiMixin,
     brief_log,
     failed_test_names,
     failures_were_mains,
     leak_findings,
 )
-from dev_org.loop_wiring.merge_step import branch_update_on, red_from_main_on
+from dev_org.core.merge.ci.red_pr_sweep import FROM_MAIN_EVENT, SWEPT_EVENT, RedPrSweep
+from dev_org.core.merge.drafts.ready_on_ci import WaitingDraft
+from dev_org.core.merge.drafts.ready_on_ci_round import WaitingDrafts, look_round
+from dev_org.service.loop.loop_wiring.merge_step import branch_update_on, red_from_main_on
 
 if TYPE_CHECKING:
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[6]
 
 #: PR #1990 failed the test main failed at its base commit ``base1``.
 _MAIN_LOG = "FAILED tests/test_x.py::test_main_broke - boom\nFAILED tests/test_z.py::test_other - boom"
@@ -96,7 +96,7 @@ def test_the_reading_passes_plain_strings_and_sets() -> None:
 
 
 def test_the_ci_reading_imports_nothing_from_the_core() -> None:
-    tree = ast.parse((ROOT / "src/dev_org/gateway/github/ci.py").read_text())
+    tree = ast.parse((ROOT / "src/dev_org/adapters/gateway/github/ci.py").read_text())
     imported = [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)] + [
         alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names
     ]
@@ -132,14 +132,16 @@ def test_the_sweep_hands_back_a_pr_github_would_not_update(tmp_path: Path) -> No
 
 
 def test_the_work_loop_hands_both_to_the_sweep() -> None:
-    source = (ROOT / "src/dev_org/loop_wiring/merge_step.py").read_text()
+    source = (ROOT / "src/dev_org/service/loop/loop_wiring/merge_step.py").read_text()
     assert "from_main=red_from_main_on(" in source
     assert "update=branch_update_on(" in source
 
 
 # PR #5678 of 29 December (issue #5680): the secret scan failed on main's own finding alone.
 _STAMP = "2026-12-29T06:14:09.6561015Z "
-_MAINS_FINDING = "053d3cbd19cdeb5bf92223eac7c2d979c57a174e:src/dev_org/identity.py:generic-api-key:243"
+_MAINS_FINDING = (
+    "053d3cbd19cdeb5bf92223eac7c2d979c57a174e:src/dev_org/foundation/support/identity.py:generic-api-key:243"
+)
 _OWN_FINDING = "86de82a764172e3d4fb819541ac9049237df38e6:tests/test_new.py:generic-api-key:7"
 
 

@@ -12,7 +12,7 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.core.spec_epics import EpicCoverage, check_spec_epics
+from dev_org.core.plan.spec.spec_epics import EpicCoverage, check_spec_epics
 
 #: The repository's root, where the source and the specification live.
 ROOT = pathlib.Path(__file__).parent.parent
@@ -80,8 +80,8 @@ def test_spec_epics_imports_no_adapter() -> None:
     # imports nothing from the board, git, gateway or engine layers, so a later
     # command may call it without a running integration. The syntax tree also
     # catches an import inside a function, which a line pattern can miss.
-    source = (ROOT / "src/dev_org/core/spec_epics.py").read_text()
-    forbidden = ("dev_org.gateway", "dev_org.agents", "dev_org.core.board")
+    source = (ROOT / "src/dev_org/core/plan/spec/spec_epics.py").read_text()
+    forbidden = ("dev_org.adapters.gateway", "dev_org.adapters.agents", "dev_org.model.board.board")
     assert not [module for module in _imported_modules(source) if module.startswith(forbidden)]
 
 

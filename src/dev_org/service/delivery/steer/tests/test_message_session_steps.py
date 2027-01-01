@@ -7,16 +7,20 @@ import pathlib
 
 import pytest
 
-from dev_org import cli, issued_tokens, session_history_wiring, steer
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.cli_shell import CliError, Exit
-from dev_org.commands import durable_store, message, message_wiring, session
-from dev_org.core.message_channel import MessageChannel
-from dev_org.core.quality import measure as quality
-from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore
+from dev_org import cli
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.run.sessions.message_channel import MessageChannel
+from dev_org.entries.cli import durable_store
+from dev_org.entries.cli.cli_shell import CliError, Exit
+from dev_org.entries.commands import message, session
+from dev_org.entries.commands.message import message_wiring
+from dev_org.foundation.state.models import Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.support import issued_tokens
+from dev_org.service.delivery import session_history_wiring, steer
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[6]
 TASK = "t-GH-2991"
 RECORD: dict[str, object] = {
     "session_id": "ses-1",
@@ -164,6 +168,6 @@ def test_neither_command_has_a_function_over_complexity_ten() -> None:
     report = quality.measure(ROOT / "src/dev_org", adapter=PythonAdapter())
     modules = {entry["module"]: entry for entry in report["modules"]}
 
-    for name in ("commands.message", "commands.session"):
+    for name in ("entries.commands.message", "entries.commands.session"):
         assert modules[name]["over_10"] == 0, modules[name]["complex"]
-    assert modules["commands.session"]["noqa"] == 0
+    assert modules["entries.commands.session"]["noqa"] == 0

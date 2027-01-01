@@ -11,13 +11,13 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as quality
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
 
 ROOT = pathlib.Path(__file__).parent.parent
 PACKAGE = ROOT / "src" / "dev_org"
-HELPERS = ("hub_facts.py", "reconcilers.py")
-RUNNER = "dev_org.core.delivery"
+HELPERS = ("service/hosts/hub_facts.py", "service/loop/reconcilers.py")
+RUNNER = "dev_org.core.delivery.steps.delivery"
 
 
 def _imported(path: pathlib.Path) -> set[str]:

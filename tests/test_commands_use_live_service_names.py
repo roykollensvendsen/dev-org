@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from dev_org import service
+from dev_org.service.loop import service
 
-COMMANDS = Path(service.__file__).parent / "commands"
+COMMANDS = Path(service.__file__).parents[2] / "entries" / "commands"
 
 
 def _service_names(source: Path) -> set[str]:

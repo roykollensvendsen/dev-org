@@ -13,13 +13,13 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.commands import graph as graph_module
-from dev_org.commands import graph_detail
-from dev_org.commands import status as status_module
-from dev_org.core.board import BoardIssue
-from dev_org.state.models import Attempt, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.entries.commands import graph as graph_module
+from dev_org.entries.commands import status as status_module
+from dev_org.entries.commands.graph import graph_detail
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.board import BoardIssue
 
 _AT = datetime(2026, 12, 17, 8, 30, tzinfo=UTC)
 

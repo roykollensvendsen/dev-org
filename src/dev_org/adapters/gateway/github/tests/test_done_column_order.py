@@ -10,8 +10,8 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import timedelta
 
-from dev_org.core.board_states import IssueFacts
-from dev_org.gateway.github.tests.test_board_repair import NOW, StandInBoard, keeper
+from dev_org.adapters.gateway.github.tests.test_board_repair import NOW, StandInBoard, keeper
+from dev_org.model.board.board_states import IssueFacts
 
 
 def closed(number: str, hours_ago: float) -> IssueFacts:

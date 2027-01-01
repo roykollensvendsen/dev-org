@@ -13,9 +13,12 @@ import re
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, delivery_wiring, service, settings
-from dev_org.core.adapter_contracts import gateway as gateway_contract
-from dev_org.core.delivery import make_policy
+from dev_org.core.delivery.steps.delivery import make_policy
+from dev_org.model.contracts.adapter_contracts import gateway as gateway_contract
+from dev_org.service import settings
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.hosts import board_wiring
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     import pytest
@@ -35,7 +38,7 @@ def gateway_import_lines(source: str, name: str) -> list[str]:
 
 
 def _is_gateway(module: str) -> bool:
-    return module.split(".")[:2] == ["dev_org", "gateway"]
+    return module.split(".")[:3] == ["dev_org", "adapters", "gateway"]
 
 
 def test_the_service_imports_no_gateway_module() -> None:
@@ -48,16 +51,16 @@ def test_the_service_imports_no_gateway_module() -> None:
 def test_the_service_names_no_gateway_module_even_as_a_string() -> None:
     """A gateway module loaded by name, past the import finder, is refused too."""
     text = SERVICE.read_text(encoding="utf-8")
-    named = [n for n, line in enumerate(text.splitlines(), 1) if "dev_org.gateway" in line]
+    named = [n for n, line in enumerate(text.splitlines(), 1) if "dev_org.adapters.gateway" in line]
     assert named == [], f"service.py names a gateway module on lines {named}"
 
 
 def test_the_import_finder_names_the_line_of_a_gateway_import() -> None:
     """A gateway import is reported with its line, so the failure points at it."""
-    source = "import os\nfrom dev_org.gateway.github import GitHubAdapter\nfrom dev_org import gateway\n"
+    source = "import os\nfrom dev_org.adapters.gateway.github import GitHubAdapter\nfrom dev_org.adapters import gateway\n"
     assert gateway_import_lines(source, "service.py") == [
-        "service.py:2: dev_org.gateway.github.GitHubAdapter",
-        "service.py:3: dev_org.gateway",
+        "service.py:2: dev_org.adapters.gateway.github.GitHubAdapter",
+        "service.py:3: dev_org.adapters.gateway",
     ]
 
 
@@ -120,7 +123,7 @@ def service_gateway_reads(source: str, name: str) -> list[str]:
 
 def test_the_reader_names_a_gateway_class_read_off_the_service() -> None:
     """A command that reads ``service.GatewayService`` is named with its line."""
-    source = "from dev_org import service\nx = service.GatewayService\ny = service.run\n"
+    source = "from dev_org.service.loop import service\nx = service.GatewayService\ny = service.run\n"
     assert service_gateway_reads(source, "merge.py") == ["merge.py:2: service.GatewayService"]
 
 

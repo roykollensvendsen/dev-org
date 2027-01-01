@@ -6,10 +6,10 @@ import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.commands import loop_stop_reason
-from dev_org.core import loop_lock
-from dev_org.loop_control import keeper
-from dev_org.sinks import loop_journal
+from dev_org.core.board.loop import loop_lock
+from dev_org.entries.commands.work import loop_stop_reason
+from dev_org.service.journal.sinks import loop_journal
+from dev_org.service.loop.loop_control import keeper
 
 if TYPE_CHECKING:
     import pathlib

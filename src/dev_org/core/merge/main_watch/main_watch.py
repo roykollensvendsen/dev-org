@@ -25,7 +25,7 @@ import datetime as dt
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org.core.main_runs import NO_VERDICT, MainRun, Merge
+from dev_org.model.results.main_runs import NO_VERDICT, MainRun, Merge
 
 __all__ = ["NO_VERDICT", "MainRun", "Merge"]
 

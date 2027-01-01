@@ -9,7 +9,7 @@ from textual.containers import Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Footer, Static
 
-from dev_org.tui.world import AMBER, BLUE, GREEN, MAG, RED, Move, Session, at, mk
+from dev_org.entries.tui.world import AMBER, BLUE, GREEN, MAG, RED, Move, Session, at, mk
 
 
 class MoveDialog(ModalScreen):

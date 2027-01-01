@@ -13,17 +13,20 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import board_wiring, service, settings
-from dev_org.agents.quality_python import complexity
-from dev_org.cli_errors import CliError, Exit
-from dev_org.commands import merge_step_wiring, work
-from dev_org.core import loop_handover
-from dev_org.core.delivery import DeliveryError
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.board.loop import loop_handover
+from dev_org.core.delivery.steps.delivery import DeliveryError
+from dev_org.entries.commands import work
+from dev_org.entries.commands.merge import merge_step_wiring
+from dev_org.service import settings
+from dev_org.service.hosts import board_wiring
+from dev_org.service.loop.cli_errors import CliError, Exit
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.core.board_loop import BoardLoop
+    from dev_org.core.board.loop.board_loop import BoardLoop
+    from dev_org.service.loop import service
 
 SETTINGS = '[limits]\nlook_every = "7m"\nrunning_at_once = 5\n'
 UNREADABLE = "[limits]\nlook_every = =1m\n"

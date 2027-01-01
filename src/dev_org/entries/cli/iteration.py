@@ -12,8 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, hub_repo
-from dev_org.core.report_door import (
+from dev_org.core.observe.report.report_door import (
     SLICE_DONE,
     SLICE_MOVED_OUT,
     IterationSources,
@@ -24,13 +23,15 @@ from dev_org.core.report_door import (
     delivery_outcomes,
     render,
 )
-from dev_org.sinks.records import log_store
+from dev_org.entries.cli import cli_shell
+from dev_org.foundation.support import hub_repo
+from dev_org.service.journal.sinks.records import log_store
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Iterable, Mapping
 
-    from dev_org.core.report_door import LogRecord, MilestoneBoard
+    from dev_org.core.observe.report.report_door import LogRecord, MilestoneBoard
 
 
 def milestone_title(iteration: int) -> str:

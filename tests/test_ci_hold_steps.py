@@ -13,8 +13,8 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core import ci_hold
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.merge.gate import ci_hold
 
 HEAD = "aaa111"
 OLD = "old000"

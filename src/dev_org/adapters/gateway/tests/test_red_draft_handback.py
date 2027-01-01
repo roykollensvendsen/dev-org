@@ -9,17 +9,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core import ready_on_ci, ready_on_ci_round
-from dev_org.core.board import BoardIssue
-from dev_org.core.ci_handback import (
+from dev_org.adapters.gateway.github_ci_handback import red_run_source, rerun_on
+from dev_org.core.merge.ci.ci_handback import (
     CI_EVENT,
     MAIN_FAILURE_EVENT,
     CiHandback,
     holding_red_drafts,
     review_or_ci,
 )
-from dev_org.core.review_retry import ReviewRetry
-from dev_org.gateway.github_ci_handback import red_run_source, rerun_on
+from dev_org.core.merge.drafts import ready_on_ci, ready_on_ci_round
+from dev_org.core.merge.gate.review_retry import ReviewRetry
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     import pathlib

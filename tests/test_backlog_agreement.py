@@ -6,8 +6,8 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
-from dev_org.core import backlog_agreement, backlog_copy
-from dev_org.core.backlog_agreement import agreement, agreement_document, agreement_line
+from dev_org.core.board.store import backlog_agreement, backlog_copy
+from dev_org.core.board.store.backlog_agreement import agreement, agreement_document, agreement_line
 
 if TYPE_CHECKING:
     import pathlib

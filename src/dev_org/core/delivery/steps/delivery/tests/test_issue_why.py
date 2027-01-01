@@ -1,6 +1,7 @@
 """The intent read from an issue, in the cases the delivery tests leave out (issue #2406).
 
-``src/dev_org/core/delivery/tests/test_delivery.py`` covers bootstrap comments, slice metadata with a
+``src/dev_org/core/delivery/steps/delivery/tests/test_delivery.py`` covers bootstrap comments, slice metadata
+with a
 ``## Why`` heading, and an empty body. These tests pin the rest: an empty
 ``## Why`` section, a body of only comments and metadata, and an issue with
 no title at all.
@@ -8,7 +9,7 @@ no title at all.
 
 from __future__ import annotations
 
-from dev_org.core.delivery.issue_text import issue_why
+from dev_org.core.delivery.steps.delivery.issue_text import issue_why
 
 
 def test_an_empty_why_section_falls_through_to_the_first_real_paragraph() -> None:

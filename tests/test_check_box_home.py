@@ -14,9 +14,9 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery.tests.test_delivery import _make_runner
-from dev_org.runtime.check_box import CheckBox
-from dev_org.state import forms
+from dev_org.adapters.machines.runtime.check_box import CheckBox
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import _make_runner
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     import pathlib
@@ -97,7 +97,7 @@ def test_forms_folders_land_in_the_sandbox_under_checks(
     _operator_home(tmp_path, monkeypatch)
     env, tree = _box_environment(tmp_path)
     env["PYTHONPATH"] = ":".join(sys.path)
-    code = "from dev_org.state import forms; print(forms.state_dir()); print(forms.config_dir())"
+    code = "from dev_org.foundation.state import forms; print(forms.state_dir()); print(forms.config_dir())"
 
     state, config = _run(code, env, tree).splitlines()
 

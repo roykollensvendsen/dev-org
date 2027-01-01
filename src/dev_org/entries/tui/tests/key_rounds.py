@@ -16,7 +16,7 @@ import time
 from collections.abc import Callable, Collection, Coroutine
 from typing import Any
 
-from dev_org.tui.tests.test_top_key_speed import LOADED_BUDGET, PAUSE, ROUNDS
+from dev_org.entries.tui.tests.test_top_key_speed import LOADED_BUDGET, PAUSE, ROUNDS
 
 Walk = Callable[[], Coroutine[Any, Any, list[float]]]
 

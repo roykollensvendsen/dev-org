@@ -13,18 +13,18 @@ import threading
 from contextlib import suppress
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.delivery.tests.test_criteria_changed_note import (
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.delivery.steps.delivery.tests.test_criteria_changed_note import (
     STARTED,
     _criteria_part,
     _EditingEngine,
     _Gateway,
     _repo,
 )
-from dev_org.core.log import FileLogStore, LoopLog
-from dev_org.core.log_catalogue import EVENT_CATALOGUE
+from dev_org.core.observe.log.log import FileLogStore, LoopLog
+from dev_org.core.observe.log.log_catalogue import EVENT_CATALOGUE
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     import pathlib

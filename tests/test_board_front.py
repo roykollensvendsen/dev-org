@@ -6,12 +6,13 @@ import ast
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, settings
-from dev_org.commands.status import show_object
-from dev_org.core import board_front
-from dev_org.gateway.github import GitHubAdapter
-from dev_org.gateway.github_dir import GitHubDirAdapter
-from dev_org.gateway.local import LocalBoardAdapter
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway.github_dir import GitHubDirAdapter
+from dev_org.adapters.gateway.local import LocalBoardAdapter
+from dev_org.core.board.issues import board_front
+from dev_org.entries.commands.status import show_object
+from dev_org.service import settings
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     import pytest
@@ -60,22 +61,24 @@ def _imports(path: pathlib.Path) -> list[str]:
 
 
 def test_no_status_command_imports_an_adapter() -> None:
-    folder = SRC / "commands" / "status"
+    folder = SRC / "entries" / "commands" / "status"
     found = [
         f"{path.name}: {name}"
         for path in sorted(folder.glob("*.py"))
         for name in _imports(path)
-        if name.startswith(("dev_org.gateway", "dev_org.agents"))
+        if name.startswith(("dev_org.adapters.gateway", "dev_org.adapters.agents"))
     ]
     assert found == []
-    assert "dev_org.core" in _imports(folder / "show_object.py")
+    assert "dev_org.core.board.issues" in _imports(folder / "show_object.py")
 
 
 def test_the_board_front_knows_only_the_core_board_contract() -> None:
-    names = _imports(SRC / "core" / "board_front.py")
-    reached = [name for name in names if name.startswith(("dev_org.gateway", "dev_org.agents"))]
+    names = _imports(SRC / "core" / "board" / "issues" / "board_front.py")
+    reached = [
+        name for name in names if name.startswith(("dev_org.adapters.gateway", "dev_org.adapters.agents"))
+    ]
     assert reached == []
-    assert "dev_org.core.adapter_contracts.board" in names
+    assert "dev_org.model.contracts.adapter_contracts.board" in names
 
 
 def test_a_missing_issue_reads_as_none_and_a_present_one_as_its_row() -> None:
@@ -144,10 +147,10 @@ def test_the_board_wiring_chooses_the_same_adapter_as_before(
 
 
 def test_the_service_builds_no_board_adapter_for_show() -> None:
-    tree = ast.parse((SRC / "service.py").read_text())
+    tree = ast.parse((SRC / "service" / "loop" / "service.py").read_text())
     imported = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-    assert "dev_org.gateway.local" not in imported
+    assert "dev_org.adapters.gateway.local" not in imported
     defined = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
     assert not defined & {"show_board", "show_pull_requests"}
     # The folder-backed GitHub adapter stays only for the seamed look, never for show.
-    assert "DEVORG_GITHUB_DIR" not in (SRC / "service.py").read_text()
+    assert "DEVORG_GITHUB_DIR" not in (SRC / "service" / "loop" / "service.py").read_text()

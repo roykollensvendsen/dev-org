@@ -9,24 +9,29 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from dev_org import loop_control, quality_refresh
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import file_slots, merge_step_wiring, workspace_round
-from dev_org.core import hub_checks, merge_pass_clock, ready_on_ci_round, stranded_drafts, waiting_conflicts
-from dev_org.core.board import BoardIssue
-from dev_org.core.merge_timer import MergeTimer
-from dev_org.core.quality import measure
-from dev_org.core.quality import profile as quality_profile
-from dev_org.core.ready_on_ci import WaitingDraft
-from dev_org.gateway.github_sent_back import ConflictReturnMixin
-from dev_org.loop_wiring import merge_pass
-from dev_org.loop_wiring import merge_step as loop_merge_step
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.adapters.gateway.github_sent_back import ConflictReturnMixin
+from dev_org.core.board.issues import waiting_conflicts
+from dev_org.core.merge.drafts import ready_on_ci_round, stranded_drafts
+from dev_org.core.merge.drafts.ready_on_ci import WaitingDraft
+from dev_org.core.merge.gate import merge_pass_clock
+from dev_org.core.merge.gate.merge_timer import MergeTimer
+from dev_org.core.observe.quality.quality import measure
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.entries.cli import file_slots, quality_refresh
+from dev_org.entries.commands.merge import merge_step_wiring
+from dev_org.entries.commands.work import workspace_round
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.machines import hub_checks
+from dev_org.service.loop import loop_control
+from dev_org.service.loop.loop_wiring import merge_pass
+from dev_org.service.loop.loop_wiring import merge_step as loop_merge_step
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
 
 _IN_ORDER = [
     "sweep failed pull requests",
@@ -259,7 +264,7 @@ def test_the_merge_step_wiring_imports_no_gateway() -> None:
     tree = ast.parse(pathlib.Path(merge_step_wiring.__file__).read_text())
     imported = [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
     assert imported
-    assert not [name for name in imported if name.startswith("dev_org.gateway")]
+    assert not [name for name in imported if name.startswith("dev_org.adapters.gateway")]
     assert merge_step_wiring.branch_update_on is loop_merge_step.branch_update_on
 
 
@@ -267,16 +272,28 @@ def test_the_quality_measure_counts_no_shortcut_in_the_merge_step_wiring(tmp_pat
     """The measure finds no shortcut line in the file, and still finds one in a file that keeps it."""
     source = pathlib.Path(merge_step_wiring.__file__)
     root = tmp_path / "dev_org"
-    (root / "commands").mkdir(parents=True)
-    (root / "gateway").mkdir()
-    for name in ("__init__.py", "commands/__init__.py", "gateway/__init__.py", "gateway/service.py"):
+    merge = root / "entries" / "commands" / "merge"
+    merge.mkdir(parents=True)
+    (root / "adapters" / "gateway").mkdir(parents=True)
+    for name in (
+        "__init__.py",
+        "entries/__init__.py",
+        "entries/commands/__init__.py",
+        "entries/commands/merge/__init__.py",
+        "adapters/__init__.py",
+        "adapters/gateway/__init__.py",
+        "adapters/gateway/service.py",
+    ):
         (root / name).write_text("")
-    (root / "commands" / source.name).write_text(source.read_text())
-    (root / "commands" / "old_wiring.py").write_text("from dev_org.gateway.service import GatewayService\n")
-    profile = quality_profile.load(source.parents[3])
+    (merge / source.name).write_text(source.read_text())
+    # A command file of its own, beside the merge folder, keeps the old import.
+    (root / "entries" / "commands" / "old_wiring.py").write_text(
+        "from dev_org.adapters.gateway.service import GatewayService\n"
+    )
+    profile = quality_profile.load(source.parents[5])
     modules = {
         m["module"]: m
         for m in measure.measure(root, None, adapter=PythonAdapter(), profile=profile)["modules"]
     }
-    assert modules["commands.merge_step_wiring"]["shortcut_lines"] == []
-    assert modules["commands.old_wiring"]["shortcut_lines"]
+    assert modules["entries.commands.merge.merge_step_wiring"]["shortcut_lines"] == []
+    assert modules["entries.commands.old_wiring"]["shortcut_lines"]

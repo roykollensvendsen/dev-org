@@ -17,10 +17,10 @@ from typing import TYPE_CHECKING, NamedTuple
 import pytest
 from tests.test_audit import FakeRepairer, FakeSource, _issue
 
-from dev_org.agents.quality_python import complexity
-from dev_org.commands import audit as command
-from dev_org.core import audit
-from dev_org.core.audit import AuditFinding
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.observe.watch import audit
+from dev_org.core.observe.watch.audit import AuditFinding
+from dev_org.entries.commands import audit as command
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -273,5 +273,7 @@ def test_no_function_in_the_audit_passes_complexity_ten() -> None:
         tree = ast.parse(pathlib.Path(str(module.__file__)).read_text(encoding="utf-8"))
         found = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)]
         scores |= {f"{module.__name__}.{node.name}": complexity(node) for node in found}
-    assert {"dev_org.commands.audit._report", "dev_org.core.audit.repair"} <= set(scores)
+    assert {"dev_org.entries.commands.audit._report", "dev_org.core.observe.watch.audit.repair"} <= set(
+        scores
+    )
     assert {name: score for name, score in scores.items() if score > 10} == {}

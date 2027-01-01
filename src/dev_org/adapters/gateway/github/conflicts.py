@@ -3,7 +3,7 @@
 Reading why a pull request conflicts, regenerating the script-written files
 from main, and closing a pull request whose code main removed.
 ``GitHubAdapter`` mixes this class in; callers keep importing the adapter
-from ``dev_org.gateway.github``.
+from ``dev_org.adapters.gateway.github``.
 """
 
 from __future__ import annotations
@@ -12,10 +12,17 @@ import contextlib
 import tempfile
 from typing import TYPE_CHECKING
 
-from dev_org.core.branches import GENERATED_FILES, KEYWISE_MERGED_FILES, MEND_TITLE_MARK
-from dev_org.gateway.github.client import JSON, MendSide, rebase_taking_main
-from dev_org.gateway.github.pulls import GitHubPullsMixin
-from dev_org.gateway.github.shapes import base_ref, compared_files, head_sha, is_dirty, merge_base, tree_files
+from dev_org.adapters.gateway.github.client import JSON, MendSide, rebase_taking_main
+from dev_org.adapters.gateway.github.pulls import GitHubPullsMixin
+from dev_org.adapters.gateway.github.shapes import (
+    base_ref,
+    compared_files,
+    head_sha,
+    is_dirty,
+    merge_base,
+    tree_files,
+)
+from dev_org.model.names.branches import GENERATED_FILES, KEYWISE_MERGED_FILES, MEND_TITLE_MARK
 
 #: The subject of the commit a conflict repair pushes after regenerating the
 #: machine-written files from main (t-GH-868 AC1). The commit keeps the type

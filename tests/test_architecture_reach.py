@@ -18,52 +18,50 @@ if TYPE_CHECKING:
 #: Core modules nothing running reaches yet, each with the open issue whose closing takes it off the list.
 UNWIRED_CORE: dict[str, str] = {
     **{
-        f"dev_org.core.{name}": "wired in or removed: issue #2036"
+        f"dev_org.{name}": "wired in or removed: issue #2036"
         for name in [
-            "blind_judge",
-            "blind_questions",
-            "blind_test",
-            "board_review",
-            "budget",
-            "build",
-            "builder_test",
-            "contract_talk",
-            "delivery.issue_text",
-            "delivery.quality_proof",
-            "generation_lock",
-            "held_out",
-            "iteration",
-            "left_out",
-            "module_experts",
-            "partial_end",
-            "scorecard",
-            "slice_merge",
-            "slicing",
-            "task_set",
-            "tolerance",
-            "version",
-            "view_demo",
-            "workspace_prune",
+            "core.generation.judge.blind_judge",
+            "core.generation.judge.blind_questions",
+            "core.generation.judge.blind_test",
+            "core.board.issues.board_review",
+            "core.generation.build.budget",
+            "core.generation.build.build",
+            "core.generation.build.builder_test",
+            "core.plan.modules.contract_talk",
+            "core.delivery.steps.delivery.issue_text",
+            "core.delivery.steps.delivery.quality_proof",
+            "core.generation.build.held_out",
+            "core.generation.build.iteration",
+            "core.generation.build.left_out",
+            "core.plan.modules.module_experts",
+            "core.delivery.attempts.partial_end",
+            "core.generation.judge.scorecard",
+            "core.generation.build.slice_merge",
+            "core.generation.build.slicing",
+            "core.generation.build.task_set",
+            "core.generation.judge.tolerance",
+            "core.generation.switch.version",
+            "core.delivery.workspace.workspace_prune",
         ]
     },
-    "dev_org.core.inbox": (
+    "dev_org.core.plan.groom.inbox": (
         "the board read holds a stranger's issue already; journalling the "
         "owner's accept or turn-down waits on who added the label (issue #4376)"
     ),
-    "dev_org.core.comments.inbox": (
+    "dev_org.core.merge.gate.comments.inbox": (
         "the author can only be answered once the running program sees the "
-        "owner's decision, as dev_org.core.inbox waits (issue #4592)"
+        "owner's decision, as dev_org.core.plan.groom.inbox waits (issue #4592)"
     ),
-    "dev_org.core.inbox_edits": (
+    "dev_org.core.plan.groom.inbox_edits": (
         "a later edit can only wait as a proposal once the running program "
-        "knows which outside issues were accepted, as dev_org.core.inbox waits (issue #4591)"
+        "knows which outside issues were accepted, as dev_org.core.plan.groom.inbox waits (issue #4591)"
     ),
-    "dev_org.core.spec_epics": (
+    "dev_org.core.plan.spec.spec_epics": (
         "the reach look-up already serves the spec command through the stored "
         "backlog; this text-only twin waits on epic #4310 (issue #4669)"
     ),
-    "dev_org.core.quality.ratchet": (
-        "the ratchet runs in CI as src/dev_org/core/quality/tests/test_quality_ratchet.py, not from a "
+    "dev_org.core.observe.quality.quality.ratchet": (
+        "the ratchet runs in CI as src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet.py, not from a "
         "command or script; it moved out of measure.py unchanged (issue #5255)"
     ),
 }
@@ -127,7 +125,7 @@ def test_every_core_module_is_reached_by_the_running_program() -> None:
 
     Issues #1957, #1982 and #1984 each added a core module whose own tests
     passed while no command loaded it. The reach starts at ``dev_org.cli``,
-    every module under ``dev_org/commands/`` and the ``scripts/`` CI runs;
+    every module under ``dev_org/entries/commands/`` and the ``scripts/`` CI runs;
     tests do not count.
     """
     unreached = unreached_core(SRC, ROOT / "scripts")

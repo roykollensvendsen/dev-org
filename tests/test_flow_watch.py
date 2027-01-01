@@ -19,9 +19,9 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.flow.unexplained_idle import GRACE
-from dev_org.core.idle_watch.idle import IdleWatch
-from dev_org.loop_wiring.stall_facts import unexplained_idle_sink
+from dev_org.core.observe.flow.flow.unexplained_idle import GRACE
+from dev_org.core.observe.watch.idle_watch.idle import IdleWatch
+from dev_org.service.loop.loop_wiring.stall_facts import unexplained_idle_sink
 
 TRACE = Path(__file__).parent / "data" / "idle_spells" / "3534_split_keeps_failing.jsonl"
 

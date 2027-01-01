@@ -10,16 +10,16 @@ import pytest
 from rich.console import Console
 from textual.app import App, ComposeResult
 
-from dev_org.core.quality import deliveries as quality_deliveries
-from dev_org.core.quality import measure as quality_measure
-from dev_org.core.quality import project_store
-from dev_org.follow import module_work
-from dev_org.tui.quality import coupling_trend, screen
-from dev_org.tui.quality import propagation_trend as propagation
-from dev_org.tui.quality.screen import READ_AFTER_S, QualityTab
-from dev_org.tui.tests import shots
-from dev_org.tui.tests.test_top_matches_demo import _text
-from dev_org.tui.tests.test_tui_quality_modules import DOC
+from dev_org.core.observe.quality.quality import deliveries as quality_deliveries
+from dev_org.core.observe.quality.quality import measure as quality_measure
+from dev_org.core.observe.quality.quality import project_store
+from dev_org.entries.tui.quality import coupling_trend, screen
+from dev_org.entries.tui.quality import propagation_trend as propagation
+from dev_org.entries.tui.quality.screen import READ_AFTER_S, QualityTab
+from dev_org.entries.tui.tests import shots
+from dev_org.entries.tui.tests.test_top_matches_demo import _text
+from dev_org.entries.tui.tests.test_tui_quality_modules import DOC
+from dev_org.service.journal.follow import module_work
 
 if TYPE_CHECKING:
     from pathlib import Path

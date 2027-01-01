@@ -16,13 +16,13 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
-from dev_org import cli_view
-from dev_org.core import show_door
+from dev_org.core.board.issues import show_door
+from dev_org.entries.cli import cli_view
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-    from dev_org.state.models import Event
+    from dev_org.foundation.state.models import Event
 
 
 @dataclass(frozen=True)

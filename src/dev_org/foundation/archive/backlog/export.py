@@ -23,12 +23,12 @@ import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from dev_org.state.models import BacklogTask
+from dev_org.foundation.state.models import BacklogTask
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.store import BacklogStore
 
 #: The versioned format an export carries (docs/design/own-backlog.md). It
 #: adds to today's ``dev-org.work.v1`` what that lacks: the dependencies and
@@ -60,7 +60,7 @@ def export(store: BacklogStore) -> dict[str, Any]:
     keep and a move to another dev-org. ``changes`` holds every kept change in
     stored order: its task, the fields it set, who made it and when. The
     document holds those four fields only, the layout
-    ``src/dev_org/gateway/tests/test_work_export_v2.py`` pins.
+    ``src/dev_org/adapters/gateway/tests/test_work_export_v2.py`` pins.
     """
     return {
         "schema": SCHEMA,

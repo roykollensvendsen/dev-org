@@ -13,8 +13,8 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.policy import MERGE, PUBLISH_BRANCH, ROLLOUT, Evaluation, PolicyEngine, Rule, engine
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.foundation.policy import MERGE, PUBLISH_BRANCH, ROLLOUT, Evaluation, PolicyEngine, Rule, engine
 
 ENGINE = PolicyEngine(
     version="7",

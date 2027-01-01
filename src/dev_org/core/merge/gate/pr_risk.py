@@ -19,16 +19,16 @@ import contextlib
 import logging
 from typing import TYPE_CHECKING, Protocol, cast
 
-from dev_org.core.ci_hold import changes_ci
-from dev_org.core.merge import higher_risk, risk_from_declaration, risk_from_labels
-from dev_org.core.risk import RiskClassifier
-from dev_org.core.schema_change import is_migration, only_adds
-from dev_org.core.type_only import first_real_change
+from dev_org.core.merge.gate.ci_hold import changes_ci
+from dev_org.core.merge.gate.risk import RiskClassifier
+from dev_org.core.merge.steps.merge import higher_risk, risk_from_declaration, risk_from_labels
+from dev_org.model.results.schema_change import is_migration, only_adds
+from dev_org.model.results.type_only import first_real_change
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from dev_org.core.change_frame import RiskClass
+    from dev_org.core.generation.switch.change_frame import RiskClass
 
 _LOG = logging.getLogger(__name__)
 

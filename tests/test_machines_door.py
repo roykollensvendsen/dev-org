@@ -10,14 +10,14 @@ from typing import Any
 import pytest
 from tests import test_architecture as rules
 
-from dev_org import machines_choice
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.agents.ssh import NodeLanes
-from dev_org.commands import node_work, node_work_wiring
-from dev_org.core import machines_door
-from dev_org.core.quality import measure
-from dev_org.core.quality import profile as quality_profile
-from dev_org.providers import spend
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.adapters.agents.ssh import NodeLanes
+from dev_org.adapters.machines.providers import spend
+from dev_org.core.observe.quality.quality import measure
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.entries.commands.work import node_work, node_work_wiring
+from dev_org.model.machines import machines_door
+from dev_org.service.hosts import machines_choice
 
 #: The packages the quality profile files under the machines layer.
 MACHINES = {name for name, layer in quality_profile.CLEAN.members.items() if layer == "machines"}
@@ -25,28 +25,30 @@ MACHINES = {name for name, layer in quality_profile.CLEAN.members.items() if lay
 
 def test_no_command_imports_the_machines_layer() -> None:
     """AC1: the measure finds no command shortcut into the runtime or the providers."""
-    assert {"providers", "runtime"} == MACHINES
+    assert {"adapters.machines.providers", "adapters.machines.runtime"} == MACHINES
     doc = measure.measure(rules.SRC, adapter=PythonAdapter())
-    commands = [m for m in doc["modules"] if m["module"].startswith("commands.")]
+    commands = [m for m in doc["modules"] if m["module"].startswith("entries.commands.")]
     assert commands
     assert not [s for m in commands for s in m["shortcut_lines"] if s["to"] in MACHINES]
 
 
 def test_the_core_door_imports_no_adapter_and_the_choice_sits_in_the_service_layer(tmp_path: Path) -> None:
     """AC2: the door names no adapter, even for a type; the service layer picks the adapters."""
-    shutil.copy(rules.CORE / "machines_door.py", tmp_path)
+    shutil.copy(rules.SRC / "model" / "machines" / "machines_door.py", tmp_path)
     assert rules.forbidden_imports(tmp_path, (*rules.MACHINES, *rules.ENGINES_AND_BOARDS)) == []
-    assert quality_profile.CLEAN.layer_of("core.machines_door") == "core-common"
-    assert quality_profile.CLEAN.layer_of("machines_choice") == "service"
+    assert quality_profile.CLEAN.layer_of("model.machines.machines_door") == "core-common"
+    assert quality_profile.CLEAN.layer_of("service.hosts.machines_choice") == "service"
 
 
 def test_the_architecture_rule_catches_a_command_that_imports_the_machines_again(tmp_path: Path) -> None:
     """AC3: the rule tests/test_architecture.py holds the commands to names a new direct import."""
-    (tmp_path / "late.py").write_text("from dev_org.runtime.capacity import machine_places\n")
+    (tmp_path / "late.py").write_text(
+        "from dev_org.adapters.machines.runtime.capacity import machine_places\n"
+    )
     (tmp_path / "old.py").write_text("import dev_org.machines\n")
-    (tmp_path / "ok.py").write_text("from dev_org.core.machines_door import JobRequest\n")
+    (tmp_path / "ok.py").write_text("from dev_org.model.machines.machines_door import JobRequest\n")
     assert rules.forbidden_imports(tmp_path, rules.FORBIDDEN_IMPORTS["commands"]) == [
-        "late.py: imports dev_org.runtime.capacity.machine_places",
+        "late.py: imports dev_org.adapters.machines.runtime.capacity.machine_places",
         "old.py: imports dev_org.machines",
     ]
 
@@ -93,7 +95,7 @@ def test_the_providers_raise_the_refusal_the_core_names() -> None:
 
 
 #: The two engine-side imports node work held before it used the door (issue #3532).
-OLD_NODE_IMPORTS = "from dev_org.agents.ssh import NodeLanes\nfrom dev_org.agents.ssh.node import ssh_nodes\n"
+OLD_NODE_IMPORTS = "from dev_org.adapters.agents.ssh import NodeLanes\nfrom dev_org.adapters.agents.ssh.node import ssh_nodes\n"
 
 
 def _imported(module: Any) -> set[str]:
@@ -107,9 +109,9 @@ def test_node_work_gets_its_ssh_lanes_through_the_door(
 ) -> None:
     """Issue #3532 AC1: no engine-side import is left, and the door's choice supplies machines and lanes."""
     imported = _imported(node_work) | _imported(node_work_wiring)
-    assert not [name for name in imported if name.startswith("dev_org.agents")]
-    assert "dev_org.core.machines_door" in _imported(node_work)
-    assert "dev_org.machines_choice" in _imported(node_work_wiring)
+    assert not [name for name in imported if name.startswith("dev_org.adapters.agents")]
+    assert "dev_org.model.machines.machines_door" in _imported(node_work)
+    assert "dev_org.service.hosts.machines_choice" in _imported(node_work_wiring)
     asked: list[str] = []
 
     def lanes_running(command: str) -> Any:
@@ -129,7 +131,7 @@ def test_node_work_gets_its_ssh_lanes_through_the_door(
 def _shortcuts(src: Path) -> tuple[int, list[str]]:
     """The system's shortcut count, and the names node work reaches by one."""
     doc = measure.measure(src, adapter=PythonAdapter())
-    node = [m for m in doc["modules"] if m["module"].startswith("commands.node_work")]
+    node = [m for m in doc["modules"] if m["module"].startswith("entries.commands.work.node_work")]
     assert node
     return doc["system"]["shortcuts"], [line["name"] for m in node for line in m["shortcut_lines"]]
 
@@ -140,8 +142,8 @@ def test_node_work_adds_no_shortcut_and_its_old_imports_would_add_two(tmp_path: 
     assert names == []
     before = tmp_path / "dev_org"
     shutil.copytree(rules.SRC, before, ignore=shutil.ignore_patterns("__pycache__"))
-    with (before / "commands" / "node_work.py").open("a", encoding="utf-8") as command:
+    with (before / "entries" / "commands" / "work" / "node_work.py").open("a", encoding="utf-8") as command:
         command.write(OLD_NODE_IMPORTS)
     old_count, old_names = _shortcuts(before)
-    assert old_names == ["agents.ssh.NodeLanes", "agents.ssh.node.ssh_nodes"]
+    assert old_names == ["adapters.agents.ssh.NodeLanes", "adapters.agents.ssh.node.ssh_nodes"]
     assert old_count - count == 2

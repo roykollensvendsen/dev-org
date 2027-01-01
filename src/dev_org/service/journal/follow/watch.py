@@ -16,20 +16,31 @@ from typing import TYPE_CHECKING, Protocol
 
 import psycopg
 
-from dev_org import settings, text_fit
-from dev_org.core.work_view import WorkView
-from dev_org.follow.context import ENDS, told_by
-from dev_org.follow.steps import _collapse_steps, _fitted_lines, _read_note, _render_follow_lines
-from dev_org.profile import hub_credentialed, require_hub_dsn
-from dev_org.trace_records.recovery import RecoveryStore
-from dev_org.trace_records.trace import TraceRecords, _parse_ts, load_trace, read_trace_records
+from dev_org.core.board.issues.work_view import WorkView
+from dev_org.foundation.state.trace_records.recovery import RecoveryStore
+from dev_org.foundation.state.trace_records.trace import (
+    TraceRecords,
+    _parse_ts,
+    load_trace,
+    read_trace_records,
+)
+from dev_org.foundation.support import text_fit
+from dev_org.foundation.support.profile import hub_credentialed, require_hub_dsn
+from dev_org.service import settings
+from dev_org.service.journal.follow.context import ENDS, told_by
+from dev_org.service.journal.follow.steps import (
+    _collapse_steps,
+    _fitted_lines,
+    _read_note,
+    _render_follow_lines,
+)
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable
 
-    from dev_org.state.models import Event
-    from dev_org.state.store import EventStore
+    from dev_org.foundation.state.models import Event
+    from dev_org.foundation.state.store import EventStore
 
 #: How to read events from an open hub connection, read-only. The caller that
 #: joins dev-org's parts sets it; follow knows only the event contract.

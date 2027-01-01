@@ -3,7 +3,7 @@
 A pull request that changes a Quality view waits for a person to compare it
 with ``docs/design/tui-demo/quality_demo.py``, the demo the owner approved.
 On 23.12 that meant drawing the demo by hand. Each of the demo's views is
-drawn here at the size of :mod:`dev_org.tui.shots_views`, and named
+drawn here at the size of :mod:`dev_org.entries.tui.shots_views`, and named
 ``demo-`` and the view's picture name, so the pull request's comment can
 show the demo beside the view.
 
@@ -19,13 +19,13 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.tui import shots_views
+from dev_org.entries.tui import shots_views
 
 if TYPE_CHECKING:
     from types import ModuleType
 
 #: The approved demo, in the checkout that draws the pictures.
-DEMO = Path(__file__).resolve().parents[3] / "docs" / "design" / "tui-demo" / "quality_demo.py"
+DEMO = Path(__file__).resolve().parents[4] / "docs" / "design" / "tui-demo" / "quality_demo.py"
 #: The draft's kept picture of dev-org's decoupling (issue #5213), below the demo's own folder.
 DECOUPLING_SHOT = Path("shots", "quality", "draft-decoupling-dev-org.svg")
 #: The first part of a demo picture's name; the rest is the view's own picture name.

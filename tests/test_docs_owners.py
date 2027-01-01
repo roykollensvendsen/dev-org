@@ -7,7 +7,7 @@ from collections import Counter
 from typing import TYPE_CHECKING, Any
 
 from dev_org import cli
-from dev_org.commands import docs_owners
+from dev_org.entries.commands import docs_owners
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -87,9 +87,11 @@ def test_the_output_gives_each_module_the_headings_and_notes_it_owns(
 
 def test_a_nested_module_takes_the_mention_of_its_own_folder() -> None:
     """A mention of ``core/quality/`` counts for the inner module, not for ``core``."""
-    found = docs_owners.matcher(["dev_org.core", "dev_org.core.quality"])
-    text = "see src/dev_org/core/quality/profile.py, dev_org.core.quality and core/"
-    assert docs_owners.mentions(text, found) == Counter({"dev_org.core.quality": 2, "dev_org.core": 1})
+    found = docs_owners.matcher(["dev_org.core", "dev_org.core.observe.quality.quality"])
+    text = "see src/dev_org/core/observe/quality/quality/profile.py, dev_org.core.observe.quality.quality and core/"
+    assert docs_owners.mentions(text, found) == Counter(
+        {"dev_org.core.observe.quality.quality": 2, "dev_org.core": 1}
+    )
 
 
 def test_a_close_race_is_shared() -> None:

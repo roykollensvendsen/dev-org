@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.agents.protocol import Capabilities
+from dev_org.adapters.agents.protocol import Capabilities
 from dev_org.core import NodeRegistry, TaskRequirements
 
 T0 = datetime(2026, 11, 27, 10, 0, tzinfo=UTC)

@@ -12,13 +12,13 @@ from typing import TYPE_CHECKING
 
 from tests.test_architecture_service_adapters import SRC
 
-from dev_org import look_wiring
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.attempts.steps import start_once_seamed
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.quality.diagram import edges_of
-from dev_org.gateway.clock import Clock
-from dev_org.gateway.tests.test_seams import seam
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.adapters.gateway.clock import Clock
+from dev_org.adapters.gateway.tests.test_seams import seam
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.observe.quality.quality.diagram import edges_of
+from dev_org.service.board import look_wiring
+from dev_org.service.delivery.attempts.steps import start_once_seamed
 
 if TYPE_CHECKING:
     import types
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
     import pytest
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 __all__ = ["seam"]
 
@@ -47,8 +47,8 @@ class _FakeLoop:
 def test_the_attempts_no_longer_import_the_board_loop() -> None:
     """AC1, AC3: no import edge runs from the attempts to the board loop."""
     edges = edges_of(SRC / "dev_org", PythonAdapter())
-    assert ("attempts", "core.board_loop") not in edges
-    assert ("look_wiring", "core.board_loop") in edges
+    assert ("service.delivery.attempts", "core.board.loop.board_loop") not in edges
+    assert ("service.board.look_wiring", "core.board.loop.board_loop") in edges
 
 
 def test_the_look_runs_the_loop_its_caller_builds(seam: types.SimpleNamespace) -> None:

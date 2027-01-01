@@ -6,7 +6,7 @@ import threading
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.commands import stats_github
+from dev_org.entries.commands.stats import stats_github
 
 if TYPE_CHECKING:
     from pathlib import Path

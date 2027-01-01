@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.spec_coverage import requirement_ids
+from dev_org.model.backlog.spec_coverage import requirement_ids
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

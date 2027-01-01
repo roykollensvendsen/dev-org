@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.commands.modules import Use, graph_lines, read_modules, within
-from dev_org.core.places import parse_limits
-from dev_org.loop_control import machine_room
-from dev_org.runtime import capacity, disk_guard
-from dev_org.state import forms
+from dev_org.adapters.machines.runtime import capacity, disk_guard
+from dev_org.entries.commands.modules import Use, graph_lines, read_modules, within
+from dev_org.foundation.state import forms
+from dev_org.model.machines.places import parse_limits
+from dev_org.service.loop.loop_control import machine_room
 
-COMMANDS = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "commands"
+COMMANDS = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "entries" / "commands"
 FIXED = capacity.Machine(cores=8, free_memory=6 * 1024**3, free_disk={})
 
 
@@ -57,13 +57,13 @@ def _imports(path: Path) -> list[str]:
 
 
 def _runtime_imports(path: Path) -> list[str]:
-    return [name for name in _imports(path) if within(name, "dev_org.runtime")]
+    return [name for name in _imports(path) if within(name, "dev_org.adapters.machines.runtime")]
 
 
-@pytest.mark.parametrize("command", ["flow.py", "work.py"])
+@pytest.mark.parametrize("command", ["flow/__init__.py", "work/__init__.py"])
 def test_the_command_asks_the_front_door(command: str) -> None:
     """Both commands that need the machine's room take it from the front door."""
-    assert "dev_org.loop_control.machine_room" in _imports(COMMANDS / command)
+    assert "dev_org.service.loop.loop_control.machine_room" in _imports(COMMANDS / command)
 
 
 def test_the_module_list_shows_the_front_door_s_use_of_the_runtime() -> None:
@@ -71,13 +71,13 @@ def test_the_module_list_shows_the_front_door_s_use_of_the_runtime() -> None:
 
     The drawn page is not compared: main redraws it, never a delivery (issue #4315).
     """
-    modules = read_modules(COMMANDS.parent)
-    loop_control = next(module for module in modules if module.name == "dev_org.loop_control")
+    modules = read_modules(COMMANDS.parents[1])
+    loop_control = next(module for module in modules if module.name == "dev_org.service.loop.loop_control")
     assert loop_control.uses is not None
-    assert Use("dev_org.runtime") in loop_control.uses
+    assert Use("dev_org.adapters.machines.runtime") in loop_control.uses
     lines = graph_lines(modules)
-    own_lines = lines[lines.index("dev_org.loop_control") + 1 :]
-    assert "  -> dev_org.runtime [module]" in own_lines[: len(loop_control.uses)]
+    own_lines = lines[lines.index("dev_org.service.loop.loop_control") + 1 :]
+    assert "  -> dev_org.adapters.machines.runtime [module]" in own_lines[: len(loop_control.uses)]
 
 
 def test_no_command_imports_the_runtime() -> None:

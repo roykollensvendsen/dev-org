@@ -17,14 +17,14 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from dev_org.attempts.finish import advance_checking
-from dev_org.attempts.steps import SeamedLook
-from dev_org.state.created_things import REMOTE_BRANCH, CreatedThings
+from dev_org.foundation.state.created_things import REMOTE_BRANCH, CreatedThings
+from dev_org.service.delivery.attempts.finish import advance_checking
+from dev_org.service.delivery.attempts.steps import SeamedLook
 
 if TYPE_CHECKING:
     import pathlib
 
-    from dev_org.attempts.steps import Seams
+    from dev_org.service.delivery.attempts.steps import Seams
 
 NOW = datetime(2027, 1, 1, 12, 0, tzinfo=UTC)
 ISSUE = "7"

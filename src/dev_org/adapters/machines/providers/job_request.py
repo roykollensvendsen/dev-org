@@ -6,6 +6,6 @@ door (issue #3502), so the commands describe a job without importing this layer.
 
 from __future__ import annotations
 
-from dev_org.core.machines_door import JobRequest
+from dev_org.model.machines.machines_door import JobRequest
 
 __all__ = ["JobRequest"]

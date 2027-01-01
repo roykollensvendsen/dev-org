@@ -22,12 +22,12 @@ from typing import TYPE_CHECKING, Self
 import pytest
 from claude_agent_sdk import ResultMessage
 
-from dev_org.agents.claude_code import (
+from dev_org.adapters.agents.claude_code import (
     CLAUDE_CODE_WINDOW,
     ClaudeCodeAdapter,
 )
-from dev_org.agents.protocol import EngineError
-from dev_org.state.models import Attempt, Task
+from dev_org.adapters.agents.protocol import EngineError
+from dev_org.foundation.state.models import Attempt, Task
 
 if TYPE_CHECKING:
     import pathlib
@@ -385,7 +385,7 @@ _MENTIONS = [
     _EDIT_IN_THE_WORKSPACE,
     "grep -rn 'keys.env' src/dev_org",
     "uv run pytest -q tests/test_keys_env.py",
-    "git diff -- src/dev_org/service.py",
+    "git diff -- src/dev_org/service/loop/service.py",
 ]
 
 

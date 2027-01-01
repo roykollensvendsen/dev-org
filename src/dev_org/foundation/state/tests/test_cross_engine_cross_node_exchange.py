@@ -29,12 +29,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.agents.protocol import Capabilities
+from dev_org.adapters.agents.protocol import Capabilities
 from dev_org.core import NodeLeaseService, TaskLifecycle
-from dev_org.core.message_channel import MessageChannel
-from dev_org.state.messages import MessageInbox
-from dev_org.state.models import Attempt, Checkpoint, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.core.run.sessions.message_channel import MessageChannel
+from dev_org.foundation.state.messages import MessageInbox
+from dev_org.foundation.state.models import Attempt, Checkpoint, Task
+from dev_org.foundation.state.store import InMemoryStore
 
 
 class _FakeClock:

@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING
 import _process_guard
 import pytest
 
-from dev_org.core.adapter_contracts.engine import OWNER_ENV
-from dev_org.core.processes import CHECK_ENV
+from dev_org.core.delivery.workspace.processes import CHECK_ENV
+from dev_org.model.contracts.adapter_contracts.engine import OWNER_ENV
 
 if TYPE_CHECKING:
     import pathlib

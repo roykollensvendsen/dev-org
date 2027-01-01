@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org.commands.retry_wiring import TraceGate
-from dev_org.core.board import BoardIssue
-from dev_org.core.failure_diagnosis import CAPPED, DIAGNOSED
-from dev_org.core.retry_gate import UNDIAGNOSED, WAITS_FOR_DIAGNOSIS, RetryGate
+from dev_org.core.delivery.attempts.retry_gate import UNDIAGNOSED, WAITS_FOR_DIAGNOSIS, RetryGate
+from dev_org.core.delivery.failures.failure_diagnosis import CAPPED, DIAGNOSED
+from dev_org.entries.commands.work.retry_wiring import TraceGate
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from pathlib import Path

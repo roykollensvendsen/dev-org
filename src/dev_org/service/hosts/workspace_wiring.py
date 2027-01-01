@@ -1,6 +1,6 @@
 """The housekeeping helpers with the hub and engine pieces they need handed in.
 
-``dev_org.core.workspace`` uses only the state layer and small core modules, so
+``dev_org.core.delivery.workspace.workspace`` uses only the state layer and small core modules, so
 the caller hands it the GitHub pull request lookup and the engine owner mark.
 These two functions do that once, for the service and the audit command.
 It also lists and deletes the delivery branches and reads the work view over
@@ -18,19 +18,20 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org import gh_app_run, hub_repo
-from dev_org.core import workspace
-from dev_org.core.adapter_contracts.engine import OWNER_ENV
-from dev_org.core.board_states import BoardWriteError
-from dev_org.core.work_view import WorkView
-from dev_org.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter, BoardDirError
-from dev_org.gateway.clock import Clock
+from dev_org.adapters.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter, BoardDirError
+from dev_org.adapters.gateway.clock import Clock
+from dev_org.core.board.issues.work_view import WorkView
+from dev_org.core.delivery.workspace import workspace
+from dev_org.foundation.support import hub_repo
+from dev_org.model.board.board_states import BoardWriteError
+from dev_org.model.contracts.adapter_contracts.engine import OWNER_ENV
+from dev_org.service.hosts import gh_app_run
 
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from dev_org.core.adapter_contracts.board import BoardAdapter
-    from dev_org.core.work_view import WorkRecords
+    from dev_org.core.board.issues.work_view import WorkRecords
+    from dev_org.model.contracts.adapter_contracts.board import BoardAdapter
 
 __all__ = [
     "BOARD_DIR_ENV",

@@ -17,12 +17,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, cli_view, loop_control, tmux_view
-from dev_org.commands import status as status_module
-from dev_org.core.board import BoardIssue
-from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions
-from dev_org.core.views import windows
-from dev_org.loop_wiring import tmux as loop_tmux
+from dev_org import cli
+from dev_org.core.observe.views.views import windows
+from dev_org.core.run.sessions.tmux import DEVORG_TMUX_SERVER, TmuxSessions
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands import status as status_module
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop import loop_control, tmux_view
+from dev_org.service.loop.loop_wiring import tmux as loop_tmux
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator

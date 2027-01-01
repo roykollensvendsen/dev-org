@@ -11,10 +11,10 @@ import subprocess
 from typing import TYPE_CHECKING, Any
 
 from dev_org.cli import GROOM_PARTS
-from dev_org.commands import work_groom
-from dev_org.core import attempt_count
-from dev_org.core.board import BoardIssue
-from dev_org.core.idle_groom_round import groom_after_empty_look
+from dev_org.core.plan.groom.idle_groom_round import groom_after_empty_look
+from dev_org.entries.commands.work import work_groom
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.results import attempt_count
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -11,18 +11,18 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, cast
 
-from dev_org import settings
-from dev_org.core.merge import MergeStateStore
-from dev_org.loop_wiring import merge_pass
-from dev_org.loop_wiring.merged_issues import MergedIssues
-from dev_org.loop_wiring.timed_gateway import TimedGateway
+from dev_org.core.merge.steps.merge import MergeStateStore
+from dev_org.service import settings
+from dev_org.service.loop.loop_wiring import merge_pass
+from dev_org.service.loop.loop_wiring.merged_issues import MergedIssues
+from dev_org.service.loop.loop_wiring.timed_gateway import TimedGateway
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     import pytest
 
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
 
 _PR = "71"
 _ISSUE = "710"

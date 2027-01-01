@@ -15,24 +15,24 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.flow.idle_relief import ReworkRelief
-from dev_org.core.flow.relief import ACTION, OUTCOME
-from dev_org.core.idle_watch.idle_relief import check_relieved
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.observe.flow.flow.idle_relief import ReworkRelief
+from dev_org.core.observe.flow.flow.relief import ACTION, OUTCOME
+from dev_org.core.observe.watch.idle_watch.idle_relief import check_relieved
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 _TRACE = (
-    (Path(__file__).resolve().parents[5] / "tests")
+    (Path(__file__).resolve().parents[7] / "tests")
     / "data"
     / "idle_spells"
     / "3541_rework_behind_split.jsonl"
 )
 _BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n\n"
-    "## Expected files\n\n- src/dev_org/core/released_split.py\n\n"
+    "## Expected files\n\n- src/dev_org/model/slices/released_split.py\n\n"
     "## Depends on\n\n- nothing\n"
 )
 #: The criterion's limit, plus the one look a minute that notices it.

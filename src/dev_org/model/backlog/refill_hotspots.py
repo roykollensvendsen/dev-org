@@ -11,14 +11,20 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.backlog_refill import STOCK_PER_LANE, Candidate, free_ready, plan_mended, source_note
-from dev_org.core.board_files import expected_files, lane_files
+from dev_org.model.backlog.backlog_refill import (
+    STOCK_PER_LANE,
+    Candidate,
+    free_ready,
+    plan_mended,
+    source_note,
+)
+from dev_org.model.board.board_files import expected_files, lane_files
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
-    from dev_org.core.backlog_refill import DraftMend, RefillPlan
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.backlog.backlog_refill import DraftMend, RefillPlan
+    from dev_org.model.board.board import BoardIssue
 
 #: How many modules from the top of the hotspot list the refill reads.
 HOTSPOT_TOP = 5

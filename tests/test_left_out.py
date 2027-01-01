@@ -8,7 +8,7 @@ These tests pin both lists against the settled decision OD-GEN-8.
 
 from __future__ import annotations
 
-from dev_org.core import left_out
+from dev_org.core.generation.build import left_out
 
 
 def test_the_seven_capabilities_are_exactly_the_gen_r45_table():

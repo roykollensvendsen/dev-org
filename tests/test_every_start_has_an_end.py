@@ -18,16 +18,16 @@ from typing import TYPE_CHECKING, Any, cast
 import pytest
 from tests.test_stopped_note_posted import CHECKED, ISSUE, NOT_MET, _Board, _Rig
 
-from dev_org import workspace_wiring
-from dev_org.agents.scripted_engine import ScriptedEngine
-from dev_org.attempt_records import save_attempts, state_dir
-from dev_org.commands import stop_issue
-from dev_org.core import checks_handback
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.lifecycle import OUTCOME_COMPLETE, OUTCOME_FAILED, AttemptOutcome, CriterionEvidence
-from dev_org.core.log import FileLogStore, make_record
-from dev_org.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter
-from dev_org.sinks.record_builders import RECORD_BUILDERS, FollowedEvent
+from dev_org.adapters.agents.scripted_engine import ScriptedEngine
+from dev_org.adapters.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter
+from dev_org.core.delivery.checks import checks_handback
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.observe.log.log import FileLogStore, make_record
+from dev_org.entries.commands.stop import stop_issue
+from dev_org.model.board.lifecycle import OUTCOME_COMPLETE, OUTCOME_FAILED, AttemptOutcome, CriterionEvidence
+from dev_org.service.delivery.attempt_records import save_attempts, state_dir
+from dev_org.service.hosts import workspace_wiring
+from dev_org.service.journal.sinks.record_builders import RECORD_BUILDERS, FollowedEvent
 
 if TYPE_CHECKING:
     import pathlib
@@ -120,7 +120,7 @@ def _rig(place: pathlib.Path, folder: pathlib.Path, monkeypatch: pytest.MonkeyPa
 def _judged(monkeypatch: pytest.MonkeyPatch, kind: str, evidence: str) -> None:
     """Judge the next attempt's pull request as ``kind`` with this evidence."""
     judged = AttemptOutcome(kind, (CriterionEvidence(1, "a criterion", evidence),))
-    monkeypatch.setattr("dev_org.core.delivery.attempt.attempt_outcome", lambda **_: judged)
+    monkeypatch.setattr("dev_org.core.delivery.steps.delivery.attempt.attempt_outcome", lambda **_: judged)
 
 
 def _deliver(rig: _Rig, ending: str, attempt_id: str) -> None:

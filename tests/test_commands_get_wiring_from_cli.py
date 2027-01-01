@@ -12,11 +12,14 @@ import pathlib
 
 import pytest
 
-from dev_org import cli, delivery_wiring, look_wiring
-from dev_org.commands import wiring
+from dev_org import cli
+from dev_org.entries.commands import wiring
+from dev_org.service.board import look_wiring
+from dev_org.service.delivery import delivery_wiring
 
-_COMMANDS = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "commands"
-_HANDED = ("loop_once", "sandbox", "dry_run")
+_COMMANDS = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "entries" / "commands"
+#: The three commands, by their file below the package's ``entries`` folder.
+_HANDED = ("commands/work/loop_once", "commands/sandbox", "cli/dry_run")
 
 
 def _imported_names(path: pathlib.Path) -> set[str]:
@@ -34,15 +37,17 @@ def _imported_names(path: pathlib.Path) -> set[str]:
 def test_the_three_commands_no_longer_import_the_delivery_wiring() -> None:
     """AC1, AC2: none of the three commands names the delivery wiring on an import line."""
     importing = [
-        name for name in _HANDED if "dev_org.delivery_wiring" in _imported_names(_COMMANDS / f"{name}.py")
+        name
+        for name in _HANDED
+        if "dev_org.service.delivery.delivery_wiring" in _imported_names(_COMMANDS.parent / f"{name}.py")
     ]
     assert importing == []
 
 
 def test_the_one_look_start_no_longer_imports_the_look_wiring() -> None:
     """Issue #5427 AC1, AC2: the one-look start names the look wiring on no import line."""
-    imported = _imported_names(_COMMANDS / "loop_once.py")
-    assert not any(name.startswith("dev_org.look_wiring") for name in imported)
+    imported = _imported_names(_COMMANDS / "work" / "loop_once.py")
+    assert not any(name.startswith("dev_org.service.board.look_wiring") for name in imported)
 
 
 def test_the_command_line_hands_in_the_attempt_parts() -> None:
@@ -85,11 +90,17 @@ def test_a_command_before_any_hand_in_says_so(monkeypatch: pytest.MonkeyPatch) -
         wiring.delivery_wiring()
 
 
-@pytest.mark.parametrize("name", ["flow_lessons", "learning_wiring", "merge"])
+@pytest.mark.parametrize(
+    "name",
+    ["entries/commands/flow/flow_lessons", "entries/cli/learning_wiring", "entries/commands/merge/__init__"],
+)
 def test_the_flow_lessons_learning_step_and_merge_command_import_no_loop_wiring(name: str) -> None:
     """Issue #3322: these commands take their ready parts from the command line, not the loop wiring."""
-    imported = _imported_names(_COMMANDS / f"{name}.py")
-    assert not any(module.startswith(("dev_org.loop_wiring", "dev_org.gateway")) for module in imported)
+    imported = _imported_names(_COMMANDS.parents[1] / f"{name}.py")
+    assert not any(
+        module.startswith(("dev_org.service.loop.loop_wiring", "dev_org.adapters.gateway"))
+        for module in imported
+    )
 
 
 def test_the_command_line_hands_in_the_flow_lesson_learning_and_merge_parts() -> None:

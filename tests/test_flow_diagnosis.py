@@ -11,15 +11,15 @@ from pathlib import Path
 
 import pytest
 
-from dev_org import attempt_time
-from dev_org.agents.session_history import claude_code_folder
-from dev_org.commands import diagnose as command
-from dev_org.core.ci_handback import stop_after_merge
-from dev_org.core.flow.diagnosis import Transcripts, diagnose, issue_durations
-from dev_org.core.flow.response import explained
-from dev_org.core.issue_diagnosis import IssueDiagnosis
-from dev_org.state import forms
-from dev_org.trace_records import trace as follow_trace
+from dev_org.adapters.agents.session_history import claude_code_folder
+from dev_org.core.delivery.failures.issue_diagnosis import IssueDiagnosis
+from dev_org.core.merge.ci.ci_handback import stop_after_merge
+from dev_org.core.observe.flow.flow.diagnosis import Transcripts, diagnose, issue_durations
+from dev_org.core.observe.flow.flow.response import explained
+from dev_org.entries.commands import diagnose as command
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.trace_records import trace as follow_trace
+from dev_org.service.delivery import attempt_time
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 SINCE = NOW - timedelta(hours=2)

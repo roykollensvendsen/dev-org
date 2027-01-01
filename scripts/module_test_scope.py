@@ -18,7 +18,7 @@ The answer is `all` when a changed file lies
 outside every declared module, when it is a file every test depends on
 (`pyproject.toml`, `uv.lock`, `conftest.py`, anything under
 `.github/`), when a `module.toml` changed, or when an affected module names
-no tests. The reaching rule is `src/dev_org/core/module_tests.py`, loaded by
+no tests. The reaching rule is `src/dev_org/core/delivery/checks/module_tests.py`, loaded by
 its path so the script runs before the project is installed.
 """
 
@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from types import ModuleType
 
 ROOT = Path(__file__).resolve().parent.parent
-RULE = ROOT / "src" / "dev_org" / "core" / "module_tests.py"
+RULE = ROOT / "src" / "dev_org" / "core" / "delivery" / "checks" / "module_tests.py"
 WHOLE = "all"
 #: Files every test depends on; a change to one runs the whole suite.
 SHARED_FILES = ("pyproject.toml", "uv.lock", "conftest.py")

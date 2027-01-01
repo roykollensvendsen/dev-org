@@ -1,0 +1,14 @@
+# Which machine, hub and GitHub identity a run uses.
+# A domain folder of ADR-DEV-047. It may import a sibling domain of its layer only
+# when it is listed under uses, and the siblings listed sit earlier in the layer's
+# domain order; the lower layers it reads are listed as well.
+
+[module]
+name = "dev_org.service.hosts"
+purpose = "Which machine, hub and GitHub identity a run uses."
+# No uses yet: listing them turns on the full import check, which this code
+# did not have before the move and does not pass; an issue turns it on.
+
+# Who looks after the domain folder: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"

@@ -7,7 +7,7 @@ even when its author armed GitHub's auto-merge, and the pass says why.
 
 from __future__ import annotations
 
-from dev_org.core.merge import MergePolicy, MergeService, MergeState, PullRequest
+from dev_org.core.merge.steps.merge import MergePolicy, MergeService, MergeState, PullRequest
 
 #: A branch only dev-org's own record opens.
 OWN_BRANCH = "devorg-t-GH-11-fix"

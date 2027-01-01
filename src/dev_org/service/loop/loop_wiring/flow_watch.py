@@ -10,40 +10,45 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.backlog_groom import groom_needs
-from dev_org.core.decision_hold import read_statuses
-from dev_org.core.flow.fix_effect import FixEffectWatch
-from dev_org.core.flow.hold_and_move_on import EVENTS as TIMED_HOLD_EVENTS
-from dev_org.core.flow.hold_and_move_on import HoldAndMoveOn
-from dev_org.core.flow.hold_failing_split import HOLD_LABEL
-from dev_org.core.flow.idle_relief import ReworkRelief
-from dev_org.core.flow.lift_held_split import LIFT_EVENTS, LiftHeldSplit
-from dev_org.core.flow.losses_daily import DailyLosses
-from dev_org.core.flow.losses_daily import read_records as read_losses_records
-from dev_org.core.flow.rate import read_flow_records, watched
-from dev_org.core.flow.ready_top_blocker import EVENTS as READY_EVENTS
-from dev_org.core.flow.ready_top_blocker import ReadyTopBlocker
-from dev_org.core.flow.same_test_hold import EVENTS as SAME_TEST_EVENTS
-from dev_org.core.flow.same_test_hold import HOLD_LABEL as SAME_TEST_LABEL
-from dev_org.core.flow.same_test_hold import MOVE_EVENTS, HoldSameTest, MoveSameTestHold, with_failure
-from dev_org.core.flow.set_aside_report import EVENTS as SET_ASIDE_EVENTS
-from dev_org.core.flow.set_aside_report import GROWING as SET_ASIDE_GROWING
-from dev_org.core.flow.set_aside_report import DailySetAside
-from dev_org.core.flow.silent_rule import EVENTS as SILENT_EVENTS
-from dev_org.core.flow.silent_rule import SILENT as RULE_SILENT
-from dev_org.core.flow.silent_rule import SilentRuleWatch
-from dev_org.core.flow.stale_quality import StaleQualityWatch, moment
-from dev_org.core.flow.stopped_count import GROWING as STOPPED_GROWING
-from dev_org.core.flow.stopped_count import StoppedCountWatch
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
-from dev_org.core.quality import history as quality_history
-from dev_org.core.quality import measure as quality_measure
-from dev_org.loop_wiring.flow_lesson import file_lesson
+from dev_org.core.observe.flow.flow.fix_effect import FixEffectWatch
+from dev_org.core.observe.flow.flow.hold_and_move_on import EVENTS as TIMED_HOLD_EVENTS
+from dev_org.core.observe.flow.flow.hold_and_move_on import HoldAndMoveOn
+from dev_org.core.observe.flow.flow.hold_failing_split import HOLD_LABEL
+from dev_org.core.observe.flow.flow.idle_relief import ReworkRelief
+from dev_org.core.observe.flow.flow.lift_held_split import LIFT_EVENTS, LiftHeldSplit
+from dev_org.core.observe.flow.flow.losses_daily import DailyLosses
+from dev_org.core.observe.flow.flow.losses_daily import read_records as read_losses_records
+from dev_org.core.observe.flow.flow.rate import read_flow_records, watched
+from dev_org.core.observe.flow.flow.ready_top_blocker import EVENTS as READY_EVENTS
+from dev_org.core.observe.flow.flow.ready_top_blocker import ReadyTopBlocker
+from dev_org.core.observe.flow.flow.same_test_hold import EVENTS as SAME_TEST_EVENTS
+from dev_org.core.observe.flow.flow.same_test_hold import HOLD_LABEL as SAME_TEST_LABEL
+from dev_org.core.observe.flow.flow.same_test_hold import (
+    MOVE_EVENTS,
+    HoldSameTest,
+    MoveSameTestHold,
+    with_failure,
+)
+from dev_org.core.observe.flow.flow.set_aside_report import EVENTS as SET_ASIDE_EVENTS
+from dev_org.core.observe.flow.flow.set_aside_report import GROWING as SET_ASIDE_GROWING
+from dev_org.core.observe.flow.flow.set_aside_report import DailySetAside
+from dev_org.core.observe.flow.flow.silent_rule import EVENTS as SILENT_EVENTS
+from dev_org.core.observe.flow.flow.silent_rule import SILENT as RULE_SILENT
+from dev_org.core.observe.flow.flow.silent_rule import SilentRuleWatch
+from dev_org.core.observe.flow.flow.stale_quality import StaleQualityWatch, moment
+from dev_org.core.observe.flow.flow.stopped_count import GROWING as STOPPED_GROWING
+from dev_org.core.observe.flow.flow.stopped_count import StoppedCountWatch
+from dev_org.core.observe.quality.quality import history as quality_history
+from dev_org.core.observe.quality.quality import measure as quality_measure
+from dev_org.model.backlog.backlog_groom import groom_needs
+from dev_org.model.backlog.decision_hold import read_statuses
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, READY_LABEL
+from dev_org.service.loop.loop_wiring.flow_lesson import file_lesson
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 
 def rework_relief() -> ReworkRelief:

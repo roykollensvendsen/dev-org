@@ -31,13 +31,26 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, settings
-from dev_org.backlog import backup_write
-from dev_org.commands import durable_store, work_import
-from dev_org.profile import ProfileError, hide_store_password, hub_credentialed, require_hub_dsn
-from dev_org.state import MAX_DUMP_AGE_DAYS, BackupCheck, BackupError, BackupService, CheckResult, forms
-from dev_org.state.models import Event
-from dev_org.state.trace_file import append_record
+from dev_org.entries.cli import cli_shell, durable_store
+from dev_org.entries.commands.work import work_import
+from dev_org.foundation.archive.backlog import backup_write
+from dev_org.foundation.state import (
+    MAX_DUMP_AGE_DAYS,
+    BackupCheck,
+    BackupError,
+    BackupService,
+    CheckResult,
+    forms,
+)
+from dev_org.foundation.state.models import Event
+from dev_org.foundation.state.trace_file import append_record
+from dev_org.foundation.support.profile import (
+    ProfileError,
+    hide_store_password,
+    hub_credentialed,
+    require_hub_dsn,
+)
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     import argparse
@@ -139,7 +152,7 @@ def _check() -> int:
     The newest dump is restored into a database of its own and its per-table row
     counts read back (what the dump holds); the database is then removed, so the
     real store is never written to. A dump that fails to restore, or a newest
-    dump older than :data:`~dev_org.state.backup_check.MAX_DUMP_AGE_DAYS` days,
+    dump older than :data:`~dev_org.foundation.state.backup_check.MAX_DUMP_AGE_DAYS` days,
     exits 1 and journals a ``store.backup_checked`` event naming the failure, so
     ``dev-org doctor`` shows it. Exits 3 when the hub credentials do not reach
     the store.

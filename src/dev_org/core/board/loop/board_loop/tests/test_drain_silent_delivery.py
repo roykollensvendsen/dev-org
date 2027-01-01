@@ -19,12 +19,12 @@ import pytest
 from tests.loop_lanes import wait_for_lanes
 from tests.test_loop_restart_adopts import Recorded, issue
 
-from dev_org.commands.silence_wiring import TraceSilence, has_live_process
-from dev_org.core import attempt_claim
-from dev_org.core.board_loop import BoardLoop, silent_lanes
-from dev_org.core.board_loop.silent_lanes import STALLED_EVENT, SilenceWatch, is_silent
-from dev_org.core.board_loop.tests import test_board_loop_fill_lanes as fill_lanes
-from dev_org.runtime import check_box
+from dev_org.adapters.machines.runtime import check_box
+from dev_org.core.board.loop.board_loop import BoardLoop, silent_lanes
+from dev_org.core.board.loop.board_loop.silent_lanes import STALLED_EVENT, SilenceWatch, is_silent
+from dev_org.core.board.loop.board_loop.tests import test_board_loop_fill_lanes as fill_lanes
+from dev_org.core.delivery.attempts import attempt_claim
+from dev_org.entries.commands.work.silence_wiring import TraceSilence, has_live_process
 
 if TYPE_CHECKING:
     import pathlib

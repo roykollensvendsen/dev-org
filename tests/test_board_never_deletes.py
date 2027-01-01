@@ -66,13 +66,15 @@ self._run("api", "-X", "DELETE", f"repos/{self._repo}/git/refs/heads/{name}")
 
 def _planted(folder: Path, text: str) -> Path:
     """A source folder that holds one made-up file with this text."""
-    (folder / "gateway").mkdir()
-    (folder / "gateway" / "planted.py").write_text(text, encoding="utf-8")
+    (folder / "adapters" / "gateway").mkdir(parents=True)
+    (folder / "adapters" / "gateway" / "planted.py").write_text(text, encoding="utf-8")
     return folder
 
 
 def test_the_product_deletes_only_a_label_on_an_issue_or_a_branch() -> None:
-    assert (SRC / "gateway" / "github" / "pulls.py").is_file()  # the scan has the real source to read
+    assert (
+        SRC / "adapters" / "gateway" / "github" / "pulls.py"
+    ).is_file()  # the scan has the real source to read
 
     check_deletes(SRC)
 
@@ -83,5 +85,5 @@ def test_the_allowed_deletes_pass(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("call", FORBIDDEN.values(), ids=FORBIDDEN.keys())
 def test_each_forbidden_delete_is_named_by_file_and_line(tmp_path: Path, call: str) -> None:
-    with pytest.raises(AssertionError, match=r"'gateway/planted\.py:4'"):
+    with pytest.raises(AssertionError, match=r"'adapters/gateway/planted\.py:4'"):
         check_deletes(_planted(tmp_path, f"{ALLOWED}{call}\n"))

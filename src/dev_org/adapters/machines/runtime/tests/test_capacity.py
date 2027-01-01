@@ -15,10 +15,17 @@ from pathlib import Path
 import pytest
 from tests.test_board_loop import issue
 
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.limits import LimitsError, Places, lane_refusal, lanes_for, lanes_line, parse_limits
-from dev_org.runtime import capacity
-from dev_org.runtime.capacity import Machine, count_places
+from dev_org.adapters.machines.runtime import capacity
+from dev_org.adapters.machines.runtime.capacity import Machine, count_places
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.limits import (
+    LimitsError,
+    Places,
+    lane_refusal,
+    lanes_for,
+    lanes_line,
+    parse_limits,
+)
 
 _GIB = 1024**3
 SMALL = Machine(cores=1, free_memory=64 * _GIB, free_disk={"scratch": 1 * _GIB})

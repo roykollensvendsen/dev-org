@@ -16,13 +16,23 @@ from contextlib import suppress
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.cargo_results import is_rust_project, read_cargo_results
-from dev_org.core.delivery.engine_report import EngineReport, parse_engine_report, unread_record
-from dev_org.core.doc_criteria import branch_file_reader, with_doc_evidence
-from dev_org.core.junit_results import junit_result_for, results_by_name
-from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, criterion_evidence
-from dev_org.core.slice_parser import parse_slice
-from dev_org.core.verdicts import CriterionVerdict, VerdictKind, judged_line, named_document, unmet_by_engine
+from dev_org.core.delivery.checks.doc_criteria import branch_file_reader, with_doc_evidence
+from dev_org.core.delivery.steps.delivery.engine_report import (
+    EngineReport,
+    parse_engine_report,
+    unread_record,
+)
+from dev_org.model.board.lifecycle import AttemptOutcome, CriterionEvidence, criterion_evidence
+from dev_org.model.results.cargo_results import is_rust_project, read_cargo_results
+from dev_org.model.results.junit_results import junit_result_for, results_by_name
+from dev_org.model.results.verdicts import (
+    CriterionVerdict,
+    VerdictKind,
+    judged_line,
+    named_document,
+    unmet_by_engine,
+)
+from dev_org.model.slices.slice_parser import parse_slice
 
 if TYPE_CHECKING:
     import pathlib

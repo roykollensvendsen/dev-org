@@ -15,9 +15,9 @@ from typing import TYPE_CHECKING
 from tests.test_cli_status import NOW, story_env  # noqa: F401 - the held board, log and clock
 
 from dev_org import cli
-from dev_org.commands import needs as needs_module
-from dev_org.commands import status as status_module
-from dev_org.follow import needs as held_module
+from dev_org.entries.commands import needs as needs_module
+from dev_org.entries.commands import status as status_module
+from dev_org.service.journal.follow import needs as held_module
 
 if TYPE_CHECKING:
     import pytest

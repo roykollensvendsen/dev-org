@@ -8,8 +8,8 @@ hand: such a draft never entered the ready-on-CI register.
 
 from __future__ import annotations
 
-from dev_org.core import draft_body, ready_on_ci, ready_on_ci_round
-from dev_org.core.lifecycle import OUTCOME_FAILED, AttemptOutcome, CriterionEvidence
+from dev_org.core.merge.drafts import draft_body, ready_on_ci, ready_on_ci_round
+from dev_org.model.board.lifecycle import OUTCOME_FAILED, AttemptOutcome, CriterionEvidence
 
 _FAILED = {"command": "pytest", "passed": False, "tail": ["FAILED tests/test_new.py::test_works - timeout"]}
 

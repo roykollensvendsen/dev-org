@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.lifecycle import (
+from dev_org.model.board.lifecycle import (
     OUTCOME_COMPLETE,
     OUTCOME_FAILED,
     CriterionEvidence,
@@ -27,7 +27,7 @@ CASES = [
         id="issue-1248-pr-1275",
     ),
     pytest.param(
-        "src/dev_org/core/board_loop/tests/test_board.py::test_board_lists_open_issues",
+        "src/dev_org/core/board/loop/board_loop/tests/test_board.py::test_board_lists_open_issues",
         "The board lists the open issues.",
         id="issue-272-pr-1269",
     ),

@@ -18,23 +18,23 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.flow.idle_relief import ReworkRelief
-from dev_org.core.flow.ready_top_blocker import no_relief_reason
-from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.flow.unexplained_idle import GRACE
-from dev_org.core.flow.unexplained_idle import UnexplainedIdle as IdleLesson
-from dev_org.core.idle_watch.idle import IdleWatch
-from dev_org.core.labels import NEEDS_SPLIT_LABEL
-from dev_org.loop_wiring.flow_watch import ready_blocker_watch
+from dev_org.core.observe.flow.flow.idle_relief import ReworkRelief
+from dev_org.core.observe.flow.flow.ready_top_blocker import no_relief_reason
+from dev_org.core.observe.flow.flow.top_blocker import top_blocker
+from dev_org.core.observe.flow.flow.unexplained_idle import GRACE
+from dev_org.core.observe.flow.flow.unexplained_idle import UnexplainedIdle as IdleLesson
+from dev_org.core.observe.watch.idle_watch.idle import IdleWatch
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL
+from dev_org.service.loop.loop_wiring.flow_watch import ready_blocker_watch
 
-FIXTURES = (Path(__file__).resolve().parents[5] / "tests") / "fixtures" / "flow_replay"
+FIXTURES = (Path(__file__).resolve().parents[7] / "tests") / "fixtures" / "flow_replay"
 LIMIT = timedelta(minutes=15)
 #: The record kinds the flow watch reads from a trace.
 READ_KINDS = frozenset({"loop.skipped", "loop.no_eligible", "loop.retry_after_review"})
 SLICE = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
-    "## Expected files\n\n- src/dev_org/core/flow/top_blocker.py\n\n## Depends on\n\n- nothing\n"
+    "## Expected files\n\n- src/dev_org/core/observe/flow/flow/top_blocker.py\n\n## Depends on\n\n- nothing\n"
 )
 SPLIT_HELD = frozenset({"ready", "type:delivery", NEEDS_SPLIT_LABEL, "prio:2"})
 #: Each stall: its board as (issue, labels, open PR), and what its ``flow.idle`` must name.

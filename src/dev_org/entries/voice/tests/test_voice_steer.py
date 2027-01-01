@@ -24,12 +24,12 @@ import pytest
 from mcp.client.session import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
-from dev_org.voice.look import LookService
-from dev_org.voice.plugin import VoicePlugin
-from dev_org.voice.say import SIMULATED_PREFIX, build_say, check_say
-from dev_org.voice.steer import SEEN_TIMEOUT_SECONDS, SteerService
+from dev_org.entries.voice.look import LookService
+from dev_org.entries.voice.plugin import VoicePlugin
+from dev_org.entries.voice.say import SIMULATED_PREFIX, build_say, check_say
+from dev_org.entries.voice.steer import SEEN_TIMEOUT_SECONDS, SteerService
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 FIXTURE = ROOT / "example" / "shop"
 MANIFEST = ROOT / "plugins" / "devorg" / "manifest.json"
 NOW = datetime(2026, 12, 2, 8, 31, tzinfo=UTC)

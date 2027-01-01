@@ -14,12 +14,18 @@ import pathlib
 
 import pytest
 
-from dev_org.agents.acp import AcpAdapter
-from dev_org.agents.claude_code import ClaudeCodeAdapter
-from dev_org.agents.protocol import EngineError
-from dev_org.core.delivery import DeliveryError, DeliveryRunner, delivery_branch
-from dev_org.core.delivery.tests.test_delivery import FakeBoard, FakeGateway, FakeGit, _git, _git_out
-from dev_org.state import forms
+from dev_org.adapters.agents.acp import AcpAdapter
+from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
+from dev_org.adapters.agents.protocol import EngineError
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner, delivery_branch
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import (
+    FakeBoard,
+    FakeGateway,
+    FakeGit,
+    _git,
+    _git_out,
+)
+from dev_org.foundation.state import forms
 
 ISSUE = "GH-943"
 LONG_SUBJECT = "feat: " + "Mend the faults a script can mend without stopping the delivery " * 2

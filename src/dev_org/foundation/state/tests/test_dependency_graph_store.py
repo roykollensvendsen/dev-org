@@ -15,11 +15,11 @@ import _pg
 import psycopg
 import pytest
 
-from dev_org import board_wiring
-from dev_org.core.board import BoardIssue
-from dev_org.core.dependency_graph import CIRCLE_REFUSED, DependencyGraph, GraphKeeper
-from dev_org.state import PostgresStore
-from dev_org.state.store import GraphStore, InMemoryStore
+from dev_org.foundation.state import PostgresStore
+from dev_org.foundation.state.store import GraphStore, InMemoryStore
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.board.dependency_graph import CIRCLE_REFUSED, DependencyGraph, GraphKeeper
+from dev_org.service.hosts import board_wiring
 
 #: A store and a way to open it again as a new process would.
 Opened = tuple[GraphStore, Callable[[], GraphStore]]

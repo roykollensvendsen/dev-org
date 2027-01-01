@@ -7,15 +7,15 @@ import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.commands import workspace_round
-from dev_org.commands.workspace_round import WorkspaceRound
-from dev_org.core.delivery_upkeep.sweep import (
+from dev_org.core.delivery.attempts.delivery_upkeep.sweep import (
     KEEP_FAILED_EVENT,
     REMOVED_EVENT,
     SWEPT_EVENT,
     SweepPorts,
     WorkspaceSweep,
 )
+from dev_org.entries.commands.work import workspace_round
+from dev_org.entries.commands.work.workspace_round import WorkspaceRound
 
 if TYPE_CHECKING:
     import pathlib

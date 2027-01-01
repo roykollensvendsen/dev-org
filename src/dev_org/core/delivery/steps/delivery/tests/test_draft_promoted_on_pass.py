@@ -12,15 +12,20 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from dev_org.core.delivery.tests.test_draft_body_refreshed import _failing_check, _Gateway, _repo, _StepEngine
+from dev_org.core.delivery.steps.delivery.tests.test_draft_body_refreshed import (
+    _failing_check,
+    _Gateway,
+    _repo,
+    _StepEngine,
+)
 
 if TYPE_CHECKING:
     import pathlib
 
-from dev_org.core import draft_promote
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.lifecycle import CriterionEvidence
-from dev_org.gateway import pr_ready
+from dev_org.adapters.gateway import pr_ready
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.merge.drafts import draft_promote
+from dev_org.model.board.lifecycle import CriterionEvidence
 
 
 class _GitHub(_Gateway):

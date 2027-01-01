@@ -30,13 +30,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.board_holds import OpenHold, dead_hold_findings
-from dev_org.core.branches import issue_number_from_branch
+from dev_org.model.board.board_holds import OpenHold, dead_hold_findings
+from dev_org.model.names.branches import issue_number_from_branch
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
 
-    from dev_org.core.board_holds import AuditFinding
+    from dev_org.model.board.board_holds import AuditFinding
 
     type _Record = Callable[[str, dict[str, object], str], None]
 

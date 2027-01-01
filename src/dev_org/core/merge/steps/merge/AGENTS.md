@@ -1,18 +1,18 @@
 # The merge step
 
-Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../../AGENTS.md) above it.
 
 ## What it is for
 
 The merge step decides whether an open pull request may be armed for
 GitHub's auto-merge, one at a time, behind deterministic gates. It never
 implements a change itself. The module map
-([docs/design/module-map.md](../../../../docs/design/module-map.md)) gave it
+([docs/design/module-map.md](../../../../../../docs/design/module-map.md)) gave it
 this folder (slice M1, issue #1637).
 
 ## What is here
 
-- `__init__.py`: the public names; callers import `dev_org.core.merge`, never `dev_org.core`.
+- `__init__.py`: the public names; callers import `dev_org.core.merge.steps.merge`, never `dev_org.core`.
 - `model.py`: the status, the pull request, the policy, the state and its store.
 - `conflicts.py`: `classify_conflict` and `ConflictResolutionGateway`, sorting and repairing a conflict.
 - `service.py`: `MergeService`, which wires the steps below together and
@@ -56,5 +56,5 @@ gateway contract, never a concrete adapter (ADR-DEV-012).
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-conflicts-and-rescue](../../../../skills/dev-org-conflicts-and-rescue/SKILL.md)
+- [dev-org-architecture](../../../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-conflicts-and-rescue](../../../../../../skills/dev-org-conflicts-and-rescue/SKILL.md)

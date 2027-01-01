@@ -14,9 +14,9 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow.response import TITLE_MAX
-from dev_org.core.flow.rule_check import EVENTS as CHECK_EVENTS
-from dev_org.core.flow.rule_check import RuleReport, check
+from dev_org.core.observe.flow.flow.response import TITLE_MAX
+from dev_org.core.observe.flow.flow.rule_check import EVENTS as CHECK_EVENTS
+from dev_org.core.observe.flow.flow.rule_check import RuleReport, check
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

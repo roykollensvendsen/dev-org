@@ -15,10 +15,10 @@ from typing import TYPE_CHECKING, Any, cast
 
 from tests.test_partial_release_labels import FakeGitHub, GitHubReleasingGateway
 
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.delivery.tests.test_delivery import BudgetReachedEngine
-from dev_org.core.delivery.tests.test_pr_body_refused import _Engine, _Gateway, _repo
-from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import BudgetReachedEngine
+from dev_org.core.delivery.steps.delivery.tests.test_pr_body_refused import _Engine, _Gateway, _repo
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL, READY_LABEL
 
 if TYPE_CHECKING:
     import pathlib

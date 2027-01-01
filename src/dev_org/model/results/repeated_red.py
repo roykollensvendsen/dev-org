@@ -27,12 +27,12 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.core.job_log import failing_tests
+from dev_org.model.results.job_log import failing_tests
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
-    from dev_org.core.red_runs import RedRun
+    from dev_org.model.results.red_runs import RedRun
 
 #: The event written when an issue is held for failing the same way twice.
 REPEAT_HELD_EVENT = "ci.same_failure_twice_held"

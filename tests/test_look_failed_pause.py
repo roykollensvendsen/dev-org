@@ -17,16 +17,16 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_board_loop import issue
 
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery_error import DeliveryError
-from dev_org.core.log import PAUSE_WORDS
-from dev_org.gateway.board_read import reads
-from dev_org.sinks.records import log_record_for
+from dev_org.adapters.gateway.board_read import reads
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.observe.log.log import PAUSE_WORDS
+from dev_org.model.contracts.delivery_error import DeliveryError
+from dev_org.service.journal.sinks.records import log_record_for
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 _LOG_PAGE = Path(__file__).parents[1] / "spec" / "surfaces" / "log.md"
 

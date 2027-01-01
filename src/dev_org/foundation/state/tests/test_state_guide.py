@@ -7,14 +7,14 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.commands import who
-from dev_org.core.board_files import EXPERT_LIMIT
+from dev_org.entries.commands import who
+from dev_org.model.board.board_files import EXPERT_LIMIT
 
 if TYPE_CHECKING:
     import pytest
 
-ROOT = Path(__file__).resolve().parents[4]
-FOLDER = ROOT / "src" / "dev_org" / "state"
+ROOT = Path(__file__).resolve().parents[5]
+FOLDER = ROOT / "src" / "dev_org" / "foundation" / "state"
 GUIDE = FOLDER / "AGENTS.md"
 
 
@@ -54,14 +54,14 @@ def test_the_guide_covers_purpose_files_order_use_and_skills() -> None:
 
 
 def test_who_names_the_guide_as_the_module_expert(capsys: pytest.CaptureFixture[str]) -> None:
-    args = argparse.Namespace(target="src/dev_org/state/store.py", json=False)
+    args = argparse.Namespace(target="src/dev_org/foundation/state/store.py", json=False)
     assert who.who(args, root=ROOT) == 0
-    assert "module expert: src/dev_org/state/AGENTS.md" in capsys.readouterr().out
+    assert "module expert: src/dev_org/foundation/state/AGENTS.md" in capsys.readouterr().out
 
 
 def test_every_python_file_in_the_folder_is_named_in_the_guide() -> None:
     missing = _unnamed(FOLDER, GUIDE.read_text(encoding="utf-8"))
-    assert missing == [], f"src/dev_org/state/AGENTS.md does not name {', '.join(missing)}"
+    assert missing == [], f"src/dev_org/foundation/state/AGENTS.md does not name {', '.join(missing)}"
 
 
 def test_the_guide_names_each_small_contract_and_its_records() -> None:

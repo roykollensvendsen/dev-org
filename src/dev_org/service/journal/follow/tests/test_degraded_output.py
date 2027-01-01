@@ -29,11 +29,12 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org import cli_shell, cli_view, service
-from dev_org.commands import flow as flow_cmd
-from dev_org.commands import status as status_cmd
-from dev_org.follow import watch as follow_watch
-from dev_org.state.models import Event
+from dev_org.entries.cli import cli_shell, cli_view
+from dev_org.entries.commands import flow as flow_cmd
+from dev_org.entries.commands import status as status_cmd
+from dev_org.foundation.state.models import Event
+from dev_org.service.journal.follow import watch as follow_watch
+from dev_org.service.loop import service
 
 
 def _broken_dsn(monkeypatch) -> None:

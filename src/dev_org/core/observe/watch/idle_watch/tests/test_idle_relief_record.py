@@ -13,14 +13,19 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.flow.unexplained import RELIEF_RULE, explaining_rule
-from dev_org.core.idle_watch.idle import IDLE_LIMIT_S, IdleWatch
-from dev_org.core.idle_watch.idle_relief import SPLIT_FIRST, SPLIT_RULES, ReliefRecordError, check_relieved
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.observe.flow.flow.unexplained import RELIEF_RULE, explaining_rule
+from dev_org.core.observe.watch.idle_watch.idle import IDLE_LIMIT_S, IdleWatch
+from dev_org.core.observe.watch.idle_watch.idle_relief import (
+    SPLIT_FIRST,
+    SPLIT_RULES,
+    ReliefRecordError,
+    check_relieved,
+)
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
-    from dev_org.core.backlog_groom import GroomNeed
+    from dev_org.model.backlog.backlog_groom import GroomNeed
 
 BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n\n"
@@ -169,7 +174,7 @@ EVIDENCE_GROUPS: list[tuple[str, str]] = [
     ("waits for #4329 to merge", "4464"),
     ("waits for #4587 to merge", "5791"),
     (
-        "its expected files overlap a delivery in flight: #6437 holds src/dev_org/core/quality/renames.toml",
+        "its expected files overlap a delivery in flight: #6437 holds src/dev_org/core/observe/quality/quality/renames.toml",
         "6439",
     ),
     ("waits for #6448 to merge", "6451"),

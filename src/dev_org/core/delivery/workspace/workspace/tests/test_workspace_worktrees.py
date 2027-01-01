@@ -12,9 +12,9 @@ import subprocess
 
 import pytest
 
-from dev_org.core.delivery_error import DeliveryError
-from dev_org.core.workspace import worktrees
-from dev_org.state import forms
+from dev_org.core.delivery.workspace.workspace import worktrees
+from dev_org.foundation.state import forms
+from dev_org.model.contracts.delivery_error import DeliveryError
 
 GIT = shutil.which("git") or "git"
 
@@ -150,6 +150,6 @@ def test_the_preparing_steps_run_in_order_and_skip_a_fresh_start() -> None:
 
 def test_the_workspace_folder_never_imports_the_runner() -> None:
     source = pathlib.Path(worktrees.__file__).read_text(encoding="utf-8")
-    assert "dev_org.core.delivery " not in source
-    assert "dev_org.core.delivery." not in source
-    assert "from dev_org.core import delivery" not in source
+    assert "dev_org.core.delivery.steps.delivery " not in source
+    assert "dev_org.core.delivery.steps.delivery." not in source
+    assert "from dev_org.core.delivery.steps import delivery" not in source

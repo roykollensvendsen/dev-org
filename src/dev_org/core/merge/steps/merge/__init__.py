@@ -43,10 +43,14 @@ up a PR that conflicts with main. Callers import from this package.
 
 from __future__ import annotations
 
-from dev_org.core.branches import GENERATED_FILES
-from dev_org.core.merge.conflicts import ConflictKind, ConflictResolutionGateway, classify_conflict
-from dev_org.core.merge.front import MergeFront
-from dev_org.core.merge.model import (
+from dev_org.core.merge.gate.review_facts import review_summary
+from dev_org.core.merge.steps.merge.conflicts import (
+    ConflictKind,
+    ConflictResolutionGateway,
+    classify_conflict,
+)
+from dev_org.core.merge.steps.merge.front import MergeFront
+from dev_org.core.merge.steps.merge.model import (
     DEFAULT_SHADOW_ROUNDS,
     DEFAULT_STATE_PATH,
     HELD_BY_HAND,
@@ -74,8 +78,8 @@ from dev_org.core.merge.model import (
     risk_from_labels,
     stale_draft_bound_from_env,
 )
-from dev_org.core.merge.service import MergeService
-from dev_org.core.review_facts import review_summary
+from dev_org.core.merge.steps.merge.service import MergeService
+from dev_org.model.names.branches import GENERATED_FILES
 
 __all__ = [
     "DEFAULT_SHADOW_ROUNDS",

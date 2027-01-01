@@ -6,10 +6,11 @@ reader and no gateway module of its own (issue #3549).
 
 from __future__ import annotations
 
-from dev_org import board_wiring, cli_shell
-from dev_org.core.board import wait_reasons
-from dev_org.core.board_holds import EDITED_BY_OTHER_REASON, READY_BY_OTHER_REASON, UNTRUSTED_TEXT
-from dev_org.sinks.engine_refusal import NOT_READY
+from dev_org.entries.cli import cli_shell
+from dev_org.model.board.board import wait_reasons
+from dev_org.model.board.board_holds import EDITED_BY_OTHER_REASON, READY_BY_OTHER_REASON, UNTRUSTED_TEXT
+from dev_org.service.hosts import board_wiring
+from dev_org.service.journal.sinks.engine_refusal import NOT_READY
 
 
 def refusal_code(message: str) -> str:

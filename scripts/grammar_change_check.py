@@ -27,14 +27,14 @@ import sys
 import tempfile
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.git_run import run_git
+from dev_org.foundation.support.git_run import run_git
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
     from types import ModuleType
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PARSER_PATH = "src/dev_org/core/slice_parser.py"
+PARSER_PATH = "src/dev_org/model/slices/slice_parser.py"
 TEMPLATE_PATH = ".github/ISSUE_TEMPLATE/slice.md"
 EXAMPLES_PATH = "spec/surfaces/board-and-issues.md"
 EXAMPLE_START = "**Example BOARD-E2.**"

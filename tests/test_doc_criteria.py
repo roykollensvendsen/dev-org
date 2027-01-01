@@ -5,8 +5,8 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.core.doc_criteria import asks_for_test, doc_target, with_doc_evidence
-from dev_org.core.lifecycle import CriterionEvidence, criterion_evidence
+from dev_org.core.delivery.checks.doc_criteria import asks_for_test, doc_target, with_doc_evidence
+from dev_org.model.board.lifecycle import CriterionEvidence, criterion_evidence
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -175,7 +175,7 @@ def _git_without_main_files(*args: str) -> str:
 
 def test_example_file_names_of_issue_2235_get_no_documentation_verdict() -> None:
     line = _no_test_evidence(ISSUE_2235_CRITERION)
-    expected = ("src/dev_org/core/delivery/messages.py", "tests/test_merge_conflicts.py")
+    expected = ("src/dev_org/core/delivery/steps/delivery/messages.py", "tests/test_merge_conflicts.py")
 
     judged = with_doc_evidence(
         line, git=_git_without_main_files, branch="feature", passed=True, expected=expected

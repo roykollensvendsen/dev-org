@@ -1,6 +1,6 @@
 # The trace readers
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -32,7 +32,7 @@ trace does not reach the follow view's other parts (issue #5510).
 - Keep an event's id the same on every read (`event_from_trace`), or a rebuilt
   log holds the event twice.
 - Import nothing from dev-org but the state layer.
-  `src/dev_org/trace_records/tests/test_trace_records_outside_follow.py` refuses the old paths under
+  `src/dev_org/foundation/state/trace_records/tests/test_trace_records_outside_follow.py` refuses the old paths under
   `follow`.
 
 ## What it may use
@@ -43,5 +43,5 @@ small contracts and the trace event's shape, all from the state layer.
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-tui-responsiveness](../../../skills/dev-org-tui-responsiveness/SKILL.md)
+- [dev-org-architecture](../../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-tui-responsiveness](../../../../../skills/dev-org-tui-responsiveness/SKILL.md)

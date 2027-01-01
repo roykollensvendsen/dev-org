@@ -14,7 +14,7 @@ where the gateway's external enforcement is out of scope.
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.policy import (
+from dev_org.foundation.policy import (
     CREATE_PR,
     MERGE,
     PUBLISH_BRANCH,
@@ -23,7 +23,7 @@ from dev_org.policy import (
     PolicyEngine,
     Rule,
 )
-from dev_org.state.models import Approval
+from dev_org.foundation.state.models import Approval
 
 #: A representative worker profile: branch publishing and PR are allowed,
 #: merge is denied unless an approval has been granted (A19).

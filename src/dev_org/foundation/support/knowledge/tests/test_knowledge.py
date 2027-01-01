@@ -19,11 +19,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.knowledge import KnowledgeMemory, KnowledgeProposal, ScopeRefusedError
-from dev_org.state.store import InMemoryStore
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.support.knowledge import KnowledgeMemory, KnowledgeProposal, ScopeRefusedError
 
 if TYPE_CHECKING:
-    from dev_org.state.models import KnowledgeRecord
+    from dev_org.foundation.state.models import KnowledgeRecord
 
 
 def make_memory() -> KnowledgeMemory:

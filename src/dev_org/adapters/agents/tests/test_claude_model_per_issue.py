@@ -15,10 +15,9 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from tests.test_board_loop import issue
 
-from dev_org import engine_choice, engine_facts, settings
-from dev_org.agents import registry
-from dev_org.agents.engine_settings import claude_simple_model, record_engine_attempt
-from dev_org.agents.tests.test_claude_code_delivery import (
+from dev_org.adapters.agents import registry
+from dev_org.adapters.agents.engine_settings import claude_simple_model, record_engine_attempt
+from dev_org.adapters.agents.tests.test_claude_code_delivery import (
     FakeClaudeClient,
     _attempt,
     _commit_work,
@@ -26,11 +25,14 @@ from dev_org.agents.tests.test_claude_code_delivery import (
     _task,
     workspace,
 )
-from dev_org.attempts.run import asked_claude_model
-from dev_org.commands import engine_label, engine_lanes_wiring
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_loop.engine_lanes import EngineLanes
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop.engine_lanes import EngineLanes
+from dev_org.entries.cli import engine_label
+from dev_org.entries.commands.work import engine_lanes_wiring
+from dev_org.model.board.board import BoardIssue
+from dev_org.service import settings
+from dev_org.service.delivery import engine_choice, engine_facts
+from dev_org.service.delivery.attempts.run import asked_claude_model
 
 if TYPE_CHECKING:
     import pathlib

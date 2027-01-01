@@ -4,7 +4,7 @@ Epic #3322 asks each interface to reach the core through one small door
 per area. Before this slice, the ``log`` command, its ``--follow`` loop
 and the ``follow`` alias each imported the journal and its printed view
 directly, so a change behind them could break three commands. The door
-``dev_org.core.log_door`` only names the core's own objects: the journal
+``dev_org.core.observe.log.log_door`` only names the core's own objects: the journal
 store, its record, its errors, and the printed page. These tests hold all
 three commands to that one door and prove the door passes every name
 through unchanged.
@@ -15,16 +15,16 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.core import log, log_door
-from dev_org.core.views import log_view as the_log_view
-from dev_org.core.views import text as the_text
+from dev_org.core.observe.log import log, log_door
+from dev_org.core.observe.views.views import log_view as the_log_view
+from dev_org.core.observe.views.views import text as the_text
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
-DOOR = "dev_org.core.log_door"
+DOOR = "dev_org.core.observe.log.log_door"
 COMMANDS = (
-    SRC / "commands" / "log.py",
-    SRC / "commands" / "log_follow.py",
-    SRC / "commands" / "follow.py",
+    SRC / "entries" / "commands" / "log" / "__init__.py",
+    SRC / "entries" / "commands" / "log" / "log_follow.py",
+    SRC / "entries" / "commands" / "follow.py",
 )
 
 #: Each name the door offers, and the core object it hands on unchanged.

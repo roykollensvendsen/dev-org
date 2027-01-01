@@ -28,8 +28,8 @@ import _guard_window
 import pytest
 from _nested_run import child_pytest, isolated_env
 
-from dev_org.core.log import STORE_FILENAME
-from dev_org.state import forms
+from dev_org.core.observe.log.log import STORE_FILENAME
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

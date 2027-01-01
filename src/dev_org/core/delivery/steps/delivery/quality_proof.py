@@ -3,7 +3,7 @@
 The quality groomer files each cleanup issue with the measure, the module,
 today's value and the target written as plain lines in the body::
 
-    Module: dev_org.core.report
+    Module: dev_org.core.observe.report.report
     Measure: over_10
     Today: 12
     Target: 8

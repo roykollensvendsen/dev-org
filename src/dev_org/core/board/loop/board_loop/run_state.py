@@ -10,27 +10,27 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.board_loop.bounded_step import BoundedStep
-from dev_org.core.board_loop.hub_pause import DiskPause
-from dev_org.core.board_loop.label_writes import PendingLabelWrites
-from dev_org.core.board_loop.look_pause import LookPause
-from dev_org.core.board_loop.provider_pause import ProviderPause
-from dev_org.core.board_loop.without_pr import DeliveredPrs
-from dev_org.core.decision_hold import read_statuses
-from dev_org.core.flow.owner_blocker import owner_blocker
-from dev_org.core.flow.ready_top_blocker import no_relief_reason
-from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.idle_watch.idle import IdleWatch
-from dev_org.core.loop_cycle import SplitCadence
-from dev_org.core.stuck_pr import StuckHandbacks
+from dev_org.core.board.loop.board_loop.bounded_step import BoundedStep
+from dev_org.core.board.loop.board_loop.hub_pause import DiskPause
+from dev_org.core.board.loop.board_loop.label_writes import PendingLabelWrites
+from dev_org.core.board.loop.board_loop.look_pause import LookPause
+from dev_org.core.board.loop.board_loop.provider_pause import ProviderPause
+from dev_org.core.board.loop.board_loop.without_pr import DeliveredPrs
+from dev_org.core.board.loop.loop_cycle import SplitCadence
+from dev_org.core.merge.gate.stuck_pr import StuckHandbacks
+from dev_org.core.observe.flow.flow.owner_blocker import owner_blocker
+from dev_org.core.observe.flow.flow.ready_top_blocker import no_relief_reason
+from dev_org.core.observe.flow.flow.top_blocker import top_blocker
+from dev_org.core.observe.watch.idle_watch.idle import IdleWatch
+from dev_org.model.backlog.decision_hold import read_statuses
 
 if TYPE_CHECKING:
     import threading
     from collections.abc import Callable
 
-    from dev_org.core.board import AttemptText, BoardIssue
-    from dev_org.core.board_loop.engine_lanes import EngineLanes
-    from dev_org.core.same_check_failure import AttemptEnd
+    from dev_org.core.board.loop.board_loop.engine_lanes import EngineLanes
+    from dev_org.model.board.board import AttemptText, BoardIssue
+    from dev_org.model.results.same_check_failure import AttemptEnd
 
 
 class RunState:

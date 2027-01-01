@@ -2,7 +2,7 @@
 
 GitHub says which pull requests merged and what they say; this checkout's
 history of main says which lines each one wrote. The rule that calls a change
-repaired is :mod:`dev_org.core.flow.repairs`. When a source cannot be read, or
+repaired is :mod:`dev_org.core.observe.flow.flow.repairs`. When a source cannot be read, or
 a day of merges is missing from GitHub's answer, no day is printed at all: a
 count with a hole in it would look like work that held.
 """
@@ -17,9 +17,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.commands import quality
-from dev_org.core.flow import repairs
-from dev_org.core.runner import _git as runner_git
+from dev_org.core.generation.build.runner import _git as runner_git
+from dev_org.core.observe.flow.flow import repairs
+from dev_org.entries.commands import quality
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable

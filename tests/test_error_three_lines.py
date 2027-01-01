@@ -2,7 +2,7 @@
 
 CLI-R7 keeps an error to at most three lines, so it reads at a glance on a
 phone, and CLI-R14 keeps every line within 80 columns. Each refusal
-:mod:`dev_org.cli_errors` can build is printed here the way the shell prints
+:mod:`dev_org.service.loop.cli_errors` can build is printed here the way the shell prints
 it, with the longest arguments its real callers pass, and measured on stderr.
 """
 
@@ -13,13 +13,14 @@ from urllib.error import URLError
 
 import pytest
 
-from dev_org import cli_errors, cli_shell
-from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
+from dev_org.entries.cli import cli_shell
+from dev_org.model.contracts.adapter_contracts.engine import ATTEMPT_ENV
+from dev_org.service.loop import cli_errors
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.cli_errors import CliError
+    from dev_org.service.loop.cli_errors import CliError
 
 MAX_LINES = 3
 MAX_WIDTH = 80

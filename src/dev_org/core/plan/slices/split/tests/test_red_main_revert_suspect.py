@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import datetime as dt
 
-from dev_org.core.main_watch import MainRun, Merge, RevertMerge, Wait, decide, issue_for
-from dev_org.core.slice_parser import parse_slice
-from dev_org.core.split.carry_out import large_slice_reasons
+from dev_org.core.merge.main_watch.main_watch import MainRun, Merge, RevertMerge, Wait, decide, issue_for
+from dev_org.core.plan.slices.split.carry_out import large_slice_reasons
+from dev_org.model.slices.slice_parser import parse_slice
 
 T0 = dt.datetime(2026, 12, 24, 6, 0, tzinfo=dt.UTC)
 GUARD = "tests/test_tui_suite_time.py::test_the_view_suite_stays_under_its_ceiling"
-VIEW_TEST = "src/dev_org/tui/tests/test_tui_quality_views_line.py"
+VIEW_TEST = "src/dev_org/entries/tui/tests/test_tui_quality_views_line.py"
 
 
 def _red(failing: tuple[str, ...], messages: tuple[tuple[str, str], ...] = ()) -> list[MainRun]:

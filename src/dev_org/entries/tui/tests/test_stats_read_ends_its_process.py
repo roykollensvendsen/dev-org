@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from dev_org.tui import stats as stats_tab
+from dev_org.entries.tui import stats as stats_tab
 
 
 def _written(path: Path) -> bool:

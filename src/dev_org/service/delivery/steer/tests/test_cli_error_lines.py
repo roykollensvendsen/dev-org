@@ -20,10 +20,11 @@ from typing import TYPE_CHECKING
 import pytest
 from tests import clean_room as room
 
-from dev_org import cli, steer
-from dev_org.cli_errors import Exit
-from dev_org.gateway.local import LocalBoard
-from dev_org.state.models import Event
+from dev_org import cli
+from dev_org.adapters.gateway.local import LocalBoard
+from dev_org.foundation.state.models import Event
+from dev_org.service.delivery import steer
+from dev_org.service.loop.cli_errors import Exit
 
 if TYPE_CHECKING:
     from pathlib import Path

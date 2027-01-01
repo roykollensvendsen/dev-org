@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from dev_org.agents.refill_source import Drafted, RefillSource, RefillStep
-from dev_org.core.backlog_refill import REFILL_EVENT, Candidate, triage_holds
-from dev_org.core.board import BoardIssue
-from dev_org.core.labels import TYPE_EPIC_LABEL
+from dev_org.adapters.agents.refill_source import Drafted, RefillSource, RefillStep
+from dev_org.model.backlog.backlog_refill import REFILL_EVENT, Candidate, triage_holds
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.names.labels import TYPE_EPIC_LABEL
 
 
 def _body(criteria: int = 2, *, depends: bool = True, files: int = 1) -> str:

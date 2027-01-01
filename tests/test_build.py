@@ -15,14 +15,13 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.build import (
+from dev_org.core.generation.build.build import (
     GenRecord,
     build_start,
     first_slice_ready,
     hub_projects,
 )
-from dev_org.core.slice_parser import parse_slice
-from dev_org.core.slicing import (
+from dev_org.core.generation.build.slicing import (
     REWRITTEN,
     STEP_IN,
     BuildSlice,
@@ -32,6 +31,7 @@ from dev_org.core.slicing import (
     render_slice_body,
     write_slices,
 )
+from dev_org.model.slices.slice_parser import parse_slice
 
 #: A build slice in the shape of GEN-E18's first slice (#2).
 HELP_SLICE = BuildSlice(

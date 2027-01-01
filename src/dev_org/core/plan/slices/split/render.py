@@ -5,7 +5,7 @@ comment, a new slice's body (BOARD-E9), the ``answered`` comment
 (BOARD-E10), the ``split`` note of a time-out (BOARD-E8) and of an issue
 none has delivered yet (BOARD-R49), and the comment that keeps an old
 title (t-GH-824). The proposal objects themselves are
-:mod:`dev_org.core.split.proposal`.
+:mod:`dev_org.core.plan.slices.split.proposal`.
 """
 
 from __future__ import annotations
@@ -15,9 +15,9 @@ import textwrap
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core import decisions_carried
-from dev_org.core.comments import MAX_LINE_LENGTH
-from dev_org.core.split.proposal import (
+from dev_org.core.merge.gate.comments import MAX_LINE_LENGTH
+from dev_org.core.plan.groom import decisions_carried
+from dev_org.core.plan.slices.split.proposal import (
     ANSWERED_MARKER,
     MAX_TITLE_CHARS,
     RENAMED_MARKER,
@@ -27,13 +27,13 @@ from dev_org.core.split.proposal import (
     proposal_to_dict,
     split_slice_marker,
 )
-from dev_org.core.split.rewrite import criteria_numbers_text
+from dev_org.core.plan.slices.split.rewrite import criteria_numbers_text
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from datetime import datetime
 
-    from dev_org.core.verdicts import CriterionVerdict
+    from dev_org.model.results.verdicts import CriterionVerdict
 
 
 def render_proposal_comment(proposal: SplitProposal, *, first_paragraph: str) -> str:

@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org.cli import build_parser
-from dev_org.commands import scenario as scenario_cmd
-from dev_org.commands import scenario_run as run_cmd
-from dev_org.core.scenario_run import CaseObservation
+from dev_org.core.generation.scenarios.scenario_run import CaseObservation
+from dev_org.entries.commands import scenario as scenario_cmd
+from dev_org.entries.commands.scenario import scenario_run as run_cmd
 
 if TYPE_CHECKING:
     import pathlib

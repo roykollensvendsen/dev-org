@@ -11,13 +11,13 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-from dev_org.commands import needs as needs_command
-from dev_org.core.board import BoardIssue, slice_reasons
-from dev_org.core.idle_watch.idle import IdleWatch
-from dev_org.core.labels import NEEDS_HUMAN_LABEL
-from dev_org.core.views.needs import open_needs
-from dev_org.follow import needs as follow_needs
-from dev_org.tui import command
+from dev_org.core.observe.views.views.needs import open_needs
+from dev_org.core.observe.watch.idle_watch.idle import IdleWatch
+from dev_org.entries.commands import needs as needs_command
+from dev_org.entries.tui import command
+from dev_org.model.board.board import BoardIssue, slice_reasons
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL
+from dev_org.service.journal.follow import needs as follow_needs
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -116,12 +116,12 @@ def test_idle_spells_and_stalls_are_read_in_one_pass() -> None:
     assert records.passes == 1
     assert [s["subject"] for s in stalls] == ["PR #3610"]
     assert [s["blocker"] for s in spells] == ["#3600"]
-    assert open_needs.__module__ == "dev_org.core.views.needs"
+    assert open_needs.__module__ == "dev_org.core.observe.views.views.needs"
 
 
 def test_dev_org_needs_prints_an_idle_spell_on_the_owner(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("dev_org.core.stall_memory.open_stalls", lambda _now: [])
-    monkeypatch.setattr("dev_org.commands.status.needs_you_lines", lambda _overview: [])
+    monkeypatch.setattr("dev_org.core.observe.watch.stall_memory.open_stalls", lambda _now: [])
+    monkeypatch.setattr("dev_org.entries.commands.status.needs_you_lines", lambda _overview: [])
 
     def printed(records: list[dict[str, object]]) -> list[str]:
         overview = SimpleNamespace(trace_records=records, now=READ_AT, blocks={"needs_you": []})

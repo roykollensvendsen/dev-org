@@ -5,10 +5,10 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.cli_shell import usage
-from dev_org.commands import privilege
-from dev_org.identity import login_voice, revoke_voice
-from dev_org.text_fit import local
+from dev_org.entries.cli import privilege
+from dev_org.entries.cli.cli_shell import usage
+from dev_org.foundation.support.identity import login_voice, revoke_voice
+from dev_org.foundation.support.text_fit import local
 
 if TYPE_CHECKING:
     import argparse

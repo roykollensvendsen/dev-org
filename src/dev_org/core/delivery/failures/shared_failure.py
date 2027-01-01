@@ -19,8 +19,8 @@ from __future__ import annotations
 import dataclasses
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.junit_results import named_tests
-from dev_org.core.main_watch import ISSUE_LABELS, files_point_to
+from dev_org.core.merge.main_watch.main_watch import ISSUE_LABELS, files_point_to
+from dev_org.model.results.junit_results import named_tests
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping

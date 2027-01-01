@@ -11,9 +11,10 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org import cli, settings
-from dev_org.commands.doctor import loop_copy
-from dev_org.commands.status.tests import test_cli_show as story
+from dev_org import cli
+from dev_org.entries.commands.doctor import loop_copy
+from dev_org.entries.commands.status.tests import test_cli_show as story
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     from pathlib import Path

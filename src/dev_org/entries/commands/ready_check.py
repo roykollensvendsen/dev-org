@@ -6,10 +6,8 @@ import json
 import shutil
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, gh_app_run, hub_repo
-from dev_org.cli_shell import issue_arg, no_such_issue, unreachable
-from dev_org.core import status_door
-from dev_org.core.slice_check_door import (
+from dev_org.core.board.issues import status_door
+from dev_org.core.plan.slices.slice_check_door import (
     NEEDS_SPLIT_LABEL,
     BoardIssue,
     DeliveryError,
@@ -20,6 +18,9 @@ from dev_org.core.slice_check_door import (
     slice_reasons,
     waiting_for_split_reason,
 )
+from dev_org.entries.cli.cli_shell import issue_arg, no_such_issue, unreachable
+from dev_org.foundation.support import hub_repo
+from dev_org.service.hosts import board_wiring, gh_app_run
 
 if TYPE_CHECKING:
     import argparse

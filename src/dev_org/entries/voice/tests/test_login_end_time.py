@@ -11,14 +11,14 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from dev_org import cli
-from dev_org.identity import voice_token, voice_token_valid
-from dev_org.voice.look import LookService
-from dev_org.voice.plugin import VoicePlugin
+from dev_org.entries.voice.look import LookService
+from dev_org.entries.voice.plugin import VoicePlugin
+from dev_org.foundation.support.identity import voice_token, voice_token_valid
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-FIXTURE = pathlib.Path(__file__).resolve().parents[4] / "example" / "shop"
+FIXTURE = pathlib.Path(__file__).resolve().parents[5] / "example" / "shop"
 
 
 @pytest.fixture

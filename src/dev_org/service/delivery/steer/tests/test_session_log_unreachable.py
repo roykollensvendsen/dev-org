@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org import cli, issued_tokens, steer
-from dev_org.agents.protocol import ATTEMPT_ENV
+from dev_org import cli
+from dev_org.adapters.agents.protocol import ATTEMPT_ENV
+from dev_org.foundation.support import issued_tokens
+from dev_org.service.delivery import steer
 
 TASK = "t-GH-5498"
 UNREADABLE = (
@@ -38,7 +40,7 @@ def engine(monkeypatch: pytest.MonkeyPatch) -> _Engine:
     double = _Engine()
     monkeypatch.delenv(ATTEMPT_ENV, raising=False)
     monkeypatch.setenv(issued_tokens.OPERATOR_ENV, issued_tokens.issue("session", "ses-roy", actor_id="roy"))
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: None)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", lambda _command: None)
     monkeypatch.setattr(steer, "SessionSteer", lambda: double)
     return double
 

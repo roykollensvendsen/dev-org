@@ -9,7 +9,7 @@ verifies a rented machine is a genuine TEE of the profile's family
 is sent to it.
 """
 
-from dev_org.providers.attestation import (
+from dev_org.adapters.machines.providers.attestation import (
     ARK_FINGERPRINTS,
     FAMILIES,
     AttestationError,
@@ -21,7 +21,7 @@ from dev_org.providers.attestation import (
     verify_gpu,
     verify_quote,
 )
-from dev_org.providers.contracts import (
+from dev_org.adapters.machines.providers.contracts import (
     DEFAULT_CAPABILITIES,
     CapabilityReport,
     DecentralizedWorkProvider,
@@ -30,18 +30,18 @@ from dev_org.providers.contracts import (
     WorkerPoolProvider,
     WorkerPoolSpec,
 )
-from dev_org.providers.decentralized import (
+from dev_org.adapters.machines.providers.decentralized import (
     HippiusDecentralizedWorkProvider,
     TargonDecentralizedWorkProvider,
     WorkDispatcher,
     verify_result,
 )
-from dev_org.providers.execution import (
+from dev_org.adapters.machines.providers.execution import (
     DirectExecutionBackend,
     IacExecutionBackend,
     KubernetesExecutionBackend,
 )
-from dev_org.providers.trajrl import (
+from dev_org.adapters.machines.providers.trajrl import (
     PINNED_SHA256,
     PINNED_VERSION,
     PinnedProgram,
@@ -49,7 +49,7 @@ from dev_org.providers.trajrl import (
     admit,
     verify_pinned,
 )
-from dev_org.providers.worker_pool import (
+from dev_org.adapters.machines.providers.worker_pool import (
     CloudWorkerPoolProvider,
     Organization,
     OrganizationFactory,

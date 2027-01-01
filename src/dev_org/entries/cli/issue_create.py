@@ -10,10 +10,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view
+from dev_org.entries.cli import cli_shell, cli_view
 
 if TYPE_CHECKING:
-    from dev_org.core.board_front import BodyEdit
+    from dev_org.core.board.issues.board_front import BodyEdit
 
 
 def report(outcome: BodyEdit) -> int:

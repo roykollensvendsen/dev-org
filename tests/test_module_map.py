@@ -108,7 +108,9 @@ def test_proposed_modules_name_each_other_and_form_no_cycle() -> None:
 def test_core_modules_use_no_adapter_or_composition_module() -> None:
     rows = _table("Proposed modules")
     core = {row[0] for row in rows if row[1].startswith("src/dev_org/core/")}
-    outer = {row[0] for row in rows if not row[1].startswith("src/dev_org/core/")}
+    # The core's own folder and the layers below it (ADR-DEV-047): model/ holds what core/ shared.
+    inner = ("src/dev_org/core/", "src/dev_org/model/", "src/dev_org/foundation/")
+    outer = {row[0] for row in rows if not row[1].startswith(inner)}
     allowed_outer = {"state", "policy", "agents-contract"}
     for row in rows:
         if row[0] in core:
@@ -206,7 +208,7 @@ SHORTCUT_NOTE = ROOT / "docs" / "design" / "shortcut-imports.md"
 def test_the_shortcut_note_names_only_paths_that_exist() -> None:
     """Each shortcut and front door the note names is a real place (issue #3506)."""
     text = SHORTCUT_NOTE.read_text(encoding="utf-8")
-    assert "src/dev_org/commands/" in text
+    assert "src/dev_org/entries/commands/" in text
     missing = _missing_paths(text, ROOT)
     assert not missing, f"the shortcut note names missing paths: {missing}"
 

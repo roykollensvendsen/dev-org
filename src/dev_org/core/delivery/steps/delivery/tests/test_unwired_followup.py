@@ -12,18 +12,18 @@ from __future__ import annotations
 import pathlib
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[5] / "scripts"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[7] / "scripts"))
 
 import check_pr_body
 
-from dev_org.agents.report_shape import REPORT_REMINDER, REPORT_SHAPE, WIRED_RULE
-from dev_org.core.delivery.engine_report import EngineReport
-from dev_org.core.delivery.pr_body import PrFacts
-from dev_org.core.delivery.tests.test_pr_body_refused import CHECKED, VERIFICATION, _Writer
-from dev_org.core.delivery.unwired import UNWIRED_EVENT, unwired_sentences
-from dev_org.core.lifecycle import attempt_outcome
+from dev_org.adapters.agents.report_shape import REPORT_REMINDER, REPORT_SHAPE, WIRED_RULE
+from dev_org.core.delivery.steps.delivery.engine_report import EngineReport
+from dev_org.core.delivery.steps.delivery.pr_body import PrFacts
+from dev_org.core.delivery.steps.delivery.tests.test_pr_body_refused import CHECKED, VERIFICATION, _Writer
+from dev_org.core.delivery.steps.delivery.unwired import UNWIRED_EVENT, unwired_sentences
+from dev_org.model.board.lifecycle import attempt_outcome
 
-ROOT = pathlib.Path(__file__).resolve().parents[5]
+ROOT = pathlib.Path(__file__).resolve().parents[7]
 
 #: The report of issue #1452's delivery, as it was written on 17 December.
 UNWIRED_REPORT = EngineReport(
@@ -132,4 +132,4 @@ def test_the_engine_prompt_says_a_criterion_is_met_only_in_the_real_flow() -> No
     assert WIRED_RULE in REPORT_SHAPE
     assert WIRED_RULE in REPORT_REMINDER
     for adapter in ("claude_code.py", "acp/directive.py"):
-        assert "{REPORT_SHAPE}" in (ROOT / "src" / "dev_org" / "agents" / adapter).read_text()
+        assert "{REPORT_SHAPE}" in (ROOT / "src" / "dev_org" / "adapters" / "agents" / adapter).read_text()

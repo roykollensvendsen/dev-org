@@ -2,7 +2,7 @@
 
 The core defines what it needs from a gateway that takes a conflicting pull
 request (ADR-DEV-043), so the merge pass never imports the gateway layer.
-The GitHub gateway fulfils it, and ``dev_org.gateway.protocol`` re-exports it.
+The GitHub gateway fulfils it, and ``dev_org.adapters.gateway.protocol`` re-exports it.
 """
 
 from __future__ import annotations

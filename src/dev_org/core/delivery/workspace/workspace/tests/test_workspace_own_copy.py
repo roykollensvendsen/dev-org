@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.delivery_error import DeliveryError
-from dev_org.core.workspace import worktrees
+from dev_org.core.delivery.workspace.workspace import worktrees
+from dev_org.model.contracts.delivery_error import DeliveryError
 
 if TYPE_CHECKING:
     import pathlib

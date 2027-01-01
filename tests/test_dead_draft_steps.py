@@ -10,10 +10,10 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core import dead_draft
-from dev_org.core.dead_draft import drop_dead_drafts
-from dev_org.core.merge import PullRequest
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.merge.drafts import dead_draft
+from dev_org.core.merge.drafts.dead_draft import drop_dead_drafts
+from dev_org.core.merge.steps.merge import PullRequest
 
 type Record = tuple[str, dict[str, object], str]
 

@@ -16,16 +16,16 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.module_scope import (
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.delivery.workspace.workspace import rebase
+from dev_org.core.plan.modules.module_scope import (
     ModuleScope,
     ModuleScopeError,
     module_brief,
     refuse_strays,
     scope_of,
 )
-from dev_org.core.workspace import rebase
-from dev_org.state.models import Attempt, Task
+from dev_org.foundation.state.models import Attempt, Task
 
 if TYPE_CHECKING:
     import pathlib
@@ -39,8 +39,8 @@ def test_an_issue_with_one_module_label_is_scoped_to_that_folder() -> None:
     scope = scope_of(TUI_ISSUE)
     assert scope == ModuleScope(name="tui")
     assert scope is not None
-    assert scope.folder == "src/dev_org/tui/"
-    assert scope.agent_file == "src/dev_org/tui/AGENTS.md"
+    assert scope.folder == "src/dev_org/entries/tui/"
+    assert scope.agent_file == "src/dev_org/entries/tui/AGENTS.md"
 
 
 def test_labels_given_as_objects_are_read_too() -> None:
@@ -62,28 +62,28 @@ def test_an_issue_on_two_modules_is_a_managers_issue_and_not_scoped() -> None:
 
 def test_the_brief_names_the_folder_and_its_agent_file() -> None:
     brief = module_brief(TUI_ISSUE)
-    assert "`src/dev_org/tui/`" in brief
-    assert "`src/dev_org/tui/AGENTS.md`" in brief
+    assert "`src/dev_org/entries/tui/`" in brief
+    assert "`src/dev_org/entries/tui/AGENTS.md`" in brief
     assert "refused" in brief
 
 
 def test_a_delivery_inside_the_folder_passes() -> None:
-    refuse_strays(TUI_ISSUE, ["src/dev_org/tui/app.py", "src/dev_org/tui/tests/test_app.py"])
+    refuse_strays(TUI_ISSUE, ["src/dev_org/entries/tui/app.py", "src/dev_org/entries/tui/tests/test_app.py"])
 
 
 def test_a_delivery_that_strays_is_refused_naming_every_stray_file() -> None:
-    paths = ["src/dev_org/tui/app.py", "src/dev_org/core/delivery.py", "tests/test_x.py"]
+    paths = ["src/dev_org/entries/tui/app.py", "src/dev_org/core/delivery.py", "tests/test_x.py"]
     with pytest.raises(ModuleScopeError) as raised:
         refuse_strays(TUI_ISSUE, paths)
     message = str(raised.value)
     assert "src/dev_org/core/delivery.py" in message
     assert "tests/test_x.py" in message
-    assert "src/dev_org/tui/app.py" not in message
+    assert "src/dev_org/entries/tui/app.py" not in message
 
 
 def test_a_folder_with_the_same_prefix_is_still_outside() -> None:
-    with pytest.raises(ModuleScopeError, match=re.escape("src/dev_org/tuiextra/x.py")):
-        refuse_strays(TUI_ISSUE, ["src/dev_org/tuiextra/x.py"])
+    with pytest.raises(ModuleScopeError, match=re.escape("src/dev_org/entries/tuiextra/x.py")):
+        refuse_strays(TUI_ISSUE, ["src/dev_org/entries/tuiextra/x.py"])
 
 
 # -- a delivery attempt on a real working copy ----------------------------------
@@ -176,11 +176,11 @@ def _attempt_that_changes(
 def test_a_delivery_inside_the_module_folder_goes_on_to_open(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run, engine = _attempt_that_changes(tmp_path, monkeypatch, "src/dev_org/tui/app.py")
+    run, engine = _attempt_that_changes(tmp_path, monkeypatch, "src/dev_org/entries/tui/app.py")
     with pytest.raises(_ReachedError):
         run()
-    assert "src/dev_org/tui/AGENTS.md" in engine.mandate
-    assert "`src/dev_org/tui/`" in engine.mandate
+    assert "src/dev_org/entries/tui/AGENTS.md" in engine.mandate
+    assert "`src/dev_org/entries/tui/`" in engine.mandate
 
 
 def test_a_delivery_that_strays_is_refused_before_a_pull_request_opens(
@@ -189,4 +189,4 @@ def test_a_delivery_that_strays_is_refused_before_a_pull_request_opens(
     run, engine = _attempt_that_changes(tmp_path, monkeypatch, "src/dev_org/core/delivery.py")
     with pytest.raises(DeliveryError, match=re.escape("src/dev_org/core/delivery.py")):
         run()
-    assert "src/dev_org/tui/AGENTS.md" in engine.mandate
+    assert "src/dev_org/entries/tui/AGENTS.md" in engine.mandate

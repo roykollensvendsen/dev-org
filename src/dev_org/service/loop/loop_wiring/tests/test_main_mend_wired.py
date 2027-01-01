@@ -5,10 +5,10 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING
 
-from dev_org.commands import work
-from dev_org.core.main_watch import TITLE_MARK, MainRun
-from dev_org.loop_wiring import merge_gateway
-from dev_org.loop_wiring.main_mend import MEND_MARK
+from dev_org.core.merge.main_watch.main_watch import TITLE_MARK, MainRun
+from dev_org.entries.commands import work
+from dev_org.service.loop.loop_wiring import merge_gateway
+from dev_org.service.loop.loop_wiring.main_mend import MEND_MARK
 
 if TYPE_CHECKING:
     import pytest

@@ -14,9 +14,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.log import LogRecord
-from dev_org.core.tmux import TmuxSessions
-from dev_org.core.views.tests.test_other_windows_untouched import (
+from dev_org.core.observe.log.log import LogRecord
+from dev_org.core.observe.views.views.tests.test_other_windows_untouched import (
     FIRST,
     SECOND,
     _picture,
@@ -26,10 +25,11 @@ from dev_org.core.views.tests.test_other_windows_untouched import (
     _window_ids,
     private_tmux,
 )
-from dev_org.core.views.windows import delivery_ended, opens_window
+from dev_org.core.observe.views.views.windows import delivery_ended, opens_window
+from dev_org.core.run.sessions.tmux import TmuxSessions
 
 if TYPE_CHECKING:
-    from dev_org.core.views.tests.test_other_windows_untouched import PrivateTmux
+    from dev_org.core.observe.views.views.tests.test_other_windows_untouched import PrivateTmux
 
 __all__ = ["private_tmux"]
 

@@ -24,12 +24,12 @@ import pytest
 from tests.narrow_records import StatusOnly
 
 from dev_org import cli
-from dev_org.commands import next as next_module
-from dev_org.commands import status as status_module
-from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
-from dev_org.core.board import BoardIssue
-from dev_org.policy.owner_only import ENGINE_REFUSED, command_class
-from dev_org.stored_board_wiring import BoardRead
+from dev_org.entries.commands import next as next_module
+from dev_org.entries.commands import status as status_module
+from dev_org.foundation.policy.owner_only import ENGINE_REFUSED, command_class
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.contracts.adapter_contracts.engine import ATTEMPT_ENV
+from dev_org.service.board.stored_board_wiring import BoardRead
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

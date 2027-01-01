@@ -7,13 +7,13 @@
 # any dev_org module not listed under uses.
 
 [module]
-name = "dev_org.trace_records"
+name = "dev_org.foundation.state.trace_records"
 uses = [
-    "dev_org.state.models",
-    "dev_org.state.store",
-    "dev_org.state.trace_event",
+    "dev_org.foundation.state.models",
+    "dev_org.foundation.state.store",
+    "dev_org.foundation.state.trace_event",
 ]
-tests = ["src/dev_org/trace_records/tests/test_trace_records_outside_follow.py"]
+tests = ["src/dev_org/foundation/state/trace_records/tests/test_trace_records_outside_follow.py"]
 
 # Who looks after the trace readers: read by dev-org who and the delivery brief.
 [maintainers]

@@ -22,15 +22,15 @@ import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, TypedDict, cast
 
-from dev_org.backlog import export as backlog_export
-from dev_org.state.models import BacklogTask
+from dev_org.foundation.archive.backlog import export as backlog_export
+from dev_org.foundation.state.models import BacklogTask
 
 if TYPE_CHECKING:
     from datetime import datetime
     from pathlib import Path
 
-    from dev_org.core.adapter_contracts.board import BoardAdapter
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.store import BacklogStore
+    from dev_org.model.contracts.adapter_contracts.board import BoardAdapter
 
 
 #: The versioned export format for board migration (section 4).
@@ -158,7 +158,7 @@ def export_work_v2(store: BacklogStore) -> WorkExportV2:
     stored order (:meth:`BacklogStore.backlog_changes`). It never reads the
     settings, so a key, token or password cannot leak into the file. The
     document is the backlog module's own export, which
-    :func:`dev_org.backlog.export.import_backlog` reads back into an empty
+    :func:`dev_org.foundation.archive.backlog.export.import_backlog` reads back into an empty
     store (issue #4661), as :func:`read_work_v2` and :func:`import_work_v2` do
     here (issue #4328). Neither reads the changes back yet.
     """

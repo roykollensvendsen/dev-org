@@ -13,12 +13,15 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org import cli, cli_errors, issued_tokens, steer
-from dev_org.agents.protocol import ATTEMPT_ENV
-from dev_org.agents.quality_python import complexity
-from dev_org.agents.session_steer import SteerError
-from dev_org.commands import steer as steer_command
-from dev_org.state.models import Event
+from dev_org import cli
+from dev_org.adapters.agents.protocol import ATTEMPT_ENV
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.adapters.agents.session_steer import SteerError
+from dev_org.entries.commands import steer as steer_command
+from dev_org.foundation.state.models import Event
+from dev_org.foundation.support import issued_tokens
+from dev_org.service.delivery import steer
+from dev_org.service.loop import cli_errors
 
 TASK = "t-GH-2880"
 TEXT = "Please check the failing test."
@@ -70,7 +73,7 @@ def engine(monkeypatch: pytest.MonkeyPatch) -> Engine:
     # The operator types this command; a delivery's own checks run inside a marked engine session.
     monkeypatch.delenv(ATTEMPT_ENV, raising=False)
     monkeypatch.setenv(issued_tokens.OPERATOR_ENV, token)
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", double.gated.append)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", double.gated.append)
     monkeypatch.setattr(steer, "SessionSteer", lambda: double)
     monkeypatch.setattr(steer, "durable_events", lambda: double.events)
     monkeypatch.setattr(steer, "_append_steer_event", double.evidence.append)
@@ -145,7 +148,7 @@ def test_the_mandate_is_checked_before_the_log_is_read(
         message = f"no mandate for {command}"
         raise cli_errors.not_allowed(message, next_step="dev-org --help")
 
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", refuse)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", refuse)
     monkeypatch.setattr(steer, "durable_events", lambda: read.append("log"))
 
     refusal = _refusal("no mandate for steer", "", "dev-org --help")

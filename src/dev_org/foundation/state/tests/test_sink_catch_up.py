@@ -10,18 +10,18 @@ import _pg
 import psycopg
 import pytest
 
-from dev_org import settings
-from dev_org.loop_events import loop_event_sink
-from dev_org.sinks import catch_up
-from dev_org.state import PostgresStore
-from dev_org.state.store import InMemoryStore
-from dev_org.state.trace_file import append_record
+from dev_org.foundation.state import PostgresStore
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.state.trace_file import append_record
+from dev_org.service import settings
+from dev_org.service.journal.sinks import catch_up
+from dev_org.service.loop.loop_events import loop_event_sink
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path
 
-    from dev_org.state.models import Event
+    from dev_org.foundation.state.models import Event
 
 
 class _Store(InMemoryStore):

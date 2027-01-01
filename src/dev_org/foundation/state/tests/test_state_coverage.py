@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.state import backup, forms
-from dev_org.state.messages import Message, MessageInbox
-from dev_org.state.operation_journal import PostgresOperationJournal
+from dev_org.foundation.state import backup, forms
+from dev_org.foundation.state.messages import Message, MessageInbox
+from dev_org.foundation.state.operation_journal import PostgresOperationJournal
 
 
 @pytest.fixture

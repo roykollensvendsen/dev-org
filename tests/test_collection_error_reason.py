@@ -1,7 +1,7 @@
 """A red CI run whose suite could not be collected names the file that broke it (issue #5528).
 
 On 28.12 PR #5516 failed only CI's ``groups`` job: ``tests/test_quiet_shown.py``
-still imported ``trace`` from ``dev_org.follow``, so collection stopped and no
+still imported ``trace`` from ``dev_org.service.journal.follow``, so collection stopped and no
 test ran. ``delivery.ci_red`` recorded ``"reasons": {}``.
 """
 
@@ -10,8 +10,8 @@ from __future__ import annotations
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org.core import ready_on_ci
-from dev_org.core.ci_reason_lines import reason_lines
+from dev_org.core.merge.ci.ci_reason_lines import reason_lines
+from dev_org.core.merge.drafts import ready_on_ci
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -29,8 +29,8 @@ _GROUPS_LOG = "".join(
         "Hint: make sure your test modules/packages have valid Python names.",
         "Traceback:",
         "tests/test_quiet_shown.py:12: in <module>",
-        "    from dev_org.follow import trace",
-        f"E   ImportError: cannot import name 'trace' from 'dev_org.follow' ({_ROOT}/src/dev_org/follow.py)",
+        "    from dev_org.service.journal.follow import trace",
+        f"E   ImportError: cannot import name 'trace' from 'dev_org.service.journal.follow' ({_ROOT}/src/dev_org/follow.py)",
         "=========================== short test summary info ============================",
         "ERROR tests/test_quiet_shown.py",
         "!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!",
@@ -41,7 +41,7 @@ _GROUPS_LOG = "".join(
 #: What pytest printed for the same suite on the machine, where no job adds its own lines.
 LOCAL_COLLECTION = "\n".join(line.removeprefix(_STAMP) for line in _GROUPS_LOG.splitlines()[:-1])
 
-_EXPECTED = "ERROR tests/test_quiet_shown.py: ImportError: cannot import name 'trace' from 'dev_org.follow'"
+_EXPECTED = "ERROR tests/test_quiet_shown.py: ImportError: cannot import name 'trace' from 'dev_org.service.journal.follow'"
 
 
 class RedGroups:

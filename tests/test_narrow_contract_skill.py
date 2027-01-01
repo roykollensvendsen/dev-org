@@ -52,5 +52,5 @@ def test_the_code_the_skill_points_to_exists() -> None:
     missing = [n for n in named if not ((ROOT / n).is_file() or (ROOT / "src/dev_org" / n).is_file())]
     assert not missing, f"the skill points to files that are gone: {missing}"
 
-    handover = (ROOT / "src/dev_org/core/handover.py").read_text(encoding="utf-8")
+    handover = (ROOT / "src/dev_org/core/delivery/attempts/handover.py").read_text(encoding="utf-8")
     assert "class HandoverRecords(AttemptStore, EventStore, Protocol)" in handover

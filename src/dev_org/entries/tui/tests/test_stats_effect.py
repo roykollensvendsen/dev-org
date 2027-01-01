@@ -13,13 +13,13 @@ from typing import Any
 
 from textual.widgets import TabbedContent
 
-from dev_org.commands import stats as stats_cmd
-from dev_org.commands import stats_series
-from dev_org.tui import screens
-from dev_org.tui import stats as stats_tab
-from dev_org.tui.tests import shots as picture_folder
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org.entries.commands import stats as stats_cmd
+from dev_org.entries.commands.stats import stats_series
+from dev_org.entries.tui import screens
+from dev_org.entries.tui import stats as stats_tab
+from dev_org.entries.tui.tests import shots as picture_folder
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
 
 NOW = datetime(2026, 12, 17, 14, 32, tzinfo=UTC)
 START = stats_cmd.window_start(NOW, 24)

@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import log
-from dev_org.core.log import (
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.log import log
+from dev_org.core.observe.log.log import (
     DeliveryDiff,
     DeliveryWork,
     FileLogStore,
@@ -19,7 +19,7 @@ from dev_org.core.log import (
     delivery_work_line,
     make_record,
 )
-from dev_org.core.log_catalogue import EVENT_CATALOGUE
+from dev_org.core.observe.log.log_catalogue import EVENT_CATALOGUE
 
 _LIMIT = 10
 _PROJECT = "example/shop"

@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue, pick
-from dev_org.core.ci_handback import DROPPED_EVENT, dropping_closed_drafts, holding_red_drafts
-from dev_org.core.ready_on_ci_round import WaitingDrafts
-from dev_org.gateway.github_ci_handback import open_prs_on
+from dev_org.adapters.gateway.github_ci_handback import open_prs_on
+from dev_org.core.merge.ci.ci_handback import DROPPED_EVENT, dropping_closed_drafts, holding_red_drafts
+from dev_org.core.merge.drafts.ready_on_ci_round import WaitingDrafts
+from dev_org.model.board.board import BoardIssue, pick
 
 if TYPE_CHECKING:
     import pathlib

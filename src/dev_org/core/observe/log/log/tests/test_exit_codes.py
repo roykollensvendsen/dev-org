@@ -12,10 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from dev_org import cli, cli_shell
-from dev_org.core.log import LOG_DIR_ENV
+from dev_org import cli
+from dev_org.core.observe.log.log import LOG_DIR_ENV
+from dev_org.entries.cli import cli_shell
 
-FIXTURES = (Path(__file__).resolve().parents[5] / "tests") / "fixtures" / "follow_until"
+FIXTURES = (Path(__file__).resolve().parents[7] / "tests") / "fixtures" / "follow_until"
 
 
 @pytest.fixture

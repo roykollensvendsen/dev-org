@@ -15,15 +15,15 @@ from collections import defaultdict
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell
-from dev_org.core import hub_checks
+from dev_org.entries.cli import cli_shell
+from dev_org.model.machines import hub_checks
 
 if TYPE_CHECKING:
     import argparse
     import subprocess
 
 #: The folder the lesson files live in, in this checkout.
-LESSONS_DIR = pathlib.Path(__file__).resolve().parents[3] / "docs" / "lessons"
+LESSONS_DIR = pathlib.Path(__file__).resolve().parents[4] / "docs" / "lessons"
 
 #: The fixed list of categories ``docs/lessons/README.md`` explains.
 CATEGORIES: tuple[str, ...] = (

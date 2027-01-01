@@ -18,13 +18,13 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.backlog_refill import free_ready
-from dev_org.core.labels import TYPE_DELIVERY_LABEL
+from dev_org.model.backlog.backlog_refill import free_ready
+from dev_org.model.names.labels import TYPE_DELIVERY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
     Emit = Callable[[str, dict[str, object]], None]
 

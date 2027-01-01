@@ -11,14 +11,14 @@ both commands catch, ``DeliveryError``, comes through here too.
 
 from __future__ import annotations
 
-from dev_org.core.board import BoardIssue, dependency_states, priority_of, read_slice, slice_reasons
-from dev_org.core.decisions_carried import decisions_reasons
-from dev_org.core.delivery_error import DeliveryError
-from dev_org.core.labels import NEEDS_SPLIT_LABEL
-from dev_org.core.slice_faults import parse_body, parse_issue
-from dev_org.core.slice_parser import ParsedSlice
-from dev_org.core.split import waiting_for_split_reason
-from dev_org.core.split.size import advice as size_advice
+from dev_org.core.plan.groom.decisions_carried import decisions_reasons
+from dev_org.core.plan.slices.split import waiting_for_split_reason
+from dev_org.core.plan.slices.split.size import advice as size_advice
+from dev_org.model.board.board import BoardIssue, dependency_states, priority_of, read_slice, slice_reasons
+from dev_org.model.contracts.delivery_error import DeliveryError
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL
+from dev_org.model.slices.slice_faults import parse_body, parse_issue
+from dev_org.model.slices.slice_parser import ParsedSlice
 
 __all__ = [
     "NEEDS_SPLIT_LABEL",

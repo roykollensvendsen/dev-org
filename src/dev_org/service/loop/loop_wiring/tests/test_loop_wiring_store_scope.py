@@ -12,15 +12,15 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.loop_wiring import merge_pass
-from dev_org.reconcilers import LockRecords, NoLockRecords
-from dev_org.state.tests.test_architecture_store import new_holders
-from dev_org.state.tests.test_architecture_store_contracts import SRC
+from dev_org.foundation.state.tests.test_architecture_store import new_holders
+from dev_org.foundation.state.tests.test_architecture_store_contracts import SRC
+from dev_org.service.loop.loop_wiring import merge_pass
+from dev_org.service.loop.reconcilers import LockRecords, NoLockRecords
 
 if TYPE_CHECKING:
     import pathlib
 
-FOLDER = SRC / "loop_wiring"
+FOLDER = SRC / "service" / "loop" / "loop_wiring"
 #: The contract for every kind of record, and the two stores that keep them all.
 WHOLE_STORE = re.compile(r"\b(?:Store|InMemoryStore|PostgresStore)\b")
 
@@ -44,14 +44,16 @@ def test_no_loop_wiring_file_names_the_whole_store() -> None:
 
 
 def test_the_measure_counts_no_loop_wiring_file() -> None:
-    refused = [line for line in new_holders(SRC, allowed=()) if line.startswith("loop_wiring/")]
+    refused = [line for line in new_holders(SRC, allowed=()) if line.startswith("service/loop/loop_wiring/")]
     assert refused == []
 
 
 def test_a_new_whole_store_in_the_folder_is_found(tmp_path: pathlib.Path) -> None:
-    (tmp_path / "narrow.py").write_text("from dev_org.state.store import TaskStore\n", encoding="utf-8")
+    (tmp_path / "narrow.py").write_text(
+        "from dev_org.foundation.state.store import TaskStore\n", encoding="utf-8"
+    )
     (tmp_path / "wide.py").write_text(
-        '"""Wide."""\n\nfrom dev_org.state.store import InMemoryStore\n', encoding="utf-8"
+        '"""Wide."""\n\nfrom dev_org.foundation.state.store import InMemoryStore\n', encoding="utf-8"
     )
     assert whole_store_names(tmp_path) == ["wide.py:3"]
 

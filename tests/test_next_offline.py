@@ -18,14 +18,17 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import board_wiring, cli, cli_view, hub_store, loop_control, stored_board_wiring
-from dev_org.commands import durable_store
-from dev_org.commands import next as next_module
-from dev_org.core import board as board_core
-from dev_org.core.backlog_fallback import MAX_STORED_AGE_S
-from dev_org.gateway.board_read import reads
-from dev_org.state.models import BacklogTask
-from dev_org.state.store import InMemoryStore
+from dev_org import cli
+from dev_org.adapters.gateway.board_read import reads
+from dev_org.core.board.store.backlog_fallback import MAX_STORED_AGE_S
+from dev_org.entries.cli import cli_view, durable_store
+from dev_org.entries.commands import next as next_module
+from dev_org.foundation.state.models import BacklogTask
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board import board as board_core
+from dev_org.service.board import stored_board_wiring
+from dev_org.service.hosts import board_wiring, hub_store
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

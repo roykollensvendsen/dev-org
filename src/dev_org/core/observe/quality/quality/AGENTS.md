@@ -1,6 +1,6 @@
 # The code-quality measure
 
-Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -42,19 +42,19 @@ This folder grades every module, layer and the whole system for code quality, ke
 
 ## Steps for adding a measure
 
-1. A new fact about source code is a field of `FileFacts` in `core/adapter_contracts/language.py`, `None` when not counted. `agents/quality_python/` fills it in.
+1. A new fact about source code is a field of `FileFacts` in `model/contracts/adapter_contracts/language.py`, `None` when not counted. `agents/quality_python/` fills it in.
 2. Work the measure out in a file of its own, `None` when not measured, never 0; add it to the rows: `_document` for modules, `_layers` and `_system` for the rest.
 3. To grade it, add its cuts to `_CLEAN_CUTS` in `profile.py` and its letter to `_grades`; for cleanup issues, to `_FIELDS`, `_SKILLS` and `_WORDS` in `groom.py`.
-4. Only a count that may never rise goes in `RATCHET_MEASURES` in `ratchet.py`: CI then refuses each rise. Test it on a small source tree in `src/dev_org/tui/tests/test_quality_measures.py`.
+4. Only a count that may never rise goes in `RATCHET_MEASURES` in `ratchet.py`: CI then refuses each rise. Test it on a small source tree in `src/dev_org/entries/tui/tests/test_quality_measures.py`.
 
 ## What it may use
 
-Only what `uses` in `module.toml` lists: the agents' engine contract, the runner to read git, and the folder names in `state/forms.py`. Never any other core module; `tests/test_architecture.py` refuses such an import.
+Only what `uses` in `module.toml` lists: the agents' engine contract, the runner to read git, and the folder names in `foundation/state/forms.py`. Never any other core module; `tests/test_architecture.py` refuses such an import.
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-reduce-complexity](../../../../skills/dev-org-reduce-complexity/SKILL.md)
-- [dev-org-responsibility-split](../../../../skills/dev-org-responsibility-split/SKILL.md)
-- [dev-org-fix-upward-import](../../../../skills/dev-org-fix-upward-import/SKILL.md)
-- [dev-org-break-import-cycle](../../../../skills/dev-org-break-import-cycle/SKILL.md)
+- [dev-org-architecture](../../../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-reduce-complexity](../../../../../../skills/dev-org-reduce-complexity/SKILL.md)
+- [dev-org-responsibility-split](../../../../../../skills/dev-org-responsibility-split/SKILL.md)
+- [dev-org-fix-upward-import](../../../../../../skills/dev-org-fix-upward-import/SKILL.md)
+- [dev-org-break-import-cycle](../../../../../../skills/dev-org-break-import-cycle/SKILL.md)

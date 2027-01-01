@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue as slice_issue
 
-from dev_org.core.board import BoardIssue, pick, wait_reasons
-from dev_org.gateway.board_read import reads, trust_reads
+from dev_org.adapters.gateway.board_read import reads, trust_reads
+from dev_org.model.board.board import BoardIssue, pick, wait_reasons
 
 if TYPE_CHECKING:
     import pytest

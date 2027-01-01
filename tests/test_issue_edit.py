@@ -16,8 +16,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import board_wiring, cli
-from dev_org.core import board_front
+from dev_org import cli
+from dev_org.core.board.issues import board_front
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -118,8 +119,10 @@ def _imports(path: pathlib.Path) -> list[str]:
 
 
 def test_the_command_reaches_the_board_through_the_core_door_alone() -> None:
-    names = _imports(ROOT / "src" / "dev_org" / "commands" / "issue_edit.py")
+    names = _imports(ROOT / "src" / "dev_org" / "entries" / "commands" / "issue_edit.py")
 
-    assert "dev_org.core" in names
-    assert not [name for name in names if name.startswith(("dev_org.gateway", "dev_org.agents"))]
+    assert "dev_org.core.board.issues" in names
+    assert not [
+        name for name in names if name.startswith(("dev_org.adapters.gateway", "dev_org.adapters.agents"))
+    ]
     assert board_front.edit_body(FakeBoard(), "17", BROKEN_BODY).faults

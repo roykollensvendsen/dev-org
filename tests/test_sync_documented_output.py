@@ -20,7 +20,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
 
 import sync_documented_output as sync_script
 
-from dev_org.commands import check
+from dev_org.entries.commands import check
 
 if TYPE_CHECKING:
     import pytest
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 ROOT = pathlib.Path(__file__).parent.parent
 PAGE = ROOT / "docs" / "design" / "module-map.md"
 SOURCE = ROOT / "src" / "dev_org"
-WORKSPACE = "core/workspace/module.toml"
+WORKSPACE = "core/delivery/workspace/workspace/module.toml"
 
 
 def _copy(tmp_path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
@@ -66,19 +66,19 @@ def _prints(source: pathlib.Path) -> str:
 
 def test_a_new_use_makes_the_page_stale_until_the_rewrite(tmp_path: pathlib.Path) -> None:
     page, source = _copy(tmp_path)
-    _add_use(source, "dev_org.core.ready_pr_guard")
+    _add_use(source, "dev_org.core.merge.drafts.ready_pr_guard")
     assert _page_says(page) != _prints(source), "the copy must be stale before the rewrite"
     assert sync_script.main(["--check", "--page", str(page), "--source", str(source)]) == 1
     assert sync_script.main(["--page", str(page), "--source", str(source)]) == 0
     assert _page_says(page) == _prints(source)
-    assert "  -> dev_org.core.ready_pr_guard [module]" in page.read_text()
+    assert "  -> dev_org.core.merge.drafts.ready_pr_guard [module]" in page.read_text()
     assert sync_script.main(["--check", "--page", str(page), "--source", str(source)]) == 0
 
 
 def test_the_rewrite_leaves_the_rest_of_the_page_alone(tmp_path: pathlib.Path) -> None:
     page, source = _copy(tmp_path)
     before = page.read_text()
-    _add_use(source, "dev_org.core.ready_pr_guard")
+    _add_use(source, "dev_org.core.merge.drafts.ready_pr_guard")
     sync_script.sync(page, source)
     after = page.read_text()
     line = f"\n{sync_script.COMMAND}\n"
@@ -90,7 +90,7 @@ def test_the_rewrite_leaves_the_rest_of_the_page_alone(tmp_path: pathlib.Path) -
 
 def test_the_stale_check_names_the_rewrite_command(tmp_path: pathlib.Path) -> None:
     page, source = _copy(tmp_path)
-    _add_use(source, "dev_org.core.ready_pr_guard")
+    _add_use(source, "dev_org.core.merge.drafts.ready_pr_guard")
     run = subprocess.run(
         [
             sys.executable,

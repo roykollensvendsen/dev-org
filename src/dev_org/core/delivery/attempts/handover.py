@@ -20,14 +20,14 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.lifecycle import WAITING
-from dev_org.state.models import Checkpoint, Event
-from dev_org.state.store import AttemptStore, EventStore
+from dev_org.foundation.state.models import Checkpoint, Event
+from dev_org.foundation.state.store import AttemptStore, EventStore
+from dev_org.model.board.lifecycle import WAITING
 
 if TYPE_CHECKING:
-    from dev_org.core.adapter_contracts.engine import AgentAdapter
-    from dev_org.core.lifecycle import TaskLifecycle
-    from dev_org.state.models import Task
+    from dev_org.foundation.state.models import Task
+    from dev_org.model.board.lifecycle import TaskLifecycle
+    from dev_org.model.contracts.adapter_contracts.engine import AgentAdapter
 
 
 class HandoverError(RuntimeError):

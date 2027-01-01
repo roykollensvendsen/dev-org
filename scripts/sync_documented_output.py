@@ -14,7 +14,7 @@ import argparse
 import pathlib
 import sys
 
-from dev_org.commands.modules import graph_lines, read_modules
+from dev_org.entries.commands.modules import graph_lines, read_modules
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGE = ROOT / "docs" / "design" / "module-map.md"

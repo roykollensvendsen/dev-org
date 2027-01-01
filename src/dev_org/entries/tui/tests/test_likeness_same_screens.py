@@ -18,12 +18,12 @@ from typing import TYPE_CHECKING, ClassVar
 
 import pytest
 
-from dev_org.core import likeness_screens
-from dev_org.core.merge_pass import LIKENESS_LABEL, hold_for_likeness
-from dev_org.gateway.pr_shots import GitHubShotsMixin
-from dev_org.tui import shots, shots_views
-from dev_org.tui.quality.screen import QualityTab
-from dev_org.tui.shots import screen_text
+from dev_org.adapters.gateway.pr_shots import GitHubShotsMixin
+from dev_org.core.merge.gate import likeness_screens
+from dev_org.core.merge.gate.merge_pass import LIKENESS_LABEL, hold_for_likeness
+from dev_org.entries.tui import shots, shots_views
+from dev_org.entries.tui.quality.screen import QualityTab
+from dev_org.entries.tui.shots import screen_text
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -35,7 +35,7 @@ class FakeGitHub:
     def __init__(self, head_screens: dict[str, str]) -> None:
         self.main = {"needs@80": "Needs you\n  stalled", "needs@120": "Needs you   stalled"}
         self.head = head_screens
-        self.files = ["src/dev_org/tui/needs.py"]
+        self.files = ["src/dev_org/entries/tui/needs.py"]
         self.labels: list[tuple[str, str]] = []
         self.comments: list[tuple[str, str]] = []
 
@@ -124,7 +124,7 @@ class RenderingGitHub(GitHubShotsMixin):
         self.head_edit = head_edit
         self.broken = broken
         self.head_texts: dict[str, str] | None = None
-        self.files = ["src/dev_org/tui/needs.py"]
+        self.files = ["src/dev_org/entries/tui/needs.py"]
         self.labels: list[tuple[str, str]] = []
         self.comments: list[tuple[str, str]] = []
         RenderingGitHub.git_calls.clear()
@@ -213,7 +213,7 @@ def test_screen_text_reads_the_words_of_a_picture() -> None:
 
 
 #: The file that draws the Sub-levels view, which PR #3974 only moved (issue #4022).
-SUBLEVELS = "src/dev_org/tui/quality/layers.py"
+SUBLEVELS = "src/dev_org/entries/tui/quality/layers.py"
 
 
 def _quality_views() -> list[str]:
@@ -266,7 +266,7 @@ def test_a_quality_view_changed_by_one_cell_keeps_the_pr_held_and_names_it(tmp_p
 
 
 #: The file PR #6465 changed by one import line, and the tabs it could change (issue #6474).
-STATS_BOX = "src/dev_org/tui/stats_box.py"
+STATS_BOX = "src/dev_org/entries/tui/stats_box.py"
 RECORDED_TABS = ("tab-stats@120", "tab-upkeep@120")
 
 
@@ -328,7 +328,7 @@ class PicturingGitHub(RenderingGitHub):
 @pytest.mark.parametrize("tab", ["tab-stats", "tab-upkeep"])
 def test_a_changed_stats_or_upkeep_tab_keeps_the_pr_held_with_both_pictures(tmp_path: Path, tab: str) -> None:
     github = PicturingGitHub(tab)
-    github.files = [STATS_BOX if tab == "tab-stats" else "src/dev_org/tui/upkeep.py"]
+    github.files = [STATS_BOX if tab == "tab-stats" else "src/dev_org/entries/tui/upkeep.py"]
     held = _pass(github, tmp_path)  # type: ignore[arg-type]
     assert held["needs_human"]
     assert github.labels == []

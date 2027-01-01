@@ -5,18 +5,18 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast
 
-from dev_org.core import red_pr_sweep
-from dev_org.core.ready_on_ci_round import WaitingDrafts
-from dev_org.core.red_pr_sweep import EVERY_S, SWEPT_EVENT, RedPrSweep
-from dev_org.core.stall import watch as stall_watch
-from dev_org.loop_wiring import merge_step as loop_merge_step
+from dev_org.core.merge.ci import red_pr_sweep
+from dev_org.core.merge.ci.red_pr_sweep import EVERY_S, SWEPT_EVENT, RedPrSweep
+from dev_org.core.merge.drafts.ready_on_ci_round import WaitingDrafts
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.service.loop.loop_wiring import merge_step as loop_merge_step
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     import pytest
 
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
 
 _RED = ("1458", "1474")
 

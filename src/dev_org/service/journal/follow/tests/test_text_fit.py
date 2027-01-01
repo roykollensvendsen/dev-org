@@ -11,12 +11,13 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from dev_org import cli_view, text_fit
-from dev_org.core.quality.profile import CLEAN
-from dev_org.follow.steps import _fitted_lines
+from dev_org.core.observe.quality.quality.profile import CLEAN
+from dev_org.entries.cli import cli_view
+from dev_org.foundation.support import text_fit
+from dev_org.service.journal.follow.steps import _fitted_lines
 
-SRC = Path(__file__).resolve().parents[4] / "src" / "dev_org"
-FOLLOW = SRC / "follow"
+SRC = Path(__file__).resolve().parents[6] / "src" / "dev_org"
+FOLLOW = SRC / "service" / "journal" / "follow"
 
 MOVED = (
     "display_width",
@@ -44,19 +45,19 @@ def _imported_modules(path: Path) -> set[str]:
 
 def test_the_follow_view_does_not_import_the_command_line() -> None:
     imports = {path.name: _imported_modules(path) for path in sorted(FOLLOW.glob("*.py"))}
-    assert [name for name, modules in imports.items() if "dev_org.cli_view" in modules] == []
+    assert [name for name, modules in imports.items() if "dev_org.entries.cli.cli_view" in modules] == []
 
 
 def test_the_text_helpers_import_nothing_from_dev_org() -> None:
-    imports = _imported_modules(SRC / "text_fit.py")
+    imports = _imported_modules(SRC / "foundation" / "support" / "text_fit.py")
     assert [name for name in imports if name.startswith("dev_org")] == []
     assert not (FOLLOW / "text_fit.py").exists()
-    assert CLEAN.members["text_fit"] == "support"
+    assert CLEAN.members["foundation.support.text_fit"] == "support"
 
 
 def test_the_command_view_does_not_depend_on_the_follow_view() -> None:
-    imports = _imported_modules(SRC / "cli_view.py")
-    assert [name for name in imports if name.startswith("dev_org.follow")] == []
+    imports = _imported_modules(SRC / "entries" / "cli" / "cli_view.py")
+    assert [name for name in imports if name.startswith("dev_org.service.journal.follow")] == []
 
 
 def test_a_long_line_is_fitted_as_before() -> None:

@@ -13,11 +13,11 @@ import shlex
 import tomllib
 from pathlib import Path
 
-from dev_org.core.check_extras import EXTRAS_FLAG
-from dev_org.core.delivery.collect_first import COLLECT_COMMAND
-from dev_org.delivery_wiring import DELIVERY_VERIFY_COMMAND
+from dev_org.core.delivery.steps.delivery.collect_first import COLLECT_COMMAND
+from dev_org.model.results.check_extras import EXTRAS_FLAG
+from dev_org.service.delivery.delivery_wiring import DELIVERY_VERIFY_COMMAND
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[7]
 WORKFLOW = ROOT / ".github" / "workflows" / "checks.yml"
 
 _SYNC_LINE = re.compile(r"^\s*-?\s*run:\s*(uv sync\b.*)$", re.MULTILINE)

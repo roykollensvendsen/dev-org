@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.log import LogRecord
-from dev_org.core.report import (
+from dev_org.core.observe.log.log import LogRecord
+from dev_org.core.observe.report.report import (
     REPORT_JSON,
     REPORT_TEXT,
     BlindTest,
@@ -42,8 +42,8 @@ from dev_org.core.report import (
     report_before,
     write_report,
 )
-from dev_org.core.report.defects import DefectStore
-from dev_org.core.report.iteration_close import (
+from dev_org.core.observe.report.report.defects import DefectStore
+from dev_org.core.observe.report.report.iteration_close import (
     BUSY_DELIVERY_STATES,
     CloseResult,
     DeliveryStatus,
@@ -56,14 +56,14 @@ from dev_org.core.report.iteration_close import (
     is_over,
     ready_to_report,
 )
-from dev_org.core.report.model import IdleSpells, Relief
-from dev_org.core.report.proposals import Proposal
+from dev_org.core.observe.report.report.model import IdleSpells, Relief
+from dev_org.core.observe.report.report.proposals import Proposal
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from types import EllipsisType
 
-ROOT = Path(__file__).parents[5]
+ROOT = Path(__file__).parents[7]
 SPEC = ROOT / "spec" / "generations.md"
 
 WRITTEN = datetime(2027, 2, 2, 17, 40, tzinfo=UTC)  # 18:40 CET

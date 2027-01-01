@@ -3,7 +3,7 @@
 A module folder's ``module.toml`` lists the contracts it provides, each with a
 major ``version`` and an optional ``minor``, and a file under the folder's
 ``contracts/``. A consumer keeps what it relies on as contract tests in its
-own folder, each test file marked ``pytest.mark.contract("dev_org.agents:engine@1")``.
+own folder, each test file marked ``pytest.mark.contract("dev_org.adapters.agents:engine@1")``.
 
 This module works on a recorded change: the changed paths and the module
 declarations before and after. It knows nothing of Git or of pytest; the

@@ -16,8 +16,8 @@ import pytest
 from textual.widget import Widget
 from textual.widgets import DataTable
 
-from dev_org.tui.tests import real_trace_fixture
-from dev_org.tui.top import DevOrgTop
+from dev_org.entries.tui.tests import real_trace_fixture
+from dev_org.entries.tui.top import DevOrgTop
 
 if TYPE_CHECKING:
     import pathlib

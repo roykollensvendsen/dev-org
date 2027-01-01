@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from dev_org.commands.already_on_main import already_on_main
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop, holding_label_writes
-from dev_org.core.board_loop.label_writes import LabelWrite
+from dev_org.core.board.loop.board_loop import BoardLoop, holding_label_writes
+from dev_org.core.board.loop.board_loop.label_writes import LabelWrite
+from dev_org.entries.commands.work.already_on_main import already_on_main
+from dev_org.model.board.board import BoardIssue
 
 _NO_COMMITS = "GitHub 422: No commits between main and devorg/1-the-thing"
 _ENDED = f"{_NO_COMMITS}. The work is already on main in commit 3f2a9c1; nothing to change."

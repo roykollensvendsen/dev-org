@@ -7,9 +7,9 @@ import time
 
 from tests.test_board_loop import issue
 
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_loop.bounded_step import CUT_SHORT, STILL_RUNNING, BoundedStep
-from dev_org.core.limits import Places
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop.bounded_step import CUT_SHORT, STILL_RUNNING, BoundedStep
+from dev_org.core.board.loop.limits import Places
 
 _POLL_S = 0.02
 

@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.ci_handback import CiHandback, RedRun
-from dev_org.core.ci_unreachable import (
+from dev_org.core.merge.ci.ci_handback import CiHandback, RedRun
+from dev_org.core.merge.ci.ci_unreachable import (
     MAX_RERUNS,
     NEEDS_YOU,
     SPACING,
@@ -13,6 +12,7 @@ from dev_org.core.ci_unreachable import (
     UnreachableReruns,
     unreachable,
 )
+from dev_org.model.board.board import BoardIssue
 
 HEAD = "abc123def4567890"
 

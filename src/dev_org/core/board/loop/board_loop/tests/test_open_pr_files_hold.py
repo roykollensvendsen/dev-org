@@ -9,16 +9,16 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_files import IN_FLIGHT
-from dev_org.core.board_holds import files_of_open_prs, pr_claims
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.branches import issue_number_from_branch
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.board.board_files import IN_FLIGHT
+from dev_org.model.board.board_holds import files_of_open_prs, pr_claims
+from dev_org.model.names.branches import issue_number_from_branch
 
 Events = list[tuple[str, dict[str, object]]]
 
 #: Two of the four files PR #6032 and PR #6100 both touched.
-SHARED = "src/dev_org/core/views/tests/__init__.py"
+SHARED = "src/dev_org/core/observe/views/views/tests/__init__.py"
 PYPROJECT = "pyproject.toml"
 
 

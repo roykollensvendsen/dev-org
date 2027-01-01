@@ -13,11 +13,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.merge import MergeService, MergeState, MergeStateStore, make_merge_policy
-from dev_org.core.merge.conflict_on_main import MISSING
-from dev_org.core.merge.tests.test_merge_gates import _pr, _RefusingRebaseGateway
-from dev_org.gateway.github.already_on_main import GitHubAlreadyOnMainMixin
-from dev_org.gateway.service import GatewayService
+from dev_org.adapters.gateway.github.already_on_main import GitHubAlreadyOnMainMixin
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.core.merge.steps.merge import MergeService, MergeState, MergeStateStore, make_merge_policy
+from dev_org.core.merge.steps.merge.conflict_on_main import MISSING
+from dev_org.core.merge.steps.merge.tests.test_merge_gates import _pr, _RefusingRebaseGateway
 
 if TYPE_CHECKING:
     from pathlib import Path

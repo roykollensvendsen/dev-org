@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from dev_org.core.board import BoardIssue, eligible, pick, select, slice_reasons, wait_reasons
+from dev_org.model.board.board import BoardIssue, eligible, pick, select, slice_reasons, wait_reasons
 
 _FORMER_HOLDS = ("area:policy", "area:mandate", "policy", "mandate")
 _BODY = """## Why

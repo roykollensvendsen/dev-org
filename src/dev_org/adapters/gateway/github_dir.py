@@ -23,9 +23,9 @@ import subprocess
 import tempfile
 from typing import TYPE_CHECKING
 
-from dev_org.core import branches
-from dev_org.core.adapter_contracts import seam_names
-from dev_org.gateway.clock import Clock
+from dev_org.adapters.gateway.clock import Clock
+from dev_org.model.contracts.adapter_contracts import seam_names
+from dev_org.model.names import branches
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

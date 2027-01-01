@@ -7,13 +7,13 @@ from typing import Any
 
 from textual.widgets import DataTable
 
-from dev_org.tui.quality import coupling, coverage, hotspots, jobs
-from dev_org.tui.quality.screen import LAYERS, Explain, QualityTab
-from dev_org.tui.tests import number_columns
-from dev_org.tui.tests.test_tui_quality_jobs import _open
-from dev_org.tui.tests.test_tui_quality_modules import DOC as REAL_DOC
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org.entries.tui.quality import coupling, coverage, hotspots, jobs
+from dev_org.entries.tui.quality.screen import LAYERS, Explain, QualityTab
+from dev_org.entries.tui.tests import number_columns
+from dev_org.entries.tui.tests.test_tui_quality_jobs import _open
+from dev_org.entries.tui.tests.test_tui_quality_modules import DOC as REAL_DOC
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
 
 DOC: dict[str, Any] = {
     "modules": [

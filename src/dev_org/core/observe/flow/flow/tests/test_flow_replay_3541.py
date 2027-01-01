@@ -21,14 +21,14 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.flow.idle_relief import RULE, ReworkRelief
-from dev_org.core.flow.relief import SKIP_REASON
-from dev_org.core.idle_watch.idle_relief import check_relieved
-from dev_org.core.labels import NEEDS_SPLIT_LABEL
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.observe.flow.flow.idle_relief import RULE, ReworkRelief
+from dev_org.core.observe.flow.flow.relief import SKIP_REASON
+from dev_org.core.observe.watch.idle_watch.idle_relief import check_relieved
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL
 
-FIXTURE = (Path(__file__).resolve().parents[5] / "tests") / "fixtures" / "flow" / "stall_3541.jsonl"
+FIXTURE = (Path(__file__).resolve().parents[7] / "tests") / "fixtures" / "flow" / "stall_3541.jsonl"
 #: Each held issue with the pull request that was sent back for it.
 HELD = {"3303": 3345, "3181": 3358}
 LIMIT = timedelta(minutes=15)
@@ -38,7 +38,7 @@ READ_KINDS = frozenset({"loop.retry_after_review", "loop.skipped"})
 _PRIVATE = re.compile(r"/home/|/Users/|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_|sk-[A-Za-z0-9]{8,}|Bearer ")
 _BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n\n"
-    "## Expected files\n\n- src/dev_org/core/released_split.py\n\n"
+    "## Expected files\n\n- src/dev_org/model/slices/released_split.py\n\n"
     "## Depends on\n\n- nothing\n"
 )
 

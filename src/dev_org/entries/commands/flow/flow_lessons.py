@@ -18,12 +18,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import session_history_wiring
-from dev_org.commands.diagnose import last_words, read_trace
-from dev_org.core.flow.rate import DROPPED
-from dev_org.core.flow.response import FlowResponse
-from dev_org.core.issue_diagnosis import IssueBoard, IssueDiagnosis
-from dev_org.state import forms
+from dev_org.core.delivery.failures.issue_diagnosis import IssueBoard, IssueDiagnosis
+from dev_org.core.observe.flow.flow.rate import DROPPED
+from dev_org.core.observe.flow.flow.response import FlowResponse
+from dev_org.entries.commands.diagnose import last_words, read_trace
+from dev_org.foundation.state import forms
+from dev_org.service.delivery import session_history_wiring
 
 if TYPE_CHECKING:
     from collections.abc import Callable

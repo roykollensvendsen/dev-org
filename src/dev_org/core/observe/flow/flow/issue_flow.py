@@ -8,7 +8,7 @@ the moves into it. A move to the same step or an earlier one is a move back,
 and it carries its reason. The reader follows the trace over its whole
 history, as the demo's ``flow_build.py`` did, and reads only new lines on
 each later call. The demo asked GitHub which pull requests merged; here the
-merges the trace has no record of come from :mod:`dev_org.core.flow.unrecorded`.
+merges the trace has no record of come from :mod:`dev_org.core.observe.flow.flow.unrecorded`.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from operator import itemgetter
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow import unrecorded
+from dev_org.core.observe.flow.flow import unrecorded
 
 if TYPE_CHECKING:
     from pathlib import Path

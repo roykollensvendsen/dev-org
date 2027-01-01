@@ -11,10 +11,10 @@ from typing import TYPE_CHECKING, Any
 
 from test_cli_merge_paths import FakeAdapter, _pr
 
-from dev_org import service
-from dev_org.commands import merge as merge_command
-from dev_org.core import merge_pass
-from dev_org.loop_wiring import merge_gateway
+from dev_org.core.merge.gate import merge_pass
+from dev_org.entries.commands import merge as merge_command
+from dev_org.service.loop import service
+from dev_org.service.loop.loop_wiring import merge_gateway
 
 if TYPE_CHECKING:
     import pathlib
@@ -42,7 +42,7 @@ def _no_github(**_kw: object) -> None:
 def test_the_merge_command_arms_through_a_stand_in_gateway_from_the_wiring(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: None)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", lambda _command: None)
     monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness-state.json")
     monkeypatch.setattr(merge_gateway, "GitHubAdapter", _no_github)

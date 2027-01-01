@@ -8,15 +8,15 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.widgets import DataTable, Static, TabbedContent, TabPane
 
-from dev_org.tui import now_flow, org_parts, project_parts
-from dev_org.tui.detail import HeldScreen, IssueScreen, SessionScreen
-from dev_org.tui.dialogs import MoveDialog
-from dev_org.tui.quality.screen import QualityTab
-from dev_org.tui.sections import NO_PLACES, FollowScreen, MachinesScreen, PlacesScreen
-from dev_org.tui.stats import StatsTab
-from dev_org.tui.upkeep import UpkeepTab
-from dev_org.tui.widgets import Base, Scroll, Table, fill, held_line
-from dev_org.tui.world import HELD, RED, Hub
+from dev_org.entries.tui import now_flow, org_parts, project_parts
+from dev_org.entries.tui.detail import HeldScreen, IssueScreen, SessionScreen
+from dev_org.entries.tui.dialogs import MoveDialog
+from dev_org.entries.tui.quality.screen import QualityTab
+from dev_org.entries.tui.sections import NO_PLACES, FollowScreen, MachinesScreen, PlacesScreen
+from dev_org.entries.tui.stats import StatsTab
+from dev_org.entries.tui.upkeep import UpkeepTab
+from dev_org.entries.tui.widgets import Base, Scroll, Table, fill, held_line
+from dev_org.entries.tui.world import HELD, RED, Hub
 
 #: Tab and Shift+Tab share one entry in the key bar (issue #1232).
 TABLE_KEYS = Binding.Group("tables")

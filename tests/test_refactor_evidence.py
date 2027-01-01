@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dev_org.core.refactor_evidence import only_moves
+from dev_org.core.delivery.checks.refactor_evidence import only_moves
 
 
 def test_a_branch_of_refactor_and_test_commits_only_moves() -> None:

@@ -27,14 +27,14 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.lifecycle import LifecycleRecords, TaskLifecycle
-from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore
+from dev_org.foundation.state.models import Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.lifecycle import LifecycleRecords, TaskLifecycle
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.state.models import CiWaitCondition
+    from dev_org.foundation.state.models import CiWaitCondition
 
 
 class ReplayRecords(LifecycleRecords, Protocol):

@@ -6,17 +6,17 @@
 # refuses an import from this folder's code into any dev_org module not listed.
 
 [module]
-name = "dev_org.sinks"
+name = "dev_org.service.journal.sinks"
 uses = [
-    "dev_org.core.log",
-    "dev_org.core.log_copy",
-    "dev_org.hub_store",
-    "dev_org.settings",
-    "dev_org.state.forms",
-    "dev_org.state.models",
-    "dev_org.state.store",
-    "dev_org.state.trace_event",
-    "dev_org.state.trace_file",
+    "dev_org.core.observe.log.log",
+    "dev_org.core.observe.log.log_copy",
+    "dev_org.service.hosts.hub_store",
+    "dev_org.service.settings",
+    "dev_org.foundation.state.forms",
+    "dev_org.foundation.state.models",
+    "dev_org.foundation.state.store",
+    "dev_org.foundation.state.trace_event",
+    "dev_org.foundation.state.trace_file",
 ]
 
 # Who looks after the event writers: read by dev-org who and the delivery brief.

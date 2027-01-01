@@ -1,13 +1,13 @@
 """The old address of the engine and language contracts, kept for their readers.
 
-The core now defines both contracts in ``dev_org.core.adapter_contracts``
+The core now defines both contracts in ``dev_org.model.contracts.adapter_contracts``
 (ADR-DEV-043). This module only re-exports them, so the adapters and their
 tests keep working until each has moved to the new address.
 """
 
 from __future__ import annotations
 
-from dev_org.core.adapter_contracts.engine import (
+from dev_org.model.contracts.adapter_contracts.engine import (
     ATTEMPT_ENV,
     OWNER_ENV,
     REPORT_PATH,
@@ -19,7 +19,7 @@ from dev_org.core.adapter_contracts.engine import (
     SessionUsage,
     attempt_mark,
 )
-from dev_org.core.adapter_contracts.language import (
+from dev_org.model.contracts.adapter_contracts.language import (
     ClassFacts,
     FileFacts,
     FunctionFacts,

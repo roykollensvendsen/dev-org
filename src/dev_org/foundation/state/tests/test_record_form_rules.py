@@ -1,6 +1,6 @@
 """The rules a stored generation record's form is checked by, one field at a time.
 
-Every refusal :func:`dev_org.state.record.validate` gives is pinned here by its
+Every refusal :func:`dev_org.foundation.state.record.validate` gives is pinned here by its
 exact words, and the middle block of a record's printed text is pinned for one
 full record and for each way a field can change it. The tests read only the
 module's public face: the middle block is the text between the head's blank
@@ -15,9 +15,9 @@ import re
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.state.generation_record import check, text
-from dev_org.state.generation_record import text as record
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.foundation.state.generation_record import check, text
+from dev_org.foundation.state.generation_record import text as record
 
 #: The most separate paths a function may have, as the quality view counts them.
 COMPLEXITY_LIMIT = 10

@@ -15,13 +15,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery_error import DeliveryError
+from dev_org.model.contracts.delivery_error import DeliveryError
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable
 
-    from dev_org.state.models import Attempt, Task
+    from dev_org.foundation.state.models import Attempt, Task
 
     #: Git run in the delivery's active tree: ``git(*args)`` returns stdout.
     Git = Callable[..., str]

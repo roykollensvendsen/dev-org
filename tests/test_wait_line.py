@@ -8,8 +8,8 @@ from __future__ import annotations
 import io
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell
-from dev_org.wait_line import WaitLine
+from dev_org.entries.cli import cli_shell
+from dev_org.foundation.support.wait_line import WaitLine
 
 if TYPE_CHECKING:
     import pytest

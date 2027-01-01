@@ -13,10 +13,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import cli
-from dev_org.identity import voice_token
-from dev_org.issued_tokens import OpenTokenFileError
-from dev_org.state import forms
-from dev_org.voice import plugin
+from dev_org.entries.voice import plugin
+from dev_org.foundation.state import forms
+from dev_org.foundation.support.identity import voice_token
+from dev_org.foundation.support.issued_tokens import OpenTokenFileError
 
 if TYPE_CHECKING:
     import pathlib

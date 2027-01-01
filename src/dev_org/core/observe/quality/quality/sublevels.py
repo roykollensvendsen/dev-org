@@ -13,15 +13,15 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.quality import upward
-from dev_org.core.quality.measure import cycles, derived_levels, module_of, target_module
-from dev_org.core.quality.profile import CLEAN, Profile
+from dev_org.core.observe.quality.quality import upward
+from dev_org.core.observe.quality.quality.measure import cycles, derived_levels, module_of, target_module
+from dev_org.core.observe.quality.quality.profile import CLEAN, Profile
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from dev_org.core.adapter_contracts.language import FileFacts, LanguageAdapter
+    from dev_org.model.contracts.adapter_contracts.language import FileFacts, LanguageAdapter
 
 SCHEMA = "dev-org.quality-sublevels.v1"
 #: The layers whose sub-levels the Quality tab shows, as the approved draft of 22 December does.

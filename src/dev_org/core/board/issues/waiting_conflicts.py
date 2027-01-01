@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core import ready_on_ci, ready_on_ci_round
+from dev_org.core.merge.drafts import ready_on_ci, ready_on_ci_round
 
 if TYPE_CHECKING:
     from collections.abc import Callable

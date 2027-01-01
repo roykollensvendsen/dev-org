@@ -40,14 +40,14 @@ import re
 
 from tests import _layer_folders as layer_folders
 
-from dev_org.agents import CodexAdapter
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import modules as module_map
+from dev_org.adapters.agents import CodexAdapter
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.adapters.gateway import A2AAdapter, GitHubAdapter, RedmineAdapter
 from dev_org.core import ExtensionLifecycle
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import profile as quality_profile
-from dev_org.gateway import A2AAdapter, GitHubAdapter, RedmineAdapter
-from dev_org.state.tests import test_architecture_store as whole_store_list
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.entries.commands import modules as module_map
+from dev_org.foundation.state.tests import test_architecture_store as whole_store_list
 
 ROOT = pathlib.Path(__file__).parent.parent
 SRC = ROOT / "src" / "dev_org"
@@ -134,7 +134,7 @@ def test_core_takes_no_whole_store():
 
 def test_loop_wiring_takes_no_whole_store():
     """Each loop wiring module names only the record contracts it calls (issue #4680)."""
-    folder = SRC / "loop_wiring"
+    folder = SRC / "service" / "loop" / "loop_wiring"
     wiring = [path for path in sorted(folder.rglob("*.py")) if "tests" not in path.relative_to(folder).parts]
     assert [where for path in wiring for where in _whole_store_names(path)] == []
 
@@ -185,7 +185,7 @@ def test_the_module_graph_has_no_import_cycles():
 
 
 #: The report modules whose cycle the quality measure found at ec02a454 (issue #1672).
-REPORT_CYCLE = {"core.report", "core.report_text"}
+REPORT_CYCLE = {"core.observe.report.report", "core.report_text"}
 
 
 def test_the_iteration_report_and_its_printed_page_form_no_cycle() -> None:
@@ -230,8 +230,8 @@ def _within(target: str, module: str) -> bool:
 
 def test_the_slice_grammar_never_imports_the_view_demo() -> None:
     """Every reader of an issue body rests on the grammar, so no demo module may reach it (issue #3370)."""
-    targets = _dev_org_targets(CORE / "slice_parser.py")
-    back = sorted(t for t in targets if _within(t, "dev_org.core.view_demo"))
+    targets = _dev_org_targets(SRC / "model" / "slices" / "slice_parser.py")
+    back = sorted(t for t in targets if _within(t, "dev_org.model.slices.view_demo"))
     assert not back, f"take the shared marks from core/demo_marks.py instead: {back}"
 
 
@@ -271,8 +271,8 @@ def test_every_module_imports_only_the_modules_it_declares():
 
 
 def test_the_terminal_view_declares_its_uses_and_keeps_to_them():
-    assert (SRC / "tui" / DECLARED_USES).is_file()
-    assert undeclared_imports(SRC / "tui") == []
+    assert (SRC / "entries" / "tui" / DECLARED_USES).is_file()
+    assert undeclared_imports(SRC / "entries" / "tui") == []
 
 
 #: What reading the loop's trace by hand looks like: its file, or the reader that tails it.
@@ -293,7 +293,7 @@ def trace_reads(folder: pathlib.Path) -> list[str]:
 
 def test_the_terminal_view_never_reads_the_loops_trace_itself() -> None:
     """``dev-org top`` builds its world from view documents only, so it agrees with ``--json`` (TUI-1)."""
-    assert trace_reads(SRC / "tui") == []
+    assert trace_reads(SRC / "entries" / "tui") == []
 
 
 def test_the_trace_rule_catches_a_view_that_opens_the_trace(tmp_path: pathlib.Path) -> None:
@@ -344,13 +344,13 @@ def textual_breaches(folder: pathlib.Path, leftovers: frozenset[str] = frozenset
 
 def test_the_terminal_view_is_a_textual_app_and_reads_no_keys_by_hand() -> None:
     """ADR-DEV-030 builds the view on Textual; a hand-made key loop is a breach (TUI-0)."""
-    assert textual_breaches(SRC / "tui", HAND_KEY_LEFTOVERS) == []
+    assert textual_breaches(SRC / "entries" / "tui", HAND_KEY_LEFTOVERS) == []
 
 
 def test_each_leftover_hand_key_reader_still_reads_keys_by_hand() -> None:
     """A leftover that no longer reads keys by hand must leave the list, so it only shrinks."""
     for name in HAND_KEY_LEFTOVERS:
-        path = SRC / "tui" / name
+        path = SRC / "entries" / "tui" / name
         assert path.is_file(), f"{name} is gone; remove it from HAND_KEY_LEFTOVERS"
         assert _top_level_imports(path) & set(HAND_KEY_MODULES), (
             f"{name} no longer reads keys by hand; remove it from HAND_KEY_LEFTOVERS"
@@ -397,22 +397,24 @@ def test_an_import_outside_the_declared_list_is_refused_and_listed_ones_pass(tmp
 
 def test_the_stall_watch_keeps_to_its_uses_and_an_unlisted_import_is_refused(tmp_path: pathlib.Path) -> None:
     # The stall watch's real list, checked like the merge step's folder (issue #2141).
-    stall = SRC / "core" / "stall"
+    stall = SRC / "core" / "observe" / "watch" / "stall"
     assert undeclared_imports(stall) == []
     sample = tmp_path / "stall"
     sample.mkdir()
     (sample / DECLARED_USES).write_text((stall / DECLARED_USES).read_text())
-    (sample / "fine.py").write_text("from dev_org.core import merge_pass\nfrom dev_org.state import forms\n")
+    (sample / "fine.py").write_text(
+        "from dev_org.core.merge.gate import merge_pass\nfrom dev_org.foundation.state import forms\n"
+    )
     (sample / "bad.py").write_text("from dev_org.core.merge import service\n")
     assert undeclared_imports(sample, []) == [
-        "dev_org.core.stall (bad.py) imports dev_org.core.merge.service, which it does not declare",
+        "dev_org.core.observe.watch.stall (bad.py) imports dev_org.core.merge.service, which it does not declare",
     ]
 
 
 #: One provided contract, as a module.toml lists it, for the samples below.
 ENGINE_ENTRY = (
     '{ contract = "engine", version = 1, form = "protocol", '
-    'names = ["dev_org.agents.protocol"], file = "e.md" }'
+    'names = ["dev_org.adapters.agents.protocol"], file = "e.md" }'
 )
 
 
@@ -423,16 +425,17 @@ def _declare(folder: pathlib.Path, text: str) -> None:
 
 def test_an_import_of_a_name_another_module_does_not_provide_is_refused(tmp_path: pathlib.Path) -> None:
     engine = ENGINE_ENTRY
-    _declare(tmp_path / "agents", f'[module]\nname = "dev_org.agents"\nprovides = [{engine}]\n')
-    _declare(tmp_path / "tui", '[module]\nname = "dev_org.tui"\nuses = ["dev_org.agents:engine@1"]\n')
+    agents, tui = "dev_org.adapters.agents", "dev_org.entries.tui"
+    _declare(tmp_path / "agents", f'[module]\nname = "{agents}"\nprovides = [{engine}]\n')
+    _declare(tmp_path / "tui", f'[module]\nname = "{tui}"\nuses = ["{agents}:engine@1"]\n')
     known = [module_map.read_module(tmp_path / name / DECLARED_USES) for name in ("agents", "tui")]
-    (tmp_path / "tui" / "fine.py").write_text("from dev_org.agents.protocol import AgentAdapter\n")
+    (tmp_path / "tui" / "fine.py").write_text(f"from {agents}.protocol import AgentAdapter\n")
     assert undeclared_imports(tmp_path / "tui", known) == []
 
-    (tmp_path / "tui" / "bad.py").write_text("from dev_org.agents import acp_adapter\n")
+    (tmp_path / "tui" / "bad.py").write_text(f"from {agents} import acp_adapter\n")
     assert undeclared_imports(tmp_path / "tui", known) == [
-        "dev_org.tui (bad.py) imports dev_org.agents.acp_adapter, which it does not declare",
-        "dev_org.tui imports dev_org.agents.acp_adapter, which dev_org.agents does not provide (bad.py)",
+        f"{tui} (bad.py) imports {agents}.acp_adapter, which it does not declare",
+        f"{tui} imports {agents}.acp_adapter, which {agents} does not provide (bad.py)",
     ]
 
 
@@ -464,7 +467,9 @@ def test_a_folder_inside_the_provider_may_use_the_providers_own_helpers(tmp_path
 
 def test_every_contract_is_written_down_and_every_used_contract_is_provided() -> None:
     found = module_map.read_modules(SRC)
-    assert {"dev_org.agents", "dev_org.gateway", "dev_org.tui"} <= {module.name for module in found}
+    assert {"dev_org.adapters.agents", "dev_org.adapters.gateway", "dev_org.entries.tui"} <= {
+        module.name for module in found
+    }
     assert module_map.contract_problems(found) == []
 
 
@@ -477,13 +482,13 @@ def test_a_use_of_a_contract_version_nobody_provides_is_reported(tmp_path: pathl
 
 
 #: Which packages each layer may never import (rule 5, issue #346); for the core, protocols too (ADR-DEV-043).
-ENGINES_AND_BOARDS = ("dev_org.agents", "dev_org.gateway")
-MACHINES = ("dev_org.machines", "dev_org.providers", "dev_org.runtime")
+ENGINES_AND_BOARDS = ("dev_org.adapters.agents", "dev_org.adapters.gateway")
+MACHINES = ("dev_org.machines", "dev_org.adapters.machines.providers", "dev_org.adapters.machines.runtime")
 FORBIDDEN_IMPORTS = {"core": ENGINES_AND_BOARDS + MACHINES, "commands": MACHINES}
 FORBIDDEN_IMPORTS["providers"] = ENGINES_AND_BOARDS
 
 #: The core modules the runtime may read: the places values in core-common (issue #3473).
-ALLOWED_VALUE_MODULES: tuple[str, ...] = ("dev_org.core.places",)
+ALLOWED_VALUE_MODULES: tuple[str, ...] = ("dev_org.model.machines.places",)
 
 
 def _is_forbidden(target: str, forbidden: tuple[str, ...]) -> bool:
@@ -506,13 +511,13 @@ def forbidden_imports(folder: pathlib.Path, forbidden: tuple[str, ...]) -> list[
 
 def test_the_core_and_the_commands_never_import_the_machines_layer() -> None:
     """Commands ask core/machines_door.py; machines_choice.py picks the adapter (issue #3502)."""
-    offenders = forbidden_imports(CORE, MACHINES) + forbidden_imports(SRC / "commands", MACHINES)
+    offenders = forbidden_imports(CORE, MACHINES) + forbidden_imports(SRC / "entries" / "commands", MACHINES)
     assert not offenders, "ask core/machines_door.py instead: " + ", ".join(offenders)
 
 
 def test_the_runtime_reads_its_places_without_importing_the_core() -> None:
     """The runtime reads only the core's places values (issue #2239, issue #3473)."""
-    offenders = forbidden_imports(SRC / "runtime", ("dev_org.core",))
+    offenders = forbidden_imports(SRC / "adapters" / "machines" / "runtime", ("dev_org.core",))
     assert not offenders, "runtime/ must not import core/: " + ", ".join(offenders)
     doc = quality.measure(SRC, adapter=PythonAdapter(), profile=quality_profile.load(ROOT))
     up = [edge for edge in doc["upward"] if edge["from"] == "runtime"]
@@ -521,37 +526,38 @@ def test_the_runtime_reads_its_places_without_importing_the_core() -> None:
 
 def test_the_runtime_may_read_only_the_cores_places_module() -> None:
     """The allowance for the places module lets no other core import through."""
-    assert not _is_forbidden("dev_org.core.places.Places", ("dev_org.core",))
-    assert _is_forbidden("dev_org.core.limits.lanes_for", ("dev_org.core",))
+    assert not _is_forbidden("dev_org.model.machines.places.Places", ("dev_org.core",))
+    assert _is_forbidden("dev_org.core.board.loop.limits.lanes_for", ("dev_org.core",))
     assert _is_forbidden("dev_org.core.placesmore", ("dev_org.core",))
 
 
 def test_provider_adapters_never_import_agents_or_gateway() -> None:
     """A provider rents machines; it does not drive engines or talk to the board."""
-    offenders = forbidden_imports(SRC / "providers", FORBIDDEN_IMPORTS["providers"])
+    offenders = forbidden_imports(SRC / "adapters" / "machines" / "providers", FORBIDDEN_IMPORTS["providers"])
     assert not offenders, "providers/ must not import agents/ or gateway/: " + ", ".join(offenders)
 
 
 def test_the_import_rules_catch_a_sample_of_each_mistake(tmp_path: pathlib.Path) -> None:
     core = tmp_path / "core"
     (core / "delivery").mkdir(parents=True)
-    (core / "engine.py").write_text("from dev_org.agents import protocol\n")
+    (core / "engine.py").write_text("from dev_org.adapters.agents import protocol\n")
     (core / "delivery" / "bad.py").write_text(
-        "from dev_org.providers import jobs\ndef f():\n    import dev_org.runtime.podman\n"
+        "from dev_org.adapters.machines.providers import jobs\n"
+        "def f():\n    import dev_org.adapters.machines.runtime.podman\n"
     )
     assert forbidden_imports(core, FORBIDDEN_IMPORTS["core"]) == [
-        "delivery/bad.py: imports dev_org.providers.jobs",
-        "delivery/bad.py: imports dev_org.runtime.podman",
-        "engine.py: imports dev_org.agents.protocol",
+        "delivery/bad.py: imports dev_org.adapters.machines.providers.jobs",
+        "delivery/bad.py: imports dev_org.adapters.machines.runtime.podman",
+        "engine.py: imports dev_org.adapters.agents.protocol",
     ]
     providers = tmp_path / "providers"
     providers.mkdir()
     (providers / "bad.py").write_text(
-        "from dev_org.gateway.github import GitHubAdapter\nimport dev_org.agents\n"
+        "from dev_org.adapters.gateway.github import GitHubAdapter\nimport dev_org.adapters.agents\n"
     )
     assert forbidden_imports(providers, FORBIDDEN_IMPORTS["providers"]) == [
-        "bad.py: imports dev_org.agents",
-        "bad.py: imports dev_org.gateway.github.GitHubAdapter",
+        "bad.py: imports dev_org.adapters.agents",
+        "bad.py: imports dev_org.adapters.gateway.github.GitHubAdapter",
     ]
 
 
@@ -580,7 +586,8 @@ def chain_words_outside_providers(src: pathlib.Path) -> list[str]:
     return [
         f"{path.relative_to(src)}:{number}: {match.group(1)}"
         for path in sorted(src.rglob("*.py"))
-        if "__pycache__" not in path.parts and path.relative_to(src).parts[0] != "providers"
+        if "__pycache__" not in path.parts
+        and path.relative_to(src).parts[:3] != ("adapters", "machines", "providers")
         for number, line in enumerate(path.read_text().splitlines(), start=1)
         for match in [CHAIN_WORD.search(line)]
         if match
@@ -593,9 +600,10 @@ def test_chain_words_stay_inside_the_provider_adapters() -> None:
 
 
 def test_the_chain_word_rule_catches_a_sample_and_spares_plain_chains(tmp_path: pathlib.Path) -> None:
-    (tmp_path / "providers").mkdir()
+    providers = tmp_path / "adapters" / "machines" / "providers"
+    providers.mkdir(parents=True)
     (tmp_path / "core").mkdir()
-    (tmp_path / "providers" / "rent.py").write_text("WALLET = 'w'\nnetuid = 4\n")
+    (providers / "rent.py").write_text("WALLET = 'w'\nnetuid = 4\n")
     (tmp_path / "core" / "plain.py").write_text("# a dependency chain, a toolchain\nsubnetwork_mask = 1\n")
     assert chain_words_outside_providers(tmp_path) == []
     (tmp_path / "core" / "leak.py").write_text("x = 1\nmy_wallet_path = 'p'\n# pays Subnets on-chain\n")
@@ -635,7 +643,7 @@ def unwired_steps(src: pathlib.Path, cls_file: pathlib.Path, cls_name: str) -> l
 
 
 def test_every_optional_board_loop_step_is_wired_by_a_caller() -> None:
-    unwired = unwired_steps(SRC, CORE / "board_loop" / "loop.py", "BoardLoop")
+    unwired = unwired_steps(SRC, CORE / "board" / "loop" / "board_loop" / "loop.py", "BoardLoop")
     assert not unwired, f"BoardLoop steps no caller outside core/ sets: {unwired}"
 
 
@@ -656,25 +664,26 @@ OWN_REPOSITORY = "roykollensvendsen/dev-org"
 #: Modules that still hold the name, each with the reason it is let through.
 #: An entry leaves this list when its module reads ``hub_repo.hub_repository()``.
 OWN_REPOSITORY_ALLOWED: dict[str, str] = {
-    "commands/audit.py": "read-only board audit; not yet moved to the hub's setting",
-    "commands/doctor/checks.py": "names the repository it checks; not yet moved to the hub's setting",
-    "commands/flow.py": "the project label of the flow report; not yet moved to the hub's setting",
-    "commands/flow_hourly.py": "the project label of the hourly flow; not yet moved to the hub's setting",
-    "commands/status/health_gather.py": "read-only health view; not yet moved to the hub's setting",
-    "commands/issue_check.py": "read-only issue check; not yet moved to the hub's setting",
-    "commands/log.py": "the project an empty log view names; not yet moved to the hub's setting",
-    "commands/status/show_gather.py": "read-only issue view; not yet moved to the hub's setting",
-    "commands/transcript.py": "read-only transcript view; not yet moved to the hub's setting",
+    "entries/commands/audit.py": "read-only board audit; not yet moved to the hub's setting",
+    "entries/commands/doctor/checks.py": "names the repository it checks; not yet moved to the hub's setting",
+    "entries/commands/flow/__init__.py": "the project label of the flow report; not yet moved to the hub's setting",
+    "entries/commands/flow/flow_hourly.py": "the project label of the hourly flow; not yet moved to the hub's setting",
+    "entries/commands/status/health_gather.py": "read-only health view; not yet moved to the hub's setting",
+    "entries/commands/issue_check.py": "read-only issue check; not yet moved to the hub's setting",
+    "entries/commands/log/__init__.py": "the project an empty log view names; not yet moved to the hub's setting",
+    "entries/commands/status/show_gather.py": "read-only issue view; not yet moved to the hub's setting",
+    "entries/commands/transcript/__init__.py": "read-only transcript view; not yet moved to the hub's setting",
 }
 
 
 def own_repository_holders(src: pathlib.Path) -> list[str]:
-    """Modules under ``commands/``, and ``service.py``, holding dev-org's own repository as a string.
+    """Modules under ``entries/commands/``, and the loop service, holding dev-org's own repository as a string.
 
     A command's own tests folder is left out: a test may name the repository its story reads.
     """
-    commands = sorted((src / "commands").rglob("*.py"))
-    files = [*(path for path in commands if "tests" not in path.relative_to(src).parts), src / "service.py"]
+    commands = sorted((src / "entries" / "commands").rglob("*.py"))
+    service = src / "service" / "loop" / "service.py"
+    files = [*(path for path in commands if "tests" not in path.relative_to(src).parts), service]
     return [
         path.relative_to(src).as_posix()
         for path in files
@@ -696,11 +705,15 @@ def test_commands_name_no_repository_but_the_hub_s_own() -> None:
 
 
 def test_the_own_repository_rule_catches_a_sample(tmp_path: pathlib.Path) -> None:
-    (tmp_path / "commands").mkdir()
-    (tmp_path / "commands" / "pick.py").write_text(f'repo = "{OWN_REPOSITORY}"\n')
-    (tmp_path / "commands" / "clean.py").write_text('repo = "other/project"\n')
-    (tmp_path / "service.py").write_text(f'URL = "https://github.com/{OWN_REPOSITORY}/pull"\n')
-    assert own_repository_holders(tmp_path) == ["commands/pick.py"]
+    commands = tmp_path / "entries" / "commands"
+    commands.mkdir(parents=True)
+    (commands / "pick.py").write_text(f'repo = "{OWN_REPOSITORY}"\n')
+    (commands / "clean.py").write_text('repo = "other/project"\n')
+    (tmp_path / "service" / "loop").mkdir(parents=True)
+    (tmp_path / "service" / "loop" / "service.py").write_text(
+        f'URL = "https://github.com/{OWN_REPOSITORY}/pull"\n'
+    )
+    assert own_repository_holders(tmp_path) == ["entries/commands/pick.py"]
 
 
 def test_no_layer_folder_imports_a_higher_layer_folder() -> None:

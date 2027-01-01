@@ -1,7 +1,7 @@
 """The positional arguments each dev-org command takes, in one table (CLI-R1).
 
 The parser the command line builds reads this table beside the option table
-in :mod:`dev_org.command_options`, so the command line itself holds no data.
+in :mod:`dev_org.entries.cli.command_options`, so the command line itself holds no data.
 """
 
 from __future__ import annotations

@@ -12,9 +12,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org.core.stall import watch as stall_watch
-from dev_org.follow import needs
-from dev_org.tui import command
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.entries.tui import command
+from dev_org.service.journal.follow import needs
 
 NOW = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
 

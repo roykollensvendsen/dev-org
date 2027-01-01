@@ -44,17 +44,21 @@ import pytest
 import snapshot_history
 
 from dev_org import cli as _cli
-from dev_org import delivery_wiring, look_wiring, loop_control, service, settings
-from dev_org.agents import diagnosis_engine
-from dev_org.commands import wiring as commands_wiring
-from dev_org.commands import work as work_command
-from dev_org.core import tmux_ending, workspace
-from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
-from dev_org.core.log import LOG_DIR_ENV, operator_place
-from dev_org.core.merge import model as merge_model
-from dev_org.follow import watch as follow_watch
-from dev_org.gateway.board_read import reads as board_reads
-from dev_org.state import forms
+from dev_org.adapters.agents import diagnosis_engine
+from dev_org.adapters.gateway.board_read import reads as board_reads
+from dev_org.core.delivery.workspace import workspace
+from dev_org.core.merge.steps.merge import model as merge_model
+from dev_org.core.observe.log.log import LOG_DIR_ENV, operator_place
+from dev_org.core.run.sessions import tmux_ending
+from dev_org.entries.commands import wiring as commands_wiring
+from dev_org.entries.commands import work as work_command
+from dev_org.foundation.state import forms
+from dev_org.model.contracts.adapter_contracts.engine import ATTEMPT_ENV
+from dev_org.service import settings
+from dev_org.service.board import look_wiring
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.journal.follow import watch as follow_watch
+from dev_org.service.loop import loop_control, service
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -260,7 +264,8 @@ def the_owner_set_every_ready(monkeypatch: pytest.MonkeyPatch) -> None:
     """A faked board read trusts its ready issues, as if the owner set ``ready`` (issue #5256).
 
     The trust read asks GitHub one more question that older fakes do not
-    answer, which would hold every ready issue. src/dev_org/gateway/board_read/tests/test_board_trust_reads.py
+    answer, which would hold every ready issue.
+    src/dev_org/adapters/gateway/board_read/tests/test_board_trust_reads.py
     puts the real read back to prove it.
     """
     monkeypatch.setattr(board_reads, "trust_facts", lambda _gh, _repo, board, **_: board)
@@ -664,7 +669,7 @@ def no_test_writes_the_operators_log(request: pytest.FixtureRequest) -> None:
     byte for byte before and after each test, so a record a test appends there —
     even by a subprocess that slips past the write audit hook — fails that test
     on its own name with the path it wrote. A test that writes to a log of its
-    own, reached through ``dev_org.state.forms``, changes nothing here and
+    own, reached through ``dev_org.foundation.state.forms``, changes nothing here and
     passes.
     """
     before = _snapshot_operator_log()

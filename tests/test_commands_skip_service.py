@@ -11,17 +11,17 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from dev_org import board_wiring
+from dev_org.service.hosts import board_wiring
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
 
 FREED = (
-    "commands/audit.py",
-    "commands/issue_check.py",
-    "commands/check.py",
-    "commands/evidence_split.py",
-    "commands/ready_check.py",
-    "scenario_wiring.py",
+    "entries/commands/audit.py",
+    "entries/commands/issue_check.py",
+    "entries/commands/check/__init__.py",
+    "entries/commands/work/evidence_split.py",
+    "entries/commands/ready_check.py",
+    "service/board/scenario_wiring.py",
 )
 
 
@@ -35,9 +35,9 @@ def _imported(node: ast.AST) -> set[str]:
 
 
 def _imports_service(path: Path) -> bool:
-    """Whether the module at ``path`` imports ``dev_org.service`` in any form."""
+    """Whether the module at ``path`` imports ``dev_org.service.loop.service`` in any form."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    return any("dev_org.service" in _imported(node) for node in ast.walk(tree))
+    return any("dev_org.service.loop.service" in _imported(node) for node in ast.walk(tree))
 
 
 def test_the_six_commands_do_not_import_the_service() -> None:

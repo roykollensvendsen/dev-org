@@ -12,8 +12,8 @@ import functools
 from typing import TYPE_CHECKING
 
 from dev_org.cli import COMMANDS, build_parser
-from dev_org.cli_shell import HELP_WIDTH
-from dev_org.commands.help import MOST_SENTENCES, sentences
+from dev_org.entries.cli.cli_shell import HELP_WIDTH
+from dev_org.entries.commands.help import MOST_SENTENCES, sentences
 
 if TYPE_CHECKING:
     import argparse

@@ -18,18 +18,19 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, session_history_wiring, steer
-from dev_org.commands import durable_store, transcript_journal
-from dev_org.commands.status import show_gather as _show
-from dev_org.commands.status import show_render
-from dev_org.redaction import redact_strict
+from dev_org.entries.cli import cli_shell, cli_view, durable_store
+from dev_org.entries.commands.status import show_gather as _show
+from dev_org.entries.commands.status import show_render
+from dev_org.entries.commands.transcript import transcript_journal
+from dev_org.foundation.support.redaction import redact_strict
+from dev_org.service.delivery import session_history_wiring, steer
 
 if TYPE_CHECKING:
     import argparse
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.session_history_wiring import Entry
-    from dev_org.state.models import Attempt
+    from dev_org.foundation.state.models import Attempt
+    from dev_org.model.board.board import BoardIssue
+    from dev_org.service.delivery.session_history_wiring import Entry
 
 #: The repository the command reads, as ``status`` and ``next`` name it.
 REPO = "roykollensvendsen/dev-org"

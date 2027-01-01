@@ -16,10 +16,10 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import cli
-from dev_org.commands import durable_store
-from dev_org.gateway.migration import WORK_V1, WORK_V2, write_work_v2
-from dev_org.state.models import BacklogTask
-from dev_org.state.store import InMemoryStore
+from dev_org.adapters.gateway.migration import WORK_V1, WORK_V2, write_work_v2
+from dev_org.entries.cli import durable_store
+from dev_org.foundation.state.models import BacklogTask
+from dev_org.foundation.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     from pathlib import Path

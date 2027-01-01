@@ -7,14 +7,14 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import slice_parser
-from dev_org.core.slice_parser import FAULT_ORDER, parse_issue
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.model.slices import slice_parser
+from dev_org.model.slices.slice_parser import FAULT_ORDER, parse_issue
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from dev_org.core.slice_parser import Fault
+    from dev_org.model.slices.slice_parser import Fault
 
 _LIMIT = 10
 _CRITERIA = "## Acceptance criteria\n- [ ] One.\n- [x] Two.\n"

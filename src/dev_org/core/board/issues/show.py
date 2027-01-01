@@ -22,8 +22,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
-from dev_org.core.epic import CAP, children_from, counts
-from dev_org.core.slice_parser import SliceForm, parse_slice
+from dev_org.core.plan.spec.epic import CAP, children_from, counts
+from dev_org.model.slices.slice_parser import SliceForm, parse_slice
 
 #: The schema name of the object this module builds.
 SCHEMA = "dev-org.issue.v1"

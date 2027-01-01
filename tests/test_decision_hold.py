@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.backlog_refill import Candidate, DraftMend, plan_mended
-from dev_org.core.board import BoardIssue
-from dev_org.core.decision_hold import read_statuses, to_hold, to_release
+from dev_org.model.backlog.backlog_refill import Candidate, DraftMend, plan_mended
+from dev_org.model.backlog.decision_hold import read_statuses, to_hold, to_release
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from pathlib import Path

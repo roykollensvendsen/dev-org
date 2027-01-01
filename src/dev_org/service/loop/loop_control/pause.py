@@ -18,8 +18,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import loop_control
-from dev_org.state import forms
+from dev_org.foundation.state import forms
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     import argparse

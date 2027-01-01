@@ -210,16 +210,16 @@ exits 0. `--compare --json` prints the comparison as one JSON object; its
 
 ## Where the code is
 
-- `dev_org.core.scenario` reads and checks the file and runs the reset
+- `dev_org.core.generation.scenarios.scenario` reads and checks the file and runs the reset
   against the `ScenarioBoard` contract; it knows nothing of GitHub.
-- `dev_org.gateway.scenario.board` is the adapter that offers that contract
+- `dev_org.adapters.gateway.scenario.board` is the adapter that offers that contract
   through the `gh` command.
-- `dev_org.commands.scenario` is the command that joins the two.
-- `dev_org.core.scenario_door` is the one scenario module of the core the
+- `dev_org.entries.commands.scenario` is the command that joins the two.
+- `dev_org.core.generation.scenarios.scenario_door` is the one scenario module of the core the
   commands import; it hands on what they use from the others.
-- `dev_org.core.scenario_history` writes and reads the kept runs.
-- `dev_org.core.scenario_compare` tells what changed between the two newest
+- `dev_org.core.generation.scenarios.scenario_history` writes and reads the kept runs.
+- `dev_org.core.generation.scenarios.scenario_compare` tells what changed between the two newest
   kept runs of one scenario; `dev-org scenario run --compare` prints it.
 - `tests/test_scenario_reset.py` runs the reset against an in-memory
-  stand-in board, and `src/dev_org/agents/tests/test_scenario_solutions.py` proves that a
+  stand-in board, and `src/dev_org/adapters/agents/tests/test_scenario_solutions.py` proves that a
   refused reset writes nothing.

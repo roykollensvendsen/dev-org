@@ -13,10 +13,10 @@ import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.providers.job_request import JobRequest
-from dev_org.providers.jobs import JobResult, new_key, resolve_commit, run_job
-from dev_org.providers.sandbox_io import SandboxIO
-from dev_org.providers.spend import SpendGuard
+from dev_org.adapters.machines.providers.job_request import JobRequest
+from dev_org.adapters.machines.providers.jobs import JobResult, new_key, resolve_commit, run_job
+from dev_org.adapters.machines.providers.sandbox_io import SandboxIO
+from dev_org.adapters.machines.providers.spend import SpendGuard
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.commands import who
-from dev_org.core.board_files import EXPERT_LIMIT
+from dev_org.entries.commands import who
+from dev_org.model.board.board_files import EXPERT_LIMIT
 
 ROOT = Path(__file__).resolve().parents[1]
-FOLDER = ROOT / "src" / "dev_org" / "loop_control"
+FOLDER = ROOT / "src" / "dev_org" / "service" / "loop" / "loop_control"
 GUIDE = FOLDER / "AGENTS.md"
 
 
@@ -32,7 +32,7 @@ def _check_files(folder: Path, guide: str) -> None:
     }
     missing = sorted(files - listed)
     if missing:
-        pytest.fail(f"src/dev_org/loop_control/AGENTS.md does not name {', '.join(missing)}")
+        pytest.fail(f"src/dev_org/service/loop/loop_control/AGENTS.md does not name {', '.join(missing)}")
 
 
 def test_the_guide_covers_purpose_files_marker_state_use_and_skills() -> None:
@@ -68,6 +68,6 @@ def test_a_file_missing_from_the_guide_fails_and_is_named(tmp_path: Path) -> Non
 
 
 def test_who_names_the_guide_as_the_module_expert(capsys: pytest.CaptureFixture[str]) -> None:
-    args = argparse.Namespace(target="src/dev_org/loop_control/restart.py", json=False)
+    args = argparse.Namespace(target="src/dev_org/service/loop/loop_control/restart.py", json=False)
     assert who.who(args, root=ROOT) == 0
-    assert "module expert: src/dev_org/loop_control/AGENTS.md" in capsys.readouterr().out
+    assert "module expert: src/dev_org/service/loop/loop_control/AGENTS.md" in capsys.readouterr().out

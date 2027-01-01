@@ -4,12 +4,12 @@
 # listed under uses; the module's own parts are always allowed.
 
 [module]
-name = "dev_org.core.log"
+name = "dev_org.core.observe.log.log"
 uses = [
-    "dev_org.core.log_catalogue",
-    "dev_org.core.money",
-    "dev_org.redaction",
-    "dev_org.state.forms",
+    "dev_org.core.observe.log.log_catalogue",
+    "dev_org.model.results.money",
+    "dev_org.foundation.support.redaction",
+    "dev_org.foundation.state.forms",
 ]
 
 # Who looks after the journal's records: read by dev-org who and the delivery brief.

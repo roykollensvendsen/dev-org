@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org import attempt_records, cli_shell
-from dev_org.commands import stop_continuation, stop_issue, stop_issue_wiring
-from dev_org.core.tmux import live
-from dev_org.loop_control import show_stop_loop, stop_loop
-from dev_org.state import forms
+from dev_org.core.run.sessions.tmux import live
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.commands.stop import stop_continuation, stop_issue
+from dev_org.foundation.state import forms
+from dev_org.service.delivery import attempt_records
+from dev_org.service.loop.loop_control import show_stop_loop, stop_loop
 
 if TYPE_CHECKING:
     import argparse
@@ -44,6 +45,10 @@ def stop(args: argparse.Namespace) -> int:
         return stop_loop(args)
     # A hand-back continuation is running work too (issue #1377).
     stop_continuation.record_running_continuation(number)
+    # Imported here: the package is the stop command's own folder now, and importing
+    # its stand-alone parts must not load the wiring that reaches the gateway.
+    from dev_org.entries.commands.stop import stop_issue_wiring  # noqa: PLC0415
+
     return stop_issue_wiring.stop_issue(args, number=number)
 
 

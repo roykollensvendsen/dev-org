@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dev_org.core.backlog_refill import (
+from dev_org.model.backlog.backlog_refill import (
     REFILL_EVENT,
     Candidate,
     DraftMend,
@@ -12,7 +12,7 @@ from dev_org.core.backlog_refill import (
     plan_refill,
     refill,
 )
-from dev_org.core.board import BoardIssue
+from dev_org.model.board.board import BoardIssue
 
 
 def _body(*files: str) -> str:

@@ -11,11 +11,13 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_delivery_entry import _entry, _RecordingRunner
 
-from dev_org import cli, hub_facts, loop_control
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import hub_checks
-from dev_org.core.delivery import DeliveryRefusal
-from dev_org.sinks import loop_journal
+from dev_org import cli
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.delivery.steps.delivery import DeliveryRefusal
+from dev_org.model.machines import hub_checks
+from dev_org.service.hosts import hub_facts
+from dev_org.service.journal.sinks import loop_journal
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     import pathlib

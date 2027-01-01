@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from dev_org.core.board import BoardIssue, wait_reasons
+from dev_org.model.board.board import BoardIssue, wait_reasons
 
 _FILES = "## Expected files\n- src/x.py\n"
 

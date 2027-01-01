@@ -11,16 +11,16 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents.refill_source import RefillSource
-from dev_org.commands import modules as module_map
-from dev_org.commands import refill_wiring
-from dev_org.core.board import BoardIssue
-from dev_org.core.labels import TYPE_EPIC_LABEL
+from dev_org.adapters.agents.refill_source import RefillSource
+from dev_org.entries.commands import modules as module_map
+from dev_org.entries.commands.work import refill_wiring
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.names.labels import TYPE_EPIC_LABEL
 
 if TYPE_CHECKING:
     import pytest
 
-REPO = Path(__file__).resolve().parents[4]
+REPO = Path(__file__).resolve().parents[5]
 NOTE = REPO / "docs" / "design" / "module-map.md"
 
 

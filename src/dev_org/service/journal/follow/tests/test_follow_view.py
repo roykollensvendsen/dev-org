@@ -17,10 +17,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org import text_fit
-from dev_org.follow import steps as follow_steps
-from dev_org.follow.steps import _render_follow_lines as render_follow_lines
-from dev_org.state.models import Event
+from dev_org.foundation.state.models import Event
+from dev_org.foundation.support import text_fit
+from dev_org.service.journal.follow import steps as follow_steps
+from dev_org.service.journal.follow.steps import _render_follow_lines as render_follow_lines
 
 
 def _progress(task_id: str, files: list[str], *, at: datetime | None = None, attempt: str = "a-1") -> Event:

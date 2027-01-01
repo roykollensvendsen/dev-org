@@ -15,10 +15,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.commands.log_follow import FollowSettings, follow_view
-from dev_org.core.log import FileLogStore, LogRecord, make_record
-from dev_org.core.views.text import display_width
-from dev_org.core.views.windows import DeliveryInput, render_delivery_window
+from dev_org.core.observe.log.log import FileLogStore, LogRecord, make_record
+from dev_org.core.observe.views.views.text import display_width
+from dev_org.core.observe.views.views.windows import DeliveryInput, render_delivery_window
+from dev_org.entries.commands.log.log_follow import FollowSettings, follow_view
 
 if TYPE_CHECKING:
     from pathlib import Path

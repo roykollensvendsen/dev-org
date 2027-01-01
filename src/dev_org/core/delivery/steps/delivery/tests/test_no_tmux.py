@@ -17,9 +17,11 @@ from typing import TYPE_CHECKING
 
 from test_delivery_entry import _entry, _RecordingRunner
 
-from dev_org import delivery_wiring, settings, tmux_view
-from dev_org.core import tmux_ending
-from dev_org.sinks import loop_journal
+from dev_org.core.run.sessions import tmux_ending
+from dev_org.service import settings
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.journal.sinks import loop_journal
+from dev_org.service.loop import tmux_view
 
 if TYPE_CHECKING:
     import argparse

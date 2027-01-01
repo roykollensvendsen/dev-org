@@ -22,9 +22,9 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from dev_org.core.node_lease import NodeLeaseService
-    from dev_org.core.nodes import NodeRegistry
-    from dev_org.state.models import Task
+    from dev_org.core.run.machines.node_lease import NodeLeaseService
+    from dev_org.core.run.machines.nodes import NodeRegistry
+    from dev_org.foundation.state.models import Task
 
 
 @dataclass(frozen=True)

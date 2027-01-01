@@ -5,11 +5,11 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.commands import work
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.quality import shortcuts
-from dev_org.core.review_retry import ReviewRetry
-from dev_org.loop_wiring import handback
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.merge.gate.review_retry import ReviewRetry
+from dev_org.core.observe.quality.quality import shortcuts
+from dev_org.entries.commands import work
+from dev_org.service.loop.loop_wiring import handback
 
 
 def _imports(path: str) -> list[str]:
@@ -21,9 +21,10 @@ def _imports(path: str) -> list[str]:
 
 def test_the_work_command_holds_no_shortcut_into_an_adapter_layer() -> None:
     names = _imports(str(work.__file__))
-    layers = {name.split(".")[1] for name in names if name.startswith("dev_org.")}
+    # The adapter layers sit in the adapters folder since the folder move (ADR-DEV-047).
+    layers = {name.split(".")[2] for name in names if name.startswith("dev_org.adapters.")}
     assert not layers & shortcuts.ADAPTERS
-    assert not [name for name in names if name.startswith("dev_org.gateway")]
+    assert not [name for name in names if name.startswith("dev_org.adapters.gateway")]
 
 
 def _core_imports(path: str) -> list[str]:
@@ -51,9 +52,13 @@ def _is_door(part: str) -> bool:
 
 
 def test_the_work_command_imports_only_doors() -> None:
-    """Every core name the work command takes comes through a door (issue #3939)."""
+    """Every core name the work command takes comes through a door (issue #3939).
+
+    The module a name is taken from is the part before the name: the core's
+    modules sit in area and domain folders since the folder move (ADR-DEV-047).
+    """
     imports = _core_imports(str(work.__file__))
-    shortcuts_left = [name for name in imports if not _is_door(name.split(".")[2])]
+    shortcuts_left = [name for name in imports if not _is_door(name.rsplit(".", 2)[-2])]
     assert imports
     assert not shortcuts_left, "take these through a core door: " + ", ".join(shortcuts_left)
 
@@ -63,4 +68,4 @@ def test_the_work_command_takes_its_hand_back_steps_from_the_loop_wiring() -> No
     work.wire_steps(loop, "owner/repo")
     assert isinstance(loop.review_retry, ReviewRetry)
     assert "loop_handback" in work.wire_steps.__code__.co_names
-    assert "dev_org.gateway.github_sent_back" in _imports(str(handback.__file__))
+    assert "dev_org.adapters.gateway.github_sent_back" in _imports(str(handback.__file__))

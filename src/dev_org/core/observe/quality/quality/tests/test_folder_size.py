@@ -15,8 +15,8 @@ from __future__ import annotations
 import pathlib
 import warnings
 
-from dev_org.core.quality import folder_size
-from dev_org.core.quality.folder_size import (
+from dev_org.core.observe.quality.quality import folder_size
+from dev_org.core.observe.quality.quality.folder_size import (
     ALLOWED,
     FAIL_ABOVE,
     WARN_ABOVE,
@@ -26,7 +26,7 @@ from dev_org.core.quality.folder_size import (
     too_long,
 )
 
-ROOT = pathlib.Path(__file__).resolve().parents[5]
+ROOT = pathlib.Path(__file__).resolve().parents[7]
 SRC = ROOT / "src" / "dev_org"
 
 
@@ -44,7 +44,7 @@ def test_no_folder_grows_past_thirty_entries_or_its_allowed_count() -> None:
 def test_the_rule_reads_its_counts_from_the_one_source_the_brief_reads() -> None:
     """The counts live in the quality folder, so the test and the delivery brief agree (issue #6593)."""
     assert ALLOWED is folder_size.ALLOWED
-    assert folder_sizes.__module__ == "dev_org.core.quality.folder_size"
+    assert folder_sizes.__module__ == "dev_org.core.observe.quality.quality.folder_size"
 
 
 def _sample(src: pathlib.Path) -> None:
@@ -76,5 +76,7 @@ def test_the_folder_size_rule_warns_fails_and_lets_an_allowed_count_fall(tmp_pat
 
 def test_the_folder_size_tests_are_kept_beside_the_quality_module() -> None:
     """The quality module owns these tests, so they sit in its folder, not the shared one (issue #6621)."""
-    assert pathlib.Path(__file__).resolve().parent == SRC / "core" / "quality" / "tests"
+    assert (
+        pathlib.Path(__file__).resolve().parent == SRC / "core" / "observe" / "quality" / "quality" / "tests"
+    )
     assert not (ROOT / "tests" / "test_folder_size.py").exists()

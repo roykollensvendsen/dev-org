@@ -6,14 +6,14 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core import ci_waiting
-from dev_org.core.ci_waiting import CiWaiter
-from dev_org.core.lifecycle import READY, READY_FOR_REPROCESSING, WAITING, TaskLifecycle
-from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore
+from dev_org.core.merge.ci import ci_waiting
+from dev_org.core.merge.ci.ci_waiting import CiWaiter
+from dev_org.foundation.state.models import Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.lifecycle import READY, READY_FOR_REPROCESSING, WAITING, TaskLifecycle
 
 if TYPE_CHECKING:
-    from dev_org.state.models import CiWaitCondition, Event
+    from dev_org.foundation.state.models import CiWaitCondition, Event
 
 
 class WaitsTasksAndEvents:
@@ -92,8 +92,12 @@ def test_the_waiter_does_not_take_the_whole_store() -> None:
     chosen = [node for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
     imported = {alias.name for node in plain for alias in node.names}
     imported |= {f"{node.module}.{alias.name}" for node in chosen for alias in node.names}
-    assert "dev_org.state.models.CiWaitCondition" in imported  # the reading finds imports
-    assert not {name for name in imported if name.startswith(("dev_org.state.store", "dev_org.state.Store"))}
+    assert "dev_org.foundation.state.models.CiWaitCondition" in imported  # the reading finds imports
+    assert not {
+        name
+        for name in imported
+        if name.startswith(("dev_org.foundation.state.store", "dev_org.foundation.state.Store"))
+    }
 
 
 def test_the_waiter_notes_name_its_small_contract() -> None:

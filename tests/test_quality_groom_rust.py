@@ -12,13 +12,13 @@ import json
 from pathlib import Path
 from typing import Any
 
-from dev_org.agents.quality_rust import RustAdapter
-from dev_org.agents.refill_source import RefillSource, RefillStep
-from dev_org.commands.refill_wiring import hotspots_of
-from dev_org.core.backlog_refill import REFILL_EVENT, Candidate, triage_holds
-from dev_org.core.board import BoardIssue
-from dev_org.core.quality import groom, measure, profile
-from dev_org.core.refill_hotspots import Hotspot
+from dev_org.adapters.agents.quality_rust import RustAdapter
+from dev_org.adapters.agents.refill_source import RefillSource, RefillStep
+from dev_org.core.observe.quality.quality import groom, measure, profile
+from dev_org.entries.commands.work.refill_wiring import hotspots_of
+from dev_org.model.backlog.backlog_refill import REFILL_EVENT, Candidate, triage_holds
+from dev_org.model.backlog.refill_hotspots import Hotspot
+from dev_org.model.board.board import BoardIssue
 
 FIXTURE = Path(__file__).parent / "fixtures" / "rust_hotspot_document.json"
 PYTHON_TERMS = ("radon", "python", ".py", "pytest", "src/dev_org", "skills/")
@@ -138,11 +138,13 @@ def test_the_groomers_rust_issue_keeps_the_limits_and_names_cargo_test(tmp_path:
 
 def test_a_python_document_still_names_files_under_src_dev_org() -> None:
     row = {
-        "module": "agents",
+        "module": "adapters.agents",
         "changes": 4,
         "over_10": 1,
-        "complex": {"over_10": [{"function": "agents/session_history.py:render", "complexity": 16}]},
+        "complex": {"over_10": [{"function": "adapters/agents/session_history.py:render", "complexity": 16}]},
     }
-    expected = [Hotspot("agents", (("src/dev_org/agents/session_history.py", "render", 16),))]
+    expected = [
+        Hotspot("adapters.agents", (("src/dev_org/adapters/agents/session_history.py", "render", 16),))
+    ]
     assert hotspots_of({"modules": [row]}) == expected
     assert hotspots_of({"adapter": "python", "modules": [row]}) == expected

@@ -12,8 +12,8 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org import settings
-from dev_org.core.checkout_status import CheckoutStatus
+from dev_org.model.board.checkout_status import CheckoutStatus
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -45,7 +45,7 @@ def _checkout_root() -> pathlib.Path | None:
     git = shutil.which("git")
     if git is None:
         return None
-    here = pathlib.Path(__file__).resolve().parent
+    here = pathlib.Path(__file__).resolve().parent.parent.parent
     done = subprocess.run(  # noqa: S603 - git with our own arguments
         [git, "-C", str(here), "rev-parse", "--show-toplevel"],
         capture_output=True,

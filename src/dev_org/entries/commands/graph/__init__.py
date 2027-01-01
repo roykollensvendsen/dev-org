@@ -20,19 +20,21 @@ import json
 import sqlite3
 from typing import TYPE_CHECKING, Any
 
-from dev_org import cli_shell, cli_view, hub_repo, stored_board_wiring
-from dev_org.commands import graph_detail
-from dev_org.commands import status as _status
-from dev_org.core.graph_door import DependencyGraph, circle_text
-from dev_org.state.store import BacklogStore, GraphStore
+from dev_org.core.observe.graph.graph_door import DependencyGraph, circle_text
+from dev_org.entries.cli import cli_shell, cli_view
+from dev_org.entries.commands import status as _status
+from dev_org.entries.commands.graph import graph_detail
+from dev_org.foundation.state.store import BacklogStore, GraphStore
+from dev_org.foundation.support import hub_repo
+from dev_org.service.board import stored_board_wiring
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Iterable, Mapping
 
-    from dev_org.commands.status.gather import StatusRecords
-    from dev_org.core.graph_door import BoardIssue
-    from dev_org.state.models import BacklogTask
+    from dev_org.core.observe.graph.graph_door import BoardIssue
+    from dev_org.entries.commands.status.gather import StatusRecords
+    from dev_org.foundation.state.models import BacklogTask
 
 #: The graph's five states, each drawn with a mark of the shared vocabulary.
 WAITING = "waiting"

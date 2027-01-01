@@ -9,10 +9,10 @@ the board and the loop cannot read the fixture differently.
 
 from __future__ import annotations
 
-from dev_org.core.board import BoardIssue, pick
-from dev_org.core.board_states import IssueFacts
-from dev_org.core.labels import priority_label
-from dev_org.gateway.github.tests.test_board_repair import NOW, StandInBoard, keeper
+from dev_org.adapters.gateway.github.tests.test_board_repair import NOW, StandInBoard, keeper
+from dev_org.model.board.board import BoardIssue, pick
+from dev_org.model.board.board_states import IssueFacts
+from dev_org.model.names.labels import priority_label
 
 #: The file a delivery already in flight holds, so a ready issue naming it is held.
 HELD_FILE = "src/held.py"

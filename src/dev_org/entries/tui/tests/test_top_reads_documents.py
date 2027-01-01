@@ -5,18 +5,18 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org.cli_view import VIEW_FORMAT
-from dev_org.commands import follow as _follow
-from dev_org.trace_records.trace_tail import TraceTail
-from dev_org.tui import command, real_world
-from dev_org.tui.tests.test_top_real_data import NOW, _trace
+from dev_org.entries.cli.cli_view import VIEW_FORMAT
+from dev_org.entries.commands import follow as _follow
+from dev_org.entries.tui import command, real_world
+from dev_org.entries.tui.tests.test_top_real_data import NOW, _trace
+from dev_org.foundation.state.trace_records.trace_tail import TraceTail
 
 if TYPE_CHECKING:
     import pathlib
 
     import pytest
 
-    from dev_org.tui.world import World
+    from dev_org.entries.tui.world import World
 
 
 def _org_and_follow(world: World) -> tuple[list[int], list[tuple[object, ...]]]:

@@ -1,6 +1,6 @@
 """The loop removes closed issues' worktrees each round and sweeps once a night (issue #1788).
 
-The sweep behind ``dev_org.core.delivery_upkeep.sweep`` knows only plain callables;
+The sweep behind ``dev_org.core.delivery.attempts.delivery_upkeep.sweep`` knows only plain callables;
 this module wires them for the running loop: git through ``git_run``, the
 open issues from ``gh``, and "running" as a worktree touched in the last two
 hours. When the open issues cannot be read, nothing counts as closed, so a
@@ -23,12 +23,17 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final
 
-from dev_org import gh_app_run
-from dev_org.commands import file_slots
-from dev_org.core.delivery_upkeep.pytest_sweep import PytestSweep, sweep_old_pytest_runs
-from dev_org.core.delivery_upkeep.sweep import TMP_SWEPT_EVENT, SweepPorts, WorkspaceSweep, issue_of
-from dev_org.git_run import run_git
-from dev_org.state import forms
+from dev_org.core.delivery.attempts.delivery_upkeep.pytest_sweep import PytestSweep, sweep_old_pytest_runs
+from dev_org.core.delivery.attempts.delivery_upkeep.sweep import (
+    TMP_SWEPT_EVENT,
+    SweepPorts,
+    WorkspaceSweep,
+    issue_of,
+)
+from dev_org.entries.cli import file_slots
+from dev_org.foundation.state import forms
+from dev_org.foundation.support.git_run import run_git
+from dev_org.service.hosts import gh_app_run
 
 if TYPE_CHECKING:
     import pathlib

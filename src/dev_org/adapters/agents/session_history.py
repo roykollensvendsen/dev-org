@@ -40,10 +40,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from dev_org.redaction import redact, redact_strict
+from dev_org.foundation.support.redaction import redact, redact_strict
 
 if TYPE_CHECKING:
-    from dev_org.agents.session_store import SessionReads
+    from dev_org.adapters.agents.session_store import SessionReads
 
 #: A session's parts, grouped under the id of the message each belongs to.
 type _PartsByMessage = dict[str, list[dict[str, object]]]

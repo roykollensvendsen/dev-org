@@ -1,6 +1,6 @@
 """The facts of one delivery that its window's needs block is built from.
 
-:mod:`dev_org.core.views.needs` turns these facts into the header's rows,
+:mod:`dev_org.core.observe.views.views.needs` turns these facts into the header's rows,
 the needs block and the next row. This module only gathers them from the
 log's records, one small function per kind of fact (issue #2531).
 """
@@ -11,14 +11,14 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.views.issue_state import issue_state
-from dev_org.core.views.text import clean_text
+from dev_org.core.observe.views.views.issue_state import issue_state
+from dev_org.core.observe.views.views.text import clean_text
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
 
-    from dev_org.core.log import LogRecord
+    from dev_org.core.observe.log.log import LogRecord
 
 _PR_TEXT = re.compile(r"#(\d+)")
 

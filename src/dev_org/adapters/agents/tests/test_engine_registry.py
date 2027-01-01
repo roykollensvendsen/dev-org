@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_limits import _wire_delivery_entry
 
-from dev_org import delivery_wiring, engine_choice
-from dev_org.agents import registry
-from dev_org.core.delivery import DeliveryRunner
+from dev_org.adapters.agents import registry
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.service.delivery import delivery_wiring, engine_choice
 
 if TYPE_CHECKING:
     import pathlib

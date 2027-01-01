@@ -14,11 +14,9 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import merge_pass as likeness_pass
-from dev_org.core.adapter_contracts.gateway import ClosedRefusedError, DraftRefusedError, RebaseRefusedError
-from dev_org.core.flow import merge_stalls as merge_side
-from dev_org.core.merge import (
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.merge.gate import merge_pass as likeness_pass
+from dev_org.core.merge.steps.merge import (
     MergeDecision,
     MergeGateway,
     MergePolicy,
@@ -27,13 +25,19 @@ from dev_org.core.merge import (
     MergeStatus,
     PullRequest,
 )
-from dev_org.core.merge.arm_every import ArmEvery, no_candidate_reason
-from dev_org.core.merge.conflict_give_up import returns_on_head
-from dev_org.core.merge.review_ask import mark_awaited
-from dev_org.core.quality import measure as quality
-from dev_org.core.sent_back import NOT_REBASABLE
-from dev_org.core.stall import watch
-from dev_org.core.stall_memory import GREEN_NOT_ARMED
+from dev_org.core.merge.steps.merge.arm_every import ArmEvery, no_candidate_reason
+from dev_org.core.merge.steps.merge.conflict_give_up import returns_on_head
+from dev_org.core.merge.steps.merge.review_ask import mark_awaited
+from dev_org.core.observe.flow.flow import merge_stalls as merge_side
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.watch.stall import watch
+from dev_org.core.observe.watch.stall_memory import GREEN_NOT_ARMED
+from dev_org.model.contracts.adapter_contracts.gateway import (
+    ClosedRefusedError,
+    DraftRefusedError,
+    RebaseRefusedError,
+)
+from dev_org.model.results.sent_back import NOT_REBASABLE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -141,11 +145,11 @@ def test_each_pull_request_is_named_with_its_reason(number: str, named: str) -> 
 
 
 def test_no_arming_function_is_over_complexity_ten() -> None:
-    source = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org"
+    source = pathlib.Path(__file__).resolve().parents[7] / "src" / "dev_org"
     report = quality.measure(source, adapter=PythonAdapter())
-    merge = next(module for module in report["modules"] if module["module"] == "core.merge")
+    merge = next(module for module in report["modules"] if module["module"] == "core.merge.steps.merge")
     over = [entry["function"] for entry in merge["complex"]["over_10"]]
-    assert not [name for name in over if name.startswith("core/merge/arm_every.py")]
+    assert not [name for name in over if name.startswith("core/merge/steps/merge/arm_every.py")]
 
 
 def test_the_pass_message_is_unchanged() -> None:
@@ -447,7 +451,7 @@ class _TracePass(_Pass):
 
 def _own_folders(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the watch's and the likeness hold's memories in the test's own folder."""
-    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "stall-watch.json")
+    monkeypatch.setattr("dev_org.core.observe.watch.stall_memory.STATE_PATH", tmp_path / "stall-watch.json")
     monkeypatch.setattr(likeness_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
 
 

@@ -14,11 +14,12 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core import draft_body, ready_on_ci, ready_on_ci_round, waiting_conflicts
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.lifecycle import OUTCOME_FAILED, OUTCOME_PARTIAL, AttemptOutcome, CriterionEvidence
-from dev_org.state import forms
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.board.issues import waiting_conflicts
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.merge.drafts import draft_body, ready_on_ci, ready_on_ci_round
+from dev_org.foundation.state import forms
+from dev_org.model.board.lifecycle import OUTCOME_FAILED, OUTCOME_PARTIAL, AttemptOutcome, CriterionEvidence
 
 if TYPE_CHECKING:
     from collections.abc import Callable

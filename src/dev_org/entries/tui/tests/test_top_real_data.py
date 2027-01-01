@@ -18,14 +18,14 @@ from zoneinfo import ZoneInfo
 
 from textual.widgets import DataTable, Static
 
-from dev_org.core.flow import hourly as flow_hourly
-from dev_org.core.flow import issue_flow
-from dev_org.tui import board_order, command, model, now_flow
-from dev_org.tui.screens import ProjectScreen
-from dev_org.tui.tests import shots as picture_folder
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.widgets import Base
-from dev_org.tui.world import World
+from dev_org.core.observe.flow.flow import hourly as flow_hourly
+from dev_org.core.observe.flow.flow import issue_flow
+from dev_org.entries.tui import board_order, command, model, now_flow
+from dev_org.entries.tui.screens import ProjectScreen
+from dev_org.entries.tui.tests import shots as picture_folder
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.widgets import Base
+from dev_org.entries.tui.world import World
 
 if TYPE_CHECKING:
     import pathlib

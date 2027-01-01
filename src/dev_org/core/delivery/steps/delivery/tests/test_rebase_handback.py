@@ -17,10 +17,10 @@ from typing import Any
 
 import pytest
 
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.delivery.tests.test_delivery import FakeBoard, FakeGateway, FakeGit
-from dev_org.core.rebase_handback import files_with_markers, handback_mandate
-from dev_org.core.workspace import rebase
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import FakeBoard, FakeGateway, FakeGit
+from dev_org.core.delivery.workspace.workspace import rebase
+from dev_org.core.merge.gate.rebase_handback import files_with_markers, handback_mandate
 
 BRANCH = "devorg/1075-handback"
 
@@ -152,7 +152,7 @@ def test_a_hand_back_fix_is_rebased_onto_the_latest_main(
             step()
         raise _StopAfterRepublishError
 
-    delivery = "dev_org.core.delivery.attempt"  # where the attempt runs (issue #2326)
+    delivery = "dev_org.core.delivery.steps.delivery.attempt"  # where the attempt runs (issue #2326)
     monkeypatch.setattr(f"{delivery}.hand_back_red_checks", fake_hand_back)
     monkeypatch.setattr(f"{delivery}.refuse_strays", lambda *_a, **_k: None)
     monkeypatch.setattr(f"{delivery}.rewrite_generated", lambda *_a, **_k: [])

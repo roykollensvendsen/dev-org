@@ -16,12 +16,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.core.unpicked_reason import empty_reason, waits_for_pr_reason
+from dev_org.core.board.loop.unpicked_reason import empty_reason, waits_for_pr_reason
 
 if TYPE_CHECKING:
     from collections.abc import Collection
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: Deliveries in one run that opened no pull request before the issue is parked.
 EMPTY_DELIVERIES_PARK = 2

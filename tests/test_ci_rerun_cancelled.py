@@ -12,17 +12,17 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from dev_org.core.merge import MergePolicy, MergeService, MergeState, MergeStateStore, PullRequest
-from dev_org.gateway.github.ci import GitHubCiMixin
-from dev_org.gateway.github.pulls import GitHubPullsMixin
-from dev_org.gateway.service import GatewayService
-from dev_org.loop_wiring.merge_gateway import merge_gateway
+from dev_org.adapters.gateway.github.ci import GitHubCiMixin
+from dev_org.adapters.gateway.github.pulls import GitHubPullsMixin
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.core.merge.steps.merge import MergePolicy, MergeService, MergeState, MergeStateStore, PullRequest
+from dev_org.service.loop.loop_wiring.merge_gateway import merge_gateway
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.core.merge import MergeDecision
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
+    from dev_org.core.merge.steps.merge import MergeDecision
 
 _RERUN = ("POST", "/repos/o/r/actions/runs/77/rerun")
 

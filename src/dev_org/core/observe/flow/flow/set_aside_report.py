@@ -16,12 +16,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.labels import STOPPED_LABEL
+from dev_org.model.names.labels import STOPPED_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: The records ``core/set_aside.py`` names; a test holds the two names equal.
 SET_ASIDE_EVENT = "backlog.set_aside"

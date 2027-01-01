@@ -17,11 +17,11 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.core import ci_handback
-from dev_org.core.board import BoardIssue
-from dev_org.core.ci_handback import CiHandback
-from dev_org.gateway.github import ci
-from dev_org.gateway.github.ci import GitHubCiMixin
+from dev_org.adapters.gateway.github import ci
+from dev_org.adapters.gateway.github.ci import GitHubCiMixin
+from dev_org.core.merge.ci import ci_handback
+from dev_org.core.merge.ci.ci_handback import CiHandback
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

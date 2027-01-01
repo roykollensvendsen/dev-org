@@ -8,11 +8,11 @@ falling-rate watch in :mod:`.rate`, the per-hour count in
 :mod:`.merge_side` (issue #2418), which side a finding blames in
 :mod:`.merge_side_findings` (issue #4131), the lesson issues it files in :mod:`.response`,
 and the one item an idle spell waits on most in :mod:`.top_blocker` (issue #3695).
-The event-log names stay importable from ``dev_org.core.flow`` as before.
+The event-log names stay importable from ``dev_org.core.observe.flow.flow`` as before.
 """
 
 from __future__ import annotations
 
-from dev_org.core.flow.events import CheckTime, FlowView, check_time, flow_report
+from dev_org.core.observe.flow.flow.events import CheckTime, FlowView, check_time, flow_report
 
 __all__ = ["CheckTime", "FlowView", "check_time", "flow_report"]

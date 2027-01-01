@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents.session_steer import SessionSteer, SteerError
+from dev_org.adapters.agents.session_steer import SessionSteer, SteerError
 
 PASSWORD = "test-password-123"  # noqa: S105 - a test fixture password, not a credential
 AUTH = "Basic " + base64.b64encode(f"opencode:{PASSWORD}".encode()).decode()

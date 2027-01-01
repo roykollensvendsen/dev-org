@@ -12,10 +12,10 @@ import pathlib
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core.log import LogRecord
-from dev_org.core.report import defects as defects_module
-from dev_org.core.report.defects import (
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.observe.log.log import LogRecord
+from dev_org.core.observe.report.report import defects as defects_module
+from dev_org.core.observe.report.report.defects import (
     MISSING,
     Defect,
     DefectLog,

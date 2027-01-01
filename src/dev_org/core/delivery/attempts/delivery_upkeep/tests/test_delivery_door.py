@@ -5,11 +5,12 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.core import delivery, delivery_door
-from dev_org.core.delivery_upkeep import checkout, generators, pytest_sweep, sweep
+from dev_org.core.delivery.attempts import delivery_door
+from dev_org.core.delivery.attempts.delivery_upkeep import checkout, generators, pytest_sweep, sweep
+from dev_org.core.delivery.steps import delivery
 
-COMMANDS = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org" / "commands"
-DELIVERY = "dev_org.core.delivery"
+COMMANDS = pathlib.Path(__file__).resolve().parents[7] / "src" / "dev_org" / "entries" / "commands"
+DELIVERY = "dev_org.core.delivery.steps.delivery"
 
 
 def _names_reached(node: ast.AST) -> list[str]:

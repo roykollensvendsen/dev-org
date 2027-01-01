@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from dev_org.core import ci_hold, ci_hold_text
+from dev_org.core.merge.gate import ci_hold, ci_hold_text
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
 
@@ -20,7 +20,7 @@ def _dev_org_imports(path: Path) -> set[str]:
 
 
 def test_text_module_imports_nothing_from_dev_org() -> None:
-    assert _dev_org_imports(SRC / "core" / "ci_hold_text.py") == set()
+    assert _dev_org_imports(SRC / "core" / "merge" / "gate" / "ci_hold_text.py") == set()
 
 
 def test_ci_hold_offers_none_of_the_wording() -> None:
@@ -31,10 +31,10 @@ def test_ci_hold_offers_none_of_the_wording() -> None:
 
 
 def test_stall_watch_takes_the_text_module_not_the_hold() -> None:
-    names = _dev_org_imports(SRC / "core" / "stall" / "watch.py")
-    source = (SRC / "core" / "stall" / "watch.py").read_text(encoding="utf-8")
+    names = _dev_org_imports(SRC / "core" / "observe" / "watch" / "stall" / "watch.py")
+    source = (SRC / "core" / "observe" / "watch" / "stall" / "watch.py").read_text(encoding="utf-8")
     assert "ci_hold_text" in source
-    assert "dev_org.core.ci_hold" not in names
+    assert "dev_org.core.merge.gate.ci_hold" not in names
     assert "ci_hold," not in source
 
 

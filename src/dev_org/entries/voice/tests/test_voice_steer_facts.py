@@ -6,9 +6,9 @@ import ast
 from pathlib import Path
 from typing import Any
 
-from dev_org.voice.steer_facts import _find, _first_need, _ready
+from dev_org.entries.voice.steer_facts import _find, _first_need, _ready
 
-VOICE = Path(__file__).resolve().parents[4] / "src" / "dev_org" / "voice"
+VOICE = Path(__file__).resolve().parents[5] / "src" / "dev_org" / "entries" / "voice"
 
 
 def _waiting(number: int, since: str | None, kind: str = "question") -> dict[str, Any]:
@@ -28,7 +28,7 @@ def test_the_reading_functions_stand_apart_from_the_steer_tools() -> None:
     assert sorted(imports) == [
         "from __future__ import annotations",
         "from datetime import UTC, datetime",
-        "from dev_org.voice.say import parse_time",
+        "from dev_org.entries.voice.say import parse_time",
         "from typing import Any",
     ]
 

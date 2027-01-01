@@ -11,26 +11,27 @@ import ast
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org import cli, session_history_wiring
-from dev_org.agents import session_history, session_store
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import transcript as transcript_command
-from dev_org.commands.status.tests.test_cli_show import NOW, hold_story
-from dev_org.core.quality import measure
+from dev_org import cli
+from dev_org.adapters.agents import session_history, session_store
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure
+from dev_org.entries.commands import transcript as transcript_command
+from dev_org.entries.commands.status.tests.test_cli_show import NOW, hold_story
+from dev_org.service.delivery import session_history_wiring
 
 if TYPE_CHECKING:
     import pytest
 
 #: The command's own entry reader, kept before any test replaces it.
 REAL_ENTRIES = vars(transcript_command)["_entries"]
-SRC = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org"
+SRC = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org"
 READERS = (
-    "commands.session",
-    "commands.diagnose",
-    "commands.transcript",
-    "commands.flow_lessons",
-    "service",
-    "session_history_wiring",
+    "entries.commands.session",
+    "entries.commands.diagnose",
+    "entries.commands.transcript",
+    "entries.commands.flow.flow_lessons",
+    "service.loop.service",
+    "service.delivery.session_history_wiring",
 )
 
 
@@ -74,15 +75,18 @@ def _service_attributes(tree: ast.Module) -> set[str]:
 
 def _parse(module: str) -> ast.Module:
     """Parse one source module named by its dotted path under ``dev_org``."""
-    return ast.parse((SRC / f"{module.replace('.', '/')}.py").read_text(encoding="utf-8"))
+    path = SRC / f"{module.replace('.', '/')}.py"
+    if not path.is_file():
+        path = SRC / module.replace(".", "/") / "__init__.py"  # a module that is its folder's package
+    return ast.parse(path.read_text(encoding="utf-8"))
 
 
 def test_no_reader_reaches_the_session_adapter_through_the_service() -> None:
     """The service imports no session adapter in any form, and no command asks it for a moved name."""
-    adapters = {"dev_org.agents.session_history", "dev_org.agents.session_store"}
+    adapters = {"dev_org.adapters.agents.session_history", "dev_org.adapters.agents.session_store"}
     moved = set(session_history_wiring.__all__)
 
-    assert not _imported(_parse("service")) & adapters
+    assert not _imported(_parse("service.loop.service")) & adapters
     for command in READERS[:4]:
         assert not _service_attributes(_parse(command)) & moved, command
 
@@ -96,7 +100,7 @@ def test_the_measure_counts_no_shortcut_or_upward_import_for_the_session_reader(
     assert set(records) == set(READERS)
     assert {name: m["upward_imports"] for name, m in records.items()} == dict.fromkeys(READERS, 0)
     assert [line for m in records.values() for line in m["shortcut_lines"]] == []
-    assert records["session_history_wiring"]["layer"] == "service"
+    assert records["service.delivery.session_history_wiring"]["layer"] == "service"
 
 
 def test_dev_org_transcript_prints_what_the_wiring_reads(

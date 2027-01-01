@@ -19,14 +19,14 @@ from textual.cache import LRUCache
 from textual.geometry import Size
 from textual.reactive import Reactive
 
-from dev_org.tui.widgets import Table
+from dev_org.entries.tui.widgets import Table
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from textual.widgets.data_table import RowKey
 
-    from dev_org.tui.widgets import _TableArgs
+    from dev_org.entries.tui.widgets import _TableArgs
 
 #: Enough drawn cells for every row of a large checkout, in both looks (focused or not).
 KEPT_CELLS = 6000

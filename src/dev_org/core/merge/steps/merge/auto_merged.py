@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, MutableMapping
 
-    from dev_org.core.merge.model import MergedPullRequest
+    from dev_org.core.merge.steps.merge.model import MergedPullRequest
 
 #: Who merged a PR the service armed but did not see merge as its tracked PR.
 AUTO_MERGE_ACTOR = "github-auto-merge"

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pathlib
 
-from dev_org.core import scenario as core
-from dev_org.core.slice_parser import parse_issue
+from dev_org.core.generation.scenarios import scenario as core
+from dev_org.model.slices.slice_parser import parse_issue
 
 ROOT = pathlib.Path(__file__).parent.parent
 SCENARIO_FILE = ROOT / "example" / "scenario" / "scenario.toml"

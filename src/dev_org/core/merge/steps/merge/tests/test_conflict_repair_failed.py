@@ -7,8 +7,8 @@ fresh clone to find (issue #4353).
 
 from __future__ import annotations
 
-from dev_org.core.merge.conflict_resolve import ENGINE_STEP, hand_on
-from dev_org.gateway.github.conflicts import GitHubConflictsMixin
+from dev_org.adapters.gateway.github.conflicts import GitHubConflictsMixin
+from dev_org.core.merge.steps.merge.conflict_resolve import ENGINE_STEP, hand_on
 
 PR = "4321"
 CAUSE = "fatal: could not read from remote repository " + "x" * 400 + " the end"

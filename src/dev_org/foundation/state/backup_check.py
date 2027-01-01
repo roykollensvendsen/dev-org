@@ -1,7 +1,7 @@
 """Backup check: prove the newest dump restores, into a database of its own (ADR-DEV-046).
 
 The night watch backs the durable store up each day and keeps seven dumps
-(``dev_org.commands.backup``), but nothing restored one, so a backup was never
+(``dev_org.entries.commands.backup``), but nothing restored one, so a backup was never
 known to work. The owner decided on 25 December 2026 that a backup counts only
 when a restore of it has been tried: this module is that try.
 
@@ -31,8 +31,8 @@ from typing import TYPE_CHECKING, cast
 import psycopg
 from psycopg import conninfo, sql
 
-from dev_org.state.backup import STORE_TABLES, BackupError, BackupService
-from dev_org.state.pg.pg_store import PostgresStore
+from dev_org.foundation.state.backup import STORE_TABLES, BackupError, BackupService
+from dev_org.foundation.state.pg.pg_store import PostgresStore
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -66,7 +66,7 @@ class CheckResult:
 class BackupCheck:
     """Restore the newest dump into a disposable database and verify it.
 
-    ``service`` is the restore engine (a :class:`~dev_org.state.backup.BackupService`);
+    ``service`` is the restore engine (a :class:`~dev_org.foundation.state.backup.BackupService`);
     a caller injects a fake so a test never touches a real database.
     """
 

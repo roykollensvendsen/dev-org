@@ -10,7 +10,7 @@ import json
 import subprocess
 from types import SimpleNamespace
 
-from dev_org.gateway.board_read import reads
+from dev_org.adapters.gateway.board_read import reads
 
 REPO = "roykollensvendsen/dev-org"
 

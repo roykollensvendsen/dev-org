@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import pathlib
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as quality
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
 
 ROOT = pathlib.Path(__file__).parent.parent
-LOG_MODULES = ("commands.log", "commands.log_follow")
+LOG_MODULES = ("entries.commands.log", "entries.commands.log.log_follow")
 
 
 def test_the_log_command_and_its_follow_have_no_function_over_ten() -> None:

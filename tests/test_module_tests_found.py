@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from xml.etree.ElementTree import Element, XMLPullParser
 
-from dev_org.core.checks_handback import Room, hand_back_red_checks
-from dev_org.core.junit_results import junit_result_for, results_by_name
-from dev_org.core.lifecycle import criterion_evidence
+from dev_org.core.delivery.checks.checks_handback import Room, hand_back_red_checks
+from dev_org.model.board.lifecycle import criterion_evidence
+from dev_org.model.results.junit_results import junit_result_for, results_by_name
 
 _TUI_JUNIT = """<testsuites><testsuite>
-<testcase classname="src.dev_org.tui.tests.test_top_keys"
+<testcase classname="src.dev_org.entries.tui.tests.test_top_keys"
   name="test_follow_and_org_events_come_from_the_trace"/>
 <testcase classname="tests.test_other" name="test_other_thing"><failure message="boom"/></testcase>
 </testsuite></testsuites>"""
@@ -28,7 +28,7 @@ def _root(text: str) -> Element:
 
 
 def test_a_test_under_the_tui_folder_is_found_by_the_checker() -> None:
-    named = "src/dev_org/tui/tests/test_top_keys.py::test_follow_and_org_events_come_from_the_trace"
+    named = "src/dev_org/entries/tui/tests/test_top_keys.py::test_follow_and_org_events_come_from_the_trace"
     results = results_by_name(_root(_TUI_JUNIT))
     result = junit_result_for(named, results)
     assert result == "passed"

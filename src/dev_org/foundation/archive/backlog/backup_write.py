@@ -16,7 +16,7 @@ import json
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any
 
-from dev_org.backlog import lookup
+from dev_org.foundation.archive.backlog import lookup
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

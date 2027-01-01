@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.sent_back import CONFLICT_EVENT, LIKENESS_EVENT, REVIEW_EVENT
+from dev_org.model.results.sent_back import CONFLICT_EVENT, LIKENESS_EVENT, REVIEW_EVENT
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping

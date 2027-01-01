@@ -12,15 +12,17 @@ import sys
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, hub_repo, service
-from dev_org.core.flow import set_aside_report
-from dev_org.core.flow.rate import read_flow_records
+from dev_org.core.observe.flow.flow import set_aside_report
+from dev_org.core.observe.flow.flow.rate import read_flow_records
+from dev_org.foundation.support import hub_repo
+from dev_org.service.hosts import board_wiring
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     import argparse
     from pathlib import Path
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: The trace file under the configuration folder.
 _TRACE = "follow.jsonl"

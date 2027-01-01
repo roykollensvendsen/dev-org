@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from dev_org.commands import stats_checks
+    from dev_org.entries.commands.stats import stats_checks
 
 Event = dict[str, object]
 UNKNOWN = "unknown"

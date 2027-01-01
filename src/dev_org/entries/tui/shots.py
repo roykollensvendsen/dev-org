@@ -5,12 +5,12 @@ and after the change. Both sides are taken here, by the code of the checkout
 that runs this module, at one fixed size and on one fixed demo trace, so
 that the only difference between the two sets is the change itself.
 
-Run as ``python -m dev_org.tui.shots <folder>``: one SVG per screen lands in
+Run as ``python -m dev_org.entries.tui.shots <folder>``: one SVG per screen lands in
 the folder, named after the screen, and one per project tab of
-:mod:`dev_org.tui.shots_tabs` (Quality, Stats, Upkeep), named ``tab-<name>``.
-Each Stats chart follows as ``stats-<chart>`` (:mod:`dev_org.tui.shots_stats`).
-Each Quality view follows as ``quality-<view>`` (:mod:`dev_org.tui.shots_views`),
-and each view of the approved demo as ``demo-quality-<view>`` (:mod:`dev_org.tui.shots_demo`).
+:mod:`dev_org.entries.tui.shots_tabs` (Quality, Stats, Upkeep), named ``tab-<name>``.
+Each Stats chart follows as ``stats-<chart>`` (:mod:`dev_org.entries.tui.shots_stats`).
+Each Quality view follows as ``quality-<view>`` (:mod:`dev_org.entries.tui.shots_views`),
+and each view of the approved demo as ``demo-quality-<view>`` (:mod:`dev_org.entries.tui.shots_demo`).
 """
 
 from __future__ import annotations
@@ -22,10 +22,10 @@ import re
 import sys
 from pathlib import Path
 
-from dev_org.tui import shots_demo, shots_stats, shots_tabs, shots_views
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.widgets import Base
-from dev_org.tui.world import World
+from dev_org.entries.tui import shots_demo, shots_stats, shots_tabs, shots_views
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.widgets import Base
+from dev_org.entries.tui.world import World
 
 #: The terminal size of every picture: columns, rows.
 SIZE = (120, 35)
@@ -123,7 +123,7 @@ def take_texts(world: World | None = None) -> dict[str, str]:
 def take_tab_texts(world: World | None = None) -> dict[str, str]:
     """The text of each project tab and each Stats chart, keyed ``<picture>@120`` (issue #6474).
 
-    They are drawn on the recorded documents of :mod:`dev_org.tui.shots_tabs`,
+    They are drawn on the recorded documents of :mod:`dev_org.entries.tui.shots_tabs`,
     so main and a PR's head differ only where the PR changed what a tab draws.
     """
     pictures = {**take_tabs(world), **shots_stats.take()}
@@ -146,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
         case [folder]:
             write(Path(folder))
         case _:
-            sys.stderr.write("usage: python -m dev_org.tui.shots <folder> | --texts <file>\n")
+            sys.stderr.write("usage: python -m dev_org.entries.tui.shots <folder> | --texts <file>\n")
             return 2
     return 0
 

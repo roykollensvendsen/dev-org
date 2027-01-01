@@ -5,20 +5,20 @@
 # this folder's code into any dev_org module not listed under uses.
 
 [module]
-name = "dev_org.core.workspace"
+name = "dev_org.core.delivery.workspace.workspace"
 uses = [
-    "dev_org.core.branches",
-    "dev_org.core.delivery_error",
-    "dev_org.core.delivery_identity",
-    "dev_org.core.draft_retry",
-    "dev_org.core.adapter_contracts",
-    "dev_org.core.fetch_retry",
-    "dev_org.core.conflict_end",
-    "dev_org.core.ready_pr_guard",
-    "dev_org.core.rebase_handback",
-    "dev_org.core.keep",
-    "dev_org.core.workspace_prepare",
-    "dev_org.state",
+    "dev_org.model.names.branches",
+    "dev_org.model.contracts.delivery_error",
+    "dev_org.model.results.delivery_identity",
+    "dev_org.core.merge.drafts.draft_retry",
+    "dev_org.model.contracts.adapter_contracts",
+    "dev_org.core.delivery.attempts.fetch_retry",
+    "dev_org.model.results.conflict_end",
+    "dev_org.core.merge.drafts.ready_pr_guard",
+    "dev_org.core.merge.gate.rebase_handback",
+    "dev_org.core.board.loop.keep",
+    "dev_org.core.delivery.workspace.workspace_prepare",
+    "dev_org.foundation.state",
 ]
 
 [maintainers]

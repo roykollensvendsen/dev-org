@@ -3,7 +3,7 @@
 The overview shows the status lines a caller drew, fitted to the pane: the
 read line names the second, the counted blocks shrink to their heading when
 the pane is too short, and NEEDS YOU is never shortened to let another block
-in. Like the delivery window in :mod:`dev_org.core.views.windows`, this is
+in. Like the delivery window in :mod:`dev_org.core.observe.views.views.windows`, this is
 core policy: it turns lines into rows and knows nothing about tmux or a
 terminal.
 """
@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
-from dev_org.core.views.text import cut_right, display_width
+from dev_org.core.observe.views.views.text import cut_right, display_width
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

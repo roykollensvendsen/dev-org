@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.commands import tests_owners
-from dev_org.core.board_files import EXPERT_LIMIT
+from dev_org.entries.commands import tests_owners
+from dev_org.model.board.board_files import EXPERT_LIMIT
 
 if TYPE_CHECKING:
     import pytest
@@ -48,9 +48,9 @@ def test_the_guide_is_short_and_has_its_sections_and_skills() -> None:
 
 
 def test_who_prints_the_guide_for_the_client(capsys: pytest.CaptureFixture[str]) -> None:
-    assert cli.main(["who", "src/dev_org/agents/acp/client.py"]) == 0
+    assert cli.main(["who", "src/dev_org/adapters/agents/acp/client.py"]) == 0
 
-    assert "module expert: src/dev_org/agents/acp/AGENTS.md" in capsys.readouterr().out
+    assert "module expert: src/dev_org/adapters/agents/acp/AGENTS.md" in capsys.readouterr().out
 
 
 def test_every_python_file_in_the_folder_is_named_in_the_guide() -> None:
@@ -83,4 +83,4 @@ def test_the_guide_says_where_the_tests_are_and_how_to_run_only_them() -> None:
     guide = (FOLDER / "AGENTS.md").read_text(encoding="utf-8")
 
     assert "- `tests/`: the folder's own tests;" in guide
-    assert "`uv run pytest src/dev_org/agents/acp` runs only them" in guide
+    assert "`uv run pytest src/dev_org/adapters/agents/acp` runs only them" in guide

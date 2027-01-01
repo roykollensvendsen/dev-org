@@ -12,10 +12,10 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.commands import status as status_module
-from dev_org.gateway.local import LocalBoard
-from dev_org.state import forms
-from dev_org.state.store import InMemoryStore
+from dev_org.adapters.gateway.local import LocalBoard
+from dev_org.entries.commands import status as status_module
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     from pathlib import Path

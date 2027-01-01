@@ -2,7 +2,7 @@
 
 Everything happens in a scratch copy of main's newest commit, so neither the
 shared checkout nor a delivery's workspace is touched. The rules for what a
-lesson may change are in ``dev_org.core.module_learning``.
+lesson may change are in ``dev_org.core.plan.modules.module_learning``.
 """
 
 from __future__ import annotations
@@ -12,16 +12,16 @@ import re
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery_identity import delivery_identity
-from dev_org.git_run import run_git
-from dev_org.state import forms
+from dev_org.foundation.state import forms
+from dev_org.foundation.support.git_run import run_git
+from dev_org.model.results.delivery_identity import delivery_identity
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
     from pathlib import Path
 
-    from dev_org.core.hard_won import DeliveredMerge
-    from dev_org.core.module_learning import Lesson
+    from dev_org.core.plan.modules.hard_won import DeliveredMerge
+    from dev_org.core.plan.modules.module_learning import Lesson
 
 #: Where the guides a lesson may change live, as patterns from the repository's root.
 _GUIDES = ("skills/*/SKILL.md", "experts/*.md", "src/**/AGENTS.md")

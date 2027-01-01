@@ -25,9 +25,9 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, label_names
-from dev_org.core.protected_paths import pattern_matches
-from dev_org.state import forms
+from dev_org.core.generation.switch.protected_paths import pattern_matches
+from dev_org.foundation.state import forms
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, label_names
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

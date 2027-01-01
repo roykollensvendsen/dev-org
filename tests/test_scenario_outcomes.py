@@ -13,12 +13,13 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import gh_app_run, settings
 from dev_org.cli import build_parser
-from dev_org.commands import scenario as scenario_cmd
-from dev_org.commands import scenario_run as run_cmd
-from dev_org.core.comments import FAULT_WORDS, render_not_a_slice_comment
-from dev_org.core.split.render import render_ask_split_note
+from dev_org.core.merge.gate.comments import FAULT_WORDS, render_not_a_slice_comment
+from dev_org.core.plan.slices.split.render import render_ask_split_note
+from dev_org.entries.commands import scenario as scenario_cmd
+from dev_org.entries.commands.scenario import scenario_run as run_cmd
+from dev_org.service import settings
+from dev_org.service.hosts import gh_app_run
 
 if TYPE_CHECKING:
     import pathlib

@@ -15,16 +15,17 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from test_cli_merge_paths import FakeAdapter, _pr
 
-from dev_org import service
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.cli_errors import CliError, Exit
-from dev_org.commands import merge as merge_command
-from dev_org.core import merge as core_merge
-from dev_org.core import merge_door, merge_pass, pr_risk, protected_paths
-from dev_org.core.merge import MergeFront
-from dev_org.core.quality import measure as quality
-from dev_org.gateway.service import GatewayService
-from dev_org.loop_wiring import merge_gateway
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.core.generation.switch import protected_paths
+from dev_org.core.merge.gate import merge_door, merge_pass, pr_risk
+from dev_org.core.merge.steps import merge as core_merge
+from dev_org.core.merge.steps.merge import MergeFront
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.entries.commands import merge as merge_command
+from dev_org.service.loop import service
+from dev_org.service.loop.cli_errors import CliError, Exit
+from dev_org.service.loop.loop_wiring import merge_gateway
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -43,8 +44,8 @@ def _imported(path: str) -> list[str]:
 
 def test_the_merge_command_imports_nothing_from_the_gateway_and_uses_the_merge_door() -> None:
     names = _imported(str(merge_command.__file__))
-    assert not [name for name in names if name.startswith("dev_org.gateway")]
-    assert "dev_org.core.merge_door" in names
+    assert not [name for name in names if name.startswith("dev_org.adapters.gateway")]
+    assert "dev_org.core.merge.gate.merge_door" in names
     source = pathlib.Path(str(merge_command.__file__)).read_text(encoding="utf-8")
     assert "-> MergeFront[" in source
 
@@ -53,7 +54,7 @@ def test_the_merge_command_imports_only_its_door() -> None:
     """Every core name the command uses comes in through the merge door (issue #3940)."""
     names = _imported(str(merge_command.__file__))
     core = {name for name in names if name == "dev_org.core" or name.startswith("dev_org.core.")}
-    assert core == {"dev_org.core.merge_door"}
+    assert core == {"dev_org.core.merge.gate.merge_door"}
 
 
 def test_the_merge_door_hands_on_the_core_modules_own_objects() -> None:
@@ -81,7 +82,7 @@ def head() -> dict[str, Any]:
 
 
 def test_the_quality_measure_counts_no_shortcut_in_the_merge_command(head: dict[str, Any]) -> None:
-    record = next(m for m in head["modules"] if m["module"] == "commands.merge")
+    record = next(m for m in head["modules"] if m["module"] == "entries.commands.merge")
     assert record["shortcuts"] == 0
     assert record["shortcut_lines"] == []
 
@@ -89,7 +90,7 @@ def test_the_quality_measure_counts_no_shortcut_in_the_merge_command(head: dict[
 @pytest.fixture
 def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Keep the command's state, trace and likeness memory in the test folder."""
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: None)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", lambda _command: None)
     monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness-state.json")
     return tmp_path

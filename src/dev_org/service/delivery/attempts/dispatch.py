@@ -15,9 +15,9 @@ import os
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
-from dev_org.core.branches import delivery_branch
-from dev_org.core.delivery_error import DeliveryError
+from dev_org.adapters.agents.remote_engine import RemoteEngine, SSHRemoteTransport
+from dev_org.model.contracts.delivery_error import DeliveryError
+from dev_org.model.names.branches import delivery_branch
 
 if TYPE_CHECKING:
     import argparse

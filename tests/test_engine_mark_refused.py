@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from dev_org import cli
-from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
+from dev_org.model.contracts.adapter_contracts.engine import ATTEMPT_ENV
 
 MARK = "5546.1f2e3d4c5b6a"
 #: The command line's table of handlers, reached on purpose to stand in for each command.

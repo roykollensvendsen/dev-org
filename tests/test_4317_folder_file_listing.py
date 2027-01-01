@@ -11,21 +11,21 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.core import folder_files, maintainers
+from dev_org.core.plan.modules import folder_files, maintainers
 
 if TYPE_CHECKING:
     import pathlib
 
 ROOT = maintainers.default_root()
-FOLDER = ROOT / "src" / "dev_org" / "loop_wiring"
+FOLDER = ROOT / "src" / "dev_org" / "service" / "loop" / "loop_wiring"
 
 
 def test_the_brief_lists_each_file_from_its_first_sentence() -> None:
     """Criterion 1: an agent's brief names each file with the sentence it opens with."""
-    picked = maintainers.pick(["src/dev_org/loop_wiring/tmux.py"], ROOT)
+    picked = maintainers.pick(["src/dev_org/service/loop/loop_wiring/tmux.py"], ROOT)
     text = maintainers.brief(picked)
 
-    assert "The files in `src/dev_org/loop_wiring/`" in text
+    assert "The files in `src/dev_org/service/loop/loop_wiring/`" in text
     assert "- `tmux.py`: The loop's tmux tick." in text
 
 
@@ -51,5 +51,5 @@ def test_dev_org_modules_prints_the_same_list_as_the_brief(capsys) -> None:
     assert cli.main(["modules", str(FOLDER)]) == 0
     printed = capsys.readouterr().out.splitlines()
 
-    picked = maintainers.pick(["src/dev_org/loop_wiring/tmux.py"], ROOT)
+    picked = maintainers.pick(["src/dev_org/service/loop/loop_wiring/tmux.py"], ROOT)
     assert [lines for _folder, lines in picked.file_lists] == [tuple(printed[1:])]

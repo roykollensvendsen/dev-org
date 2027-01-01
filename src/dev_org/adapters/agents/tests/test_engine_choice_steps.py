@@ -8,9 +8,9 @@ from dataclasses import dataclass
 
 import pytest
 
-from dev_org import engine_choice
-from dev_org.agents import registry
-from dev_org.agents.quality_python import complexity
+from dev_org.adapters.agents import registry
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.service.delivery import engine_choice
 
 _PARTIAL = {"engine": "opencode", "outcome": "partial"}
 _FAILED = {"engine": "opencode", "outcome": "failed"}

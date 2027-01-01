@@ -7,17 +7,17 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.commands import who
-from dev_org.core.board_files import EXPERT_LIMIT
+from dev_org.entries.commands import who
+from dev_org.model.board.board_files import EXPERT_LIMIT
 
 if TYPE_CHECKING:
     import pytest
 
-ROOT = Path(__file__).resolve().parents[4]
-FOLDER = ROOT / "src" / "dev_org" / "follow"
+ROOT = Path(__file__).resolve().parents[6]
+FOLDER = ROOT / "src" / "dev_org" / "service" / "journal" / "follow"
 GUIDE = FOLDER / "AGENTS.md"
 STEP = "How a trace line becomes a shown step"
-READERS_GUIDE = ROOT / "src" / "dev_org" / "trace_records" / "AGENTS.md"
+READERS_GUIDE = ROOT / "src" / "dev_org" / "foundation" / "state" / "trace_records" / "AGENTS.md"
 DIFFERENCE = "How `trace.py` and `trace_tail.py` differ"
 
 
@@ -58,16 +58,16 @@ def test_the_way_from_trace_line_to_step_names_code_that_exists() -> None:
     """Each name the guide gives for a stage is still defined where it says (issue #3020)."""
     text = _sections(GUIDE.read_text(encoding="utf-8"))[STEP]
     stages = {
-        "TraceTail": "trace_records/trace_tail.py",
-        "SHOWN": "tui/real_events.py",
-        "event_from_trace": "state/trace_event.py",
-        "_collapse_steps": "follow/steps.py",
-        "_INSIGHTS": "follow/steps.py",
-        "_step_line": "follow/steps.py",
+        "TraceTail": "foundation/state/trace_records/trace_tail.py",
+        "SHOWN": "entries/tui/real_events.py",
+        "event_from_trace": "foundation/state/trace_event.py",
+        "_collapse_steps": "service/journal/follow/steps.py",
+        "_INSIGHTS": "service/journal/follow/steps.py",
+        "_step_line": "service/journal/follow/steps.py",
     }
     assert [name for name in stages if f"`{name}`" not in text] == []
     for name, file in stages.items():
-        code = (FOLDER.parent / file).read_text(encoding="utf-8")
+        code = (ROOT / "src" / "dev_org" / file).read_text(encoding="utf-8")
         assert re.search(rf"^(?:def |class )?{name}\b", code, flags=re.MULTILINE), f"{file} lacks {name}"
 
 
@@ -85,7 +85,7 @@ def test_the_two_trace_readers_are_told_apart_by_names_that_exist() -> None:
 
 def test_every_follow_file_is_named_in_the_guide() -> None:
     missing = _unnamed(FOLDER, GUIDE.read_text(encoding="utf-8"))
-    assert missing == [], f"src/dev_org/follow/AGENTS.md does not name {', '.join(missing)}"
+    assert missing == [], f"src/dev_org/service/journal/follow/AGENTS.md does not name {', '.join(missing)}"
 
 
 def test_a_file_the_guide_does_not_list_is_found(tmp_path: Path) -> None:
@@ -97,6 +97,6 @@ def test_a_file_the_guide_does_not_list_is_found(tmp_path: Path) -> None:
 
 
 def test_who_names_the_follow_guide(capsys: pytest.CaptureFixture[str]) -> None:
-    args = argparse.Namespace(target="src/dev_org/follow/watch.py", json=False)
+    args = argparse.Namespace(target="src/dev_org/service/journal/follow/watch.py", json=False)
     assert who.who(args, root=ROOT) == 0
-    assert "module expert: src/dev_org/follow/AGENTS.md" in capsys.readouterr().out
+    assert "module expert: src/dev_org/service/journal/follow/AGENTS.md" in capsys.readouterr().out

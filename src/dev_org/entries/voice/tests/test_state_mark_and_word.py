@@ -17,15 +17,15 @@ from typing import Any
 
 import pytest
 
-from dev_org import cli_view
-from dev_org.commands.status.gather import _View
-from dev_org.commands.status.render import entry_lines
-from dev_org.commands.status.show_gather import Facts, Page, Shown
-from dev_org.commands.status.show_render import render
-from dev_org.core.board import BoardIssue
-from dev_org.voice.look import LookService
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands.status.gather import _View
+from dev_org.entries.commands.status.render import entry_lines
+from dev_org.entries.commands.status.show_gather import Facts, Page, Shown
+from dev_org.entries.commands.status.show_render import render
+from dev_org.entries.voice.look import LookService
+from dev_org.model.board.board import BoardIssue
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[5]
 SHOP = ROOT / "example" / "shop"
 NOW = datetime(2026, 12, 2, 9, 31, tzinfo=UTC)
 

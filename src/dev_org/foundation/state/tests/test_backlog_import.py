@@ -13,10 +13,10 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from dev_org import cli
-from dev_org.backlog import export as backlog_export
-from dev_org.commands import durable_store
-from dev_org.state import InMemoryStore
-from dev_org.state.models import BacklogTask
+from dev_org.entries.cli import durable_store
+from dev_org.foundation.archive.backlog import export as backlog_export
+from dev_org.foundation.state import InMemoryStore
+from dev_org.foundation.state.models import BacklogTask
 
 if TYPE_CHECKING:
     from pathlib import Path

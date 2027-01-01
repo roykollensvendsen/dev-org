@@ -8,9 +8,9 @@ document's content, not the time.
 
 from __future__ import annotations
 
-from dev_org.core.delivery.engine_report import EngineReport
-from dev_org.core.delivery.evidence import BranchHead, criterion_evidence_lines
-from dev_org.core.lifecycle import CriterionEvidence, attempt_outcome
+from dev_org.core.delivery.steps.delivery.engine_report import EngineReport
+from dev_org.core.delivery.steps.delivery.evidence import BranchHead, criterion_evidence_lines
+from dev_org.model.board.lifecycle import CriterionEvidence, attempt_outcome
 
 _CRITERION_1 = (
     "The local checks are read once per document and looked up per delivery. "
@@ -36,7 +36,7 @@ The Stats tab shows no charts.
 - [ ] 2. {_CRITERION_2}
 - [ ] 3. {_CRITERION_3}
 """
-_FILE = "src/dev_org/tui/tests/test_stats_checks.py::"
+_FILE = "src/dev_org/entries/tui/tests/test_stats_checks.py::"
 _TESTS = {
     "1": _FILE + "test_the_document_for_a_fixed_trace_keeps_its_stage_minutes",
     "2": _FILE + "test_skipping_lines_before_the_lead_in_gives_the_same_events",

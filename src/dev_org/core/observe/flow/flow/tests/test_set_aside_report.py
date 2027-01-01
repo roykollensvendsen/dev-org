@@ -7,13 +7,13 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.commands import set_aside as set_aside_cmd
-from dev_org.completion import COMMAND_HELP
-from dev_org.core.board import BoardIssue
-from dev_org.core.flow import set_aside_report as report
-from dev_org.core.flow.rate import read_flow_records
-from dev_org.core.set_aside import CAME_BACK_EVENT, SET_ASIDE_EVENT
-from dev_org.loop_wiring.flow_watch import daily_set_aside_watch
+from dev_org.core.observe.flow.flow import set_aside_report as report
+from dev_org.core.observe.flow.flow.rate import read_flow_records
+from dev_org.entries.cli.completion import COMMAND_HELP
+from dev_org.entries.commands import set_aside as set_aside_cmd
+from dev_org.model.backlog.set_aside import CAME_BACK_EVENT, SET_ASIDE_EVENT
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring.flow_watch import daily_set_aside_watch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -72,8 +72,8 @@ def test_the_command_lists_set_aside_issues_by_cause_with_json(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Criterion 1: grouped by cause, each with number, title, age and what brings it back."""
-    monkeypatch.setattr("dev_org.service.CONFIG_DIR", _trace(tmp_path, RECORDS).parent)
-    monkeypatch.setattr("dev_org.board_wiring.fetch_open_issues", lambda _repo: ISSUES)
+    monkeypatch.setattr("dev_org.service.loop.service.CONFIG_DIR", _trace(tmp_path, RECORDS).parent)
+    monkeypatch.setattr("dev_org.service.hosts.board_wiring.fetch_open_issues", lambda _repo: ISSUES)
     assert "set-aside" in COMMAND_HELP
     args = argparse.Namespace(repo="o/r", json=True, now=NOW)
     assert set_aside_cmd.set_aside(args) == 0

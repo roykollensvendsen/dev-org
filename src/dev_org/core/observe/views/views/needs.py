@@ -1,6 +1,6 @@
 """What one delivery's window says it needs, and what dev-org does next.
 
-The delivery window (:mod:`dev_org.core.views.windows`) draws a header, its
+The delivery window (:mod:`dev_org.core.observe.views.views.windows`) draws a header, its
 log rows and a needs block. This module reads the facts of one delivery from
 the log's records, and from them builds the header's attempt and engine rows,
 the needs block (TMUX-R18, TMUX-R19), the next row (TMUX-R17), and the
@@ -14,20 +14,20 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.log.schema import PAUSE_WORDS
-from dev_org.core.views.idle_spell import note_spell
-from dev_org.core.views.issue_state import local_time
-from dev_org.core.views.needs_facts import _facts, _issue_records, _last_of, _payload_str
-from dev_org.core.views.stall_words import STALL_WHY, stall_why, waits_on_owner
-from dev_org.core.views.text import clean_text
-from dev_org.core.views.text import moment_short as _moment_short
-from dev_org.core.views.text import record_text as _clean_text
+from dev_org.core.observe.log.log.schema import PAUSE_WORDS
+from dev_org.core.observe.views.views.idle_spell import note_spell
+from dev_org.core.observe.views.views.issue_state import local_time
+from dev_org.core.observe.views.views.needs_facts import _facts, _issue_records, _last_of, _payload_str
+from dev_org.core.observe.views.views.stall_words import STALL_WHY, stall_why, waits_on_owner
+from dev_org.core.observe.views.views.text import clean_text
+from dev_org.core.observe.views.views.text import moment_short as _moment_short
+from dev_org.core.observe.views.views.text import record_text as _clean_text
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
-    from dev_org.core.log import LogRecord
-    from dev_org.core.views.needs_facts import _Facts
+    from dev_org.core.observe.log.log import LogRecord
+    from dev_org.core.observe.views.views.needs_facts import _Facts
 
 #: A pause with one of these reasons needs the operator (TMUX-R17, TMUX-R22).
 PAUSE_NEEDS_OPERATOR = frozenset({"no_credit", "no_access", "model_unknown"})
@@ -506,7 +506,7 @@ def open_stall_rows(
 def stall_need_line(stall: Mapping[str, object]) -> str:
     """One open stall as every surface words it: its subject, rule and age (BOX-R5, issue #4814).
 
-    The voice answer says the same words; ``dev_org.voice.say.needs`` keeps its
+    The voice answer says the same words; ``dev_org.entries.voice.say.needs`` keeps its
     own copy, since the voice may not import the core, and a test holds them equal.
     The rule reads in the plain words of ``stall_words`` (issue #5549).
     """

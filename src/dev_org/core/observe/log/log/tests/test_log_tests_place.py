@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dev_org.commands import tests_owners
+from dev_org.entries.commands import tests_owners
 
 HERE = Path(__file__).parent
-ROOT = HERE.parents[4]
-STATE_TESTS = ROOT / "src" / "dev_org" / "state" / "tests"
+ROOT = HERE.parents[6]
+STATE_TESTS = ROOT / "src" / "dev_org" / "foundation" / "state" / "tests"
 MOVED = {
     "test_log.py": HERE,
     "test_log_guide.py": HERE,

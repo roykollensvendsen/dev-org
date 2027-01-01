@@ -1,6 +1,6 @@
 """Read the hub's facts for the shared hub checks, and refuse an attempt on one missing.
 
-:mod:`dev_org.core.hub_checks` decides what is missing; this module reads
+:mod:`dev_org.model.machines.hub_checks` decides what is missing; this module reads
 where each fact is kept (the keys file, the project settings, the path)
 so ``doctor``, ``start`` and the delivery entry all hand the core the same
 facts (DEL-R33).
@@ -12,9 +12,9 @@ import shutil
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import settings
-from dev_org.core import hub_checks
-from dev_org.core.delivery_error import DeliveryRefusedError
+from dev_org.model.contracts.delivery_error import DeliveryRefusedError
+from dev_org.model.machines import hub_checks
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     from collections.abc import Callable

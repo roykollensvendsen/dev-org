@@ -20,19 +20,21 @@ from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue as slice_issue
 
-from dev_org.commands import evidence_split
-from dev_org.core import comments, slice_parser, split_evidence
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.split import SPLIT_MARKER, SplitPart, SplitProposal
-from dev_org.core.split_evidence import (
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.merge.gate import comments
+from dev_org.core.plan.groom import split_evidence
+from dev_org.core.plan.groom.split_evidence import (
     UNFINISHED_IN_A_ROW,
     AttemptEnding,
     flag_split_on_evidence,
     split_unfinished_reasons,
 )
+from dev_org.core.plan.slices.split import SPLIT_MARKER, SplitPart, SplitProposal
+from dev_org.entries.commands.work import evidence_split
+from dev_org.model.slices import slice_parser
 
 if TYPE_CHECKING:
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 
 class EvidenceBoard:

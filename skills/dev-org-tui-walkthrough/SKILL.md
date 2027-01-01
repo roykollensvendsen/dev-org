@@ -1,6 +1,6 @@
 ---
 name: dev-org-tui-walkthrough
-description: Use `dev-org top` the way a person does, in a real terminal, and look at pictures of the screen to find what tests and code reading miss — misleading words, empty screens with no explanation, wrong numbers, cut text, a slow start, keys you cannot find. Use after a change to src/dev_org/tui/ lands, before telling the owner a view change is ready to try, when the owner says the view is confusing, and on a schedule for the product goal. Findings become issues labelled ux-walk, and their PRs wait for the owner.
+description: Use `dev-org top` the way a person does, in a real terminal, and look at pictures of the screen to find what tests and code reading miss — misleading words, empty screens with no explanation, wrong numbers, cut text, a slow start, keys you cannot find. Use after a change to src/dev_org/entries/tui/ lands, before telling the owner a view change is ready to try, when the owner says the view is confusing, and on a schedule for the product goal. Findings become issues labelled ux-walk, and their PRs wait for the owner.
 last_reviewed: 2026-12-17 (first walk: help, empty screens, running time, board order, 80x24, start-up)
 ---
 

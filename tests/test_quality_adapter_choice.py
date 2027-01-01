@@ -9,12 +9,12 @@ from typing import Any
 
 import pytest
 
-from dev_org import quality_reading
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.agents.quality_rust import RustAdapter
-from dev_org.commands import quality as quality_cmd
-from dev_org.core.quality import deliveries as quality_deliveries
-from dev_org.core.quality import profile as quality_profile
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.adapters.agents.quality_rust import RustAdapter
+from dev_org.core.observe.quality.quality import deliveries as quality_deliveries
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.entries.commands import quality as quality_cmd
+from dev_org.service.journal import quality_reading
 
 CRATE = {
     "Cargo.toml": '[package]\nname = "trial"\nversion = "0.1.0"\n',
@@ -44,7 +44,7 @@ def _json(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, r
 
 def test_the_service_layer_door_picks_each_checkouts_adapter_and_its_own_calls(tmp_path: Path) -> None:
     """Issue #3600 AC1: the door sits in the service layer and answers for both languages."""
-    assert quality_profile.CLEAN.members["quality_reading"] == "service"
+    assert quality_profile.CLEAN.members["service.journal.quality_reading"] == "service"
     crate = _tree(tmp_path / "crate", CRATE)
     rust = quality_reading.adapter_for(crate)
     assert isinstance(rust, RustAdapter)

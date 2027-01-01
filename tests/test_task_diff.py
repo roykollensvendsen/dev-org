@@ -8,14 +8,15 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import loop_events, settings
-from dev_org.commands import work
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.task_diff import DIFF_FAILED, DIFFED, DiffRecorder, TaskDifference, task_diff
-from dev_org.sinks import records
-from dev_org.state.models import BacklogTask
-from dev_org.state.store import InMemoryStore
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.store.task_diff import DIFF_FAILED, DIFFED, DiffRecorder, TaskDifference, task_diff
+from dev_org.entries.commands import work
+from dev_org.foundation.state.models import BacklogTask
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.board import BoardIssue
+from dev_org.service import settings
+from dev_org.service.journal.sinks import records
+from dev_org.service.loop import loop_events
 
 if TYPE_CHECKING:
     from pathlib import Path

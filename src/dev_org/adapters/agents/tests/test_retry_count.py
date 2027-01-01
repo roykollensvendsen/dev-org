@@ -15,11 +15,17 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.agents.acp.client import _Client
-from dev_org.agents.protocol import SessionUsage
-from dev_org.agents.retry_count import RetryCount, is_retry_notice
-from dev_org.core.delivery import DeliveryRunner
-from dev_org.core.delivery.tests.test_delivery import FakeBoard, FakeEngine, FakeGateway, FakeGit, _git
+from dev_org.adapters.agents.acp.client import _Client
+from dev_org.adapters.agents.protocol import SessionUsage
+from dev_org.adapters.agents.retry_count import RetryCount, is_retry_notice
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import (
+    FakeBoard,
+    FakeEngine,
+    FakeGateway,
+    FakeGit,
+    _git,
+)
 
 if TYPE_CHECKING:
     import pathlib

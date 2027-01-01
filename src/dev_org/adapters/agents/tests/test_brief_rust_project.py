@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.agents.acp import AcpAdapter
-from dev_org.agents.brief import CARGO_RULE, PYTHON_ENV_RULE, for_folder
-from dev_org.agents.claude_code import ClaudeCodeAdapter
+from dev_org.adapters.agents.acp import AcpAdapter
+from dev_org.adapters.agents.brief import CARGO_RULE, PYTHON_ENV_RULE, for_folder
+from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
 
 if TYPE_CHECKING:
     import pathlib

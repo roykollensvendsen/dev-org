@@ -4,8 +4,8 @@
 work; ``dev-org deliver <issue>`` takes the ``stopped`` hold off it. These
 moved here from the entry service, which grew past the size the Quality view
 counts (issue #2170). The board and the clock come from
-:mod:`dev_org.commands.stop_issue_wiring`, and the deliver checks live in
-:mod:`dev_org.commands.deliver_guard`, so a stop loads no gateway module
+:mod:`dev_org.entries.commands.stop.stop_issue_wiring`, and the deliver checks live in
+:mod:`dev_org.entries.commands.deliver.deliver_guard`, so a stop loads no gateway module
 (issue #3549).
 """
 
@@ -16,12 +16,18 @@ import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org import cli_shell
-from dev_org.attempt_records import duration_s, is_running, load_attempts, save_attempts, state_dir
-from dev_org.core.attempt_claim import release_stopped
-from dev_org.core.board_states import BoardWriteError
-from dev_org.core.log import FileLogStore, LogError, LogRecord, make_record
-from dev_org.state import forms
+from dev_org.core.delivery.attempts.attempt_claim import release_stopped
+from dev_org.core.observe.log.log import FileLogStore, LogError, LogRecord, make_record
+from dev_org.entries.cli import cli_shell
+from dev_org.foundation.state import forms
+from dev_org.model.board.board_states import BoardWriteError
+from dev_org.service.delivery.attempt_records import (
+    duration_s,
+    is_running,
+    load_attempts,
+    save_attempts,
+    state_dir,
+)
 
 if TYPE_CHECKING:
     import argparse

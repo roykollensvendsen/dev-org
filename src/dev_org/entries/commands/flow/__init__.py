@@ -23,13 +23,15 @@ from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, cast
 
-from dev_org import cli_errors, cli_shell, cli_view, settings
-from dev_org.commands import durable_store, flow_hourly, flow_pace
-from dev_org.commands.log import parse_time
-from dev_org.core.flow import FlowView, check_gates, issue_cost, rate
-from dev_org.core.flow.events import flow_report
-from dev_org.core.limits import LimitsError, lanes_line, load_line
-from dev_org.loop_control import machine_room
+from dev_org.core.board.loop.limits import LimitsError, lanes_line, load_line
+from dev_org.core.observe.flow.flow import FlowView, check_gates, issue_cost, rate
+from dev_org.core.observe.flow.flow.events import flow_report
+from dev_org.entries.cli import cli_shell, cli_view, durable_store
+from dev_org.entries.commands.flow import flow_hourly, flow_pace
+from dev_org.entries.commands.log import parse_time
+from dev_org.service import settings
+from dev_org.service.loop import cli_errors
+from dev_org.service.loop.loop_control import machine_room
 
 if TYPE_CHECKING:
     import argparse

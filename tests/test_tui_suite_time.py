@@ -1,7 +1,7 @@
 """The terminal view's own tests stay quick (issue #2446, epic #1026).
 
 A delivery on the view runs only the view's tests, so they must stay quick.
-The tests are those ``src/dev_org/tui/module.toml`` lists under ``tests``;
+The tests are those ``src/dev_org/entries/tui/module.toml`` lists under ``tests``;
 their time is the sum of their entries in the committed ``.test_durations``,
 the file CI already uses to split the suite into groups of like length.
 
@@ -29,7 +29,7 @@ import pytest
 from _view_test_ids import counted_durations, view_test_ids
 
 ROOT = Path(__file__).resolve().parent.parent
-MODULE = ROOT / "src" / "dev_org" / "tui" / "module.toml"
+MODULE = ROOT / "src" / "dev_org" / "entries" / "tui" / "module.toml"
 DURATIONS = ROOT / ".test_durations"
 LIMIT_SECONDS = 60.0
 # The guessed time of a view test the durations file has no entry for. It is
@@ -56,13 +56,11 @@ CEILING_SECONDS = 689.0
 # This test runs the other view tests again in a process of its own, so its time
 # is theirs counted twice; the sum leaves it out.
 TWO_SLOWEST_WALKS = (
-    "src/dev_org/tui/tests/test_top_key_timing.py::test_each_tab_on_a_project_screen_answers_within_a_fifth_of_a_second",
-    "src/dev_org/tui/tests/test_tui_quality_modules.py::test_switching_to_the_modules_view_and_moving_its_rows_stays_inside_a_tenth_of_a_second",
+    "src/dev_org/entries/tui/tests/test_top_key_timing.py::test_each_tab_on_a_project_screen_answers_within_a_fifth_of_a_second",
+    "src/dev_org/entries/tui/tests/test_tui_quality_modules.py::test_switching_to_the_modules_view_and_moving_its_rows_stays_inside_a_tenth_of_a_second",
 )
 TWO_WALKS_SECONDS = 40.0
-NESTED_RUN = (
-    "src/dev_org/tui/tests/test_tui_owns_its_folder.py::test_the_views_own_tests_run_alone_in_under_a_minute"
-)
+NESTED_RUN = "src/dev_org/entries/tui/tests/test_tui_owns_its_folder.py::test_the_views_own_tests_run_alone_in_under_a_minute"
 # The command a failure names: it measures the untimed view tests into the file.
 RECORD_COMMAND = "uv run python scripts/record_view_durations.py"
 
@@ -135,7 +133,10 @@ def over_limit_message(
 
 def test_the_module_file_lists_the_views_own_tests() -> None:
     named = view_test_folders()
-    assert named == ["src/dev_org/tui/tests", "src/dev_org/tui/tests/test_tui_owns_its_folder.py"]
+    assert named == [
+        "src/dev_org/entries/tui/tests",
+        "src/dev_org/entries/tui/tests/test_tui_owns_its_folder.py",
+    ]
     for path in named:
         assert (ROOT / path).exists(), path
 
@@ -221,8 +222,8 @@ def test_a_breach_already_there_is_not_blamed_on_filling_in_times() -> None:
 
 def test_a_breach_with_untimed_tests_names_them_and_the_command_that_times_them() -> None:
     """Issue #5208: PR #5205 brought in three untimed view tests and the failure named none of them."""
-    timed = {f"src/dev_org/tui/tests/test_x.py::test_{n}": 1.0 for n in range(3)}
-    new = [f"src/dev_org/tui/tests/test_new.py::test_{n}" for n in "abc"]
+    timed = {f"src/dev_org/entries/tui/tests/test_x.py::test_{n}": 1.0 for n in range(3)}
+    new = [f"src/dev_org/entries/tui/tests/test_new.py::test_{n}" for n in "abc"]
     durations, guessed = counted_durations(timed, [*timed, *new], DEFAULT_SECONDS)
     message = over_limit_message(durations, 10.0, guessed)
     assert message is not None
@@ -234,30 +235,32 @@ def test_a_breach_with_untimed_tests_names_them_and_the_command_that_times_them(
 
 
 def test_a_breach_with_every_test_timed_names_no_command() -> None:
-    message = over_limit_message({"src/dev_org/tui/tests/test_x.py::test_a": 70.0})
+    message = over_limit_message({"src/dev_org/entries/tui/tests/test_x.py::test_a": 70.0})
     assert message is not None
     assert RECORD_COMMAND not in message
 
 
 def test_a_slow_suite_is_refused_with_its_slowest_five_named() -> None:
-    durations = {f"src/dev_org/tui/tests/test_x.py::test_{n}": float(n) for n in range(1, 13)}
+    durations = {f"src/dev_org/entries/tui/tests/test_x.py::test_{n}": float(n) for n in range(1, 13)}
     durations["tests/test_other.py::test_elsewhere"] = 500.0
-    message = over_limit_message(view_durations(durations, ["src/dev_org/tui/tests"]))
+    message = over_limit_message(view_durations(durations, ["src/dev_org/entries/tui/tests"]))
     assert message is not None
     assert "78.0 s" in message
     named = [line.split()[-1] for line in message.splitlines()[1:]]
-    assert named == [f"src/dev_org/tui/tests/test_x.py::test_{n}" for n in (12, 11, 10, 9, 8)]
+    assert named == [f"src/dev_org/entries/tui/tests/test_x.py::test_{n}" for n in (12, 11, 10, 9, 8)]
 
 
 def test_the_views_guide_names_the_command_for_its_own_tests() -> None:
-    guide = (ROOT / "src" / "dev_org" / "tui" / "AGENTS.md").read_text(encoding="utf-8")
-    assert "uv run pytest src/dev_org/tui" in guide
+    guide = (ROOT / "src" / "dev_org" / "entries" / "tui" / "AGENTS.md").read_text(encoding="utf-8")
+    assert "uv run pytest src/dev_org/entries/tui" in guide
     assert "tests/test_tui_suite_time.py" in guide
 
 
 def test_the_views_guide_records_both_measured_times_with_their_commits() -> None:
     """Issue #2510: the guide states each measured time and its commit."""
-    guide = " ".join((ROOT / "src" / "dev_org" / "tui" / "AGENTS.md").read_text(encoding="utf-8").split())
+    guide = " ".join(
+        (ROOT / "src" / "dev_org" / "entries" / "tui" / "AGENTS.md").read_text(encoding="utf-8").split()
+    )
     for mode in ("-n 0", "-n auto"):
         assert re.search(rf"\d+ s with `{mode}` at commit [0-9a-f]{{7,}}", guide), mode
 
@@ -270,19 +273,24 @@ def test_the_two_slowest_key_walks_stay_under_forty_seconds() -> None:
 
 
 def test_a_quick_suite_passes() -> None:
-    assert over_limit_message({"src/dev_org/tui/tests/test_x.py::test_a": 59.0}) is None
+    assert over_limit_message({"src/dev_org/entries/tui/tests/test_x.py::test_a": 59.0}) is None
 
 
 def test_the_record_command_times_new_view_tests_and_leaves_the_rest_alone(tmp_path: Path) -> None:
     """Issue #5208: as on PR #5205, new quick view tests are measured, and the ceiling then holds."""
-    folder = tmp_path / "src" / "dev_org" / "tui"
+    folder = tmp_path / "src" / "dev_org" / "entries" / "tui"
     (folder / "tests").mkdir(parents=True)
-    (folder / "module.toml").write_text('[module]\ntests = ["src/dev_org/tui/tests"]\n', encoding="utf-8")
+    (folder / "module.toml").write_text(
+        '[module]\ntests = ["src/dev_org/entries/tui/tests"]\n', encoding="utf-8"
+    )
     body = "def test_old():\n    pass\n\ndef test_new_a():\n    pass\n\ndef test_new_b():\n    pass\n"
     (folder / "tests" / "test_quick.py").write_text(body, encoding="utf-8")
-    old = {"src/dev_org/tui/tests/test_quick.py::test_old": 0.5, "tests/test_other.py::test_kept": 9.0}
+    old = {
+        "src/dev_org/entries/tui/tests/test_quick.py::test_old": 0.5,
+        "tests/test_other.py::test_kept": 9.0,
+    }
     (tmp_path / ".test_durations").write_text(json.dumps(old), encoding="utf-8")
-    ids = [f"src/dev_org/tui/tests/test_quick.py::test_{n}" for n in ("old", "new_a", "new_b")]
+    ids = [f"src/dev_org/entries/tui/tests/test_quick.py::test_{n}" for n in ("old", "new_a", "new_b")]
     before, guessed = _counted_in(old, ids)
     assert over_limit_message(before, 3.0, guessed) is not None
     script = ROOT / RECORD_COMMAND.rsplit(maxsplit=1)[-1]
@@ -300,4 +308,6 @@ def test_the_record_command_times_new_view_tests_and_leaves_the_rest_alone(tmp_p
 
 def _counted_in(durations: dict[str, float], ids: list[str]) -> tuple[dict[str, float], list[str]]:
     """The view part of ``durations`` counted over ``ids``, with the default for the untimed."""
-    return counted_durations(view_durations(durations, ["src/dev_org/tui/tests"]), ids, DEFAULT_SECONDS)
+    return counted_durations(
+        view_durations(durations, ["src/dev_org/entries/tui/tests"]), ids, DEFAULT_SECONDS
+    )

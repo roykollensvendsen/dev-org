@@ -25,7 +25,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from dev_org.state.models import Task
+    from dev_org.foundation.state.models import Task
 
 #: Scheduler classes in fixed priority order (ADR-DEV-010). The order is
 #: compiled in, like the kernel's sched_class chain; it is not swappable.

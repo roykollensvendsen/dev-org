@@ -1,6 +1,6 @@
 # The entry for AI tools
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -11,7 +11,7 @@ folder lists the tools, checks who calls, and passes the work on (ADR-DEV-013).
 
 - `__init__.py`: the names other modules may import straight from the folder.
 - `acts.py`: the `act.` tools, which change things, and the owner's grants.
-- `identity.py`: the old import path for `dev_org.identity`; add nothing here.
+- `identity.py`: the old import path for `dev_org.foundation.support.identity`; add nothing here.
 - `registry.py`: tools in groups, and which groups an access level may see.
 - `server.py`: `McpServer`, which offers tools through the MCP Python SDK.
 - `service.py`: `McpService`, which joins the tool list, grants and shared service.
@@ -22,7 +22,7 @@ folder lists the tools, checks who calls, and passes the work on (ADR-DEV-013).
 1. **List**: `McpServer.list_tools_for` shows a caller the tools of its level.
 2. **Identity**: each tool method in `McpServer` first verifies the caller's claims.
 3. **Hand over**: it calls the `McpService` method of the same name.
-4. **Shared service**: `EntryService` in `dev_org.entry_service` checks the project
+4. **Shared service**: `EntryService` in `dev_org.service.loop.entry_service` checks the project
    for `queue_delay` and `perform_action`; an action also needs the policy's yes.
 
 Views and `act.` tools skip step 4: they run a dev-org command in this process.
@@ -44,17 +44,17 @@ not filtered, and tools `McpServer` registers outside a group have no level.
 3. **Not switched on**: the owner gave no grant for this agent and tool: refuse.
 4. **Run**: the command runs with `--yes`.
 
-The list is in `dev_org.policy.owner_only`. Grants and requests live in memory.
+The list is in `dev_org.foundation.policy.owner_only`. Grants and requests live in memory.
 `McpServer` does not offer the `act.` tools yet; only `McpService.act` runs them.
 
 ## What it may use
 
-Only `dev_org.access_levels`, `dev_org.core.session_registry`, `dev_org.entry_service`,
-`dev_org.identity`, `dev_org.policy.engine` and `dev_org.policy.owner_only`.
+Only `dev_org.foundation.support.access_levels`, `dev_org.core.run.sessions.session_registry`, `dev_org.service.loop.entry_service`,
+`dev_org.foundation.support.identity`, `dev_org.foundation.policy.engine` and `dev_org.foundation.policy.owner_only`.
 `dev_org.cli` is loaded by name, only when a command runs.
-Never use `dev_org.rest`, the REST entry for local programs.
+Never use `dev_org.entries.api.rest`, the REST entry for local programs.
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-delivery-verification](../../../skills/dev-org-delivery-verification/SKILL.md)
+- [dev-org-architecture](../../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-delivery-verification](../../../../../skills/dev-org-delivery-verification/SKILL.md)

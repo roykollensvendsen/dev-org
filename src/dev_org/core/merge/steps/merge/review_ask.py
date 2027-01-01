@@ -19,19 +19,19 @@ from dataclasses import replace
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, REVIEW_SUPERVISOR_LABEL
-from dev_org.core.merge.conflict_resolve import in_conflict
-from dev_org.core.risk import DEFAULT_RULES_VERSION, risk_section
+from dev_org.core.merge.gate.risk import DEFAULT_RULES_VERSION, risk_section
+from dev_org.core.merge.steps.merge.conflict_resolve import in_conflict
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, REVIEW_SUPERVISOR_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, MutableMapping, Sequence
 
-    from dev_org.core.merge import PullRequest
-    from dev_org.core.merge.model import MergeStatus
+    from dev_org.core.merge.steps.merge import PullRequest
+    from dev_org.core.merge.steps.merge.model import MergeStatus
 
     Record = Callable[[str, dict[str, object], str], None]
 
-_LOG = logging.getLogger("dev_org.core.merge")
+_LOG = logging.getLogger("dev_org.core.merge.steps.merge")
 
 #: The row is written, but the label is not on yet; the next pass tries again.
 TOLD = "told"

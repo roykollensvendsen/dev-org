@@ -2,7 +2,7 @@
 
 How it is enforced:
 `tests/test_architecture.py::test_core_modules_do_not_touch_the_engine_s_own_store`
-and `src/dev_org/agents/tests/test_session_steer.py`.
+and `src/dev_org/adapters/agents/tests/test_session_steer.py`.
 
 ## Status
 
@@ -107,7 +107,7 @@ CLI), not by the core.
   `agents/session_history.py` (read-only history), `agents/session_steer.py`
   (HTTP steer), `cli.py` (`session` and `steer` commands).
 - `tests/test_architecture.py` (the core-must-not-touch-engine-store guard),
-  `src/dev_org/agents/tests/test_session_history.py`, `src/dev_org/agents/tests/test_session_steer.py`.
+  `src/dev_org/adapters/agents/tests/test_session_history.py`, `src/dev_org/adapters/agents/tests/test_session_steer.py`.
 - `decisions/ADR-DEV-003` (OpenCode first engine), `ADR-DEV-005` (ACP
   adapter with HTTP fallback), `ADR-DEV-011` (placement follows
   responsibility), `ADR-DEV-012` (core depends on contracts).

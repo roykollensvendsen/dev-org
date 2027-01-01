@@ -12,10 +12,11 @@ from typing import TYPE_CHECKING
 
 from test_delivery_entry import _entry, _RecordingRunner
 
-from dev_org import cli, settings
-from dev_org.core import tmux_ending
-from dev_org.core.tmux import TmuxSessions
-from dev_org.state import forms
+from dev_org import cli
+from dev_org.core.run.sessions import tmux_ending
+from dev_org.core.run.sessions.tmux import TmuxSessions
+from dev_org.foundation.state import forms
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     import pathlib

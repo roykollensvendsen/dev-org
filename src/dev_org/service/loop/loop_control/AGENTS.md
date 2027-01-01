@@ -1,6 +1,6 @@
 # The loop's start, stop and restart
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -51,10 +51,10 @@ restarts after work has finished; a lost loop is started again by the keeper.
 ## What it may use
 
 Only what `uses` in `module.toml` lists: never the delivery runner (issue #4486),
-and the gateway through one contract. Never import `dev_org.attempts` or
-`dev_org.service`: the caller hands their parts in, as `AttemptParts`.
+and the gateway through one contract. Never import `dev_org.service.delivery.attempts` or
+`dev_org.service.loop.service`: the caller hands their parts in, as `AttemptParts`.
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-flow-diagnosis](../../../skills/dev-org-flow-diagnosis/SKILL.md)
+- [dev-org-architecture](../../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-flow-diagnosis](../../../../../skills/dev-org-flow-diagnosis/SKILL.md)

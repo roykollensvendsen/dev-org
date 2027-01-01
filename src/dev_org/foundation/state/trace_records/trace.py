@@ -12,9 +12,9 @@ import json
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.state.models import Attempt, Task
-from dev_org.state.store import AttemptStore, EventStore, TaskStore
-from dev_org.state.trace_event import event_from_trace
+from dev_org.foundation.state.models import Attempt, Task
+from dev_org.foundation.state.store import AttemptStore, EventStore, TaskStore
+from dev_org.foundation.state.trace_event import event_from_trace
 
 if TYPE_CHECKING:
     import pathlib

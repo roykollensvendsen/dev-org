@@ -11,14 +11,14 @@ from typing import TYPE_CHECKING
 
 from tests.test_idle_groom_wired import ANSWER, Board, Engine, split_issue
 
-from dev_org.agents.groom_proposer import GroomProposer, split_comment
-from dev_org.core.backlog_groom import GroomNeed, groom_idle_lane
-from dev_org.core.board_loop.tests.test_idle_lane_grooms import board_issue
-from dev_org.core.split.proposal import newest_proposal
-from dev_org.loop_wiring.groom_split import SPLIT_STEPS
+from dev_org.adapters.agents.groom_proposer import GroomProposer, split_comment
+from dev_org.core.board.loop.board_loop.tests.test_idle_lane_grooms import board_issue
+from dev_org.core.plan.slices.split.proposal import newest_proposal
+from dev_org.model.backlog.backlog_groom import GroomNeed, groom_idle_lane
+from dev_org.service.loop.loop_wiring.groom_split import SPLIT_STEPS
 
 if TYPE_CHECKING:
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 Events = list[tuple[str, dict[str, object]]]
 

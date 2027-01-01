@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, MutableMapping
 
-    from dev_org.core.merge.model import MergedPullRequest
+    from dev_org.core.merge.steps.merge.model import MergedPullRequest
 
 #: Who merged a PR the service never armed.
 HAND_ACTOR = "operator"

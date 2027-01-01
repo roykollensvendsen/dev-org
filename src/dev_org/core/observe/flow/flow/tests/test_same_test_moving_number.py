@@ -9,8 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.flow.same_test_hold import (
+from dev_org.core.observe.flow.flow.same_test_hold import (
     FAILS_KIND,
     MOVING_BRIEF,
     MOVING_EVENT,
@@ -18,10 +17,11 @@ from dev_org.core.flow.same_test_hold import (
     HoldSameTest,
     same_test_runs,
 )
-from dev_org.core.labels import NEEDS_SPLIT_LABEL
-from dev_org.core.set_aside import ROUND_MARKER
-from dev_org.core.stopped_groom import choose
-from dev_org.loop_wiring.stopped_step import BoardStopped
+from dev_org.core.plan.groom.stopped_groom import choose
+from dev_org.model.backlog.set_aside import ROUND_MARKER
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL
+from dev_org.service.loop.loop_wiring.stopped_step import BoardStopped
 
 TEST = "tests/test_released_pick.py::test_an_issue_whose_delivery_left_no_pr_is_picked_again"
 COUNTS = ("assert 14 == 8", "assert 16 == 8", "assert 12 == 8")

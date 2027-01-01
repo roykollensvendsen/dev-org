@@ -19,7 +19,7 @@ import _pg
 import psycopg
 import pytest
 
-from dev_org.state import PostgresStore
+from dev_org.foundation.state import PostgresStore
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

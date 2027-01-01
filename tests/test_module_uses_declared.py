@@ -17,15 +17,23 @@ import sys
 
 from tests.test_architecture import SRC, _dev_org_targets, undeclared_imports
 
-from dev_org.commands import modules as module_map
+from dev_org.entries.commands import modules as module_map
 
 #: The modules without declared uses when issue #2331 was opened (21 Dec 2026).
 #: Never add a name: a module leaves this list once its uses are declared.
-FIRST_RECORDED = frozenset({"dev_org.agents", "dev_org.gateway", "dev_org.gateway.board_read"})
+FIRST_RECORDED = frozenset(
+    {"dev_org.adapters.agents", "dev_org.adapters.gateway", "dev_org.adapters.gateway.board_read"}
+)
+
+#: The domain folders the layer-folder move made without uses (ADR-DEV-047, 1 Jan 2027):
+#: listing them would switch on an import check their code never had. Never add a name.
+MOVE_RECORDED = frozenset(
+    {"dev_org.service.board", "dev_org.service.delivery", "dev_org.service.hosts", "dev_org.service.journal"}
+)
 
 #: The modules still allowed to leave their uses undeclared. Only ever shrinks.
-#: Empty since issue #2413 declared the gateway's uses.
-NOT_YET_DECLARED: frozenset[str] = frozenset()
+#: Emptied by issue #2413, which declared the gateway's uses; the move's four domains joined it.
+NOT_YET_DECLARED: frozenset[str] = MOVE_RECORDED
 
 #: The command that prints a module's imports; ``{name}`` is the module.
 IMPORTS_COMMAND = "uv run python -m tests.test_module_uses_declared {name}"
@@ -58,8 +66,8 @@ def stale_entries(modules: list[module_map.Module], allowed: frozenset[str]) -> 
 def readded_entries(allowed: frozenset[str]) -> list[str]:
     """A line for each listed name that was not among the modules first recorded."""
     return [
-        f"{name} was not on the list when issue #2331 recorded it, so it may not be added"
-        for name in sorted(allowed - FIRST_RECORDED)
+        f"{name} was not on the list when issue #2331 or the folder move recorded it, so it may not be added"
+        for name in sorted(allowed - FIRST_RECORDED - MOVE_RECORDED)
     ]
 
 
@@ -93,43 +101,43 @@ def _sample(name: str, *, uses: tuple[module_map.Use, ...] | None) -> module_map
 
 
 def test_a_new_module_without_uses_is_refused_by_name_and_told_the_command() -> None:
-    modules = [_sample("dev_org.gateway", uses=None), _sample("dev_org.newcomer", uses=None)]
-    problems = unlisted_problems(modules, frozenset({"dev_org.gateway"}))
+    modules = [_sample("dev_org.adapters.gateway", uses=None), _sample("dev_org.newcomer", uses=None)]
+    problems = unlisted_problems(modules, frozenset({"dev_org.adapters.gateway"}))
     assert len(problems) == 1
     assert "dev_org.newcomer" in problems[0]
     assert IMPORTS_COMMAND.format(name="dev_org.newcomer") in problems[0]
 
 
 def test_a_module_whose_uses_are_declared_cannot_stay_on_the_list() -> None:
-    modules = [_sample("dev_org.agents", uses=()), _sample("dev_org.gateway", uses=None)]
-    problems = stale_entries(modules, frozenset({"dev_org.agents", "dev_org.gateway"}))
+    modules = [_sample("dev_org.adapters.agents", uses=()), _sample("dev_org.adapters.gateway", uses=None)]
+    problems = stale_entries(modules, frozenset({"dev_org.adapters.agents", "dev_org.adapters.gateway"}))
     assert problems == [
-        "dev_org.agents is on NOT_YET_DECLARED but declares its uses or is gone: remove it from the list",
+        "dev_org.adapters.agents is on NOT_YET_DECLARED but declares its uses or is gone: remove it from the list",
     ]
 
 
 def test_a_name_removed_from_the_list_cannot_be_added_back() -> None:
-    shrunk = FIRST_RECORDED - {"dev_org.gateway.board_read"}
+    shrunk = FIRST_RECORDED - {"dev_org.adapters.gateway.board_read"}
     modules = [_sample(name, uses=None) for name in sorted(shrunk)] + [
-        _sample("dev_org.gateway.board_read", uses=None),
+        _sample("dev_org.adapters.gateway.board_read", uses=None),
     ]
     assert len(unlisted_problems(modules, shrunk)) == 1
     assert readded_entries(shrunk | {"dev_org.newcomer"}) != []
 
 
 def test_the_imports_command_prints_what_a_module_imports() -> None:
-    names = imported_names("dev_org.gateway.board_read", module_map.read_modules(SRC))
+    names = imported_names("dev_org.adapters.gateway.board_read", module_map.read_modules(SRC))
     assert names, "the board reader imports some dev_org name"
-    assert not any(module_map.within(name, "dev_org.gateway.board_read") for name in names)
+    assert not any(module_map.within(name, "dev_org.adapters.gateway.board_read") for name in names)
 
 
 def test_the_board_reads_reach_the_gateway_only_through_its_contract() -> None:
     # Issue #2338: the loop's board reads list their uses, and the local board
     # and the dependency reads come only through the gateway contract's names.
     modules = module_map.read_modules(SRC)
-    board_read = next(module for module in modules if module.name == "dev_org.gateway.board_read")
+    board_read = next(module for module in modules if module.name == "dev_org.adapters.gateway.board_read")
     assert board_read.uses is not None
-    assert [use.label for use in board_read.uses if use.module == "dev_org.gateway"] == ["gateway@1"]
+    assert [use.label for use in board_read.uses if use.module == "dev_org.adapters.gateway"] == ["gateway@1"]
     assert undeclared_imports(board_read.folder, modules) == []
 
 

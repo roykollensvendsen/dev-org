@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.board_states import BoardCard, BoardSnapshot, BoardUnreadableError
-from dev_org.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.model.board.board_states import BoardCard, BoardSnapshot, BoardUnreadableError
 
 
 def _card(number: int | None, *values: dict[str, object]) -> dict[str, object]:

@@ -551,8 +551,8 @@ or newer, and treats an older one as missing. See TMUX-E11.
 
 **TMUX-R29** `built` When tmux refuses to create a delivery's session or its
 second pane, dev-org reports it and the delivery goes on. Proven by
-`src/dev_org/core/tmux/tests/test_tmux_sessions.py::test_a_creation_failure_is_surfaced_never_raised`
-and `src/dev_org/core/tmux/tests/test_tmux_sessions.py::test_a_split_failure_is_surfaced_never_raised`.
+`src/dev_org/core/run/sessions/tmux/tests/test_tmux_sessions.py::test_a_creation_failure_is_surfaced_never_raised`
+and `src/dev_org/core/run/sessions/tmux/tests/test_tmux_sessions.py::test_a_split_failure_is_surfaced_never_raised`.
 
 **TMUX-R30** `target` Every other refusal from tmux is reported the same way,
 and a missing tmux is reported once, never as an error that stops anything.

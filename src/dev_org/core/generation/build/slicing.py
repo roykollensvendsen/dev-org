@@ -31,7 +31,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.labels import READY_LABEL, TYPE_DELIVERY_LABEL
+from dev_org.model.names.labels import READY_LABEL, TYPE_DELIVERY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -125,7 +125,7 @@ def render_slice_body(*, epic: int, slice_: BuildSlice) -> str:
     criteria`` (the criteria, which name the rules/examples the slice
     builds), ``## Out of scope`` when there is one, ``## Expected files`` and
     ``## Depends on``. The body reads back through
-    :func:`dev_org.core.slice_parser.parse_slice` with the criteria, files
+    :func:`dev_org.model.slices.slice_parser.parse_slice` with the criteria, files
     and dependencies intact (BOARD-R4).
     """
     lines: list[str] = []

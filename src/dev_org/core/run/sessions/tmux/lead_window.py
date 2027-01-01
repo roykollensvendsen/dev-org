@@ -1,7 +1,7 @@
 """The ``lead`` window of the ``devorg`` session, while a lead session runs (TMUX-R31, issue #6347).
 
 The words lane records the one lead session that answers the operator's
-voice words (VOICE-R2, ``dev_org.core.lead_session``). While that record
+voice words (VOICE-R2, ``dev_org.core.run.sessions.lead_session``). While that record
 holds, the ``devorg`` session has one window for it, named ``lead``, at the
 first free index above 99, so it never clashes with a delivery window sitting
 at its issue's number (TMUX-R3). Once the record is gone the window is
@@ -11,8 +11,8 @@ which of the two it wants; this part only lays the window.
 
 from __future__ import annotations
 
-from dev_org.core.tmux.names import DEVORG, window_target
-from dev_org.core.tmux.status_line import StatusLine
+from dev_org.core.run.sessions.tmux.names import DEVORG, window_target
+from dev_org.core.run.sessions.tmux.status_line import StatusLine
 
 #: The name of the lead window, and the role it carries in ``@devorg_view``.
 LEAD = "lead"

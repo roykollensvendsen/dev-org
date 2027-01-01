@@ -13,13 +13,14 @@ from __future__ import annotations
 import argparse
 from typing import TYPE_CHECKING
 
-from dev_org import engine_facts, settings
-from dev_org.core import labels
+from dev_org.model.names import labels
+from dev_org.service import settings
+from dev_org.service.delivery import engine_facts
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
     type Hold = Callable[[BoardIssue], str | None]
     type Select = Callable[..., BoardIssue | None]

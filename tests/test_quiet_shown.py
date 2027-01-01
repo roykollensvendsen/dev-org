@@ -14,22 +14,23 @@ from datetime import UTC, datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-from dev_org import cli, loop_control
-from dev_org.commands import status as status_module
-from dev_org.commands.status import gather
-from dev_org.core.board import BoardIssue
-from dev_org.core.log import make_record
-from dev_org.core.views import windows
-from dev_org.core.work_view import WorkView
-from dev_org.state.store import InMemoryStore
-from dev_org.trace_records import trace
+from dev_org import cli
+from dev_org.core.board.issues.work_view import WorkView
+from dev_org.core.observe.log.log import make_record
+from dev_org.core.observe.views.views import windows
+from dev_org.entries.commands import status as status_module
+from dev_org.entries.commands.status import gather
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.state.trace_records import trace
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     import pytest
 
-    from dev_org.core.log import LogRecord
+    from dev_org.core.observe.log.log import LogRecord
 
 #: The moment ``status`` reads the story at.
 NOW = datetime(2026, 12, 2, 9, 31, tzinfo=UTC)

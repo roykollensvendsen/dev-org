@@ -1,6 +1,6 @@
 """The marks that tell whether a view issue names the demo it follows (issue #3370).
 
-The slice grammar and :mod:`dev_org.core.view_demo` both read these marks, so
+The slice grammar and :mod:`dev_org.model.slices.view_demo` both read these marks, so
 they stand below both. The owner's rule (issue #3245) is that a change to the
 terminal view follows a demo he has tried first. An issue whose expected files
 reach into the view's code and that adds something the reader sees (a screen,
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 #: The folder of the terminal view's code.
-VIEW_FOLDER = "src/dev_org/tui/"
+VIEW_FOLDER = "src/dev_org/entries/tui/"
 
 #: The words shown when a view issue names no demo.
 NO_DEMO_WORDS = "a view issue names no demo it follows"

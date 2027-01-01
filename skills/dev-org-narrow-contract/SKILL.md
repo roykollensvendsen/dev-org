@@ -10,7 +10,7 @@ A contract here is a Python `Protocol`: the operations a part of dev-org
 asks for. A wide one covers several kinds of thing, so a change to one kind
 reaches every holder, and a reader must go through all of it to use a little.
 
-The worked example is epic #2917. `Store` in `src/dev_org/state/store.py` had
+The worked example is epic #2917. `Store` in `src/dev_org/foundation/state/store.py` had
 26 operations over seven kinds of record, and 32 modules took all of it. Read
 the epic and its steps with `gh issue view <number>` when a rule is unclear.
 
@@ -40,12 +40,12 @@ Two styles grew side by side in epic #2917. Use the first for new work.
 
 - **Use this: shared contracts, one per kind, beside the wide one.** The wide
   contract inherits them all and adds nothing of its own. A holder of one kind
-  takes that contract directly (`TaskStore` in `core/snapshot.py`). A holder of
+  takes that contract directly (`TaskStore` in `core/run/machines/snapshot.py`). A holder of
   several names the combination beside its own code, with no operations in it:
   `class HandoverRecords(AttemptStore, EventStore, Protocol)` in
-  `core/handover.py`.
+  `core/delivery/attempts/handover.py`.
 - **Not this: a contract of its own in each holder**, which writes the
-  operations out again (`ReadyTasks` in `core/scheduler.py`). It is narrower,
+  operations out again (`ReadyTasks` in `core/board/loop/scheduler.py`). It is narrower,
   but every copy must follow when a signature changes, and each has only one
   user (specification 3.3). Leave the existing ones; do not add more.
 
@@ -89,7 +89,7 @@ unedited.
 ## 4. Guard it with a list that shrinks
 
 The guard is a test that reads the source and refuses any file that takes the
-wide contract. `src/dev_org/state/tests/test_architecture_store_contracts.py` is the example. It
+wide contract. `src/dev_org/foundation/state/tests/test_architecture_store_contracts.py` is the example. It
 finds imports for types only, renamed imports and use through a module, and
 its message gives the file, the line and what to take instead.
 

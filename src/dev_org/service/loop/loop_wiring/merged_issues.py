@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.loop_wiring.trace_lines import TraceLines
+from dev_org.service.loop.loop_wiring.trace_lines import TraceLines
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

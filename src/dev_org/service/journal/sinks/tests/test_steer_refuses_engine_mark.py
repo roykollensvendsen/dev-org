@@ -12,10 +12,10 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from dev_org import cli
-from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
-from dev_org.sinks import records
-from dev_org.sinks.engine_refusal import issue_of_mark
-from dev_org.sinks.records import log_store
+from dev_org.model.contracts.adapter_contracts.engine import ATTEMPT_ENV
+from dev_org.service.journal.sinks import records
+from dev_org.service.journal.sinks.engine_refusal import issue_of_mark
+from dev_org.service.journal.sinks.records import log_store
 
 if TYPE_CHECKING:
     from pathlib import Path

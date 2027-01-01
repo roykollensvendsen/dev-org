@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING
 # The width, locale, clock and degraded-banner helpers live in a module of
 # their own that imports nothing from dev-org, shared with the follow view
 # (issue #2160, issue #4203); they are offered here under their old names.
-from dev_org.text_fit import (
+from dev_org.foundation.support.text_fit import (
     NARROW_WIDTH,
     STANDARD_WIDTH,
     ascii_marks,

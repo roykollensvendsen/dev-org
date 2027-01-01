@@ -9,12 +9,12 @@ import subprocess
 
 import pytest
 
-from dev_org import git_run
-from dev_org.core.quality.profile import CLEAN
+from dev_org.core.observe.quality.quality.profile import CLEAN
+from dev_org.foundation.support import git_run
 
 #: The two loop commands that need git and no GitHub adapter.
-COMMANDS = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org" / "commands"
-GIT_ONLY = ("workspace_round.py", "shared_failure_wiring.py")
+COMMANDS = pathlib.Path(__file__).resolve().parents[7] / "src" / "dev_org" / "entries" / "commands"
+GIT_ONLY = ("work/workspace_round.py", "work/shared_failure_wiring.py")
 
 
 def _imported(source: str) -> set[str]:
@@ -29,17 +29,21 @@ def _imported(source: str) -> set[str]:
 
 
 def _gateway_imports(source: str) -> list[str]:
-    return sorted(name for name in _imported(source) if f"{name}.".startswith("dev_org.gateway."))
+    return sorted(name for name in _imported(source) if f"{name}.".startswith("dev_org.adapters.gateway."))
 
 
 def test_the_two_loop_commands_import_no_github_adapter() -> None:
     # Both forms a command could use are caught, so an empty answer below means something.
-    assert _gateway_imports("from dev_org.gateway import github_dir") == ["dev_org.gateway.github_dir"]
-    assert _gateway_imports("import dev_org.gateway.github_dir") == ["dev_org.gateway.github_dir"]
-    assert _gateway_imports("from dev_org import gateway") == ["dev_org.gateway"]
+    assert _gateway_imports("from dev_org.adapters.gateway import github_dir") == [
+        "dev_org.adapters.gateway.github_dir"
+    ]
+    assert _gateway_imports("import dev_org.adapters.gateway.github_dir") == [
+        "dev_org.adapters.gateway.github_dir"
+    ]
+    assert _gateway_imports("from dev_org.adapters import gateway") == ["dev_org.adapters.gateway"]
     for name in GIT_ONLY:
         source = (COMMANDS / name).read_text(encoding="utf-8")
-        assert "dev_org.git_run.run_git" in _imported(source), name
+        assert "dev_org.foundation.support.git_run.run_git" in _imported(source), name
         assert _gateway_imports(source) == [], name
 
 
@@ -74,4 +78,4 @@ def test_a_missing_git_is_named(tmp_path: pathlib.Path, monkeypatch: pytest.Monk
 
 
 def test_the_git_runner_is_placed_in_the_support_layer() -> None:
-    assert CLEAN.members["git_run"] == "support"
+    assert CLEAN.members["foundation.support.git_run"] == "support"

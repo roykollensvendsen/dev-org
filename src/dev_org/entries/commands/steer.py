@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import steer as _steer
-from dev_org.cli_shell import CliError, Exit, not_allowed, result, unreachable, usage, wrong_state
-from dev_org.commands import privilege
+from dev_org.entries.cli import privilege
+from dev_org.entries.cli.cli_shell import CliError, Exit, not_allowed, result, unreachable, usage, wrong_state
+from dev_org.service.delivery import steer as _steer
 
 if TYPE_CHECKING:
     import argparse
 
-    from dev_org.identity import PrincipalContext
+    from dev_org.foundation.support.identity import PrincipalContext
 
 
 def _permitted_scope(args: argparse.Namespace, record: dict[str, object], task_id: str) -> PrincipalContext:

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pathlib
 
-from dev_org.agents import brief
-from dev_org.agents.acp import AcpAdapter
-from dev_org.agents.brief import GROWTH_RULE, LAYER_RULE, MECHANICAL_FAULTS_RULE, RATCHET_TEST
-from dev_org.agents.claude_code import ClaudeCodeAdapter
+from dev_org.adapters.agents import brief
+from dev_org.adapters.agents.acp import AcpAdapter
+from dev_org.adapters.agents.brief import GROWTH_RULE, LAYER_RULE, MECHANICAL_FAULTS_RULE, RATCHET_TEST
+from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
 
 
 def test_the_rule_says_no_growth_and_a_new_module() -> None:
@@ -48,9 +48,9 @@ def test_the_brief_names_every_ratchet_test_in_the_repository() -> None:
     """On 20 December PR #2104 (issue #2097) went red on the quality ratchet the brief never named.
 
     The engine ran the one ratchet its brief told it to and pushed four new
-    upward imports; only CI ran ``src/dev_org/core/quality/tests/test_quality_ratchet.py``.
+    upward imports; only CI ran ``src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet.py``.
     """
-    tests = pathlib.Path(__file__).resolve().parents[4] / "tests"
+    tests = pathlib.Path(__file__).resolve().parents[5] / "tests"
     ratchets = sorted(f"tests/{path.name}" for path in tests.glob("test_*ratchet*.py"))
     assert ratchets, "no ratchet test found next to this test"
     missing = [name for name in ratchets if name not in MECHANICAL_FAULTS_RULE]

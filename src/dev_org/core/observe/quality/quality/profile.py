@@ -20,198 +20,200 @@ if TYPE_CHECKING:
 SETTINGS_FILE = ".devorg/quality.toml"
 
 _CLEAN_MEMBERS = {
+    # The model layer is the core-common layer (ADR-DEV-047).
+    "model": "core-common",
     # The store of records, and the generation record's shape (issue #2229).
-    "state": "state",
+    "foundation.state": "state",
     # Reads dev-org's own backup of old issues and pull requests (issue #4372).
-    "backlog": "state",
+    "foundation.archive.backlog": "state",
     # Runs one plain git command; imports nothing from dev-org (issue #3382).
-    "git_run": "support",
+    "foundation.support.git_run": "support",
     # Fits a printed line to the screen; imports nothing from dev-org (issue #4203).
-    "text_fit": "support",
+    "foundation.support.text_fit": "support",
     # Draws the moving line of a slow wait; imports nothing from dev-org (issue #5577).
-    "wait_line": "support",
+    "foundation.support.wait_line": "support",
     # Small helpers the core, the agents or the entries read; each imports at
     # most the store, so they sit at the bottom by name, not by default (issue #4882).
-    "access_levels": "support",
-    "graph": "support",
-    "hub_init": "support",
-    "hub_repo": "support",
-    "identity": "support",
-    "issued_tokens": "support",
-    "knowledge": "support",
-    "profile": "support",
-    "redaction": "support",
+    "foundation.support.access_levels": "support",
+    "foundation.support.graph": "support",
+    "foundation.support.hub_init": "support",
+    "foundation.support.hub_repo": "support",
+    "foundation.support.identity": "support",
+    "foundation.support.issued_tokens": "support",
+    "foundation.support.knowledge": "support",
+    "foundation.support.profile": "support",
+    "foundation.support.redaction": "support",
     # Runs one gh command and mints the app's token; the gateway's client uses it too (issue #5480).
-    "gh_token": "support",
+    "foundation.support.gh_token": "support",
     # Reads the loop's trace file; it imports only the store, and left follow
     # so its readers stop reaching the follow view (issue #5510).
-    "trace_records": "support",
-    "policy": "policy",
-    "agents": "agents",
-    "gateway": "gateway",
-    "providers": "machines",
+    "foundation.state.trace_records": "support",
+    "foundation.policy": "policy",
+    "adapters.agents": "agents",
+    "adapters.gateway": "gateway",
+    "adapters.machines.providers": "machines",
     # Runs work on a node; it reads its places from below the core (issue #2239).
-    "runtime": "machines",
+    "adapters.machines.runtime": "machines",
     "core": "core",
     # Composes the loop's services.
-    "service": "service",
+    "service.loop.service": "service",
     # The answers a command gives that are not results; the services raise
     # them and the shell prints them (issue #2229).
-    "cli_errors": "service",
+    "service.loop.cli_errors": "service",
     # The seamed attempts are composition, beside the service they left
     # (docs/design/module-map.md, slice S9, issue #2014).
-    "attempts": "service",
+    "service.delivery.attempts": "service",
     # The loop wiring is composition too (module map, slice S11); left out, it
     # fell to the bottom layer and every import it took from the service it
     # left counted as upward.
-    "loop_wiring": "service",
-    "settings": "service",
-    "follow": "service",
+    "service.loop.loop_wiring": "service",
+    "service.settings": "service",
+    "service.journal.follow": "service",
     # Starts, stops and watches the loop.
-    "loop_control": "service",
-    "reconcilers": "service",
+    "service.loop.loop_control": "service",
+    "service.loop.reconcilers": "service",
     # Top-level modules placed by their job (issue #2219); left unnamed, each
     # fell to the bottom layer and its wiring imports counted as upward.
     # Builds a delivery's next attempt time from the flow and its limits.
-    "attempt_time": "service",
+    "service.delivery.attempt_time": "service",
     # Loads and saves the stored attempts, so a stop takes no engine run along (issue #4489).
-    "attempt_records": "service",
+    "service.delivery.attempt_records": "service",
     # Tells the loop and the doctor whether the running checkout is behind main.
-    "checkout_staleness": "service",
+    "service.loop.checkout_staleness": "service",
     # Chooses the engine a loop delivery runs on, from labels and past attempts.
-    "engine_choice": "service",
+    "service.delivery.engine_choice": "service",
     # The one door the lane and place commands ask about engines (issue #3386).
-    "engine_facts": "service",
+    "service.delivery.engine_facts": "service",
     # Sums from the trace what the OpenCode deliveries spent today (issue #2545).
-    "engine_spend": "service",
+    "service.delivery.engine_spend": "service",
     # Picks the runtime and the providers behind the core's machines door (issue #3502).
-    "machines_choice": "service",
+    "service.hosts.machines_choice": "service",
     # Picks the SSH adapter the deploy command reaches another machine by (issue #3596).
-    "host_choice": "service",
+    "service.hosts.host_choice": "service",
     # Runs the loop's own gh calls as the GitHub App, handing the gateway its key.
-    "gh_auth": "service",
+    "service.hosts.gh_auth": "service",
     # Runs those gh calls through the gateway with gh_auth's token (issue #5308).
-    "gh_app_run": "service",
+    "service.hosts.gh_app_run": "service",
     # Reads a hub's facts from its settings for the core's hub checks.
-    "hub_facts": "service",
+    "service.hosts.hub_facts": "service",
     # Opens the hub's durable record store for every caller (issue #4219).
-    "hub_store": "service",
+    "service.hosts.hub_store": "service",
     # Rebuilds the quality history from main's past commits, for the quality command.
-    "quality_backfill": "service",
+    "service.journal.quality_backfill": "service",
     # Picks the language reader the quality command measures a checkout with (issue #3600).
-    "quality_reading": "service",
+    "service.journal.quality_reading": "service",
     # Measures main again after each merge, in the background of the work command.
-    "quality_refresh": "commands",
+    "entries.cli.quality_refresh": "commands",
     # Turns loop, delivery and merge events into journal records.
-    "sinks": "service",
+    "service.journal.sinks": "service",
     # Decides who may steer a running session and records the steer's evidence.
-    "steer": "service",
+    "service.delivery.steer": "service",
     # Hands the core's housekeeping the hub and engine pieces it needs.
-    "workspace_wiring": "service",
+    "service.hosts.workspace_wiring": "service",
     # Builds the scenario commands' board and case watch (issue #3609).
-    "scenario_wiring": "service",
+    "service.board.scenario_wiring": "service",
     # Builds the board and pull request adapters the reading commands use (issue #3685).
-    "board_wiring": "service",
+    "service.hosts.board_wiring": "service",
     # Lets the work command's look pick from the stored tasks when GitHub is down (issue #4301).
-    "stored_board_wiring": "service",
-    "stuck_pr_wiring": "service",
+    "service.board.stored_board_wiring": "service",
+    "service.board.stuck_pr_wiring": "service",
     # The entry service, cut out of the service module (issue #4775); it is service code.
-    "entry_service": "service",
+    "service.loop.entry_service": "service",
     # Starts and guards a delivery: loop start-up, disk pause, refusals (issue #4846).
-    "delivery_wiring": "service",
+    "service.delivery.delivery_wiring": "service",
     # Builds the per-delivery work measure the board loop asks (issue #3884).
-    "delivery_work_wiring": "service",
+    "service.delivery.delivery_work_wiring": "service",
     # Builds the folder adapters and scripted engine of one seamed look (issue #3823).
-    "look_wiring": "service",
+    "service.board.look_wiring": "service",
     # Hands the commands the engine session history reader (issue #4035).
-    "session_history_wiring": "service",
+    "service.delivery.session_history_wiring": "service",
     # Reads an exported task file and saves it for the import command (issue #4328).
-    "work_import_wiring": "service",
+    "service.board.work_import_wiring": "service",
     # Writes the board loop's own events to its journal (issue #4488).
-    "loop_events": "service",
+    "service.loop.loop_events": "service",
     # Draws a delivery's tmux windows for the service and the loop's tick (issue #4488).
-    "tmux_view": "service",
-    "commands": "commands",
+    "service.loop.tmux_view": "service",
+    "entries": "commands",
     "cli": "commands",
-    "cli_shell": "commands",
-    "cli_view": "commands",
-    "command_options": "commands",
-    "command_positionals": "commands",
-    "completion": "commands",
-    "tui": "tui",
-    "voice": "voice",
-    "rest": "api",
-    "mcp": "api",
-} | {
-    f"core.{name}": "core-common"
-    for name in (
+    "entries.cli.cli_shell": "commands",
+    "entries.cli.cli_view": "commands",
+    "entries.cli.command_options": "commands",
+    "entries.cli.command_positionals": "commands",
+    "entries.cli.completion": "commands",
+    "entries.tui": "tui",
+    "entries.voice": "voice",
+    "entries.api.rest": "api",
+    "entries.api.mcp": "api",
+} | dict.fromkeys(
+    (
         # The contracts the core defines and adapters fulfil (ADR-DEV-043).
-        "adapter_contracts",
-        "labels",
-        "branches",
-        "board",
+        "model.contracts.adapter_contracts",
+        "model.names.labels",
+        "model.names.branches",
+        "model.board.board",
         # The board's file rules, moved out of the board (issue #2143).
-        "board_files",
+        "model.board.board_files",
         # The issues the open pull requests hold, moved out of the board (issue #4075).
-        "board_holds",
-        "board_states",
+        "model.board.board_holds",
+        "model.board.board_states",
         # The checkout's position the loop and the staleness probes share (t-GH-4278).
-        "checkout_status",
-        "lifecycle",
-        "slice_parser",
+        "model.board.checkout_status",
+        "model.board.lifecycle",
+        "model.slices.slice_parser",
         # The circle walk the board asks of a slice's waits (issue #4999).
-        "issue_circle",
+        "model.board.issue_circle",
         # The demo a view issue follows (issue #3245), and the marks it shares
         # with the slice grammar (issue #3370).
-        "view_demo",
-        "demo_marks",
+        "model.slices.view_demo",
+        "model.slices.demo_marks",
         # The parse with the demo rule added, kept out of the parser (issue #5307).
-        "slice_faults",
+        "model.slices.slice_faults",
         # Which experts an issue names, read for the gateway's line counts (issue #5480).
-        "expert_names",
-        "verdicts",
-        "actual_files",
-        "dependency_graph",
-        "junit_results",
+        "model.slices.expert_names",
+        "model.results.verdicts",
+        "model.results.actual_files",
+        "model.board.dependency_graph",
+        "model.results.junit_results",
         # The cargo test results a Rust delivery is ticked by (issue #3171).
-        "cargo_results",
-        "generation_lock",
-        "main_runs",
-        "delivery_error",
+        "model.results.cargo_results",
+        "model.results.generation_lock",
+        "model.results.main_runs",
+        "model.contracts.delivery_error",
         # The delivery author's identity (GIT-R9), read by the look wiring and
         # the worktree helpers without leaning on the delivery runner.
-        "delivery_identity",
+        "model.results.delivery_identity",
         # Backlog rules that read only core-common, so the agents' adapters
         # may follow them without importing upward (issue #1976).
-        "backlog_refill",
+        "model.backlog.backlog_refill",
         # The refill's hotspot cleanups, moved out of the agents (issue #3610).
-        "refill_hotspots",
+        "model.backlog.refill_hotspots",
         # The refill's same-title repeat rule, read only by the refill (issue #4082).
-        "refill_titles",
+        "model.backlog.refill_titles",
         # The requirements the refill's brief lists, and the check of which no epic names (issue #4523).
-        "refill_spec",
-        "spec_coverage",
-        "decision_hold",
-        "backlog_groom",
+        "model.backlog.refill_spec",
+        "model.backlog.spec_coverage",
+        "model.backlog.decision_hold",
+        "model.backlog.backlog_groom",
         # The blockers ready issues wait on, read by the groom and the loop (issue #3606).
-        "waiting_blockers",
-        "released_split",
+        "model.board.waiting_blockers",
+        "model.slices.released_split",
         # The value types and text the GitHub hand-back adapters share with the
         # loop's red-CI and sent-back rules (issue #1975).
-        "red_runs",
-        "sent_back",
+        "model.results.red_runs",
+        "model.results.sent_back",
         # The comments a rework reads, which the GitHub adapter builds (issue #3699).
-        "rework_comments",
+        "model.results.rework_comments",
         # The places values and the [limits] parser the runtime reads (issue #3473).
-        "places",
+        "model.machines.places",
         # The machines contracts and job values the providers read (issue #3502).
-        "machines_door",
+        "model.machines.machines_door",
         # The cost sum and money text the log and the flow views share (issue #5716).
-        "money",
+        "model.results.money",
         # The optional parts the local checks install, as CI does (issue #5846).
-        "check_extras",
-    )
-}
+        "model.results.check_extras",
+    ),
+    "core-common",
+)
 _CLEAN_RANKS = {
     "state": 0,
     "support": 0,
@@ -231,9 +233,15 @@ _CLEAN_RANKS = {
 #: docs/design/module-map.md). The map's board is a core-common module here.
 _CLEAN_SUBLEVELS = {
     "core": (
-        ("core.log", "core.workspace", "core.comments"),
-        ("core.delivery", "core.merge", "core.split", "core.report", "core.views"),
-        ("core.board_loop",),
+        ("core.observe.log.log", "core.delivery.workspace.workspace", "core.merge.gate.comments"),
+        (
+            "core.delivery.steps.delivery",
+            "core.merge.steps.merge",
+            "core.plan.slices.split",
+            "core.observe.report.report",
+            "core.observe.views.views",
+        ),
+        ("core.board.loop.board_loop",),
     ),
 }
 #: Per layer, the other layers it may import (epic #3322, issue #3326): the
@@ -409,7 +417,7 @@ class Profile:
     members: dict[str, str] = field(default_factory=lambda: dict(_CLEAN_MEMBERS))
     ranks: dict[str, int] = field(default_factory=lambda: dict(_CLEAN_RANKS))
     default_layer: str = "support"
-    split: tuple[str, ...] = ("core", "commands")
+    split: tuple[str, ...] = ("core", "entries.commands")
     #: Per dotted folder that only groups, the entries it groups; empty for every entry (ADR-DEV-047).
     groups: dict[str, tuple[str, ...]] = field(default_factory=lambda: dict(_CLEAN_GROUPS))
     #: Per layer, the order the module map gives its modules, bottom first (issue #3006).
@@ -423,7 +431,7 @@ class Profile:
     #: one for each of the loop's four lanes (issue #3655).
     cleanup_limit: int = 4
     #: The files every reachable file is reached from: the command line's and the plug-in's (issue #5703).
-    entries: tuple[str, ...] = ("cli.py", "voice/plugin.py")
+    entries: tuple[str, ...] = ("cli.py", "entries/voice/plugin.py")
 
     def has_layers(self) -> bool:
         """True when the profile names any layer at all."""

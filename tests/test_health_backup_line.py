@@ -5,8 +5,8 @@ from __future__ import annotations
 import argparse
 from datetime import UTC, datetime, timedelta
 
-from dev_org.commands import health
-from dev_org.commands.status.backup_line import BACKED_UP, MISSED, backup_lines
+from dev_org.entries.commands import health
+from dev_org.entries.commands.status.backup_line import BACKED_UP, MISSED, backup_lines
 
 NOW = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
 

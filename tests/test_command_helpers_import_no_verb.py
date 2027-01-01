@@ -11,18 +11,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import profile as quality_profile
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import profile as quality_profile
 
 SOURCE = Path(__file__).resolve().parents[1] / "src" / "dev_org"
 
 #: Per module, the modules ``dev-org quality --json`` must show no edge to.
 REFUSED = {
-    "commands.dry_run": ("commands.deliver_guard", "commands.wiring"),
-    "quality_refresh": ("commands.quality",),
-    "commands.stats": ("tui",),
-    "commands.stats_series": ("tui",),
+    "entries.cli.dry_run": ("entries.commands.deliver.deliver_guard", "entries.commands.wiring"),
+    "entries.cli.quality_refresh": ("entries.commands.quality",),
+    "entries.commands.stats": ("entries.tui",),
+    "entries.commands.stats.stats_series": ("entries.tui",),
 }
 
 
@@ -33,6 +33,9 @@ def _edges_of(module: str) -> set[str]:
     paths = adapter.files(SOURCE)
     known = {quality.module_of(p.relative_to(SOURCE), profile) for p in paths}
     path = SOURCE / (module.replace(".", "/") + ".py")
+    if not path.is_file():
+        # A verb with helpers of its own is a package, whose module is its ``__init__.py``.
+        path = path.with_suffix("") / "__init__.py"
     imports = adapter.read(SOURCE, path).imports or ()
     targets = (quality.target_module(name, known, profile) for name in imports)
     return {target for target in targets if target and target != module}
@@ -41,4 +44,6 @@ def _edges_of(module: str) -> set[str]:
 def test_the_shared_helpers_and_the_stats_verb_hold_no_refused_edge() -> None:
     found = {module: tuple(sorted(_edges_of(module) & set(refused))) for module, refused in REFUSED.items()}
     assert found == dict.fromkeys(REFUSED, ())
-    assert "commands.stats_series" in _edges_of("commands.stats"), "the stats verb reads its series"
+    assert "entries.commands.stats.stats_series" in _edges_of("entries.commands.stats"), (
+        "the stats verb reads its series"
+    )

@@ -21,9 +21,9 @@ from __future__ import annotations
 from contextlib import suppress
 from typing import TYPE_CHECKING, NamedTuple
 
-from dev_org.core.adapter_contracts.engine import DeliveryPartialError, EngineError
-from dev_org.core.junit_results import JUNIT_FAILED
-from dev_org.core.red_runs import waits_for_main
+from dev_org.model.contracts.adapter_contracts.engine import DeliveryPartialError, EngineError
+from dev_org.model.results.junit_results import JUNIT_FAILED
+from dev_org.model.results.red_runs import waits_for_main
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

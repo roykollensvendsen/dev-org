@@ -1,6 +1,6 @@
 # The issue splitter
 
-Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -30,7 +30,7 @@ caller runs that engine and hands its answer, or a callable, in.
 - `rewrite.py`: rewrites the old issue's text after a split, saying which
   criteria moved to which new issue (`rewrite_after_split`).
 - `tests/`: the splitter's own tests; run only them with
-  `uv run pytest src/dev_org/core/split/tests`.
+  `uv run pytest src/dev_org/core/plan/slices/split/tests`.
   `tests/split_board.py` is the in-memory board the tests of carrying out a
   split and of `dev-org approve` use.
 ## The order a split passes through them
@@ -55,5 +55,5 @@ lines unchanged. Ask the owner about the same issue only once.
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-issue-splitting](../../../../skills/dev-org-issue-splitting/SKILL.md)
+- [dev-org-architecture](../../../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-issue-splitting](../../../../../../skills/dev-org-issue-splitting/SKILL.md)

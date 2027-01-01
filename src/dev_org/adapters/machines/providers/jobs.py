@@ -44,14 +44,14 @@ from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.machines_door import JobResult
-from dev_org.git_run import GIT_TIMEOUT_SECONDS
-from dev_org.providers.sandbox_io import SandboxSpec
+from dev_org.adapters.machines.providers.sandbox_io import SandboxSpec
+from dev_org.foundation.support.git_run import GIT_TIMEOUT_SECONDS
+from dev_org.model.machines.machines_door import JobResult
 
 if TYPE_CHECKING:
-    from dev_org.core.machines_door import JobRequest
-    from dev_org.providers.sandbox_io import ExecResult, SandboxIO
-    from dev_org.providers.spend import Reservation, SpendGuard
+    from dev_org.adapters.machines.providers.sandbox_io import ExecResult, SandboxIO
+    from dev_org.adapters.machines.providers.spend import Reservation, SpendGuard
+    from dev_org.model.machines.machines_door import JobRequest
 
 #: Every room this module makes is created under a key with this prefix, so
 #: ``SandboxIO.live`` can list what is still running and billed.

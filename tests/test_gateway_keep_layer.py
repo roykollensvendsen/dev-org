@@ -1,7 +1,7 @@
 """The gateway names keep tags through core/branches.py, never core/keep.py (issue #1992).
 
 ``keep_tag`` and ``REPLACED_PREFIX`` are branch-naming rules. They moved down
-into ``dev_org.core.branches`` so the GitHub folder and the scenario board stop
+into ``dev_org.model.names.branches`` so the GitHub folder and the scenario board stop
 importing the keep module, one of the upward imports epic #1608 removes.
 """
 
@@ -13,10 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core import branches, keep
+from dev_org.core.board.loop import keep
+from dev_org.model.names import branches
 
 _SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
-_GATEWAY_FILES = ("gateway/github_dir.py", "gateway/scenario/board.py")
+_GATEWAY_FILES = ("adapters/gateway/github_dir.py", "adapters/gateway/scenario/board.py")
 
 
 def _imported_modules(path: Path) -> set[str]:
@@ -35,7 +36,9 @@ def _imported_modules(path: Path) -> set[str]:
 @pytest.mark.parametrize("relative", _GATEWAY_FILES)
 def test_gateway_file_does_not_import_core_keep(relative: str) -> None:
     imported = _imported_modules(_SRC / relative)
-    assert "dev_org.core.keep" not in imported, f"{relative} imports dev_org.core.keep again"
+    assert "dev_org.core.board.loop.keep" not in imported, (
+        f"{relative} imports dev_org.core.board.loop.keep again"
+    )
 
 
 def test_keep_reexports_the_names_branches_owns() -> None:

@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import ci_rerun
-from dev_org.core.ci_rerun import rerun_setup_failure
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.merge.ci import ci_rerun
+from dev_org.core.merge.ci.ci_rerun import rerun_setup_failure
 
 _LIMIT = 10
 _RERUN_ONCE = "PR #11 failed in setup again on the same head; not rerun twice"
@@ -70,7 +70,7 @@ def test_each_reason_not_to_rerun_is_kept(
 ) -> None:
     gateway, journal = _Gateway(answer), _Journal()
 
-    with caplog.at_level(logging.INFO, logger="dev_org.core.ci_rerun"):
+    with caplog.at_level(logging.INFO, logger="dev_org.core.merge.ci.ci_rerun"):
         asked = rerun_setup_failure(gateway, pr="11", record=journal)
 
     assert (asked, gateway.reruns, journal.records) == (False, [], [])

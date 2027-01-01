@@ -4,7 +4,7 @@ Issue #3231 (epic #2917): each area of dev-org should take only the small
 contract for the records it calls, never the whole record store. The merge
 step keeps its own durable state in its own file and calls none of the
 record contracts, so from the state layer it may use only the folder paths in
-``dev_org.state.forms``. These tests hold that line: the quality measure lists
+``dev_org.foundation.state.forms``. These tests hold that line: the quality measure lists
 no merge file as taking the whole store, the merge sources and their tests
 import nothing else from the state layer, and the loop still hands the merge
 service its real durable state.
@@ -17,9 +17,9 @@ import inspect
 import tomllib
 from pathlib import Path
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import history
-from dev_org.loop_wiring import merge_pass
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import history
+from dev_org.service.loop.loop_wiring import merge_pass
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -34,19 +34,19 @@ def _moved_test(name: str) -> Path:
 
 
 PACKAGE = ROOT / "src" / "dev_org"
-MERGE = PACKAGE / "core" / "merge"
+MERGE = PACKAGE / "core" / "merge" / "steps" / "merge"
 MERGE_TESTS = ("test_merge_gates.py", "test_merge_conflicts.py")
-STATE_ALLOWED = frozenset({"dev_org.state.forms"})
+STATE_ALLOWED = frozenset({"dev_org.foundation.state.forms"})
 
 
 def _state_imports(source: str) -> set[str]:
-    """Every dev_org.state name a source text imports, as a dotted name."""
+    """Every dev_org.foundation.state name a source text imports, as a dotted name."""
     found: set[str] = set()
     for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("dev_org.state"):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("dev_org.foundation.state"):
             found.update(f"{node.module}.{alias.name}" for alias in node.names)
         elif isinstance(node, ast.Import):
-            found.update(a.name for a in node.names if a.name.startswith("dev_org.state"))
+            found.update(a.name for a in node.names if a.name.startswith("dev_org.foundation.state"))
     return found
 
 
@@ -59,7 +59,7 @@ def test_no_merge_file_takes_the_whole_store() -> None:
     facts = [adapter.read(PACKAGE, path) for path in adapter.files(PACKAGE)]
     taking = history.whole_store(facts)
     assert taking is not None
-    assert [path for path in taking if path.startswith("core/merge/")] == []
+    assert [path for path in taking if path.startswith("core/merge/steps/merge/")] == []
 
 
 def test_merge_sources_use_only_the_state_folder_paths() -> None:
@@ -69,7 +69,9 @@ def test_merge_sources_use_only_the_state_folder_paths() -> None:
 
 def test_merge_module_declares_only_the_state_folder_paths() -> None:
     uses = tomllib.loads((MERGE / "module.toml").read_text())["module"]["uses"]
-    assert [use for use in uses if use.startswith("dev_org.state")] == ["dev_org.state.forms"]
+    assert [use for use in uses if use.startswith("dev_org.foundation.state")] == [
+        "dev_org.foundation.state.forms"
+    ]
 
 
 def test_merge_tests_need_no_whole_store_double() -> None:

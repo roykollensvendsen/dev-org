@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.core.merge import MergePolicy, MergeService
-from dev_org.core.merge.tests.test_merge_gates import _pr, _RefusingRebaseGateway
-from dev_org.core.stall import watch as stall_watch
+from dev_org.core.merge.steps.merge import MergePolicy, MergeService
+from dev_org.core.merge.steps.merge.tests.test_merge_gates import _pr, _RefusingRebaseGateway
+from dev_org.core.observe.watch.stall import watch as stall_watch
 
 _BEHIND = {"state": "behind", "failed_checks": []}
 
@@ -28,7 +28,7 @@ class _ConflictGateway(_RefusingRebaseGateway):
         return self.resolves
 
     def conflict_hunks(self, *, pr: str) -> list[str]:
-        return [f"src/dev_org/tui/module.toml @@ PR #{pr} and main both add one import"]
+        return [f"src/dev_org/entries/tui/module.toml @@ PR #{pr} and main both add one import"]
 
     def return_to_engine(self, *, pr: str, hunks: tuple[str, ...]) -> bool:
         self.returned.append((pr, hunks))
@@ -153,7 +153,7 @@ class _EngineOnlyConflictGateway(_RefusingRebaseGateway):
 
     def conflict_hunks(self, *, pr: str) -> list[str]:
         del pr
-        return ["src/dev_org/tui/stats_models.py @@ PR #4435 and main both change one line"]
+        return ["src/dev_org/entries/tui/stats_models.py @@ PR #4435 and main both change one line"]
 
     def return_to_engine(self, *, pr: str, hunks: tuple[str, ...]) -> bool:
         del pr, hunks
@@ -166,7 +166,7 @@ class _EngineOnlyConflictGateway(_RefusingRebaseGateway):
 
     def pr_conflict(self, *, pr: str) -> dict[str, object]:
         del pr
-        return {"conflicting": ["src/dev_org/tui/stats_models.py"]}
+        return {"conflicting": ["src/dev_org/entries/tui/stats_models.py"]}
 
 
 def _replayed_4435() -> _EngineOnlyConflictGateway:

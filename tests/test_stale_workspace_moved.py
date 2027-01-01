@@ -13,9 +13,10 @@ import json
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.agents.report_place import ReportPlace
-from dev_org.core import attempt_claim, workspace_prepare
-from dev_org.state.models import Attempt
+from dev_org.adapters.agents.report_place import ReportPlace
+from dev_org.core.delivery.attempts import attempt_claim
+from dev_org.core.delivery.workspace import workspace_prepare
+from dev_org.foundation.state.models import Attempt
 
 if TYPE_CHECKING:
     import pathlib

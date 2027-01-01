@@ -6,14 +6,14 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
-from dev_org.commands.status.render import stall_needs_lines
-from dev_org.core.views import needs as core_needs
-from dev_org.voice.say import needs as voice_needs
-from dev_org.voice.say.common import _Opts
-from dev_org.voice.say.status import _needs_me_say
+from dev_org.core.observe.views.views import needs as core_needs
+from dev_org.entries.commands.status.render import stall_needs_lines
+from dev_org.entries.voice.say import needs as voice_needs
+from dev_org.entries.voice.say.common import _Opts
+from dev_org.entries.voice.say.status import _needs_me_say
 
 if TYPE_CHECKING:
-    from dev_org.commands.status.gather import Overview
+    from dev_org.entries.commands.status.gather import Overview
 
 NOW = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
 RULE = "green-unarmed"

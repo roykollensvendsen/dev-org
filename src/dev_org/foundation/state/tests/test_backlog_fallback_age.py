@@ -14,14 +14,15 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import board_wiring, hub_store, stored_board_wiring
-from dev_org.core import task_diff_days
-from dev_org.core.backlog_fallback import FALLBACK
-from dev_org.core.delivery_error import DeliveryError
-from dev_org.core.task_diff import DIFF_FAILED, DIFFED
-from dev_org.gateway.board_read import reads
-from dev_org.state.models import BacklogTask
-from dev_org.state.store import InMemoryStore
+from dev_org.adapters.gateway.board_read import reads
+from dev_org.core.board.store import task_diff_days
+from dev_org.core.board.store.backlog_fallback import FALLBACK
+from dev_org.core.board.store.task_diff import DIFF_FAILED, DIFFED
+from dev_org.foundation.state.models import BacklogTask
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.contracts.delivery_error import DeliveryError
+from dev_org.service.board import stored_board_wiring
+from dev_org.service.hosts import board_wiring, hub_store
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.lifecycle import CriterionEvidence
+from dev_org.model.board.lifecycle import CriterionEvidence
 
 if TYPE_CHECKING:
     from collections.abc import Callable

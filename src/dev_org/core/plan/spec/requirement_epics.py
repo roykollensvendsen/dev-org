@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-    from dev_org.core.adapter_contracts.board import BoardAdapter
+    from dev_org.model.contracts.adapter_contracts.board import BoardAdapter
 
 #: A requirement id: an upper-case prefix, ``-R`` and a number, as ``ABC-R1``.
 REQUIREMENT_ID = re.compile(r"(?<![A-Za-z0-9-])([A-Z][A-Z0-9]*-R\d+)(?![A-Za-z0-9])")

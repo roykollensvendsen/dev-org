@@ -23,10 +23,10 @@ import sys
 import tempfile
 from collections.abc import Callable, Sequence
 
-from dev_org import quality_reading
-from dev_org.core.quality import diagram, measure
-from dev_org.gh_token import run_gh
-from dev_org.git_run import run_git
+from dev_org.core.observe.quality.quality import diagram, measure
+from dev_org.foundation.support.gh_token import run_gh
+from dev_org.foundation.support.git_run import run_git
+from dev_org.service.journal import quality_reading
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGE = ROOT / "docs" / "architecture" / "layers-and-imports.md"

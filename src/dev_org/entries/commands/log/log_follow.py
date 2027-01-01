@@ -15,8 +15,15 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell
-from dev_org.core.log_door import FileLogStore, LogError, LogRecord, LogTail, log_reading, log_view
+from dev_org.core.observe.log.log_door import (
+    FileLogStore,
+    LogError,
+    LogRecord,
+    LogTail,
+    log_reading,
+    log_view,
+)
+from dev_org.entries.cli import cli_shell
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence

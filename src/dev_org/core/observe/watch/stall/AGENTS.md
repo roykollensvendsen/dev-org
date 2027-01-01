@@ -1,6 +1,6 @@
 # The stall watch
 
-Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -23,7 +23,7 @@ since only a rebase can move it (issue #3590).
 An issue still open 15 minutes after its pull request merged is named too, unless
 the pull request was partial or somebody reopened the issue (issue #5683).
 The idle watch, which names the item most waiting issues wait on when lanes
-stand idle (issue #3613), moved to `core/idle_watch/` (issue #4724).
+stand idle (issue #3613), moved to `core/observe/watch/idle_watch/` (issue #4724).
 It moved into this folder in issue #2021 (ADR-DEV-036).
 
 ## What is here
@@ -31,7 +31,7 @@ It moved into this folder in issue #2021 (ADR-DEV-036).
 - `__init__.py`: says what each file holds and re-exports nothing; callers
   import the file they need, so loading one part never loads the others.
 - `watch.py`: the rules that name a stuck pull request or issue; its memory
-  and rule names live in `core/stall_memory.py` (issue #4259).
+  and rule names live in `core/observe/watch/stall_memory.py` (issue #4259).
 - `merged_open.py`: says whether a merge left its issue open by mistake.
 - `relief.py`: for the next merge pass, moves the green pull requests behind
   a blocker to the front, so the pass arms them instead of waiting.
@@ -56,5 +56,5 @@ imports it, and say why.
 
 ## Skills it loads
 
-- [dev-org-flow-diagnosis](../../../../skills/dev-org-flow-diagnosis/SKILL.md)
-- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-flow-diagnosis](../../../../../../skills/dev-org-flow-diagnosis/SKILL.md)
+- [dev-org-architecture](../../../../../../skills/dev-org-architecture/SKILL.md)

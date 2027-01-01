@@ -8,11 +8,12 @@ import threading
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents import diagnosis_engine
-from dev_org.agents.diagnosis_engine import ClaudeCodeDiagnosis
-from dev_org.commands import diagnosis_wiring, ready_check, work
-from dev_org.core.board import BoardIssue
-from dev_org.core.failure_diagnosis import DIAGNOSED, NOT_READY, DiagnosisEngine
+from dev_org.adapters.agents import diagnosis_engine
+from dev_org.adapters.agents.diagnosis_engine import ClaudeCodeDiagnosis
+from dev_org.core.delivery.failures.failure_diagnosis import DIAGNOSED, NOT_READY, DiagnosisEngine
+from dev_org.entries.commands import ready_check, work
+from dev_org.entries.commands.diagnose import diagnosis_wiring
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     import pytest
@@ -181,7 +182,7 @@ def test_the_loop_takes_the_daily_diagnoses_from_the_flow_settings(
 ) -> None:
     settings_file = tmp_path / "settings.toml"
     settings_file.write_text("[flow]\ndiagnoses_per_day = 45\n", encoding="utf-8")
-    monkeypatch.setattr("dev_org.settings.PROJECT_SETTINGS_FILE", settings_file)
+    monkeypatch.setattr("dev_org.service.settings.PROJECT_SETTINGS_FILE", settings_file)
     assert diagnosis_wiring.diagnosis_for(lambda _n, _p: None, _Engine()).daily_limit == 45
 
 

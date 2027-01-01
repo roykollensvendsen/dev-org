@@ -6,14 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.adapter_contracts.language import FileFacts
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality.jobs import import_groups
-from dev_org.core.quality.profile import CLEAN, Profile, from_table
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality.jobs import import_groups
+from dev_org.core.observe.quality.quality.profile import CLEAN, Profile, from_table
+from dev_org.model.contracts.adapter_contracts.language import FileFacts
 
 #: The measured package, as ``dev-org quality`` measures it.
-PACKAGE = Path(__file__).resolve().parents[5] / "src" / "dev_org"
+PACKAGE = Path(__file__).resolve().parents[7] / "src" / "dev_org"
 
 BASE = Profile(
     name="base",
@@ -99,6 +99,6 @@ def test_imports_that_join_nothing() -> None:
 def test_no_function_of_the_quality_module_is_too_complex() -> None:
     """The module that grades the code keeps its own limit, measured as ``dev-org quality`` does."""
     doc = quality.measure(PACKAGE, adapter=PythonAdapter())
-    (row,) = [m for m in doc["modules"] if m["module"] == "core.quality"]
+    (row,) = [m for m in doc["modules"] if m["module"] == "core.observe.quality.quality"]
     assert row["functions"] > 0
     assert row["complex"]["over_10"] == []

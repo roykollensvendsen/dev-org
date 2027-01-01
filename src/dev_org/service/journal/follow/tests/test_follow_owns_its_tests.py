@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dev_org.core.import_reach import direct_tests
-from dev_org.core.module_tests import classify, read_modules
+from dev_org.core.delivery.checks.import_reach import direct_tests
+from dev_org.core.delivery.checks.module_tests import classify, read_modules
 
-ROOT = Path(__file__).resolve().parents[4]
-FOLDER = "src/dev_org/follow"
+ROOT = Path(__file__).resolve().parents[6]
+FOLDER = "src/dev_org/service/journal/follow"
 OWN_TESTS = f"{FOLDER}/tests"
 VIEW_TESTS = (
     "test_follow.py",
@@ -51,6 +51,6 @@ def test_a_follow_change_runs_every_test_that_imports_the_module() -> None:
     assert missing == [], f"add to the tests in {FOLDER}/module.toml: {missing}"
     # Taken off the list, the module's own folder leaves its tests uncovered again.
     fewer = chosen - {OWN_TESTS}
-    assert "src/dev_org/follow/tests/test_follow_needs.py" in [
+    assert "src/dev_org/service/journal/follow/tests/test_follow_needs.py" in [
         test for test in importing if not _covered(test, fewer)
     ]

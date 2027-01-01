@@ -13,7 +13,7 @@ import re
 import pytest
 
 from dev_org import cli
-from dev_org.commands import help as _help
+from dev_org.entries.commands import help as _help
 
 NOT_BUILT = _help.not_built_commands()
 MARK = "(not built yet)"

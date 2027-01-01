@@ -1,12 +1,12 @@
 """What the ``status`` overview reads: the board, the durable log and the loop.
 
 Everything here gathers facts and sorts them into the overview's view model;
-:mod:`dev_org.commands.status.render` turns that model into lines and a
+:mod:`dev_org.entries.commands.status.render` turns that model into lines and a
 document without reading anything itself.
 
 The seams (``_now``, ``_board``, ``_store``, ``_attempt_of``, ``_last_sign``,
 ``_lane_facts``, ``_classify``) are called through the package
-:mod:`dev_org.commands.status`, so a test that replaces one there is honoured
+:mod:`dev_org.entries.commands.status`, so a test that replaces one there is honoured
 here, as it was while this code lived in the package itself.
 """
 
@@ -18,20 +18,23 @@ from datetime import datetime, timedelta
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
-from dev_org import board_wiring, cli_view, hub_repo, loop_control, settings
-from dev_org.attempts import settle
-from dev_org.commands import durable_store
-from dev_org.core import status_door
-from dev_org.loop_control import pause as loop_pause
+from dev_org.core.board.issues import status_door
+from dev_org.entries.cli import cli_view, durable_store
+from dev_org.foundation.support import hub_repo
+from dev_org.service import settings
+from dev_org.service.delivery.attempts import settle
+from dev_org.service.hosts import board_wiring
+from dev_org.service.loop import loop_control
+from dev_org.service.loop.loop_control import pause as loop_pause
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from pathlib import Path
 
-    from dev_org.core.status_door import BoardIssue
-    from dev_org.state.models import Attempt, Event, Task
+    from dev_org.core.board.issues.status_door import BoardIssue
+    from dev_org.foundation.state.models import Attempt, Event, Task
 
-_PACKAGE = "dev_org.commands.status"
+_PACKAGE = "dev_org.entries.commands.status"
 
 
 class StatusRecords(settle.SettlingRecords, Protocol):

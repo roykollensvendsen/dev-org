@@ -19,8 +19,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
     from datetime import datetime
 
-    from dev_org.core.backlog_graph.graph import BacklogGraph
-    from dev_org.state.models import BacklogChange, BacklogTask
+    from dev_org.core.board.issues.backlog_graph.graph import BacklogGraph
+    from dev_org.foundation.state.models import BacklogChange, BacklogTask
 
 __all__ = ["last_filled", "task_of_issue"]
 

@@ -1,6 +1,6 @@
 """Draw what a command prints as a terminal picture, for a listed screen (issue #5718).
 
-``dev-org status | python -m dev_org.gateway.pr_shots.textshot <out.svg> <title>``
+``dev-org status | python -m dev_org.adapters.gateway.pr_shots.textshot <out.svg> <title>``
 reads the printed text on standard input and writes it as an SVG the way
 Rich draws the terminal view, so the before and after of a command's output
 compare cell by cell like the view's screens do.
@@ -32,7 +32,9 @@ def main(argv: list[str] | None = None) -> int:
     """Write the picture of standard input's text to the file named first."""
     args = sys.argv[1:] if argv is None else argv
     if len(args) != USAGE_WORDS:
-        sys.stderr.write("usage: <command> | python -m dev_org.gateway.pr_shots.textshot <out.svg> <title>\n")
+        sys.stderr.write(
+            "usage: <command> | python -m dev_org.adapters.gateway.pr_shots.textshot <out.svg> <title>\n"
+        )
         return 2
     Path(args[0]).write_text(svg(sys.stdin.read(), args[1]), encoding="utf-8")
     return 0

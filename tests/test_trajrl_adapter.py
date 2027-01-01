@@ -22,9 +22,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.agents.sandbox.trajrl_adapter import Credit, TrajrlAdapter, TrajrlRun, _said
-from dev_org.providers.sandbox_io import SandboxSpec, UnsupportedOperation
-from dev_org.providers.trajrl import PinnedProgram, ProgramRefused
+from dev_org.adapters.agents.sandbox.trajrl_adapter import Credit, TrajrlAdapter, TrajrlRun, _said
+from dev_org.adapters.machines.providers.sandbox_io import SandboxSpec, UnsupportedOperation
+from dev_org.adapters.machines.providers.trajrl import PinnedProgram, ProgramRefused
 
 if TYPE_CHECKING:
     from collections.abc import Callable

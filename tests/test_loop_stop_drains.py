@@ -22,18 +22,18 @@ from typing import TYPE_CHECKING
 
 from tests.test_loop_restart_adopts import Recorded, issue
 
-from dev_org.commands import loop_drain
-from dev_org.core import restart_handoff
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.places import Places
-from dev_org.state import forms
+from dev_org.core.board.loop import restart_handoff
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.entries.commands.work import loop_drain
+from dev_org.foundation.state import forms
+from dev_org.model.machines.places import Places
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     import pytest
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 ROOT = pathlib.Path(__file__).parent.parent
 WATCH_FUNCS = (

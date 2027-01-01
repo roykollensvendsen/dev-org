@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.adapter_contracts.language import FileFacts, FunctionFacts
-from dev_org.core.quality import functions
-from dev_org.tui.quality import complexity
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import functions
+from dev_org.entries.tui.quality import complexity
+from dev_org.model.contracts.adapter_contracts.language import FileFacts, FunctionFacts
 
 SRC = Path(__file__).parents[1] / "src" / "dev_org"
 
@@ -32,7 +32,11 @@ def test_the_measurement_keeps_the_most_complex_longest_and_widest_functions() -
 
 def test_the_complexity_view_draws_the_functions_measured_in_this_repository() -> None:
     adapter = PythonAdapter()
-    read = {"core.quality": [adapter.read(SRC, p) for p in adapter.files(SRC / "core" / "quality")]}
+    read = {
+        "core.observe.quality.quality": [
+            adapter.read(SRC, p) for p in adapter.files(SRC / "core" / "observe" / "quality" / "quality")
+        ]
+    }
     doc = functions.worst(read)
     drawn = complexity.rows(doc)
     # Each function once, told apart by its place, since two files may share a function's name.

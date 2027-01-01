@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.follow import watch
-from dev_org.state.models import Event
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.foundation.state.models import Event
+from dev_org.service.journal.follow import watch
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -42,8 +42,8 @@ def _progress(seconds: int, *files: str) -> Event:
 def _same_view_every_time(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """One width, one read time and one time zone, and no step left from another test."""
     monkeypatch.setattr(watch, "_read_note", lambda: ", read 10:00")
-    monkeypatch.setattr("dev_org.text_fit.view_width", lambda: 200)
-    monkeypatch.setattr("dev_org.text_fit.local", lambda at: at.astimezone(UTC))
+    monkeypatch.setattr("dev_org.foundation.support.text_fit.view_width", lambda: 200)
+    monkeypatch.setattr("dev_org.foundation.support.text_fit.local", lambda at: at.astimezone(UTC))
     token = watch._follow_last_identity.set(None)  # noqa: SLF001 - the view's own memory
     yield
     watch._follow_last_identity.reset(token)  # noqa: SLF001

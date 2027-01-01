@@ -1,6 +1,6 @@
 # The journal's event writers
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -16,7 +16,7 @@ writes each where other parts read it. An event lost here is work no screen show
 - `record_builders.py`: one small builder per event name, in the table
   `RECORD_BUILDERS`; each makes the log page's record of that event.
 - `log_place.py`: picks the plain or the copied log store from `[log] copy` (`chosen_store`).
-- `tests/test_loop_sink.py`: the sinks' own tests; `uv run pytest src/dev_org/sinks` runs only them.
+- `tests/test_loop_sink.py`: the sinks' own tests; `uv run pytest src/dev_org/service/journal/sinks` runs only them.
 - `tests/__init__.py`: makes the sinks' tests folder a package of its own.
 - `catch_up.py`: the running loop's writer to the durable store
   (`loop_store_sink`), which also adds the events the store missed while down.
@@ -29,7 +29,7 @@ writes each where other parts read it. An event lost here is work no screen show
 - **The follow trace**, `follow.jsonl` in the config folder: every event, as it
   came. `dev-org follow`, `status` and `health` read it.
 - **The log store**, the folder `DEVORG_LOG_DIR` names or the default one: only
-  events with a builder, in the catalogue of `dev_org.core.log`; `dev-org log` reads it.
+  events with a builder, in the catalogue of `dev_org.core.observe.log.log`; `dev-org log` reads it.
 - **The durable store**, PostgreSQL: every event, but only on a machine with the
   hub's credentials. `follow.jsonl.stored` marks how far the loop has filled it.
 
@@ -45,16 +45,16 @@ trace as refused deliveries (CLI-R46), and an engine's command is not one.
 - A builder leaves a field the event did not carry as null, and never guesses.
   It returns `None` when the event lacks what its log line needs.
 - An event without a builder is silently left out of the log. To show a new
-  one, add its builder and a case in `src/dev_org/sinks/tests/test_sinks_record_table.py`.
+  one, add its builder and a case in `src/dev_org/service/journal/sinks/tests/test_sinks_record_table.py`.
 
 ## What it may use
 
 Only what `uses` in `module.toml` lists: the log's contract, the follow trace,
 the settings, and the state modules it reads: the folders, the issue and attempt
 models, the issue, attempt and event contracts, and the trace's event and file.
-Never import the whole state package, the loop, the deliveries or `dev_org.service`.
+Never import the whole state package, the loop, the deliveries or `dev_org.service.loop.service`.
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-flow-diagnosis](../../../skills/dev-org-flow-diagnosis/SKILL.md)
+- [dev-org-architecture](../../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-flow-diagnosis](../../../../../skills/dev-org-flow-diagnosis/SKILL.md)

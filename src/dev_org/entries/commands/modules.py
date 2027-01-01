@@ -3,8 +3,8 @@
 A module folder's ``module.toml`` names the module, the modules or contracts it
 ``uses`` (MOD-R2) and the contracts it ``provides``: each a name, a major
 version, a form and the public names that carry it, written down under the
-folder's ``contracts/``. A use names a whole module (``dev_org.cli_view``) or a
-contract and the major version it relies on (``dev_org.agents:engine@1``).
+folder's ``contracts/``. A use names a whole module (``dev_org.entries.cli.cli_view``) or a
+contract and the major version it relies on (``dev_org.adapters.agents:engine@1``).
 The architecture tests read the same files through this module.
 """
 
@@ -17,8 +17,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, quality_reading
-from dev_org.core import folder_files
+from dev_org.core.plan.modules import folder_files
+from dev_org.entries.cli import cli_shell
+from dev_org.service.journal import quality_reading
 
 if TYPE_CHECKING:
     import argparse
@@ -68,7 +69,7 @@ def within(target: str, name: str) -> bool:
 
 
 def parse_use(text: str) -> Use:
-    """``dev_org.agents:engine@1`` or a bare module name, as a :class:`Use`."""
+    """``dev_org.adapters.agents:engine@1`` or a bare module name, as a :class:`Use`."""
     if ":" not in text:
         return Use(text)
     module, _, rest = text.partition(":")

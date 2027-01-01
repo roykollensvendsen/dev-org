@@ -1,8 +1,8 @@
 """The idle lane's writer for a standing proposal: carry it out on GitHub (issue #2147).
 
 The core decides which issue and whether a proposal may be carried out
-(:func:`dev_org.core.backlog_groom.apply_standing`,
-:func:`dev_org.core.backlog_groom.groomed_issue`); this seam does the writing,
+(:func:`dev_org.model.backlog.backlog_groom.apply_standing`,
+:func:`dev_org.model.backlog.backlog_groom.groomed_issue`); this seam does the writing,
 on the board the caller chose (ADR-DEV-012).
 """
 
@@ -11,16 +11,16 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.backlog_groom import KEPT_WHOLE_COMMENT, SplitProposalRefusedError, groomed_issue
-from dev_org.core.flow.ready_blocker_relief import LabelBoard, ReadyMarks
-from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL, STOPPED_LABEL
-from dev_org.core.split import SplitBoard, SplitError, carry_out_split
+from dev_org.core.observe.flow.flow.ready_blocker_relief import LabelBoard, ReadyMarks
+from dev_org.core.plan.slices.split import SplitBoard, SplitError, carry_out_split
+from dev_org.model.backlog.backlog_groom import KEPT_WHOLE_COMMENT, SplitProposalRefusedError, groomed_issue
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL, READY_LABEL, STOPPED_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from dev_org.core.backlog_groom import GroomNeed
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.backlog.backlog_groom import GroomNeed
+    from dev_org.model.board.board import BoardIssue
 
 
 class GroomBoard(Protocol):

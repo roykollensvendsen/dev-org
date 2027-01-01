@@ -11,10 +11,10 @@ from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue
 
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.limits import MachineLoad, lane_hold, parse_limits
-from dev_org.runtime.machine_load import machine_guard, read_load
-from dev_org.tui.real_events import event_row
+from dev_org.adapters.machines.runtime.machine_load import machine_guard, read_load
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.limits import MachineLoad, lane_hold, parse_limits
+from dev_org.entries.tui.real_events import event_row
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.backlog import run_loop, runner, scenario_1, scenario_2, scenario_3, scenario_4
 
-from dev_org import loop_events, service
+from dev_org.service.loop import loop_events, service
 
 if TYPE_CHECKING:
     from collections.abc import Callable

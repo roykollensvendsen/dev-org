@@ -1,14 +1,14 @@
 # The GitHub adapter
 
-Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../AGENTS.md) above it.
 
 ## What it is for
 
 One job: talk to GitHub as the dev-org-app installation. It implements the
 board, pull request and merge contracts the core defines in
-`dev_org.core.adapter_contracts.gateway` and `dev_org.core.adapter_contracts.board` against
+`dev_org.model.contracts.adapter_contracts.gateway` and `dev_org.model.contracts.adapter_contracts.board` against
 GitHub's REST and GraphQL APIs, `git` and `gh`. The core never imports it
-(ADR-DEV-012); the command line and `dev_org.service` choose it.
+(ADR-DEV-012); the command line and `dev_org.service.loop.service` choose it.
 
 ## What is here
 
@@ -17,13 +17,13 @@ GitHub's REST and GraphQL APIs, `git` and `gh`. The core never imports it
   (a read, never a write), and the error text when it stays short.
 - `backlog_copy.py`: reads every issue and pull request, open and closed, as backlog backup entries.
 - `issue_history.py`: reads all issues by page or those changed since a time, one issue's comments,
-  and the calls left, for `dev_org.core.backlog_import` and the epics' progress lists.
+  and the calls left, for `dev_org.core.board.store.backlog_import` and the epics' progress lists.
   The app's JWT and short-lived installation token, REST and GraphQL calls,
   and the `git` and `gh` commands. `rebase_taking_main` lives here too.
   The token stays in the gateway; it never reaches the agent process.
 - `__init__.py`: `GitHubAdapter`, built on the client and the mixins below:
   issues, labels and the project board. It re-exports every name callers
-  import, so `from dev_org.gateway.github import ...` is stable.
+  import, so `from dev_org.adapters.gateway.github import ...` is stable.
 - `pulls.py`: the pull request actions: publish a branch, open, find and
   list pull requests, reviews, merge status, merging, branch deletes and the
   release of a partial pull request.
@@ -44,7 +44,7 @@ GitHub's REST and GraphQL APIs, `git` and `gh`. The core never imports it
   and `plan_change.py` (main's changes to how a draft's checks are chosen).
 
 The sent-back mixin, and the `pr_ready` and `pr_shots` helpers `ci.py` reads,
-still live beside this folder in `dev_org.gateway`; until they move in,
+still live beside this folder in `dev_org.adapters.gateway`; until they move in,
 `module.toml` cannot list a checked `uses`.
 
 ## Rules for a change here
@@ -53,8 +53,8 @@ still live beside this folder in `dev_org.gateway`; until they move in,
   `_graphql`, `_run_git` or `_run_gh`; never open a second HTTP or
   subprocess path.
 - A branch delete, pull request close or force-push stays in `pulls.py` or
-  `conflicts.py`, behind its keep tag (`src/dev_org/gateway/github/tests/test_nothing_lost.py` guards
+  `conflicts.py`, behind its keep tag (`src/dev_org/adapters/gateway/github/tests/test_nothing_lost.py` guards
   those files).
 - No file here passes 800 lines (`tests/test_complexity_ratchet.py`).
-- Tests: `src/dev_org/gateway/github/tests/test_github_adapter.py`, `src/dev_org/core/merge/tests/test_merge_conflicts.py`
+- Tests: `src/dev_org/adapters/gateway/github/tests/test_github_adapter.py`, `src/dev_org/core/merge/steps/merge/tests/test_merge_conflicts.py`
   and the tests that import `GitHubAdapter`.

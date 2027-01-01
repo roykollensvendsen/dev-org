@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.attempts import lease_takeover
+from dev_org.service.delivery.attempts import lease_takeover
 
 NOW = datetime(2026, 12, 25, 9, 3, tzinfo=UTC)
 KEY = "start-t-GH-3784"

@@ -10,14 +10,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import settings
-from dev_org.core.merge import MergeFront, make_merge_policy
-from dev_org.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.core.merge.steps.merge import MergeFront, make_merge_policy
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.merge import MergeGateway
+    from dev_org.core.merge.steps.merge import MergeGateway
 
 
 #: The adapter's type, for a command that holds one but must not import the

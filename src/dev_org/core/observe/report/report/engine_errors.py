@@ -14,12 +14,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.model_failures import UNKNOWN_MODEL, is_own_ending
+from dev_org.model.results.model_failures import UNKNOWN_MODEL, is_own_ending
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from dev_org.core.log import LogRecord
+    from dev_org.core.observe.log.log import LogRecord
 
 
 @dataclass(frozen=True)

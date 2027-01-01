@@ -31,9 +31,9 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING, Literal
 
-from dev_org import issued_tokens
-from dev_org.redaction import hide_password
-from dev_org.state import forms
+from dev_org.foundation.state import forms
+from dev_org.foundation.support import issued_tokens
+from dev_org.foundation.support.redaction import hide_password
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -72,7 +72,7 @@ def store_dsn_problem() -> str | None:
     """Why the hub has no connection string for its log store, or None when it has one.
 
     An explicit ``DEVORG_PG_DSN`` always wins. Otherwise the string comes from
-    the file :func:`dev_org.state.forms.store_dsn_path` names, which must exist
+    the file :func:`dev_org.foundation.state.forms.store_dsn_path` names, which must exist
     and be readable by its owner alone; a file others can read is refused.
     """
     if os.environ.get(_STORE_DSN_ENV):

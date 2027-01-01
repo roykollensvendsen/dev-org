@@ -26,11 +26,11 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org.core.comm import SessionComms, UnknownRoleError
-from dev_org.core.delivery import pr_merged_event
-from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
-from dev_org.state.models import ClientSession, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.core.delivery.steps.delivery import pr_merged_event
+from dev_org.core.run.sessions.comm import SessionComms, UnknownRoleError
+from dev_org.foundation.state.models import ClientSession, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.support.knowledge.memory import KnowledgeProposal, ScopeRefusedError
 
 
 def _task(task_id: str = "t-1") -> Task:

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.views import needs, needs_facts
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.views.views import needs, needs_facts
 
 _VIEWS = Path(needs.__file__).parent
 _LIMIT = 10

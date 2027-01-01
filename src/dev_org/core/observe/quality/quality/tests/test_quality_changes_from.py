@@ -5,9 +5,9 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING, Any
 
-from dev_org.commands import quality as quality_command
-from dev_org.core.quality import profile as quality_profile
-from dev_org.core.quality import stability as quality_stability
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.core.observe.quality.quality import stability as quality_stability
+from dev_org.entries.commands import quality as quality_command
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,7 +21,7 @@ def _git(repo: Path, *args: str) -> str:
 
 
 def _commit(repo: Path, n: int) -> str:
-    path = repo / "src" / "dev_org" / "core" / "board.py"
+    path = repo / "src" / "dev_org" / "model" / "board" / "board.py"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"X = {n}\n", encoding="utf-8")
     _git(repo, "add", "-A")
@@ -45,7 +45,7 @@ def _stale_main_repo(tmp_path: Path) -> tuple[Path, list[str]]:
 
 def _painful_count(repo: Path) -> int:
     changes = quality_command.module_changes(quality_command.main_commits(repo), quality_profile.CLEAN)
-    row = {"module": "core.board", "in_pain": True, "changes": changes.get("core.board", 0)}
+    row = {"module": "model.board.board", "in_pain": True, "changes": changes.get("model.board.board", 0)}
     doc: dict[str, Any] = {"system": {}, "modules": [row]}
     quality_stability.mark_painful(doc)
     return int(doc["system"]["painful_count"])

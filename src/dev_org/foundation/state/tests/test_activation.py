@@ -28,9 +28,9 @@ from dev_org.core import (
     CandidateEnvironment,
     TaskLifecycle,
 )
-from dev_org.core.scheduler import Scheduler
-from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore
+from dev_org.core.board.loop.scheduler import Scheduler
+from dev_org.foundation.state.models import Task
+from dev_org.foundation.state.store import InMemoryStore
 
 
 def fresh_candidate() -> CandidateEnvironment:

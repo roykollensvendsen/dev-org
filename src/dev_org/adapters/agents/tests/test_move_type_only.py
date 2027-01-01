@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.agents.move.python import PythonMover
-from dev_org.agents.move.python_typing import restore
+from dev_org.adapters.agents.move.python import PythonMover
+from dev_org.adapters.agents.move.python_typing import restore
 
 if TYPE_CHECKING:
     from pathlib import Path

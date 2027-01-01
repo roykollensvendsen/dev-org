@@ -11,9 +11,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.idle_watch.idle import IdleWatch
-from dev_org.tui import command
+from dev_org.core.observe.flow.flow.top_blocker import top_blocker
+from dev_org.core.observe.watch.idle_watch.idle import IdleWatch
+from dev_org.entries.tui import command
 
 START = datetime(2026, 12, 24, 9, 0, tzinfo=UTC)
 HELD_PR = {"number": 3900, "title": "Change the merge policy", "labels": [{"name": "needs:human"}]}

@@ -4,35 +4,35 @@
 # A listed name also allows the modules below it.
 
 [module]
-name = "dev_org.tui"
+name = "dev_org.entries.tui"
 uses = [
-    "dev_org.cli_shell",
-    "dev_org.cli_view",
-    "dev_org.commands.file_slots",
-    "dev_org.commands.follow",
-    "dev_org.commands.places",
-    "dev_org.commands.stats",
-    "dev_org.commands.stats_bottleneck",
-    "dev_org.commands.stats_checks",
-    "dev_org.commands.stats_series",
-    "dev_org.commands.status",
-    "dev_org.commands.upkeep",
-    "dev_org.core.cargo_results",
-    "dev_org.core.flow.hourly",
-    "dev_org.core.flow.issue_flow",
-    "dev_org.core.quality.deliveries",
-    "dev_org.core.quality.delivery_effect",
-    "dev_org.core.quality.groom",
-    "dev_org.core.quality.history",
-    "dev_org.core.quality.measure",
-    "dev_org.core.quality.profile",
-    "dev_org.core.quality.project_store",
-    "dev_org.core.quality.stability",
-    "dev_org.follow.module_work",
-    "dev_org.follow.needs",
-    "dev_org.trace_records.trace_tail",
-    "dev_org.settings",
-    "dev_org.state.forms",
+    "dev_org.entries.cli.cli_shell",
+    "dev_org.entries.cli.cli_view",
+    "dev_org.entries.cli.file_slots",
+    "dev_org.entries.commands.follow",
+    "dev_org.entries.commands.places",
+    "dev_org.entries.commands.stats",
+    "dev_org.entries.commands.stats.stats_bottleneck",
+    "dev_org.entries.commands.stats.stats_checks",
+    "dev_org.entries.commands.stats.stats_series",
+    "dev_org.entries.commands.status",
+    "dev_org.entries.cli.upkeep",
+    "dev_org.model.results.cargo_results",
+    "dev_org.core.observe.flow.flow.hourly",
+    "dev_org.core.observe.flow.flow.issue_flow",
+    "dev_org.core.observe.quality.quality.deliveries",
+    "dev_org.core.observe.quality.quality.delivery_effect",
+    "dev_org.core.observe.quality.quality.groom",
+    "dev_org.core.observe.quality.quality.history",
+    "dev_org.core.observe.quality.quality.measure",
+    "dev_org.core.observe.quality.quality.profile",
+    "dev_org.core.observe.quality.quality.project_store",
+    "dev_org.core.observe.quality.quality.stability",
+    "dev_org.service.journal.follow.module_work",
+    "dev_org.service.journal.follow.needs",
+    "dev_org.foundation.state.trace_records.trace_tail",
+    "dev_org.service.settings",
+    "dev_org.foundation.state.forms",
 ]
 # The view's own tests (issue #2446): tests/test_tui_suite_time.py sums their
 # entries in .test_durations, holds them under a falling ceiling, aims at 60 s.
@@ -41,14 +41,14 @@ uses = [
 # tests/test_tui_module_time.py runs this list itself, with the check's parallel
 # command, and holds the run to 60 s (issue #5057); it is not in the list, or it
 # would run itself.
-tests = ["src/dev_org/tui/tests", "src/dev_org/tui/tests/test_tui_owns_its_folder.py"]
+tests = ["src/dev_org/entries/tui/tests", "src/dev_org/entries/tui/tests/test_tui_owns_its_folder.py"]
 # The tests that hold the view's tests (issue #5226): every view test has a
 # recorded time, and their sum stays under the ceiling. A pull request inside
 # this folder runs them too; PR #5219 skipped them and turned main red.
-guards = ["src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py", "tests/test_tui_suite_time.py"]
+guards = ["src/dev_org/core/delivery/steps/delivery/tests/test_durations_cover_the_suite.py", "tests/test_tui_suite_time.py"]
 # What the view offers others (MOD-R9, issue #1462); written down under contracts/.
 provides = [
-    { contract = "view", version = 1, form = "command", names = ["dev_org.tui.command", "dev_org.tui.shots"], file = "contracts/view.md" },
+    { contract = "view", version = 1, form = "command", names = ["dev_org.entries.tui.command", "dev_org.entries.tui.shots"], file = "contracts/view.md" },
 ]
 
 # Who looks after the view (issue #1458): read by dev-org who and the delivery brief.

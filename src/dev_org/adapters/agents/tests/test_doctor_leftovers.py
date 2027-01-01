@@ -16,11 +16,19 @@ from dataclasses import dataclass
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.commands.doctor import checks
-from dev_org.commands.doctor.checks import _check_leftovers
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.entries.commands.doctor import checks
+from dev_org.entries.commands.doctor.checks import _check_leftovers
 
-CHECKS = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org" / "commands" / "doctor" / "checks.py"
+CHECKS = (
+    pathlib.Path(__file__).resolve().parents[5]
+    / "src"
+    / "dev_org"
+    / "entries"
+    / "commands"
+    / "doctor"
+    / "checks.py"
+)
 OLD_COPY = "1 delivery working copy still lies elsewhere"
 NOTHING = "nothing dev-org made is left without a delivery"
 UNCHECKED = "the leftovers could not be checked: "

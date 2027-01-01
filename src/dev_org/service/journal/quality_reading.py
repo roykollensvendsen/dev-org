@@ -12,26 +12,26 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents.move.python import PythonMover
-from dev_org.agents.quality_python import PythonAdapter, jobs
-from dev_org.agents.quality_python import complexity as python_complexity
-from dev_org.agents.quality_rust import RustAdapter, coverage, source_dir
-from dev_org.core.cargo_results import is_crate_checkout
-from dev_org.core.quality import diagram as quality_diagram
-from dev_org.core.quality import measure as quality_measure
+from dev_org.adapters.agents.move.python import PythonMover
+from dev_org.adapters.agents.quality_python import PythonAdapter, jobs
+from dev_org.adapters.agents.quality_python import complexity as python_complexity
+from dev_org.adapters.agents.quality_rust import RustAdapter, coverage, source_dir
+from dev_org.core.observe.quality.quality import diagram as quality_diagram
+from dev_org.core.observe.quality.quality import measure as quality_measure
+from dev_org.model.results.cargo_results import is_crate_checkout
 
 if TYPE_CHECKING:
     import ast
     from pathlib import Path
 
-    from dev_org.core.adapter_contracts.language import LanguageAdapter, Unit
-    from dev_org.core.adapter_contracts.move import Mover
+    from dev_org.model.contracts.adapter_contracts.language import LanguageAdapter, Unit
+    from dev_org.model.contracts.adapter_contracts.move import Mover
 
 
 def is_rust(checkout: Path) -> bool:
     """Whether ``checkout`` is a Rust project, by the engine brief's rule, and holds no dev-org source.
 
-    The rule is :func:`dev_org.core.cargo_results.is_crate_checkout`: a ``Cargo.toml``
+    The rule is :func:`dev_org.model.results.cargo_results.is_crate_checkout`: a ``Cargo.toml``
     at the root and no ``pyproject.toml`` (issue #3225).
     """
     return is_crate_checkout(checkout)

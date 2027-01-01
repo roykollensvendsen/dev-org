@@ -14,8 +14,8 @@ from typing import Any
 
 import pytest
 
-from dev_org.voice.say import _BUILDERS, build_say
-from dev_org.voice.say.steer import REFUSAL_SAYS, STEP_ONE_SAYS, STEP_TWO_SAYS
+from dev_org.entries.voice.say import _BUILDERS, build_say
+from dev_org.entries.voice.say.steer import REFUSAL_SAYS, STEP_ONE_SAYS, STEP_TWO_SAYS
 
 READ_AT = "2026-12-20T12:00:00Z"
 SINCE = "2026-12-20T11:50:00Z"

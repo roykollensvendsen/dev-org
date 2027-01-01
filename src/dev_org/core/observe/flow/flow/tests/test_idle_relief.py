@@ -12,13 +12,13 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.flow.idle_relief import RULE, UNDONE_FIELDS, ReworkRelief, check_undone
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.observe.flow.flow.idle_relief import RULE, UNDONE_FIELDS, ReworkRelief, check_undone
+from dev_org.model.board.board import BoardIssue
 
 _BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n\n"
-    "## Expected files\n\n- src/dev_org/core/released_split.py\n\n"
+    "## Expected files\n\n- src/dev_org/model/slices/released_split.py\n\n"
     "## Depends on\n\n- nothing\n"
 )
 _AWAITS = "PR #3345's review was already sent back; it awaits a push"

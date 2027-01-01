@@ -17,7 +17,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.core.junit_results import HEAD_NOT_CHECKED
+from dev_org.model.results.junit_results import HEAD_NOT_CHECKED
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

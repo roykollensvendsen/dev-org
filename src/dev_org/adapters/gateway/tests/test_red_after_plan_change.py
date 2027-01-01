@@ -12,7 +12,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.ready_on_ci import (
+from dev_org.adapters.gateway.github.ci import GitHubCiMixin
+from dev_org.adapters.gateway.github.plan_change import main_touched
+from dev_org.core.merge.drafts.ready_on_ci import (
     FROM_MAIN_EVENT,
     KEPT_DRAFT,
     PLAN_CHANGED,
@@ -20,9 +22,7 @@ from dev_org.core.ready_on_ci import (
     WAITING,
     WaitingDraft,
 )
-from dev_org.core.ready_on_ci_round import RED_EVENT, WaitingDrafts, look_round
-from dev_org.gateway.github.ci import GitHubCiMixin
-from dev_org.gateway.github.plan_change import main_touched
+from dev_org.core.merge.drafts.ready_on_ci_round import RED_EVENT, WaitingDrafts, look_round
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -32,7 +32,7 @@ _OLD_HEAD = "e9bd1be7d"
 _NEW_HEAD = "f00dfeed1"
 #: The module job's log on PR #6117: mypy's own failure, never a failed test.
 _MYPY_LOG = (
-    "src/dev_org/core/board_loop/tests/test_board.py:12: error: Function is missing a type annotation\n"
+    "src/dev_org/core/board/loop/board_loop/tests/test_board.py:12: error: Function is missing a type annotation\n"
     "Found 412 errors in 166 files (checked 1177 source files)"
 )
 

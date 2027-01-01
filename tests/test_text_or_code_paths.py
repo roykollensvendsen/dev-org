@@ -2,7 +2,7 @@
 
 GEN-R51 gives every change exactly one of two runs: the text checks or every
 test. CI's `changes` job decides through `scripts/ci_changes.py`, whose rule
-is `classify` in `dev_org.core.module_tests`; `scripts/text_only_check_time.py`
+is `classify` in `dev_org.core.delivery.checks.module_tests`; `scripts/text_only_check_time.py`
 keeps its own list so it runs without the package. These tests keep the two
 the same, so a code change cannot skip its tests and the measured time
 describes the rule CI uses.
@@ -15,7 +15,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org.core.module_tests import classify
+from dev_org.core.delivery.checks.module_tests import classify
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts"))
 
@@ -35,7 +35,7 @@ _PROBES = (
     "uv.lock",
     "scripts/ci_changes.py",
     "scripts/hook.sh",
-    "src/dev_org/core/module_tests.py",
+    "src/dev_org/core/delivery/checks/module_tests.py",
     "src/dev_org/AGENTS.md",
     "tests/test_english_only.py",
     "tests/fixtures/page.md",

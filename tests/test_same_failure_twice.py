@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
-from dev_org.core.board import BoardIssue, pick, slice_reasons
-from dev_org.core.ci_handback import CI_EVENT, CiHandback, RedRun
-from dev_org.core.labels import NEEDS_HUMAN_LABEL
-from dev_org.core.repeated_red import REPEAT_HELD_EVENT, RepeatedRed
+from dev_org.core.merge.ci.ci_handback import CI_EVENT, CiHandback, RedRun
+from dev_org.model.board.board import BoardIssue, pick, slice_reasons
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL
+from dev_org.model.results.repeated_red import REPEAT_HELD_EVENT, RepeatedRed
 
 TEST = "tests/test_architecture.py::test_the_list_of_commands_importing_an_adapter_only_shrinks"
 MESSAGE = "AssertionError: commands/new.py imports gateway.github"

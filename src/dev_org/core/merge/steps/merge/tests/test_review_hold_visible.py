@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from dev_org.core.merge import MergePolicy, MergeService, MergeState, PullRequest
+from dev_org.core.merge.steps.merge import MergePolicy, MergeService, MergeState, PullRequest
 
 if TYPE_CHECKING:
-    from dev_org.core.merge import MergeGateway
+    from dev_org.core.merge.steps.merge import MergeGateway
 
 CONFLICTED: dict[str, object] = {"state": "dirty", "failed_checks": []}
 GREEN: dict[str, object] = {"state": "clean", "failed_checks": []}
@@ -76,7 +76,7 @@ def _held_pr() -> PullRequest:
         branch="devorg-t-GH-5766-owners",
         author="dev-org-app[bot]",
         risk="high",
-        risk_rule="the path src/dev_org/policy/owner_only.py is high risk",
+        risk_rule="the path src/dev_org/foundation/policy/owner_only.py is high risk",
         head_sha="head-1",
         updated_at="2020-01-01T00:00:00Z",
     )

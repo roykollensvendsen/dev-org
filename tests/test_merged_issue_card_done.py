@@ -15,16 +15,16 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from dev_org.attempts.finish import advance_checking
-from dev_org.attempts.steps import SeamedLook
-from dev_org.gateway.board_dir import BoardDirAdapter, BoardDirError
-from dev_org.gateway.clock import Clock
-from dev_org.state.created_things import CreatedThings
+from dev_org.adapters.gateway.board_dir import BoardDirAdapter, BoardDirError
+from dev_org.adapters.gateway.clock import Clock
+from dev_org.foundation.state.created_things import CreatedThings
+from dev_org.service.delivery.attempts.finish import advance_checking
+from dev_org.service.delivery.attempts.steps import SeamedLook
 
 if TYPE_CHECKING:
     import pathlib
 
-    from dev_org.attempts.steps import Seams
+    from dev_org.service.delivery.attempts.steps import Seams
 
 NOW = datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
 ISSUE = 7

@@ -1,9 +1,9 @@
 """``dev-org top``: the terminal view, four levels to move between (issues #956, #957).
 
-On a terminal it runs the demo's screens (:mod:`dev_org.tui.top`) on the world built from the
+On a terminal it runs the demo's screens (:mod:`dev_org.entries.tui.top`) on the world built from the
 ``follow`` view document (issues #1239, #1342): the view never reads the trace itself (TUI-1).
 Off a terminal it hands the documents of ``dev-org status --json``
-and ``dev-org places --json`` to :mod:`dev_org.tui.app`, which prints them once.
+and ``dev-org places --json`` to :mod:`dev_org.entries.tui.app`, which prints them once.
 It lives in the view's own folder (ADR-DEV-036); :mod:`dev_org.cli` registers it directly.
 """
 
@@ -18,25 +18,24 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view
-from dev_org import settings as _settings
-from dev_org.commands import file_slots
-from dev_org.commands import follow as _follow
-from dev_org.commands import places as _places
-from dev_org.commands import status as _status
-from dev_org.core.flow.issue_flow import FlowReader
-from dev_org.follow import needs
-from dev_org.settings import load_limits
-from dev_org.state import forms
-from dev_org.tui import app, model, node_lanes, now_flow, real_world
-from dev_org.tui.top import DevOrgTop
+from dev_org.core.observe.flow.flow.issue_flow import FlowReader
+from dev_org.entries.cli import cli_shell, cli_view, file_slots
+from dev_org.entries.commands import follow as _follow
+from dev_org.entries.commands import places as _places
+from dev_org.entries.commands import status as _status
+from dev_org.entries.tui import app, model, node_lanes, now_flow, real_world
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.foundation.state import forms
+from dev_org.service import settings as _settings
+from dev_org.service.journal.follow import needs
+from dev_org.service.settings import load_limits
 
 if TYPE_CHECKING:
     import argparse
     import subprocess
     from collections.abc import Callable
 
-    from dev_org.tui.world import World
+    from dev_org.entries.tui.world import World
 
 
 def read_documents() -> tuple[dict[str, object], dict[str, object]]:

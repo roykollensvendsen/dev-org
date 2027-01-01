@@ -14,9 +14,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.state import forms
-from dev_org.state.models import ClientSession, Task
-from dev_org.state.store import GraphStore, InMemoryStore, JournalStore, Store
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.models import ClientSession, Task
+from dev_org.foundation.state.store import GraphStore, InMemoryStore, JournalStore, Store
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

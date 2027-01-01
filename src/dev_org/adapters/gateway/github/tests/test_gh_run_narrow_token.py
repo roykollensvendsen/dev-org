@@ -12,8 +12,9 @@ import ast
 from pathlib import Path
 from typing import Any
 
-from dev_org import gh_app_run, gh_token
-from dev_org.gateway.github.client import GitHubClient
+from dev_org.adapters.gateway.github.client import GitHubClient
+from dev_org.foundation.support import gh_token
+from dev_org.service.hosts import gh_app_run
 
 _SRC = Path(gh_token.__file__).parent
 
@@ -32,11 +33,11 @@ def _imported_modules(source: str) -> list[str]:
 
 def _gateway_imports(source: str) -> list[str]:
     """The imports in ``source`` that reach the gateway."""
-    return [m for m in _imported_modules(source) if f"{m}.".startswith("dev_org.gateway.")]
+    return [m for m in _imported_modules(source) if f"{m}.".startswith("dev_org.adapters.gateway.")]
 
 
 def test_gh_app_run_imports_nothing_from_the_gateway() -> None:
-    assert _gateway_imports((_SRC / "gh_app_run.py").read_text()) == []
+    assert _gateway_imports(Path(gh_app_run.__file__).read_text()) == []
 
 
 def test_gh_token_imports_nothing_from_the_gateway() -> None:
@@ -44,9 +45,9 @@ def test_gh_token_imports_nothing_from_the_gateway() -> None:
 
 
 def test_the_guard_refuses_the_gateway_import_it_replaced() -> None:
-    assert _gateway_imports("from dev_org.gateway import gh_run\n") != []
-    assert _gateway_imports("import dev_org.gateway.gh_run\n") != []
-    assert _gateway_imports("from dev_org import gateway\n") != []
+    assert _gateway_imports("from dev_org.adapters.gateway import gh_run\n") != []
+    assert _gateway_imports("import dev_org.adapters.gateway.gh_run\n") != []
+    assert _gateway_imports("from dev_org.adapters import gateway\n") != []
 
 
 def test_gh_app_run_mints_through_gh_token(monkeypatch: Any, tmp_path: Path) -> None:

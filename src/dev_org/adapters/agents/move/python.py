@@ -12,8 +12,8 @@ import importlib
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.agents.move import python_typing as move_python_typing
-from dev_org.core.adapter_contracts.move import MISSING, MOVED, NO_MOVER, MoveResult
+from dev_org.adapters.agents.move import python_typing as move_python_typing
+from dev_org.model.contracts.adapter_contracts.move import MISSING, MOVED, NO_MOVER, MoveResult
 
 if TYPE_CHECKING:
     from pathlib import Path

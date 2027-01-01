@@ -6,10 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org import hub_repo, service
-from dev_org.cli_shell import refuse_inside_engine, unreachable
-from dev_org.commands import privilege, wiring
-from dev_org.core.merge_door import (
+from dev_org.core.merge.gate.merge_door import (
     MergeDecision,
     MergeFront,
     MergeStateStore,
@@ -20,13 +17,18 @@ from dev_org.core.merge_door import (
     risk_facts,
     waiting_text,
 )
-from dev_org.state.trace_file import append_record
+from dev_org.entries.cli import privilege
+from dev_org.entries.cli.cli_shell import refuse_inside_engine, unreachable
+from dev_org.entries.commands import wiring
+from dev_org.foundation.state.trace_file import append_record
+from dev_org.foundation.support import hub_repo
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Mapping, Sequence
 
-    from dev_org.core.merge_door import MergeState
+    from dev_org.core.merge.gate.merge_door import MergeState
 
 
 class PullRequestReader(PrFileTexts, Protocol):

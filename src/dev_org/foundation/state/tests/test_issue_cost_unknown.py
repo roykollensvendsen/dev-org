@@ -16,14 +16,15 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import board_wiring, cli
-from dev_org.commands import durable_store
-from dev_org.commands import show as show_command
-from dev_org.commands.status import show_gather
-from dev_org.core.board import BoardIssue
-from dev_org.core.delivery import pricing
-from dev_org.state.models import Attempt, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org import cli
+from dev_org.core.delivery.steps.delivery import pricing
+from dev_org.entries.cli import durable_store
+from dev_org.entries.commands import show as show_command
+from dev_org.entries.commands.status import show_gather
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -140,7 +141,7 @@ def test_an_old_cost_keeps_the_price_stored_in_its_record(
 ) -> None:
     """AC3: the cost is the tokens times the record's own price; a new price table changes nothing."""
     raised = pricing.ModelPrice("USD", Decimal(90), Decimal(90), "a later sheet")
-    monkeypatch.setattr("dev_org.core.delivery.pricing._MODEL_PRICES", {_MODEL: raised})
+    monkeypatch.setattr("dev_org.core.delivery.steps.delivery.pricing._MODEL_PRICES", {_MODEL: raised})
     assert pricing.model_price(_MODEL) == raised
     report: dict[str, Any] = json.loads(run_flow([_usage(1)], "--json"))
     assert report["cost"]["phases"]["work"]["cost"] == [{"currency": "USD", "amount": "2.00"}]

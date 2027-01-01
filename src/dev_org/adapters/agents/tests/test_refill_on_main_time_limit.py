@@ -12,11 +12,17 @@ import json
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.agents.groom import refill
-from dev_org.agents.groom.refill import UNKNOWN_ON_MAIN, RefillSource, RefillStep, on_main, remaining_modules
-from dev_org.core.backlog_refill import REFILL_EVENT
-from dev_org.core.board import BoardIssue
-from dev_org.git_run import GitTimeoutError
+from dev_org.adapters.agents.groom import refill
+from dev_org.adapters.agents.groom.refill import (
+    UNKNOWN_ON_MAIN,
+    RefillSource,
+    RefillStep,
+    on_main,
+    remaining_modules,
+)
+from dev_org.foundation.support.git_run import GitTimeoutError
+from dev_org.model.backlog.backlog_refill import REFILL_EVENT
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     import pathlib

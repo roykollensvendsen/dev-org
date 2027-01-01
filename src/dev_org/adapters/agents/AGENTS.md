@@ -1,6 +1,6 @@
 # The engine adapters
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -56,5 +56,5 @@ Only what `uses` in `module.toml` lists: of the core, its common part only. Call
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-responsibility-split](../../../skills/dev-org-responsibility-split/SKILL.md)
+- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-responsibility-split](../../../../skills/dev-org-responsibility-split/SKILL.md)

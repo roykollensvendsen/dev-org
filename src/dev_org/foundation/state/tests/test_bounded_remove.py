@@ -17,13 +17,13 @@ import pathlib
 
 import pytest
 
-from dev_org.state import forms
+from dev_org.foundation.state import forms
 
 #: The three source files whose removals must all go through the bounded check.
 _BOUNDED_FILES = (
-    "src/dev_org/core/keep.py",
-    "src/dev_org/core/delivery_upkeep/scratch.py",
-    "src/dev_org/core/delivery_upkeep/sweep.py",
+    "src/dev_org/core/board/loop/keep.py",
+    "src/dev_org/core/delivery/attempts/delivery_upkeep/scratch.py",
+    "src/dev_org/core/delivery/attempts/delivery_upkeep/sweep.py",
 )
 
 
@@ -92,7 +92,7 @@ def test_no_shutil_rmtree_call_remains_in_the_three_bounded_files() -> None:
     folders must all go through it. A new direct call that bypasses the check
     turns CI red instead of deleting a folder dev-org did not make.
     """
-    repo = pathlib.Path(__file__).resolve().parents[4]
+    repo = pathlib.Path(__file__).resolve().parents[5]
     offenders = [rel for rel in _BOUNDED_FILES if "shutil.rmtree" in (repo / rel).read_text(encoding="utf-8")]
     assert not offenders, (
         "a raw shutil.rmtree call bypasses the bounded check: "

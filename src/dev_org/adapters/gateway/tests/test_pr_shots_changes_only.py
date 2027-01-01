@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 
 from rich.console import Console
 
-from dev_org.gateway import pr_shots
-from dev_org.gateway.pr_shots.text import END, HEADING, START
+from dev_org.adapters.gateway import pr_shots
+from dev_org.adapters.gateway.pr_shots.text import END, HEADING, START
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

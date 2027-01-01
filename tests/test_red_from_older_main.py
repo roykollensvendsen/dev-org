@@ -11,15 +11,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org.core.ready_on_ci_round import WaitingDrafts
-from dev_org.core.red_pr_sweep import FROM_MAIN_EVENT, RedPrSweep
-from dev_org.gateway.github.ci import GitHubCiMixin
-from dev_org.loop_wiring.merge_step import branch_update_on, red_from_main_on
+from dev_org.adapters.gateway.github.ci import GitHubCiMixin
+from dev_org.core.merge.ci.red_pr_sweep import FROM_MAIN_EVENT, RedPrSweep
+from dev_org.core.merge.drafts.ready_on_ci_round import WaitingDrafts
+from dev_org.service.loop.loop_wiring.merge_step import branch_update_on, red_from_main_on
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
 
 _GUARD = "FAILED tests/test_tui_suite_time.py::test_the_view_suite_stays_fast - 808.1 s"
 #: Each PR with its issue, all three on main's last green commit before it turned red.

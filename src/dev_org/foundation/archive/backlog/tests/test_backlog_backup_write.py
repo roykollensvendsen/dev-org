@@ -5,9 +5,9 @@ from __future__ import annotations
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
-from dev_org.backlog import lookup
-from dev_org.gateway.github.backlog_copy import GitHubBacklogCopyMixin
-from dev_org.loop_wiring.backlog_backup import take_daily_backup
+from dev_org.adapters.gateway.github.backlog_copy import GitHubBacklogCopyMixin
+from dev_org.foundation.archive.backlog import lookup
+from dev_org.service.loop.loop_wiring.backlog_backup import take_daily_backup
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -19,12 +19,18 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_board_loop import issue
 
-from dev_org.core import attempt_claim
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.delivery.claim import CLAIMED_REASON
-from dev_org.core.delivery.tests.test_delivery import FakeBoard, FakeGateway, FakeGit, _git, _git_out
-from dev_org.state import forms
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.attempts import attempt_claim
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.delivery.steps.delivery.claim import CLAIMED_REASON
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import (
+    FakeBoard,
+    FakeGateway,
+    FakeGit,
+    _git,
+    _git_out,
+)
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable

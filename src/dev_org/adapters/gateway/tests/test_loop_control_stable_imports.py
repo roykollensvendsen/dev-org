@@ -12,15 +12,18 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org import delivery_work_wiring, look_wiring, loop_control, workspace_wiring
-from dev_org.core.adapter_contracts import seam_names
-from dev_org.gateway import board_dir, engine_script, github_dir
+from dev_org.adapters.gateway import board_dir, engine_script, github_dir
+from dev_org.model.contracts.adapter_contracts import seam_names
+from dev_org.service.board import look_wiring
+from dev_org.service.delivery import delivery_work_wiring
+from dev_org.service.hosts import workspace_wiring
+from dev_org.service.loop import loop_control
 
 #: The three modules loop control imported at the merge-base, each less stable than it.
 BREAKS_BEFORE = {
-    "dev_org.delivery_work_wiring": 0.67,
-    "dev_org.gateway": 0.64,
-    "dev_org.workspace_wiring": 0.60,
+    "dev_org.service.delivery.delivery_work_wiring": 0.67,
+    "dev_org.adapters.gateway": 0.64,
+    "dev_org.service.hosts.workspace_wiring": 0.60,
 }
 LOOP_CONTROL_INSTABILITY = 0.48
 

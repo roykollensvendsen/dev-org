@@ -8,8 +8,8 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.commands import quality as quality_cmd
-from dev_org.core.quality import deliveries as quality_deliveries
+from dev_org.core.observe.quality.quality import deliveries as quality_deliveries
+from dev_org.entries.commands import quality as quality_cmd
 
 if TYPE_CHECKING:
     import pytest
@@ -28,8 +28,8 @@ BEFORE = {
     "main": {"layer": "level 1", "fan_in": 0, "fan_out": 1, "lines": 8, "functions": 1, "cc_max": 3},
 }
 
-ROOT = Path(__file__).resolve().parents[5]
-AGENTS = ROOT / "src" / "dev_org" / "agents"
+ROOT = Path(__file__).resolve().parents[7]
+AGENTS = ROOT / "src" / "dev_org" / "adapters" / "agents"
 HELPERS = ("coverage", "functions", "imports")
 #: Built from parts, so this file does not itself name an old address.
 OLD_NAME = re.compile("quality_rust_" + "(" + "|".join(HELPERS) + ")")

@@ -13,7 +13,7 @@ from typing import Any
 
 from acp.client.connection import Client  # type: ignore[attr-defined]  # SDK does not export it in __all__
 
-from dev_org.agents.retry_count import RetryCounting
+from dev_org.adapters.agents.retry_count import RetryCounting
 
 
 class _Client(RetryCounting, Client):

@@ -4,7 +4,7 @@ On 31.12 a cut handed the commands a whole module object and let them read
 concrete classes from it by name. The import line was gone, but each command
 still named every concrete class, only untyped, and the measure did not move.
 
-This test reads ``src/dev_org/commands/wiring.py`` and refuses a function that
+This test reads ``src/dev_org/entries/commands/wiring.py`` and refuses a function that
 takes or returns ``types.ModuleType`` or ``Any``. The way to hand the commands
 something is a small typed bundle of parts, as ``AttemptParts`` does. The
 allow list holds today's delivery wiring hand-in and may only shrink: an entry
@@ -17,7 +17,7 @@ import ast
 import pathlib
 
 ROOT = pathlib.Path(__file__).parent.parent
-WIRING = ROOT / "src" / "dev_org" / "commands" / "wiring.py"
+WIRING = ROOT / "src" / "dev_org" / "entries" / "commands" / "wiring.py"
 
 #: The type names a hand-in to the commands may not use.
 REFUSED_TYPES = frozenset({"ModuleType", "Any"})
@@ -28,7 +28,7 @@ ALLOWED = frozenset({"hand_in", "delivery_wiring"})
 
 PATTERN = (
     "hand the commands a typed bundle of parts instead, as "
-    "dev_org.loop_control.start.AttemptParts does with hand_in_attempt_parts"
+    "dev_org.service.loop.loop_control.start.AttemptParts does with hand_in_attempt_parts"
 )
 
 
@@ -99,10 +99,10 @@ def test_refusal_names_file_function_and_typed_parts_pattern() -> None:
         "def engines() -> 'Any': ...\n"
         "def parts(parts: AttemptParts) -> AttemptParts: ...\n"
     )
-    problems = refusals(source, "src/dev_org/commands/wiring.py", frozenset())
+    problems = refusals(source, "src/dev_org/entries/commands/wiring.py", frozenset())
     assert len(problems) == 2
-    assert problems[0].startswith("src/dev_org/commands/wiring.py::engines takes or returns Any")
+    assert problems[0].startswith("src/dev_org/entries/commands/wiring.py::engines takes or returns Any")
     assert problems[1].startswith(
-        "src/dev_org/commands/wiring.py::hand_in_engines takes or returns ModuleType"
+        "src/dev_org/entries/commands/wiring.py::hand_in_engines takes or returns ModuleType"
     )
     assert all("AttemptParts" in problem for problem in problems)

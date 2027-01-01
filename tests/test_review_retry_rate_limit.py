@@ -5,9 +5,14 @@ from __future__ import annotations
 import urllib.error
 from email.message import Message
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.burst_limit import burst_wait
-from dev_org.core.review_retry import LIMITED_EVENT, UNREADABLE_EVENT, UNREADABLE_LOOKS, ReviewRetry
+from dev_org.core.merge.gate.review_retry import (
+    LIMITED_EVENT,
+    UNREADABLE_EVENT,
+    UNREADABLE_LOOKS,
+    ReviewRetry,
+)
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.results.burst_limit import burst_wait
 
 
 def _issue() -> BoardIssue:

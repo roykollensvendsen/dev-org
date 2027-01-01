@@ -18,8 +18,8 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core import loop_lock
-from dev_org.state import forms
+from dev_org.core.board.loop import loop_lock
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable

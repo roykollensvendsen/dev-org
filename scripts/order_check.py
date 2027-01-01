@@ -22,7 +22,7 @@ import sys
 import tempfile
 from collections.abc import Callable
 
-from dev_org.core.junit_results import failed_cases
+from dev_org.model.results.junit_results import failed_cases
 
 #: Runs pytest with the given arguments and returns the ids of the tests that failed.
 Runner = Callable[[list[str]], set[str]]

@@ -21,7 +21,7 @@ from rich.style import Style
 from rich.table import Table
 from rich.text import Span, Text
 
-from dev_org.tui.stats_charts import CYAN, PURPLE, RED
+from dev_org.entries.tui.stats_charts import CYAN, PURPLE, RED
 
 #: A style that changes nothing on screen, set on every mark so a blank never shares a mark's style.
 MARK = Style(bold=False)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dev_org.core.module_experts import ModuleExperts, expert_brief, module_of
+from dev_org.core.plan.modules.module_experts import ModuleExperts, expert_brief, module_of
 
 
 class FakeEngine:
@@ -46,7 +46,7 @@ def test_a_question_starts_the_expert_from_its_module_and_is_traced() -> None:
 
     assert "session-tui" in answer
     assert engine.started[0][0] == "tui"
-    assert "src/dev_org/tui/AGENTS.md" in engine.started[0][1]
+    assert "src/dev_org/entries/tui/AGENTS.md" in engine.started[0][1]
     assert [kind for kind, _ in events] == [
         "module_expert.started",
         "module_expert.question",
@@ -106,24 +106,27 @@ def test_stop_all_stops_every_expert() -> None:
 def test_a_read_of_another_modules_code_is_recorded() -> None:
     experts, _engine, _clock, events = _experts()
 
-    crossed = experts.record_read("core", "src/dev_org/tui/app.py")
+    crossed = experts.record_read("core", "src/dev_org/entries/tui/app.py")
 
     assert crossed
     assert events == [
-        ("module_boundary.read", {"reader": "core", "module": "tui", "path": "src/dev_org/tui/app.py"})
+        (
+            "module_boundary.read",
+            {"reader": "core", "module": "tui", "path": "src/dev_org/entries/tui/app.py"},
+        )
     ]
 
 
 def test_a_read_inside_the_own_module_or_outside_modules_is_not_recorded() -> None:
     experts, _engine, _clock, events = _experts()
 
-    assert not experts.record_read("tui", "src/dev_org/tui/app.py")
+    assert not experts.record_read("tui", "src/dev_org/entries/tui/app.py")
     assert not experts.record_read("tui", "README.md")
     assert not experts.record_read("tui", "src/dev_org/cli.py")
     assert events == []
 
 
 def test_module_of_and_brief() -> None:
-    assert module_of("src/dev_org/tui/app.py") == "tui"
+    assert module_of("src/dev_org/entries/tui/app.py") == "tui"
     assert module_of("src/dev_org/cli.py") is None
-    assert "src/dev_org/state/" in expert_brief("state")
+    assert "src/dev_org/foundation/state/" in expert_brief("state")

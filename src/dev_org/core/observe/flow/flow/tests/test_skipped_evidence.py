@@ -13,15 +13,15 @@ import xml.etree.ElementTree as ET
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core import retry_failures
-from dev_org.core.flow.diagnosis import diagnose
-from dev_org.core.junit_results import junit_result_for, results_by_name
-from dev_org.core.lifecycle import attempt_outcome, criterion_evidence
+from dev_org.core.delivery.attempts import retry_failures
+from dev_org.core.observe.flow.flow.diagnosis import diagnose
+from dev_org.model.board.lifecycle import attempt_outcome, criterion_evidence
+from dev_org.model.results.junit_results import junit_result_for, results_by_name
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.core.lifecycle import AttemptOutcome
+    from dev_org.model.board.lifecycle import AttemptOutcome
 
 _SKIPPED_LINE = "Skipped here: `test_store` was skipped: needs PostgreSQL; CI decides."
 _PASSED_LINE = "Checked: `test_works` passed (unchanged on this branch)."
