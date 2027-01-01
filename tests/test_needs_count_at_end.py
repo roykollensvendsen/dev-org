@@ -77,6 +77,18 @@ def test_approve_ends_with_the_needs_you_count(
     assert out[-1] == "2 need you now"
 
 
+def test_a_dry_run_of_approve_prints_no_count(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``dev-org approve 16 --dry-run`` changes nothing, so it ends on saying that (CLI-E10)."""
+    _approvable(monkeypatch)
+    planned = ApproveResult(status="planned", issue=16, planned_parts=(1,))
+    monkeypatch.setattr(approve, "carry_out_split", lambda *_a, **_k: planned)
+    _needing(monkeypatch, 2)
+    assert cli.main(["approve", "16", "--dry-run"]) == 0
+    assert _last_line(capsys).endswith("dry run, nothing written.")
+
+
 def test_stop_of_an_issue_ends_with_the_needs_you_count(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

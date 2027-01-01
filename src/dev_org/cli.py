@@ -227,9 +227,10 @@ def _say_needs_you(raw: object, *, command: str) -> None:
 
 
 def _approve_then_count(args: argparse.Namespace) -> int:
-    """``dev-org approve <issue>``, ending with the count of what still needs the operator."""
+    """``dev-org approve <issue>``; a real approve ends with the count of what still needs the operator."""
     code = _approve.approve(args)
-    _say_needs_you(args.issue, command="approve")
+    if not getattr(args, "dry_run", False):
+        _say_needs_you(args.issue, command="approve")
     return code
 
 
