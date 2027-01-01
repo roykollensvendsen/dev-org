@@ -56,5 +56,5 @@ still live beside this folder in `dev_org.gateway`; until they move in,
   `conflicts.py`, behind its keep tag (`src/dev_org/gateway/github/tests/test_nothing_lost.py` guards
   those files).
 - No file here passes 800 lines (`tests/test_complexity_ratchet.py`).
-- Tests: `tests/test_github_adapter.py`, `src/dev_org/core/merge/tests/test_merge_conflicts.py`
+- Tests: `src/dev_org/gateway/github/tests/test_github_adapter.py`, `src/dev_org/core/merge/tests/test_merge_conflicts.py`
   and the tests that import `GitHubAdapter`.
