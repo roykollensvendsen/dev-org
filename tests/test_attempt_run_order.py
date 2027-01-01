@@ -70,6 +70,7 @@ class _Runner(AttemptMixin):
         for name, double in doubles.items():
             setattr(self, name, double)
         self._continued_pr = continued
+        self.operator_login: str | None = None  # the runner sets it; no comment is read here
         self._attempt_number = 1
         self.engine_budget_s = 30
         self.events: list[dict[str, object]] = []
