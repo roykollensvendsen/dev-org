@@ -386,9 +386,12 @@ again within 60 seconds. It must also come back after a restart of the hub,
 unless a stop request is in place (OD-DEL-7). Until it runs again, every view
 shows the loop as `lost`: `dev-org status` opens with `LOOP LOST:` and names
 `dev-org start`. The new loop writes `loop stopped` with the cause and the
-time of the old one's last event, then `loop started`. Today: the script starts a
-missing loop, but nothing restarts the script, which has died unnoticed for
-hours. See DEL-E15.
+time of the old one's last event, then `loop started`. Today: dev-org's
+keeper looks twice a minute and starts a loop whose lock names a dead
+process while no stop is asked for (issue #6582). Proof:
+`src/dev_org/service/loop/loop_control/tests/test_keeper.py::test_a_lost_loop_is_started_within_60_seconds`.
+Still missing: no command of the installed program runs the keeper yet, and
+nothing brings the loop back after a restart of the hub. See DEL-E15.
 
 **DEL-R58** `target` The loop restarts on new code only when a merged change
 needs it. dev-org decides from the commits since the loop started: a change
@@ -396,8 +399,12 @@ to the program's source, its dependencies or the scripts the loop calls
 needs a restart, and a pull request can ask for one in its body. A change
 to only the specification, documentation, tests or CI leaves the loop
 running, and the log says why in one line. A restart never cuts a running
-attempt (DEL-R19). Today: the watch restarts the loop on every new commit,
-at most once in 30 minutes, whatever changed (#731).
+attempt (DEL-R19). Today: a loop that watches its own code judges the
+commits since it started, and keeps running with one log line when none
+needs a restart (issue #5532). Proof:
+`src/dev_org/core/board/loop/board_loop/tests/test_restart_needed.py::test_docs_and_tests_only_keep_the_loop_running_with_one_line`.
+Still missing: where the night watch runs the loop, it still restarts it on
+every new commit, whatever changed (issue #731).
 
 **DEL-R47** `target` A fault in one look must never end the loop. When a
 step of a look fails in a way no other rule names, the loop writes `LOOP
@@ -456,14 +463,18 @@ the log named no cause (#642, #645, #647).
 **DEL-R18** `target` After 10 minutes without a sign of life from a running
 attempt, dev-org must write `delivery.quiet` once and show it as `quiet`. At
 the next sign of life it shows `running` again, and a new silence counts
-anew. Silence alone must never end an attempt. Today: the script stops the
-whole loop with signal 9, a kill that cannot be refused, after 10 minutes
-without a logged line. See DEL-E13.
+anew. Silence alone must never end an attempt. Today: the loop writes
+`delivery.quiet` once per silence, status shows `quiet`, and silence ends
+nothing (issue #5477). Proof:
+`tests/test_delivery_quiet.py::test_ten_silent_minutes_write_one_quiet_shown_as_quiet`.
+Still missing: where the night watch runs the loop, it still stops the whole
+loop with signal 9, a kill that cannot be refused, after 20 minutes without
+a logged line and no live engine session. See DEL-E13.
 
 A sign of life is what the vocabulary names so: a transcript entry of kind
 `says` or `does`, or an event of the attempt in the log, dev-org's own
-included. `QUIET` and the operator's events are not. Today: only a changed
-file or a commit counts, so a healthy delivery can look silent.
+included. `QUIET` and the operator's events are not. Today: the attempt's
+events in the log count, but transcript entries are not read yet.
 
 **DEL-R19** `built` A request to stop the loop must never cut a running
 attempt. The loop is `stopped` from the moment the operator asks, and starts
