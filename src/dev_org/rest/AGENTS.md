@@ -14,8 +14,7 @@ of its own. `dev-org api serve` starts it, on the operator's hub only.
 - `__init__.py`: the name other modules may import straight from the folder.
 - `service.py`: `RestService`, which checks the caller and runs the request.
   `RestRecords` lists the stored records it needs.
-- `socket_server.py`: `LocalApiServer`, which owns the socket, and `request`,
-  the client's side of it.
+- `socket_server.py`: `LocalApiServer`, which owns the socket (the client is outside).
 
 ## From the socket to the shared service
 
@@ -23,7 +22,8 @@ of its own. `dev-org api serve` starts it, on the operator's hub only.
 2. **Request**: `answer` reads one JSON object from one line.
 3. **Route**: `_dispatch` knows only `events`, `inbox` and `send`.
 4. **Caller**: `RestService` checks the token before it reads or writes.
-5. **Work**: `events` reads the log; the other two use `SessionComms`.
+5. **Work**: `events` reads the log; with `"log": true`, the page `dev-org log`
+   prints, from the reader `api serve` passes in. The rest use `SessionComms`.
 
 `queue_delay` and `perform_action` go to `EntryService`, the service all entries
 share, which asks the access rules. No socket route reaches them yet.
@@ -50,7 +50,8 @@ and not compared with it. Never treat them as proof of who is calling.
 ## What it may use
 
 Only `dev_org.core.comm`, `dev_org.entry_service`, `dev_org.identity`,
-`dev_org.issued_tokens`, `dev_org.policy.engine` and `dev_org.state.models`.
+`dev_org.issued_tokens`, `dev_org.local_api_client`, `dev_org.policy.engine`
+and `dev_org.state.models`.
 Never use `dev_org.mcp`, the entry for AI tools: the two share code only below them.
 
 ## Skills it loads
