@@ -104,7 +104,7 @@ def test_one_loop_cycle_reads_a_large_trace_in_little_memory(
 
 
 def test_a_delivery_session_reads_a_large_trace_in_little_memory(large_trace: Path) -> None:
-    """A session's attempt time keeps only the records that name an attempt, and still counts the long one."""
+    """A session's attempt time streams the trace, keeps each attempt's start, and still counts the long one."""
     base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
     found: list[int] = []
     assert (
