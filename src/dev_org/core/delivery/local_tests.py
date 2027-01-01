@@ -76,8 +76,21 @@ def local_tests(paths: Iterable[str], root: pathlib.Path) -> tuple[str, ...]:
         chosen = check_tests.tests_for(changed, root) or touching_tests(changed, root)
     if _too_wide(chosen, root):
         chosen = naming_tests(changed, root)
-    guards = [guard for guard in GUARDS if (root / guard).is_file()]
+    guards = [guard for guard in (*GUARDS, *table_tests(changed)) if (root / guard).is_file()]
     return tuple(sorted({*chosen, *guards, *module_list_tests(changed, root)}))
+
+
+#: The test that every shared test reading a watched path has a row in the
+#: readers table. It imports neither a changed test nor anything it changed, so
+#: no rule above chose it, and PR #6592 went red in CI only three times (issue #6612).
+READERS_TABLE_TEST = "tests/test_import_reach.py"
+
+
+def table_tests(paths: Iterable[str]) -> tuple[str, ...]:
+    """The readers table test, when a change adds or edits a file in the shared test folder."""
+    if any(path.startswith("tests/") for path in paths):
+        return (READERS_TABLE_TEST,)
+    return ()
 
 
 def module_list_tests(paths: Sequence[str], root: pathlib.Path) -> tuple[str, ...]:
