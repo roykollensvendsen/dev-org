@@ -99,6 +99,9 @@ _START = (
 #: second owner.
 _MARK_SLUG = 3
 _KEY_SLUG = 5
+#: The first letter of every mark, none a hex digit: a name from before the
+#: marks was eight hex digits, so no old machine ever looks like this hub's.
+_MARK_FIRST = "ghijklmnopqrstuvwxyz"
 #: The file that tells one Linux machine from another; a container may lack it.
 _MACHINE_ID = Path("/etc/machine-id")
 
@@ -188,7 +191,9 @@ def machine_mark() -> str:
     machine = platform.node()
     with contextlib.suppress(OSError):
         machine += _MACHINE_ID.read_text(encoding="utf-8").strip()
-    return f"dev-org-{_letters(f'{machine} {forms.config_dir()}', _MARK_SLUG)}"
+    letters = _letters(f"{machine} {forms.config_dir()}", _MARK_SLUG)
+    first = _MARK_FIRST[int(hashlib.sha256(letters.encode()).hexdigest(), 16) % len(_MARK_FIRST)]
+    return f"dev-org-{first}{letters[1:]}"
 
 
 def _machine_name(idempotency_key: str) -> str:
