@@ -17,6 +17,7 @@ EARLIER = NOW - timedelta(minutes=2)
 OLD = NOW - timedelta(days=3)
 HUMAN = frozenset({"needs:human"})
 SPLIT = frozenset({"needs:split"})
+STOPPED = frozenset({"stopped"})
 
 FORMS: dict[str, tuple[IssueFacts, str, str]] = {
     "running": (
@@ -119,6 +120,30 @@ def test_each_form_lands_in_its_column_with_its_line(form: str) -> None:
     assert state is not None
     assert STATE_COLUMN[state] == column
     assert now_of(facts, state, now=NOW) == line
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        IssueFacts("1", labels=STOPPED, ready=True),
+        IssueFacts("1", labels=STOPPED, ready=True, attempt_failed=True),
+        IssueFacts("1", labels=STOPPED, ready=True, pr_open=True),
+    ],
+    ids=["ready", "failed with attempts left", "an open pull request"],
+)
+def test_a_stopped_label_waits_before_ready_and_checking(facts: IssueFacts) -> None:
+    assert state_of(facts, now=NOW) == "waiting"
+
+
+def test_needs_you_comes_before_a_stopped_label() -> None:
+    facts = IssueFacts("1", labels=HUMAN | STOPPED, ready=True)
+    assert state_of(facts, now=NOW) == "needs you"
+
+
+@pytest.mark.parametrize(("last_life", "state"), [(EARLIER, "running"), (OLD, "quiet")])
+def test_a_running_attempt_comes_before_a_stopped_label(last_life: datetime, state: str) -> None:
+    facts = IssueFacts("1", labels=STOPPED, ready=True, attempt_under_way=True, last_life=last_life)
+    assert state_of(facts, now=NOW) == state
 
 
 def test_the_next_pick_says_so() -> None:

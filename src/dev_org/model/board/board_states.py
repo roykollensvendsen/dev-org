@@ -149,6 +149,7 @@ _STATE_RULES: tuple[tuple[Callable[[IssueFacts, datetime], bool], str | None], .
     (lambda f, _now: f.attempt_under_way, "quiet"),
     (lambda f, _now: "needs:split" in f.labels, "partial"),
     (lambda f, _now: "needs:human" in f.labels, "needs you"),
+    (lambda f, _now: "stopped" in f.labels, "waiting"),
     (lambda f, _now: f.pr_open and not f.pr_draft and not f.pr_checks_failed, "checking"),
     (lambda f, _now: f.attempt_stopped and f.loop_paused_or_stopped, "waiting"),
     (lambda f, _now: f.ready and f.attempt_failed and f.attempts_left, "failed"),
