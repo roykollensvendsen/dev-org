@@ -37,6 +37,7 @@ tests = [
     "src/dev_org/voice/tests/test_voice_plugin_start.py",
     "src/dev_org/voice/tests/test_voice_recap_pin.py",
     "src/dev_org/voice/tests/test_voice_say.py",
+    "src/dev_org/voice/tests/test_voice_say_limit.py",
     "src/dev_org/voice/tests/test_voice_say_steer.py",
     "src/dev_org/voice/tests/test_voice_seen_and_checked.py",
     "src/dev_org/voice/tests/test_voice_steer.py",
