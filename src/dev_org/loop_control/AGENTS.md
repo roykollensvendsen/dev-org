@@ -13,11 +13,11 @@ restarts after work has finished; a lost loop is started again by the keeper.
 - `__init__.py`: the stop marker, the run state, `start`, `stop` and its dry run,
   the loop's lock (GEN-R36); `start` checks the hub, or `--force` (not two projects).
 - `start.py`: one look at the board, and what counts as live work for `restart.py`.
-- `restart.py`: `dev-org restart` as stop, a bounded wait (`drain_until_clean`)
-  and start, and `dev-org update`, which upgrades the OpenCode engine.
+- `restart.py`: `dev-org restart` (stop, `drain_until_clean`, start) and `dev-org update` of OpenCode.
 - `restart_need.py`: whether merged changes need a restart (DEL-R58).
 - `checks_pause.py`: the broken-checks pause, which `start` lifts once main passes.
 - `refusal_pause.py`: a provider refusal's pause, which `start` lifts before a reset.
+- `pause.py`: `dev-org pause` and `resume`, the operator's pause the night watch honours.
 - `machine_room.py`: the machine's room for deliveries and its disk space.
 - `keeper.py`: starts a lost loop within 60 s from the lock and stop marker (DEL-R17).
 - `install_copy.py`: whether the loop runs an installed copy or a checkout (DEL-R35).

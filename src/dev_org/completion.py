@@ -79,6 +79,8 @@ COMMAND_HELP: dict[str, str] = {
     "move": "move a function or class to another module and rewrite its imports",
     "who": "whom to ask: the modules a path or an issue touches, with their experts and owner",
     "tests": "which module owns each test file in tests/: the module it imports most",
+    "pause": "stop the loop for planned work, so the night watch starts none until resume",
+    "resume": "lift a pause and start the loop again",
     "places": "where work runs: each place, lanes busy, spend against the cap",
     "epics-file": "show a new project's epics, and file them once on the board after --yes",
     "project": "check that every requirement of a project's specification belongs to an epic",
