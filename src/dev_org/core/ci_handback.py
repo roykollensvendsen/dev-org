@@ -22,7 +22,6 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.ci_only_failure import ONLY_ON_CI_EVENT, CiOnlyFailures
 from dev_org.core.ci_rerun_skip import (
     RERUN_REFUSED_EVENT,
     RERUN_SKIPPED_EVENT,
@@ -39,7 +38,15 @@ from dev_org.core.ci_unreachable import (
 )
 from dev_org.core.job_log import COLOUR, failed_tests_in, failing_tests
 from dev_org.core.red_runs import MAX_TURNS, RedRun, give_up_comment, known_red, red_run
-from dev_org.core.repeated_red import REPEAT_HELD_EVENT, RepeatedRed, failure_lines, repeat_note, signature
+from dev_org.core.repeated_red import (
+    ONLY_ON_CI_EVENT,
+    REPEAT_HELD_EVENT,
+    CiOnlyFailures,
+    RepeatedRed,
+    failure_lines,
+    repeat_note,
+    signature,
+)
 from dev_org.core.sent_back import Review, SentBack
 
 if TYPE_CHECKING:
