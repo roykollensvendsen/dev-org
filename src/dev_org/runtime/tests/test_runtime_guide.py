@@ -1,4 +1,4 @@
-"""The folder that decides where work runs has a guide that stays complete (issue #3024)."""
+"""The folder that decides where work runs has a guide that stays complete (issue #3024, issue #6572)."""
 
 from __future__ import annotations
 
@@ -9,11 +9,12 @@ from typing import TYPE_CHECKING
 
 from dev_org.commands import who
 from dev_org.core.board_files import EXPERT_LIMIT
+from dev_org.core.module_tests import chosen_tests
 
 if TYPE_CHECKING:
     import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[4]
 FOLDER = ROOT / "src" / "dev_org" / "runtime"
 GUIDE = FOLDER / "AGENTS.md"
 
@@ -68,3 +69,9 @@ def test_who_names_the_runtime_guide(capsys: pytest.CaptureFixture[str]) -> None
     args = argparse.Namespace(target="src/dev_org/runtime/places.py", json=False)
     assert who.who(args, root=ROOT) == 0
     assert "module expert: src/dev_org/runtime/AGENTS.md" in capsys.readouterr().out
+
+
+def test_a_change_to_the_runtime_alone_runs_this_guide_test() -> None:
+    chosen = chosen_tests(["src/dev_org/runtime/places.py"], ROOT)
+    here = Path(__file__).resolve().relative_to(ROOT).as_posix()
+    assert [test for test in chosen if f"{here}/".startswith(f"{test}/")] != [], chosen
