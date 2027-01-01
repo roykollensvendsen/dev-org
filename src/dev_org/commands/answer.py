@@ -359,7 +359,7 @@ def say_through_hub(number: str, text: str, *, token: str, path: Path, dry_run: 
         raise cli_errors.unreachable(
             "nothing was said: the hub cannot be reached",
             why=f"the hub's socket {path} cannot be reached: {error}",
-            next_step="start dev-org api serve on the hub, then say it again",
+            next_step="on the hub, start `dev-org api serve`, then say it again",
         ) from None
     if reply.get("refused"):
         raise cli_errors.not_allowed(
@@ -372,7 +372,7 @@ def say_through_hub(number: str, text: str, *, token: str, path: Path, dry_run: 
         raise cli_errors.failed(
             "nothing was said through the hub",
             why=f"the hub's socket {path} answered: {reply.get('error') or 'no answer'}",
-            next_step="dev-org doctor on the hub",
+            next_step="on the hub, run `dev-org doctor`",
         )
     return _hub_lines(result)
 
