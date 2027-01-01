@@ -182,6 +182,19 @@ def hub_credentialed(env: Mapping[str, str] | None = None) -> bool:
     return not env.get(_NODE_TOKEN_ENV) and not env.get(_SESSION_TOKEN_ENV)
 
 
+def hub_client_token(env: Mapping[str, str] | None = None) -> str | None:
+    """The session token of a client that reads through the hub, or None (CLI-R40).
+
+    A session holds its token and no store DSN, so it reaches the log only
+    through the hub's socket. The hub itself, and a node, get None. The token
+    is not checked here: the hub checks it, since only the hub keeps the ledger.
+    """
+    env = dict(os.environ) if env is None else env
+    if hub_credentialed(env) or env.get(_NODE_TOKEN_ENV):
+        return None
+    return env.get(_SESSION_TOKEN_ENV) or None
+
+
 def _require_issued(token: str | None, kind: issued_tokens.TokenKind, variable: str) -> None:
     """Refuse a node or session token that dev-org did not issue (issue #271).
 
@@ -291,6 +304,7 @@ __all__ = [
     "ProfileError",
     "allowed",
     "hide_store_password",
+    "hub_client_token",
     "hub_credentialed",
     "hub_dsn",
     "is_privileged",

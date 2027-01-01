@@ -26,9 +26,10 @@ from datetime import UTC, datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 from dev_org import cli_errors, cli_shell
-from dev_org.commands import log_follow
+from dev_org.commands import log_follow, log_hub
 from dev_org.commands.log_follow import FollowSettings, Window
 from dev_org.core.log_door import FileLogStore, LogError, LogReadRefusedError, LogRecord, LogTail, log_view
+from dev_org.profile import hub_client_token
 from dev_org.sinks.records import log_store
 
 if TYPE_CHECKING:
@@ -92,6 +93,10 @@ def _log(args: argparse.Namespace) -> int:
     # The line is checked before the store is reached (the exit-code table):
     # a typed-wrong window never costs a read.
     _check_window(args, window, follow=follow)
+    token = hub_client_token()
+    if token is not None:
+        # A client that is not the hub reads only through the hub (CLI-R40).
+        return _through_hub(args, window, token, follow=follow)
     store = log_store()
     # A follow reads the store through the tail it keeps polling, so its
     # first look is the only whole read (issue #6400).
@@ -104,6 +109,23 @@ def _log(args: argparse.Namespace) -> int:
         return log_follow.follow_view(store, records, settings, tail=tail)
     # The same page a follow opens with, so the two never differ (LOG-R19).
     log_follow.print_page(store, records, settings, until=window.until)
+    return int(cli_shell.Exit.OK)
+
+
+def _through_hub(args: argparse.Namespace, window: Window, token: str, *, follow: bool) -> int:
+    """The same page, or the same ``--json`` lines, read through the hub's socket."""
+    if follow:
+        raise cli_shell.usage(
+            "--follow is not built through the hub yet",
+            why="a client reads the log only through the hub, and the hub serves no follow yet",
+            next_step="dev-org log",
+        )
+    records = log_hub.read_records(token)
+    if getattr(args, "json", False):
+        _json_rows(records, window)
+        return int(cli_shell.Exit.OK)
+    settings = _follow_settings(args, records, window)
+    log_follow.print_records(records, settings, until=window.until, kept=0)
     return int(cli_shell.Exit.OK)
 
 
@@ -336,10 +358,15 @@ def _json(store: FileLogStore, records: Sequence[LogRecord], window: Window, *, 
     """
     if tail is not None:
         return log_follow.follow_json(store, records, window, tail=tail)
+    _json_rows(records, window)
+    return int(cli_shell.Exit.OK)
+
+
+def _json_rows(records: Sequence[LogRecord], window: Window) -> None:
+    """The window's events, one ``dev-org.event.v1`` object per line (LOG-R21)."""
     rows, _hidden = log_view.selection(records, issue=window.issue, since=window.since, until=window.until)
     for record in rows:
         cli_shell.result(record.to_json_line())
-    return int(cli_shell.Exit.OK)
 
 
 def _error_object(error: cli_shell.CliError) -> None:
