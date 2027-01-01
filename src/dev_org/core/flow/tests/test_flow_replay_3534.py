@@ -1,8 +1,8 @@
-"""Replay the issue #3534 stall from its board and trace, with the holds the work loop runs (issue #5966).
+"""Replay the issue #3534 stall from its board and trace, with the holds the work loop runs (issues #5966, #6548).
 
 On 21 December the split proposal for issue #863 failed again and again (72
 times by morning) while four issues waited for the groomer. The excerpt in
-``tests/fixtures/flow/stall_3534.jsonl`` keeps the five issues as the board
+``fixtures/stall_3534.jsonl`` beside this file keeps the five issues as the board
 showed them, one real pick pass of that night, and the first three failed
 proposals. Each later pass repeats the kept one at the loop's 60-second pick
 interval, and the failures fall between the passes at the times they were
@@ -36,7 +36,7 @@ from dev_org.loop_wiring.groom_split import TimedHolds, split_hold_watch
 if TYPE_CHECKING:
     import pytest
 
-FIXTURE = Path(__file__).parent / "fixtures" / "flow" / "stall_3534.jsonl"
+FIXTURE = Path(__file__).parent / "fixtures" / "stall_3534.jsonl"
 BLOCKER = "863"
 WAITING = ("2198", "3181", "3361", "3437")
 LIMIT = timedelta(minutes=15)
