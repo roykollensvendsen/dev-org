@@ -18,43 +18,46 @@ from dev_org.foundation.state.trace_event import event_from_trace
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Mapping
+    from collections.abc import Iterator, Mapping
 
 
 class TraceRecords(TaskStore, AttemptStore, EventStore, Protocol):
     """The issues, attempts and events a trace is loaded into, and nothing else."""
 
 
+def iter_trace(path: pathlib.Path) -> Iterator[dict[str, object]]:
+    """Each readable record of the trace, one line at a time, keeping none of them (issue #6664).
+
+    The trace passes 600 MB; a reader that needs only some records filters this
+    stream instead of holding the whole file and every record it parsed.
+    """
+    try:
+        with path.open("rb") as lines:
+            for line in lines:
+                record = parse_line(line)
+                if record is not None:
+                    yield record
+    except OSError:
+        return
+
+
+def parse_line(line: bytes) -> dict[str, object] | None:
+    """The record one trace line holds, or None for a line that does not parse to one."""
+    try:
+        record = json.loads(line.decode("utf-8", errors="replace"))
+    except ValueError:
+        return None
+    return record if isinstance(record, dict) else None
+
+
 def read_trace(path: pathlib.Path) -> list[Mapping[str, object]]:
     """Every readable event of the trace; an unreadable line is skipped."""
-    if not path.is_file():
-        return []
-    records: list[Mapping[str, object]] = []
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        try:
-            record = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(record, dict):
-            records.append(record)
-    return records
+    return list(iter_trace(path))
 
 
 def read_trace_records(trace: pathlib.Path) -> list[dict[str, object]]:
     """Every well-formed JSONL record in the trace; malformed lines are skipped."""
-    records: list[dict[str, object]] = []
-    try:
-        lines = trace.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return records
-    for line in lines:
-        try:
-            record = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(record, dict):
-            records.append(record)
-    return records
+    return list(iter_trace(trace))
 
 
 @dataclasses.dataclass
@@ -115,22 +118,7 @@ def load_trace(trace: pathlib.Path, store: TraceRecords) -> int:
     reads (section 8.2). Malformed or unknown lines are skipped, never
     treated as a fabricated result.
     """
-    if not trace.exists():
-        return 0
-    count = 0
-    try:
-        lines = trace.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return 0
-    for line in lines:
-        try:
-            record = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(record, dict):
-            continue
-        count += _ingest_trace_record(record, store)
-    return count
+    return sum(_ingest_trace_record(record, store) for record in iter_trace(trace))
 
 
 def _ingest_trace_record(record: dict[str, object], store: TraceRecords) -> int:
