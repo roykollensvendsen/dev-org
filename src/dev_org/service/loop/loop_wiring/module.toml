@@ -16,7 +16,8 @@
 # and each look's open issues saved as backlog tasks in the store (issue #4477),
 # and the daily backlog backup taken from the merge pass (issue #4566),
 # and the stall watch's stage named to the look's fault record from dev_org.core.board.loop.loop_cycle (issue #5551),
-# and each open epic's progress list kept true from the merge pass by dev_org.core.plan.spec.epic (issue #5671);
+# and each open epic's progress list kept true from the merge pass by dev_org.core.plan.spec.epic (issue #5671),
+# and the machines the loop's trace says were rented, for the sweep of lost ones (issue #6662);
 # the escalation rules stay in core/delivery/attempts/escalation.py.
 # tests/test_architecture.py refuses an import from this folder's code into any
 # dev_org module not listed, and dev_org.service.loop.service is never one of them.
@@ -78,6 +79,7 @@ uses = [
     "dev_org.core.run.sessions.tmux",
     "dev_org.core.board.issues.waiting_conflicts",
     "dev_org.core.delivery.workspace.workspace",
+    "dev_org.foundation.state.trace_records.rented_rows",
     "dev_org.foundation.state.trace_records.trace",
     "dev_org.foundation.state.trace_records.trace_window",
     "dev_org.adapters.gateway.github",

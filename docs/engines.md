@@ -180,6 +180,12 @@ The trace names each machine as `place.rented` and `place.returned`, and
 `dev-org places` shows the lanes and the machines. A machine left running by a
 process that died is given back when the next loop starts.
 
+Before each merge pass, the loop also ends every machine that this dev-org made
+but has no `place.rented` row for, and writes `place.returned` with the reason.
+The start of a machine's name says which dev-org made it, so several hubs can
+share one account. When TrajRL or the trace cannot be read, nothing is ended,
+and `place.unread` says why, once.
+
 The hub's memory still bounds the hub's own lanes. An engine that runs on the
 owner's login, such as Claude Code, never gets a lane on a rented place.
 Paid runs stay off until `DEVORG_PAID_RUNS=on` is set.
