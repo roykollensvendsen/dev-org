@@ -64,6 +64,11 @@ UNWIRED_CORE: dict[str, str] = {
         "the ratchet runs in CI as src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet.py, not from a "
         "command or script; it moved out of measure.py unchanged (issue #5255)"
     ),
+    "dev_org.core.observe.log.log.event_shape": (
+        "the log's record shape is compared in CI by "
+        "src/dev_org/core/observe/log/log/tests/test_schema_only_grows.py, "
+        "and rewritten by hand from the command that test prints (issue #6723)"
+    ),
 }
 
 
