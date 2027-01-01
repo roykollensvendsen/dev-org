@@ -44,6 +44,7 @@ from dev_org.core.delivery.workspace import DEV_ORG_ACTOR, WorkspaceStepsMixin
 from dev_org.core.draft_promote import require_ready
 from dev_org.core.lifecycle import OUTCOME_COMPLETE, OUTCOME_PARTIAL, attempt_outcome
 from dev_org.core.module_scope import module_brief, refuse_strays
+from dev_org.core.quality.folder_size import full_folder_note
 from dev_org.core.red_runs import waits_for_main
 from dev_org.core.slice_parser import parse_issue, try_command
 from dev_org.core.workspace import rebase
@@ -199,7 +200,10 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
 
     def _mandate(self, run: _Run, review_amendment: str) -> str:
         """The engine's mandate: the issue, the architecture brief, last time's failures, a review."""
-        directive = self.architecture_directive() + module_brief(run.issue, self._active_dir())
+        root = self._active_dir()
+        directive = self.architecture_directive() + module_brief(run.issue, root)
+        # A folder already at its most entries is named before the engine adds a file there (issue #6593).
+        directive += full_folder_note(parse_issue(run.issue_text).expected_files, root)
         # A continued draft's prompt names what failed last time (issue #944).
         mandate = (
             f"{run.issue_text}{directive}{retry_failures.note(self._git, run.branch, self._continued_pr)}"
