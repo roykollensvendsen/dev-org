@@ -159,9 +159,7 @@ def _needs_entries(
     snapshot: dict[str, Any], issues: list[dict[str, Any]], now: datetime
 ) -> list[dict[str, Any]]:
     """Every item that waits on the operator, oldest first, a paused loop last."""
-    waiting = [issue for issue in issues if isinstance(issue.get("needs"), dict)]
-    waiting.sort(key=lambda issue: (parse_time(_needs_since(issue)) is None, str(_needs_since(issue))))
-    entries = [_issue_object(snapshot, issue, now) for issue in waiting]
+    entries = [_issue_object(snapshot, issue, now) for issue in _sorted_needs_issues(issues)]
     loop = snapshot.get("loop") or {}
     if loop.get("needs_operator"):
         entries.append(
@@ -213,11 +211,17 @@ def _needs_since(issue: dict[str, Any]) -> object:
     return needs.get("since") or issue.get("since")
 
 
+def _oldest_need_key(issue: dict[str, Any]) -> tuple[bool, float, int]:
+    """Oldest first by the moment, not its text; no time last; then by number, as ``dev-org status``."""
+    moment = parse_time(_needs_since(issue))
+    number = issue.get("issue")
+    return (moment is None, moment.timestamp() if moment else 0.0, number if isinstance(number, int) else 0)
+
+
 def _sorted_needs_issues(issues: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The issues that need the operator, oldest first."""
+    """The issues that need the operator, oldest first (VOICE-R15)."""
     waiting = [issue for issue in issues if isinstance(issue.get("needs"), dict)]
-    waiting.sort(key=lambda issue: (parse_time(_needs_since(issue)) is None, str(_needs_since(issue))))
-    return waiting
+    return sorted(waiting, key=_oldest_need_key)
 
 
 def _status_data(snapshot: dict[str, Any], now: datetime) -> dict[str, Any]:
@@ -455,9 +459,7 @@ def _needs_item(snapshot: dict[str, Any], issue: dict[str, Any] | None, now: dat
 def _needs_items(snapshot: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
     """Every needs-you item, oldest first, a paused loop last."""
     issues = [issue for issue in _effective_issues(snapshot) if issue.get("state") != "epic"]
-    waiting = [issue for issue in issues if isinstance(issue.get("needs"), dict)]
-    waiting.sort(key=lambda issue: (parse_time(_needs_since(issue)) is None, str(_needs_since(issue))))
-    items = [_needs_item(snapshot, issue, now) for issue in waiting]
+    items = [_needs_item(snapshot, issue, now) for issue in _sorted_needs_issues(issues)]
     if (snapshot.get("loop") or {}).get("needs_operator"):
         items.append(_needs_item(snapshot, None, now))
     return items
