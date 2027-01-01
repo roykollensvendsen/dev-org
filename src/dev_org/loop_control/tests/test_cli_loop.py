@@ -24,7 +24,7 @@ import pytest
 
 from dev_org import attempt_records, board_wiring, cli, loop_control
 from dev_org.cli_shell import CliError, Code
-from dev_org.commands import deliver_guard, stop_issue, stop_issue_wiring
+from dev_org.commands import deliver_guard, status, stop_issue, stop_issue_wiring
 from dev_org.core.board import BoardIssue
 
 if TYPE_CHECKING:
@@ -42,6 +42,8 @@ def _clear_repo_state(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    # A stop ends on the count of what needs the operator; here it is read off no real board.
+    monkeypatch.setattr(status, "needs_you_numbers", frozenset)
     return tmp_path / "state" / "dev-org"
 
 
