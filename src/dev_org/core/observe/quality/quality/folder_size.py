@@ -45,9 +45,14 @@ def counted(name: pathlib.PurePath) -> bool:
     return not any(skipped(part) or part in NOT_COUNTED for part in name.parts)
 
 
+def leftover(entry: pathlib.Path) -> bool:
+    """A folder that holds only caches, as a checkout leaves behind after its files moved away."""
+    return entry.is_dir() and all(skipped(child.name) or leftover(child) for child in entry.iterdir())
+
+
 def entries(folder: pathlib.Path) -> int:
-    """How many entries a folder holds, leaving out caches and hidden ones."""
-    return sum(1 for entry in folder.iterdir() if not skipped(entry.name))
+    """How many entries a folder holds, leaving out caches, hidden ones and leftover cache folders."""
+    return sum(1 for entry in folder.iterdir() if not skipped(entry.name) and not leftover(entry))
 
 
 def folder_sizes(src: pathlib.Path) -> dict[str, int]:
