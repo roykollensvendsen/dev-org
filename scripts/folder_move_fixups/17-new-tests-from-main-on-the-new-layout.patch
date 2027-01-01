@@ -1,0 +1,93 @@
+diff --git a/src/dev_org/adapters/gateway/github/tests/test_github_adapter_tests_place.py b/src/dev_org/adapters/gateway/github/tests/test_github_adapter_tests_place.py
+index 4695dcc08..a7b5e2172 100644
+--- a/src/dev_org/adapters/gateway/github/tests/test_github_adapter_tests_place.py
++++ b/src/dev_org/adapters/gateway/github/tests/test_github_adapter_tests_place.py
+@@ -8,7 +8,7 @@ from pathlib import Path
+ from dev_org.entries.commands import tests_owners
+ 
+ HERE = Path(__file__).parent
+-ROOT = HERE.parents[4]
++ROOT = HERE.parents[5]
+ MOVED = ("test_github_adapter.py", "test_github_adapter_split.py", "test_github_adapter_uses.py")
+ 
+ 
+diff --git a/src/dev_org/core/delivery/steps/delivery/tests/test_mandate_full_folder.py b/src/dev_org/core/delivery/steps/delivery/tests/test_mandate_full_folder.py
+index cd32f4e0c..07a827355 100644
+--- a/src/dev_org/core/delivery/steps/delivery/tests/test_mandate_full_folder.py
++++ b/src/dev_org/core/delivery/steps/delivery/tests/test_mandate_full_folder.py
+@@ -21,6 +21,9 @@ if TYPE_CHECKING:
+     import pytest
+ 
+ FULL = "this folder is full: add no new file here"
++#: The delivery runner's folder and the quality folder, in the layer folders of ADR-DEV-047.
++DELIVERY = "src/dev_org/core/delivery/steps/delivery"
++QUALITY = "src/dev_org/core/observe/quality/quality"
+ 
+ 
+ def _checkout(root: Path, folders: dict[str, int]) -> Path:
+@@ -51,31 +54,31 @@ def _mandate(root: Path, files: list[str], monkeypatch: pytest.MonkeyPatch, comm
+ def test_a_new_file_in_the_full_delivery_folder_is_warned_of_as_pr_6590_was_not(
+     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+ ) -> None:
+-    root = _checkout(tmp_path, {"src/dev_org/core/delivery": ALLOWED["dev_org/core/delivery"]})
+-    mandate = _mandate(root, ["src/dev_org/core/delivery/operator_comments.py"], monkeypatch)
+-    assert f"`src/dev_org/core/delivery`: {FULL}" in mandate
++    root = _checkout(tmp_path, {DELIVERY: ALLOWED[DELIVERY.removeprefix("src/")]})
++    mandate = _mandate(root, [f"{DELIVERY}/operator_comments.py"], monkeypatch)
++    assert f"`{DELIVERY}`: {FULL}" in mandate
+ 
+ 
+ def test_a_folder_with_room_is_not_named(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+-    root = _checkout(tmp_path, {"src/dev_org/core/quality": 25, "src/dev_org/core/delivery": 52})
+-    files = ["src/dev_org/core/quality/folder_size.py", "src/dev_org/core/delivery/attempt.py"]
++    root = _checkout(tmp_path, {QUALITY: 25, DELIVERY: 52})
++    files = [f"{QUALITY}/folder_size.py", f"{DELIVERY}/attempt.py"]
+     assert FULL not in _mandate(root, files, monkeypatch)
+ 
+ 
+ def test_a_folder_off_the_list_is_full_at_thirty(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+-    root = _checkout(tmp_path, {"src/dev_org/core/quality": 30, "src/dev_org/core/quality/tests": 40})
+-    files = ["src/dev_org/core/quality/new.py", "src/dev_org/core/quality/tests/test_new.py", "tests/x.py"]
++    root = _checkout(tmp_path, {QUALITY: 30, f"{QUALITY}/tests": 40})
++    files = [f"{QUALITY}/new.py", f"{QUALITY}/tests/test_new.py", "tests/x.py"]
+     mandate = _mandate(root, files, monkeypatch)
+     assert mandate.count(FULL) == 1
+-    assert f"`src/dev_org/core/quality`: {FULL}" in mandate
++    assert f"`{QUALITY}`: {FULL}" in mandate
+ 
+ 
+ def test_the_operator_comments_reach_the_mandate_beside_the_full_folder_note(
+     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+ ) -> None:
+     """The stand-in runner answers the comment step, whose absence turned main red (issue #6620)."""
+-    root = _checkout(tmp_path, {"src/dev_org/core/delivery": ALLOWED["dev_org/core/delivery"]})
+-    files = ["src/dev_org/core/delivery/new.py"]
++    root = _checkout(tmp_path, {DELIVERY: ALLOWED[DELIVERY.removeprefix("src/")]})
++    files = [f"{DELIVERY}/new.py"]
+     mandate = _mandate(root, files, monkeypatch, comments="\n\nOperator: keep it small.\n")
+     assert "Operator: keep it small." in mandate
+-    assert f"`src/dev_org/core/delivery`: {FULL}" in mandate
++    assert f"`{DELIVERY}`: {FULL}" in mandate
+diff --git a/src/dev_org/foundation/state/tests/test_pg_folder_measure.py b/src/dev_org/foundation/state/tests/test_pg_folder_measure.py
+index 481a3c934..599277f89 100644
+--- a/src/dev_org/foundation/state/tests/test_pg_folder_measure.py
++++ b/src/dev_org/foundation/state/tests/test_pg_folder_measure.py
+@@ -19,7 +19,7 @@ import pytest
+ 
+ ROOT = pathlib.Path(__file__).resolve().parents[5]
+ PARTS = ("pg_store", "pg_graph", "pg_migrations", "pg_operations", "pg_sessions")
+-PG_FILES = {f"state/pg/{part}.py" for part in PARTS}
++PG_FILES = {f"foundation/state/pg/{part}.py" for part in PARTS}
+ #: ``state``'s extra jobs on the commit before the move (b8cb460d0~1).
+ EXTRA_JOBS_BEFORE_THE_MOVE = 11
+ 
+@@ -64,7 +64,8 @@ def _grouped_files(module: dict[str, Any]) -> set[str]:
+ def test_the_store_folder_is_measured_inside_state_not_as_a_module_of_its_own(
+     modules: dict[str, dict[str, Any]],
+ ) -> None:
+-    assert [name for name in modules if name.startswith("state.")] == []
++    # trace_records moved inside state as a module of its own (ADR-DEV-047); the store's folder is not one.
++    assert [name for name in modules if name.startswith("foundation.state.pg")] == []
+     assert PG_FILES - _grouped_files(modules["foundation.state"]) == set()
+ 
+ 
