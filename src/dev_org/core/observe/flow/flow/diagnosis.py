@@ -154,14 +154,19 @@ def _finding(kind: str, summary: str, ends: list[End], evidence: Mapping[str, ob
     return Finding(kind, summary, issues, attempts, evidence)
 
 
-def _starts(records: list[Mapping[str, object]]) -> dict[str, datetime]:
+def _starts(records: Iterable[Mapping[str, object]]) -> dict[str, datetime]:
     """The first moment each attempt shows in the trace."""
     first: dict[str, datetime] = {}
     for record in records:
-        attempt, at = str(record.get("attempt_id") or ""), moment_of(record)
-        if attempt and at is not None and (attempt not in first or at < first[attempt]):
-            first[attempt] = at
+        _note_start(first, record)
     return first
+
+
+def _note_start(first: dict[str, datetime], record: Mapping[str, object]) -> None:
+    """Remember the record's moment when it is the earliest its attempt has shown."""
+    attempt, at = str(record.get("attempt_id") or ""), moment_of(record)
+    if attempt and at is not None and (attempt not in first or at < first[attempt]):
+        first[attempt] = at
 
 
 def _durations(records: list[Mapping[str, object]], ends: list[End]) -> dict[str, int]:
@@ -184,12 +189,24 @@ def _unfinished_ends(records: list[Mapping[str, object]], wanted: set[int]) -> l
     return sorted((e for e in ends if e.outcome in {"draft", "no-pr"}), key=lambda e: e.at)
 
 
-def _of_an_attempt(record: Mapping[str, object]) -> bool:
-    """Whether a record can weigh in an attempt's length: it names an attempt, or ends a delivery.
+#: The records that judge an attempt besides its start: its end, the time it got, its work's end.
+_JUDGING = frozenset({"delivery.ended", "delivery.checks_time_reserved", "session.usage"})
 
-    Only these are kept, so a streamed 600 MB trace holds about one record in a hundred (issue #6664).
+
+def _starts_and_judging(
+    records: Iterable[Mapping[str, object]],
+) -> tuple[dict[str, datetime], list[Mapping[str, object]]]:
+    """Each attempt's start and the few judging records, in one pass that keeps nothing else.
+
+    The trace is streamed and passes 600 MB; holding it all took gigabytes (issue #6664).
     """
-    return bool(record.get("attempt_id")) or record.get("event_type") == "delivery.ended"
+    starts: dict[str, datetime] = {}
+    judging: list[Mapping[str, object]] = []
+    for record in records:
+        _note_start(starts, record)
+        if record.get("event_type") in _JUDGING:
+            judging.append(record)
+    return starts, judging
 
 
 def issues_durations(records: Iterable[Mapping[str, object]], issues: Iterable[int]) -> dict[int, list[int]]:
@@ -198,11 +215,13 @@ def issues_durations(records: Iterable[Mapping[str, object]], issues: Iterable[i
     Reading it once per issue took 5.3 seconds an issue on a trace of 1.4
     million records, so the split step over 204 open issues outlived the loop.
     """
-    every = [r for r in records if _of_an_attempt(r)]
+    starts, judging = _starts_and_judging(records)
     wanted = set(issues)
-    unfinished = _unfinished_ends(every, wanted)
-    durations = _durations(every, unfinished)
-    in_time = finished_in_time(every)
+    unfinished = _unfinished_ends(judging, wanted)
+    durations = {
+        e.attempt: int((e.at - starts[e.attempt]).total_seconds()) for e in unfinished if e.attempt in starts
+    }
+    in_time = finished_in_time(judging)
     found: dict[int, list[int]] = {issue: [] for issue in wanted}
     for end in (e for e in unfinished if e.attempt in durations):
         found[end.issue].append(0 if end.attempt in in_time else durations[end.attempt])
