@@ -349,7 +349,7 @@ def loop_lines(loop: Loop) -> list[str]:
     if loop.state == "lost":
         when = clock(loop.at) if loop.at is not None else "unknown"
         return [f"the loop ended at {when} without a stop"]
-    return ["loop running"]
+    return ["loop running", *([loop.cause] if loop.cause else [])]
 
 
 def header(

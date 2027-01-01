@@ -4,8 +4,7 @@ Read this file and the repository's [AGENTS.md](../../../../../../AGENTS.md) abo
 
 ## What it is for
 
-The loop picks the next issue, runs deliveries at once, each on its own lane, and decides what
-happens when one fails. A fault here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
+The loop picks the next issue, runs each delivery on its own lane, and decides what a failure leads to.
 
 ## What is here
 
@@ -17,6 +16,7 @@ happens when one fails. A fault here stops all work. `loop_wiring/` and `command
 - `selection.py`: which issue is picked, and the reason every other one waits.
 - `label_writes.py`: the label writes not yet on GitHub, tried at every look; each holds its issue.
 - `open_pr_limit.py`: at the open pull request limit, a lane only mends one.
+- `fix_first.py`: while three of the loop's pull requests wait for a fix, a lane starts nothing new.
 - `stuck_rows.py`: which open pull requests stand still, from GitHub's rows.
 - `engine_lanes.py`: how many lanes each engine has, and whether one is free.
 - `out_of_credit.py`: keeps an engine with an empty account closed until a probe.
@@ -47,13 +47,13 @@ happens when one fails. A fault here stops all work. `loop_wiring/` and `command
 
 ## Rules for a change
 
-- Never start an issue twice (`_started` guards it) or let a failure stop the loop.
+- A fault here stops all work: never start an issue twice (`_started` guards it) or let a failure stop the loop.
 - `run_once` delivers without a lane: change it together with `_start_lane`.
 - A failure reason goes in `policy.py`, a remembered value in `run_state.py`, a new file under What is here.
 
 ## What it may use
 
-Only what `uses` in `module.toml` lists: core modules, never GitHub, tmux or an engine.
+Only what `uses` in `module.toml` lists; GitHub, tmux and engines come from `loop_wiring/` and `commands/work.py`.
 
 ## Skills it loads
 - [dev-org-architecture](../../../../../../skills/dev-org-architecture/SKILL.md)

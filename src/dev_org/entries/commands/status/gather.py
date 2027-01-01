@@ -147,7 +147,8 @@ def _loop_state(*, board_ok: bool) -> cli_view.Loop:
     pause = status_door.standing_pause(_trace())
     if pause is not None:
         return cli_view.Loop(state="paused", at=pause.since, cause=pause.cause)
-    return cli_view.Loop(state="running")
+    hold = status_door.standing_fix_hold(_trace())  # new issues wait for the loop's fixes (issue #6675)
+    return cli_view.Loop(state="running", at=hold.since, cause=hold.words()) if hold else cli_view.Loop()
 
 
 def stopped_loop() -> cli_view.Loop:
