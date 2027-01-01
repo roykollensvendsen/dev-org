@@ -231,7 +231,7 @@ def _typed(python: Sequence[str], root: Path) -> list[str]:
     sources = [path for path in python if path.startswith("src/")]
     if not sources:
         return []
-    reached = {*sources, *_sibling("import_reach", "import_reach.py").direct_importers(sources, root)}
+    reached = {*sources, *_sibling("dev_org.core.import_reach").direct_importers(sources, root)}
     # mypy checks a file named on its command line even where its exclude says skip (issue #6115).
     skipped = _type_excluded(root)
     return sorted(path for path in reached if not (skipped and skipped.search(path)))
@@ -247,7 +247,7 @@ def _type_excluded(root: Path) -> re.Pattern[str] | None:
 
 def _generated_pages() -> tuple[str, ...]:
     """The script of each generated page a delivery keeps current, which names that page's gate."""
-    listed = _sibling("delivery_upkeep.generators", "delivery_upkeep/generators.py")
+    listed = _sibling("dev_org.core.delivery_upkeep.generators")
     return tuple(generator.script for generator in listed.GENERATORS)
 
 
@@ -267,7 +267,7 @@ def _test_plan(changed: list[str], event: str, root: Path) -> dict[str, str]:
     result = classify(changed, event, modules)
     if event != "pull_request":
         return result
-    reach = _sibling("import_reach", "import_reach.py")
+    reach = _sibling("dev_org.core.import_reach")
     if result["code"] != "true":
         return _with_near(result, changed, root, reach)
     reached = reach.reached_tests(changed, root) or reach.direct_choice(changed, root)
@@ -329,16 +329,18 @@ def _with_held(reached: Iterable[str], held: set[str]) -> list[str]:
     return sorted(held | outside)
 
 
-def _sibling(name: str, relative: str) -> ModuleType:
-    """A module of the core named by ``name``: from the package when this file came from it, else by its path.
+def _sibling(name: str) -> ModuleType:
+    """The module ``name`` names: from the package when this file came from it, else by its path.
 
-    Loaded by its path, as in CI, this file takes its siblings from beside it
-    too: a `dev_org` installed from another checkout may be older.
+    Loaded by its path, as in CI, this file takes its siblings from the same
+    checkout too: a `dev_org` installed from another checkout may be older.
+    The full dotted name, read from the package's root folder, lets the
+    folder move of ADR-DEV-047 rewrite it as it rewrites every other name.
     """
     if __name__ == "dev_org.core.module_tests":
-        return importlib.import_module(f"dev_org.core.{name}")
-    file = Path(__file__).parent / relative
-    spec = importlib.util.spec_from_file_location(f"devorg_{name.replace('.', '_')}", file)
+        return importlib.import_module(name)
+    file = Path(__file__).parents[1].joinpath(*name.split(".")[1:]).with_suffix(".py")
+    spec = importlib.util.spec_from_file_location(f"devorg_{name.split('.', 2)[-1].replace('.', '_')}", file)
     if spec is None or spec.loader is None:
         message = f"cannot load {file}"
         raise ImportError(message)
