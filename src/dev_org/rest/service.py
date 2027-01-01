@@ -24,6 +24,7 @@ from dev_org.entry_service import EntryRecords, EntryService
 from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from dev_org.policy.engine import PolicyEngine
@@ -47,15 +48,26 @@ class RestService:
     with the same denial-by-default rule MCP applies.
     """
 
-    def __init__(self, *, store: RestRecords, policy: PolicyEngine, ledger: str | Path | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        store: RestRecords,
+        policy: PolicyEngine,
+        ledger: str | Path | None = None,
+        log_records: Callable[[], Sequence[dict[str, Any]]] | None = None,
+    ) -> None:
         """Bind the REST service to the store, policy, and the shared entry service.
 
         ``ledger`` is the issued-token ledger session tokens are checked
         against; the default is the state folder's own (issue #271).
+        ``log_records`` reads the log page's records, each as a plain object;
+        the caller chooses the store behind it (CLI-R40). Without it the
+        service serves no log page.
         """
         self.store = store
         self.policy = policy
         self.ledger = ledger
+        self.log_records = log_records
         self._entries = EntryService(store=store, policy=policy, source="rest")
 
     def _principal(self, claims: dict[str, Any] | None) -> PrincipalContext:
@@ -84,6 +96,19 @@ class RestService:
         self._session(token)
         rows = self.store.events_after(int(after_seq), limit=max(1, min(int(limit), 500)))
         return [event.model_dump(mode="json") for event in rows]
+
+    def log_page(self, token: str | None, start: int = 0, limit: int = 500) -> list[dict[str, Any]]:
+        """Read: the log page's records from position ``start``, at most ``limit`` (CLI-R40).
+
+        These are the records ``dev-org log`` prints on the hub, so a client
+        that pages through them prints the same lines without opening the store.
+        """
+        self._session(token)
+        if self.log_records is None:
+            msg = "this hub serves no log page"
+            raise LookupError(msg)
+        first = max(0, int(start))
+        return list(self.log_records()[first : first + max(1, min(int(limit), 500))])
 
     def inbox(self, token: str | None, session_id: str) -> list[dict[str, Any]]:
         """Read: the durable messages addressed to ``session_id``'s role."""

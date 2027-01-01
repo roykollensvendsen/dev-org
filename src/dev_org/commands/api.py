@@ -15,14 +15,29 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_errors
 from dev_org.commands import durable_store
+from dev_org.core.log_door import LogError
 from dev_org.policy.engine import PolicyEngine
 from dev_org.profile import ProfileError, resolve_profile
 from dev_org.rest.service import RestService
 from dev_org.rest.socket_server import LocalApiServer
+from dev_org.sinks.records import log_store
 from dev_org.state import forms
 
 if TYPE_CHECKING:
     import argparse
+
+
+def log_records() -> list[dict[str, object]]:
+    """The records ``dev-org log`` prints on the hub, each as a plain object (CLI-R40).
+
+    A log the hub cannot read is answered as a lookup that failed, so the
+    client is told why instead of reading an empty log.
+    """
+    try:
+        return [record.to_dict() for record in log_store().read_all()]
+    except LogError as error:
+        msg = f"the hub cannot read its log: {error}"
+        raise LookupError(msg) from None
 
 
 def api(args: argparse.Namespace) -> int:
@@ -47,7 +62,7 @@ def api(args: argparse.Namespace) -> int:
     store = durable_store.open_store()
     if store is None:
         raise cli_errors.log_unreadable()
-    rest = RestService(store=store, policy=PolicyEngine(version="1.0", rules=[]))
+    rest = RestService(store=store, policy=PolicyEngine(version="1.0", rules=[]), log_records=log_records)
     with LocalApiServer(socket_path, rest) as server:
         sys.stdout.write(f"dev-org api: serving on {server.socket_path} (mode 600); Ctrl-C stops." + "\n")
         with contextlib.suppress(KeyboardInterrupt):

@@ -9,9 +9,11 @@ service refuses a missing or wrong one.
 
 The wire form is one JSON object per line each way. A request is
 ``{"route": "events" | "inbox" | "send", "token": "...", "params": {...}}``;
+``events`` with ``"log": true`` pages through the records ``dev-org log``
+prints, from ``start``, so a client prints the same page (CLI-R40);
 an answer is ``{"ok": true, "result": ...}`` or ``{"ok": false, "error": "..."}``.
-The client side, :func:`request`, needs only the socket path and the token, so
-a session-profile process never opens the database.
+The client side, :func:`dev_org.local_api_client.request`, needs only the
+socket path and the token, so a session-profile process never opens the database.
 """
 
 from __future__ import annotations
@@ -19,19 +21,17 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import socket
 import socketserver
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from dev_org.local_api_client import MAX_LINE
 
 if TYPE_CHECKING:
     from dev_org.rest.service import RestService
 
 #: The routes a local client may call, each a RestService method.
 ROUTES = ("events", "inbox", "send")
-
-#: The largest request line the server reads, so one client cannot exhaust memory.
-_MAX_LINE = 1 << 20
 
 
 def _dispatch(service: RestService, request: dict[str, Any]) -> object:
@@ -42,6 +42,9 @@ def _dispatch(service: RestService, request: dict[str, Any]) -> object:
     if not isinstance(params, dict):
         msg = "params must be an object"
         raise TypeError(msg)
+    if route == "events" and params.get("log"):
+        # The log page's records, the lines `dev-org log` prints (CLI-R40).
+        return service.log_page(token, int(params.get("start", 0)), int(params.get("limit", 500)))
     if route == "events":
         return service.events(token, int(params.get("after_seq", 0)), int(params.get("limit", 100)))
     if route == "inbox":
@@ -74,7 +77,7 @@ class _Handler(socketserver.StreamRequestHandler):
     server: LocalApiServer
 
     def handle(self) -> None:
-        for line in iter(lambda: self.rfile.readline(_MAX_LINE), b""):
+        for line in iter(lambda: self.rfile.readline(MAX_LINE), b""):
             if not line.strip():
                 continue
             reply = answer(self.server.service, line)
@@ -107,16 +110,4 @@ class LocalApiServer(socketserver.ThreadingUnixStreamServer):
             self.socket_path.unlink()
 
 
-def request(path: str | Path, route: str, token: str | None, **params: object) -> dict[str, Any]:
-    """Send one request over the socket at ``path`` and return the parsed answer."""
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-        client.connect(str(path))
-        payload = {"route": route, "token": token, "params": params}
-        client.sendall((json.dumps(payload) + "\n").encode())
-        with client.makefile("rb") as reader:
-            line = reader.readline(_MAX_LINE)
-    reply = json.loads(line) if line else {"ok": False, "error": "no answer from the local API"}
-    return reply if isinstance(reply, dict) else {"ok": False, "error": "malformed answer"}
-
-
-__all__ = ["ROUTES", "LocalApiServer", "answer", "request"]
+__all__ = ["ROUTES", "LocalApiServer", "answer"]
