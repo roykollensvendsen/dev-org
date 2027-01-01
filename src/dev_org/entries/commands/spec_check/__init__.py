@@ -61,7 +61,7 @@ def _backlog_reach(requirements: list[str], *, as_json: bool) -> int:
     backup = lookup.newest_backup()
     if backup is None:
         raise cli_errors.failed("no backlog backup yet, so nothing can be looked up")
-    records = service.read_trace_records(forms.config_dir() / "follow.jsonl")
+    records = service.iter_trace(forms.config_dir() / "follow.jsonl")
     facts = spec_touches.reach(requirements, backup.entries, spec_touches.in_work_numbers(records))
     if as_json:
         sys.stdout.write(json.dumps(spec_touches.document(facts), ensure_ascii=False, default=str) + "\n")
