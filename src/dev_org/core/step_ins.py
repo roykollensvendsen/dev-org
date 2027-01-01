@@ -19,6 +19,8 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from dev_org.core.attempt_count import STOP_REASON, STOPPED_PREFIX
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
@@ -35,13 +37,10 @@ DELIVERY_BRANCH = re.compile(r"^devorg[/\-](?:t-GH-)?\d")
 #: The session of a delivery names its issue, as the tmux page names it.
 SESSION_ISSUE = re.compile(r"devorg[^0-9]*(\d+)")
 
-#: The event that ends an attempt, and the reason of an operator stop.
+#: The event that ends an attempt; the reason of an operator stop is in attempt_count.
 #: ``session.ended`` repeats the same stop and is not counted, so one stop
 #: is one step-in.
 END_EVENT = "delivery.finished"
-STOP_REASON = "stopped_by_operator"
-#: How an ending reason starts when the attempt was stopped, as a provider refusal is (DEL-R20).
-STOPPED_PREFIX = "stopped: "
 
 
 @dataclass(frozen=True)

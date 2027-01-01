@@ -27,13 +27,12 @@ import pathlib
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from dev_org.core.attempt_count import FAILURE_LIMIT
 from dev_org.core.lifecycle import OUTCOME_FAILED
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-#: The failed attempts in a row after which a kept draft is closed.
-FAILURE_LIMIT = 3
 
 #: The ledger's word for a fault shared with other deliveries.
 SHARED_FAULT = "fault"
