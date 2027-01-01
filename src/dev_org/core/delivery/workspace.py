@@ -16,7 +16,7 @@ from dev_org.core.branches import _branch_slug, delivery_branch
 from dev_org.core.delivery import fixed_branch, history_rewrite
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.messages import delivery_trailers
-from dev_org.core.workspace import preserve, rebase, worktrees
+from dev_org.core.workspace import partial_start, preserve, rebase, worktrees
 
 if TYPE_CHECKING:
     import pathlib
@@ -131,8 +131,20 @@ class WorkspaceStepsMixin:
             identity=self._apply_delivery_identity,
             started_fresh=lambda: self._started_fresh_after_conflict,
             reapply=reapply,
+            resume=self._resume_from_partial(branch, external_id),
         )
         worktrees.ensure_clean_workspace(steps)
+
+    def _resume_from_partial(self, branch: str, external_id: str | None) -> Callable[[], None] | None:
+        """The step that starts a fresh branch from the issue's newest partial tag (issue #6522)."""
+        if external_id is None:
+            return None
+        start = partial_start.start_from_partial_tag
+
+        def resume() -> None:
+            start(self._rebase_host(), branch=branch, external_id=external_id)
+
+        return resume
 
     def _checkout(self) -> worktrees.Checkout:
         """The shared checkout and this runner's git binding, for the workspace functions."""

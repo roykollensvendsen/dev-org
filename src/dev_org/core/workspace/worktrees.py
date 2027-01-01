@@ -84,6 +84,8 @@ class PrepareSteps:
     identity: Callable[[], None]
     started_fresh: Callable[[], bool]
     reapply: Callable[[], None] | None = None
+    #: Moves a fresh branch onto the issue's newest partial tag (issue #6522).
+    resume: Callable[[], None] | None = None
 
 
 def ensure_clean_workspace(steps: PrepareSteps) -> None:
@@ -92,10 +94,14 @@ def ensure_clean_workspace(steps: PrepareSteps) -> None:
     The hold runs before any checkout (t-GH-799 AC3), the checkout before
     the catch-up with main, the reapply of preserved work only when the
     catch-up did not start the branch again (t-GH-459), and the delivery's
-    git identity last, before the engine runs (GIT-R9).
+    git identity last, before the engine runs (GIT-R9). A fresh branch
+    starts from the issue's newest partial tag, when there is one, before
+    the catch-up (issue #6522).
     """
     steps.hold()
     steps.checkout()
+    if steps.resume is not None:
+        steps.resume()
     steps.catch_up()
     if steps.reapply is not None and not steps.started_fresh():
         steps.reapply()
