@@ -98,6 +98,8 @@ class _Run:
     cut_short: str = ""
     #: When the engine stopped at its deadline; None for an engine that ended in time.
     cut_short_at: float | None = None
+    #: The engine's split of the rest, from its report, for a time-out's note (issue #6521).
+    split_answer: dict[str, object] | None = None
 
     @property
     def issue_text(self) -> str:
@@ -170,6 +172,7 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         self._step = "work"
         report = self._read_engine_report()
         self._note_report_unread(report, task=task, attempt=attempt, external_id=external_id)
+        run.split_answer = report.split if report is not None else None
         catch_up, ended_on_main = self._catch_up_with_main(run, report)
         if ended_on_main is not None:
             self._step = on_main.ON_MAIN
@@ -506,6 +509,14 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
                 task=run.task,
                 attempt=run.attempt,
             )
+        if run.cut_short:  # out of time: the split note of BOARD-R28 step 4 (issue #6521)
+            self._write_split_note(run, outcome, pr_number)
+
+    def _write_split_note(self, run: _Run, outcome: AttemptOutcome, pr_number: str) -> None:
+        """Write the time-out's ``split`` note on the issue (:func:`endings.write_split_note`)."""
+        ended = endings.Run(run.external_id, run.task.id, run.attempt.id, self._emit)
+        note = endings.SplitNote(outcome, run.split_answer, pr_number, self._attempt_number)
+        endings.write_split_note(ended, self.gateway, note)
 
     def _release_partial_if_capable(  # noqa: PLR0913 - the release's five facts plus the run identity
         self,

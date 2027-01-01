@@ -22,6 +22,7 @@ __all__ = [
     "PrDraftGateway",
     "PrFinalizeGateway",
     "ReviewGateway",
+    "SplitNoteGateway",
 ]
 
 
@@ -100,6 +101,31 @@ class IssueLabelGateway(Protocol):
     opens deliveries may lack the step; the runner then degrades and the
     issue stays pickable, exactly as before.
     """
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Add one label to an issue, leaving its other labels alone."""
+        ...
+
+
+@runtime_checkable
+class SplitNoteGateway(Protocol):
+    """What the ``split`` note of a time-out needs from the gateway (BOARD-R28 step 4, issue #6521).
+
+    The note reads the issue's body and comments, writes one comment and
+    adds ``needs:split``. A gateway without these steps writes no note.
+    """
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """Return one issue with its title, body, and labels."""
+        ...
+
+    def issue_comments(self, external_id: str) -> list[str]:
+        """Return the issue's comment bodies in the order they were written."""
+        ...
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Write one comment on an issue."""
+        ...
 
     def add_issue_label(self, external_id: str, label: str) -> None:
         """Add one label to an issue, leaving its other labels alone."""
