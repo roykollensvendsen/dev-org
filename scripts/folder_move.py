@@ -342,6 +342,10 @@ def _mapped_rel(rel: str, plan: Plan) -> str | None:
     return None
 
 
+#: The new place of a path under src/dev_org, for the script that carries an old branch across the move.
+mapped_rel = _mapped_rel
+
+
 def _scattered(rel: str, plan: Plan) -> str:
     """Where most files of a folder whose files scatter go: the folder itself if it stays."""
     kept = [old for old in plan.files if old.startswith(rel + "/") and plan.files[old].startswith(rel + "/")]
@@ -2052,29 +2056,35 @@ def rewrite(plan: Plan, summary: Summary) -> list[str]:
         # A test that finds the repository through __file__ names no module, but its parents change too.
         if "dev_org" not in old and "__file__" not in old and not is_profile:
             continue
-        if rel.startswith(RECORDS):
-            new = record_paths(old, plan, summary)
-        elif path.suffix == ".py":
-            new = rewrite_python(old, plan, summary, rel)
-            new = package_builders(new, summary, rel) if "tests" in path.parts else new
-            new = top_folder_tests(new, plan, summary)
-            new = rewrite_profile(new, plan, summary) if is_profile else new
-            new = wrap_long_lines(old, new, summary)
-        else:
-            kind = (
-                "config"
-                if path.suffix in {".toml", ".json", ".yml", ".yaml"} or path.name in TEXT_NAMES
-                else "text"
-            )
-            new = rewrite_pyproject(old, plan, summary) if rel == "pyproject.toml" else old
-            new = rewrite_text(new, plan, summary, kind=kind)
-            new = relative_links(new, plan, summary, rel) if path.suffix == ".md" else new
-            new = wrap_markdown(old, new, summary) if path.suffix == ".md" else new
+        new = rewrite_content(rel, old, plan, summary)
         if new != old:
             path.write_text(new)
             changed.append(rel)
     summary.files_changed.update(changed)
     return changed
+
+
+def rewrite_content(rel: str, old: str, plan: Plan, summary: Summary) -> str:
+    """The text of the file at ``rel``, in the old layout, with every moved name and path rewritten."""
+    path = Path(rel)
+    if rel.startswith(RECORDS):
+        return record_paths(old, plan, summary)
+    if path.suffix == ".py":
+        new = rewrite_python(old, plan, summary, rel)
+        new = package_builders(new, summary, rel) if "tests" in path.parts else new
+        new = top_folder_tests(new, plan, summary)
+        new = (
+            rewrite_profile(new, plan, summary)
+            if path.name == "profile.py" and "_CLEAN_MEMBERS" in old
+            else new
+        )
+        return wrap_long_lines(old, new, summary)
+    config = path.suffix in {".toml", ".json", ".yml", ".yaml"} or path.name in TEXT_NAMES
+    new = rewrite_pyproject(old, plan, summary) if rel == "pyproject.toml" else old
+    new = rewrite_text(new, plan, summary, kind="config" if config else "text")
+    if path.suffix == ".md":
+        new = wrap_markdown(old, relative_links(new, plan, summary, rel), summary)
+    return new
 
 
 def record_paths(text: str, plan: Plan, summary: Summary) -> str:
@@ -2187,20 +2197,9 @@ def tidy(python_files: list[str], summary: Summary) -> None:
         )
         if done.returncode not in (0, 1):
             summary.notes.append(f"ruff {args[0]} failed: {done.stderr.strip()[:200]}")
+    long_lines = ["check", "--select", "E501", "--force-exclude", "--output-format", "concise"]
     done = subprocess.run(
-        [
-            "uv",
-            "run",
-            "--quiet",
-            "ruff",
-            "check",
-            "--select",
-            "E501",
-            "--force-exclude",
-            "--output-format",
-            "concise",
-            *python_files,
-        ],
+        ["uv", "run", "--quiet", "ruff", *long_lines, *python_files],
         capture_output=True,
         text=True,
         check=False,
