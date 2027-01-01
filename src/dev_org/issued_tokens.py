@@ -42,6 +42,31 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+class OpenTokenFileError(PermissionError):
+    """A token file that users other than the operator can read (VOICE-R26)."""
+
+    def __init__(self, path: Path) -> None:
+        """Name the refused file and the command that closes it."""
+        super().__init__(f"{path} can be read by other users, so it is refused; fix it: chmod 600 {path}")
+        self.path = path
+
+
+def write_private(path: Path, text: str) -> None:
+    """Write ``text`` to a file only the operator's user can read, never open for a moment."""
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    path.chmod(0o600)
+
+
+def read_private(path: Path) -> str:
+    """The text of a token file; raise when others can read it (VOICE-R26)."""
+    if path.stat().st_mode & 0o077:
+        raise OpenTokenFileError(path)
+    return path.read_text(encoding="utf-8")
+
+
 def _stamp(moment: datetime) -> str:
     return moment.astimezone(UTC).isoformat()
 
@@ -132,12 +157,15 @@ def proves_actor(actor_id: str | None) -> bool:
 __all__ = [
     "DEFAULT_TTL",
     "OPERATOR_ENV",
+    "OpenTokenFileError",
     "TokenKind",
     "issue",
     "ledger_path",
     "lookup",
     "proves_actor",
+    "read_private",
     "revoke",
     "token_hash",
     "valid",
+    "write_private",
 ]

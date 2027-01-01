@@ -27,6 +27,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from dev_org import issued_tokens
+from dev_org.issued_tokens import OpenTokenFileError
 from dev_org.state import forms
 
 #: The identity kinds dev-org verifies (section 3.2). A model or subscription
@@ -204,10 +206,8 @@ def login_voice(
     also says when the token runs out (CLI-R41).
     """
     target = voice_token_path(path)
-    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     token = secrets.token_urlsafe(32)
-    target.write_text(token + "\n", encoding="utf-8")
-    target.chmod(0o600)
+    issued_tokens.write_private(target, token + "\n")
     _append_login_record(
         _logins_path(logins_path),
         _token_hash(token),
@@ -245,11 +245,15 @@ def revoke_voice(
 
 
 def voice_token(path: str | Path | None = None) -> str | None:
-    """The voice client's token, when its file holds one."""
+    """The voice client's token, when its file holds one.
+
+    A file others can read is refused with ``OpenTokenFileError``,
+    which names the file and the ``chmod 600`` that fixes it.
+    """
     target = voice_token_path(path)
     if not target.exists():
         return None
-    token = target.read_text(encoding="utf-8").strip()
+    token = issued_tokens.read_private(target).strip()
     return token or None
 
 
@@ -308,6 +312,7 @@ __all__ = [
     "VOICE_TOKEN_ENV",
     "ActorType",
     "IdentityDeniedError",
+    "OpenTokenFileError",
     "PrincipalContext",
     "login_voice",
     "revoke_voice",
