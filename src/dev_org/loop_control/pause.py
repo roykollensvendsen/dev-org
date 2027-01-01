@@ -75,9 +75,14 @@ def pause(args: argparse.Namespace) -> int:
 
 
 def resume(args: argparse.Namespace) -> int:
-    """``dev-org resume``: lift the pause and start the loop, so the night watch runs it again."""
+    """``dev-org resume``: lift the pause and start the loop, so the night watch runs it again.
+
+    With no pause there is nothing to lift: it changes nothing and exits 0,
+    as ``stop`` does on a stopped loop, and names ``start`` for a stopped one.
+    """
     place = forms.loop_pause_path()
     if not place.exists():
-        sys.stdout.write("dev-org resume: the loop was not paused\n")
+        sys.stdout.write("dev-org resume: the loop is not paused; nothing changed\n  dev-org start\n")
+        return 0
     place.unlink(missing_ok=True)
     return loop_control.start_loop(args)
