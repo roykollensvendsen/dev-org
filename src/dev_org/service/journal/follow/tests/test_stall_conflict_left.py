@@ -42,6 +42,10 @@ class ConflictHub(shared.Hub):
         """The pull request with GitHub's word on whether it conflicts."""
         return {**super().pull(), "mergeable_state": self.state}
 
+    def main_sha(self) -> str:
+        """Main's head: a conflict comes or goes here only because main moved (issue #6732)."""
+        return f"main-{self.state}"
+
 
 @pytest.fixture
 def conflicted(loop: shared.Loop, monkeypatch: pytest.MonkeyPatch) -> Iterator[shared.Loop]:
