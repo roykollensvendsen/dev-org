@@ -6,7 +6,9 @@ PR #3236, which merged and closed the issue, so the old PR's work was already
 in main. Now each pass asks which issues of its open PRs are closed. An open
 PR whose issue is closed is closed too, with a comment naming the merged PR
 that replaced it, and its branch is kept for a person to read. The pass then
-leaves it out, so a conflicted one is never passed over again.
+leaves it out, so a conflicted one is never passed over again. A closed issue
+alone proves no delivery (issue #6506): when no merged PR can be named, the PR
+stays open and ``merge.superseded_kept`` records why.
 
 The core asks the gateway only for named operations (``closed_issue_numbers``,
 ``merged_pr_for_issue``, ``close_pr``) and never knows how they work.
@@ -66,10 +68,17 @@ def _closed_issues(gateway: object, issues: Iterable[str | None]) -> set[str]:
 
 
 def _close(ops: tuple[object, Callable[..., object]], pr: PullRequest, issue: str, record: Record) -> bool:
-    """Close ``pr`` with a comment naming what replaced it; whether it closed."""
+    """Close ``pr`` with a comment naming the merged PR that replaced it; whether it closed.
+
+    A closed issue alone is no proof of delivery (issue #6506): when no merged
+    PR can be named, ``pr`` stays open and the pass records why.
+    """
     gateway, closer = ops
     merged = merged_pr_of(gateway, issue, pr.number)
-    by = f"PR #{merged}, which merged" if merged else "a pull request that merged"
+    if merged is None:
+        _keep(pr, issue, record)
+        return False
+    by = f"PR #{merged}, which merged"
     message = (
         f"PR #{pr.number} closed: issue #{issue} is closed and was delivered by {by}; branch {pr.branch} kept"
     )
@@ -84,6 +93,13 @@ def _close(ops: tuple[object, Callable[..., object]], pr: PullRequest, issue: st
         return False
     record("merge.superseded_closed", {"pr": pr.number, "issue": issue, "merged_pr": merged}, message)
     return True
+
+
+def _keep(pr: PullRequest, issue: str, record: Record) -> None:
+    """Record that ``pr`` stays open: its issue is closed, but no merged PR delivered it (issue #6506)."""
+    reason = f"issue #{issue} is closed, but no merged pull request that delivered it was found"
+    message = f"PR #{pr.number} kept open: {reason}"
+    record("merge.superseded_kept", {"pr": pr.number, "issue": issue, "reason": reason}, message)
 
 
 def merged_pr_of(gateway: object, issue: str, own: str) -> str | None:

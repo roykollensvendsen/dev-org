@@ -10,7 +10,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org.core.flow.losses import KINDS
 from dev_org.core.merge import MergeService, MergeState, MergeStateStore, make_merge_policy
+from dev_org.core.merge.superseded import close_superseded
 from dev_org.core.merge.tests.test_merge_gates import _pr, _RefusingRebaseGateway
 from dev_org.gateway.service import GatewayService
 
@@ -93,6 +95,87 @@ def test_a_conflicted_pr_of_a_closed_issue_is_closed_not_passed_over(tmp_path: P
     unplaced = [kind for kind in events if kind == "merge.conflict_unplaced"]
     assert len(unplaced) == 1  # only PR #3300, whose issue is open, still waits for a step
     assert all(pr != "3300" for pr, _ in board.updates)
+
+
+class _NoReplacement:
+    """A gateway whose issue #3301 is closed, with no merged PR that delivered it (issue #6506)."""
+
+    def __init__(self) -> None:
+        self.closed: list[str] = []
+
+    def closed_issue_numbers(self, *, issues: list[str]) -> list[str]:
+        return [issue for issue in issues if issue == "3301"]
+
+    def merged_pr_for_issue(self, *, issue: str) -> str | None:
+        del issue
+        return None
+
+    def close_pr(self, *, pr: str, comment: str) -> None:
+        del comment
+        self.closed.append(pr)
+
+
+def test_a_pr_whose_closed_issue_no_merged_pr_delivered_stays_open() -> None:
+    gateway = _NoReplacement()
+    records: list[tuple[str, dict[str, object]]] = []
+    pr = _pr(number="3300", branch="devorg/3301-other-work")
+
+    kept = close_superseded(gateway, [pr], lambda kind, data, _message: records.append((kind, data)))
+
+    assert kept == [pr]
+    assert gateway.closed == []
+    [(kind, data)] = records
+    assert kind == "merge.superseded_kept"
+    assert "no merged pull request" in str(data["reason"])
+
+
+#: The PRs of issue #6506's examples and their issues; each trace record had ``merged_pr: null``.
+_EXAMPLES = {"6484": "6474", "6493": "6451", "6498": "6482", "6496": "6439"}
+
+
+class _ExampleBoard(_Board):
+    """The examples' board: every issue closed, and the search for a merged PR failing.
+
+    A failed search keeps a ready PR away from the dead-draft step (GIT-R33), so
+    the superseded step is the one that decides, as it did in the examples.
+    """
+
+    def merged_pr_for_issue(self, *, issue: str) -> str | None:
+        message = f"closed pull requests of issue #{issue} unreadable"
+        raise RuntimeError(message)
+
+
+def _replay_examples(tmp_path: Path) -> tuple[_ExampleBoard, list[tuple[str, dict[str, object]]]]:
+    """Two merge passes over the examples, as PR #6498 was seen twice; the board and the records."""
+    board = _ExampleBoard(closed=set(_EXAMPLES.values()))
+    board.statuses.update({pr: dict(_DIRTY) for pr in _EXAMPLES})
+    records: list[tuple[str, dict[str, object]]] = []
+    gateway = GatewayService(
+        board=board,  # type: ignore[arg-type]
+        git=board,  # type: ignore[arg-type]
+        merge=board,  # type: ignore[arg-type]
+        policy=make_merge_policy(),
+        ownership=lambda: True,
+    )
+    store = MergeStateStore(tmp_path / "merge.json")
+    store.save(MergeState(shadow_rounds=0))
+    service = MergeService(
+        gateway=gateway, store=store, on_event=lambda kind, data: records.append((kind, data))
+    )
+    prs = [_pr(number=pr, branch=f"devorg/{issue}-example", head_sha=pr) for pr, issue in _EXAMPLES.items()]
+    service.run_once(prs)
+    service.run_once(prs)
+    return board, records
+
+
+def test_the_examples_of_issue_6506_end_in_no_closed_unmerged_stop(tmp_path: Path) -> None:
+    board, records = _replay_examples(tmp_path)
+
+    kinds = [kind for kind, _ in records]
+    assert not set(kinds) & set(KINDS["closed_unmerged"])
+    assert board.updates == []
+    kept = {str(data["pr"]) for kind, data in records if kind == "merge.superseded_kept"}
+    assert kept == set(_EXAMPLES)
 
 
 def test_no_pr_is_closed_while_its_issue_is_open(tmp_path: Path) -> None:
