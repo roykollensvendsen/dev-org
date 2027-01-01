@@ -49,7 +49,7 @@ def test_the_health_screen_shows_the_missed_backup_line(monkeypatch, capsys) -> 
     monkeypatch.setattr(health, "_loop_running", lambda: True)
     monkeypatch.setattr(health, "_blocked", lambda: None)
     monkeypatch.setattr(health, "_merge_pass_heartbeat", lambda **_: None)
-    monkeypatch.setattr(health.service, "read_trace_records", lambda _path: records)
+    monkeypatch.setattr(health.service, "records_of", lambda _path, _kinds: records)
     assert health.health(argparse.Namespace()) == 0
     out = capsys.readouterr().out.splitlines()
     assert "backup  MISSED: no stored backup of the store on the trace" in out

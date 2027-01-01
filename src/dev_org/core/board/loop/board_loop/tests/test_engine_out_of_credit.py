@@ -105,10 +105,10 @@ def test_health_and_doctor_name_the_empty_engine(monkeypatch: pytest.MonkeyPatch
     assert credit_lines(records) == [
         f"engine opencode is out of credit since {since}: top up at the provider; the loop probes hourly"
     ]
-    monkeypatch.setattr(service, "read_trace_records", lambda _path: records)
+    monkeypatch.setattr(service, "iter_trace", lambda _path: iter(records))
     note = credit_note()
     assert note is not None
     assert "opencode is out of credit since 2026-12-26T23:24" in note.found
     back = [*records, {"event_type": "engine.credit_back", "payload": {"engine": "opencode"}}]
-    monkeypatch.setattr(service, "read_trace_records", lambda _path: back)
+    monkeypatch.setattr(service, "iter_trace", lambda _path: iter(back))
     assert credit_note() is None

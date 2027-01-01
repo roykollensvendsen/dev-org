@@ -82,7 +82,7 @@ def _hold_the_seams(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(health, "_loop_running", lambda: True)
     monkeypatch.setattr(health, "_blocked", lambda: None)
     monkeypatch.setattr(health, "_merge_pass_heartbeat", lambda **_: None)
-    monkeypatch.setattr(service, "read_trace_records", lambda _path: [])
+    monkeypatch.setattr(service, "records_of", lambda _path, _kinds: [])
     monkeypatch.setattr(cli_view, "view_width", lambda: 80)
     monkeypatch.setattr(cli_view, "ascii_marks", lambda: True)
     monkeypatch.setattr(cli_view, "colour_allowed", lambda: False)
