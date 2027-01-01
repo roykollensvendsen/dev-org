@@ -266,7 +266,9 @@ EXPECTED: dict[str, str] = {
     "code-unknown": (
         "I have no open question for that yes. Nothing was done. Tell me again what you want done."
     ),
-    "code-used": "That was already done. Nothing was done twice.",
+    "code-used": (
+        "That was already done. Nothing was done twice. Ask me for the status to hear where it stands."
+    ),
     "no-token": (
         "dev-org does not accept this phone now. Nothing was read. "
         "At a terminal on the hub: dev-org login voice."
@@ -303,7 +305,7 @@ EXPECTED: dict[str, str] = {
         "That is too long to read back to you. Nothing was sent. Say it in one or two sentences, "
         "or let me pass it to dev-org's lead."
     ),
-    "bad-input-loop": "I can only start or stop the loop. Nothing was done.",
+    "bad-input-loop": "I can only start or stop the loop. Nothing was done. Say start or stop.",
     "bad-input-candidates": (
         "I got no issue number I can use. Nothing was sent. "
         "Which issue do you mean: issue 7, night watch, or 8?"

@@ -371,7 +371,7 @@ def _refuse_text_empty(answer: dict[str, Any], data: dict[str, Any]) -> str:
 def _refuse_bad_input(answer: dict[str, Any], data: dict[str, Any]) -> str:
     """A call made wrongly, with the issues it may have meant."""
     if str(answer.get("tool") or "") == "devorg_loop":
-        return "I can only start or stop the loop. Nothing was done."
+        return "I can only start or stop the loop. Nothing was done. Say start or stop."
     candidates = data.get("candidates") or []
     if not candidates:
         return "That is not an issue number I can use. Nothing was sent. Say the issue number again."
@@ -471,7 +471,9 @@ REFUSAL_SAYS: dict[str, RefusalSay] = {
     "code_unknown": _said(
         "I have no open question for that yes. Nothing was done. Tell me again what you want done."
     ),
-    "code_used": _said("That was already done. Nothing was done twice."),
+    "code_used": _said(
+        "That was already done. Nothing was done twice. Ask me for the status to hear where it stands."
+    ),
     "no_token": _said(_PHONE_REFUSED_SAY),
     "not_voice": _refuse_not_voice,
     "decide_class": _refuse_decide_class,
@@ -563,8 +565,8 @@ def _bad_input_say(answer: dict[str, Any]) -> str:
     """A call made wrongly, with the step that would fit."""
     tool = answer.get("tool")
     if tool == "devorg_recap":
-        return "I can recap today, last night, or yesterday. Nothing was read."
-    return "That is not an issue number I can use. Nothing was read."
+        return "That is not a time I can recap. Nothing was read. Ask me for today, last night, or yesterday."
+    return "That is not an issue number I can use. Nothing was read. Say the issue number again."
 
 
 def _failure_say(answer: dict[str, Any]) -> str:

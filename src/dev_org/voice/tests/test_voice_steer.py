@@ -422,7 +422,7 @@ def test_starting_a_paused_loop_resumes_it_and_names_the_cause(tmp_path: pathlib
             {"action": "pause"},
             "bad_input",
             "bad_input",
-            "I can only start or stop the loop. Nothing was done.",
+            "I can only start or stop the loop. Nothing was done. Say start or stop.",
         ),
         (
             "devorg_answer",
