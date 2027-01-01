@@ -158,6 +158,8 @@ class Summary:
     against: Counter[str] = field(default_factory=Counter)
     #: Imports into a higher layer, as ``file: target`` below the package.
     upward: set[str] = field(default_factory=set)
+    #: Sideways pairs, in the domain order, from a folder the move leaves without uses.
+    unlisted: set[str] = field(default_factory=set)
 
 
 def git(*args: str, capture: bool = True) -> str:
@@ -1784,6 +1786,8 @@ def _targets(path: Path) -> set[str]:
 #: Domain folders whose code reaches names its providers do not offer: the move gives them no
 #: uses, so the import check stays off there as it was before the move.
 UNCHECKED = frozenset({"service/delivery", "service/hosts", "service/board", "service/journal"})
+#: Why a sideways pair from such a folder is allowed.
+UNLISTED_REASON = "in the domain order; the folder lists no uses yet, so its import check stays off"
 #: The patches that fix what no rule of the script can, one per cause, applied after the rewrite.
 FIXUPS = Path("scripts") / "folder_move_fixups"
 
@@ -1828,6 +1832,11 @@ def add_domain_modules(summary: Summary) -> list[Path]:
                     use = _use_of(target, own, layer, rank, order, index, summary, path)
                     if use:
                         uses.add(use)
+            if f"{layer}/{domain}" in UNCHECKED:
+                siblings = {f"{PACKAGE}.{layer}.{other}": other for other in domains}
+                summary.unlisted |= {
+                    f"{layer}/{domain} -> {layer}/{siblings[u]}" for u in uses if u in siblings
+                }
             lines = [
                 f"# {domains[domain]}",
                 "# A domain folder of ADR-DEV-047. It may import a sibling domain of its layer only",
@@ -1896,14 +1905,14 @@ def write_exceptions(summary: Summary) -> bool:
     folder-import guard lists each with its reason, and the lists may only
     shrink.
     """
-    if not GUARD.is_file() or not (summary.against or summary.upward):
+    if not GUARD.is_file() or not (summary.against or summary.upward or summary.unlisted):
         return False
     text = GUARD.read_text()
     reason = "imports against the domain order, kept by the move; cut after it (ADR-DEV-047)"
     sideways = "".join(
         f'    "{pair}":\n        "{count} import{"s" if count > 1 else ""} {reason}",\n'
         for pair, count in sorted(summary.against.items())
-    )
+    ) + "".join(f'    "{pair}":\n        "{UNLISTED_REASON}",\n' for pair in sorted(summary.unlisted))
     upward = "".join(
         f'    "{line}":\n        "imports a higher layer, kept by the move; cut after it (ADR-DEV-047)",\n'
         for line in sorted(summary.upward)
