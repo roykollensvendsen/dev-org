@@ -224,6 +224,11 @@ def loop_stop_path(root: Path | str | None = None) -> Path:
     return _root(root) / "loop-stop"
 
 
+def loop_pause_path(root: Path | str | None = None) -> Path:
+    """The operator's pause for planned work: while it exists the night watch starts no loop."""
+    return _root(root) / "loop-paused.json"
+
+
 def loop_draining_path(root: Path | str | None = None) -> Path:
     """The in-flight issues a restarting loop still finishes, so a fresh loop leaves them alone."""
     return _root(root) / "loop-draining"
