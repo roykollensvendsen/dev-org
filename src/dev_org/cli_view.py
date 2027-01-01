@@ -426,6 +426,11 @@ def needed_count(count: int, *, complete: bool = True) -> str:
     return f"{number} {'needs' if count == 1 else 'need'} you"
 
 
+def needs_you_line(count: int) -> str:
+    """The closing line of ``answer`` and ``stop``: ``N need you now``, also when N is 0 (CLI-R25)."""
+    return f"{needed_count(count)} now"
+
+
 def unknown(since: datetime | None = None) -> str:
     """A fact only a lost source knows: ``unknown since 09:28``, never zero."""
     return f"unknown since {clock(since)}" if since is not None else "unknown"
