@@ -1,0 +1,2754 @@
+diff --git a/src/dev_org/adapters/agents/tests/test_core_engine_contract.py b/src/dev_org/adapters/agents/tests/test_core_engine_contract.py
+index 201a0e23e..7b360e859 100644
+--- a/src/dev_org/adapters/agents/tests/test_core_engine_contract.py
++++ b/src/dev_org/adapters/agents/tests/test_core_engine_contract.py
+@@ -58,10 +58,12 @@ def test_no_core_module_imports_the_engine_contract_from_the_agents() -> None:
+ 
+ def test_the_guard_catches_every_form_of_the_old_import(tmp_path: pathlib.Path) -> None:
+     (tmp_path / "deep").mkdir()
+-    (tmp_path / "a.py").write_text("from dev_org.agents.protocol import EngineError\n")
+-    (tmp_path / "deep" / "b.py").write_text("def f():\n    from dev_org.agents import protocol\n")
+-    (tmp_path / "c.py").write_text("import dev_org.agents.protocol\n")
+-    (tmp_path / "fine.py").write_text("from dev_org.core.adapter_contracts.engine import EngineError\n")
++    (tmp_path / "a.py").write_text("from dev_org.adapters.agents.protocol import EngineError\n")
++    (tmp_path / "deep" / "b.py").write_text("def f():\n    from dev_org.adapters.agents import protocol\n")
++    (tmp_path / "c.py").write_text("import dev_org.adapters.agents.protocol\n")
++    (tmp_path / "fine.py").write_text(
++        "from dev_org.model.contracts.adapter_contracts.engine import EngineError\n"
++    )
+     assert old_address_readers(tmp_path) == ["a.py", "c.py", "deep/b.py"]
+ 
+ 
+diff --git a/src/dev_org/adapters/agents/tests/test_refill_drafts_beyond_epic.py b/src/dev_org/adapters/agents/tests/test_refill_drafts_beyond_epic.py
+index 3caa18c2e..dfd71c98f 100644
+--- a/src/dev_org/adapters/agents/tests/test_refill_drafts_beyond_epic.py
++++ b/src/dev_org/adapters/agents/tests/test_refill_drafts_beyond_epic.py
+@@ -250,15 +250,17 @@ def test_the_kept_quality_document_becomes_the_refills_hotspot_list() -> None:
+         "modules": [
+             {"module": "quiet", "changes": 0, "over_10": 0, "complex": {"over_10": []}},
+             {
+-                "module": "agents",
++                "module": "adapters.agents",
+                 "changes": 4,
+                 "over_10": 1,
+-                "complex": {"over_10": [{"function": "agents/session_history.py:render", "complexity": 16}]},
++                "complex": {
++                    "over_10": [{"function": "adapters/agents/session_history.py:render", "complexity": 16}]
++                },
+             },
+         ]
+     }
+     assert hotspots_of(doc) == [
+-        Hotspot("agents", (("src/dev_org/adapters/agents/session_history.py", "render", 16),))
++        Hotspot("adapters.agents", (("src/dev_org/adapters/agents/session_history.py", "render", 16),))
+     ]
+     assert hotspots_of(None) == []
+ 
+diff --git a/src/dev_org/adapters/gateway/github/tests/test_conflict_resolve_guides.py b/src/dev_org/adapters/gateway/github/tests/test_conflict_resolve_guides.py
+index fe2e45663..b0b14f61f 100644
+--- a/src/dev_org/adapters/gateway/github/tests/test_conflict_resolve_guides.py
++++ b/src/dev_org/adapters/gateway/github/tests/test_conflict_resolve_guides.py
+@@ -66,7 +66,7 @@ def _diverged(
+     _git(repo, "init", "-b", "main")
+     _git(repo, "config", "user.email", "t@example.org")
+     _git(repo, "config", "user.name", "t")
+-    (repo / "src" / "dev_org" / "agents").mkdir(parents=True)
++    (repo / "src" / "dev_org" / "adapters" / "agents").mkdir(parents=True)
+     _write(repo, GUIDE, base_text)
+     _write(repo, "code.py", "x = 1\n")
+     _git(repo, "add", "-A")
+diff --git a/src/dev_org/adapters/gateway/github/tests/test_conflict_resolve_module_lists.py b/src/dev_org/adapters/gateway/github/tests/test_conflict_resolve_module_lists.py
+index a4eafc1d6..1ae7b1011 100644
+--- a/src/dev_org/adapters/gateway/github/tests/test_conflict_resolve_module_lists.py
++++ b/src/dev_org/adapters/gateway/github/tests/test_conflict_resolve_module_lists.py
+@@ -64,7 +64,7 @@ def _commit(repo: pathlib.Path, text: str, message: str) -> None:
+ def _diverged(tmp_path: pathlib.Path, main_text: str = MAIN, branch_text: str = BRANCH) -> pathlib.Path:
+     """A repository whose ``work`` branch and ``main`` each changed one module file."""
+     repo = tmp_path / "repo"
+-    (repo / "src" / "dev_org" / "backlog").mkdir(parents=True)
++    (repo / "src" / "dev_org" / "foundation" / "archive" / "backlog").mkdir(parents=True)
+     _git(repo, "init", "-b", "main")
+     _git(repo, "config", "user.email", "t@example.org")
+     _git(repo, "config", "user.name", "t")
+@@ -111,14 +111,14 @@ def test_the_rebase_replays_pr_5143_and_keeps_both_test_names(tmp_path: pathlib.
+     rebase_taking_main(str(repo), frozenset(), base="main")
+     text = (repo / MODULE).read_text(encoding="utf-8")
+     assert text == JOINED
+-    assert "src/dev_org/backlog/tests/test_backlog_restore.py" in text
++    assert "src/dev_org/foundation/archive/backlog/tests/test_backlog_restore.py" in text
+     assert "tests/test_backlog_differences.py" in text
+     assert _git(repo, "merge-base", "HEAD", "main").strip() == _git(repo, "rev-parse", "main").strip()
+ 
+ 
+ def test_a_clash_elsewhere_in_a_module_file_still_aborts_the_rebase(tmp_path: pathlib.Path) -> None:
+-    main = BASE.replace('"dev_org.backlog"', '"dev_org.backlog_main"')
+-    branch = BASE.replace('"dev_org.backlog"', '"dev_org.backlog_work"')
++    main = BASE.replace('"dev_org.foundation.archive.backlog"', '"dev_org.foundation.archive.backlog_main"')
++    branch = BASE.replace('"dev_org.foundation.archive.backlog"', '"dev_org.foundation.archive.backlog_work"')
+     repo = _diverged(tmp_path, main, branch)
+     before = _git(repo, "rev-parse", "HEAD")
+     with pytest.raises(RuntimeError, match=r"module\.toml"):
+diff --git a/src/dev_org/adapters/gateway/tests/test_core_gateway_imports.py b/src/dev_org/adapters/gateway/tests/test_core_gateway_imports.py
+index 0b0b2ff8d..3be87659a 100644
+--- a/src/dev_org/adapters/gateway/tests/test_core_gateway_imports.py
++++ b/src/dev_org/adapters/gateway/tests/test_core_gateway_imports.py
+@@ -50,9 +50,14 @@ def test_the_core_imports_of_the_gateway_only_go_down() -> None:
+ 
+ def test_a_new_core_import_of_the_gateway_is_counted(tmp_path: pathlib.Path) -> None:
+     """A planted import, at the top or inside a type-checking block, is counted."""
+-    (tmp_path / "a.py").write_text("from dev_org.gateway.protocol import BoardAdapter\n")
+-    (tmp_path / "b.py").write_text("if True:\n    import dev_org.gateway.local\nimport dev_org.state\n")
+-    assert gateway_imports(tmp_path) == ["a.py: dev_org.gateway.protocol", "b.py: dev_org.gateway.local"]
++    (tmp_path / "a.py").write_text("from dev_org.adapters.gateway.protocol import BoardAdapter\n")
++    (tmp_path / "b.py").write_text(
++        "if True:\n    import dev_org.adapters.gateway.local\nimport dev_org.foundation.state\n"
++    )
++    assert gateway_imports(tmp_path) == [
++        "a.py: dev_org.adapters.gateway.protocol",
++        "b.py: dev_org.adapters.gateway.local",
++    ]
+ 
+ 
+ def test_the_gateway_re_exports_the_core_conflict_contract() -> None:
+diff --git a/src/dev_org/adapters/gateway/tests/test_status_door.py b/src/dev_org/adapters/gateway/tests/test_status_door.py
+index 9038e92ec..db855f738 100644
+--- a/src/dev_org/adapters/gateway/tests/test_status_door.py
++++ b/src/dev_org/adapters/gateway/tests/test_status_door.py
+@@ -118,16 +118,16 @@ def test_the_door_check_names_a_core_module_imported_past_it(tmp_path: pathlib.P
+     """The check catches each import form that reaches past the door."""
+     source = tmp_path / "gatherer.py"
+     source.write_text(
+-        "from dev_org.core import board, status_door\n"
+-        "import dev_org.core.work_view\n"
+-        "from dev_org.core.flow import rate\n"
+-        "from dev_org.core.status_door import BoardIssue\n",
++        "from dev_org.core.board.issues import show, status_door\n"
++        "import dev_org.core.board.issues.work_view\n"
++        "from dev_org.core.observe.flow.flow import rate\n"
++        "from dev_org.core.board.issues.status_door import BoardIssue\n",
+         encoding="utf-8",
+     )
+     assert sorted(_core_reads_past_the_door(source)) == [
+-        "dev_org.core.board",
+-        "dev_org.core.flow",
+-        "dev_org.core.work_view",
++        "dev_org.core.board.issues.show",
++        "dev_org.core.board.issues.work_view",
++        "dev_org.core.observe.flow.flow.rate",
+     ]
+ 
+ 
+diff --git a/src/dev_org/core/delivery/steps/delivery/tests/test_delivery_check_box.py b/src/dev_org/core/delivery/steps/delivery/tests/test_delivery_check_box.py
+index d76b099b8..df6c98d45 100644
+--- a/src/dev_org/core/delivery/steps/delivery/tests/test_delivery_check_box.py
++++ b/src/dev_org/core/delivery/steps/delivery/tests/test_delivery_check_box.py
+@@ -262,7 +262,7 @@ def test_a_change_in_the_views_folder_checks_only_that_folders_tests(
+     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+ ) -> None:
+     """From the branch's changed files, through the sealed box, to the test command itself."""
+-    tree = _delivered(tmp_path, "src/dev_org/tui/app.py", "src/dev_org/tui/tests/test_new.py")
++    tree = _delivered(tmp_path, "src/dev_org/entries/tui/app.py", "src/dev_org/entries/tui/tests/test_new.py")
+ 
+     line, result = _suite_line(tmp_path, monkeypatch, tree)
+ 
+@@ -274,7 +274,7 @@ def test_a_module_and_its_named_test_changed_together_check_the_same_tests_as_ci
+     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+ ) -> None:
+     """The view names a test in the shared folder; CI's own script and the box agree on it (issue #3021)."""
+-    changed = ["src/dev_org/tui/app.py", "src/dev_org/tui/tests/test_tui_owns_its_folder.py"]
++    changed = ["src/dev_org/entries/tui/app.py", "src/dev_org/entries/tui/tests/test_tui_owns_its_folder.py"]
+     tree = _delivered(tmp_path, *changed)
+     in_ci = subprocess.run(
+         [sys.executable, str(ROOT / "scripts/ci_changes.py"), "pull_request"],
+@@ -293,12 +293,12 @@ def test_a_module_and_its_named_test_changed_together_check_the_same_tests_as_ci
+     assert set(VIEW_TESTS) <= set(ci_tests.removeprefix("tests=").split())
+ 
+ 
+-@pytest.mark.parametrize("other", ["src/dev_org/service.py", "src/dev_org/tui/module.toml", "README.md"])
++@pytest.mark.parametrize("other", ["src/dev_org/cli.py", "src/dev_org/entries/tui/module.toml", "README.md"])
+ def test_a_change_the_rule_cannot_narrow_checks_the_whole_suite(
+     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, other: str
+ ) -> None:
+     """Code outside every module, a changed declaration, or no code at all."""
+-    inside = [] if other == "README.md" else ["src/dev_org/tui/app.py"]
++    inside = [] if other == "README.md" else ["src/dev_org/entries/tui/app.py"]
+     tree = _delivered(tmp_path, *inside)
+     with (tree / other).open("a") as file:
+         file.write("# changed\n")
+@@ -317,7 +317,7 @@ def test_a_file_moved_out_of_no_module_checks_the_whole_suite(
+     """The old path counts too, as in CI."""
+     tree = _delivered(tmp_path, "src/dev_org/loose.py")
+     _git(tree, "branch", "-f", "main")
+-    _git(tree, "mv", "src/dev_org/loose.py", "src/dev_org/tui/loose.py")
++    _git(tree, "mv", "src/dev_org/loose.py", "src/dev_org/entries/tui/loose.py")
+     _git(tree, "commit", "-m", "move")
+ 
+     assert _suite_line(tmp_path, monkeypatch, tree)[1]["tests"] == []
+@@ -331,11 +331,11 @@ def _engine_start(
+     tmp_path: pathlib.Path, *, expected: str, whole: int | None
+ ) -> tuple[str, dict[str, object]]:
+     """The budget a real attempt gives its engine for an issue expecting this file, and what it recorded."""
+-    tree = _delivered(tmp_path, "src/dev_org/tui/app.py")
++    tree = _delivered(tmp_path, "src/dev_org/entries/tui/app.py")
+     measured = {
+-        "src/dev_org/tui/tests/test_a.py::test_a": 10,
+-        "src/dev_org/tui/tests/test_tui_owns_its_folder.py::test_b": 4,
+-        "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py::test_d": 3,
++        "src/dev_org/entries/tui/tests/test_a.py::test_a": 10,
++        "src/dev_org/entries/tui/tests/test_tui_owns_its_folder.py::test_b": 4,
++        "src/dev_org/core/delivery/steps/delivery/tests/test_durations_cover_the_suite.py::test_d": 3,
+         "tests/test_tui_suite_time.py::test_e": 3,
+         "tests/test_other.py::test_c": 80,
+     }
+@@ -366,7 +366,7 @@ def test_the_time_kept_is_the_chosen_tests_share_of_the_measured_time(
+     tmp_path: pathlib.Path, whole: int | None, kept: int
+ ) -> None:
+     """The view's tests take a fifth of the suite, so the engine gets the other four fifths back."""
+-    budget, record = _engine_start(tmp_path, expected="src/dev_org/tui/app.py", whole=whole)
++    budget, record = _engine_start(tmp_path, expected="src/dev_org/entries/tui/app.py", whole=whole)
+ 
+     assert record["tests"] == VIEW_TESTS
+     assert record["checks_time_s"] == kept
+@@ -379,7 +379,7 @@ def test_a_change_outside_every_module_keeps_the_whole_suites_time(
+     tmp_path: pathlib.Path, whole: int | None, reserved: int
+ ) -> None:
+     """The kept time never shrinks for a check that runs everything."""
+-    budget, record = _engine_start(tmp_path, expected="src/dev_org/service.py", whole=whole)
++    budget, record = _engine_start(tmp_path, expected="src/dev_org/cli.py", whole=whole)
+ 
+     assert record["tests"] == []
+     assert budget == f"{1800 - reserved}s"
+diff --git a/src/dev_org/core/delivery/steps/delivery/tests/test_durations_cover_the_suite.py b/src/dev_org/core/delivery/steps/delivery/tests/test_durations_cover_the_suite.py
+index cceeee955..e3359a508 100644
+--- a/src/dev_org/core/delivery/steps/delivery/tests/test_durations_cover_the_suite.py
++++ b/src/dev_org/core/delivery/steps/delivery/tests/test_durations_cover_the_suite.py
+@@ -154,7 +154,7 @@ def test_four_groups_junit_times_cover_every_test_they_ran(tmp_path: Path) -> No
+ 
+ def _view_module(root: Path) -> None:
+     """Declare ``src/view/tests`` as the terminal view's tests in a made-up suite."""
+-    module = root / "src" / "dev_org" / "tui" / "module.toml"
++    module = root / "src" / "dev_org" / "entries" / "tui" / "module.toml"
+     module.parent.mkdir(parents=True)
+     module.write_text('[module]\ntests = ["src/view/tests"]\n', encoding="utf-8")
+ 
+diff --git a/src/dev_org/core/delivery/steps/delivery/tests/test_local_tests_guards.py b/src/dev_org/core/delivery/steps/delivery/tests/test_local_tests_guards.py
+index 37b2ce62c..a4003143c 100644
+--- a/src/dev_org/core/delivery/steps/delivery/tests/test_local_tests_guards.py
++++ b/src/dev_org/core/delivery/steps/delivery/tests/test_local_tests_guards.py
+@@ -17,13 +17,13 @@ FOLDER_SIZE = "tests/test_folder_size.py"
+ def _project(root: pathlib.Path) -> pathlib.Path:
+     """A checkout with two modules, of which only ``steer`` has a module-list test."""
+     for module in ("steer", "clock"):
+-        (root / "src" / "dev_org" / module).mkdir(parents=True)
+-        (root / "src" / "dev_org" / module / "__init__.py").write_text("X = 1\n", encoding="utf-8")
++        (root / "src" / "dev_org" / "service" / "delivery" / module).mkdir(parents=True)
++        (root / "src" / "dev_org" / "service" / "delivery" / module / "__init__.py").write_text("X = 1\n")
+     (root / "tests").mkdir()
+     (root / STEER_LIST).parent.mkdir(parents=True)
+     (root / TIME_LIMIT).write_text("", encoding="utf-8")
+     # The list test imports its module, so a change elsewhere does not reach it.
+-    (root / STEER_LIST).write_text("from dev_org import steer\n", encoding="utf-8")
++    (root / STEER_LIST).write_text("from dev_org.service.delivery import steer\n", encoding="utf-8")
+     return root
+ 
+ 
+@@ -33,14 +33,14 @@ def test_the_git_time_limit_guard_is_one_of_the_guards() -> None:
+ 
+ def test_a_steer_change_runs_its_module_list_test_and_the_time_limit_guard(tmp_path: pathlib.Path) -> None:
+     root = _project(tmp_path)
+-    chosen = local_tests.local_tests(["src/dev_org/steer/__init__.py"], root)
++    chosen = local_tests.local_tests(["src/dev_org/service/delivery/steer/__init__.py"], root)
+     # The module's own tests folder holds its list test since the move (epic #5765).
+-    assert chosen == ("src/dev_org/steer/tests", STEER_LIST, TIME_LIMIT)
++    assert chosen == ("src/dev_org/service/delivery/steer/tests", STEER_LIST, TIME_LIMIT)
+ 
+ 
+ def test_a_module_without_a_list_test_runs_only_the_guard(tmp_path: pathlib.Path) -> None:
+     root = _project(tmp_path)
+-    assert local_tests.local_tests(["src/dev_org/clock/__init__.py"], root) == (TIME_LIMIT,)
++    assert local_tests.local_tests(["src/dev_org/service/delivery/clock/__init__.py"], root) == (TIME_LIMIT,)
+ 
+ 
+ def test_a_file_outside_the_modules_names_no_module_list_test(tmp_path: pathlib.Path) -> None:
+@@ -51,15 +51,15 @@ def test_a_file_outside_the_modules_names_no_module_list_test(tmp_path: pathlib.
+ def test_a_new_test_runs_every_module_list_test_though_no_module_changed(tmp_path: pathlib.Path) -> None:
+     """PR #5817 added a test that imports the voice module, and only CI saw its list lacked it."""
+     root = _project(tmp_path)
+-    voice_list = "src/dev_org/voice/tests/test_voice_module_tests.py"
++    voice_list = "src/dev_org/entries/voice/tests/test_voice_module_tests.py"
+     (root / voice_list).parent.mkdir(parents=True)
+     (root / voice_list).write_text("", encoding="utf-8")
+-    added = "src/dev_org/voice/tests/test_login_end_time.py"
+-    (root / added).write_text("from dev_org.voice.look import LookService\n", encoding="utf-8")
++    added = "src/dev_org/entries/voice/tests/test_login_end_time.py"
++    (root / added).write_text("from dev_org.entries.voice.look import LookService\n", encoding="utf-8")
+     chosen = local_tests.local_tests([added, "docs/login.md"], root)
+     assert {STEER_LIST, voice_list} <= set(chosen)
+     # The new test runs, named alone or through its module's tests folder.
+-    assert {added, "src/dev_org/voice/tests"} & set(chosen)
++    assert {added, "src/dev_org/entries/voice/tests"} & set(chosen)
+ 
+ 
+ def test_the_folder_size_rule_is_one_of_the_guards() -> None:
+diff --git a/src/dev_org/core/delivery/steps/delivery/tests/test_refusal_error_place.py b/src/dev_org/core/delivery/steps/delivery/tests/test_refusal_error_place.py
+index efc0a41d2..3886706e5 100644
+--- a/src/dev_org/core/delivery/steps/delivery/tests/test_refusal_error_place.py
++++ b/src/dev_org/core/delivery/steps/delivery/tests/test_refusal_error_place.py
+@@ -24,7 +24,7 @@ def _imported_names(source: str) -> set[str]:
+             names.update(alias.name for alias in node.names)
+         elif isinstance(node, ast.ImportFrom):
+             # A relative import is resolved from the board loop's own package.
+-            package = ["dev_org", "core", "board_loop"]
++            package = ["dev_org", "core", "board", "loop", "board_loop"]
+             above = package[: len(package) - node.level + 1] if node.level else []
+             parts = [*above, *filter(None, [node.module])]
+             names.update(".".join([*parts, alias.name]) for alias in node.names)
+@@ -51,7 +51,7 @@ def test_every_form_of_runner_import_is_seen() -> None:
+         "from dev_org.core.delivery.steps import delivery",
+         "from dev_org.core.delivery.steps.delivery import DeliveryRunner",
+         "from dev_org.core.delivery.steps.delivery.errors import DeliveryError",
+-        "from ..delivery import DeliveryRunner",
++        "from ....delivery.steps.delivery import DeliveryRunner",
+     ):
+         assert _runner_imports(line), line
+     assert not _runner_imports("from dev_org.model.contracts.delivery_error import DeliveryRefusedError")
+diff --git a/src/dev_org/core/delivery/steps/delivery/tests/test_unwired_by_imports.py b/src/dev_org/core/delivery/steps/delivery/tests/test_unwired_by_imports.py
+index 245480633..daf33d01a 100644
+--- a/src/dev_org/core/delivery/steps/delivery/tests/test_unwired_by_imports.py
++++ b/src/dev_org/core/delivery/steps/delivery/tests/test_unwired_by_imports.py
+@@ -93,18 +93,22 @@ def test_an_imported_new_module_files_nothing(tmp_path: pathlib.Path) -> None:
+ 
+ def test_an_entry_point_the_issue_names_is_not_reported(tmp_path: pathlib.Path) -> None:
+     """AC2: a command and a module a ``module.toml`` provides, named in expected files, are not reported."""
+-    toml = '[module]\nprovides = [{ contract = "g", names = ["dev_org.gateway.port"] }]\n'
++    toml = '[module]\nprovides = [{ contract = "g", names = ["dev_org.adapters.gateway.port"] }]\n'
+     root = _tree(
+         tmp_path,
+         {
+-            "src/dev_org/commands/refill.py": "def main() -> None: ...\n",
+-            "src/dev_org/gateway/port.py": "class Port: ...\n",
+-            "src/dev_org/gateway/module.toml": toml,
++            "src/dev_org/entries/commands/refill.py": "def main() -> None: ...\n",
++            "src/dev_org/adapters/gateway/port.py": "class Port: ...\n",
++            "src/dev_org/adapters/gateway/module.toml": toml,
+             "src/dev_org/core/loose.py": "Z = 3\n",
+         },
+     )
+-    added = ["src/dev_org/commands/refill.py", "src/dev_org/gateway/port.py", "src/dev_org/core/loose.py"]
+-    expected = ["src/dev_org/commands/refill.py", "src/dev_org/gateway/port.py"]
++    added = [
++        "src/dev_org/entries/commands/refill.py",
++        "src/dev_org/adapters/gateway/port.py",
++        "src/dev_org/core/loose.py",
++    ]
++    expected = ["src/dev_org/entries/commands/refill.py", "src/dev_org/adapters/gateway/port.py"]
+ 
+     assert unimported_modules(root, added, expected) == ("src/dev_org/core/loose.py",)
+-    assert unimported_modules(root, added[:1], ()) == ("src/dev_org/commands/refill.py",)
++    assert unimported_modules(root, added[:1], ()) == ("src/dev_org/entries/commands/refill.py",)
+diff --git a/src/dev_org/core/merge/gate/comments/tests/test_comments_take_no_whole_store.py b/src/dev_org/core/merge/gate/comments/tests/test_comments_take_no_whole_store.py
+index 15a2c15af..699df0d6f 100644
+--- a/src/dev_org/core/merge/gate/comments/tests/test_comments_take_no_whole_store.py
++++ b/src/dev_org/core/merge/gate/comments/tests/test_comments_take_no_whole_store.py
+@@ -50,13 +50,13 @@ def test_the_quality_report_lists_no_comments_or_split_file_as_taking_the_whole_
+     root = pathlib.Path(str(dev_org.__file__)).parent
+     adapter = PythonAdapter()
+     facts = [adapter.read(root, path) for path in _part_files()]
+-    assert {str(fact.path).split("/")[1] for fact in facts} == {"comments", "split"}
++    assert {str(fact.path).rsplit("/", 2)[-2] for fact in facts} == {"comments", "split"}
+     assert quality_history.whole_store(facts) == []
+-    wide = tmp_path / "dev_org" / "core" / "split"
++    wide = tmp_path / "dev_org" / "core" / "plan" / "slices" / "split"
+     wide.mkdir(parents=True)
+-    (wide / "wide.py").write_text("from dev_org.state import Store\n", encoding="utf-8")
++    (wide / "wide.py").write_text("from dev_org.foundation.state import Store\n", encoding="utf-8")
+     assert quality_history.whole_store([adapter.read(tmp_path / "dev_org", wide / "wide.py")]) == [
+-        "core/split/wide.py"
++        "core/plan/slices/split/wide.py"
+     ]
+ 
+ 
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_move_layers.py b/src/dev_org/core/observe/quality/quality/tests/test_move_layers.py
+index 2a327a750..b4823ddb5 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_move_layers.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_move_layers.py
+@@ -38,11 +38,19 @@ def run() -> str:
+ def _tree(root: Path) -> None:
+     """A dev_org tree: a command in the top layer and an empty module in the agents layer."""
+     pkg = root / "src" / "dev_org"
+-    for folder in (pkg, pkg / "commands", pkg / "agents"):
++    for folder in (
++        pkg,
++        pkg / "entries",
++        pkg / "entries" / "commands",
++        pkg / "adapters",
++        pkg / "adapters" / "agents",
++    ):
+         folder.mkdir(parents=True, exist_ok=True)
+         (folder / "__init__.py").write_text("")
+-    (pkg / "commands" / "tool.py").write_text(_COMMAND)
+-    (pkg / "agents" / "helper.py").write_text('"""The target."""\n\nfrom __future__ import annotations\n')
++    (pkg / "entries" / "commands" / "tool.py").write_text(_COMMAND)
++    (pkg / "adapters" / "agents" / "helper.py").write_text(
++        '"""The target."""\n\nfrom __future__ import annotations\n'
++    )
+ 
+ 
+ def test_a_move_keeps_type_only_imports_and_names_the_upward_import_it_made(
+@@ -51,14 +59,17 @@ def test_a_move_keeps_type_only_imports_and_names_the_upward_import_it_made(
+     pytest.importorskip("rope")
+     _tree(tmp_path)
+     monkeypatch.chdir(tmp_path)
+-    args = ["move", "src/dev_org/commands/tool.py", "helper", "src/dev_org/agents/helper.py"]
++    args = ["move", "src/dev_org/entries/commands/tool.py", "helper", "src/dev_org/adapters/agents/helper.py"]
+     assert cli.main(args) == 1
+     out = capsys.readouterr().out
+-    target = (tmp_path / "src" / "dev_org" / "agents" / "helper.py").read_text()
++    target = (tmp_path / "src" / "dev_org" / "adapters" / "agents" / "helper.py").read_text()
+     assert "if TYPE_CHECKING:\n    from pathlib import Path\n" in target
+     assert "def helper" in target
+-    line = next(n for n, text in enumerate(target.splitlines(), 1) if "dev_org.commands.tool" in text)
+-    assert f"upward import created: src/dev_org/agents/helper.py:{line} imports commands.tool" in out
++    line = next(n for n, text in enumerate(target.splitlines(), 1) if "dev_org.entries.commands.tool" in text)
++    assert (
++        f"upward import created: src/dev_org/adapters/agents/helper.py:{line} imports entries.commands.tool"
++        in out
++    )
+ 
+ 
+ def test_a_move_that_creates_no_upward_import_exits_zero(
+@@ -66,9 +77,21 @@ def test_a_move_that_creates_no_upward_import_exits_zero(
+ ) -> None:
+     pytest.importorskip("rope")
+     _tree(tmp_path)
+-    (tmp_path / "src" / "dev_org" / "commands" / "other.py").write_text('"""Another command."""\n')
++    (tmp_path / "src" / "dev_org" / "entries" / "commands" / "other.py").write_text(
++        '"""Another command."""\n'
++    )
+     monkeypatch.chdir(tmp_path)
+-    assert cli.main(["move", "src/dev_org/commands/tool.py", "helper", "src/dev_org/commands/other.py"]) == 0
++    assert (
++        cli.main(
++            [
++                "move",
++                "src/dev_org/entries/commands/tool.py",
++                "helper",
++                "src/dev_org/entries/commands/other.py",
++            ]
++        )
++        == 0
++    )
+     assert "upward import created" not in capsys.readouterr().out
+ 
+ 
+@@ -78,24 +101,28 @@ def _facts(path: str, *imports: str) -> FileFacts:
+ 
+ 
+ def test_created_leaves_out_upward_imports_the_files_already_held() -> None:
+-    known = {"agents", "commands.tool", "model.board.board"}
+-    before = [_facts("agents/a.py", "core.board.Board")]
+-    after = [_facts("agents/a.py", "core.board.Board", "commands.tool.NAME")]
+-    assert moved_upward.created(before, after, known, CLEAN) == ["agents/a.py:2 imports commands.tool"]
++    known = {"adapters.agents", "entries.commands.tool", "model.board.board"}
++    before = [_facts("adapters/agents/a.py", "model.board.board.Board")]
++    after = [_facts("adapters/agents/a.py", "model.board.board.Board", "entries.commands.tool.NAME")]
++    created = moved_upward.created(before, after, known, CLEAN)
++    assert created == ["adapters/agents/a.py:2 imports entries.commands.tool"]
+ 
+ 
+ def test_upward_in_finds_nothing_when_the_profile_has_no_layers() -> None:
+-    files = [_facts("agents/a.py", "commands.tool.NAME")]
+-    assert moved_upward.upward_in(files, {"agents", "commands.tool"}, Profile(ranks={})) == []
++    files = [_facts("adapters/agents/a.py", "entries.commands.tool.NAME")]
++    assert (
++        moved_upward.upward_in(files, {"adapters.agents", "entries.commands.tool"}, Profile(ranks={})) == []
++    )
+ 
+ 
+ def _declared_tree(root: Path, uses: str) -> None:
+     """A command module that declares ``uses``, and a declared target module beside it."""
+     _tree(root)
+     pkg = root / "src" / "dev_org"
+-    (pkg / "commands" / "module.toml").write_text(f'[module]\nname = "dev_org.commands"\nuses = [{uses}]\n')
+-    (pkg / "agents" / "module.toml").write_text('[module]\nname = "dev_org.agents"\nuses = []\n')
+-    (pkg / "commands" / "tool.py").write_text(_COMMAND + "\n\ndef use() -> str:\n    return helper(None)\n")
++    commands, agents = pkg / "entries" / "commands", pkg / "adapters" / "agents"
++    (commands / "module.toml").write_text(f'[module]\nname = "dev_org.entries.commands"\nuses = [{uses}]\n')
++    (agents / "module.toml").write_text('[module]\nname = "dev_org.adapters.agents"\nuses = []\n')
++    (commands / "tool.py").write_text(_COMMAND + "\n\ndef use() -> str:\n    return helper(None)\n")
+ 
+ 
+ def test_a_move_names_an_import_the_module_does_not_declare(
+@@ -104,9 +131,21 @@ def test_a_move_names_an_import_the_module_does_not_declare(
+     pytest.importorskip("rope")
+     _declared_tree(tmp_path, "")
+     monkeypatch.chdir(tmp_path)
+-    assert cli.main(["move", "src/dev_org/commands/tool.py", "helper", "src/dev_org/agents/helper.py"]) == 1
++    assert (
++        cli.main(
++            [
++                "move",
++                "src/dev_org/entries/commands/tool.py",
++                "helper",
++                "src/dev_org/adapters/agents/helper.py",
++            ]
++        )
++        == 1
++    )
+     out = capsys.readouterr().out
+-    assert "undeclared import: dev_org.commands (tool.py) imports dev_org.agents.helper" in out
++    assert (
++        "undeclared import: dev_org.entries.commands (tool.py) imports dev_org.adapters.agents.helper" in out
++    )
+     assert "which it does not declare" in out
+ 
+ 
+@@ -114,8 +153,20 @@ def test_a_move_within_declared_modules_names_no_undeclared_import(
+     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+ ) -> None:
+     pytest.importorskip("rope")
+-    _declared_tree(tmp_path, '"dev_org.agents"')
+-    (tmp_path / "src" / "dev_org" / "commands" / "other.py").write_text('"""Another command."""\n')
++    _declared_tree(tmp_path, '"dev_org.adapters.agents"')
++    (tmp_path / "src" / "dev_org" / "entries" / "commands" / "other.py").write_text(
++        '"""Another command."""\n'
++    )
+     monkeypatch.chdir(tmp_path)
+-    assert cli.main(["move", "src/dev_org/commands/tool.py", "helper", "src/dev_org/commands/other.py"]) == 0
++    assert (
++        cli.main(
++            [
++                "move",
++                "src/dev_org/entries/commands/tool.py",
++                "helper",
++                "src/dev_org/entries/commands/other.py",
++            ]
++        )
++        == 0
++    )
+     assert "undeclared import" not in capsys.readouterr().out
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_quality_changes_from.py b/src/dev_org/core/observe/quality/quality/tests/test_quality_changes_from.py
+index a9963fbd5..4034383a5 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_quality_changes_from.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_quality_changes_from.py
+@@ -21,7 +21,7 @@ def _git(repo: Path, *args: str) -> str:
+ 
+ 
+ def _commit(repo: Path, n: int) -> str:
+-    path = repo / "src" / "dev_org" / "core" / "board.py"
++    path = repo / "src" / "dev_org" / "model" / "board" / "board.py"
+     path.parent.mkdir(parents=True, exist_ok=True)
+     path.write_text(f"X = {n}\n", encoding="utf-8")
+     _git(repo, "add", "-A")
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_quality_grouping_folders.py b/src/dev_org/core/observe/quality/quality/tests/test_quality_grouping_folders.py
+index 4079c500c..703eee0d5 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_quality_grouping_folders.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_quality_grouping_folders.py
+@@ -34,18 +34,18 @@ def renames() -> dict[str, str]:
+ #: Today's layout: core and commands are split, the rest are top-level modules.
+ TODAY = {
+     "__init__.py": "",
+-    "foundation/state/__init__.py": "class Store:\n    pass\n",
+-    "foundation/state/forms.py": "from dev_org.foundation.state import Store\n",
+-    "trace_records.py": "from dev_org.foundation.state import Store\n",
++    "state/__init__.py": "class Store:\n    pass\n",
++    "state/forms.py": "from dev_org.state import Store\n",
++    "trace_records.py": "from dev_org.state import Store\n",
+     "core/__init__.py": "",
+-    "model/names/labels.py": "from dev_org.foundation.state import forms\n",
+-    "core/merge/ci/ci_rerun.py": "from dev_org.model.names import labels\n",
+-    "core/delivery/steps/delivery/__init__.py": "from dev_org.core.delivery.steps.delivery import checks\n",
+-    "core/delivery/steps/delivery/checks.py": "from dev_org.core.merge.ci import ci_rerun\nfrom dev_org.foundation.state import trace_records\n",
+-    "service.py": "from dev_org.core.delivery.steps import delivery\n",
+-    "entries/commands/__init__.py": "",
+-    "entries/commands/work/__init__.py": "from dev_org.service.loop import service\n",
+-    "entries/commands/work/loop_drain.py": "from dev_org.entries.commands import work\n",
++    "core/labels.py": "from dev_org.state import forms\n",
++    "core/ci_rerun.py": "from dev_org.core import labels\n",
++    "core/delivery/__init__.py": "from dev_org.core.delivery import checks\n",
++    "core/delivery/checks.py": "from dev_org.core import ci_rerun\nfrom dev_org import trace_records\n",
++    "service.py": "from dev_org.core import delivery\n",
++    "commands/__init__.py": "",
++    "commands/work.py": "from dev_org import service\n",
++    "commands/loop_drain.py": "from dev_org.commands import work\n",
+ }
+ #: The same files after the move, each at the place the rename table gives it.
+ MOVED = {
+@@ -56,16 +56,16 @@ MOVED = {
+     "core/__init__.py": "",
+     "model/names/labels.py": "from dev_org.foundation.state import forms\n",
+     "core/merge/ci/ci_rerun.py": "from dev_org.model.names import labels\n",
+-    "core/delivery/steps/delivery/__init__.py": "from dev_org.core.delivery.steps.delivery.steps.delivery import checks\n",
++    "core/delivery/steps/delivery/__init__.py": "from dev_org.core.delivery.steps.delivery import checks\n",
+     "core/delivery/steps/delivery/checks.py": (
+-        "from dev_org.core.merge.steps.merge.ci import ci_rerun\nfrom dev_org.foundation.state import trace_records\n"
++        "from dev_org.core.merge.ci import ci_rerun\nfrom dev_org.foundation.state import trace_records\n"
+     ),
+-    "service/loop/service.py": "from dev_org.core.delivery.steps.delivery.steps import delivery\n",
++    "service/loop/service.py": "from dev_org.core.delivery.steps import delivery\n",
+     "entries/commands/__init__.py": "",
+     "entries/__init__.py": '"""What a person or another program starts."""\n',
+-    "core/merge/steps/merge/__init__.py": '"""Getting a pull request onto main."""\n',
++    "core/merge/__init__.py": '"""Getting a pull request onto main."""\n',
+     "core/merge/ci/__init__.py": '"""The CI runs of a pull request."""\n',
+-    "entries/commands/work/__init__.py": "from dev_org.service.loop.service.loop import service\n",
++    "entries/commands/work/__init__.py": "from dev_org.service.loop import service\n",
+     "entries/commands/work/loop_drain.py": "from dev_org.entries.commands import work\n",
+ }
+ 
+@@ -76,8 +76,8 @@ def _measure(tmp_path: Path, name: str, files: Mapping[str, str], *, groups: boo
+         (root / rel).parent.mkdir(parents=True, exist_ok=True)
+         (root / rel).write_text(text)
+     profile = CLEAN if groups else replace(CLEAN, groups={})
+-    if name == "moved":  # the commands folder the profile splits has moved too
+-        profile = replace(profile, split=("core", "entries.commands"))
++    if name != "moved":  # today's commands folder sat at the top, where the profile no longer splits
++        profile = replace(profile, split=("core", "commands"))
+     doc: dict[str, Any] = quality.measure(root, adapter=PythonAdapter(), profile=profile)
+     return doc
+ 
+@@ -109,7 +109,7 @@ def test_without_the_grouping_folders_the_moved_tree_collapses(tmp_path: Path) -
+ 
+ def test_a_file_named_like_a_grouped_folder_stays_in_its_package() -> None:
+     # core/delivery/checks.py is part of today's delivery package; only a checks/ folder is grouped.
+-    assert quality.module_of(Path("core/delivery/steps/delivery/checks.py")) == "core.delivery.steps.delivery"
++    assert quality.module_of(Path("core/delivery/checks.py")) == "core.delivery"
+     assert (
+         quality.module_of(Path("core/delivery/checks/module_tests.py")) == "core.delivery.checks.module_tests"
+     )
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_quality_measure.py b/src/dev_org/core/observe/quality/quality/tests/test_quality_measure.py
+index a9b088ded..31871f93f 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_quality_measure.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_quality_measure.py
+@@ -19,7 +19,7 @@ from dev_org.entries.cli import cli_shell
+ from dev_org.entries.commands import quality as command
+ from dev_org.model.contracts.adapter_contracts.language import Unit
+ 
+-CORE_A = """from dev_org.state import thing
++CORE_A = """from dev_org.foundation.state import thing
+ 
+ 
+ def f(x):
+@@ -34,9 +34,9 @@ def f(x):
+ def _checkout(tmp_path: Path) -> Path:
+     """A tiny dev_org tree: state imports cli, cli imports core.a, core.a imports state."""
+     root = tmp_path / "src" / "dev_org"
+-    (root / "state").mkdir(parents=True)
++    (root / "foundation" / "state").mkdir(parents=True)
+     (root / "core").mkdir()
+-    (root / "state" / "__init__.py").write_text("from dev_org import cli\n")
++    (root / "foundation" / "state" / "__init__.py").write_text("from dev_org import cli\n")
+     (root / "core" / "__init__.py").write_text("")
+     (root / "core" / "a.py").write_text(CORE_A)
+     (root / "cli.py").write_text("from dev_org.core import a\n")
+@@ -64,16 +64,16 @@ def test_measure_gives_modules_layers_and_system(tmp_path: Path) -> None:
+     cov = {"src/dev_org/core/a.py": {"summary": {"num_statements": 10, "covered_lines": 8}}}
+     doc = quality.measure(root, cov, adapter=PythonAdapter())
+     mods = {m["module"]: m for m in doc["modules"]}
+-    assert sorted(mods) == ["cli", "core.__init__", "core.a", "state"]
++    assert sorted(mods) == ["cli", "core.__init__", "core.a", "foundation.state"]
+     assert mods["core.a"]["layer"] == "core"
+     assert (mods["core.a"]["cc_max"], mods["core.a"]["lines"], mods["core.a"]["coverage"]) == (4, 9, 80.0)
+-    assert mods["state"]["upward_imports"] == 1
+-    assert mods["state"]["in_cycle"]
++    assert mods["foundation.state"]["upward_imports"] == 1
++    assert mods["foundation.state"]["in_cycle"]
+     assert not mods["core.__init__"]["in_cycle"]
+     assert (mods["cli"]["fan_in"], mods["cli"]["fan_out"]) == (1, 1)
+     assert [row["layer"] for row in doc["layers"]] == ["state", "core", "commands"]
+     system = doc["system"]
+-    assert system["module_cycles"] == [["cli", "core.a", "state"]]
++    assert system["module_cycles"] == [["cli", "core.a", "foundation.state"]]
+     assert (system["upward_imports"], system["modules_in_cycles"], system["coverage"]) == (1, 3, 80.0)
+     # three of four modules in one cycle reach far: propagation cost gives E, the old score C (issue #4150)
+     assert system["coupling_points"] == 4
+@@ -132,7 +132,7 @@ def test_record_keeps_the_whole_document_once(
+     kept = quality.kept_document(folder, head)
+     assert kept is not None
+     assert (kept["schema"], kept["commit"]) == ("dev-org.quality.v1", head)
+-    assert {m["module"] for m in kept["modules"]} == {"cli", "core.__init__", "core.a", "state"}
++    assert {m["module"] for m in kept["modules"]} == {"cli", "core.__init__", "core.a", "foundation.state"}
+     assert quality.kept_document(folder) == kept
+ 
+ 
+@@ -165,19 +165,21 @@ def test_a_module_in_the_zone_is_painful_only_when_it_changes_often(
+ 
+ def _layered_checkout(tmp_path: Path) -> Path:
+     """A core with a map-placed log, merge and board loop, two modules in a cycle, and a labels helper."""
+-    core = tmp_path / "src" / "dev_org" / "core"
++    package = tmp_path / "src" / "dev_org"
+     files = {
+-        "labels.py": "",
+-        "log/__init__.py": "",
+-        "log/store.py": "import json\n\nfrom dev_org.core.merge import gate\n",
+-        "merge.py": "from dev_org.core import labels, left\n",
+-        "left.py": "from dev_org.core import right\n",
+-        "right.py": "from dev_org.core import left\n",
+-        "board_loop.py": "from dev_org.core import log, merge\n",
+-        "report.py": "\n\ndef text():\n    from dev_org.core import board_loop\n",
++        "model/names/labels.py": "",
++        "core/observe/log/log/__init__.py": "",
++        "core/observe/log/log/store.py": "import json\n\nfrom dev_org.core.merge.steps.merge import gate\n",
++        "core/merge/steps/merge.py": "from dev_org.core import left\nfrom dev_org.model.names import labels\n",
++        "core/left.py": "from dev_org.core import right\n",
++        "core/right.py": "from dev_org.core import left\n",
++        "core/board/loop/board_loop.py": (
++            "from dev_org.core.merge.steps import merge\nfrom dev_org.core.observe.log import log\n"
++        ),
++        "core/observe/report/report.py": "\n\ndef text():\n    from dev_org.core.board.loop import board_loop\n",
+     }
+     for name, text in files.items():
+-        path = core / name
++        path = package / name
+         path.parent.mkdir(parents=True, exist_ok=True)
+         path.write_text(text)
+     return tmp_path
+@@ -197,10 +199,10 @@ def test_sublevels_are_printed_from_the_bottom_up(
+     assert lines[:6] == [
+         "layer core: 6 modules in 5 sub-levels, from the bottom up",
+         "sub-level 0 (2): core.left, core.right",
+-        "sub-level 1 (1): core.merge",
+-        "sub-level 2 (1): core.log",
+-        "sub-level 3 (1): core.board_loop",
+-        "sub-level 4 (1): core.report",
++        "sub-level 1 (1): core.merge.steps.merge",
++        "sub-level 2 (1): core.observe.log.log",
++        "sub-level 3 (1): core.board.loop.board_loop",
++        "sub-level 4 (1): core.observe.report.report",
+     ]
+ 
+ 
+@@ -210,8 +212,8 @@ def test_sublevels_list_each_import_up_the_map_s_order(
+     monkeypatch.chdir(_layered_checkout(tmp_path))
+     assert _sublevels(capsys, as_json=False).splitlines()[6:] == [
+         "imports that point up the module map's order: 2",
+-        "  core/log/store.py:3 imports core.merge",
+-        "  core/report.py:4 imports core.board_loop",
++        "  core/observe/log/log/store.py:3 imports core.merge.steps.merge",
++        "  core/observe/report/report.py:4 imports core.board.loop.board_loop",
+         "not checked, the module map's order does not name them: 2 of 6 modules",
+     ]
+ 
+@@ -224,14 +226,14 @@ def test_sublevels_and_upward_imports_of_a_sample_tree(
+     assert (found["schema"], found["layer"]) == ("dev-org.quality-sublevels.v1", "core")
+     assert found["sublevels"] == [
+         ["core.left", "core.right"],
+-        ["core.merge"],
+-        ["core.log"],
+-        ["core.board_loop"],
+-        ["core.report"],
++        ["core.merge.steps.merge"],
++        ["core.observe.log.log"],
++        ["core.board.loop.board_loop"],
++        ["core.observe.report.report"],
+     ]
+     assert [(e["file"], e["line"], e["to"]) for e in found["upward"]] == [
+-        ("core/log/store.py", 3, "core.merge"),
+-        ("core/report.py", 4, "core.board_loop"),
++        ("core/observe/log/log/store.py", 3, "core.merge.steps.merge"),
++        ("core/observe/report/report.py", 4, "core.board.loop.board_loop"),
+     ]
+     assert found["unplaced"] == ["core.left", "core.right"]
+ 
+@@ -253,7 +255,11 @@ def test_the_kept_document_carries_the_sublevels_the_tab_shows(
+         [["core.left", "core.right"]],
+     )
+     # merge is imported by log and board_loop, so it is the most used module of its sub-level.
+-    assert core["levels"][1] == {"level": 1, "modules": ["core.merge"], "users": {"core.merge": 2}}
++    assert core["levels"][1] == {
++        "level": 1,
++        "modules": ["core.merge.steps.merge"],
++        "users": {"core.merge.steps.merge": 2},
++    }
+ 
+ 
+ def test_sublevels_of_an_unknown_layer_name_the_real_ones(
+@@ -266,7 +272,7 @@ def test_sublevels_of_an_unknown_layer_name_the_real_ones(
+ 
+ 
+ def test_the_map_s_order_names_modules_that_exist() -> None:
+-    source = Path(quality.__file__).parents[2]
++    source = Path(quality.__file__).parents[4]
+     for layer, groups in quality_profile.CLEAN.sublevels.items():
+         for module in (m for group in groups for m in group):
+             assert (source / module.replace(".", "/")).is_dir(), module
+@@ -301,26 +307,31 @@ def test_kept_documents_are_pruned_oldest_first(tmp_path: Path) -> None:
+ def test_a_command_importing_the_gateway_is_one_shortcut(tmp_path: Path) -> None:
+     root = tmp_path / "src" / "dev_org"
+     files = {
+-        "commands/__init__.py": "",
+-        "commands/ship.py": "from dev_org.gateway import github\n",
+-        "commands/look.py": "from dev_org import service\n",
++        "entries/commands/__init__.py": "",
++        "entries/commands/ship.py": "from dev_org.adapters.gateway import github\n",
++        "entries/commands/look.py": "from dev_org.service.loop import service\n",
+         "core/__init__.py": "",
+-        "core/plan.py": "from dev_org.agents import protocol\n",
+-        "gateway/__init__.py": "",
+-        "gateway/github.py": "",
+-        "agents/__init__.py": "",
+-        "agents/protocol.py": "",
+-        "service.py": "",
++        "core/plan.py": "from dev_org.adapters.agents import protocol\n",
++        "adapters/gateway/__init__.py": "",
++        "adapters/gateway/github.py": "",
++        "adapters/agents/__init__.py": "",
++        "adapters/agents/protocol.py": "",
++        "service/loop/service.py": "",
+     }
+     for name, text in files.items():
+         (root / name).parent.mkdir(parents=True, exist_ok=True)
+         (root / name).write_text(text)
+     doc = quality.measure(root, None, adapter=PythonAdapter())
+     mods = {m["module"]: m for m in doc["modules"]}
+-    assert mods["commands.ship"]["shortcut_lines"] == [
+-        {"file": "commands/ship.py", "line": 1, "name": "gateway.github", "to": "gateway"}
++    assert mods["entries.commands.ship"]["shortcut_lines"] == [
++        {
++            "file": "entries/commands/ship.py",
++            "line": 1,
++            "name": "adapters.gateway.github",
++            "to": "adapters.gateway",
++        }
+     ]
+-    assert mods["commands.look"]["shortcut_lines"] == []
++    assert mods["entries.commands.look"]["shortcut_lines"] == []
+     assert mods["core.plan"]["shortcut_lines"] == []
+     assert doc["system"]["shortcuts"] == 1
+ 
+@@ -338,7 +349,7 @@ def _document_with_a_cycle(tmp_path: Path) -> dict[str, object]:
+     (root / "tools" / "__init__.py").write_text("")
+     (root / "tools" / "x.py").write_text("from dev_org.tools import y\nfrom dev_org import cli\n")
+     (root / "tools" / "y.py").write_text("")
+-    (root / "tools" / "z.py").write_text("from dev_org.state import thing\n")
++    (root / "tools" / "z.py").write_text("from dev_org.foundation.state import thing\n")
+     adapter = PythonAdapter()
+     paths = adapter.files(root)
+     units = {
+@@ -347,7 +358,7 @@ def _document_with_a_cycle(tmp_path: Path) -> dict[str, object]:
+     }
+     commits = [{"tools/x.py", "tools/y.py"}, {"tools/x.py", "tools/y.py"}, {"tools/z.py"}]
+     inputs = quality_jobs.JobInputs([adapter.read(root, p) for p in paths], units, commits)
+-    doc = quality.measure(root, None, adapter=adapter, changes={"tools": 3, "state": 1})
++    doc = quality.measure(root, None, adapter=adapter, changes={"tools": 3, "foundation.state": 1})
+     return quality_jobs.attach(doc, quality_jobs.module_jobs(inputs))
+ 
+ 
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet.py b/src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet.py
+index 82a7c29b4..efab5b4ea 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet.py
+@@ -243,6 +243,10 @@ def _commit(repo: pathlib.Path, files: dict[str, str], message: str) -> None:
+     assert _git(repo, "commit", "-q", "-m", message).returncode == 0
+ 
+ 
++#: The store's package holds code, as the real one does: an empty init there only groups (ADR-DEV-047).
++INIT = "foundation/state/__init__.py"
++
++
+ @pytest.fixture
+ def repo(tmp_path: pathlib.Path) -> pathlib.Path:
+     """A git repository with main holding a simple ``core.a`` and a ``state`` package."""
+@@ -251,7 +255,7 @@ def repo(tmp_path: pathlib.Path) -> pathlib.Path:
+     _git(repo, "init", "-q", "-b", "main")
+     _git(repo, "config", "user.email", "t@example.com")
+     _git(repo, "config", "user.name", "t")
+-    _commit(repo, {"core/__init__.py": "", "core/a.py": SIMPLE, "state/__init__.py": ""}, "main")
++    _commit(repo, {"core/__init__.py": "", "core/a.py": SIMPLE, INIT: "class Store:\n    pass\n"}, "main")
+     return repo
+ 
+ 
+@@ -267,27 +271,27 @@ def test_a_seeded_worsening_is_refused_naming_module_measure_and_values(
+     repo: pathlib.Path, tmp_path: pathlib.Path
+ ) -> None:
+     _git(repo, "checkout", "-q", "-b", "worse")
+-    _commit(repo, {"core/a.py": COMPLEX, "state/__init__.py": "from dev_org.core import a\n"}, "worse")
++    _commit(repo, {"core/a.py": COMPLEX, INIT: "from dev_org.core import a\n"}, "worse")
+     found = _compare(repo, tmp_path)
+     assert ("core.a", "over_10", 0, 1) in found
+-    assert ("state", "upward_imports", 0, 1) in found
++    assert ("foundation.state", "upward_imports", 0, 1) in found
+     with pytest.raises(AssertionError) as refused:
+         check(
+             measure_at(repo, "main", tmp_path / "main"),
+             quality.measure(repo / SCOPE, adapter=PythonAdapter()),
+         )
+     assert "module core.a: over_10 rose from 0 to 1" in str(refused.value)
+-    assert "module state: upward_imports rose from 0 to 1" in str(refused.value)
++    assert "module foundation.state: upward_imports rose from 0 to 1" in str(refused.value)
+ 
+ 
+ def test_the_report_names_each_upward_import_by_file_line_target_and_layers(repo: pathlib.Path) -> None:
+     """Each module record lists its upward imports, as many as ``upward_imports`` counts (issue #2509)."""
+-    _commit(repo, {"state/__init__.py": "import json\n\nfrom dev_org.core import a\n"}, "upward")
++    _commit(repo, {INIT: "import json\n\nfrom dev_org.core import a\n"}, "upward")
+     doc = quality.measure(repo / SCOPE, adapter=PythonAdapter())
+-    state = next(m for m in doc["modules"] if m["module"] == "state")
++    state = next(m for m in doc["modules"] if m["module"] == "foundation.state")
+     assert state["upward_lines"] == [
+         {
+-            "file": "state/__init__.py",
++            "file": "foundation/state/__init__.py",
+             "line": 3,
+             "name": "core.a",
+             "to": "core.a",
+@@ -303,13 +307,13 @@ def test_a_refused_upward_import_names_its_file_line_and_target(
+ ) -> None:
+     """The ratchet's message says which new import to fix, and leaves out one main already held."""
+     held = "from dev_org.core import a\n"
+-    _commit(repo, {"state/__init__.py": held}, "main holds one upward import")
++    _commit(repo, {INIT: held}, "main holds one upward import")
+     _git(repo, "checkout", "-q", "-b", "upward")
+-    _commit(repo, {"state/__init__.py": held + "\n\nimport dev_org.core.b\n"}, "one more")
++    _commit(repo, {INIT: held + "\n\nimport dev_org.core.b\n"}, "one more")
+     _commit(repo, {"core/b.py": SIMPLE}, "the imported module")
+     message = _refusal(repo, tmp_path)
+-    rose = "module state: upward_imports rose from 1 to 2"
+-    assert f"{rose} (fix: state/__init__.py:4 imports core.b)" in message
++    rose = "module foundation.state: upward_imports rose from 1 to 2"
++    assert f"{rose} (fix: foundation/state/__init__.py:4 imports core.b)" in message
+ 
+ 
+ def test_a_new_module_left_out_of_its_layer_is_refused_by_the_system_check(
+@@ -438,21 +442,21 @@ def test_a_moved_function_raised_over_twenty_is_named(folder: pathlib.Path, tmp_
+ # --- shortcuts from an interface into an adapter (issue #3505) ------------
+ 
+ #: A command module that imports one adapter straight past the core.
+-ONE_SHORTCUT = "from dev_org.gateway import hub\n"
++ONE_SHORTCUT = "from dev_org.adapters.gateway import hub\n"
+ #: The same module with a second shortcut on line 4.
+ TWO_SHORTCUTS = ONE_SHORTCUT + "\n\nfrom dev_org.adapters.agents import engine\n"
+ 
+ 
+ @pytest.fixture
+ def interface(repo: pathlib.Path) -> pathlib.Path:
+-    """Main holds a command ``commands.ship`` with one shortcut into the gateway."""
++    """Main holds a command ``entries.commands.ship`` with one shortcut into the gateway."""
+     files = {
+-        "commands/__init__.py": "",
+-        "commands/ship.py": ONE_SHORTCUT,
+-        "gateway/__init__.py": "",
+-        "gateway/hub.py": SIMPLE,
+-        "agents/__init__.py": "",
+-        "agents/engine.py": SIMPLE,
++        "entries/commands/__init__.py": "",
++        "entries/commands/ship.py": ONE_SHORTCUT,
++        "adapters/gateway/__init__.py": "",
++        "adapters/gateway/hub.py": SIMPLE,
++        "adapters/agents/__init__.py": "",
++        "adapters/agents/engine.py": SIMPLE,
+     }
+     _commit(repo, files, "main holds one shortcut")
+     return repo
+@@ -460,24 +464,24 @@ def interface(repo: pathlib.Path) -> pathlib.Path:
+ 
+ def test_a_new_shortcut_is_refused_with_its_line(interface: pathlib.Path, tmp_path: pathlib.Path) -> None:
+     _git(interface, "checkout", "-q", "-b", "shortcut")
+-    _commit(interface, {"commands/ship.py": TWO_SHORTCUTS}, "one more shortcut")
+-    assert _compare(interface, tmp_path / "cmp") == [("commands.ship", "shortcuts", 1, 2)]
++    _commit(interface, {"entries/commands/ship.py": TWO_SHORTCUTS}, "one more shortcut")
++    assert _compare(interface, tmp_path / "cmp") == [("entries.commands.ship", "shortcuts", 1, 2)]
+     message = _refusal(interface, tmp_path / "refused")
+-    rose = "module commands.ship: shortcuts rose from 1 to 2"
+-    assert f"{rose} (fix: commands/ship.py:4 imports agents)" in message
+-    assert "gateway.hub" not in message  # main already held that one
++    rose = "module entries.commands.ship: shortcuts rose from 1 to 2"
++    assert f"{rose} (fix: entries/commands/ship.py:4 imports adapters.agents)" in message
++    assert "adapters.gateway.hub" not in message  # main already held that one
+ 
+ 
+ def test_a_removed_shortcut_passes(interface: pathlib.Path, tmp_path: pathlib.Path) -> None:
+     _git(interface, "checkout", "-q", "-b", "fewer")
+-    _commit(interface, {"commands/ship.py": SIMPLE}, "the shortcut is gone")
+-    _commit(interface, {"commands/dock.py": ONE_SHORTCUT}, "a new command brings its own shortcut")
++    _commit(interface, {"entries/commands/ship.py": SIMPLE}, "the shortcut is gone")
++    _commit(interface, {"entries/commands/dock.py": ONE_SHORTCUT}, "a new command brings its own shortcut")
+     assert _compare(interface, tmp_path / "first") == []  # the new module sets its own bar
+     _git(interface, "checkout", "-q", "main")
+     _git(interface, "merge", "-q", "--ff-only", "fewer")
+     _git(interface, "checkout", "-q", "-b", "back")
+-    _commit(interface, {"commands/ship.py": ONE_SHORTCUT}, "the shortcut comes back")
+-    assert _compare(interface, tmp_path / "second") == [("commands.ship", "shortcuts", 0, 1)]
++    _commit(interface, {"entries/commands/ship.py": ONE_SHORTCUT}, "the shortcut comes back")
++    assert _compare(interface, tmp_path / "second") == [("entries.commands.ship", "shortcuts", 0, 1)]
+ 
+ 
+ def test_the_module_map_names_every_measure_the_ratchet_holds() -> None:
+@@ -586,8 +590,9 @@ def test_the_module_map_names_the_system_measures_the_ratchet_holds() -> None:
+ 
+ # --- the whole Store (issue #4369) ------------------------------------------
+ 
+-WIDE = '"""Takes it all."""\n\nfrom dev_org.state.store import Store\n'
+-NARROW = "from dev_org.state.store import TaskStore\n"
++WIDE = '"""Takes it all."""\n\nfrom dev_org.foundation.state.store import Store\n'
++NARROW = "from dev_org.foundation.state.store import TaskStore\n"
++ROOTS = ("service/loop/service.py", "entries/api/rest/service.py", "entries/api/mcp/service.py")
+ 
+ 
+ def _whole_store(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
+@@ -611,7 +616,7 @@ def test_keeping_or_lowering_the_whole_store_count_passes(repo: pathlib.Path, tm
+     _commit(repo, {"core/old.py": WIDE}, "main holds one holder")
+     _git(repo, "checkout", "-q", "-b", "same")
+     # The files that join dev-org's parts together, and the store's own, are not counted.
+-    joins = {"service.py": WIDE, "rest/service.py": WIDE, "mcp/service.py": WIDE, "state/inner.py": WIDE}
++    joins = {**dict.fromkeys(ROOTS, WIDE), "foundation/state/inner.py": WIDE}
+     _commit(repo, {**joins, "core/narrow.py": NARROW}, "composition roots and a narrow file")
+     _whole_store(repo, tmp_path / "kept")
+     _commit(repo, {"core/old.py": NARROW}, "the holder narrowed")
+@@ -634,7 +639,7 @@ def test_composition_roots_taking_the_whole_store_are_no_new_holders(
+     repo: pathlib.Path, tmp_path: pathlib.Path
+ ) -> None:
+     _git(repo, "checkout", "-q", "-b", "roots")
+-    _commit(repo, {"service.py": WIDE, "rest/service.py": WIDE, "mcp/service.py": WIDE}, "the roots")
++    _commit(repo, dict.fromkeys(ROOTS, WIDE), "the roots")
+     assert whole_store_holders(repo / SCOPE) == []
+     _whole_store(repo, tmp_path)
+ 
+@@ -686,9 +691,10 @@ def test_the_stop_command_costs_less_coupling_than_with_the_attempts_package(
+     """Putting the stop's old import back raises the propagation cost (issue #4489)."""
+     old = tmp_path / "dev_org"
+     shutil.copytree(ROOT / SCOPE, old, ignore=shutil.ignore_patterns("__pycache__"))
+-    stop = old / "commands" / "stop_issue.py"
++    stop = old / "entries" / "commands" / "stop" / "stop_issue.py"
+     now = stop.read_text(encoding="utf-8")
+-    was = now.replace("from dev_org.attempt_records import", "from dev_org.attempts.records import")
++    delivery = "from dev_org.service.delivery."
++    was = now.replace(f"{delivery}attempt_records import", f"{delivery}attempts.records import")
+     assert was != now
+     stop.write_text(was, encoding="utf-8")
+     before = quality.measure(old, adapter=PythonAdapter())
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_quality_unreached.py b/src/dev_org/core/observe/quality/quality/tests/test_quality_unreached.py
+index 66a2110ee..01b30c8f8 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_quality_unreached.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_quality_unreached.py
+@@ -34,7 +34,7 @@ TREE = {
+         "def engine():\n    return importlib.import_module('dev_org.core.engine')\n"
+     ),
+     "core/engine.py": "",
+-    "voice/helper.py": "",
++    "entries/voice/helper.py": "",
+     "core/__init__.py": "",
+     "core/used.py": "",
+     "core/late.py": "def go():\n    return 1\n",
+diff --git a/src/dev_org/entries/tui/tests/test_quality_hotspots.py b/src/dev_org/entries/tui/tests/test_quality_hotspots.py
+index e9aa57a65..4617c194d 100644
+--- a/src/dev_org/entries/tui/tests/test_quality_hotspots.py
++++ b/src/dev_org/entries/tui/tests/test_quality_hotspots.py
+@@ -214,8 +214,8 @@ def test_module_changes_count_each_commit_once_per_module() -> None:
+         {"entries/tui/app.py"},
+     ]
+     assert quality_command.module_changes(commits, quality_profile.Profile()) == {
+-        "tui": 2,
+-        "state": 1,
++        "entries.tui": 2,
++        "foundation.state": 1,
+     }
+ 
+ 
+@@ -238,10 +238,13 @@ def test_hotspots_prints_lines_and_json(
+ def test_the_json_document_carries_changes_and_deliveries(
+     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+ ) -> None:
+-    kept = {"commit": "abc", "modules": [{"module": "tui", "lines": 10}, {"module": "state", "lines": 5}]}
++    kept = {
++        "commit": "abc",
++        "modules": [{"module": "entries.tui", "lines": 10}, {"module": "foundation.state", "lines": 5}],
++    }
+     monkeypatch.setattr(quality_command, "kept_or_measured", lambda _checkout: kept)
+     monkeypatch.setattr(
+-        quality_command, "main_commits", lambda _checkout: [{"entries/tui/app.py"}, {"tui/x.py"}]
++        quality_command, "main_commits", lambda _checkout: [{"entries/tui/app.py"}, {"entries/tui/x.py"}]
+     )
+     monkeypatch.setattr(quality_profile, "load", lambda _c: quality_profile.Profile())
+     monkeypatch.setattr(quality_deliveries, "recent", lambda: {"tui": {"attempts": 1}})
+diff --git a/src/dev_org/entries/voice/tests/test_voice_module_tests.py b/src/dev_org/entries/voice/tests/test_voice_module_tests.py
+index 29e635297..6b5bb5e24 100644
+--- a/src/dev_org/entries/voice/tests/test_voice_module_tests.py
++++ b/src/dev_org/entries/voice/tests/test_voice_module_tests.py
+@@ -52,10 +52,10 @@ def test_every_voice_test_is_named(tmp_path: Path) -> None:
+     tests = tmp_path / "tests"
+     tests.mkdir()
+     (tests / "test_voice_name_only.py").write_text("import json\n")
+-    (tests / "test_whole.py").write_text("import dev_org.voice\n")
+-    (tests / "test_part.py").write_text("def test_x():\n    from dev_org.voice.say import status\n")
+-    (tests / "test_from_package.py").write_text("from dev_org import voice\n")
+-    (tests / "test_other.py").write_text("from dev_org.voices import x  # dev_org.voice\n")
++    (tests / "test_whole.py").write_text("import dev_org.entries.voice\n")
++    (tests / "test_part.py").write_text("def test_x():\n    from dev_org.entries.voice.say import status\n")
++    (tests / "test_from_package.py").write_text("from dev_org.entries import voice\n")
++    (tests / "test_other.py").write_text("from dev_org.entries.voices import x  # dev_org.entries.voice\n")
+     assert _unnamed(tmp_path, ["tests/test_whole.py"]) == [
+         "tests/test_from_package.py",
+         "tests/test_part.py",
+diff --git a/src/dev_org/foundation/state/tests/test_architecture_store_contracts.py b/src/dev_org/foundation/state/tests/test_architecture_store_contracts.py
+index ce4f7b46d..c408d254f 100644
+--- a/src/dev_org/foundation/state/tests/test_architecture_store_contracts.py
++++ b/src/dev_org/foundation/state/tests/test_architecture_store_contracts.py
+@@ -34,7 +34,7 @@ STORE_FILES = ("foundation/state/__init__.py", "foundation/state/store.py", "fou
+ #: The entries that were excused until they took small contracts (issue #3039),
+ #: and the follow view, which reads only events, issues and attempts (issue #3167).
+ NARROWED_ENTRIES = (
+-    "service.py",
++    "service/loop/service.py",
+     "entries/api/mcp/service.py",
+     "entries/api/rest/service.py",
+     "service/journal/follow/steps.py",
+@@ -111,18 +111,32 @@ def _write(src: pathlib.Path, name: str, source: str) -> None:
+ 
+ def test_a_new_user_of_the_whole_store_is_refused(tmp_path: pathlib.Path) -> None:
+     ways_to_take_it = {
+-        "core/typed.py": ("if TYPE_CHECKING:\n    from dev_org.state.store import Store\n", 2),
+-        "core/wrapped.py": ("from dev_org.state import (\n    Event,\n    Store as Everything,\n)\n", 1),
++        "core/typed.py": ("if TYPE_CHECKING:\n    from dev_org.foundation.state.store import Store\n", 2),
++        "core/wrapped.py": (
++            "from dev_org.foundation.state import (\n    Event,\n    Store as Everything,\n)\n",
++            1,
++        ),
+         "core/near.py": ("from ..state.store import Store\n", 1),
+-        "core/dotted.py": ("from dev_org.state import store\n\ndef run(kept: store.Store) -> None: ...\n", 3),
+-        "core/quoted.py": ("from dev_org.state import store\n\nkept: 'store.Store | None' = None\n", 3),
+-        "core/returned.py": ("from dev_org.state import store\n\ndef opened() -> 'store.Store': ...\n", 3),
++        "core/dotted.py": (
++            "from dev_org.foundation.state import store\n\ndef run(kept: store.Store) -> None: ...\n",
++            3,
++        ),
++        "core/quoted.py": (
++            "from dev_org.foundation.state import store\n\nkept: 'store.Store | None' = None\n",
++            3,
++        ),
++        "core/returned.py": (
++            "from dev_org.foundation.state import store\n\ndef opened() -> 'store.Store': ...\n",
++            3,
++        ),
+     }
+     for name, (source, _line) in ways_to_take_it.items():
+         _write(tmp_path, name, source)
+     # These two never take the contract.
+-    _write(tmp_path, "core/narrow.py", "from dev_org.state.store import InMemoryStore, TaskStore\n")
+-    _write(tmp_path, "core/words.py", '"""Mentions from dev_org.state.store import Store."""\n')
++    _write(
++        tmp_path, "core/narrow.py", "from dev_org.foundation.state.store import InMemoryStore, TaskStore\n"
++    )
++    _write(tmp_path, "core/words.py", '"""Mentions from dev_org.foundation.state.store import Store."""\n')
+ 
+     assert _refusals(tmp_path) == [
+         _refusal(name, ways_to_take_it[name][1]) for name in sorted(ways_to_take_it)
+@@ -130,38 +144,44 @@ def test_a_new_user_of_the_whole_store_is_refused(tmp_path: pathlib.Path) -> Non
+ 
+ 
+ def test_a_new_user_in_the_state_folder_is_refused_too(tmp_path: pathlib.Path) -> None:
+-    _write(tmp_path, "state/new.py", '"""New."""\n\nfrom dev_org.state.store import Store\n')
+-    _write(tmp_path, "state/near.py", "from .store import Store\n")
++    _write(
++        tmp_path,
++        "foundation/state/new.py",
++        '"""New."""\n\nfrom dev_org.foundation.state.store import Store\n',
++    )
++    _write(tmp_path, "foundation/state/near.py", "from .store import Store\n")
+     # Only the store's own files are excused, not files elsewhere with the same names.
+-    _write(tmp_path, "state/deeper/store.py", "from dev_org.state.store import Store\n")
++    _write(tmp_path, "foundation/state/deeper/store.py", "from dev_org.foundation.state.store import Store\n")
+     for name in STORE_FILES:
+         assert (SRC / name).is_file()
+-        _write(tmp_path, name, "from dev_org.state.store import Store\n")
++        _write(tmp_path, name, "from dev_org.foundation.state.store import Store\n")
+ 
+     assert _refusals(tmp_path) == [
+-        _refusal("state/deeper/store.py", 1),
+-        _refusal("state/near.py", 1),
+-        _refusal("state/new.py", 3),
++        _refusal("foundation/state/deeper/store.py", 1),
++        _refusal("foundation/state/near.py", 1),
++        _refusal("foundation/state/new.py", 3),
+     ]
+-    assert _refusal("state/new.py", 3).startswith("state/new.py:3 takes the whole Store")
++    assert _refusal("foundation/state/new.py", 3).startswith(
++        "foundation/state/new.py:3 takes the whole Store"
++    )
+ 
+ 
+ def test_every_other_file_in_the_real_state_folder_is_checked(tmp_path: pathlib.Path) -> None:
+     # Copy main's state folder, then make each file but the store's own take the contract.
+     state = {
+         path.relative_to(SRC).as_posix()
+-        for path in (SRC / "state").rglob("*.py")
++        for path in (SRC / "foundation" / "state").rglob("*.py")
+         if "tests" not in path.relative_to(SRC).parts
+     } - set(STORE_FILES)
+-    assert "state/log_exporter.py" in state
++    assert "foundation/state/log_exporter.py" in state
+     for name in state | set(STORE_FILES):
+-        _write(tmp_path, name, "from dev_org.state.store import Store\n")
++        _write(tmp_path, name, "from dev_org.foundation.state.store import Store\n")
+ 
+     assert _refusals(tmp_path) == [_refusal(name, 1) for name in sorted(state)]
+ 
+ 
+ def test_a_file_from_the_old_list_is_refused_with_its_file_and_line(tmp_path: pathlib.Path) -> None:
+-    source = '"""Once on the list."""\n\nfrom dev_org.state.store import Store\n'
++    source = '"""Once on the list."""\n\nfrom dev_org.foundation.state.store import Store\n'
+     _write(tmp_path, "core/scheduler.py", source)
+ 
+     (refusal,) = _refusals(tmp_path)
+@@ -170,7 +190,7 @@ def test_a_file_from_the_old_list_is_refused_with_its_file_and_line(tmp_path: pa
+ 
+ 
+ def test_the_refusal_names_the_small_contracts_to_take_instead(tmp_path: pathlib.Path) -> None:
+-    _write(tmp_path, "core/new.py", "from dev_org.state.store import Store\n")
++    _write(tmp_path, "core/new.py", "from dev_org.foundation.state.store import Store\n")
+ 
+     (refusal,) = _refusals(tmp_path)
+     assert refusal.startswith("core/new.py:1 takes the whole Store")
+@@ -187,7 +207,7 @@ def test_only_the_store_s_own_files_take_the_whole_store() -> None:
+ def test_an_entry_that_slips_back_to_the_whole_store_is_refused(tmp_path: pathlib.Path) -> None:
+     for name in NARROWED_ENTRIES:
+         assert (SRC / name).is_file()
+-        _write(tmp_path, name, "from dev_org.state.store import Store\n")
++        _write(tmp_path, name, "from dev_org.foundation.state.store import Store\n")
+     assert _refusals(tmp_path) == [_refusal(name, 1) for name in sorted(NARROWED_ENTRIES)]
+ 
+ 
+@@ -195,4 +215,6 @@ def test_the_event_export_asks_only_for_issues_and_events() -> None:
+     # The class line lists the contracts, and the exporter takes that class (issue #3117).
+     assert set(log_exporter.ExportRecords.__bases__) - {Protocol} == {TaskStore, EventStore}
+     assert log_exporter.LogExporter.__init__.__annotations__["store"] == "ExportRecords"
+-    assert _line_taking_the_whole_store((SRC / "state" / "log_exporter.py").read_text()) is None
++    assert (
++        _line_taking_the_whole_store((SRC / "foundation" / "state" / "log_exporter.py").read_text()) is None
++    )
+diff --git a/src/dev_org/foundation/state/tests/test_sinks_store_contracts.py b/src/dev_org/foundation/state/tests/test_sinks_store_contracts.py
+index 18c64117b..7070575ee 100644
+--- a/src/dev_org/foundation/state/tests/test_sinks_store_contracts.py
++++ b/src/dev_org/foundation/state/tests/test_sinks_store_contracts.py
+@@ -26,7 +26,7 @@ from dev_org.service.journal.sinks import record_builders, records
+ if TYPE_CHECKING:
+     from types import ModuleType
+ 
+-FOLDER = SRC / "sinks"
++FOLDER = SRC / "service" / "journal" / "sinks"
+ #: The whole record contract; a concrete store that keeps every kind (issue #3039) is not counted.
+ WHOLE_STORE = re.compile(r"\bStore\b")
+ #: The per-record contracts a sink may take (epic #2917: never a whole store).
+@@ -94,15 +94,17 @@ def test_no_sinks_file_names_the_whole_store() -> None:
+ 
+ def test_the_whole_store_measure_counts_no_sink_file() -> None:
+     """The daily ``whole_store`` count for the sinks module stays empty (epic #2917)."""
+-    refused = [line for line in new_holders(SRC, allowed=()) if line.startswith("sinks/")]
++    refused = [line for line in new_holders(SRC, allowed=()) if line.startswith("service/journal/sinks/")]
+     assert refused == []
+ 
+ 
+ def test_a_new_whole_store_in_the_sinks_folder_is_found(tmp_path: pathlib.Path) -> None:
+     """A made-up sink file that slips back to the whole contract is caught by the guard."""
+-    (tmp_path / "narrow.py").write_text("from dev_org.state.store import TaskStore\n", encoding="utf-8")
++    (tmp_path / "narrow.py").write_text(
++        "from dev_org.foundation.state.store import TaskStore\n", encoding="utf-8"
++    )
+     (tmp_path / "wide.py").write_text(
+-        '"""Wide."""\n\nfrom dev_org.state.store import Store\n', encoding="utf-8"
++        '"""Wide."""\n\nfrom dev_org.foundation.state.store import Store\n', encoding="utf-8"
+     )
+     assert _whole_store_lines(tmp_path) == {"wide.py": [3]}
+ 
+@@ -110,22 +112,25 @@ def test_a_new_whole_store_in_the_sinks_folder_is_found(tmp_path: pathlib.Path)
+ #: The sinks' own files that take a record contract, each of which must stay off the whole one.
+ _NAMED_FILES = ("records.py", "record_builders.py", "loop_journal.py")
+ #: A type-only import of the whole contract, which the measure counts too.
+-_TYPED_WHOLE_STORE = "\nif TYPE_CHECKING:\n    from dev_org.state.store import Store\n"
++_TYPED_WHOLE_STORE = "\nif TYPE_CHECKING:\n    from dev_org.foundation.state.store import Store\n"
+ 
+ 
+ def test_the_measure_refuses_a_type_only_whole_store_in_each_sink_file(tmp_path: pathlib.Path) -> None:
+     """The real sink files pass the measure as they are, and each fails it with a type-only ``Store``."""
+     copied = tmp_path / "dev_org"
+-    (copied / "sinks").mkdir(parents=True)
++    sinks = copied / "service" / "journal" / "sinks"
++    sinks.mkdir(parents=True)
+     for name in _NAMED_FILES:
+-        (copied / "sinks" / name).write_text((FOLDER / name).read_text(encoding="utf-8"), encoding="utf-8")
++        (sinks / name).write_text((FOLDER / name).read_text(encoding="utf-8"), encoding="utf-8")
+     assert new_holders(copied, allowed=()) == []
+ 
+     for name in _NAMED_FILES:
+-        path = copied / "sinks" / name
++        path = sinks / name
+         path.write_text(path.read_text(encoding="utf-8") + _TYPED_WHOLE_STORE, encoding="utf-8")
+     refused = new_holders(copied, allowed=())
+-    assert [line.split(":")[0] for line in refused] == sorted(f"sinks/{name}" for name in _NAMED_FILES)
++    assert [line.split(":")[0] for line in refused] == sorted(
++        f"service/journal/sinks/{name}" for name in _NAMED_FILES
++    )
+ 
+ 
+ def test_the_sinks_import_only_the_record_contracts_they_use() -> None:
+diff --git a/src/dev_org/foundation/support/graph/tests/test_graph_library.py b/src/dev_org/foundation/support/graph/tests/test_graph_library.py
+index 5ff0b73f6..d1457e54c 100644
+--- a/src/dev_org/foundation/support/graph/tests/test_graph_library.py
++++ b/src/dev_org/foundation/support/graph/tests/test_graph_library.py
+@@ -147,7 +147,7 @@ def networkx_importers(root: Path) -> list[str]:
+     """The files under ``root``, the library's own engine file left out, that import networkx."""
+     out = []
+     for path in sorted(root.rglob("*.py")):
+-        if path == root / "graph" / "_engine.py":
++        if path == root / "foundation" / "support" / "graph" / "_engine.py":
+             continue
+         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+             names = [a.name for a in node.names] if isinstance(node, ast.Import) else []
+@@ -162,8 +162,8 @@ def test_only_the_engine_file_imports_networkx():
+ 
+ 
+ def test_the_networkx_rule_catches_an_import_elsewhere(tmp_path: Path):
+-    for folder in ("graph", "core"):
+-        (tmp_path / folder).mkdir()
++    for folder in ("foundation/support/graph", "core"):
++        (tmp_path / folder).mkdir(parents=True)
+         (tmp_path / folder / "_engine.py").write_text("from networkx.algorithms import dag\n")
+     assert networkx_importers(tmp_path) == ["core/_engine.py"]
+ 
+diff --git a/src/dev_org/service/delivery/steer/tests/test_steer_module_tests.py b/src/dev_org/service/delivery/steer/tests/test_steer_module_tests.py
+index bb876442c..b1da82830 100644
+--- a/src/dev_org/service/delivery/steer/tests/test_steer_module_tests.py
++++ b/src/dev_org/service/delivery/steer/tests/test_steer_module_tests.py
+@@ -94,11 +94,11 @@ def test_every_test_that_imports_steer_is_named() -> None:
+ 
+ def test_each_way_to_import_steer_is_seen(tmp_path: Path) -> None:
+     samples = {
+-        "tests/test_whole.py": "from dev_org import cli, steer\n",
+-        "tests/test_name.py": "from dev_org.steer import _can_steer\n",
+-        "tests/deep/test_inside.py": "def test_x():\n    import dev_org.steer\n",
+-        "src/dev_org/tui/tests/test_view.py": "from dev_org import steer as s\n",
+-        "tests/test_command.py": "from dev_org.commands import steer\n",
++        "tests/test_whole.py": "from dev_org.service.delivery import attempts, steer\n",
++        "tests/test_name.py": "from dev_org.service.delivery.steer import _can_steer\n",
++        "tests/deep/test_inside.py": "def test_x():\n    import dev_org.service.delivery.steer\n",
++        "src/dev_org/entries/tui/tests/test_view.py": "from dev_org.service.delivery import steer as s\n",
++        "tests/test_command.py": "from dev_org.entries.commands import steer\n",
+     }
+     for name, text in samples.items():
+         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+diff --git a/src/dev_org/service/loop/loop_wiring/tests/test_loop_wiring_store_scope.py b/src/dev_org/service/loop/loop_wiring/tests/test_loop_wiring_store_scope.py
+index 74a120db7..2c862364c 100644
+--- a/src/dev_org/service/loop/loop_wiring/tests/test_loop_wiring_store_scope.py
++++ b/src/dev_org/service/loop/loop_wiring/tests/test_loop_wiring_store_scope.py
+@@ -20,7 +20,7 @@ from dev_org.service.loop.reconcilers import LockRecords, NoLockRecords
+ if TYPE_CHECKING:
+     import pathlib
+ 
+-FOLDER = SRC / "loop_wiring"
++FOLDER = SRC / "service" / "loop" / "loop_wiring"
+ #: The contract for every kind of record, and the two stores that keep them all.
+ WHOLE_STORE = re.compile(r"\b(?:Store|InMemoryStore|PostgresStore)\b")
+ 
+@@ -44,14 +44,16 @@ def test_no_loop_wiring_file_names_the_whole_store() -> None:
+ 
+ 
+ def test_the_measure_counts_no_loop_wiring_file() -> None:
+-    refused = [line for line in new_holders(SRC, allowed=()) if line.startswith("loop_wiring/")]
++    refused = [line for line in new_holders(SRC, allowed=()) if line.startswith("service/loop/loop_wiring/")]
+     assert refused == []
+ 
+ 
+ def test_a_new_whole_store_in_the_folder_is_found(tmp_path: pathlib.Path) -> None:
+-    (tmp_path / "narrow.py").write_text("from dev_org.state.store import TaskStore\n", encoding="utf-8")
++    (tmp_path / "narrow.py").write_text(
++        "from dev_org.foundation.state.store import TaskStore\n", encoding="utf-8"
++    )
+     (tmp_path / "wide.py").write_text(
+-        '"""Wide."""\n\nfrom dev_org.state.store import InMemoryStore\n', encoding="utf-8"
++        '"""Wide."""\n\nfrom dev_org.foundation.state.store import InMemoryStore\n', encoding="utf-8"
+     )
+     assert whole_store_names(tmp_path) == ["wide.py:3"]
+ 
+diff --git a/tests/test_architecture.py b/tests/test_architecture.py
+index f7431f3a8..0b193c478 100644
+--- a/tests/test_architecture.py
++++ b/tests/test_architecture.py
+@@ -402,10 +402,12 @@ def test_the_stall_watch_keeps_to_its_uses_and_an_unlisted_import_is_refused(tmp
+     sample = tmp_path / "stall"
+     sample.mkdir()
+     (sample / DECLARED_USES).write_text((stall / DECLARED_USES).read_text())
+-    (sample / "fine.py").write_text("from dev_org.core import merge_pass\nfrom dev_org.state import forms\n")
++    (sample / "fine.py").write_text(
++        "from dev_org.core.merge.gate import merge_pass\nfrom dev_org.foundation.state import forms\n"
++    )
+     (sample / "bad.py").write_text("from dev_org.core.merge import service\n")
+     assert undeclared_imports(sample, []) == [
+-        "dev_org.core.stall (bad.py) imports dev_org.core.merge.service, which it does not declare",
++        "dev_org.core.observe.watch.stall (bad.py) imports dev_org.core.merge.service, which it does not declare",
+     ]
+ 
+ 
+@@ -423,16 +425,17 @@ def _declare(folder: pathlib.Path, text: str) -> None:
+ 
+ def test_an_import_of_a_name_another_module_does_not_provide_is_refused(tmp_path: pathlib.Path) -> None:
+     engine = ENGINE_ENTRY
+-    _declare(tmp_path / "agents", f'[module]\nname = "dev_org.agents"\nprovides = [{engine}]\n')
+-    _declare(tmp_path / "tui", '[module]\nname = "dev_org.tui"\nuses = ["dev_org.agents:engine@1"]\n')
++    agents, tui = "dev_org.adapters.agents", "dev_org.entries.tui"
++    _declare(tmp_path / "agents", f'[module]\nname = "{agents}"\nprovides = [{engine}]\n')
++    _declare(tmp_path / "tui", f'[module]\nname = "{tui}"\nuses = ["{agents}:engine@1"]\n')
+     known = [module_map.read_module(tmp_path / name / DECLARED_USES) for name in ("agents", "tui")]
+-    (tmp_path / "tui" / "fine.py").write_text("from dev_org.agents.protocol import AgentAdapter\n")
++    (tmp_path / "tui" / "fine.py").write_text(f"from {agents}.protocol import AgentAdapter\n")
+     assert undeclared_imports(tmp_path / "tui", known) == []
+ 
+-    (tmp_path / "tui" / "bad.py").write_text("from dev_org.agents import acp_adapter\n")
++    (tmp_path / "tui" / "bad.py").write_text(f"from {agents} import acp_adapter\n")
+     assert undeclared_imports(tmp_path / "tui", known) == [
+-        "dev_org.tui (bad.py) imports dev_org.agents.acp_adapter, which it does not declare",
+-        "dev_org.tui imports dev_org.agents.acp_adapter, which dev_org.agents does not provide (bad.py)",
++        f"{tui} (bad.py) imports {agents}.acp_adapter, which it does not declare",
++        f"{tui} imports {agents}.acp_adapter, which {agents} does not provide (bad.py)",
+     ]
+ 
+ 
+@@ -537,23 +540,24 @@ def test_provider_adapters_never_import_agents_or_gateway() -> None:
+ def test_the_import_rules_catch_a_sample_of_each_mistake(tmp_path: pathlib.Path) -> None:
+     core = tmp_path / "core"
+     (core / "delivery").mkdir(parents=True)
+-    (core / "engine.py").write_text("from dev_org.agents import protocol\n")
++    (core / "engine.py").write_text("from dev_org.adapters.agents import protocol\n")
+     (core / "delivery" / "bad.py").write_text(
+-        "from dev_org.providers import jobs\ndef f():\n    import dev_org.runtime.podman\n"
++        "from dev_org.adapters.machines.providers import jobs\n"
++        "def f():\n    import dev_org.adapters.machines.runtime.podman\n"
+     )
+     assert forbidden_imports(core, FORBIDDEN_IMPORTS["core"]) == [
+-        "delivery/bad.py: imports dev_org.providers.jobs",
+-        "delivery/bad.py: imports dev_org.runtime.podman",
+-        "engine.py: imports dev_org.agents.protocol",
++        "delivery/bad.py: imports dev_org.adapters.machines.providers.jobs",
++        "delivery/bad.py: imports dev_org.adapters.machines.runtime.podman",
++        "engine.py: imports dev_org.adapters.agents.protocol",
+     ]
+     providers = tmp_path / "providers"
+     providers.mkdir()
+     (providers / "bad.py").write_text(
+-        "from dev_org.gateway.github import GitHubAdapter\nimport dev_org.agents\n"
++        "from dev_org.adapters.gateway.github import GitHubAdapter\nimport dev_org.adapters.agents\n"
+     )
+     assert forbidden_imports(providers, FORBIDDEN_IMPORTS["providers"]) == [
+-        "bad.py: imports dev_org.agents",
+-        "bad.py: imports dev_org.gateway.github.GitHubAdapter",
++        "bad.py: imports dev_org.adapters.agents",
++        "bad.py: imports dev_org.adapters.gateway.github.GitHubAdapter",
+     ]
+ 
+ 
+@@ -596,9 +600,10 @@ def test_chain_words_stay_inside_the_provider_adapters() -> None:
+ 
+ 
+ def test_the_chain_word_rule_catches_a_sample_and_spares_plain_chains(tmp_path: pathlib.Path) -> None:
+-    (tmp_path / "providers").mkdir()
++    providers = tmp_path / "adapters" / "machines" / "providers"
++    providers.mkdir(parents=True)
+     (tmp_path / "core").mkdir()
+-    (tmp_path / "providers" / "rent.py").write_text("WALLET = 'w'\nnetuid = 4\n")
++    (providers / "rent.py").write_text("WALLET = 'w'\nnetuid = 4\n")
+     (tmp_path / "core" / "plain.py").write_text("# a dependency chain, a toolchain\nsubnetwork_mask = 1\n")
+     assert chain_words_outside_providers(tmp_path) == []
+     (tmp_path / "core" / "leak.py").write_text("x = 1\nmy_wallet_path = 'p'\n# pays Subnets on-chain\n")
+@@ -672,12 +677,13 @@ OWN_REPOSITORY_ALLOWED: dict[str, str] = {
+ 
+ 
+ def own_repository_holders(src: pathlib.Path) -> list[str]:
+-    """Modules under ``commands/``, and ``service.py``, holding dev-org's own repository as a string.
++    """Modules under ``entries/commands/``, and the loop service, holding dev-org's own repository as a string.
+ 
+     A command's own tests folder is left out: a test may name the repository its story reads.
+     """
+-    commands = sorted((src / "commands").rglob("*.py"))
+-    files = [*(path for path in commands if "tests" not in path.relative_to(src).parts), src / "service.py"]
++    commands = sorted((src / "entries" / "commands").rglob("*.py"))
++    service = src / "service" / "loop" / "service.py"
++    files = [*(path for path in commands if "tests" not in path.relative_to(src).parts), service]
+     return [
+         path.relative_to(src).as_posix()
+         for path in files
+@@ -699,11 +705,15 @@ def test_commands_name_no_repository_but_the_hub_s_own() -> None:
+ 
+ 
+ def test_the_own_repository_rule_catches_a_sample(tmp_path: pathlib.Path) -> None:
+-    (tmp_path / "commands").mkdir()
+-    (tmp_path / "commands" / "pick.py").write_text(f'repo = "{OWN_REPOSITORY}"\n')
+-    (tmp_path / "commands" / "clean.py").write_text('repo = "other/project"\n')
+-    (tmp_path / "service.py").write_text(f'URL = "https://github.com/{OWN_REPOSITORY}/pull"\n')
+-    assert own_repository_holders(tmp_path) == ["commands/pick.py"]
++    commands = tmp_path / "entries" / "commands"
++    commands.mkdir(parents=True)
++    (commands / "pick.py").write_text(f'repo = "{OWN_REPOSITORY}"\n')
++    (commands / "clean.py").write_text('repo = "other/project"\n')
++    (tmp_path / "service" / "loop").mkdir(parents=True)
++    (tmp_path / "service" / "loop" / "service.py").write_text(
++        f'URL = "https://github.com/{OWN_REPOSITORY}/pull"\n'
++    )
++    assert own_repository_holders(tmp_path) == ["entries/commands/pick.py"]
+ 
+ 
+ def test_no_layer_folder_imports_a_higher_layer_folder() -> None:
+diff --git a/tests/test_architecture_engine_address.py b/tests/test_architecture_engine_address.py
+index 62717a7fb..32f61d24f 100644
+--- a/tests/test_architecture_engine_address.py
++++ b/tests/test_architecture_engine_address.py
+@@ -14,9 +14,9 @@ import re
+ SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
+ AGENTS = SRC / "adapters" / "agents"
+ OLD_ADDRESS = re.compile(
+-    r"^\s*(?:from dev_org\.agents\.protocol import"
+-    r"|from dev_org\.agents import protocol\b"
+-    r"|import dev_org\.agents\.protocol\b)",
++    r"^\s*(?:from dev_org\.adapters\.agents\.protocol import"
++    r"|from dev_org\.adapters\.agents import protocol\b"
++    r"|import dev_org\.adapters\.agents\.protocol\b)",
+     re.MULTILINE,
+ )
+ 
+@@ -75,7 +75,9 @@ def test_the_engine_tests_read_the_contract_from_the_core() -> None:
+     assert readers == []
+ 
+ 
+-CORE_ADDRESS = re.compile(r"^from dev_org\.core\.adapter_contracts\.(?:engine|language) import", re.MULTILINE)
++CORE_ADDRESS = re.compile(
++    r"^from dev_org\.model\.contracts\.adapter_contracts\.(?:engine|language) import", re.MULTILINE
++)
+ 
+ 
+ def test_each_engine_test_takes_its_contract_names_from_the_core() -> None:
+diff --git a/tests/test_architecture_file_rules.py b/tests/test_architecture_file_rules.py
+index 30b4e5f7c..57ac9a674 100644
+--- a/tests/test_architecture_file_rules.py
++++ b/tests/test_architecture_file_rules.py
+@@ -37,7 +37,7 @@ def _board_aliases(tree: ast.Module) -> set[str]:
+     """The local names that stand for the module ``dev_org.model.board.board``."""
+     aliases: set[str] = set()
+     for node in ast.walk(tree):
+-        if isinstance(node, ast.ImportFrom) and node.module == "dev_org.core":
++        if isinstance(node, ast.ImportFrom) and node.module == "dev_org.model.board":
+             aliases.update(alias.asname or alias.name for alias in node.names if alias.name == "board")
+     return aliases
+ 
+@@ -80,7 +80,7 @@ def _names_the_board_uses(tree: ast.Module) -> set[str]:
+ 
+ 
+ def test_the_board_keeps_only_the_file_rules_it_uses_itself() -> None:
+-    tree = ast.parse((SRC / "dev_org" / "core" / "board.py").read_text(encoding="utf-8"))
++    tree = ast.parse((SRC / "dev_org" / "model" / "board" / "board.py").read_text(encoding="utf-8"))
+     imported = _rules_the_board_imports(tree)
+     assert imported <= FILE_RULES
+     assert imported - _names_the_board_uses(tree) == set(), "a file rule the selector only passes on"
+diff --git a/tests/test_architecture_label_rules.py b/tests/test_architecture_label_rules.py
+index 874ed4afa..9c4a4371e 100644
+--- a/tests/test_architecture_label_rules.py
++++ b/tests/test_architecture_label_rules.py
+@@ -78,9 +78,9 @@ def _used_names(tree: ast.Module) -> set[str]:
+ 
+ 
+ def test_the_board_imports_only_the_label_and_hold_names_it_uses() -> None:
+-    tree = ast.parse((SRC / "dev_org" / "core" / "board.py").read_text(encoding="utf-8"))
++    tree = ast.parse((SRC / "dev_org" / "model" / "board" / "board.py").read_text(encoding="utf-8"))
+     unused = _imported_from_owners(tree) - _used_names(tree)
+-    assert not unused, f"core/board.py passes these on without using them: {sorted(unused)}"
++    assert not unused, f"model/board/board.py passes these on without using them: {sorted(unused)}"
+ 
+ 
+ def test_the_label_check_sees_both_ways_of_taking_a_name() -> None:
+diff --git a/tests/test_architecture_loop_control.py b/tests/test_architecture_loop_control.py
+index 726f77fa6..0cb97746d 100644
+--- a/tests/test_architecture_loop_control.py
++++ b/tests/test_architecture_loop_control.py
+@@ -46,12 +46,13 @@ def test_loop_control_never_imports_the_attempts() -> None:
+ 
+ def test_the_rule_catches_an_attempts_import(tmp_path: pathlib.Path) -> None:
+     (tmp_path / "start.py").write_text(
+-        "from dev_org.attempts.records import load_attempts\n", encoding="utf-8"
++        "from dev_org.service.delivery.attempts.records import load_attempts\n", encoding="utf-8"
+     )
+     (tmp_path / "other.py").write_text(
+-        "import dev_org.attempts\nfrom dev_org import attempts\n", encoding="utf-8"
++        "import dev_org.service.delivery.attempts\nfrom dev_org.service.delivery import attempts\n",
++        encoding="utf-8",
+     )
+     found = attempts_imports(tmp_path)
+-    assert "start.py: dev_org.attempts.records" in found
+-    assert "other.py: dev_org.attempts" in found
++    assert "start.py: dev_org.service.delivery.attempts.records" in found
++    assert "other.py: dev_org.service.delivery.attempts" in found
+     assert len({line.split(":")[0] for line in found}) == 2
+diff --git a/tests/test_architecture_machines_shortcuts.py b/tests/test_architecture_machines_shortcuts.py
+index da6878510..ecb62f140 100644
+--- a/tests/test_architecture_machines_shortcuts.py
++++ b/tests/test_architecture_machines_shortcuts.py
+@@ -30,10 +30,10 @@ def test_the_quality_document_shows_no_command_shortcut_into_the_machines_layer(
+ 
+ 
+ def test_a_shortcut_line_names_a_module_whose_layer_is_looked_up() -> None:
+-    """A shortcut's ``to`` is a module such as ``providers``; its layer, not its name, is ``machines``."""
++    """A shortcut's ``to`` is a module such as ``adapters.machines.providers``; its layer is ``machines``."""
+     profile = quality_profile.load(ROOT)
+-    assert profile.layer_of("providers") == "machines"
+-    assert profile.layer_of("runtime") == "machines"
++    assert profile.layer_of("adapters.machines.providers") == "machines"
++    assert profile.layer_of("adapters.machines.runtime") == "machines"
+ 
+ 
+ def test_the_rented_room_command_asks_the_front_door() -> None:
+diff --git a/tests/test_architecture_service_adapters.py b/tests/test_architecture_service_adapters.py
+index 12cb56b4d..7803f5db9 100644
+--- a/tests/test_architecture_service_adapters.py
++++ b/tests/test_architecture_service_adapters.py
+@@ -20,7 +20,7 @@ ROOT = pathlib.Path(__file__).parent.parent
+ #: The folder that holds the ``dev_org`` package.
+ SRC = ROOT / "src"
+ #: The service file this guard reads, relative to ``SRC``.
+-SERVICE = pathlib.Path("dev_org") / "service.py"
++SERVICE = pathlib.Path("dev_org") / "service" / "loop" / "service.py"
+ #: The adapter layers the core may not import.
+ ADAPTER_LAYERS = ("dev_org.adapters.agents", "dev_org.adapters.gateway")
+ 
+@@ -91,37 +91,43 @@ def _write(src: pathlib.Path, name: str, source: str) -> None:
+ 
+ 
+ def _made_up_tree(src: pathlib.Path) -> None:
+-    for name in ("dev_org/__init__.py", "dev_org/gateway/__init__.py", "dev_org/agents/__init__.py"):
++    for name in (
++        "dev_org/__init__.py",
++        "dev_org/adapters/__init__.py",
++        "dev_org/adapters/gateway/__init__.py",
++        "dev_org/adapters/agents/__init__.py",
++    ):
+         _write(src, name, "")
+-    _write(src, "dev_org/gateway/clock.py", "")
+-    _write(src, "dev_org/agents/registry.py", "")
++    _write(src, "dev_org/adapters/gateway/clock.py", "")
++    _write(src, "dev_org/adapters/agents/registry.py", "")
+ 
+ 
+ def test_a_new_adapter_import_in_a_made_up_service_is_refused(tmp_path: pathlib.Path) -> None:
+     _made_up_tree(tmp_path)
+     source = (
+         '"""Made up."""\n\n'
+-        "from dev_org.gateway import clock\n"
+-        "from dev_org.agents.registry import find\n"
+-        "from dev_org.core.board import Board\n"
++        "from dev_org.adapters.gateway import clock\n"
++        "from dev_org.adapters.agents.registry import find\n"
++        "from dev_org.model.board.board import Board\n"
+         "def later():\n"
+-        "    import dev_org.gateway.github\n"
++        "    import dev_org.adapters.gateway.github\n"
+     )
+-    _write(tmp_path, "dev_org/service.py", source)
++    _write(tmp_path, SERVICE.as_posix(), source)
+ 
+-    refused = new_imports(tmp_path, allowed=("dev_org.gateway.clock",))
++    refused = new_imports(tmp_path, allowed=("dev_org.adapters.gateway.clock",))
+     assert len(refused) == 2
+-    assert refused[0].startswith("dev_org/service.py:4 imports the adapter module dev_org.agents.registry,")
+-    assert refused[1].startswith("dev_org/service.py:7 imports the adapter module dev_org.gateway.github,")
++    service = SERVICE.as_posix()
++    assert refused[0].startswith(f"{service}:4 imports the adapter module dev_org.adapters.agents.registry,")
++    assert refused[1].startswith(f"{service}:7 imports the adapter module dev_org.adapters.gateway.github,")
+ 
+ 
+ def test_an_allowed_entry_the_made_up_service_no_longer_imports_is_refused(tmp_path: pathlib.Path) -> None:
+     _made_up_tree(tmp_path)
+-    _write(tmp_path, "dev_org/service.py", "from dev_org.gateway import clock\n")
++    _write(tmp_path, SERVICE.as_posix(), "from dev_org.adapters.gateway import clock\n")
+ 
+-    allowed = ("dev_org.agents.registry", "dev_org.gateway.clock")
++    allowed = ("dev_org.adapters.agents.registry", "dev_org.adapters.gateway.clock")
+     assert new_imports(tmp_path, allowed) == []
+-    assert stale_entries(tmp_path, allowed) == ["dev_org.agents.registry"]
++    assert stale_entries(tmp_path, allowed) == ["dev_org.adapters.agents.registry"]
+ 
+ 
+ def test_the_real_service_imports_only_the_allowed_adapter_modules() -> None:
+diff --git a/tests/test_audit.py b/tests/test_audit.py
+index 789837858..ea38bf234 100644
+--- a/tests/test_audit.py
++++ b/tests/test_audit.py
+@@ -524,8 +524,19 @@ _BOARD_COMMANDS = (
+ def test_the_audit_and_stop_commands_count_no_shortcut_to_the_gateway(tmp_path: pathlib.Path) -> None:
+     """The quality measure lists no gateway shortcut for audit or stop (issue #3530)."""
+     root = tmp_path / "dev_org"
+-    copied = ("__init__.py", "workspace_wiring.py", "commands/__init__.py", *_BOARD_COMMANDS)
+-    stubs = ("gateway/__init__.py", "gateway/board_dir.py", "gateway/clock.py")
++    copied = (
++        "__init__.py",
++        "service/hosts/workspace_wiring.py",
++        "entries/commands/__init__.py",
++        "entries/commands/stop/__init__.py",
++        *_BOARD_COMMANDS,
++    )
++    stubs = (
++        "adapters/__init__.py",
++        "adapters/gateway/__init__.py",
++        "adapters/gateway/board_dir.py",
++        "adapters/gateway/clock.py",
++    )
+     for name in (*copied, *stubs):
+         (root / name).parent.mkdir(parents=True, exist_ok=True)
+         (root / name).write_text((_SRC / name).read_text() if name in copied else "")
+diff --git a/tests/test_board_choice_commands.py b/tests/test_board_choice_commands.py
+index 9a3c1d887..7ee9d8f90 100644
+--- a/tests/test_board_choice_commands.py
++++ b/tests/test_board_choice_commands.py
+@@ -32,7 +32,13 @@ if TYPE_CHECKING:
+     from pathlib import Path
+ 
+ SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
+-COMMANDS = ("iteration.py", "evidence_split.py", "approve.py", "project.py")
++#: The board commands, by their file below ``src/dev_org/entries``.
++COMMANDS = (
++    "cli/iteration.py",
++    "commands/work/evidence_split.py",
++    "commands/approve.py",
++    "commands/project.py",
++)
+ 
+ 
+ def _imports(path: pathlib.Path) -> list[str]:
+@@ -58,7 +64,7 @@ BOARD_READERS = (
+ @pytest.mark.parametrize("name", BOARD_READERS)
+ def test_commands_get_their_board_from_the_board_wiring(name: str) -> None:
+     source = (SRC / "entries" / "commands" / name).read_text()
+-    assert "dev_org" in _imports(SRC / "entries" / "commands" / name)
++    assert "dev_org.service.hosts" in _imports(SRC / "entries" / "commands" / name)
+     assert "board_wiring.show_" in source
+     assert "service.show_" not in source
+     for gone in ("show_board", "show_pull_requests", "_local_board"):
+@@ -84,22 +90,34 @@ def local_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+ 
+ @pytest.mark.parametrize("name", COMMANDS)
+ def test_the_board_commands_import_nothing_from_the_gateway(name: str) -> None:
+-    imported = _imports(SRC / "entries" / "commands" / name)
++    imported = _imports(SRC / "entries" / name)
+     assert not [module for module in imported if module.startswith("dev_org.adapters.gateway")]
+ 
+ 
+ def test_the_quality_measure_counts_no_shortcut_in_the_board_commands(tmp_path: Path) -> None:
+     root = tmp_path / "dev_org"
+-    copied = ("__init__.py", "service.py", "board_wiring.py", "commands/__init__.py")
+-    for name in (*copied, *(f"commands/{n}" for n in COMMANDS)):
++    copied = (
++        "__init__.py",
++        "service/loop/service.py",
++        "service/hosts/board_wiring.py",
++        "entries/commands/__init__.py",
++        "entries/commands/work/__init__.py",
++        "entries/cli/__init__.py",
++    )
++    for name in (*copied, *(f"entries/{n}" for n in COMMANDS)):
+         (root / name).parent.mkdir(parents=True, exist_ok=True)
+         (root / name).write_text((SRC / name).read_text())
+-    for stub in ("gateway/__init__.py", "gateway/github/__init__.py", "gateway/local.py"):
++    for stub in (
++        "adapters/__init__.py",
++        "adapters/gateway/__init__.py",
++        "adapters/gateway/github/__init__.py",
++        "adapters/gateway/local.py",
++    ):
+         (root / stub).parent.mkdir(parents=True, exist_ok=True)
+         (root / stub).write_text("")
+     modules = {m["module"]: m for m in quality.measure(root, None, adapter=PythonAdapter())["modules"]}
+     for name in COMMANDS:
+-        assert modules[f"commands.{name.removesuffix('.py')}"]["shortcut_lines"] == []
++        assert modules[f"entries.{name.removesuffix('.py').replace('/', '.')}"]["shortcut_lines"] == []
+ 
+ 
+ def test_the_iteration_report_reads_a_local_board_milestone(
+diff --git a/tests/test_board_never_deletes.py b/tests/test_board_never_deletes.py
+index 08225264e..04211203c 100644
+--- a/tests/test_board_never_deletes.py
++++ b/tests/test_board_never_deletes.py
+@@ -66,13 +66,15 @@ self._run("api", "-X", "DELETE", f"repos/{self._repo}/git/refs/heads/{name}")
+ 
+ def _planted(folder: Path, text: str) -> Path:
+     """A source folder that holds one made-up file with this text."""
+-    (folder / "gateway").mkdir()
+-    (folder / "gateway" / "planted.py").write_text(text, encoding="utf-8")
++    (folder / "adapters" / "gateway").mkdir(parents=True)
++    (folder / "adapters" / "gateway" / "planted.py").write_text(text, encoding="utf-8")
+     return folder
+ 
+ 
+ def test_the_product_deletes_only_a_label_on_an_issue_or_a_branch() -> None:
+-    assert (SRC / "gateway" / "github" / "pulls.py").is_file()  # the scan has the real source to read
++    assert (
++        SRC / "adapters" / "gateway" / "github" / "pulls.py"
++    ).is_file()  # the scan has the real source to read
+ 
+     check_deletes(SRC)
+ 
+@@ -83,5 +85,5 @@ def test_the_allowed_deletes_pass(tmp_path: Path) -> None:
+ 
+ @pytest.mark.parametrize("call", FORBIDDEN.values(), ids=FORBIDDEN.keys())
+ def test_each_forbidden_delete_is_named_by_file_and_line(tmp_path: Path, call: str) -> None:
+-    with pytest.raises(AssertionError, match=r"'gateway/planted\.py:4'"):
++    with pytest.raises(AssertionError, match=r"'adapters/gateway/planted\.py:4'"):
+         check_deletes(_planted(tmp_path, f"{ALLOWED}{call}\n"))
+diff --git a/tests/test_check_box_home.py b/tests/test_check_box_home.py
+index 9572ad9b8..8f5e35381 100644
+--- a/tests/test_check_box_home.py
++++ b/tests/test_check_box_home.py
+@@ -97,7 +97,7 @@ def test_forms_folders_land_in_the_sandbox_under_checks(
+     _operator_home(tmp_path, monkeypatch)
+     env, tree = _box_environment(tmp_path)
+     env["PYTHONPATH"] = ":".join(sys.path)
+-    code = "from dev_org.state import forms; print(forms.state_dir()); print(forms.config_dir())"
++    code = "from dev_org.foundation.state import forms; print(forms.state_dir()); print(forms.config_dir())"
+ 
+     state, config = _run(code, env, tree).splitlines()
+ 
+diff --git a/tests/test_check_shortcuts.py b/tests/test_check_shortcuts.py
+index 698adf93d..7faa106f3 100644
+--- a/tests/test_check_shortcuts.py
++++ b/tests/test_check_shortcuts.py
+@@ -22,8 +22,8 @@ sys.modules["check_shortcuts"] = check_shortcuts
+ SPEC.loader.exec_module(check_shortcuts)
+ 
+ #: A command that goes through the front door, and one that reaches past it into the core.
+-ON_MAIN = "from dev_org import service\nfrom dev_org.core import merge\n"
+-COMMAND = Path("src") / "dev_org" / "commands" / "ship.py"
++ON_MAIN = "from dev_org.service.loop import service\nfrom dev_org.core.merge.steps import merge\n"
++COMMAND = Path("src") / "dev_org" / "entries" / "commands" / "ship.py"
+ 
+ 
+ #: Who commits in the throwaway repository, with no hook of the developer's own.
+@@ -56,10 +56,12 @@ def _warned(repo: Path, capsys: pytest.CaptureFixture[str]) -> list[str]:
+ def test_a_branch_that_adds_a_shortcut_gets_one_line_naming_it(
+     tmp_path: Path, capsys: pytest.CaptureFixture[str]
+ ) -> None:
+-    repo = _branch(tmp_path, "# moved down\n" + ON_MAIN + "from dev_org.gateway.github import client\n")
++    repo = _branch(
++        tmp_path, "# moved down\n" + ON_MAIN + "from dev_org.adapters.gateway.github import client\n"
++    )
+     assert _warned(repo, capsys) == [
+         (
+-            f"{COMMAND.as_posix()}:4: new shortcut to dev_org.gateway.github;"
++            f"{COMMAND.as_posix()}:4: new shortcut to dev_org.adapters.gateway.github;"
+             " reach it through the service layer, the core's front door, instead"
+         )
+     ]
+@@ -68,7 +70,7 @@ def test_a_branch_that_adds_a_shortcut_gets_one_line_naming_it(
+ def test_a_branch_that_removes_a_shortcut_gets_no_warning(
+     tmp_path: Path, capsys: pytest.CaptureFixture[str]
+ ) -> None:
+-    repo = _branch(tmp_path, "from dev_org import service\n")
++    repo = _branch(tmp_path, "from dev_org.service.loop import service\n")
+     assert _warned(repo, capsys) == []
+ 
+ 
+@@ -78,7 +80,7 @@ def test_an_unchanged_branch_gets_no_warning(tmp_path: Path, capsys: pytest.Capt
+ 
+ 
+ def test_a_relative_import_inside_a_function_is_also_a_shortcut() -> None:
+-    text = "def run():\n    from ..core import merge\n    from .. import service\n    from . import other\n"
++    text = "def run():\n    from ...core import merge\n    from ...service.loop import service\n    from . import other\n"
+     found = check_shortcuts.file_shortcuts(COMMAND.as_posix(), text, check_shortcuts.quality_profile.CLEAN)
+     assert [(s.line, s.target) for s in found] == [(2, "dev_org.core")]
+ 
+@@ -86,8 +88,8 @@ def test_a_relative_import_inside_a_function_is_also_a_shortcut() -> None:
+ def test_a_test_file_or_a_core_file_is_no_interface_source() -> None:
+     clean = check_shortcuts.quality_profile.CLEAN
+     assert check_shortcuts.is_interface_source(COMMAND.as_posix(), clean)
+-    assert not check_shortcuts.is_interface_source("src/dev_org/commands/test_ship.py", clean)
+-    assert not check_shortcuts.is_interface_source("src/dev_org/core/merge.py", clean)
++    assert not check_shortcuts.is_interface_source("src/dev_org/entries/commands/test_ship.py", clean)
++    assert not check_shortcuts.is_interface_source("src/dev_org/core/merge/steps/merge/step.py", clean)
+ 
+ 
+ def test_a_comparison_that_cannot_be_made_still_exits_zero(tmp_path: Path) -> None:
+diff --git a/tests/test_delivery_generators.py b/tests/test_delivery_generators.py
+index 375c9da42..cb9a2b892 100644
+--- a/tests/test_delivery_generators.py
++++ b/tests/test_delivery_generators.py
+@@ -77,10 +77,15 @@ def _project(tmp_path: pathlib.Path, source: pathlib.Path = ROOT) -> pathlib.Pat
+ def _new_use(tmp_path: pathlib.Path) -> tuple[pathlib.Path, Callable[..., str]]:
+     """A project copy whose delivery module gains a use, committed with the module list left stale."""
+     repo = _project(tmp_path)
+-    toml = repo / "src/dev_org/core/delivery/module.toml"
++    toml = repo / "src/dev_org/core/delivery/steps/delivery/module.toml"
++    before = toml.read_text()
+     toml.write_text(
+-        toml.read_text().replace('"dev_org.state",\n]', '"dev_org.state",\n    "dev_org.gateway",\n]')
++        before.replace(
++            '"dev_org.foundation.state",\n]',
++            '"dev_org.foundation.state",\n    "dev_org.adapters.gateway",\n]',
++        )
+     )
++    assert toml.read_text() != before, "the sample use was not added"
+     git = _git_in(repo)
+     git("commit", "-qam", "feat: use the gateway")
+     return repo, git
+diff --git a/tests/test_delivery_runs_in_its_own_devorg_home.py b/tests/test_delivery_runs_in_its_own_devorg_home.py
+index b0c0a81fc..70022c34d 100644
+--- a/tests/test_delivery_runs_in_its_own_devorg_home.py
++++ b/tests/test_delivery_runs_in_its_own_devorg_home.py
+@@ -101,7 +101,7 @@ def test_a_subprocess_resolves_config_dir_like_every_other_folder(operator: path
+     subprocess wrote the operator's ``follow.jsonl`` whatever it was told.
+     """
+     probe = (
+-        "from dev_org import loop_control, service; "
++        "from dev_org.service.loop import loop_control, service; "
+         "print(service.CONFIG_DIR); print(loop_control.STOP_MARKER)"
+     )
+     env = dict(os.environ)
+@@ -140,7 +140,7 @@ def test_a_delivery_attempts_checks_write_only_inside_its_sandbox(
+     """
+     stop = f"{sys.executable} -c 'from dev_org import cli; cli.main([\"stop\"])'"
+     trace = (
+-        f"{sys.executable} -c 'from dev_org import service; "
++        f"{sys.executable} -c 'from dev_org.service.loop import service; "
+         '(service.CONFIG_DIR / "follow.jsonl").write_text("{}\\n")\''
+     )
+     runner, git = _make_runner(workspace, verify_commands=(stop, trace))
+diff --git a/tests/test_doctor.py b/tests/test_doctor.py
+index dcbc50b65..680ac425c 100644
+--- a/tests/test_doctor.py
++++ b/tests/test_doctor.py
+@@ -104,7 +104,7 @@ ADAPTER_LAYERS = (
+ 
+ 
+ #: The package the doctor's files sit in, which a relative import starts from.
+-DOCTOR_PACKAGE = ("dev_org", "commands", "doctor")
++DOCTOR_PACKAGE = ("dev_org", "entries", "commands", "doctor")
+ 
+ 
+ def _from_names(node: ast.ImportFrom) -> list[str]:
+@@ -141,7 +141,7 @@ def test_no_file_of_the_doctor_imports_an_adapter_layer() -> None:
+     [
+         "from dev_org.adapters.gateway import github",
+         "from dev_org.adapters.machines import providers",
+-        "from ...agents import acp",
++        "from ....adapters.agents import acp",
+         "def late():\n    import dev_org.adapters.machines.runtime.tmux",
+     ],
+ )
+@@ -164,13 +164,13 @@ def test_the_quality_report_lists_no_doctor_file_as_taking_the_whole_store(tmp_p
+     root = pathlib.Path(str(dev_org.__file__)).parent
+     adapter = PythonAdapter()
+     facts = [adapter.read(root, path) for path in _doctor_files()]
+-    assert all(str(fact.path).startswith("commands/doctor/") for fact in facts)
++    assert all(str(fact.path).startswith("entries/commands/doctor/") for fact in facts)
+     assert quality_history.whole_store(facts) == []
+-    wide = tmp_path / "dev_org" / "commands" / "doctor"
++    wide = tmp_path / "dev_org" / "entries" / "commands" / "doctor"
+     wide.mkdir(parents=True)
+-    (wide / "wide.py").write_text("from dev_org.state import Store\n", encoding="utf-8")
++    (wide / "wide.py").write_text("from dev_org.foundation.state import Store\n", encoding="utf-8")
+     assert quality_history.whole_store([adapter.read(tmp_path / "dev_org", wide / "wide.py")]) == [
+-        "commands/doctor/wide.py"
++        "entries/commands/doctor/wide.py"
+     ]
+ 
+ 
+diff --git a/tests/test_engine_commands_door.py b/tests/test_engine_commands_door.py
+index 6401c24d9..5778ae28e 100644
+--- a/tests/test_engine_commands_door.py
++++ b/tests/test_engine_commands_door.py
+@@ -54,13 +54,13 @@ def test_no_command_imports_the_agents_past_its_door() -> None:
+ 
+ def test_the_guard_names_the_file_and_the_line(tmp_path: Path) -> None:
+     (tmp_path / "sub").mkdir()
+-    (tmp_path / "fine.py").write_text("from dev_org import engine_facts\n")
++    (tmp_path / "fine.py").write_text("from dev_org.service.delivery import engine_facts\n")
+     (tmp_path / "sub" / "bad.py").write_text(
+-        "import os\nfrom dev_org.agents import registry\ndef f():\n    from dev_org import agents\n"
++        "import os\nfrom dev_org.adapters.agents import registry\ndef f():\n    from dev_org.adapters import agents\n"
+     )
+     assert agents_imports(tmp_path) == [
+-        "sub/bad.py:2: imports dev_org.agents.registry",
+-        "sub/bad.py:4: imports dev_org.agents",
++        "sub/bad.py:2: imports dev_org.adapters.agents.registry",
++        "sub/bad.py:4: imports dev_org.adapters.agents",
+     ]
+ 
+ 
+diff --git a/tests/test_entries_module_uses.py b/tests/test_entries_module_uses.py
+index 90d9525f5..2530d8d36 100644
+--- a/tests/test_entries_module_uses.py
++++ b/tests/test_entries_module_uses.py
+@@ -19,8 +19,15 @@ from dev_org.entries.commands import modules as module_map
+ if TYPE_CHECKING:
+     import pathlib
+ 
+-#: Each entry's folder, with the other entry's.
+-ENTRIES = [("mcp", "rest"), ("rest", "mcp")]
++#: Each entry's dotted name below ``dev_org``, with the other entry's (ADR-DEV-047 layer folders).
++MCP = "entries.api.mcp"
++REST = "entries.api.rest"
++ENTRIES = [(MCP, REST), (REST, MCP)]
++
++
++def _folder(entry: str) -> pathlib.Path:
++    """The entry's folder below ``src/dev_org``."""
++    return SRC.joinpath(*entry.split("."))
+ 
+ 
+ def _unused_uses(module: module_map.Module) -> list[str]:
+@@ -38,26 +45,28 @@ def _printed_block(text: str, name: str) -> list[str]:
+     return lines[start:end]
+ 
+ 
+-@pytest.mark.parametrize("entry", ["mcp", "rest"])
++@pytest.mark.parametrize("entry", [MCP, REST])
+ def test_each_entry_lists_exactly_the_modules_it_imports(entry: str) -> None:
+-    declared = module_map.read_module(SRC / entry / DECLARED_USES)
++    declared = module_map.read_module(_folder(entry) / DECLARED_USES)
+     assert declared.name == f"dev_org.{entry}"
+     assert declared.uses, "the entry's module.toml lists no uses"
+-    assert undeclared_imports(SRC / entry) == []
++    assert undeclared_imports(_folder(entry)) == []
+     assert _unused_uses(declared) == [], "listed under uses, but no file of the entry imports it"
+ 
+ 
+ @pytest.mark.parametrize(("entry", "other"), ENTRIES)
+ def test_an_undeclared_import_is_refused(entry: str, other: str, tmp_path: pathlib.Path) -> None:
+-    declared = module_map.read_module(SRC / entry / DECLARED_USES)
++    declared = module_map.read_module(_folder(entry) / DECLARED_USES)
+     assert not [use for use in declared.uses or () if module_map.within(use.module, f"dev_org.{other}")]
+ 
+-    sample = shutil.copytree(SRC / entry, tmp_path / entry, ignore=shutil.ignore_patterns("__pycache__"))
++    sample = shutil.copytree(
++        _folder(entry), tmp_path / entry.rsplit(".", 1)[-1], ignore=shutil.ignore_patterns("__pycache__")
++    )
+     (sample / "stray.py").write_text(
+-        f"from dev_org.core.limits import Limits\nfrom dev_org.{other} import service\n"
++        f"from dev_org.core.board.loop.limits import Limits\nfrom dev_org.{other} import service\n"
+     )
+     assert undeclared_imports(sample) == [
+-        f"dev_org.{entry} (stray.py) imports dev_org.core.limits.Limits, which it does not declare",
++        f"dev_org.{entry} (stray.py) imports dev_org.core.board.loop.limits.Limits, which it does not declare",
+         f"dev_org.{entry} (stray.py) imports dev_org.{other}.service, which it does not declare",
+     ]
+ 
+@@ -70,7 +79,7 @@ def test_both_entries_use_the_entry_service(capsys: pytest.CaptureFixture[str])
+     """
+     assert cli.main(["modules"]) == 0
+     printed = capsys.readouterr().out
+-    for entry in ("mcp", "rest"):
++    for entry in (MCP, REST):
+         block = _printed_block(printed, f"dev_org.{entry}")
+         assert "  -> dev_org.service.loop.entry_service [module]" in block
+         assert "  -> dev_org.service.loop.service [module]" not in block
+diff --git a/tests/test_expert_limit_coupling.py b/tests/test_expert_limit_coupling.py
+index 5e5584cc3..fa35fbd58 100644
+--- a/tests/test_expert_limit_coupling.py
++++ b/tests/test_expert_limit_coupling.py
+@@ -19,8 +19,8 @@ from dev_org.core.observe.quality.quality import measure as quality
+ 
+ ROOT = pathlib.Path(__file__).parent.parent
+ SCOPE = ROOT / "src" / "dev_org"
+-NEW_HOME = "from dev_org.core.board_files import EXPERT_LIMIT, full_expert_reasons\n"
+-OLD_HOME = "from dev_org.core.expert_room import EXPERT_LIMIT, full_expert_reasons\n"
++NEW_HOME = "from dev_org.model.board.board_files import EXPERT_LIMIT, full_expert_reasons\n"
++OLD_HOME = "from dev_org.model.board.expert_room import EXPERT_LIMIT, full_expert_reasons\n"
+ #: The old module, which imported nothing of dev-org.
+ OLD_MODULE = '"""The old home."""\n\nEXPERT_LIMIT = 60\n\n\ndef full_expert_reasons(lines):\n    return []\n'
+ 
+@@ -29,11 +29,11 @@ def _with_the_old_module(tree: pathlib.Path) -> pathlib.Path:
+     """A copy of the source where the board and the guide trim import a separate limit module."""
+     copy = tree / "dev_org"
+     shutil.copytree(SCOPE, copy, ignore=shutil.ignore_patterns("__pycache__"))
+-    core = copy / "core"
+-    (core / "expert_room.py").write_text(OLD_MODULE, encoding="utf-8")
+-    board = core / "board.py"
++    model = copy / "model" / "board"
++    (model / "expert_room.py").write_text(OLD_MODULE, encoding="utf-8")
++    board = model / "board.py"
+     board.write_text(OLD_HOME + board.read_text(encoding="utf-8"), encoding="utf-8")
+-    trim = core / "guide_trim.py"
++    trim = copy / "core" / "plan" / "groom" / "guide_trim.py"
+     text = trim.read_text(encoding="utf-8")
+     assert NEW_HOME in text
+     trim.write_text(text.replace(NEW_HOME, OLD_HOME), encoding="utf-8")
+diff --git a/tests/test_github_adapter_uses.py b/tests/test_github_adapter_uses.py
+index b47cb02fe..c9ed1fab6 100644
+--- a/tests/test_github_adapter_uses.py
++++ b/tests/test_github_adapter_uses.py
+@@ -28,8 +28,8 @@ def test_an_import_the_github_adapter_does_not_declare_is_refused(tmp_path: path
+     sample = tmp_path / "github"
+     sample.mkdir()
+     (sample / DECLARED_USES).write_text((GITHUB / DECLARED_USES).read_text())
+-    (sample / "fine.py").write_text("from dev_org.core.branches import GENERATED_FILES\n")
++    (sample / "fine.py").write_text("from dev_org.model.names.branches import GENERATED_FILES\n")
+     (sample / "bad.py").write_text("from dev_org.core.merge import service\n")
+     assert undeclared_imports(sample, []) == [
+-        "dev_org.gateway.github (bad.py) imports dev_org.core.merge.service, which it does not declare",
++        "dev_org.adapters.gateway.github (bad.py) imports dev_org.core.merge.service, which it does not declare",
+     ]
+diff --git a/tests/test_knowledge_module_uses.py b/tests/test_knowledge_module_uses.py
+index 5e0b5df5f..358023e5d 100644
+--- a/tests/test_knowledge_module_uses.py
++++ b/tests/test_knowledge_module_uses.py
+@@ -32,9 +32,12 @@ def test_the_lessons_code_declares_its_one_use() -> None:
+ 
+ def test_an_undeclared_import_is_refused(tmp_path: pathlib.Path) -> None:
+     sample = shutil.copytree(FOLDER, tmp_path / "knowledge", ignore=shutil.ignore_patterns("__pycache__"))
+-    (sample / "stray.py").write_text("from dev_org.state.store import Store\n")
++    (sample / "stray.py").write_text("from dev_org.foundation.state.store import Store\n")
+     assert undeclared_imports(sample) == [
+-        "dev_org.knowledge (stray.py) imports dev_org.state.store.Store, which it does not declare",
++        (
++            "dev_org.foundation.support.knowledge (stray.py) imports dev_org.foundation.state.store.Store, "
++            "which it does not declare"
++        ),
+     ]
+ 
+ 
+diff --git a/tests/test_layer_shortcut_warning.py b/tests/test_layer_shortcut_warning.py
+index c9960ecae..eb7ddafee 100644
+--- a/tests/test_layer_shortcut_warning.py
++++ b/tests/test_layer_shortcut_warning.py
+@@ -33,8 +33,8 @@ _load("check_shortcuts")
+ check_layer_shortcuts = _load("check_layer_shortcuts")
+ 
+ #: A command that goes through the front door, and one that reaches past it into the core.
+-ON_MAIN = "from dev_org import service\nfrom dev_org.core import merge\n"
+-COMMAND = Path("src") / "dev_org" / "commands" / "ship.py"
++ON_MAIN = "from dev_org.service.loop import service\nfrom dev_org.core.merge.steps import merge\n"
++COMMAND = Path("src") / "dev_org" / "entries" / "commands" / "ship.py"
+ #: Who commits in the throwaway repository, with no hook of the developer's own.
+ GIT_SETTINGS = ("-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null")
+ 
+@@ -65,14 +65,18 @@ def _warned(repo: Path, capsys: pytest.CaptureFixture[str]) -> list[str]:
+ def test_a_new_interface_to_adapter_import_gets_one_line_naming_it(
+     tmp_path: Path, capsys: pytest.CaptureFixture[str]
+ ) -> None:
+-    repo = _branch(tmp_path, "# moved down\n" + ON_MAIN + "from dev_org.gateway.github import client\n")
++    repo = _branch(
++        tmp_path, "# moved down\n" + ON_MAIN + "from dev_org.adapters.gateway.github import client\n"
++    )
+     assert _warned(repo, capsys) == [f"commands -> gateway: 0 -> 1 shortcut(s); new: {COMMAND.as_posix()}:4"]
+ 
+ 
+ def test_a_branch_that_adds_no_shortcut_prints_nothing(
+     tmp_path: Path, capsys: pytest.CaptureFixture[str]
+ ) -> None:
+-    repo = _branch(tmp_path, "# moved down\n" + ON_MAIN + "from dev_org import service as again\n")
++    repo = _branch(
++        tmp_path, "# moved down\n" + ON_MAIN + "from dev_org.service.loop import service as again\n"
++    )
+     assert _warned(repo, capsys) == []
+ 
+ 
+@@ -89,7 +93,7 @@ def _pr_body_step() -> str:
+ 
+ 
+ def test_the_pull_request_body_job_turns_a_rise_into_a_warning_annotation(tmp_path: Path) -> None:
+-    repo = _branch(tmp_path, ON_MAIN + "from dev_org.gateway.github import client\n")
++    repo = _branch(tmp_path, ON_MAIN + "from dev_org.adapters.gateway.github import client\n")
+     _git(repo, "update-ref", "refs/remotes/origin/main", "main")
+     (repo / "scripts").symlink_to(SCRIPTS)
+     env = {**os.environ, "BASE_REF": "main", "PYTHONPATH": str(SCRIPTS.parent / "src")}
+diff --git a/tests/test_layer_warning_comment.py b/tests/test_layer_warning_comment.py
+index b790de844..37bc6b9d7 100644
+--- a/tests/test_layer_warning_comment.py
++++ b/tests/test_layer_warning_comment.py
+@@ -24,14 +24,13 @@ RULES = {
+     "members": {"commands": "commands", "service": "service", "gateway": "gateway"},
+     "paths": {"commands": ["service"], "service": ["gateway"], "gateway": []},
+ }
++#: The sample tree is flat and names its own three layers, so its imports name them too.
+ BASE = {
+-    "commands.py": "from dev_org.service.loop import service\n",
+-    "service.py": "from dev_org.adapters import gateway\n",
++    "commands.py": "from dev_org import service\n",
++    "service.py": "from dev_org import gateway\n",
+     "gateway.py": "X = 1\n",
+ }
+-HEAD = BASE | {
+-    "commands.py": "from dev_org.service.loop import service\nfrom dev_org.adapters import gateway\n"
+-}
++HEAD = BASE | {"commands.py": "from dev_org import service, gateway\n"}
+ 
+ 
+ def _measure(tmp_path: Path, name: str, files: dict[str, str]) -> dict:
+diff --git a/tests/test_loop_writes_lock.py b/tests/test_loop_writes_lock.py
+index 4688a10d2..7e8f4a3f8 100644
+--- a/tests/test_loop_writes_lock.py
++++ b/tests/test_loop_writes_lock.py
+@@ -35,8 +35,8 @@ if TYPE_CHECKING:
+ #: A loop process of the version it is given, which runs until its input closes.
+ _LOOP = """
+ import sys
+-from dev_org.commands import work
+-from dev_org.state import generations
++from dev_org.entries.commands import work
++from dev_org.foundation.state import generations
+ 
+ def run():
+     print("running", flush=True)
+diff --git a/tests/test_merge_front_door.py b/tests/test_merge_front_door.py
+index f6c2278a9..11800b441 100644
+--- a/tests/test_merge_front_door.py
++++ b/tests/test_merge_front_door.py
+@@ -51,17 +51,29 @@ def test_the_merge_command_has_no_shortcut(tmp_path: Path) -> None:
+     assert not [
+         name
+         for name in _imports(SRC / "entries" / "commands" / "merge" / "__init__.py")
+-        if name.startswith("dev_org.gateway")
++        if name.startswith("dev_org.adapters.gateway")
+     ]
+     root = tmp_path / "dev_org"
+-    for name in ("__init__.py", "entries/commands/__init__.py", "entries/commands/merge/__init__.py"):
++    for name in (
++        "__init__.py",
++        "entries/__init__.py",
++        "entries/commands/__init__.py",
++        "entries/commands/merge/__init__.py",
++    ):
+         (root / name).parent.mkdir(parents=True, exist_ok=True)
+         (root / name).write_text((SRC / name).read_text(encoding="utf-8"), encoding="utf-8")
+-    for stub in ("gateway/__init__.py", "gateway/github/__init__.py", "loop_wiring/__init__.py"):
++    for stub in (
++        "adapters/__init__.py",
++        "adapters/gateway/__init__.py",
++        "adapters/gateway/github/__init__.py",
++        "service/__init__.py",
++        "service/loop/__init__.py",
++        "service/loop/loop_wiring/__init__.py",
++    ):
+         (root / stub).parent.mkdir(parents=True, exist_ok=True)
+         (root / stub).write_text("", encoding="utf-8")
+     modules = {m["module"]: m for m in quality.measure(root, None, adapter=PythonAdapter())["modules"]}
+-    assert modules["commands.merge"]["shortcut_lines"] == []
++    assert modules["entries.commands.merge"]["shortcut_lines"] == []
+ 
+ 
+ def test_the_merge_front_door_works_on_a_local_board(tmp_path: Path) -> None:
+diff --git a/tests/test_merge_step_wiring.py b/tests/test_merge_step_wiring.py
+index b3475619b..24d7a7494 100644
+--- a/tests/test_merge_step_wiring.py
++++ b/tests/test_merge_step_wiring.py
+@@ -272,16 +272,28 @@ def test_the_quality_measure_counts_no_shortcut_in_the_merge_step_wiring(tmp_pat
+     """The measure finds no shortcut line in the file, and still finds one in a file that keeps it."""
+     source = pathlib.Path(merge_step_wiring.__file__)
+     root = tmp_path / "dev_org"
+-    (root / "commands").mkdir(parents=True)
+-    (root / "gateway").mkdir()
+-    for name in ("__init__.py", "commands/__init__.py", "gateway/__init__.py", "gateway/service.py"):
++    merge = root / "entries" / "commands" / "merge"
++    merge.mkdir(parents=True)
++    (root / "adapters" / "gateway").mkdir(parents=True)
++    for name in (
++        "__init__.py",
++        "entries/__init__.py",
++        "entries/commands/__init__.py",
++        "entries/commands/merge/__init__.py",
++        "adapters/__init__.py",
++        "adapters/gateway/__init__.py",
++        "adapters/gateway/service.py",
++    ):
+         (root / name).write_text("")
+-    (root / "commands" / source.name).write_text(source.read_text())
+-    (root / "commands" / "old_wiring.py").write_text("from dev_org.gateway.service import GatewayService\n")
+-    profile = quality_profile.load(source.parents[3])
++    (merge / source.name).write_text(source.read_text())
++    # A command file of its own, beside the merge folder, keeps the old import.
++    (root / "entries" / "commands" / "old_wiring.py").write_text(
++        "from dev_org.adapters.gateway.service import GatewayService\n"
++    )
++    profile = quality_profile.load(source.parents[5])
+     modules = {
+         m["module"]: m
+         for m in measure.measure(root, None, adapter=PythonAdapter(), profile=profile)["modules"]
+     }
+-    assert modules["commands.merge_step_wiring"]["shortcut_lines"] == []
+-    assert modules["commands.old_wiring"]["shortcut_lines"]
++    assert modules["entries.commands.merge.merge_step_wiring"]["shortcut_lines"] == []
++    assert modules["entries.commands.old_wiring"]["shortcut_lines"]
+diff --git a/tests/test_module_contract_checks.py b/tests/test_module_contract_checks.py
+index ecca35cf5..dfbe4a6a8 100644
+--- a/tests/test_module_contract_checks.py
++++ b/tests/test_module_contract_checks.py
+@@ -17,7 +17,7 @@ def _agents(folder: Path, *, written_down: bool = True) -> Module:
+     if written_down:
+         (folder / "contracts").mkdir()
+         (folder / _ENGINE.file).write_text("# engine\n", encoding="utf-8")
+-    return Module("dev_org.agents", folder, (_ENGINE,), None)
++    return Module("dev_org.adapters.agents", folder, (_ENGINE,), None)
+ 
+ 
+ def _user(folder: Path, *uses: str, name: str = "dev_org.entries.tui") -> Module:
+@@ -27,37 +27,37 @@ def _user(folder: Path, *uses: str, name: str = "dev_org.entries.tui") -> Module
+ 
+ def test_a_contract_whose_file_is_missing_is_named(tmp_path: Path) -> None:
+     assert module_map.contract_problems([_agents(tmp_path, written_down=False)]) == [
+-        "dev_org.agents provides engine@1, but contracts/engine.md is missing"
++        "dev_org.adapters.agents provides engine@1, but contracts/engine.md is missing"
+     ]
+ 
+ 
+ def test_a_use_of_a_contract_nobody_provides_is_named(tmp_path: Path) -> None:
+     """The module may be unknown, or known without offering that contract."""
+-    user = _user(tmp_path, "dev_org.gateway:board@1", "dev_org.agents:quality@1")
++    user = _user(tmp_path, "dev_org.adapters.gateway:board@1", "dev_org.adapters.agents:quality@1")
+     assert module_map.contract_problems([_agents(tmp_path), user]) == [
+-        "dev_org.tui uses dev_org.gateway:board@1, which is not provided",
+-        "dev_org.tui uses dev_org.agents:quality@1, which is not provided",
++        "dev_org.entries.tui uses dev_org.adapters.gateway:board@1, which is not provided",
++        "dev_org.entries.tui uses dev_org.adapters.agents:quality@1, which is not provided",
+     ]
+ 
+ 
+ def test_a_use_of_the_wrong_version_is_named(tmp_path: Path) -> None:
+-    user = _user(tmp_path, "dev_org.agents:engine@2")
++    user = _user(tmp_path, "dev_org.adapters.agents:engine@2")
+     assert module_map.contract_problems([_agents(tmp_path), user]) == [
+-        "dev_org.tui uses dev_org.agents:engine@2, which is not provided"
++        "dev_org.entries.tui uses dev_org.adapters.agents:engine@2, which is not provided"
+     ]
+ 
+ 
+ def test_provided_contracts_and_whole_modules_are_no_problem(tmp_path: Path) -> None:
+     """A use of a whole module names no contract, so there is none to look for."""
+-    user = _user(tmp_path, "dev_org.agents:engine@1", "dev_org.cli_view")
++    user = _user(tmp_path, "dev_org.adapters.agents:engine@1", "dev_org.entries.cli.cli_view")
+     assert module_map.contract_problems([_agents(tmp_path), user]) == []
+ 
+ 
+ def test_missing_files_are_listed_before_wrong_uses(tmp_path: Path) -> None:
+-    modules = [_user(tmp_path, "dev_org.agents:engine@2"), _agents(tmp_path, written_down=False)]
++    modules = [_user(tmp_path, "dev_org.adapters.agents:engine@2"), _agents(tmp_path, written_down=False)]
+     assert module_map.contract_problems(modules) == [
+-        "dev_org.agents provides engine@1, but contracts/engine.md is missing",
+-        "dev_org.tui uses dev_org.agents:engine@2, which is not provided",
++        "dev_org.adapters.agents provides engine@1, but contracts/engine.md is missing",
++        "dev_org.entries.tui uses dev_org.adapters.agents:engine@2, which is not provided",
+     ]
+ 
+ 
+@@ -65,45 +65,49 @@ def test_an_import_the_owning_module_does_not_provide_is_named(tmp_path: Path) -
+     """Only the inside of a providing module is refused, in alphabetical order."""
+     user = _user(tmp_path)
+     targets = {
+-        "dev_org.agents.secret",
+-        "dev_org.agents.acp",
+-        "dev_org.agents.protocol.Engine",
+-        "dev_org.cli_view",
+-        "dev_org.tui.screen",
++        "dev_org.adapters.agents.secret",
++        "dev_org.adapters.agents.acp",
++        "dev_org.adapters.agents.protocol.Engine",
++        "dev_org.entries.cli.cli_view",
++        "dev_org.entries.tui.screen",
+     }
+     assert module_map.unprovided(user, targets, [_agents(tmp_path), user]) == [
+-        "dev_org.tui imports dev_org.agents.acp, which dev_org.agents does not provide",
+-        "dev_org.tui imports dev_org.agents.secret, which dev_org.agents does not provide",
++        "dev_org.entries.tui imports dev_org.adapters.agents.acp, which dev_org.adapters.agents does not provide",
++        "dev_org.entries.tui imports dev_org.adapters.agents.secret, which dev_org.adapters.agents does not provide",
+     ]
+ 
+ 
+ def test_the_innermost_module_owns_an_import(tmp_path: Path) -> None:
+     """A providing module inside another one answers for its own names."""
+-    inner_contract = Contract("wire", 1, "protocol", ("dev_org.agents.acp.wire",), "contracts/wire.md")
+-    inner = Module("dev_org.agents.acp", tmp_path, (inner_contract,), None)
++    inner_contract = Contract(
++        "wire", 1, "protocol", ("dev_org.adapters.agents.acp.wire",), "contracts/wire.md"
++    )
++    inner = Module("dev_org.adapters.agents.acp", tmp_path, (inner_contract,), None)
+     user = _user(tmp_path)
+-    targets = {"dev_org.agents.acp.wire", "dev_org.agents.acp.client"}
++    targets = {"dev_org.adapters.agents.acp.wire", "dev_org.adapters.agents.acp.client"}
+     assert module_map.unprovided(user, targets, [_agents(tmp_path), inner, user]) == [
+-        "dev_org.tui imports dev_org.agents.acp.client, which dev_org.agents.acp does not provide"
++        "dev_org.entries.tui imports dev_org.adapters.agents.acp.client, which dev_org.adapters.agents.acp does not provide"
+     ]
+ 
+ 
+ def test_a_module_around_a_provider_may_import_its_own_inside(tmp_path: Path) -> None:
+     """Everything below a module is its own, even where another module provides it."""
+     around = _user(tmp_path, name="dev_org")
+-    assert module_map.unprovided(around, {"dev_org.agents.secret"}, [_agents(tmp_path), around]) == []
++    assert (
++        module_map.unprovided(around, {"dev_org.adapters.agents.secret"}, [_agents(tmp_path), around]) == []
++    )
+ 
+ 
+ def test_a_module_inside_the_providers_folder_may_use_its_helpers(tmp_path: Path) -> None:
+     """The same import is refused for a module outside that folder."""
+     agents = _agents(tmp_path)
+-    inside = _user(tmp_path, name="dev_org.agents.acp")
++    inside = _user(tmp_path, name="dev_org.adapters.agents.acp")
+     outside = _user(tmp_path, name="dev_org.agents_extra")
+     modules = [agents, inside, outside]
+-    helper = {"dev_org.agents.helpers"}
++    helper = {"dev_org.adapters.agents.helpers"}
+     assert module_map.unprovided(inside, helper, modules) == []
+     assert module_map.unprovided(outside, helper, modules) == [
+-        "dev_org.agents_extra imports dev_org.agents.helpers, which dev_org.agents does not provide"
++        "dev_org.agents_extra imports dev_org.adapters.agents.helpers, which dev_org.adapters.agents does not provide"
+     ]
+ 
+ 
+diff --git a/tests/test_module_scope.py b/tests/test_module_scope.py
+index bf1246c2e..fdc8990bf 100644
+--- a/tests/test_module_scope.py
++++ b/tests/test_module_scope.py
+@@ -82,8 +82,8 @@ def test_a_delivery_that_strays_is_refused_naming_every_stray_file() -> None:
+ 
+ 
+ def test_a_folder_with_the_same_prefix_is_still_outside() -> None:
+-    with pytest.raises(ModuleScopeError, match=re.escape("src/dev_org/tuiextra/x.py")):
+-        refuse_strays(TUI_ISSUE, ["src/dev_org/tuiextra/x.py"])
++    with pytest.raises(ModuleScopeError, match=re.escape("src/dev_org/entries/tuiextra/x.py")):
++        refuse_strays(TUI_ISSUE, ["src/dev_org/entries/tuiextra/x.py"])
+ 
+ 
+ # -- a delivery attempt on a real working copy ----------------------------------
+@@ -176,11 +176,11 @@ def _attempt_that_changes(
+ def test_a_delivery_inside_the_module_folder_goes_on_to_open(
+     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+ ) -> None:
+-    run, engine = _attempt_that_changes(tmp_path, monkeypatch, "src/dev_org/tui/app.py")
++    run, engine = _attempt_that_changes(tmp_path, monkeypatch, "src/dev_org/entries/tui/app.py")
+     with pytest.raises(_ReachedError):
+         run()
+-    assert "src/dev_org/tui/AGENTS.md" in engine.mandate
+-    assert "`src/dev_org/tui/`" in engine.mandate
++    assert "src/dev_org/entries/tui/AGENTS.md" in engine.mandate
++    assert "`src/dev_org/entries/tui/`" in engine.mandate
+ 
+ 
+ def test_a_delivery_that_strays_is_refused_before_a_pull_request_opens(
+@@ -189,4 +189,4 @@ def test_a_delivery_that_strays_is_refused_before_a_pull_request_opens(
+     run, engine = _attempt_that_changes(tmp_path, monkeypatch, "src/dev_org/core/delivery.py")
+     with pytest.raises(DeliveryError, match=re.escape("src/dev_org/core/delivery.py")):
+         run()
+-    assert "src/dev_org/tui/AGENTS.md" in engine.mandate
++    assert "src/dev_org/entries/tui/AGENTS.md" in engine.mandate
+diff --git a/tests/test_module_tests_found.py b/tests/test_module_tests_found.py
+index 6cf51594d..6a9c81aac 100644
+--- a/tests/test_module_tests_found.py
++++ b/tests/test_module_tests_found.py
+@@ -9,7 +9,7 @@ from dev_org.model.board.lifecycle import criterion_evidence
+ from dev_org.model.results.junit_results import junit_result_for, results_by_name
+ 
+ _TUI_JUNIT = """<testsuites><testsuite>
+-<testcase classname="src.dev_org.tui.tests.test_top_keys"
++<testcase classname="src.dev_org.entries.tui.tests.test_top_keys"
+   name="test_follow_and_org_events_come_from_the_trace"/>
+ <testcase classname="tests.test_other" name="test_other_thing"><failure message="boom"/></testcase>
+ </testsuite></testsuites>"""
+diff --git a/tests/test_module_uses.py b/tests/test_module_uses.py
+index 093280e6c..a925f8810 100644
+--- a/tests/test_module_uses.py
++++ b/tests/test_module_uses.py
+@@ -32,8 +32,8 @@ def test_an_unlisted_import_from_the_gateway_is_refused(tmp_path: pathlib.Path)
+     folder = tmp_path / "gateway"
+     folder.mkdir()
+     shutil.copy(GATEWAY / "module.toml", folder / "module.toml")
+-    (folder / "stray.py").write_text("from dev_org.core.limits import Limits\n")
++    (folder / "stray.py").write_text("from dev_org.core.board.loop.limits import Limits\n")
+     offenders = undeclared_imports(folder, module_map.read_modules(SRC))
+     assert offenders == [
+-        "dev_org.gateway (stray.py) imports dev_org.core.limits.Limits, which it does not declare",
++        "dev_org.adapters.gateway (stray.py) imports dev_org.core.board.loop.limits.Limits, which it does not declare",
+     ]
+diff --git a/tests/test_pr_shots_after_delivery.py b/tests/test_pr_shots_after_delivery.py
+index 909ea12f7..9de49f85d 100644
+--- a/tests/test_pr_shots_after_delivery.py
++++ b/tests/test_pr_shots_after_delivery.py
+@@ -110,7 +110,7 @@ def _deliver(changed: Sequence[str], tmp_path: Path) -> tuple[FakeHost, FakeRunn
+ 
+ 
+ def test_a_delivery_that_changes_the_view_posts_its_pictures(tmp_path: Path) -> None:
+-    host, runner, traced = _deliver(["src/dev_org/tui/top.py", "tests/test_top.py"], tmp_path)
++    host, runner, traced = _deliver(["src/dev_org/entries/tui/top.py", "tests/test_top.py"], tmp_path)
+     assert [pr for pr, _ in host.edits] == ["1500"]
+     body = host.edits[0][1]
+     assert body.startswith("Intent of PR #1500.\n\n<!-- before-and-after:start -->\n## Before and after\n")
+@@ -128,14 +128,14 @@ def test_a_delivery_that_changes_the_view_posts_its_pictures(tmp_path: Path) ->
+ def test_the_throwaway_checkouts_sit_beside_the_delivery_checkout(tmp_path: Path) -> None:
+     checkout = tmp_path / "attempt"
+     checkout.mkdir()
+-    _, runner, _ = _deliver(["src/dev_org/tui/top.py"], checkout)
++    _, runner, _ = _deliver(["src/dev_org/entries/tui/top.py"], checkout)
+     trees = [Path(cmd[4]) for cmd in runner.ran if cmd[:3] == ["git", "worktree", "add"]]
+     assert len(trees) == 2
+     assert all(tree.parent.parent == tmp_path for tree in trees)
+ 
+ 
+ def test_a_delivery_that_leaves_the_view_alone_posts_no_pictures(tmp_path: Path) -> None:
+-    host, runner, _ = _deliver(["src/dev_org/core/board.py", "docs/readme.md"], tmp_path)
++    host, runner, _ = _deliver(["src/dev_org/model/board/board.py", "docs/readme.md"], tmp_path)
+     assert host.edits == []
+     assert host.files == {}
+     assert runner.ran == []
+diff --git a/tests/test_providers_module_uses.py b/tests/test_providers_module_uses.py
+index 223346da4..dab49cef1 100644
+--- a/tests/test_providers_module_uses.py
++++ b/tests/test_providers_module_uses.py
+@@ -57,16 +57,18 @@ def test_an_unlisted_import_from_the_provider_code_is_refused(tmp_path: pathlib.
+     sample = tmp_path / "providers"
+     sample.mkdir()
+     shutil.copy(PROVIDERS / DECLARED_USES, sample / DECLARED_USES)
+-    (sample / "fine.py").write_text("from dev_org.state.operation_journal import PostgresOperationJournal\n")
+-    (sample / "stray.py").write_text("from dev_org.settings import Setting\n")
++    (sample / "fine.py").write_text(
++        "from dev_org.foundation.state.operation_journal import PostgresOperationJournal\n"
++    )
++    (sample / "stray.py").write_text("from dev_org.service.settings import Setting\n")
+     for part in ("attestation", "trajrl"):
+         (sample / part).mkdir()
+-        (sample / part / f"stray_{part}.py").write_text("from dev_org.settings import Setting\n")
+-    refused = "imports dev_org.settings.Setting, which it does not declare"
++        (sample / part / f"stray_{part}.py").write_text("from dev_org.service.settings import Setting\n")
++    refused = "imports dev_org.service.settings.Setting, which it does not declare"
+     assert undeclared_imports(sample, module_map.read_modules(SRC)) == [
+-        f"dev_org.providers (stray_attestation.py) {refused}",
+-        f"dev_org.providers (stray.py) {refused}",
+-        f"dev_org.providers (stray_trajrl.py) {refused}",
++        f"dev_org.adapters.machines.providers (stray_attestation.py) {refused}",
++        f"dev_org.adapters.machines.providers (stray.py) {refused}",
++        f"dev_org.adapters.machines.providers (stray_trajrl.py) {refused}",
+     ]
+ 
+ 
+diff --git a/tests/test_quality_groom_rust.py b/tests/test_quality_groom_rust.py
+index 611eef1a2..a6548014b 100644
+--- a/tests/test_quality_groom_rust.py
++++ b/tests/test_quality_groom_rust.py
+@@ -138,11 +138,13 @@ def test_the_groomers_rust_issue_keeps_the_limits_and_names_cargo_test(tmp_path:
+ 
+ def test_a_python_document_still_names_files_under_src_dev_org() -> None:
+     row = {
+-        "module": "agents",
++        "module": "adapters.agents",
+         "changes": 4,
+         "over_10": 1,
+-        "complex": {"over_10": [{"function": "agents/session_history.py:render", "complexity": 16}]},
++        "complex": {"over_10": [{"function": "adapters/agents/session_history.py:render", "complexity": 16}]},
+     }
+-    expected = [Hotspot("agents", (("src/dev_org/adapters/agents/session_history.py", "render", 16),))]
++    expected = [
++        Hotspot("adapters.agents", (("src/dev_org/adapters/agents/session_history.py", "render", 16),))
++    ]
+     assert hotspots_of({"modules": [row]}) == expected
+     assert hotspots_of({"adapter": "python", "modules": [row]}) == expected
+diff --git a/tests/test_ready_check.py b/tests/test_ready_check.py
+index 4d4ac2c53..97b06059c 100644
+--- a/tests/test_ready_check.py
++++ b/tests/test_ready_check.py
+@@ -119,8 +119,8 @@ def test_the_ready_check_names_the_same_open_dependency(monkeypatch: pytest.Monk
+ 
+ 
+ OLD_READY_CHECK_IMPORTS = (
+-    "from dev_org.gateway import dependency_reads\n"
+-    "from dev_org.gateway.board_read.expert_reads import expert_lines\n"
++    "from dev_org.adapters.gateway import dependency_reads\n"
++    "from dev_org.adapters.gateway.board_read.expert_reads import expert_lines\n"
+ )
+ 
+ 
+@@ -128,15 +128,19 @@ def _measure_beside_the_adapters(tmp_path: pathlib.Path, command: str) -> dict[s
+     """Measure one ready check text in a small tree that holds the two adapters it used to import."""
+     root = tmp_path / "src" / "dev_org"
+     files = {
+-        "commands/__init__.py": "",
+-        "commands/ready_check.py": command,
+-        "gateway/__init__.py": "",
+-        "gateway/dependency_reads.py": "",
+-        "gateway/board_read/__init__.py": "",
+-        "gateway/board_read/expert_reads.py": "",
++        "entries/__init__.py": "",
++        "entries/commands/__init__.py": "",
++        "entries/commands/ready_check.py": command,
++        "adapters/__init__.py": "",
++        "adapters/gateway/__init__.py": "",
++        "adapters/gateway/dependency_reads.py": "",
++        "adapters/gateway/board_read/__init__.py": "",
++        "adapters/gateway/board_read/expert_reads.py": "",
+         "core/__init__.py": "",
+-        "core/status_door.py": "",
+-        "service.py": "",
++        "core/board/__init__.py": "",
++        "core/board/issues/__init__.py": "",
++        "core/board/issues/status_door.py": "",
++        "service/__init__.py": "",
+     }
+     for name, text in files.items():
+         (root / name).parent.mkdir(parents=True, exist_ok=True)
+@@ -149,7 +153,7 @@ def test_the_quality_report_finds_no_shortcut_in_the_ready_check(tmp_path: pathl
+     real = pathlib.Path(ready_check_module.__file__).read_text(encoding="utf-8")
+     doc = _measure_beside_the_adapters(tmp_path, real)
+     mods = {m["module"]: m for m in doc["modules"]}
+-    assert mods["commands.ready_check"]["shortcut_lines"] == []
++    assert mods["entries.commands.ready_check"]["shortcut_lines"] == []
+     assert doc["system"]["shortcuts"] == 0
+ 
+ 
+diff --git a/tests/test_runtime_module_uses.py b/tests/test_runtime_module_uses.py
+index 43496a116..ceb426603 100644
+--- a/tests/test_runtime_module_uses.py
++++ b/tests/test_runtime_module_uses.py
+@@ -50,11 +50,11 @@ def test_an_unlisted_import_from_the_runtime_code_is_refused(tmp_path: pathlib.P
+     sample = tmp_path / "runtime"
+     sample.mkdir()
+     shutil.copy(RUNTIME / DECLARED_USES, sample / DECLARED_USES)
+-    (sample / "fine.py").write_text("from dev_org.runtime.places import Places\n")
+-    (sample / "stray.py").write_text("from dev_org.settings import Setting\n")
+-    refused = "imports dev_org.settings.Setting, which it does not declare"
++    (sample / "fine.py").write_text("from dev_org.adapters.machines.runtime.places import Places\n")
++    (sample / "stray.py").write_text("from dev_org.service.settings import Setting\n")
++    refused = "imports dev_org.service.settings.Setting, which it does not declare"
+     assert undeclared_imports(sample, module_map.read_modules(SRC)) == [
+-        f"dev_org.runtime (stray.py) {refused}",
++        f"dev_org.adapters.machines.runtime (stray.py) {refused}",
+     ]
+ 
+ 
+diff --git a/tests/test_service_adapter_imports.py b/tests/test_service_adapter_imports.py
+index 46ea269e9..342954dcf 100644
+--- a/tests/test_service_adapter_imports.py
++++ b/tests/test_service_adapter_imports.py
+@@ -3,7 +3,7 @@
+ Epic #3322 wants the core, the service included, to know no adapter. Issue
+ #4035 and issue #3692 removed the service's last imports from
+ ``dev_org.adapters.agents``, so the bar is zero: any import of a module under
+-``dev_org.adapters.agents``, ``dev_org.adapters.gateway`` or ``dev_org.machines`` fails,
++``dev_org.adapters.agents``, ``dev_org.adapters.gateway`` or the machines layer fails,
+ whatever main holds. This fixed refusal replaces the ratchet of issue #3825,
+ which only compared the service with the merge-base and so let a later branch
+ add an import back while no newer main had lowered the bar.
+@@ -21,7 +21,14 @@ ROOT = pathlib.Path(__file__).parent.parent
+ #: The guarded file, relative to the root.
+ SERVICE = "src/dev_org/service/loop/service.py"
+ #: The packages whose modules are adapters the service should not know.
+-ADAPTER_PACKAGES = ("dev_org.adapters.agents", "dev_org.adapters.gateway", "dev_org.machines")
++ADAPTER_PACKAGES = (
++    "dev_org.adapters.agents",
++    "dev_org.adapters.gateway",
++    "dev_org.adapters.machines",
++    "dev_org.machines",
++)
++#: The package the guarded file sits in, which a relative import starts from.
++SERVICE_PACKAGE = "dev_org.service.loop"
+ 
+ 
+ def _is_adapter(module: str) -> bool:
+@@ -29,12 +36,13 @@ def _is_adapter(module: str) -> bool:
+ 
+ 
+ def _from_targets(node: ast.ImportFrom) -> list[str]:
+-    """The modules a ``from ... import`` names, ``from dev_org import gateway`` included."""
++    """The modules a ``from ... import`` names, ``from dev_org.adapters import gateway`` included."""
+     base = node.module or ""
+-    if node.level:  # the service sits in ``dev_org``, so one dot means ``dev_org``
+-        base = ".".join(filter(None, ["dev_org", base]))
+-    if base == "dev_org":
+-        return [f"dev_org.{alias.name}" for alias in node.names]
++    if node.level:  # one dot means the service's own package, each further dot one folder up
++        package = SERVICE_PACKAGE.split(".")[: len(SERVICE_PACKAGE.split(".")) - node.level + 1]
++        base = ".".join(filter(None, [*package, base]))
++    if base in ("dev_org", "dev_org.adapters"):
++        return [f"{base}.{alias.name}" for alias in node.names]
+     return [base]
+ 
+ 
+@@ -79,14 +87,14 @@ def test_contract_imports_are_allowed() -> None:
+ 
+ def test_each_adapter_package_and_import_form_is_counted() -> None:
+     head = (
+-        "import dev_org.machines.runtime\n"
++        "import dev_org.adapters.machines.runtime\n"
+         "from dev_org.adapters import gateway\n"
+-        "from .agents import acp\n"
++        "from ...adapters.agents import acp\n"
+         "from dev_org.service import settings\n"
+         "from dev_org.model.board import board\n"
+     )
+     assert adapter_imports(head) == [
+-        (1, "dev_org.machines.runtime"),
++        (1, "dev_org.adapters.machines.runtime"),
+         (2, "dev_org.adapters.gateway"),
+         (3, "dev_org.adapters.agents"),
+     ]
+@@ -98,7 +106,9 @@ def test_type_checking_imports_are_refused() -> None:
+         "if TYPE_CHECKING:\n"
+         "    from dev_org.adapters.gateway.github import GitHubAdapter\n"
+     )
+-    with pytest.raises(AssertionError, match=r"py:4: imports the adapter module dev_org\.gateway\.github"):
++    with pytest.raises(
++        AssertionError, match=r"py:4: imports the adapter module dev_org\.adapters\.gateway\.github"
++    ):
+         check(typed)
+ 
+ 
+diff --git a/tests/test_suggested_commands_accepted.py b/tests/test_suggested_commands_accepted.py
+index 18a3478b4..546f43c27 100644
+--- a/tests/test_suggested_commands_accepted.py
++++ b/tests/test_suggested_commands_accepted.py
+@@ -28,12 +28,12 @@ SOURCE = ROOT / "src" / "dev_org"
+ 
+ #: The source of ``status``, ``next``, ``needs``, ``show`` and the views they share.
+ VIEWS = (
+-    "cli_view.py",
++    "entries/cli/cli_view.py",
+     "entries/commands/needs.py",
+     "entries/commands/next.py",
+-    "commands/show*.py",
+-    "commands/status/*.py",
+-    "core/views/*.py",
++    "entries/commands/show/*.py",
++    "entries/commands/status/*.py",
++    "core/observe/views/views/*.py",
+ )
+ 
+ #: The fields whose text becomes an error's ``next:`` line, or a command a view shows.
+@@ -220,7 +220,7 @@ def test_every_command_an_error_names_as_the_next_step_is_accepted_by_the_parser
+     """CLI-R44: the ``next:`` line of an error, written in place, kept under a name or printed."""
+     suggestions = _in_next_lines(SOURCE)
+     assert "dev-org show 13" in _commands(suggestions, "entries/commands/approve.py")
+-    assert "dev-org import FILE" in _commands(suggestions, "work_import_wiring.py")
++    assert "dev-org import FILE" in _commands(suggestions, "service/board/work_import_wiring.py")
+     assert "dev-org deliver 13" in _commands(suggestions, "entries/commands/stop/stop_issue.py")
+     assert _refused(suggestions, ROOT) == []
+ 
+@@ -241,10 +241,10 @@ def refuse(number):
+ 
+ def test_a_made_up_suggestion_is_refused_with_its_file_line_and_command(tmp_path: Path) -> None:
+     """An unknown command in a view, and an unknown option in a ``next:`` line, are each named."""
+-    view = tmp_path / "commands" / "needs.py"
+-    view.parent.mkdir()
++    view = tmp_path / "entries" / "commands" / "needs.py"
++    view.parent.mkdir(parents=True)
+     view.write_text(_MADE_UP)
+-    option = "commands/needs.py:3: `dev-org doctor --bogus`: unrecognized arguments: --bogus"
+-    command = 'commands/needs.py:7: `dev-org aprove 13`: there is no command "aprove"'
++    option = "entries/commands/needs.py:3: `dev-org doctor --bogus`: unrecognized arguments: --bogus"
++    command = 'entries/commands/needs.py:7: `dev-org aprove 13`: there is no command "aprove"'
+     assert _refused(_in_views(tmp_path), tmp_path) == [option, command]
+     assert _refused(_in_next_lines(tmp_path), tmp_path) == [option]
+diff --git a/tests/test_tui_suite_time.py b/tests/test_tui_suite_time.py
+index 0fd4d2015..287e76c98 100644
+--- a/tests/test_tui_suite_time.py
++++ b/tests/test_tui_suite_time.py
+@@ -278,14 +278,19 @@ def test_a_quick_suite_passes() -> None:
+ 
+ def test_the_record_command_times_new_view_tests_and_leaves_the_rest_alone(tmp_path: Path) -> None:
+     """Issue #5208: as on PR #5205, new quick view tests are measured, and the ceiling then holds."""
+-    folder = tmp_path / "src" / "dev_org" / "tui"
++    folder = tmp_path / "src" / "dev_org" / "entries" / "tui"
+     (folder / "tests").mkdir(parents=True)
+-    (folder / "module.toml").write_text('[module]\ntests = ["src/dev_org/tui/tests"]\n', encoding="utf-8")
++    (folder / "module.toml").write_text(
++        '[module]\ntests = ["src/dev_org/entries/tui/tests"]\n', encoding="utf-8"
++    )
+     body = "def test_old():\n    pass\n\ndef test_new_a():\n    pass\n\ndef test_new_b():\n    pass\n"
+     (folder / "tests" / "test_quick.py").write_text(body, encoding="utf-8")
+-    old = {"src/dev_org/tui/tests/test_quick.py::test_old": 0.5, "tests/test_other.py::test_kept": 9.0}
++    old = {
++        "src/dev_org/entries/tui/tests/test_quick.py::test_old": 0.5,
++        "tests/test_other.py::test_kept": 9.0,
++    }
+     (tmp_path / ".test_durations").write_text(json.dumps(old), encoding="utf-8")
+-    ids = [f"src/dev_org/tui/tests/test_quick.py::test_{n}" for n in ("old", "new_a", "new_b")]
++    ids = [f"src/dev_org/entries/tui/tests/test_quick.py::test_{n}" for n in ("old", "new_a", "new_b")]
+     before, guessed = _counted_in(old, ids)
+     assert over_limit_message(before, 3.0, guessed) is not None
+     script = ROOT / RECORD_COMMAND.rsplit(maxsplit=1)[-1]
