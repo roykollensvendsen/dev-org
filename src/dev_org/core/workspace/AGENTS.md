@@ -17,6 +17,8 @@ the delivery runner (`core/delivery/`) and the loop's clean-up call it.
   branch another folder holds when that is safe, and takes the worktree down.
 - `rebase.py`: rebases the branch on main, gives a conflict to the engine or
   starts again from main, and holds an issue for an hour after such a restart.
+- `partial_start.py`: starts a fresh branch from the issue's newest `partial/`
+  tag, rebased onto main, or from main when that rebase conflicts.
 - `preserve.py`: stashes a stopped attempt's uncommitted work and applies it
   again in the next attempt of the same issue.
 - `git_limit.py`: the one time limit every git call here passes, and the
